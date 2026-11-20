@@ -7,6 +7,7 @@ import App from './App.tsx'
 import GroomerDashboard from './pages/GroomerDashboard.tsx'
 import Home from './pages/Home.tsx'
 import OfficeDashboard from './pages/OfficeDashboard.tsx'
+import { AppProvider } from './state.tsx'
 
 const router = createBrowserRouter([
   {
@@ -22,6 +23,8 @@ const router = createBrowserRouter([
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <RouterProvider router={router} />
+    <AppProvider>
+      <RouterProvider router={router} />
+    </AppProvider>
   </StrictMode>,
 )

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { cancelTask, finishTask, isBusy, nowTask, placeRequest, queueOrder, startTask } from './queue.ts'
+import { cancelTask, doneToday, finishTask, isBusy, nowTask, placeRequest, queueOrder, startTask } from './queue.ts'
 
 const ids = (tasks: { id: string }[]) => tasks.map((t) => t.id)
 const NOW = new Date('2026-11-24T10:00:00')
@@ -162,5 +162,18 @@ describe('cancelTask', () => {
 
   it('refuses a finished task', () => {
     expect(() => cancelTask([makeTask({ id: 'd', status: 'done' })], 'd')).toThrow()
+  })
+})
+
+describe('doneToday', () => {
+  it('lists tasks finished since local midnight, newest first', () => {
+    const tasks = [
+      makeTask({ id: 'yesterday', status: 'done', finishedAt: '2026-11-23T23:59:00' }),
+      makeTask({ id: 'early', status: 'done', finishedAt: '2026-11-24T00:01:00' }),
+      makeTask({ id: 'later', status: 'done', finishedAt: '2026-11-24T09:30:00' }),
+      makeTask({ id: 'queued' }),
+      makeTask({ id: 'cancelled', status: 'cancelled' }),
+    ]
+    expect(ids(doneToday(tasks, NOW))).toEqual(['later', 'early'])
   })
 })

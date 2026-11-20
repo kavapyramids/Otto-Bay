@@ -108,3 +108,12 @@ export function cancelTask(tasks: Task[], id: string): Task[] {
     { status: 'cancelled' },
   )
 }
+
+/** The groomer's "Done today": tasks finished since local midnight, newest first. */
+export function doneToday(tasks: Task[], now: Date): Task[] {
+  const midnight = new Date(now)
+  midnight.setHours(0, 0, 0, 0)
+  return tasks
+    .filter((t) => t.status === 'done' && t.finishedAt !== null && Date.parse(t.finishedAt) >= midnight.getTime())
+    .sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
+}

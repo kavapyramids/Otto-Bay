@@ -1,0 +1,116 @@
+import { format } from 'date-fns'
+import { Clock, Flag, MapPin, User } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import { urgency, type UrgencyColour } from '../domain/urgency.ts'
+import type { Priority, Task } from '../domain/types.ts'
+import { carPlace } from '../lib/slots.ts'
+import { useApp } from '../state.tsx'
+
+/** Card colours from the brand guide's time-warning table. The countdown is always written out too. */
+const CARD: Record<UrgencyColour, { card: string; stripe: string; text: string }> = {
+  white: { card: 'bg-surface', stripe: 'border-l-ink-muted', text: 'text-ink-muted' },
+  yellow: { card: 'bg-soon-tint', stripe: 'border-l-soon', text: 'text-soon' },
+  orange: { card: 'bg-close-tint', stripe: 'border-l-close', text: 'text-close' },
+  red: { card: 'bg-overdue-tint', stripe: 'border-l-red-text', text: 'text-red-text' },
+}
+
+const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/** Links to the car's bay on this page's yard map. */
+export function RegoPlate({ rego }: { rego: string }) {
+  const { state } = useApp()
+  const plate = 'inline-block rounded-sm border border-ink px-1.5 font-mono text-base font-semibold tracking-[0.04em] uppercase'
+  if (!state.cars.some((c) => c.rego === rego)) return <span className={plate}>{rego}</span>
+  return (
+    <Link to={{ search: `?car=${encodeURIComponent(rego)}` }} className={`${plate} hover:bg-ink hover:text-surface`} title="Show on the yard map">
+      {rego}
+    </Link>
+  )
+}
+
+export function PriorityChip({ priority }: { priority: Priority | null }) {
+  const p = priority ?? 'medium'
+  const style = p === 'high' ? 'border-red-text text-red-text' : 'border-line text-ink-muted'
+  return <span className={`rounded-full border px-2 text-xs font-semibold ${style}`}>{capitalise(p)}</span>
+}
+
+interface TaskCardProps {
+  task: Task
+  /** The groomer's Now card: bigger type and the urgency stripe. */
+  big?: boolean
+  children?: ReactNode
+}
+
+export default function TaskCard({ task, big = false, children }: TaskCardProps) {
+  const { state, now } = useApp()
+  const { colour, label } = urgency(task, now)
+  const style = CARD[colour]
+  const asker = state.staff.find((s) => s.id === task.createdBy)?.name ?? task.createdBy
+  const car = task.rego ? state.cars.find((c) => c.rego === task.rego) : undefined
+  const timed = task.startBy ? `Start by ${format(new Date(task.startBy), 'h:mm aaa')}` : task.doneBy ? `Done by ${format(new Date(task.doneBy), 'h:mm aaa')}` : null
+  const finished = task.status === 'done' || task.status === 'cancelled'
+
+  return (
+    <article
+      className={`rounded-md border border-line ${finished ? 'bg-surface' : style.card} ${big ? `border-l-4 ${style.stripe} p-4` : 'p-3'}`}
+      aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className={`font-display font-bold ${big ? 'text-[28px] leading-8' : 'text-lg leading-6'}`}>{task.type}</h3>
+        <span className="flex gap-1">
+          {task.flagged && (
+            <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">
+              <Flag className="size-3" aria-hidden />
+              Flagged
+            </span>
+          )}
+          {task.status === 'cancelled' && <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">Cancelled</span>}
+          {!finished && <PriorityChip priority={task.priority} />}
+        </span>
+      </div>
+
+      {(task.rego || task.details) && (
+        <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          {task.rego && <RegoPlate rego={task.rego} />}
+          {car && (
+            <span className="text-ink-muted">
+              {car.colour} {car.make}
+            </span>
+          )}
+        </p>
+      )}
+      {task.details && <p className="mt-1">{task.details}</p>}
+
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted">
+        {car && (
+          <li className="flex items-center gap-1">
+            <MapPin className="size-4" aria-hidden />
+            <Link to={{ search: `?car=${encodeURIComponent(car.rego)}` }} className="underline hover:text-ink">
+              {carPlace(car, state.yards)}
+            </Link>
+          </li>
+        )}
+        <li className="flex items-center gap-1">
+          <User className="size-4" aria-hidden />
+          {asker}
+        </li>
+        {!finished && timed && <li>{timed}</li>}
+        {!finished && (
+          <li className={`flex items-center gap-1 font-mono font-medium ${style.text}`}>
+            <Clock className="size-4" aria-hidden />
+            {capitalise(label)}
+          </li>
+        )}
+        {task.finishedAt && <li>Finished {format(new Date(task.finishedAt), 'h:mm aaa')}</li>}
+      </ul>
+
+      {task.finishNote && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{task.finishNote}”</p>}
+      {children && <div className="mt-3 flex flex-wrap gap-2">{children}</div>}
+    </article>
+  )
+}
+
+/** Brand buttons: red for the one main action on a screen, outline for the rest. */
+export const BTN_MAIN = 'rounded-sm bg-red px-4 py-2 font-semibold text-white hover:bg-red-deep disabled:opacity-50'
+export const BTN = 'rounded-sm border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-ink disabled:opacity-50'
