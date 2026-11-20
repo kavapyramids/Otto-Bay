@@ -299,7 +299,20 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      job_history: {
+        Row: {
+          asked_by: string | null
+          at: string | null
+          details: string | null
+          flagged: boolean | null
+          id: string | null
+          kind: string | null
+          note: string | null
+          rego: string | null
+          type: Database["public"]["Enums"]["task_type"] | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       cancel_task: { Args: { p_task: string }; Returns: undefined }

@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { HISTORY_PAGE } from '../domain/history.ts'
 import { rangeStart } from '../domain/reports.ts'
 import type { Database } from './database.types.ts'
-import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import type { AppState, DataStore } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
@@ -134,6 +135,26 @@ export function createSupabaseStore(db: Db): DataStore {
       const out: Record<string, string> = {}
       for (const s of signed) if (s.path && s.signedUrl) out[s.path] = s.signedUrl
       return out
+    },
+
+    async loadHistory(query, page) {
+      let q = db.from('job_history').select('*')
+      if (query.since) q = q.gte('at', query.since)
+      if (query.before) q = q.lt('at', query.before)
+      if (query.type) q = q.eq('type', query.type)
+      if (query.askedBy) q = q.eq('asked_by', query.askedBy)
+      // The rego is letters and digits only (readFilters), so it is safe inside the pattern.
+      if (query.rego) q = q.ilike('rego', `%${query.rego}%`)
+      if (query.flaggedOnly) q = q.eq('flagged', true)
+      // One row past the page says whether there is more.
+      const from = page * HISTORY_PAGE
+      const rows = check(await q.order('at', { ascending: false }).order('id').range(from, from + HISTORY_PAGE))
+      return { rows: rows.slice(0, HISTORY_PAGE).map(toHistoryRow), more: rows.length > HISTORY_PAGE }
+    },
+
+    async carStatusLog(rego) {
+      const rows = check(await db.from('task_log').select('*').eq('rego', rego).eq('action', 'car_status').order('id', { ascending: false }).limit(HISTORY_PAGE))
+      return rows.map(toLog)
     },
 
     async reset() {

@@ -24,8 +24,8 @@ interface AppContextValue {
   act: (write: (store: DataStore) => Promise<AppState>) => Promise<AppState | null>
   error: string | null
   clearError: () => void
-  /** Links to show job photos (the store's photoUrls). */
-  photoUrls: DataStore['photoUrls']
+  /** For read-only queries that aren't part of AppState: history pages, photo links. Writes go through act. */
+  store: DataStore
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -119,7 +119,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
   return (
     <AppContext
-      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signOut, now, act, error, clearError: () => setError(null), photoUrls: store.photoUrls }}
+      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signOut, now, act, error, clearError: () => setError(null), store }}
     >
       {children}
     </AppContext>

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import sampleSql from '../../supabase/migrations/20261122000100_demo_story.sql?raw'
 import carSql from '../../supabase/migrations/20261123000000_car_status.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
+import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
 import { CARS, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
@@ -443,6 +444,34 @@ describe('photos on jobs (Phase 6)', () => {
     await store.addTaskPhotos('eyad', taskId, [photo()])
     expect(storage.getItem(DEMO_KEY)).not.toContain('photos')
     expect((await createDemoStore(storage, () => NOW).load()).photos).toEqual([])
+  })
+})
+
+describe('job history (Phase 6)', () => {
+  const all = { since: null, before: null, type: null, askedBy: null, rego: null, flaggedOnly: false }
+
+  it('pages of 50, newest first, with "more" until the end', async () => {
+    const first = await store.loadHistory(all, 0)
+    expect(first.rows.length).toBeLessThanOrEqual(HISTORY_PAGE)
+    const times = first.rows.map((r) => Date.parse(r.at))
+    expect(times).toEqual([...times].sort((a, b) => b - a))
+    const everything = historyRows((await store.load()).tasks, (await store.load()).log)
+    expect(first.more).toBe(everything.length > HISTORY_PAGE)
+    expect(first.rows).toEqual(everything.slice(0, HISTORY_PAGE))
+  })
+
+  it('applies the filters', async () => {
+    const { rows } = await store.loadHistory({ ...all, flaggedOnly: true }, 0)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((r) => r.flagged)).toBe(true)
+  })
+
+  it("lists a car's status changes, newest first", async () => {
+    await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+    await store.setCarStatus('eyad', 'GBA202', 'ready')
+    const changes = await store.carStatusLog('GBA202')
+    expect(changes.slice(0, 2).map((e) => e.action)).toEqual(['car_status', 'car_status'])
+    expect(changes.every((e) => e.rego === 'GBA202' && e.action === 'car_status')).toBe(true)
   })
 })
 

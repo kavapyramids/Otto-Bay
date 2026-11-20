@@ -1,5 +1,6 @@
 import { readyAfterFinish } from '../domain/cars.ts'
 import { can, canCancel, canEdit, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
+import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, editTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
@@ -226,6 +227,19 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         out[path] = urls.get(path)!
       }
       return out
+    },
+
+    async loadHistory(query, page) {
+      const state = read()
+      const rows = historyRows(state.tasks, state.log).filter((r) => matchesHistory(r, query))
+      const start = page * HISTORY_PAGE
+      return { rows: rows.slice(start, start + HISTORY_PAGE), more: rows.length > start + HISTORY_PAGE }
+    },
+
+    async carStatusLog(rego) {
+      return read()
+        .log.filter((e) => e.action === 'car_status' && e.rego === rego)
+        .reverse()
     },
 
     async reset(staffId) {

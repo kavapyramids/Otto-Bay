@@ -1,5 +1,6 @@
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
 import type { Car, CarStatus, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Yard } from '../domain/types.ts'
+import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 
 /**
@@ -63,6 +64,10 @@ export interface DataStore {
   addTaskPhotos(staffId: string, taskId: string, photos: Blob[]): Promise<AppState>
   /** Links to show photos to signed-in staff (signed and short-lived in Supabase), by path. */
   photoUrls(paths: string[]): Promise<Record<string, string>>
+  /** One page (HISTORY_PAGE rows, newest first) of finished, cancelled and sorted-myself jobs. */
+  loadHistory(query: HistoryQuery, page: number): Promise<{ rows: HistoryRow[]; more: boolean }>
+  /** A car's status changes (car_status log entries), newest first. */
+  carStatusLog(rego: string): Promise<LogEntry[]>
   /** Restores the starting demo data. */
   reset(staffId: string): Promise<AppState>
   /** Calls onChange when the data changes somewhere else (another tab or device). Returns the unsubscribe. */

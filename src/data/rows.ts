@@ -1,5 +1,6 @@
 import type { LockChoice, TaskChanges } from '../domain/queue.ts'
 import type { Car, Section, Slot, Staff, Task, TaskPhoto, Yard } from '../domain/types.ts'
+import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { Database } from './database.types.ts'
 import type { LogEntry, TaskDraft } from './store.ts'
@@ -17,6 +18,19 @@ export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.i
 export const toSlot = (r: Row<'slots'>): Slot => ({ yardId: r.yard_id, code: r.code, x: r.x, y: r.y, vertical: r.vertical, sectionId: r.section_id })
 
 export const toPhoto = (r: Row<'task_photos'>): TaskPhoto => ({ taskId: r.task_id, path: r.path, uploadedBy: r.uploaded_by, uploadedAt: r.uploaded_at })
+
+/** The view's columns are all nullable in the generated types; the view never returns nulls for these. */
+export const toHistoryRow = (r: Database['public']['Views']['job_history']['Row']): HistoryRow => ({
+  id: r.id!,
+  kind: r.kind as HistoryKind,
+  at: new Date(r.at!).toISOString(),
+  type: r.type,
+  rego: r.rego,
+  askedBy: r.asked_by!,
+  flagged: r.flagged ?? false,
+  details: r.details ?? '',
+  note: r.note,
+})
 
 export const toSection = (r: Row<'sections'>): Section => ({
   id: r.id,

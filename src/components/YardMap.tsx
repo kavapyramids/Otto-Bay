@@ -151,6 +151,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
         <p className="text-sm text-ink-muted">{carPlace(car, state.yards)}</p>
         <div className="flex flex-wrap items-center gap-3">
           <StatusTag status={shown} />
+          <HistoryLink rego={car.rego} />
           {me && car.status !== 'sold' && canSetCarStatus(me, 'sold') && (
             <button type="button" className={BTN} onClick={() => void setStatus('sold')}>
               Mark as sold
@@ -185,6 +186,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
         ))}
       </div>
       {shown === 'being_groomed' && <StatusTag status={shown} />}
+      <HistoryLink rego={car.rego} />
     </div>
   )
 
@@ -269,5 +271,14 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
         )}
       </div>
     </form>
+  )
+}
+
+/** Opens the car's past jobs and status changes. */
+function HistoryLink({ rego }: { rego: string }) {
+  return (
+    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className="text-sm font-semibold underline hover:text-red-text">
+      History
+    </Link>
   )
 }

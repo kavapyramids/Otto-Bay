@@ -48,6 +48,9 @@ export default function App() {
               <NavLink to="/groomer" className={tab}>
                 Groomer
               </NavLink>
+              <NavLink to="/history" className={tab}>
+                History
+              </NavLink>
               {can(me, 'viewReports') && (
                 <NavLink to="/reports" className={tab}>
                   Reports

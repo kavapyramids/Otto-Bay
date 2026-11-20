@@ -68,8 +68,8 @@ export default function RegoSearch({ me }: { me: Staff }) {
                 const job = openJob(state.tasks, car.rego)
                 const search = car.yardId ? `?yard=${car.yardId}&car=${car.rego}` : `?car=${car.rego}`
                 return (
-                  <li key={car.rego}>
-                    <Link to={`${page}${search}`} onClick={done} className="block rounded-sm p-2 hover:bg-surface-alt focus-visible:bg-surface-alt">
+                  <li key={car.rego} className="flex items-start gap-1">
+                    <Link to={`${page}${search}`} onClick={done} className="block flex-1 rounded-sm p-2 hover:bg-surface-alt focus-visible:bg-surface-alt">
                       <span className="flex flex-wrap items-center gap-x-2">
                         <span className="rounded-sm border border-ink px-1.5 font-mono font-semibold">{car.rego}</span>
                         <span className="text-sm text-ink-muted">
@@ -85,6 +85,9 @@ export default function RegoSearch({ me }: { me: Staff }) {
                           </span>
                         )}
                       </span>
+                    </Link>
+                    <Link to={`/history?rego=${car.rego}`} onClick={done} className="shrink-0 rounded-sm p-2 text-sm font-semibold underline hover:bg-surface-alt">
+                      History
                     </Link>
                   </li>
                 )

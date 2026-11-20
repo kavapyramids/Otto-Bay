@@ -1,0 +1,242 @@
+import { TZDate } from '@date-fns/tz'
+import { format } from 'date-fns'
+import { Download, Flag } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
+import PhotoThumbs from '../components/PhotoThumbs.tsx'
+import { BTN, RegoPlate } from '../components/TaskCard.tsx'
+import type { LogEntry } from '../data/store.ts'
+import { carSummary, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
+import { canEditYards } from '../domain/permissions.ts'
+import { TASK_TYPES, type TaskType } from '../domain/types.ts'
+import { YARD_TZ } from '../lib/time.ts'
+import { useApp, useMe } from '../state.tsx'
+
+const when = (iso: string) => format(new TZDate(iso, YARD_TZ), 'EEE d MMM yyyy, h:mm aaa')
+
+/** Everyone's job history (Phase 6): filters live in the URL, rows load 50 at a time, managers export CSV. */
+export default function History() {
+  const { state, store } = useApp()
+  const me = useMe()
+  const [params, setParams] = useSearchParams()
+  const filters = readFilters(params)
+  const key = writeFilters(filters).toString()
+  const [rows, setRows] = useState<HistoryRow[]>([])
+  const [page, setPage] = useState(0)
+  const [more, setMore] = useState(false)
+  // Which page of which filters is on screen; anything else is still loading.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null)
+  const [failed, setFailed] = useState<string | null>(null)
+  // A new filter starts again at the first page.
+  const [shownKey, setShownKey] = useState(key)
+  if (shownKey !== key) {
+    setShownKey(key)
+    setPage(0)
+    setRows([])
+  }
+
+  const loading = loadedFor !== `${key}#${page}`
+
+  useEffect(() => {
+    let live = true
+    store.loadHistory(toQuery(readFilters(new URLSearchParams(key))), page).then(
+      (r) => {
+        if (!live) return
+        setRows((before) => (page === 0 ? r.rows : [...before, ...r.rows]))
+        setMore(r.more)
+        setFailed(null)
+        setLoadedFor(`${key}#${page}`)
+      },
+      (e: unknown) => {
+        if (!live) return
+        setFailed(e instanceof Error ? e.message : String(e))
+        setLoadedFor(`${key}#${page}`)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [key, page, store])
+
+  // The form shows a draft, so typing never waits on the URL; a URL change from elsewhere (Clear filters, a
+  // History link) replaces the draft.
+  const [draft, setDraft] = useState(filters)
+  const [draftKey, setDraftKey] = useState(key)
+  if (draftKey !== key) {
+    setDraftKey(key)
+    setDraft(filters)
+  }
+  const set = (next: Partial<HistoryFilters>) => {
+    const f = { ...draft, ...next }
+    const k = writeFilters(f).toString()
+    setDraft(f)
+    setDraftKey(k)
+    setParams(k, { replace: true })
+  }
+  const name = (id: string) => state.staff.find((s) => s.id === id)?.name ?? 'Someone'
+  const askers = state.staff.filter((s) => s.role !== 'groomer')
+
+  async function exportCsv() {
+    // Every page of the filtered list, not just the ones on screen.
+    const all: HistoryRow[] = []
+    for (let p = 0; ; p++) {
+      const r = await store.loadHistory(toQuery(filters), p)
+      all.push(...r.rows)
+      if (!r.more) break
+    }
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([historyCsv(all, state.staff)], { type: 'text/csv' }))
+    link.download = `groomers-bay-history-${format(new Date(), 'yyyy-MM-dd')}.csv`
+    link.click()
+    URL.revokeObjectURL(link.href)
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-display text-[28px] leading-8 font-bold">History</h1>
+        {canEditYards(me) && (
+          <button type="button" className={`${BTN} flex items-center gap-2`} onClick={() => void exportCsv().catch((e: unknown) => setFailed(String(e)))}>
+            <Download className="size-4" aria-hidden />
+            Download CSV
+          </button>
+        )}
+      </div>
+
+      <form role="search" aria-label="Filter the history" className="grid grid-cols-2 gap-3 rounded-md border border-line bg-surface p-4 sm:grid-cols-3" onSubmit={(e) => e.preventDefault()}>
+        <label className="grid gap-1">
+          <span className="label">From</span>
+          <input type="date" value={draft.from ?? ''} onChange={(e) => set({ from: e.target.value || null })} />
+        </label>
+        <label className="grid gap-1">
+          <span className="label">To</span>
+          <input type="date" value={draft.to ?? ''} onChange={(e) => set({ to: e.target.value || null })} />
+        </label>
+        <label className="grid gap-1">
+          <span className="label">Job type</span>
+          <select value={draft.type ?? ''} onChange={(e) => set({ type: (e.target.value || null) as TaskType | null })}>
+            <option value="">Any job</option>
+            {TASK_TYPES.map((t) => (
+              <option key={t}>{t}</option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          <span className="label">Who asked</span>
+          <select value={draft.askedBy ?? ''} onChange={(e) => set({ askedBy: e.target.value || null })}>
+            <option value="">Anyone</option>
+            {askers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          <span className="label">Rego</span>
+          <input
+            value={draft.rego ?? ''}
+            maxLength={8}
+            className="font-mono uppercase"
+            onChange={(e) => set({ rego: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') || null })}
+          />
+        </label>
+        <label className="flex items-center gap-2 self-end pb-2">
+          <input type="checkbox" checked={draft.flagged} className="size-5 accent-red" onChange={(e) => set({ flagged: e.target.checked })} />
+          Flagged only
+        </label>
+        {key && (
+          <button type="button" className="col-span-full justify-self-start text-sm underline" onClick={() => setParams({}, { replace: true })}>
+            Clear filters
+          </button>
+        )}
+      </form>
+
+      {filters.rego && state.cars.some((c) => c.rego === filters.rego) && <CarHistory rego={filters.rego} />}
+
+      {failed && (
+        <p role="alert" className="font-semibold text-red-text">
+          The history couldn't load. {failed}
+        </p>
+      )}
+      {rows.length ? (
+        <ol aria-label="Past jobs" className="space-y-3">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <article aria-label={`${r.type ?? 'Sorted it myself'}${r.rego ? ` ${r.rego}` : ''}`} className="rounded-md border border-line bg-surface p-3">
+                <p className="flex flex-wrap items-center gap-2 text-sm">
+                  <span className="font-mono text-ink-muted">{when(r.at)}</span>
+                  <span className={`rounded-full border px-2 text-xs font-semibold ${r.kind === 'done' ? 'border-free text-free' : 'border-line text-ink-muted'}`}>{KIND_LABEL[r.kind]}</span>
+                  {r.flagged && (
+                    <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">
+                      <Flag className="size-3" aria-hidden />
+                      Flagged
+                    </span>
+                  )}
+                </p>
+                <p className="mt-1 flex flex-wrap items-center gap-2">
+                  <span className="font-display text-lg font-bold">{r.type ?? 'Sorted it myself'}</span>
+                  {r.rego && <RegoPlate rego={r.rego} />}
+                </p>
+                <p className="mt-1 text-sm text-ink-muted">
+                  {r.kind === 'sorted_myself' ? `${name(r.askedBy)} sorted it themselves` : `Asked by ${name(r.askedBy)}`}
+                  {r.details && ` · ${r.details}`}
+                </p>
+                {r.note && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{r.note}”</p>}
+                {r.kind === 'done' && r.type && <PhotoThumbs task={{ id: r.id, type: r.type, rego: r.rego }} />}
+              </article>
+            </li>
+          ))}
+        </ol>
+      ) : (
+        !loading && !failed && <p className="text-ink-muted">{key ? 'No jobs match these filters.' : 'No past jobs yet.'}</p>
+      )}
+      {loading && <p className="text-sm text-ink-muted">Loading…</p>}
+      {more && !loading && (
+        <button type="button" className={BTN} onClick={() => setPage((p) => p + 1)}>
+          Show older jobs
+        </button>
+      )}
+    </div>
+  )
+}
+
+/** A car's history: when it was last groomed, how often this month, and its status changes. */
+function CarHistory({ rego }: { rego: string }) {
+  const { state, store, now } = useApp()
+  const [changes, setChanges] = useState<LogEntry[] | null>(null)
+  const summary = carSummary(state.tasks, rego, now)
+  const name = (id: string) => state.staff.find((s) => s.id === id)?.name ?? 'Someone'
+
+  useEffect(() => {
+    let live = true
+    store.carStatusLog(rego).then(
+      (c) => live && setChanges(c),
+      () => live && setChanges([]),
+    )
+    return () => {
+      live = false
+    }
+  }, [rego, store, state.cars])
+
+  return (
+    <section aria-label={`History of ${rego}`} className="space-y-2 rounded-md border border-line bg-surface-alt p-4">
+      <p className="flex flex-wrap items-center gap-2">
+        <RegoPlate rego={rego} />
+        <span>
+          {summary.lastGroomed ? `Last groomed ${when(summary.lastGroomed)}.` : 'No groom on record yet.'} Groomed {summary.groomsThisMonth}{' '}
+          {summary.groomsThisMonth === 1 ? 'time' : 'times'} this month.
+        </span>
+      </p>
+      {changes && changes.length > 0 && (
+        <ul aria-label="Status changes" className="space-y-0.5 text-sm text-ink-muted">
+          {changes.map((e) => (
+            <li key={`${e.at}-${e.staffId}`}>
+              Status changed by {name(e.staffId)}, {when(e.at)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  )
+}

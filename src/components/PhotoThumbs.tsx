@@ -5,8 +5,8 @@ import type { Task } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
 
 /** A finished job's photos as small thumbnails; tap one to see it full size. Shows nothing when there are none. */
-export default function PhotoThumbs({ task }: { task: Task }) {
-  const { state, photoUrls } = useApp()
+export default function PhotoThumbs({ task }: { task: Pick<Task, 'id' | 'type' | 'rego'> }) {
+  const { state, store } = useApp()
   const photos = photosOf(state.photos, task.id)
   const key = photos.map((p) => p.path).join('|')
   const [urls, setUrls] = useState<Record<string, string>>({})
@@ -18,14 +18,14 @@ export default function PhotoThumbs({ task }: { task: Task }) {
   useEffect(() => {
     if (!key) return
     let live = true
-    photoUrls(key.split('|')).then(
+    store.photoUrls(key.split('|')).then(
       (u) => live && (setUrls(u), setFailed(false)),
       () => live && setFailed(true),
     )
     return () => {
       live = false
     }
-  }, [key, photoUrls])
+  }, [key, store])
 
   useEffect(() => {
     if (open !== null && !dialog.current?.open) dialog.current?.showModal()
