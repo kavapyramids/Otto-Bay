@@ -8,6 +8,8 @@ node_modules/
 dist/
 dist-ssr/
 *.local
+# Demo PINs (scripts/create-logins.mjs)
+*.local.md
 *.tsbuildinfo
 
 # Logs

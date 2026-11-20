@@ -15,7 +15,7 @@ function seedState(): AppState {
 /**
  * The in-browser demo version of the data layer: the whole state lives in one localStorage key.
  * Permission and task rules come from src/domain, so the Supabase version can reuse them.
- * ponytail: one device only, no live updates between devices; Supabase Realtime covers that in Phase 3.
+ * ponytail: one device only, tabs update each other through the storage event; Supabase Realtime covers devices.
  */
 export function createDemoStore(storage: StorageLike = localStorage, now: () => Date = () => new Date()): DataStore {
   function read(): AppState {
@@ -92,13 +92,11 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         flagged: false,
       }
       const placed = placeRequest(state.tasks, task, choice)
-      const self = placed.outcome === 'self'
-      return write(
-        withLog({ ...state, tasks: placed.tasks }, staffId, self ? 'sorted_myself' : 'created', {
-          taskId: self ? null : task.id,
-          rego: draft.rego,
-        }),
+      const taskId = placed.outcome === 'self' ? null : task.id
+      const next = write(
+        withLog({ ...state, tasks: placed.tasks }, staffId, taskId ? 'created' : 'sorted_myself', { taskId, rego: draft.rego }),
       )
+      return { state: next, taskId }
     },
 
     async startTask(staffId, taskId) {
@@ -120,11 +118,12 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return write(withLog({ ...state, tasks: cancelTask(state.tasks, taskId) }, staffId, 'cancelled', { taskId }))
     },
 
-    async saveCar(staffId, car) {
+    async saveCar(staffId, car, isNew = false) {
       const state = read()
       allow(can(actor(state, staffId), 'editCars'))
-      checkParking(state, car)
       const exists = state.cars.some((c) => c.rego === car.rego)
+      if (isNew && exists) throw new Error('Rego already exists')
+      checkParking(state, car)
       const cars = exists ? state.cars.map((c) => (c.rego === car.rego ? car : c)) : [...state.cars, car]
       return write(withLog({ ...state, cars }, staffId, 'car_saved', { rego: car.rego }))
     },
@@ -137,9 +136,19 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego }))
     },
 
-    async reset() {
+    async reset(staffId) {
+      allow(actor(read(), staffId).role === 'gm')
       storage.removeItem(KEY)
       return read()
+    },
+
+    subscribe(onChange) {
+      // Another tab on this device changed the demo data (key null means storage was cleared).
+      const onStorage = (e: StorageEvent) => {
+        if (e.key === KEY || e.key === null) onChange()
+      }
+      window.addEventListener('storage', onStorage)
+      return () => window.removeEventListener('storage', onStorage)
     },
   }
 }

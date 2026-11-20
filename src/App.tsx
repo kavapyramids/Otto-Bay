@@ -8,7 +8,7 @@ const tab = ({ isActive }: { isActive: boolean }) =>
   }`
 
 export default function App() {
-  const { me, setMe, error, clearError } = useApp()
+  const { me, authKind, signOut, error, clearError } = useApp()
   const { pathname } = useLocation()
   if (!me && pathname !== '/') return <Navigate to="/" replace />
 
@@ -27,8 +27,8 @@ export default function App() {
             <p className="text-sm text-ink-muted">
               Signed in as <span className="font-semibold text-ink">{me.name}</span>
               {' · '}
-              <button type="button" onClick={() => setMe(null)} className="underline hover:text-ink">
-                Switch person
+              <button type="button" onClick={() => void signOut()} className="underline hover:text-ink">
+                {authKind === 'pin' ? 'Sign out' : 'Switch person'}
               </button>
             </p>
           )}

@@ -68,5 +68,6 @@ test('office creates a task, Eyad finishes it with a flag, the board shows it', 
   await expect(board.getByRole('heading', { name: 'Done today (1)' })).toBeVisible()
   await expect(board.getByRole('heading', { name: 'Flagged (1)' })).toBeVisible()
   await expect(board.getByText('“Car was in L-2, not L-1”').first()).toBeVisible()
-  await expect(page.getByText('Eyad is free')).toBeVisible()
+  // GBB404 is queued but Eyad hasn't tapped Start, so he isn't "free".
+  await expect(page.getByText('Eyad has 1 job waiting to start')).toBeVisible()
 })

@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { carPlace } from '../lib/slots.ts'
+import { timedLabel } from '../lib/time.ts'
 import { useApp } from '../state.tsx'
 
 /** Card colours from the brand guide's time-warning table. The countdown is always written out too. */
@@ -48,7 +49,7 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
   const style = CARD[colour]
   const asker = state.staff.find((s) => s.id === task.createdBy)?.name ?? task.createdBy
   const car = task.rego ? state.cars.find((c) => c.rego === task.rego) : undefined
-  const timed = task.startBy ? `Start by ${format(new Date(task.startBy), 'h:mm aaa')}` : task.doneBy ? `Done by ${format(new Date(task.doneBy), 'h:mm aaa')}` : null
+  const timed = timedLabel(task, now)
   const finished = task.status === 'done' || task.status === 'cancelled'
 
   return (

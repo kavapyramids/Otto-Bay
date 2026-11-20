@@ -7,6 +7,7 @@ import type { TaskDraft } from '../data/store.ts'
 import { can, canCancel } from '../domain/permissions.ts'
 import { doneToday, queueOrder, type LockChoice } from '../domain/queue.ts'
 import type { Task } from '../domain/types.ts'
+import { groomerStatus } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
 
 /** The office dashboard, desktop-first: Eyad's status, the new task form, the task board and view-only yards. */
@@ -19,16 +20,22 @@ export default function OfficeDashboard() {
   const queued = queueOrder(state.tasks, state.staff)
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
-  const busy = inProgress[0]
+  const status = groomerStatus(groomer, state.tasks)
+  const busy = status.kind === 'busy' ? status.task : undefined
+  const dot = { busy: 'bg-red', waiting: 'bg-soon', free: 'bg-free' }[status.kind]
 
   async function create(draft: TaskDraft, choice?: LockChoice) {
-    const next = await act((store) => store.createTask(me.id, draft, choice))
+    let taskId: string | null = null
+    const next = await act(async (store) => {
+      const created = await store.createTask(me.id, draft, choice)
+      taskId = created.taskId
+      return created.state
+    })
     if (!next) return false
-    if (choice === 'self') {
+    if (!taskId) {
       setSent("Logged: you're sorting it yourself.")
     } else {
-      const newest = next.tasks[next.tasks.length - 1]
-      const place = queueOrder(next.tasks, next.staff).findIndex((t) => t.id === newest.id)
+      const place = queueOrder(next.tasks, next.staff).findIndex((t) => t.id === taskId)
       const busyNow = next.tasks.some((t) => t.status === 'in_progress')
       setSent(
         place === 0 && !busyNow
@@ -43,7 +50,7 @@ export default function OfficeDashboard() {
 
   async function reset() {
     if (window.confirm('Reset the demo? This clears every task and puts the cars back.')) {
-      if (await act((store) => store.reset())) setSent(null)
+      if (await act((store) => store.reset(me.id))) setSent(null)
     }
   }
 
@@ -58,14 +65,14 @@ export default function OfficeDashboard() {
     <div className="mx-auto max-w-6xl space-y-8">
       <section aria-label="Groomer status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface p-4">
         <p className="flex items-center gap-3 font-display text-2xl font-bold">
-          <span className={`size-3 rounded-full ${busy ? 'bg-red' : 'bg-free'}`} aria-hidden />
+          <span className={`size-3 rounded-full ${dot}`} aria-hidden />
           {busy ? (
             <span>
-              {groomer} is on: {busy.type}
+              {status.text}
               {busy.rego && <span className="font-mono"> {busy.rego}</span>}
             </span>
           ) : (
-            <span className="text-free">{groomer} is free</span>
+            <span className={status.kind === 'free' ? 'text-free' : undefined}>{status.text}</span>
           )}
         </p>
         <p className="flex items-center gap-4 text-ink-muted">
