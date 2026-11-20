@@ -15,6 +15,8 @@ interface TaskFormProps {
   /** Edit mode: the queued task being changed. Its type stays, and saving never asks the question. */
   editing?: Task
   onCancel?: () => void
+  /** A new task's rego filled in already (from search's "Send a job for this rego"). */
+  defaultRego?: string
 }
 
 /** "HH:mm" for the time input from a task's Start by or Done by. */
@@ -44,7 +46,7 @@ function readDraft(form: HTMLFormElement, editing?: Task): TaskDraft {
 }
 
 /** The office's task form: a new task (asking `ask` first when there is one), or edit mode for a queued task. */
-export default function TaskForm({ ask, cars, onSubmit, editing, onCancel }: TaskFormProps) {
+export default function TaskForm({ ask, cars, onSubmit, editing, onCancel, defaultRego }: TaskFormProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const [asking, setAsking] = useState(false)
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
@@ -77,7 +79,7 @@ export default function TaskForm({ ask, cars, onSubmit, editing, onCancel }: Tas
         </label>
         <label className="grid gap-1">
           <span className="label">Rego</span>
-          <input name="rego" defaultValue={editing?.rego ?? ''} autoFocus={editing !== undefined} list={`${headingId}-cars`} placeholder="Pick or type" pattern="[A-Za-z0-9]{1,8}" className="font-mono uppercase placeholder:font-sans placeholder:normal-case" />
+          <input name="rego" defaultValue={editing?.rego ?? defaultRego ?? ''} autoFocus={editing !== undefined} list={`${headingId}-cars`} placeholder="Pick or type" pattern="[A-Za-z0-9]{1,8}" className="font-mono uppercase placeholder:font-sans placeholder:normal-case" />
         </label>
         <label className="grid gap-1 sm:col-span-2 lg:col-span-1">
           <span className="label">Details</span>

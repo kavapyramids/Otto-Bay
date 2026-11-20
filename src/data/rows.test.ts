@@ -61,12 +61,13 @@ describe('database rows to app shapes', () => {
       rank: 0,
       shiftStatus: 'on_break',
     })
-    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'main', slot: 'L-1' })).toEqual({
+    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'main', slot: 'L-1', status: 'sold' })).toEqual({
       rego: 'GBA101',
       make: 'Toyota RAV4',
       colour: 'White',
       yardId: 'main',
       slot: 'L-1',
+      status: 'sold',
     })
     expect(toSlot({ yard_id: 'main', code: 'L-1', x: 14, y: 30, vertical: false })).toEqual({ yardId: 'main', code: 'L-1', x: 14, y: 30, vertical: false })
     expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, rego: 'GBA101' })).toEqual({
@@ -96,7 +97,7 @@ describe('app shapes to function arguments', () => {
   })
 
   it('saves a parked car with its bay, and an unparked one without', () => {
-    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'main', slot: 'L-1' }, true)).toEqual({
+    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'main', slot: 'L-1', status: 'ready' }, true)).toEqual({
       p_rego: 'GBA101',
       p_make: 'Toyota RAV4',
       p_colour: 'White',
@@ -104,7 +105,7 @@ describe('app shapes to function arguments', () => {
       p_slot: 'L-1',
       p_is_new: true,
     })
-    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null }, false)).toEqual({
+    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' }, false)).toEqual({
       p_rego: 'GBA101',
       p_make: 'Toyota RAV4',
       p_colour: 'White',

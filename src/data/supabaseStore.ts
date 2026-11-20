@@ -86,6 +86,11 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
+    async setCarStatus(_staffId, rego, status) {
+      check(await db.rpc('set_car_status', { p_rego: rego, p_status: status }))
+      return load()
+    },
+
     async reset() {
       check(await db.rpc('reset_demo'))
       return load()

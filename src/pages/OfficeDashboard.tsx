@@ -1,5 +1,6 @@
 import { RotateCcw } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { useSearchParams } from 'react-router'
 import TaskCard, { BTN } from '../components/TaskCard.tsx'
 import TaskForm from '../components/TaskForm.tsx'
 import YardMap from '../components/YardMap.tsx'
@@ -16,6 +17,10 @@ export default function OfficeDashboard() {
   const me = useMe()
   const [sent, setSent] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  // Search's "Send a job for GBX123 anyway" lands here with ?rego=. Only a valid rego is used.
+  const [params, setParams] = useSearchParams()
+  const askedRego = params.get('rego')
+  const prefill = askedRego && /^[A-Z0-9]{1,8}$/.test(askedRego) ? askedRego : undefined
   const groomerStaff = state.staff.find((s) => s.role === 'groomer')
   const groomer = groomerStaff?.name ?? 'The groomer'
   const shift = groomerStaff?.shiftStatus ?? 'on_shift'
@@ -35,6 +40,11 @@ export default function OfficeDashboard() {
       return created.state
     })
     if (!next) return false
+    if (askedRego) {
+      const rest = new URLSearchParams(params)
+      rest.delete('rego')
+      setParams(rest, { replace: true, preventScrollReset: true })
+    }
     if (!taskId) {
       setSent("Logged: you're sorting it yourself.")
     } else {
@@ -131,7 +141,8 @@ export default function OfficeDashboard() {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <div className="space-y-3">
           {can(me, 'createTask') ? (
-            <TaskForm ask={lockQuestion(groomer, state.tasks, shift)} cars={state.cars} onSubmit={create} />
+            // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
+            <TaskForm key={prefill ?? ''} ask={lockQuestion(groomer, state.tasks, shift)} cars={state.cars} onSubmit={create} defaultRego={prefill} />
           ) : (
             <p className="rounded-md border border-line bg-surface p-4 text-ink-muted">The office sends tasks from here. You're signed in as {me.name}.</p>
           )}

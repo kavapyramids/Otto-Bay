@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import sampleSql from '../../supabase/migrations/20261122000100_demo_story.sql?raw'
+import carSql from '../../supabase/migrations/20261123000000_car_status.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
 import { CARS, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
@@ -145,7 +146,7 @@ describe('sample data (what a reset sets up)', () => {
   })
 
   it('the live reset (SQL migration) uses the same cars, jobs and log entries', () => {
-    for (const c of CARS) expect(sql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}')`)
+    for (const c of CARS) expect(carSql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}')`)
     for (const rego of ['GBA101', 'GBA303', 'GBB404']) expect(sql).toContain(`'${rego}'`)
     for (const [days, at, wait, work, type, priority, asker, rego, due, note] of HISTORY)
       expect(sql).toContain(`(${[days, at, wait, work, type, priority, nameOf(asker), rego, due, note].map(sqlText).join(', ')})`)
@@ -283,10 +284,11 @@ describe('cars through the store', () => {
   it('Eyad can add a new car and remove one', async () => {
     const added = await store.saveCar(
       'eyad',
-      { rego: 'TST100', make: 'Toyota Prius', colour: 'Silver', yardId: null, slot: null },
+      { rego: 'TST100', make: 'Toyota Prius', colour: 'Silver', yardId: null, slot: null, status: 'ready' },
       true,
     )
-    expect(added.cars.some((c) => c.rego === 'TST100')).toBe(true)
+    // A new car always starts as Needs groom, whatever the form sent (same as save_car).
+    expect(added.cars.find((c) => c.rego === 'TST100')?.status).toBe('needs_groom')
     const removed = await store.removeCar('eyad', 'TST100')
     expect(removed.cars.some((c) => c.rego === 'TST100')).toBe(false)
   })
@@ -297,6 +299,48 @@ describe('cars through the store', () => {
     await expect(store.saveCar('eyad', copy, true)).rejects.toThrow('Rego already exists')
     const state = await store.saveCar('eyad', copy)
     expect(state.cars.find((c) => c.rego === copy.rego)?.make).toBe('Toyota Prius')
+  })
+})
+
+describe('car status through the store', () => {
+  const statusOf = (state: AppState, rego: string) => state.cars.find((c) => c.rego === rego)?.status
+
+  it('the sample cars have a mix of statuses', async () => {
+    const { cars } = await store.load()
+    expect(new Set(cars.map((c) => c.status))).toEqual(new Set(['needs_groom', 'ready', 'sold', 'on_hold']))
+  })
+
+  it('Eyad sets any status and it is logged; the same status again adds nothing', async () => {
+    const state = await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+    expect(statusOf(state, 'GBA202')).toBe('on_hold')
+    expect(state.log.at(-1)).toMatchObject({ staffId: 'eyad', action: 'car_status', rego: 'GBA202' })
+    const again = await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+    expect(again.log).toHaveLength(state.log.length)
+  })
+
+  it('office staff can mark a car sold, and nothing else', async () => {
+    expect(statusOf(await store.setCarStatus('rosie', 'GBA202', 'sold'), 'GBA202')).toBe('sold')
+    await expect(store.setCarStatus('rj', 'GBA202', 'ready')).rejects.toThrow(/not allowed/)
+    await expect(store.setCarStatus('eyad', 'NOPE1', 'ready')).rejects.toThrow(/Unknown car/)
+  })
+
+  it('finishing a Groom job makes the car Ready (logged); a flagged one leaves it alone', async () => {
+    const { taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA202' })
+    await store.startTask('eyad', taskId!)
+    const done = await store.finishTask('eyad', taskId!)
+    expect(statusOf(done, 'GBA202')).toBe('ready')
+    expect(done.log.slice(-2).map((e) => e.action)).toEqual(['finished', 'car_status'])
+
+    const flagged = await store.createTask('rosie', { ...draft, rego: 'GBB616' })
+    await store.startTask('eyad', flagged.taskId!)
+    expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBB616')).toBe('needs_groom')
+  })
+
+  it('editing or moving a car keeps its status', async () => {
+    const { cars } = await store.load()
+    const sold = cars.find((c) => c.status === 'sold')!
+    const moved = await store.saveCar('eyad', { ...sold, yardId: null, slot: null, status: 'ready' })
+    expect(statusOf(moved, sold.rego)).toBe('sold')
   })
 })
 

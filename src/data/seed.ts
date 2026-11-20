@@ -43,19 +43,22 @@ export const SLOTS: Slot[] = [
   ...standInSlots('st-david', 0, [2, 3], [1, 6]),
 ]
 
-/** Made-up regos only. Kept in step with private.seed_cars() in supabase/migrations/20261122000100_demo_story.sql. */
+/**
+ * Made-up regos only, with a mix of statuses. Kept in step with private.seed_cars() in
+ * supabase/migrations/20261123000000_car_status.sql (a test checks they match).
+ */
 export const CARS: Car[] = [
-  { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'main', slot: 'L-1' },
-  { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'main', slot: 'M1-2' },
-  { rego: 'GBA303', make: 'Toyota Hilux', colour: 'Black', yardId: 'main', slot: 'R2-4' },
-  { rego: 'GBA414', make: 'Toyota C-HR', colour: 'White', yardId: 'main', slot: 'L-3' },
-  { rego: 'GBA525', make: 'Toyota Highlander', colour: 'Grey', yardId: 'main', slot: 'M2-3' },
-  { rego: 'GBB404', make: 'Toyota Yaris', colour: 'Blue', yardId: 'moorhouse', slot: 'M1-1' },
-  { rego: 'GBB505', make: 'Toyota Land Cruiser', colour: 'Silver', yardId: 'moorhouse', slot: 'R1-3' },
-  { rego: 'GBB616', make: 'Toyota Prius', colour: 'Silver', yardId: 'moorhouse', slot: 'R2-2' },
-  { rego: 'GBC606', make: 'Toyota Camry', colour: 'Grey', yardId: 'st-david', slot: 'R1-2' },
-  { rego: 'GBC727', make: 'Toyota Hiace', colour: 'White', yardId: 'st-david', slot: 'M1-1' },
-  { rego: 'GBC838', make: 'Toyota bZ4X', colour: 'Blue', yardId: 'st-david', slot: 'R1-5' },
+  { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'main', slot: 'L-1', status: 'ready' },
+  { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'main', slot: 'M1-2', status: 'needs_groom' },
+  { rego: 'GBA303', make: 'Toyota Hilux', colour: 'Black', yardId: 'main', slot: 'R2-4', status: 'sold' },
+  { rego: 'GBA414', make: 'Toyota C-HR', colour: 'White', yardId: 'main', slot: 'L-3', status: 'ready' },
+  { rego: 'GBA525', make: 'Toyota Highlander', colour: 'Grey', yardId: 'main', slot: 'M2-3', status: 'on_hold' },
+  { rego: 'GBB404', make: 'Toyota Yaris', colour: 'Blue', yardId: 'moorhouse', slot: 'M1-1', status: 'needs_groom' },
+  { rego: 'GBB505', make: 'Toyota Land Cruiser', colour: 'Silver', yardId: 'moorhouse', slot: 'R1-3', status: 'ready' },
+  { rego: 'GBB616', make: 'Toyota Prius', colour: 'Silver', yardId: 'moorhouse', slot: 'R2-2', status: 'needs_groom' },
+  { rego: 'GBC606', make: 'Toyota Camry', colour: 'Grey', yardId: 'st-david', slot: 'R1-2', status: 'ready' },
+  { rego: 'GBC727', make: 'Toyota Hiace', colour: 'White', yardId: 'st-david', slot: 'M1-1', status: 'sold' },
+  { rego: 'GBC838', make: 'Toyota bZ4X', colour: 'Blue', yardId: 'st-david', slot: 'R1-5', status: 'needs_groom' },
 ]
 
 /** A finished job from the past week: [days ago, asked at (hh:mm), wait min, work min, type, priority, asked by, rego, done by (min after asking), flag note]. */

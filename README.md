@@ -44,6 +44,17 @@ The current task is never interrupted.
 
 **Yard maps.** Maps of the main display yard and the Moorhouse and St David Street storage yards. Each bay shows the car parked in it, in its paint colour. Any rego on a task links to its bay. Only the groomer can add, move or remove cars.
 
+**Car status.** Every car on the maps shows what it needs, with an icon and a word: **Needs groom**, **Being groomed** (while its Groom job is under way), **Ready**, **Sold, awaiting pickup** or **On hold**. The groomer sets any status; the office can mark a car sold. Finishing a Groom job sets the car to Ready, unless it was flagged or the car is sold. Under the map, each yard's counts: "Moorhouse: 1 ready, 2 need a groom".
+
+**Find a rego.** The search box in the header finds a car from part of its rego, in any yard, with its bay, status and any open job. Tap it to open that yard's map with the car picked. It searches what's already loaded, so it works offline too. No match? The office can send a job for that rego anyway.
+
+**Job alerts.** While the app is open, or in a background tab:
+- the groomer gets a banner, a short sound and (if allowed) a system notification when a job comes in, or when a manager bumps a job to the top of his queue;
+- the person who asked hears when their job is started, finished or flagged;
+- the branch manager and general manager hear about every flag.
+
+Tap **Turn on alerts** in the header to allow system notifications. On iPhone, add Groomers Bay to the Home Screen first (Share, then Add to Home Screen). Alerts when the app is fully closed need Web Push, which is a later phase.
+
 ## Status and roadmap
 
 The app is built in phases, each one a set of features. Each phase is one pull request into `main`.
@@ -54,9 +65,9 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 1 | Task rules (queue order, one-job lock, time warnings, permissions) with tests, and a demo data layer | Done |
 | Phase 2 | Office and groomer dashboards, yard maps, brand | Done |
 | Phase 3 | Supabase database, PIN sign-in for each person, live updates between devices, Vercel deploy | Done |
-| Phase 4 | Manager reports, editing and reprioritising queued jobs, the groomer's shift status, security fixes | In progress |
-| Phase 5 | Notifications, car status and search | Next |
-| Later | More groomers and branches, iPhone and Android apps | Later |
+| Phase 4 | Manager reports, editing and reprioritising queued jobs, the groomer's shift status, security fixes | Done |
+| Phase 5 | Job alerts while the app is open, car status on the yard maps, rego search | In progress |
+| Later | Alerts when the app is closed (Web Push), more groomers and branches, iPhone and Android apps | Later |
 
 The live app is at **https://groomers-bay.vercel.app**: each person taps their name and enters their own PIN, and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
 

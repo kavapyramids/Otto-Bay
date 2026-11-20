@@ -1,0 +1,43 @@
+import { CircleCheck, CirclePause, Droplets, Sparkles, Tag, type LucideIcon } from 'lucide-react'
+import { STATUS_LABEL, type ShownStatus } from '../domain/cars.ts'
+
+/**
+ * How each car status looks. Always an icon and a word together, never colour alone (brand guide).
+ * Colours are brand tokens: red for work to do, the amber "soon" while it's being done, green for ready.
+ */
+const STATUS_LOOK: Record<ShownStatus, { Icon: LucideIcon; text: string; stroke: string }> = {
+  needs_groom: { Icon: Droplets, text: 'text-red-text', stroke: 'var(--color-red-text)' },
+  being_groomed: { Icon: Sparkles, text: 'text-soon', stroke: 'var(--color-soon)' },
+  ready: { Icon: CircleCheck, text: 'text-free', stroke: 'var(--color-free)' },
+  sold: { Icon: Tag, text: 'text-ink', stroke: 'var(--color-ink)' },
+  on_hold: { Icon: CirclePause, text: 'text-ink-muted', stroke: 'var(--color-ink-muted)' },
+}
+
+/** Just the icon, in the surrounding text colour (e.g. on a pressed button). */
+export function StatusIcon({ status }: { status: ShownStatus }) {
+  const { Icon } = STATUS_LOOK[status]
+  return <Icon className="size-4 shrink-0" aria-hidden />
+}
+
+/** "✓ Ready" as a small chip: the status icon in its colour, then the word. */
+export function StatusTag({ status }: { status: ShownStatus }) {
+  const { Icon, text } = STATUS_LOOK[status]
+  return (
+    <span className={`inline-flex items-center gap-1 text-sm font-semibold ${text}`}>
+      <Icon className="size-4 shrink-0" aria-hidden />
+      {STATUS_LABEL[status]}
+    </span>
+  )
+}
+
+/** The status badge on a bay: a small disc on the bay's corner, so it never hides the rego or the paint colour. */
+export function StatusBadge({ status, cx, cy }: { status: ShownStatus; cx: number; cy: number }) {
+  const { Icon, stroke } = STATUS_LOOK[status]
+  const r = 7
+  return (
+    <g className="pointer-events-none" aria-hidden>
+      <circle cx={cx} cy={cy} r={r} fill="var(--color-surface)" stroke={stroke} strokeWidth={1.5} />
+      <Icon x={cx - 5} y={cy - 5} width={10} height={10} color={stroke} strokeWidth={2.5} />
+    </g>
+  )
+}

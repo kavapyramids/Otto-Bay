@@ -1,9 +1,11 @@
 import { useEffect, useRef, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { can } from '../domain/permissions.ts'
-import type { Car, Slot } from '../domain/types.ts'
+import { SHOWN_STATUSES, STATUS_LABEL, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
+import { can, canSetCarStatus } from '../domain/permissions.ts'
+import type { Car, CarStatus, Slot } from '../domain/types.ts'
 import { carPlace, slotLabel } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
+import { StatusBadge, StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
 
 /** Bay sizes in the seed's pixel grid (same as the v0.1.0 demo). */
@@ -86,7 +88,7 @@ export default function YardMap() {
               key={s.code}
               role="button"
               tabIndex={0}
-              aria-label={car ? `${car.rego}, ${slotLabel(s.code)}` : `Empty, ${slotLabel(s.code)}`}
+              aria-label={car ? `${car.rego}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, state.tasks)]}` : `Empty, ${slotLabel(s.code)}`}
               aria-pressed={picked}
               className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-red [&:focus-visible>rect]:stroke-3"
               onClick={select}
@@ -120,11 +122,14 @@ export default function YardMap() {
               >
                 {car ? car.rego : s.code}
               </text>
+              {car && <StatusBadge status={shownStatus(car, state.tasks)} cx={s.x + w} cy={s.y} />}
             </g>
           )
         })}
       </svg>
       )}
+
+      <MapKey />
 
       {unparked.length > 0 && (
         <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
@@ -135,11 +140,43 @@ export default function YardMap() {
       {focusCar ? (
         <CarPanel key={focusCar.rego} car={focusCar} editable={editable} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
       ) : focusSlot && editable ? (
-        <CarPanel key={`${yardId}-${focusSlot}`} car={{ rego: '', make: '', colour: 'White', yardId, slot: focusSlot }} editable onMoved={(c) => pick({ yard: yardId, car: c.rego })} isNew />
+        <CarPanel
+          key={`${yardId}-${focusSlot}`}
+          car={{ rego: '', make: '', colour: 'White', yardId, slot: focusSlot, status: 'needs_groom' }}
+          editable
+          onMoved={(c) => pick({ yard: yardId, car: c.rego })}
+          isNew
+        />
       ) : (
         <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only Eyad can change the yards.'}</p>
       )}
     </section>
+  )
+}
+
+/** The statuses Eyad sets by hand ("Being groomed" comes from the job in progress). */
+const SETTABLE: CarStatus[] = ['needs_groom', 'ready', 'sold', 'on_hold']
+
+/** Under the map: what each badge means, and each yard's counts ("Moorhouse: 1 ready, 2 need a groom"). */
+function MapKey() {
+  const { state } = useApp()
+  return (
+    <div className="space-y-2 text-sm">
+      <ul aria-label="Map key" className="flex flex-wrap gap-x-4 gap-y-1">
+        {SHOWN_STATUSES.map((s) => (
+          <li key={s}>
+            <StatusTag status={s} />
+          </li>
+        ))}
+      </ul>
+      <ul aria-label="Cars in each yard" className="space-y-0.5 text-ink-muted">
+        {state.yards.map((y) => (
+          <li key={y.id}>
+            <span className="font-semibold text-ink">{y.name}:</span> {statusSummary(yardCounts(state.cars, state.tasks, y.id))}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -155,19 +192,50 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
   const { state, me, act } = useApp()
   const [params, setParams] = useSearchParams()
 
+  const shown = shownStatus(car, state.tasks)
+  const setStatus = (status: CarStatus) => act((store) => store.setCarStatus(me!.id, car.rego, status))
+
   if (!editable) {
     return (
-      <div className="rounded-md border border-line bg-surface p-4">
-        <p className="flex items-center gap-2">
+      <div className="space-y-2 rounded-md border border-line bg-surface p-4">
+        <p className="flex flex-wrap items-center gap-2">
           <RegoPlate rego={car.rego} />
           <span>
             {car.colour} {car.make}
           </span>
         </p>
-        <p className="mt-1 text-sm text-ink-muted">{carPlace(car, state.yards)}</p>
+        <p className="text-sm text-ink-muted">{carPlace(car, state.yards)}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusTag status={shown} />
+          {me && car.status !== 'sold' && canSetCarStatus(me, 'sold') && (
+            <button type="button" className={BTN} onClick={() => void setStatus('sold')}>
+              Mark as sold
+            </button>
+          )}
+        </div>
       </div>
     )
   }
+
+  const statusButtons = !isNew && (
+    <div className="flex flex-wrap items-center gap-3">
+      <div role="group" aria-label={`Status of ${car.rego}`} className="grid grid-cols-2 overflow-hidden rounded-sm border border-line sm:flex">
+        {SETTABLE.map((s) => (
+          <button
+            key={s}
+            type="button"
+            aria-pressed={car.status === s}
+            onClick={() => car.status !== s && void setStatus(s)}
+            className={`flex items-center gap-1 px-3 py-2 text-sm font-semibold ${car.status === s ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+          >
+            <StatusIcon status={s} />
+            {s === 'sold' ? 'Sold' : STATUS_LABEL[s]}
+          </button>
+        ))}
+      </div>
+      {shown === 'being_groomed' && <StatusTag status={shown} />}
+    </div>
+  )
 
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -179,6 +247,8 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
       colour: String(f.get('colour')),
       yardId: yardId || null,
       slot: slot || null,
+      // Saving never changes the status (the store and save_car keep it); this just fills the shape.
+      status: car.status,
     }
     if (await act((store) => store.saveCar(me!.id, next, isNew))) onMoved(next)
   }
@@ -201,6 +271,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
   return (
     <form onSubmit={save} className="space-y-3 rounded-md border border-line bg-surface p-4">
       <h3 className="font-display text-lg font-semibold">{isNew ? `Add a car, ${carPlace(car, state.yards)}` : `Edit or move ${car.rego}`}</h3>
+      {statusButtons}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1">
           <span className="label">Rego</span>

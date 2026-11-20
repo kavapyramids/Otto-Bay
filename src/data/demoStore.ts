@@ -1,11 +1,12 @@
-import { can, canCancel, canEdit } from '../domain/permissions.ts'
+import { readyAfterFinish } from '../domain/cars.ts'
+import { can, canCancel, canEdit, canSetCarStatus } from '../domain/permissions.ts'
 import { cancelTask, editTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task } from '../domain/types.ts'
 import { CARS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import type { AppState, DataStore, LogEntry } from './store.ts'
 
-/** Bumped when the stored shape changes (v2: sample week, shift status, edits), so old browser data is replaced. */
-export const DEMO_KEY = 'groomers-bay-demo-v2'
+/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status), so old browser data is replaced. */
+export const DEMO_KEY = 'groomers-bay-demo-v3'
 const KEY = DEMO_KEY
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -113,7 +114,13 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const state = read()
       allow(can(actor(state, staffId), 'finishTask'))
       const tasks = finishTask(state.tasks, taskId, now(), details)
-      return write(withLog({ ...state, tasks }, staffId, 'finished', { taskId }))
+      const finished = withLog({ ...state, tasks }, staffId, 'finished', { taskId })
+      // A finished Groom job makes the car Ready (same as finish_task in the database).
+      const task = findTask(finished, taskId)
+      const car = state.cars.find((c) => c.rego === task.rego)
+      if (!car || !readyAfterFinish(task, car)) return write(finished)
+      const cars = state.cars.map((c) => (c === car ? { ...c, status: 'ready' as const } : c))
+      return write(withLog({ ...finished, cars }, staffId, 'car_status', { rego: car.rego }))
     },
 
     async cancelTask(staffId, taskId) {
@@ -146,8 +153,21 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const exists = state.cars.some((c) => c.rego === car.rego)
       if (isNew && exists) throw new Error('Rego already exists')
       checkParking(state, car)
-      const cars = exists ? state.cars.map((c) => (c.rego === car.rego ? car : c)) : [...state.cars, car]
+      // Saving or moving a car never changes its status; a new car starts as Needs groom (same as save_car).
+      const cars = exists
+        ? state.cars.map((c) => (c.rego === car.rego ? { ...car, status: c.status } : c))
+        : [...state.cars, { ...car, status: 'needs_groom' as const }]
       return write(withLog({ ...state, cars }, staffId, 'car_saved', { rego: car.rego }))
+    },
+
+    async setCarStatus(staffId, rego, status) {
+      const state = read()
+      allow(canSetCarStatus(actor(state, staffId), status))
+      const car = state.cars.find((c) => c.rego === rego)
+      if (!car) throw new Error(`Unknown car: ${rego}`)
+      if (car.status === status) return state
+      const cars = state.cars.map((c) => (c === car ? { ...c, status } : c))
+      return write(withLog({ ...state, cars }, staffId, 'car_status', { rego }))
     },
 
     async removeCar(staffId, rego) {
