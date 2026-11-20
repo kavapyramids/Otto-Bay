@@ -1,64 +1,13 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Miles Toyota – Groomer Hub</title>
-<style>
-body{margin:0;font-family:system-ui,sans-serif;background:#f2f2f2;color:#222}
-header{background:#c00;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
-header h1{font-size:18px;margin:0}
-select,button,input,textarea{font:inherit;padding:8px;border-radius:6px;border:1px solid #bbb}
-button{background:#c00;color:#fff;border:none;cursor:pointer}button.alt{background:#555}
-nav{display:flex;background:#fff;border-bottom:1px solid #ddd}nav button{flex:1;background:none;color:#333;border-radius:0;padding:12px}
-nav button.on{border-bottom:3px solid #c00;font-weight:bold}
-main{padding:16px;max-width:900px;margin:auto}.card{background:#fff;border-radius:10px;padding:14px;margin-bottom:14px;box-shadow:0 1px 3px #0002}
-.status{padding:10px;border-radius:8px;font-weight:bold}.busy{background:#ffe2e2;color:#a00}.free{background:#e0f7e5;color:#086}
-.job{border-left:4px solid #c00;padding:8px 10px;margin:8px 0;background:#fafafa}
-#yard{position:relative;background:#cfd6cf;border:6px solid #777;border-bottom:none;height:560px;border-radius:6px 6px 0 0;overflow-x:auto}
-.gate{background:#777;color:#fff;text-align:center;padding:6px;border-radius:0 0 6px 6px}
-.slot{position:absolute;width:44px;height:26px;border:2px dashed #888;border-radius:5px;font-size:10px;display:flex;align-items:center;justify-content:center;cursor:pointer;background:#e8ece8}
-.slot.v{width:26px;height:44px}.slot.full{border:2px solid #333;color:#fff;font-weight:bold}
-#modal{position:fixed;inset:0;background:#0006;display:none;align-items:center;justify-content:center}#modal .card{width:300px}
-label{display:block;margin-top:8px;font-size:13px}label input{width:100%;box-sizing:border-box}
-</style></head><body>
-<header><h1>Miles Toyota · Groomer Hub</h1>
-<div>Viewing as: <select id="role" onchange="render()"><option value="groomer">Groomer (me)</option><option>Sam (Sales)</option><option>Priya (Sales)</option><option>Tom (Sales)</option></select></div></header>
-<nav><button id="t1" class="on" onclick="tab(1)">Jobs</button><button id="t2" onclick="tab(2)">Storage Yard</button></nav>
-<main><div id="jobs"></div><div id="yardwrap" style="display:none"><div class="card"><b>Storage yard (down the road)</b><div id="hint" style="font-size:13px;color:#555;margin:4px 0 10px"></div><div id="yard"></div><div class="gate">▼ GATE ▼</div></div></div></main>
-<div id="modal"><div class="card" id="mbody"></div></div>
-<script>
-let S=null;try{S=JSON.parse(localStorage.getItem('mt')||'null')}catch(e){}
-S=S||{active:null,queue:[],done:[],cars:{
-'L-1':{rego:'NKT482',make:'Toyota RAV4',color:'#e8e8e8',cname:'White'},
-'M1-2':{rego:'PLQ219',make:'Toyota Corolla',color:'#c00',cname:'Red'},
-'R2-4':{rego:'MZX903',make:'Toyota Hilux',color:'#333',cname:'Black'},
-'M3-1':{rego:'QRB771',make:'Toyota Yaris',color:'#1e5bc6',cname:'Blue'}}};
-const save=()=>{try{localStorage.setItem('mt',JSON.stringify(S))}catch(e){}};
-const me=()=>document.getElementById('role').value, isG=()=>me()==='groomer';
-function tab(n){t1.className=n==1?'on':'';t2.className=n==2?'on':'';jobs.style.display=n==1?'':'none';yardwrap.style.display=n==2?'':'none';render()}
-function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function jobHTML(j){return `<div class="job"><b>${esc(j.type)}</b> — ${esc(j.details)}<br><small>from ${esc(j.from)} · ${j.time}</small></div>`}
-function renderJobs(){let h='';const a=S.active;
-h+=`<div class="card"><div class="status ${a?'busy':'free'}">${a?'🔴 Groomer is BUSY on a job':'🟢 Groomer is FREE'}</div>${a?jobHTML(a):''}`;
-if(isG()&&a)h+=`<button onclick="finish()">✅ Mark finished</button>`;h+='</div>';
-if(!isG()){h+=`<div class="card"><b>Request a job</b><label>Job type<select id="jt" style="width:100%"><option>Groom car</option><option>Move car to main yard</option><option>Move car to storage yard</option><option>Drop car off for work</option><option>Airport pickup</option><option>Other</option></select></label>
-<label>Details (rego, where, when)<textarea id="jd" style="width:100%;box-sizing:border-box" rows="3"></textarea></label><br><button onclick="req()">Send to groomer</button></div>`}
-h+=`<div class="card"><b>Queue (${S.queue.length})</b>${S.queue.map(jobHTML).join('')||'<p>Nothing waiting.</p>'}</div>`;
-h+=`<div class="card"><b>Finished today</b>${S.done.slice(-5).reverse().map(jobHTML).join('')||'<p>None yet.</p>'}</div>`;jobs.innerHTML=h}
-let pending=null;
-function req(){const d=jd.value.trim();if(!d)return alert('Add some details');const j={type:jt.value,details:d,from:me(),time:new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})};
-if(!S.active){S.active=j;save();render();return alert('Sent — the groomer is on it.')}
-pending=j;modalShow(`<b>The groomer is busy right now</b><p>Currently on: ${esc(S.active.type)}. ${S.queue.length} job(s) already waiting.</p><button onclick="queueIt()">Add to queue</button> <button class="alt" onclick="modal.style.display='none'">I'll sort it myself</button>`)}
-function queueIt(){S.queue.push(pending);save();modal.style.display='none';render()}
-function finish(){S.done.push(S.active);S.active=S.queue.shift()||null;save();render()}
-function slots(){const o=[];for(let i=0;i<6;i++)o.push({id:'L-'+(i+1),x:14,y:30+i*62,v:0,lab:'L'+(i+1)});
-for(let r=0;r<3;r++)for(let c=0;c<4;c++)o.push({id:`M${r+1}-${c+1}`,x:110+c*40,y:60+r*150,v:1,lab:`M${r+1}·${c+1}`});
-for(let r=0;r<3;r++)for(let c=0;c<6;c++)o.push({id:`R${r+1}-${c+1}`,x:310+r*80,y:30+c*62,v:0,lab:`R${r+1}·${c+1}`});return o}
-function renderYard(){hint.textContent=isG()?'Tap a slot to add, edit or remove a car.':'Tap a car to see its details. Only the groomer can edit.';
-yard.innerHTML=slots().map(s=>{const c=S.cars[s.id];return `<div class="slot ${s.v?'v':''} ${c?'full':''}" style="left:${s.x}px;top:${s.y}px;${c?'background:'+c.color+';color:'+(c.cname=='White'?'#222':'#fff'):''}" onclick="slotClick('${s.id}')" title="${s.id}">${c?esc(c.rego.slice(0,3)):s.lab}</div>`}).join('')}
-function slotClick(id){const c=S.cars[id];const [row,slot]=id.split('-');const where=row=='L'?`Left fence, slot ${slot}`:`${row[0]=='M'?'Middle':'Right'} row ${row[1]}, slot ${slot}`;
-if(!isG()){if(c)modalShow(`<b>${esc(c.make)}</b><p>Rego: <b>${esc(c.rego)}</b><br>Colour: ${esc(c.cname)}<br>Location: ${where}</p><button onclick="modal.style.display='none'">Close</button>`);return}
-modalShow(`<b>${where}</b><label>Rego<input id="fr" value="${c?esc(c.rego):''}"></label><label>Make / model<input id="fm" value="${c?esc(c.make):''}"></label><label>Colour<select id="fc" style="width:100%">${['White','Silver','Black','Red','Blue','Grey'].map(n=>`<option ${c&&c.cname==n?'selected':''}>${n}</option>`).join('')}</select></label><br>
-<button onclick="saveCar('${id}')">Save</button> ${c?`<button class="alt" onclick="delete S.cars['${id}'];save();modal.style.display='none';render()">Remove</button>`:''} <button class="alt" onclick="modal.style.display='none'">Cancel</button>`)}
-const COL={White:'#e8e8e8',Silver:'#9aa',Black:'#333',Red:'#c00',Blue:'#1e5bc6',Grey:'#666'};
-function saveCar(id){if(!fr.value.trim())return alert('Rego needed');S.cars[id]={rego:fr.value.trim().toUpperCase(),make:fm.value.trim(),cname:fc.value,color:COL[fc.value]};save();modal.style.display='none';render()}
-function modalShow(h){mbody.innerHTML=h;modal.style.display='flex'}
-function render(){renderJobs();renderYard()}render();
-</script></body></html>
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Groomers Bay</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,3 +1,27 @@
 .DS_Store
 node_modules/
 .env
+.env.*
+!.env.example
+
+# Build output
+dist/
+dist-ssr/
+*.local
+*.tsbuildinfo
+
+# Logs
+logs/
+*.log
+
+# Editors
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Local Claude settings
+.claude/settings.local.json
+
+# Local agent tooling state
+.claude-flow/
+.swarm/
