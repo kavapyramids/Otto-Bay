@@ -1,141 +1,119 @@
-# 🚗 Groomers Bay
+<p align="center">
+  <img src="public/brand/groomers-bay-logo.svg" alt="Groomers Bay" width="320">
+</p>
 
-**A job board and storage-yard map for car dealership groomers.**
+<p align="center"><b>The task board and yard map for dealership groomers.</b><br>
+One place for the office to send jobs to the groomer, for the groomer to work through them in the right order, and for everyone to see where each car is parked.</p>
 
-Groomers Bay stops salespeople from piling jobs onto the groomer all at once. It also shows everyone exactly where each car is parked in the storage yard. It's built by a groomer, for groomers, and is being trialled first at **Miles Toyota, Christchurch, New Zealand**.
-
-> **Current version:** `v0.1.0` (demo). See the [Changelog](CHANGELOG.md).
-
----
-
-## 📌 About
-
-At most dealerships, the groomer (the vehicle detailer) does more than clean cars. They:
-
-- groom the cars the sales team has sold or is getting ready to sell
-- move cars between the **main display yard** and the **storage yard** down the road
-- pick up the extra jobs salespeople hand out, like dropping cars off for work or doing airport pickups
-
-### The problem
-Salespeople don't coordinate with each other, so several of them hand the groomer jobs at the same time, usually by phone. Jobs stack up on top of the grooming, nobody knows what the groomer is already doing, and time gets lost hunting for cars in the storage yard.
-
-### The solution
-Groomers Bay gives the whole team one shared place to:
-
-1. **Send jobs to the groomer.** Requests go through the app instead of the groomer's phone.
-2. **See whether the groomer is free or busy.**
-3. **Respect a one-job-at-a-time lock.** While the groomer has an unfinished job, nobody can hand them another one. The salesperson can either:
-   - **add the job to the queue**, or
-   - **sort it out themselves.** Many of these jobs are the salesperson's own responsibility anyway.
-4. **Find any car in the storage yard.** A clickable map of rows and slots shows each car's rego, make/model, colour and exact spot.
+<p align="center">Built by KP Enterprise · First site: Miles Toyota, Christchurch Central · Version 0.2.0 (in development)</p>
 
 ---
 
-## ✨ Features (v0.1.0 demo)
+## The problem
 
-### 📋 Jobs page
-| Feature | Details |
-|---|---|
-| Status banner | 🟢 **FREE** or 🔴 **BUSY**, with the current job shown |
-| Job request form | Job type and details (rego, where, when) |
-| Job types | Groom car · Move car to main yard · Move car to storage yard · Drop car off for work · Airport pickup · Other |
-| One-job lock | A request sent while the groomer is busy opens a choice: **Add to queue** or **I'll sort it myself** |
-| Queue | Waiting jobs, first in, first out |
-| Mark finished | Groomer-only. Closes the current job and pulls the next one from the queue automatically |
-| Finished today | The last five completed jobs |
+At a car dealership, the groomer cleans and prepares cars for customers. They also move cars between the display yard and storage yards, drop cars off for work, and do airport pickups.
 
-### 🗺️ Storage Yard page
-| Feature | Details |
-|---|---|
-| Yard map | Top-down view with the **gate at the bottom** of the screen |
-| Demo layout | **Left:** 6 slots along the fence · **Middle:** 3 rows of 4, facing the gate · **Right:** 3 rows of 6, facing right |
-| Car details | Tap a car to see its **rego, make/model, colour and location** (e.g. "Middle row 2, slot 4") |
-| Groomer-only editing | Only the groomer can add, edit or remove cars. Salespeople can view only |
-| Colour-coded cars | Each car is drawn in its own paint colour |
+At Miles Toyota Christchurch Central there is one groomer, Eyad, and seven people in the office who can give him jobs: five salespeople, a branch manager and a general manager. Today those jobs arrive by phone, often several at once, with no shared view of what Eyad is already doing, what's urgent, or where a car is parked across three yards.
 
-### 👀 Demo mode
-A **"Viewing as"** switch in the header flips between the groomer's view and different salespeople's views, so the whole flow can be shown on one device.
+## What Groomers Bay does
 
-> ⚠️ The yard layout in the demo is a stand-in and isn't drawn to the real yard's scale.
+**For the office (sales and managers)**
+- Send a task to the groomer: groom a car, move it to the main or a storage yard, drop it off for work, an airport pickup, or customer pickup prep.
+- Add an optional **priority** (Low, Medium, High) and an optional **Start by** or **Done by** time.
+- See at a glance whether the groomer is **free or busy**, what he's on, and what's queued.
+- **The one-job lock:** if the groomer is busy, choose to **add it to his queue** or **sort it yourself**. Many of these jobs belong to sales anyway.
+- A shared task board: in progress, queued, done today and flagged problems.
 
----
+**For the groomer**
+- A phone-first dashboard: **Now** (the current task), **Up next** and **Done today**.
+- Tap **Start**, then **Finish**, with an optional note or a **Flag a problem** (for example, the car isn't where the map says).
+- Every task shows the rego, the car, and exactly which yard and bay it's in.
 
-## 🚀 Running the demo
+**The queue sorts itself**, the same way for everyone:
+1. Priority (High, then Medium, then Low).
+2. Who asked, at the same priority: general manager, then branch manager, then sales.
+3. Tasks with a time, earliest first.
+4. Then oldest first.
 
-No install is needed. It's a single self-contained HTML file.
+The current task is never interrupted.
 
-1. Download or clone this repo.
-2. Open **`index.html`** in any modern browser (Chrome, Safari, Edge, Firefox) on a phone or computer.
+**Time warnings, without reordering.** Each card warms up as its time gets close: white, then yellow (under 60 min), orange (under 30 min), then red when overdue. A countdown always spells it out: "Due in 25 min", "8 min overdue".
 
-**Limitation:** the demo saves its data in the browser's local storage, so jobs and cars live only on the device you open it on. It isn't shared between people yet. Sharing comes with the real build (see the roadmap).
+**Yard maps.** Maps of the main display yard and the Moorhouse and St David Street storage yards. Each bay shows the car parked in it, in its paint colour. Any rego on a task links to its bay. Only the groomer can add, move or remove cars.
 
----
+## Status and roadmap
 
-## 📁 Project structure
+The app is being built in phases for a pitch to Toyota management. Each phase is one pull request into `main`.
 
-```
-groomers-bay/
-├── index.html            # The v0.1.0 demo app (HTML + CSS + JS in one file)
-├── README.md             # This file
-├── CHANGELOG.md          # Version history
-└── docs/
-    └── project-notes.md  # Full planning notes, decisions and next steps
+| Phase | What it delivers | Status |
+|---|---|---|
+| v0.1.0 | Single-file demo shown to Miles Toyota management | Done (kept in `legacy/`) |
+| Phase 1 | Task rules (queue order, one-job lock, time warnings, permissions) with tests, and a demo data layer | Done |
+| Phase 2 | Office and groomer dashboards, yard maps, brand | Done |
+| Phase 3 | Supabase database, PIN sign-in for each person, live updates between devices, Vercel deploy | Next |
+| Phase 4 | Demo script and pitch polish | Planned |
+| Later | Reports (turnaround times), notifications, more groomers and branches, iPhone and Android apps | After the pitch |
+
+Right now the app runs on **demo data stored in your browser**: pick a person on the home screen to try it. Real sign-in and shared live data arrive in Phase 3.
+
+## Try it locally
+
+You need Node.js 22 or later (the version CI uses).
+
+```bash
+npm install
+npm run dev
 ```
 
----
+Open http://localhost:5173 and pick a person. Use **Switch person** in the header to flip between the office and the groomer on one device.
 
-## 🛣️ Roadmap
-
-### ✅ Done so far
-- [x] Identified the problem: job overload and no visibility of where cars are
-- [x] Designed the two core pages: the Jobs board and the Storage Yard map
-- [x] Built a working demo (`v0.1.0`) with the one-job lock, queue and "sort it myself" option
-- [x] Built a clickable yard map with groomer-only editing
-- [x] Showed the demo to Miles Toyota management
-- [x] Researched existing products (see below)
-
-### 🔜 Next: `v0.2.0`, the real web app
-- [ ] Logins for the groomer and each salesperson (Supabase Auth)
-- [ ] Shared live database, so everyone sees the same jobs and yard (Supabase)
-- [ ] Real-time updates when jobs change
-- [ ] Map the real storage yard layout
-- [ ] Hosting (Vercel or Netlify)
-
-### 🎯 `v1.0.0`, live trial at Miles Toyota
-- [ ] Trial with the real sales team
-- [ ] Fix issues found during the trial
-- [ ] Notifications when a job is assigned or finished
-
-### 🌏 Later
-- [ ] Multi-dealership support: each dealership gets its own account and can draw its own yard layout
-- [ ] iPhone and Android apps, wrapped with Capacitor
-- [ ] Job history and reports
-
----
-
-## 🔍 How it compares
-
-There are existing dealership lot-management tools, such as **Porter by Auto AI** (scans hang tags or VINs to locate cars) and **Solera's Lot Management** (lot maps and porter move tasks). They're large systems, mostly from the US, built for big dealer groups.
-
-**What makes Groomers Bay different:**
-- It's built by an actual dealership groomer, around the real day-to-day problems.
-- It has the **one-job-at-a-time lock**, which protects the groomer's time.
-- It's simple, cheap and quick to set up, and suits smaller dealerships, starting in New Zealand.
-
----
-
-## 🧰 Tech
-
-| Now (v0.1.0) | Planned |
+| Command | What it does |
 |---|---|
-| Plain HTML, CSS and JavaScript in one file | Supabase (auth and Postgres database) |
-| Browser `localStorage` | Vercel or Netlify hosting |
-| No build step | Capacitor for app-store builds |
+| `npm run dev` | Start the local dev server |
+| `npm run test` | Unit and component tests (Vitest) |
+| `npm run test:e2e` | End-to-end tests on desktop and phone sizes (Playwright) |
+| `npm run typecheck` | TypeScript check |
+| `npm run lint` | Lint (oxlint) |
+| `npm run build` | Production build into `dist/` |
 
----
+GitHub Actions runs the typecheck, tests, build and end-to-end tests on every pull request.
 
-## 👤 Author
+## How it's built
 
-Built by **Eyad**, a vehicle groomer at Miles Toyota, Christchurch. Designed and built on his own laptop in his own time.
+| Part | Tools |
+|---|---|
+| App | React 19, TypeScript, Vite, React Router |
+| Styling | Tailwind CSS 4, with the Groomers Bay brand tokens |
+| Dates and icons | date-fns, lucide-react |
+| Data | A `DataStore` interface: a browser demo version now, Supabase (Sydney region) in Phase 3 |
+| Hosting | Vercel (from Phase 3) |
+| Tests | Vitest, Testing Library, Playwright |
 
-© 2026 Eyad. All rights reserved.
+```
+src/
+  domain/      queue order, one-job lock, time warnings, permissions (each with tests)
+  data/        the DataStore interface, demo store and seed data
+  components/  task cards, task form, finish dialog, yard map
+  pages/       home (pick a person), office dashboard, groomer dashboard
+docs/
+  plan.md      the pitch build plan
+  handoffs/    one brief per build phase
+  brand/       brand guide (colours, type, logo, voice) and tokens
+legacy/        the v0.1.0 single-file demo
+```
+
+## Brand
+
+Groomers Bay uses the Miles Toyota colours (Toyota red and near-black) so it feels at home at the dealership, with its own name, logo and type. The Toyota and Miles logos are never used inside the app's branding. See `docs/brand/brand-guide.md`.
+
+## Data and privacy
+
+The demo uses staff first names, made-up regos and no customer details. The live version will store data in New Zealand's nearest region (Sydney) and keep it to what the job needs: who asked, what, when, and where the car is.
+
+## Who's behind it
+
+**KP Enterprise**, a partnership between:
+- **Karlos Hennings**: developer.
+- **Eyad**: groomer at Miles Toyota, and the product and sales lead. The idea comes from his day-to-day work.
+
+© 2026 KP Enterprise. All rights reserved.
