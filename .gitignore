@@ -25,3 +25,7 @@ logs/
 # Local agent tooling state
 .claude-flow/
 .swarm/
+
+# Playwright
+test-results/
+playwright-report/

@@ -26,6 +26,7 @@ export default function App() {
       <main className="mx-auto max-w-3xl p-4">
         <Outlet />
       </main>
+      <footer className="py-6 text-center text-sm text-slate-500">© 2026 KP Enterprise</footer>
     </div>
   )
 }

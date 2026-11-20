@@ -8,6 +8,7 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 ## Commands
 - `npm run dev`: local dev server (http://localhost:5173)
 - `npm run test`: unit tests (Vitest)
+- `npm run test:e2e`: Playwright end-to-end tests (starts its own dev server on port 5180)
 - `npm run typecheck`: TypeScript project build
 - `npm run build`: production build into `dist/`
 - CI (`.github/workflows/ci.yml`) runs typecheck, test and build on pushes to `main` and on pull requests.
@@ -15,7 +16,10 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 ## Layout
 - `src/main.tsx`: router (`/`, `/office`, `/groomer`)
 - `src/pages/`: dashboards
+- `src/domain/`: queue, lock, urgency and permission rules, each with a `.test.ts`
+- `src/data/`: the `DataStore` interface, the localStorage demo version and seed data
 - `src/lib/`: small pure helpers, each with a `.test.ts`
+- `e2e/`: Playwright tests
 - `legacy/index.html`: the v0.1.0 single-file demo, kept for reference only
 
 ## Rules

@@ -1,0 +1,166 @@
+import { describe, expect, it } from 'vitest'
+import { STAFF } from '../data/seed.ts'
+import { makeTask } from './fixtures.ts'
+import { cancelTask, finishTask, isBusy, nowTask, placeRequest, queueOrder, startTask } from './queue.ts'
+
+const ids = (tasks: { id: string }[]) => tasks.map((t) => t.id)
+const NOW = new Date('2026-11-24T10:00:00')
+
+describe('queueOrder (plan section 2)', () => {
+  it('puts High before Medium (or blank) before Low', () => {
+    const tasks = [
+      makeTask({ id: 'low', priority: 'low' }),
+      makeTask({ id: 'blank', priority: null, createdAt: '2026-11-24T09:01:00' }),
+      makeTask({ id: 'high', priority: 'high' }),
+      makeTask({ id: 'medium', priority: 'medium', createdAt: '2026-11-24T09:02:00' }),
+    ]
+    expect(ids(queueOrder(tasks, STAFF))).toEqual(['high', 'blank', 'medium', 'low'])
+  })
+
+  it('RJ High beats Tracy High, which beats Rosie High', () => {
+    const tasks = [
+      makeTask({ id: 'rosie', priority: 'high', createdBy: 'rosie' }),
+      makeTask({ id: 'tracy', priority: 'high', createdBy: 'tracy' }),
+      makeTask({ id: 'rj', priority: 'high', createdBy: 'rj' }),
+    ]
+    expect(ids(queueOrder(tasks, STAFF))).toEqual(['rj', 'tracy', 'rosie'])
+  })
+
+  it('Rosie High beats RJ Medium', () => {
+    const tasks = [
+      makeTask({ id: 'rj', priority: 'medium', createdBy: 'rj' }),
+      makeTask({ id: 'rosie', priority: 'high', createdBy: 'rosie' }),
+    ]
+    expect(ids(queueOrder(tasks, STAFF))).toEqual(['rosie', 'rj'])
+  })
+
+  it('two sales Medium tasks: 2pm before 4pm before no time', () => {
+    const tasks = [
+      makeTask({ id: 'none', createdBy: 'tama', createdAt: '2026-11-24T08:00:00' }),
+      makeTask({ id: '4pm', createdBy: 'kiz', doneBy: '2026-11-24T16:00:00' }),
+      makeTask({ id: '2pm', createdBy: 'jean', startBy: '2026-11-24T14:00:00' }),
+    ]
+    expect(ids(queueOrder(tasks, STAFF))).toEqual(['2pm', '4pm', 'none'])
+  })
+
+  it('uses the earlier of Start by and Done by', () => {
+    const tasks = [
+      makeTask({ id: '3pm', doneBy: '2026-11-24T15:00:00' }),
+      makeTask({ id: 'start1pm', startBy: '2026-11-24T13:00:00', doneBy: '2026-11-24T17:00:00' }),
+    ]
+    expect(ids(queueOrder(tasks, STAFF))).toEqual(['start1pm', '3pm'])
+  })
+
+  it('otherwise oldest request first', () => {
+    const tasks = [
+      makeTask({ id: 'newer', createdAt: '2026-11-24T09:30:00' }),
+      makeTask({ id: 'older', createdAt: '2026-11-24T09:10:00' }),
+    ]
+    expect(ids(queueOrder(tasks, STAFF))).toEqual(['older', 'newer'])
+  })
+
+  it('leaves out tasks that are not queued and does not change the input', () => {
+    const tasks = [
+      makeTask({ id: 'busy', status: 'in_progress' }),
+      makeTask({ id: 'done', status: 'done' }),
+      makeTask({ id: 'q' }),
+    ]
+    const before = JSON.stringify(tasks)
+    expect(ids(queueOrder(tasks, STAFF))).toEqual(['q'])
+    expect(JSON.stringify(tasks)).toBe(before)
+  })
+})
+
+describe('the one-job lock', () => {
+  const working = makeTask({ id: 'current', status: 'in_progress', startedAt: '2026-11-24T09:30:00' })
+
+  it('queues straight away when the groomer is free', () => {
+    const result = placeRequest([], makeTask({ id: 'new' }))
+    expect(result.outcome).toBe('queued')
+    expect(ids(result.tasks)).toEqual(['new'])
+  })
+
+  it('makes the asker choose when the groomer is busy', () => {
+    expect(isBusy([working])).toBe(true)
+    expect(() => placeRequest([working], makeTask({ id: 'new' }))).toThrow(/busy/)
+  })
+
+  it('"Add to queue" queues it behind the current task', () => {
+    const result = placeRequest([working], makeTask({ id: 'new' }), 'queue')
+    expect(result.outcome).toBe('queued')
+    expect(ids(result.tasks)).toEqual(['current', 'new'])
+  })
+
+  it('"I\'ll sort it myself" adds nothing', () => {
+    const result = placeRequest([working], makeTask({ id: 'new' }), 'self')
+    expect(result.outcome).toBe('self')
+    expect(ids(result.tasks)).toEqual(['current'])
+  })
+
+  it('an urgent RJ task goes to the top of the queue but never interrupts the current task', () => {
+    const queued = makeTask({ id: 'rosie', priority: 'high', createdBy: 'rosie' })
+    const urgent = makeTask({ id: 'urgent', priority: 'high', createdBy: 'rj', createdAt: '2026-11-24T09:59:00' })
+    const { tasks } = placeRequest([working, queued], urgent, 'queue')
+    expect(nowTask(tasks, STAFF)?.id).toBe('current')
+    expect(ids(queueOrder(tasks, STAFF))).toEqual(['urgent', 'rosie'])
+  })
+
+  it('will not start a second task while one is in progress', () => {
+    expect(() => startTask([working, makeTask({ id: 'q' })], 'q', NOW)).toThrow(/busy/)
+  })
+})
+
+describe('start and finish', () => {
+  it('Now shows the top of the sorted queue when nothing is in progress', () => {
+    const tasks = [makeTask({ id: 'low', priority: 'low' }), makeTask({ id: 'high', priority: 'high' })]
+    expect(nowTask(tasks, STAFF)?.id).toBe('high')
+    expect(nowTask([], STAFF)).toBeUndefined()
+  })
+
+  it('start marks the task in progress with a start time', () => {
+    const [task] = startTask([makeTask({ id: 'q' })], 'q', NOW)
+    expect(task).toMatchObject({ status: 'in_progress', startedAt: NOW.toISOString() })
+  })
+
+  it('finish records the note and flag, then the top of the queue comes up next', () => {
+    const tasks = [
+      makeTask({ id: 'current', status: 'in_progress' }),
+      makeTask({ id: 'low', priority: 'low' }),
+      makeTask({ id: 'high', priority: 'high' }),
+    ]
+    const after = finishTask(tasks, 'current', NOW, { note: 'Car not where the map says', flagged: true })
+    expect(after.find((t) => t.id === 'current')).toMatchObject({
+      status: 'done',
+      finishedAt: NOW.toISOString(),
+      finishNote: 'Car not where the map says',
+      flagged: true,
+    })
+    expect(isBusy(after)).toBe(false)
+    expect(nowTask(after, STAFF)?.id).toBe('high')
+  })
+
+  it('finish works with no note or flag', () => {
+    const [task] = finishTask([makeTask({ id: 'c', status: 'in_progress' })], 'c', NOW)
+    expect(task).toMatchObject({ status: 'done', finishNote: null, flagged: false })
+  })
+
+  it('a blank note is stored as no note', () => {
+    const [task] = finishTask([makeTask({ id: 'c', status: 'in_progress' })], 'c', NOW, { note: '   ' })
+    expect(task.finishNote).toBeNull()
+  })
+
+  it('only an in-progress task can be finished', () => {
+    expect(() => finishTask([makeTask({ id: 'q' })], 'q', NOW)).toThrow(/in progress/)
+  })
+})
+
+describe('cancelTask', () => {
+  it('cancels a queued or in-progress task', () => {
+    expect(cancelTask([makeTask({ id: 'q' })], 'q')[0].status).toBe('cancelled')
+    expect(cancelTask([makeTask({ id: 'c', status: 'in_progress' })], 'c')[0].status).toBe('cancelled')
+  })
+
+  it('refuses a finished task', () => {
+    expect(() => cancelTask([makeTask({ id: 'd', status: 'done' })], 'd')).toThrow()
+  })
+})
