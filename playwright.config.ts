@@ -10,7 +10,9 @@ export default defineConfig({
   ],
   // Own port, never reused, so e2e always tests this checkout and not another session's dev server on 5173.
   webServer: {
+    // The demo store, so e2e never touches the live Supabase project (and runs in CI without its keys).
     command: 'npm run dev -- --port 5180 --strictPort',
+    env: { VITE_DATA_SOURCE: 'demo' },
     url: 'http://localhost:5180',
     reuseExistingServer: false,
   },

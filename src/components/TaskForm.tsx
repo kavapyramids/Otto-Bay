@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
 import type { LockChoice } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Priority, type TaskType } from '../domain/types.ts'
+import { nextAt } from '../lib/time.ts'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 interface TaskFormProps {
@@ -12,19 +13,12 @@ interface TaskFormProps {
   onSubmit: (draft: TaskDraft, choice?: LockChoice) => Promise<boolean>
 }
 
-/** "HH:MM" from <input type="time"> as an ISO time today. No date picker: tasks are for today. */
-function todayAt(hhmm: string): string {
-  const [h, m] = hhmm.split(':').map(Number)
-  const d = new Date()
-  d.setHours(h, m, 0, 0)
-  return d.toISOString()
-}
-
 function readDraft(form: HTMLFormElement): TaskDraft {
   const f = new FormData(form)
   const rego = String(f.get('rego') ?? '').trim().toUpperCase()
   const time = String(f.get('time') ?? '')
-  const when = time ? todayAt(time) : null
+  // No date picker: a time already gone today means tomorrow (00:30 typed at 11pm).
+  const when = time ? nextAt(time, new Date()) : null
   const byDone = f.get('timeKind') === 'doneBy'
   return {
     type: String(f.get('type')) as TaskType,

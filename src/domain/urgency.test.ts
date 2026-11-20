@@ -26,6 +26,10 @@ describe('urgency colour and countdown (plan section 2)', () => {
     expect(urgency(dueAt('09:52:00'), NOW)).toEqual({ colour: 'red', label: '8 min overdue' })
   })
 
+  it('a few seconds overdue is already red, not "due in 0 min"', () => {
+    expect(urgency(dueAt('09:59:30'), NOW)).toEqual({ colour: 'red', label: '1 min overdue' })
+  })
+
   it('uses the earlier of Start by and Done by', () => {
     const task = makeTask({ startBy: '2026-11-24T10:20:00', doneBy: '2026-11-24T12:00:00' })
     expect(urgency(task, NOW)).toEqual({ colour: 'orange', label: 'due in 20 min' })
