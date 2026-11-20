@@ -58,7 +58,7 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 5 | Notifications, car status and search | Next |
 | Later | More groomers and branches, iPhone and Android apps | Later |
 
-The live app is at **https://groomers-bay.vercel.app**: each person taps their name and enters their own PIN, and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback.
+The live app is at **https://groomers-bay.vercel.app**: each person taps their name and enters their own PIN, and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
 
 ## Try it locally
 
