@@ -63,6 +63,9 @@ export interface Slot {
   vertical: boolean
 }
 
+/** What a car on the yard maps needs. "Being groomed" isn't stored: it comes from the job in progress (domain/cars.ts). */
+export type CarStatus = 'needs_groom' | 'ready' | 'sold' | 'on_hold'
+
 export interface Car {
   rego: string
   make: string
@@ -70,4 +73,6 @@ export interface Car {
   /** Both null when the car isn't parked in a yard. */
   yardId: string | null
   slot: string | null
+  /** A new car starts as needs_groom. Saving or moving a car leaves its status alone. */
+  status: CarStatus
 }

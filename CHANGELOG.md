@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Job alerts** while the app is open or in a background tab: a banner, a short sound for the groomer, and a system notification when allowed. The groomer hears about new jobs and jobs bumped to the top of his queue; the person who asked hears when their job starts, finishes or is flagged; managers hear about every flag. Nobody hears about their own actions, and a backlog after a phone wakes up becomes one summary
+- **"Turn on alerts"** button in the header (never asks on page load), and a tip on iPhone to add the app to the Home Screen first
+- **Web app manifest and Home Screen icons**, plus a small service worker that only shows notifications (Android Chrome needs one). No caching and no push
+- **Car status on the yard maps:** Needs groom, Being groomed, Ready, Sold (awaiting pickup) and On hold, each with an icon and a word. The groomer sets any status, the office can mark a car sold, and finishing a Groom job sets the car to Ready. A map key and per-yard counts sit under the map. Changes are logged and show live on every device
+- **Find a rego** in the header: part of a rego finds matching cars across all three yards, with their bay, status and any open job, and opens the map at that bay. Works offline. With no match, the office can send a job for that rego anyway
 - **Reports** for the branch manager and general manager (`/reports`): jobs done, average wait, average job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with bar charts by job type, by who asked and by hour, and a list of recent flags linking to the car on the map
 - **Change a queued job:** the person who asked, the branch manager or the general manager can change its details, rego, priority or time; managers get a one-tap priority on the task board. Changes are logged, the queue re-sorts straight away on every device, and the card shows "Edited"
 - **Shift status:** the groomer sets On shift, On break or Off; the office sees "Eyad is on a break" or "Eyad is off", and sending a job asks first. Jobs can still be queued

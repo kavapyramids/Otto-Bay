@@ -22,6 +22,7 @@ export type Database = {
           make: string
           rego: string
           slot: string | null
+          status: Database["public"]["Enums"]["car_status"]
           yard_id: string | null
         }
         Insert: {
@@ -29,6 +30,7 @@ export type Database = {
           make: string
           rego: string
           slot?: string | null
+          status?: Database["public"]["Enums"]["car_status"]
           yard_id?: string | null
         }
         Update: {
@@ -36,6 +38,7 @@ export type Database = {
           make?: string
           rego?: string
           slot?: string | null
+          status?: Database["public"]["Enums"]["car_status"]
           yard_id?: string | null
         }
         Relationships: [
@@ -250,6 +253,10 @@ export type Database = {
       }
       remove_car: { Args: { p_rego: string }; Returns: undefined }
       reset_demo: { Args: never; Returns: undefined }
+      set_car_status: {
+        Args: { p_rego: string; p_status: Database["public"]["Enums"]["car_status"] }
+        Returns: undefined
+      }
       set_shift_status: {
         Args: { p_status: Database["public"]["Enums"]["shift_status"] }
         Returns: undefined
@@ -289,6 +296,8 @@ export type Database = {
         | "car_removed"
         | "edited"
         | "shift_changed"
+        | "car_status"
+      car_status: "needs_groom" | "ready" | "sold" | "on_hold"
       shift_status: "on_shift" | "on_break" | "off"
       staff_role: "groomer" | "sales" | "manager" | "gm"
       task_priority: "low" | "medium" | "high"

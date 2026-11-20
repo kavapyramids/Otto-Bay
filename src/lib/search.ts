@@ -1,0 +1,24 @@
+import type { Car, Task } from '../domain/types.ts'
+
+/** Search works on what's already loaded (AppState.cars), so it works offline too. */
+
+/** Upper case, letters and digits only: "gb a-1" becomes "GBA1". Regos are stored the same way. */
+export const tidyRego = (text: string): string => text.toUpperCase().replace(/[^A-Z0-9]/g, '')
+
+const RESULT_LIMIT = 8
+
+/** Cars whose rego contains the search. Ones that start with it come first, then A to Z. */
+export function findCars(cars: Car[], query: string, limit = RESULT_LIMIT): Car[] {
+  const q = tidyRego(query)
+  if (!q) return []
+  return cars
+    .filter((c) => c.rego.includes(q))
+    .sort((a, b) => Number(b.rego.startsWith(q)) - Number(a.rego.startsWith(q)) || a.rego.localeCompare(b.rego))
+    .slice(0, limit)
+}
+
+/** The rego's job that isn't finished: the one in progress, else the oldest queued. */
+export function openJob(tasks: Task[], rego: string): Task | undefined {
+  const open = tasks.filter((t) => t.rego === rego && (t.status === 'queued' || t.status === 'in_progress'))
+  return open.find((t) => t.status === 'in_progress') ?? open[0]
+}

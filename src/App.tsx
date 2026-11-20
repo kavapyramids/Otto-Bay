@@ -1,5 +1,7 @@
 import { X } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import { AlertBanners, AlertsSetup } from './components/Alerts.tsx'
+import RegoSearch from './components/RegoSearch.tsx'
 import { can } from './domain/permissions.ts'
 import { useApp } from './state.tsx'
 
@@ -25,31 +27,38 @@ export default function App() {
             <span className="text-sm text-ink-muted">Miles Toyota CBD</span>
           </Link>
           {me && (
-            <p className="text-sm text-ink-muted">
-              Signed in as <span className="font-semibold text-ink">{me.name}</span>
-              {' · '}
-              <button type="button" onClick={() => void signOut()} className="underline hover:text-ink">
-                {authKind === 'pin' ? 'Sign out' : 'Switch person'}
-              </button>
-            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <AlertsSetup />
+              <p className="text-sm text-ink-muted">
+                Signed in as <span className="font-semibold text-ink">{me.name}</span>
+                {' · '}
+                <button type="button" onClick={() => void signOut()} className="underline hover:text-ink">
+                  {authKind === 'pin' ? 'Sign out' : 'Switch person'}
+                </button>
+              </p>
+            </div>
           )}
         </div>
         {me && (
-          <nav aria-label="Dashboards" className="mx-auto mt-2 flex max-w-6xl gap-1">
-            <NavLink to="/office" className={tab}>
-              Office
-            </NavLink>
-            <NavLink to="/groomer" className={tab}>
-              Groomer
-            </NavLink>
-            {can(me, 'viewReports') && (
-              <NavLink to="/reports" className={tab}>
-                Reports
+          <div className="mx-auto mt-2 flex max-w-6xl flex-wrap items-end gap-x-4">
+            <nav aria-label="Dashboards" className="flex gap-1">
+              <NavLink to="/office" className={tab}>
+                Office
               </NavLink>
-            )}
-          </nav>
+              <NavLink to="/groomer" className={tab}>
+                Groomer
+              </NavLink>
+              {can(me, 'viewReports') && (
+                <NavLink to="/reports" className={tab}>
+                  Reports
+                </NavLink>
+              )}
+            </nav>
+            <RegoSearch me={me} />
+          </div>
         )}
       </header>
+      {me && <AlertBanners />}
       {error && (
         <div role="alert" className="flex items-start justify-between gap-3 bg-overdue-tint px-4 py-2 text-sm md:px-8">
           <span>{error}</span>

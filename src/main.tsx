@@ -8,7 +8,12 @@ import GroomerDashboard from './pages/GroomerDashboard.tsx'
 import Home from './pages/Home.tsx'
 import OfficeDashboard from './pages/OfficeDashboard.tsx'
 import Reports from './pages/Reports.tsx'
+import { unlockSoundOnFirstTap } from './lib/notify.ts'
 import { AppProvider } from './state.tsx'
+
+unlockSoundOnFirstTap()
+// Only shows notifications (Android Chrome needs a service worker for that). No caching, no push.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')
 
 const router = createBrowserRouter([
   {

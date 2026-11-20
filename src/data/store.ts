@@ -1,5 +1,5 @@
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, ShiftStatus, Slot, Staff, Task, Yard } from '../domain/types.ts'
+import type { Car, CarStatus, ShiftStatus, Slot, Staff, Task, Yard } from '../domain/types.ts'
 
 /**
  * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
@@ -18,7 +18,7 @@ export interface AppState {
 export interface LogEntry {
   at: string
   staffId: string
-  action: 'created' | 'sorted_myself' | 'started' | 'finished' | 'cancelled' | 'car_saved' | 'car_removed' | 'edited' | 'shift_changed'
+  action: 'created' | 'sorted_myself' | 'started' | 'finished' | 'cancelled' | 'car_saved' | 'car_removed' | 'edited' | 'shift_changed' | 'car_status'
   taskId: string | null
   rego: string | null
 }
@@ -45,6 +45,8 @@ export interface DataStore {
   /** Add a car (isNew: refuses a rego that already exists), or edit or move one. Null yard and slot means not parked. */
   saveCar(staffId: string, car: Car, isNew?: boolean): Promise<AppState>
   removeCar(staffId: string, rego: string): Promise<AppState>
+  /** Eyad sets any status; office staff can only mark a car sold (canSetCarStatus). Logged as car_status. */
+  setCarStatus(staffId: string, rego: string, status: CarStatus): Promise<AppState>
   /** Restores the starting demo data. */
   reset(staffId: string): Promise<AppState>
   /** Calls onChange when the data changes somewhere else (another tab or device). Returns the unsubscribe. */

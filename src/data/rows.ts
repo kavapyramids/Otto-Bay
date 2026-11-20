@@ -15,7 +15,7 @@ export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.i
 
 export const toSlot = (r: Row<'slots'>): Slot => ({ yardId: r.yard_id, code: r.code, x: r.x, y: r.y, vertical: r.vertical })
 
-export const toCar = (r: Row<'cars'>): Car => ({ rego: r.rego, make: r.make, colour: r.colour, yardId: r.yard_id, slot: r.slot })
+export const toCar = (r: Row<'cars'>): Car => ({ rego: r.rego, make: r.make, colour: r.colour, yardId: r.yard_id, slot: r.slot, status: r.status })
 
 export const toTask = (r: Row<'tasks'>): Task => ({
   id: r.id,
