@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import sampleSql from '../../supabase/migrations/20261122000100_demo_story.sql?raw'
-import carSql from '../../supabase/migrations/20261123000000_car_status.sql?raw'
+import carSql from '../../supabase/migrations/20261124000100_yard_layouts.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'

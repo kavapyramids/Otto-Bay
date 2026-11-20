@@ -99,6 +99,8 @@ ok("Tracy can edit Rosie's queued task (logged); Martin and Eyad cannot")
 await refused(RJ.rpc('update_task', { ...changes, p_priority: 'low' }), /Someone just changed this job/, "RJ's stale priority tap is refused")
 assert.equal((await Rosie.from('tasks').select('priority').eq('id', first).single()).data.priority, 'high')
 ok("a change from an old copy is refused, so it can't undo Tracy's edit")
+const { p_expected_edited_at: _expected, ...oldAppChanges } = changes
+await refused(RJ.rpc('update_task', oldAppChanges), /Refresh the page/, 'a page still running the old app is asked to refresh')
 
 // Shift status: only Eyad sets his own.
 await refused(Rosie.rpc('set_shift_status', { p_status: 'off' }), /not allowed/, 'Rosie cannot set the shift status')

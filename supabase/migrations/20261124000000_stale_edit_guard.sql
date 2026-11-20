@@ -2,7 +2,20 @@
 -- update_task overwrote every field from the client's possibly stale copy. The client now sends the edited_at it
 -- was looking at, and a newer edit refuses the change. Mirrors editTask() in src/domain/queue.ts.
 
-drop function public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz);
+-- The old version stays for the minutes between this migration and the new app going live: a page still running
+-- the old app is asked to refresh instead of getting "function not found" (and can't skip the guard).
+create or replace function public.update_task(
+  p_task uuid,
+  p_details text,
+  p_rego text,
+  p_priority public.task_priority,
+  p_start_by timestamptz,
+  p_done_by timestamptz
+) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  raise exception 'Groomers Bay has been updated. Refresh the page and try again.';
+end $$;
 
 -- p_expected_edited_at has no default: null is a real value ("never edited"), so every caller must send it.
 create function public.update_task(

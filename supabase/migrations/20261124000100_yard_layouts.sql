@@ -24,6 +24,9 @@ alter table public.sections enable row level security;
 create policy "staff can read" on public.sections for select to authenticated using ((select private.is_staff()));
 
 alter table public.slots add column section_id uuid references public.sections (id) on delete set null;
+create index slots_section_id on public.slots (section_id);
+-- Writes only go through save_yard_layout.
+revoke insert, update, delete on public.sections from anon, authenticated;
 
 -- The stand-in layouts as sections, from the slots already there (the same as SECTIONS in src/data/seed.ts).
 insert into public.sections (yard_id, name, prefix, row_count, bays_per_row, facing, x, y)
@@ -95,7 +98,9 @@ begin
   select id, p_yard, trim(name), prefix, row_count, bays_per_row, facing, x, y from pg_temp.new_sections
   on conflict (id) do update
   set name = excluded.name, prefix = excluded.prefix, row_count = excluded.row_count, bays_per_row = excluded.bays_per_row,
-      facing = excluded.facing, x = excluded.x, y = excluded.y;
+      facing = excluded.facing, x = excluded.x, y = excluded.y
+  -- Never another yard's section, even if one slipped past the check above in a save running at the same time.
+  where public.sections.yard_id = excluded.yard_id;
 
   -- The cars foreign key is a second guard: a bay a car moved into during this save still can't be deleted.
   delete from public.slots where yard_id = p_yard and code not in (select code from pg_temp.new_slots);
@@ -113,3 +118,27 @@ grant execute on function public.save_yard_layout(text, text, jsonb, jsonb) to a
 
 -- The map updates live on other devices when a layout is saved.
 alter publication supabase_realtime add table public.sections, public.slots, public.yards;
+
+-- RJ's demo reset keeps the yard layouts (real yard sizes are entered once, in the editor). A sample car whose
+-- bay is no longer in its yard comes back "Not in a yard" instead of failing the reset. Same cars as CARS in
+-- src/data/seed.ts (a test checks they match).
+create or replace function private.seed_cars() returns void
+language sql security definer set search_path = '' as $$
+  insert into public.cars (rego, make, colour, yard_id, slot, status)
+  select v.rego, v.make, v.colour, s.yard_id, s.code, v.status::public.car_status
+  from (values
+    ('GBA101', 'Toyota RAV4', 'White', 'main', 'L-1', 'ready'),
+    ('GBA202', 'Toyota Corolla', 'Red', 'main', 'M1-2', 'needs_groom'),
+    ('GBA303', 'Toyota Hilux', 'Black', 'main', 'R2-4', 'sold'),
+    ('GBA414', 'Toyota C-HR', 'White', 'main', 'L-3', 'ready'),
+    ('GBA525', 'Toyota Highlander', 'Grey', 'main', 'M2-3', 'on_hold'),
+    ('GBB404', 'Toyota Yaris', 'Blue', 'moorhouse', 'M1-1', 'needs_groom'),
+    ('GBB505', 'Toyota Land Cruiser', 'Silver', 'moorhouse', 'R1-3', 'ready'),
+    ('GBB616', 'Toyota Prius', 'Silver', 'moorhouse', 'R2-2', 'needs_groom'),
+    ('GBC606', 'Toyota Camry', 'Grey', 'st-david', 'R1-2', 'ready'),
+    ('GBC727', 'Toyota Hiace', 'White', 'st-david', 'M1-1', 'sold'),
+    ('GBC838', 'Toyota bZ4X', 'Blue', 'st-david', 'R1-5', 'needs_groom')
+  ) v (rego, make, colour, yard_id, slot, status)
+  left join public.slots s on s.yard_id = v.yard_id and s.code = v.slot;
+$$;
+revoke execute on function private.seed_cars() from public, anon, authenticated;

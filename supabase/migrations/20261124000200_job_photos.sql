@@ -18,7 +18,7 @@ on conflict (id) do nothing;
 create policy "staff read job photos" on storage.objects for select to authenticated
   using (bucket_id = 'job-photos' and (select private.is_staff()));
 create policy "the groomer uploads job photos" on storage.objects for insert to authenticated
-  with check (bucket_id = 'job-photos' and (select private.my_role()) = 'groomer');
+  with check (bucket_id = 'job-photos' and (select private.my_role()) = 'groomer' and name ~ '^[0-9a-f-]{36}/[0-9a-f-]{36}\.jpg$');
 create policy "managers delete job photos" on storage.objects for delete to authenticated
   using (bucket_id = 'job-photos' and (select private.my_role()) in ('manager', 'gm'));
 -- No update policy: a photo can't be swapped for another once it's up.
@@ -31,6 +31,9 @@ create table public.task_photos (
   uploaded_at timestamptz not null default now()
 );
 create index task_photos_task_id on public.task_photos (task_id);
+create index task_photos_uploaded_by on public.task_photos (uploaded_by);
+-- Rows are only added through add_task_photo.
+revoke insert, update, delete on public.task_photos from anon, authenticated;
 
 alter table public.task_photos enable row level security;
 create policy "staff can read" on public.task_photos for select to authenticated using ((select private.is_staff()));
