@@ -10,6 +10,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Yard layout editor** for the branch manager and general manager (`/yards/edit`, linked from the map): rename a yard, add, change or remove sections of bays (rows, bays a row, which way cars face, where it sits), and add or remove single bays, with a live preview. A yard saves as one batch, a bay with a car in it can't be removed, and other devices update straight away
+- **Photos on jobs:** the groomer adds up to 3 photos from the camera or gallery when finishing or flagging a job. They're shrunk and stripped of location data in the browser, stored privately, shown as thumbnails on finished and flagged cards and in the reports' flags, and open full size. Demo mode keeps them for the session only
+- **History** (`/history`): finished, cancelled and "sorted it myself" jobs, 50 at a time, filtered by dates, job type, who asked, rego and flagged only, with the filters in the address. Car history from search and the map, and a CSV download for managers
+- **Cleaned** button for the groomer: an On hold or Needs groom car goes straight to Ready without a job
+- **Ready cars** list on the office board, linking to each car's bay
 - **Job alerts** while the app is open or in a background tab: a banner, a short sound for the groomer, and a system notification when allowed. The groomer hears about new jobs and jobs bumped to the top of his queue; the person who asked hears when their job starts, finishes or is flagged; managers hear about every flag. Nobody hears about their own actions, and a backlog after a phone wakes up becomes one summary
 - **"Turn on alerts"** button in the header (never asks on page load), and a tip on iPhone to add the app to the Home Screen first
 - **Web app manifest and Home Screen icons**, plus a small service worker that only shows notifications (Android Chrome needs one). No caching and no push
@@ -23,6 +28,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 - Finished jobs from earlier days show their date as well as the time
+- Done today and the reports' Today, This week and by-hour chart use New Zealand time, whatever a device's clock is set to
+- Reports read every log entry from the last 7 days, not just the latest 500
+- After saving or leaving a job's edit form, the keyboard focus goes back to that job's Edit button
+- On a phone, yard map bays are at least 40px and a big yard scrolls inside its own box
+
+### Fixed
+- A one-tap priority from an out-of-date board no longer undoes someone else's change: the app says "Someone just changed this job. Check it and try again."
 
 ### Security
 - Adding a car is now a plain insert, so two adds of the same rego at once fail cleanly instead of overwriting

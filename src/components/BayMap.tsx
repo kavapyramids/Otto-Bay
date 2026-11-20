@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { useEffect, useRef, type CSSProperties } from 'react'
 import { STATUS_LABEL, shownStatus } from '../domain/cars.ts'
 import type { Car, Slot, Task } from '../domain/types.ts'
 import { paint } from '../lib/paint.ts'
@@ -36,10 +36,23 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick }: Ba
   const top = Math.min(...slots.map((s) => s.y)) - PAD
   const width = Math.max(...slots.map((s) => s.x + size(s).w)) + PAD - left
   const height = Math.max(...slots.map((s) => s.y + size(s).h)) + PAD - top
+  const box = useRef<HTMLDivElement>(null)
+
+  // On a phone the picked bay (e.g. a search result) may be outside the box: scroll the box, not the page, to it.
+  useEffect(() => {
+    const el = box.current
+    const bay = el?.querySelector('[aria-pressed="true"]')
+    if (!el || !bay) return
+    const b = bay.getBoundingClientRect()
+    const c = el.getBoundingClientRect()
+    el.scrollLeft += b.left - c.left - (c.width - b.width) / 2
+    el.scrollTop += b.top - c.top - (c.height - b.height) / 2
+  }, [picked])
+
   const minWidth = { '--map-min': `${Math.ceil((width * MIN_BAY_PX) / BAY_SHORT)}px` } as CSSProperties
 
   return (
-    <div className="overflow-auto rounded-md max-sm:max-h-[70vh] border border-line bg-surface-alt">
+    <div ref={box} className="overflow-auto rounded-md max-sm:max-h-[70vh] border border-line bg-surface-alt">
       <svg viewBox={`${left} ${top} ${width} ${height}`} style={minWidth} className="block w-full max-sm:min-w-(--map-min)" role="group" aria-label={label}>
         {slots.map((s) => {
           const car = cars.find((c) => c.yardId === s.yardId && c.slot === s.code)

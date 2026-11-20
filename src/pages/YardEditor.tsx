@@ -7,7 +7,7 @@ import type { Facing, Section } from '../domain/types.ts'
 import { FENCE, MAX_BAYS, MAX_ROWS, addBay, layoutOf, layoutProblem, moveFirst, removeBay, removeSection, setSection, strandedCar, type YardLayout } from '../domain/yards.ts'
 import { useApp, useMe } from '../state.tsx'
 
-const FACING_LABELS: Record<Facing, string> = { gate: 'Nose to the gate', left: 'Side-on, facing left', right: 'Side-on, facing right' }
+const FACING_LABELS: Record<Facing, string> = { gate: 'To the gate', left: 'Left (side-on)', right: 'Right (side-on)' }
 /** Letters offered for a new section; L is left out because it means the fence (one line of L-1, L-2 bays). */
 const NEW_LETTERS = 'ABCDEFGHIJKMNOPQRSTUVWXYZ'
 

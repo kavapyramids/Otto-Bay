@@ -61,17 +61,15 @@ export default function History() {
   // The form shows a draft, so typing never waits on the URL; a URL change from elsewhere (Clear filters, a
   // History link) replaces the draft.
   const [draft, setDraft] = useState(filters)
-  const [draftKey, setDraftKey] = useState(key)
-  if (draftKey !== key) {
-    setDraftKey(key)
-    setDraft(filters)
+  const [seenKey, setSeenKey] = useState(key)
+  if (seenKey !== key) {
+    setSeenKey(key)
+    if (key !== writeFilters(draft).toString()) setDraft(filters)
   }
   const set = (next: Partial<HistoryFilters>) => {
     const f = { ...draft, ...next }
-    const k = writeFilters(f).toString()
     setDraft(f)
-    setDraftKey(k)
-    setParams(k, { replace: true })
+    setParams(writeFilters(f), { replace: true })
   }
   const name = (id: string) => state.staff.find((s) => s.id === id)?.name ?? 'Someone'
   const askers = state.staff.filter((s) => s.role !== 'groomer')

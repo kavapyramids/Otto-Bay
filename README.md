@@ -24,11 +24,13 @@ At Miles Toyota Christchurch Central there is one groomer, Eyad, and seven peopl
 - **The one-job lock:** if the groomer is busy, on a break or off, choose to **add it to his queue** or **sort it yourself**. Many of these jobs belong to sales anyway.
 - A shared task board: in progress, queued, done today and flagged problems.
 - **Change a queued job:** the person who asked, the branch manager or the general manager can change its details, rego, priority or time. Managers can bump a job's priority with one tap. The queue re-sorts straight away, and the card shows "Edited".
+- **Ready cars:** the cars the groomer has cleaned and marked Ready, yard by yard, each linking to its bay.
 - **Reports (managers only):** jobs done, average wait and job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with breakdowns by job type, by who asked and by the hour the jobs came in.
 
 **For the groomer**
 - A phone-first dashboard: **Now** (the current task), **Up next** and **Done today**.
-- Tap **Start**, then **Finish**, with an optional note or a **Flag a problem** (for example, the car isn't where the map says).
+- Tap **Start**, then **Finish**, with an optional note or a **Flag a problem** (for example, the car isn't where the map says), and up to **3 photos** from the camera or the gallery.
+- Tap **Cleaned** on a car that's on hold or needs a groom to make it Ready without a job.
 - Set your status to **On shift**, **On break** or **Off**, so the office knows. Jobs can still be queued.
 - Every task shows the rego, the car, and exactly which yard and bay it's in.
 
@@ -45,6 +47,12 @@ The current task is never interrupted.
 **Yard maps.** Maps of the main display yard and the Moorhouse and St David Street storage yards. Each bay shows the car parked in it, in its paint colour. Any rego on a task links to its bay. Only the groomer can add, move or remove cars.
 
 **Car status.** Every car on the maps shows what it needs, with an icon and a word: **Needs groom**, **Being groomed** (while its Groom job is under way), **Ready**, **Sold, awaiting pickup** or **On hold**. The groomer sets any status; the office can mark a car sold. Finishing a Groom job sets the car to Ready, unless it was flagged or the car is sold. Under the map, each yard's counts: "Moorhouse: 1 ready, 2 need a groom".
+
+**Yard layouts (branch manager and general manager).** The **Yards** settings page (`/yards/edit`, linked from the map) changes a yard without a developer: rename it, add, rename or remove **sections** (a group of bays such as "Left fence", with rows, bays a row, which way the cars face and where it sits on the map), and add or remove single bays. A live preview matches the real map, and the whole yard saves at once. A bay with a car in it can't be removed ("Move GBA202 out of bay M1-2 first"). On a phone, bays stay big enough to tap and a big yard scrolls inside its own box.
+
+**Photos on jobs.** When the groomer finishes or flags a job, he can add up to 3 photos. They're shrunk in the browser before upload (location data is left behind), kept private, and only signed-in staff can see them. They show on the job's card in Done today and Flagged, and on the reports' flags; tap one to see it full size. In demo mode, photos last until the page is closed.
+
+**History.** Every finished, cancelled and "sorted it myself" job, newest first, with filters for dates, job type, who asked, rego and flagged only. The filters live in the address, so a filtered view can be shared. **History** on a search result or a car on the map shows that car's jobs, when it was last groomed, how often this month, and its status changes. Managers can download the filtered list as a CSV file.
 
 **Find a rego.** The search box in the header finds a car from part of its rego, in any yard, with its bay, status and any open job. Tap it to open that yard's map with the car picked. It searches what's already loaded, so it works offline too. No match? The office can send a job for that rego anyway.
 
@@ -66,7 +74,8 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 2 | Office and groomer dashboards, yard maps, brand | Done |
 | Phase 3 | Supabase database, PIN sign-in for each person, live updates between devices, Vercel deploy | Done |
 | Phase 4 | Manager reports, editing and reprioritising queued jobs, the groomer's shift status, security fixes | Done |
-| Phase 5 | Job alerts while the app is open, car status on the yard maps, rego search | In progress |
+| Phase 5 | Job alerts while the app is open, car status on the yard maps, rego search | Done |
+| Phase 6 | Yard layout editor, photos on jobs, job history, review fixes | In progress |
 | Later | Alerts when the app is closed (Web Push), more groomers and branches, iPhone and Android apps | Later |
 
 The live app is at **https://groomers-bay.vercel.app**: each person taps their name and enters their own PIN, and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.

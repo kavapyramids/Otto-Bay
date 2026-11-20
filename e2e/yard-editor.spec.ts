@@ -71,4 +71,8 @@ test('on a phone, map bays are at least 40px and a big yard scrolls inside its b
   const box = await bay.locator('rect').boundingBox()
   expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(40)
   await expectNoSidewaysScroll(page)
+
+  // A car far to the right (from a search or a card) is scrolled into view inside the box.
+  await page.goto('/office?yard=main&car=GBA303')
+  await expect(page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA303/ })).toBeInViewport()
 })
