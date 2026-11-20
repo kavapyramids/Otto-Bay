@@ -1,4 +1,6 @@
-import { useEffect, useRef, type FormEvent } from 'react'
+import { Camera, Images } from 'lucide-react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { MAX_PHOTOS } from '../domain/photos.ts'
 import type { FinishDetails } from '../domain/queue.ts'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
@@ -7,13 +9,28 @@ interface FinishDialogProps {
   title: string
   /** A refused finish, shown inside the dialog because the page banner sits behind the modal. */
   error?: string | null
-  onDone: (details: FinishDetails) => void
+  /** Demo mode: photos are kept for this session only. */
+  demo?: boolean
+  onDone: (details: FinishDetails, photos: File[]) => void
   onClose: () => void
 }
 
-/** Finishing a task: an optional note and a "Flag a problem" tick. Mount it to open it. */
-export default function FinishDialog({ title, error, onDone, onClose }: FinishDialogProps) {
+const LABEL_BTN = 'inline-flex cursor-pointer items-center gap-2 rounded-sm border border-line bg-surface px-3 py-2 text-sm font-semibold hover:border-ink has-focus-visible:outline-2 has-focus-visible:outline-red'
+
+/** Finishing a task: an optional note, a "Flag a problem" tick and up to 3 photos. Mount it to open it. */
+export default function FinishDialog({ title, error, demo = false, onDone, onClose }: FinishDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
+  const [photos, setPhotos] = useState<File[]>([])
+  const [photoNote, setPhotoNote] = useState<string | null>(null)
+
+  function addPhotos(e: ChangeEvent<HTMLInputElement>) {
+    const all = [...photos, ...Array.from(e.target.files ?? [])]
+    e.target.value = ''
+    const kept = all.slice(0, MAX_PHOTOS)
+    setPhotos(kept)
+    const added = `${kept.length} ${kept.length === 1 ? 'photo' : 'photos'} added.`
+    setPhotoNote(all.length > MAX_PHOTOS ? `${added} Up to ${MAX_PHOTOS} photos a job.` : added)
+  }
 
   useEffect(() => {
     const dialog = ref.current
@@ -23,7 +40,7 @@ export default function FinishDialog({ title, error, onDone, onClose }: FinishDi
   function done(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
-    onDone({ note: String(f.get('note') ?? ''), flagged: f.get('flagged') === 'on' })
+    onDone({ note: String(f.get('note') ?? ''), flagged: f.get('flagged') === 'on' }, photos)
   }
 
   return (
@@ -45,6 +62,31 @@ export default function FinishDialog({ title, error, onDone, onClose }: FinishDi
             <span className="block text-sm text-ink-muted">For example, car not where the map says.</span>
           </span>
         </label>
+        <fieldset className="space-y-2">
+          <legend>Photos (optional, up to {MAX_PHOTOS})</legend>
+          <div className="flex flex-wrap gap-2">
+            {/* The camera straight away, or photos already on the phone. Inputs stay in the label, so a tap opens them. */}
+            <label className={LABEL_BTN}>
+              <Camera className="size-5" aria-hidden />
+              <span>Take a photo</span>
+              <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={addPhotos} disabled={photos.length >= MAX_PHOTOS} />
+            </label>
+            <label className={LABEL_BTN}>
+              <Images className="size-5" aria-hidden />
+              <span>Choose from gallery</span>
+              <input type="file" accept="image/*" multiple className="sr-only" onChange={addPhotos} disabled={photos.length >= MAX_PHOTOS} />
+            </label>
+            {photos.length > 0 && (
+              <button type="button" className="px-2 text-sm text-ink-muted underline" onClick={() => (setPhotos([]), setPhotoNote(null))}>
+                Clear photos
+              </button>
+            )}
+          </div>
+          <p role="status" className="text-sm">
+            {photoNote}
+          </p>
+          {demo && <p className="text-sm text-ink-muted">Photos aren't saved in demo mode.</p>}
+        </fieldset>
         {error && (
           <p role="alert" className="text-sm text-red-text">
             {error}

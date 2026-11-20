@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test'
 
 /** The pitch flow on one device: Rosie sends tasks, Eyad starts and finishes one with a flag, the board updates. */
 
+/** A 1 by 1 pixel PNG, standing in for a photo. */
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
 async function signInAs(page: Page, name: string) {
   const switcher = page.getByRole('button', { name: 'Switch person' })
   if (await switcher.isVisible()) await switcher.click()
@@ -74,6 +77,10 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Done. Anything to add? (optional)').fill('Car was in L-2, not L-1')
   await dialog.getByLabel(/Flag a problem/).check()
+  // A photo from the gallery (a tiny PNG); it's shrunk and re-encoded as JPEG in the browser.
+  await dialog.getByLabel('Choose from gallery').setInputFiles({ name: 'scratch.png', mimeType: 'image/png', buffer: Buffer.from(PNG_1PX, 'base64') })
+  await expect(dialog.getByRole('status')).toHaveText('1 photo added.')
+  await expect(dialog.getByText("Photos aren't saved in demo mode.")).toBeVisible()
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('article', { name: 'Groom car GBB404' }).getByRole('button', { name: 'Start' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Done today (3)' })).toBeVisible()
@@ -84,6 +91,13 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await expect(board.getByRole('heading', { name: 'Done today (3)' })).toBeVisible()
   await expect(board.getByRole('heading', { name: 'Flagged (3)' })).toBeVisible()
   await expect(board.getByText('“Car was in L-2, not L-1”').first()).toBeVisible()
+  // The photo shows on the flagged card; tap it to see it full size.
+  const flaggedColumn = board.locator('div', { has: page.getByRole('heading', { name: 'Flagged (3)' }) }).last()
+  await flaggedColumn.getByRole('button', { name: /^Open photo 1 of 1 for / }).click()
+  const photo = page.getByRole('dialog', { name: /^Photo 1 of 1 for / })
+  await expect(photo.getByRole('img')).toBeVisible()
+  await photo.getByRole('button', { name: 'Close' }).click()
+  await expect(photo).toHaveCount(0)
   await expect(page.getByText('Eyad has 2 jobs waiting to start')).toBeVisible()
 })
 

@@ -115,8 +115,8 @@ const parkedInMain = (await Rosie.from('cars').select('rego, slot').eq('yard_id'
 const layoutArgs = (slots) => ({
   p_yard: 'main',
   p_name: yardName,
-  p_sections: mainSections.map(({ yard_id, ...section }) => section),
-  p_slots: slots.map(({ yard_id, ...bay }) => bay),
+  p_sections: mainSections.map(({ yard_id: _yard, ...section }) => section),
+  p_slots: slots.map(({ yard_id: _yard, ...bay }) => bay),
 })
 await refused(Rosie.rpc('save_yard_layout', layoutArgs(mainSlots)), /not allowed/, 'Rosie cannot save a yard layout')
 await refused(Eyad.rpc('save_yard_layout', layoutArgs(mainSlots)), /not allowed/, 'Eyad cannot save a yard layout')
@@ -143,6 +143,22 @@ assert.deepEqual(Object.fromEntries(carStatus.data.map((c) => [c.rego, c.status]
 const statusLog = await Rosie.from('task_log').select('id').eq('action', 'car_status')
 assert.equal(statusLog.data.length, 3)
 ok('Rosie can mark a car sold but not ready; Eyad sets any status; a finished Groom job makes the car Ready')
+
+// Photos (Phase 6): only Eyad uploads, only on a finished job, up to 3; staff and nobody else read them; only Tracy and RJ delete.
+const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' })
+const photoPath = () => `${groomJob}/${crypto.randomUUID()}.jpg`
+const upload = (db, path) => db.storage.from('job-photos').upload(path, jpeg, { contentType: 'image/jpeg' })
+assert.ok((await upload(Rosie, photoPath())).error, 'Rosie cannot upload a photo')
+ok('Rosie cannot upload a photo')
+const photoPaths = [photoPath(), photoPath(), photoPath(), photoPath()]
+for (const path of photoPaths) assert.ifError((await upload(Eyad, path)).error)
+for (const path of photoPaths.slice(0, 3)) await rpc(Eyad, 'add_task_photo', { p_task: groomJob, p_path: path })
+await refused(Eyad.rpc('add_task_photo', { p_task: groomJob, p_path: photoPaths[3] }), /Up to 3 photos a job/, 'a 4th photo on one job is refused')
+assert.ok((await Rosie.storage.from('job-photos').createSignedUrl(photoPaths[0], 60)).data?.signedUrl, 'staff get a signed link')
+assert.ok(!(await client().storage.from('job-photos').createSignedUrl(photoPaths[0], 60)).data?.signedUrl, 'signed out: no link')
+assert.equal((await Eyad.storage.from('job-photos').remove([photoPaths[0]])).data?.length ?? 0, 0, 'Eyad cannot delete a photo')
+assert.equal((await RJ.storage.from('job-photos').remove(photoPaths)).data?.length, 4, 'RJ deletes them (and cleans up)')
+ok('Eyad adds up to 3 photos to a finished job; staff get signed links, signed-out visitors do not; only RJ and Tracy delete')
 
 // 4. The one-job lock under two requests at once
 const second = await rpc(Tama, 'create_task', { p_type: 'Move to main yard', p_rego: 'GBB404' })

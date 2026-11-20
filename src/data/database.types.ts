@@ -95,6 +95,27 @@ export type Database = {
           },
         ]
       }
+      task_photos: {
+        Row: {
+          path: string
+          task_id: string
+          uploaded_at: string
+          uploaded_by: string
+        }
+        Insert: {
+          path: string
+          task_id: string
+          uploaded_at?: string
+          uploaded_by: string
+        }
+        Update: {
+          path?: string
+          task_id?: string
+          uploaded_at?: string
+          uploaded_by?: string
+        }
+        Relationships: []
+      }
       slots: {
         Row: {
           code: string
@@ -302,6 +323,10 @@ export type Database = {
       reset_demo: { Args: never; Returns: undefined }
       set_car_status: {
         Args: { p_rego: string; p_status: Database["public"]["Enums"]["car_status"] }
+        Returns: undefined
+      }
+      add_task_photo: {
+        Args: { p_path: string; p_task: string }
         Returns: undefined
       }
       save_yard_layout: {

@@ -7,6 +7,7 @@ import type { Priority, Task } from '../domain/types.ts'
 import { carPlace } from '../lib/slots.ts'
 import { timedLabel } from '../lib/time.ts'
 import { useApp } from '../state.tsx'
+import PhotoThumbs from './PhotoThumbs.tsx'
 
 /** Card colours from the brand guide's time-warning table. The countdown is always written out too. */
 const CARD: Record<UrgencyColour, { card: string; stripe: string; text: string }> = {
@@ -112,6 +113,7 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
       </ul>
 
       {task.finishNote && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{task.finishNote}”</p>}
+      {task.status === 'done' && <PhotoThumbs task={task} />}
       {children && <div className="mt-3 flex flex-wrap gap-2">{children}</div>}
     </article>
   )

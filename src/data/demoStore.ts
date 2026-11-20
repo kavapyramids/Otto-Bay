@@ -1,7 +1,8 @@
 import { readyAfterFinish } from '../domain/cars.ts'
 import { can, canCancel, canEdit, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
+import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, editTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
-import { TASK_TYPES, type Car, type Staff, type Task } from '../domain/types.ts'
+import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import type { AppState, DataStore, LogEntry } from './store.ts'
@@ -12,7 +13,7 @@ const KEY = DEMO_KEY
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-function seedState(now: Date): AppState {
+function seedState(now: Date): Omit<AppState, 'photos'> {
   return { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: sampleTasks(now), log: sampleLog(now) }
 }
 
@@ -22,22 +23,29 @@ function seedState(now: Date): AppState {
  * ponytail: one device only, tabs update each other through the storage event; Supabase Realtime covers devices.
  */
 export function createDemoStore(storage: StorageLike = localStorage, now: () => Date = () => new Date()): DataStore {
+  // Photos aren't saved in demo mode: their rows and files live in memory for this session only.
+  let photos: TaskPhoto[] = []
+  const files = new Map<string, Blob>()
+  const urls = new Map<string, string>()
+
   function read(): AppState {
     const raw = storage.getItem(KEY)
     if (raw) {
       try {
         const state = JSON.parse(raw) as AppState
-        if (Array.isArray(state.tasks) && Array.isArray(state.staff)) return state
+        if (Array.isArray(state.tasks) && Array.isArray(state.staff)) return { ...state, photos }
       } catch {
         // Deliberate: unreadable demo data falls back to the seed, the same as pressing reset.
       }
     }
     // Stored straight away, so the story's times are fixed at the moment of the reset, not every load.
-    return write(seedState(now()))
+    return write({ ...seedState(now()), photos })
   }
 
   function write(state: AppState): AppState {
-    storage.setItem(KEY, JSON.stringify(state))
+    photos = state.photos
+    // JSON leaves out undefined, so the photos never reach localStorage.
+    storage.setItem(KEY, JSON.stringify({ ...state, photos: undefined }))
     return state
   }
 
@@ -196,8 +204,34 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return write(withLog(next, staffId, 'yard_edited', {}))
     },
 
+    async addTaskPhotos(staffId, taskId, blobs) {
+      const state = read()
+      const existing = state.photos.filter((p) => p.taskId === taskId).length
+      const problem = photoProblem(actor(state, staffId), findTask(state, taskId), existing, blobs.length)
+      if (problem) throw new Error(problem)
+      const added = blobs.map((blob, i): TaskPhoto => {
+        const path = `${taskId}/${now().getTime().toString(36)}-${existing + i}.jpg`
+        files.set(path, blob)
+        return { taskId, path, uploadedBy: staffId, uploadedAt: now().toISOString() }
+      })
+      return write({ ...state, photos: [...state.photos, ...added] })
+    },
+
+    async photoUrls(paths) {
+      const out: Record<string, string> = {}
+      for (const path of paths) {
+        const blob = files.get(path)
+        if (!blob) continue
+        if (!urls.has(path)) urls.set(path, URL.createObjectURL(blob))
+        out[path] = urls.get(path)!
+      }
+      return out
+    },
+
     async reset(staffId) {
       allow(actor(read(), staffId).role === 'gm')
+      photos = []
+      files.clear()
       storage.removeItem(KEY)
       return read()
     },

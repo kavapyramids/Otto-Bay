@@ -408,6 +408,44 @@ describe('yard layouts (Phase 6)', () => {
   })
 })
 
+describe('photos on jobs (Phase 6)', () => {
+  const photo = () => new Blob(['jpeg bytes'], { type: 'image/jpeg' })
+
+  async function finishedJob() {
+    const { taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA202' })
+    await store.startTask('eyad', taskId!)
+    await store.finishTask('eyad', taskId!, { flagged: true, note: 'Scratch on the bumper' })
+    return taskId!
+  }
+
+  it('Eyad adds photos to a finished job; staff get a link to each one', async () => {
+    const taskId = await finishedJob()
+    const state = await store.addTaskPhotos('eyad', taskId, [photo(), photo()])
+    const mine = state.photos.filter((p) => p.taskId === taskId)
+    expect(mine).toHaveLength(2)
+    expect(mine[0]).toMatchObject({ uploadedBy: 'eyad', uploadedAt: NOW.toISOString() })
+    expect(mine[0].path.startsWith(`${taskId}/`)).toBe(true)
+    const urls = await store.photoUrls(mine.map((p) => p.path))
+    expect(Object.keys(urls)).toEqual(mine.map((p) => p.path))
+  })
+
+  it('up to 3 a job; only Eyad; only on a finished job', async () => {
+    const taskId = await finishedJob()
+    await store.addTaskPhotos('eyad', taskId, [photo(), photo()])
+    await expect(store.addTaskPhotos('eyad', taskId, [photo(), photo()])).rejects.toThrow('Up to 3 photos a job.')
+    await expect(store.addTaskPhotos('rosie', taskId, [photo()])).rejects.toThrow(/not allowed/)
+    const { taskId: queued } = await store.createTask('rosie', draft)
+    await expect(store.addTaskPhotos('eyad', queued!, [photo()])).rejects.toThrow('Photos go on a finished job.')
+  })
+
+  it("photos stay in memory for this session only: they aren't written to the browser's storage", async () => {
+    const taskId = await finishedJob()
+    await store.addTaskPhotos('eyad', taskId, [photo()])
+    expect(storage.getItem(DEMO_KEY)).not.toContain('photos')
+    expect((await createDemoStore(storage, () => NOW).load()).photos).toEqual([])
+  })
+})
+
 describe('subscribe', () => {
   it('tells the app when another tab changes the demo data, and stops after unsubscribing', () => {
     let calls = 0

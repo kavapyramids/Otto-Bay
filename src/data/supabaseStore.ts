@@ -1,13 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { rangeStart } from '../domain/reports.ts'
 import type { Database } from './database.types.ts'
-import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toLog, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import type { AppState, DataStore } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
 const RELOAD_DELAY_MS = 250
 /** Supabase returns at most 1000 rows per request (the project's max rows setting). */
 const PAGE_SIZE = 1000
+/** Private bucket for job photos (Phase 6). */
+const PHOTO_BUCKET = 'job-photos'
+/** Signed photo links last an hour; a reload makes new ones. */
+const PHOTO_LINK_SECONDS = 3600
 
 type Db = SupabaseClient<Database>
 
@@ -38,7 +42,7 @@ export function createSupabaseStore(db: Db): DataStore {
     // The log from the start of the longest report range (last 7 days, NZ time), every row of it, oldest first.
     // Older entries are read by the history page, a page at a time.
     const since = rangeStart('last7', new Date()).toISOString()
-    const [staff, yards, sections, slots, cars, tasks, log] = await Promise.all([
+    const [staff, yards, sections, slots, cars, tasks, photos, log] = await Promise.all([
       db.from('staff').select('*'),
       db.from('yards').select('id, name').order('sort'),
       db.from('sections').select('*').order('prefix'),
@@ -46,6 +50,7 @@ export function createSupabaseStore(db: Db): DataStore {
       db.from('cars').select('*'),
       // ponytail: every task, finished ones too; filter to recent ones if the table grows past a demo's worth.
       db.from('tasks').select('*').order('created_at'),
+      db.from('task_photos').select('*').order('uploaded_at'),
       readAllPages(async (from, to) => check(await db.from('task_log').select('*').gte('at', since).order('id').range(from, to))),
     ])
     return {
@@ -56,6 +61,7 @@ export function createSupabaseStore(db: Db): DataStore {
       cars: check(cars).map(toCar),
       tasks: check(tasks).map(toTask),
       log: log.map(toLog),
+      photos: check(photos).map(toPhoto),
     }
   }
 
@@ -112,6 +118,24 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
+    async addTaskPhotos(_staffId, taskId, photos) {
+      // ponytail: one at a time; a refused row after an upload leaves an unlisted file, which only Tracy and RJ can delete.
+      for (const photo of photos) {
+        const path = `${taskId}/${crypto.randomUUID()}.jpg`
+        check(await db.storage.from(PHOTO_BUCKET).upload(path, photo, { contentType: 'image/jpeg' }))
+        check(await db.rpc('add_task_photo', { p_task: taskId, p_path: path }))
+      }
+      return load()
+    },
+
+    async photoUrls(paths) {
+      if (!paths.length) return {}
+      const signed = check(await db.storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_LINK_SECONDS))
+      const out: Record<string, string> = {}
+      for (const s of signed) if (s.path && s.signedUrl) out[s.path] = s.signedUrl
+      return out
+    },
+
     async reset() {
       check(await db.rpc('reset_demo'))
       return load()
@@ -135,6 +159,7 @@ export function createSupabaseStore(db: Db): DataStore {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'slots' }, soon)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'sections' }, soon)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'yards' }, soon)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_photos' }, soon)
         // Catch up on anything missed while the connection was down (e.g. a phone that went to sleep).
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') soon()

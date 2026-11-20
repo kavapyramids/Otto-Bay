@@ -1,0 +1,35 @@
+import { describe, expect, it } from 'vitest'
+import { STAFF } from '../data/seed.ts'
+import { makeTask } from './fixtures.ts'
+import { MAX_PHOTOS, photoProblem, photosOf } from './photos.ts'
+
+const who = (id: string) => STAFF.find((s) => s.id === id)!
+const done = makeTask({ id: 'a', status: 'done', flagged: true })
+
+describe('photos on jobs (Phase 6, task 2)', () => {
+  it('Eyad adds up to 3 photos to a job he has finished or flagged', () => {
+    expect(MAX_PHOTOS).toBe(3)
+    expect(photoProblem(who('eyad'), done, 0, 3)).toBeNull()
+    expect(photoProblem(who('eyad'), { ...done, flagged: false }, 2, 1)).toBeNull()
+  })
+
+  it('no more than 3 a job, counting the ones already there', () => {
+    expect(photoProblem(who('eyad'), done, 0, 4)).toBe('Up to 3 photos a job.')
+    expect(photoProblem(who('eyad'), done, 2, 2)).toBe('Up to 3 photos a job.')
+  })
+
+  it('only the groomer uploads, and only on a finished job', () => {
+    expect(photoProblem(who('rosie'), done, 0, 1)).toBe('You are not allowed to do that.')
+    expect(photoProblem(who('rj'), done, 0, 1)).toBe('You are not allowed to do that.')
+    expect(photoProblem(who('eyad'), { ...done, status: 'in_progress' }, 0, 1)).toBe('Photos go on a finished job.')
+  })
+
+  it("photosOf lists one job's photos, oldest first", () => {
+    const photos = [
+      { taskId: 'a', path: 'a/2.jpg', uploadedBy: 'eyad', uploadedAt: '2026-11-24T10:02:00Z' },
+      { taskId: 'b', path: 'b/1.jpg', uploadedBy: 'eyad', uploadedAt: '2026-11-24T10:00:00Z' },
+      { taskId: 'a', path: 'a/1.jpg', uploadedBy: 'eyad', uploadedAt: '2026-11-24T10:01:00Z' },
+    ]
+    expect(photosOf(photos, 'a').map((p) => p.path)).toEqual(['a/1.jpg', 'a/2.jpg'])
+  })
+})

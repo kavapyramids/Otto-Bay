@@ -1,5 +1,5 @@
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, CarStatus, Section, ShiftStatus, Slot, Staff, Task, Yard } from '../domain/types.ts'
+import type { Car, CarStatus, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Yard } from '../domain/types.ts'
 import type { YardLayout } from '../domain/yards.ts'
 
 /**
@@ -15,6 +15,8 @@ export interface AppState {
   cars: Car[]
   tasks: Task[]
   log: LogEntry[]
+  /** Photos on finished jobs (Phase 6). In demo mode they live in memory for the session only. */
+  photos: TaskPhoto[]
 }
 
 export interface LogEntry {
@@ -57,6 +59,10 @@ export interface DataStore {
    * Refuses to remove a bay with a car in it. Logged as yard_edited.
    */
   saveYardLayout(staffId: string, layout: YardLayout): Promise<AppState>
+  /** Eyad adds photos (already shrunk, JPEG) to a job he finished or flagged; photoProblem decides. */
+  addTaskPhotos(staffId: string, taskId: string, photos: Blob[]): Promise<AppState>
+  /** Links to show photos to signed-in staff (signed and short-lived in Supabase), by path. */
+  photoUrls(paths: string[]): Promise<Record<string, string>>
   /** Restores the starting demo data. */
   reset(staffId: string): Promise<AppState>
   /** Calls onChange when the data changes somewhere else (another tab or device). Returns the unsubscribe. */

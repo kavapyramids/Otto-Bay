@@ -5,6 +5,7 @@ import YardMap from '../components/YardMap.tsx'
 import { can } from '../domain/permissions.ts'
 import { doneToday, nowTask, queueOrder, type FinishDetails } from '../domain/queue.ts'
 import type { ShiftStatus, Task } from '../domain/types.ts'
+import { shrinkPhoto } from '../lib/photos.ts'
 import { useApp, useMe } from '../state.tsx'
 
 const SHIFTS: [ShiftStatus, string][] = [
@@ -17,7 +18,7 @@ const title = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
 /** Eyad's dashboard, phone-first: Now, Up next, Done today and the yards. */
 export default function GroomerDashboard() {
-  const { state, now, act, error } = useApp()
+  const { state, now, act, error, authKind } = useApp()
   const me = useMe()
   // The id of the task being finished, so the dialog never reopens on a different task.
   const [finishingId, setFinishingId] = useState<string | null>(null)
@@ -26,8 +27,21 @@ export default function GroomerDashboard() {
   const done = doneToday(state.tasks, now)
   const isGroomer = can(me, 'startTask')
 
-  async function finish(details: FinishDetails) {
-    if (current && (await act((store) => store.finishTask(me.id, current.id, details)))) setFinishingId(null)
+  async function finish(details: FinishDetails, photos: File[]) {
+    if (!current) return
+    const id = current.id
+    const finished = await act(async (store) => {
+      // Shrunk (and location data dropped) before anything is sent, so a bad photo stops the finish.
+      const shrunk = await Promise.all(photos.map(shrinkPhoto))
+      const state = await store.finishTask(me.id, id, details)
+      if (!shrunk.length) return state
+      try {
+        return await store.addTaskPhotos(me.id, id, shrunk)
+      } catch (e) {
+        throw new Error(`Finished, but the photos didn't upload. ${e instanceof Error ? e.message : ''}`.trim())
+      }
+    })
+    if (finished) setFinishingId(null)
   }
 
   return (
@@ -115,7 +129,7 @@ export default function GroomerDashboard() {
 
       {/* Closes by itself if the task is cancelled or finished from another tab meanwhile. */}
       {current?.id === finishingId && current.status === 'in_progress' && (
-        <FinishDialog title={title(current)} error={error} onDone={finish} onClose={() => setFinishingId(null)} />
+        <FinishDialog title={title(current)} error={error} demo={authKind === 'pick'} onDone={finish} onClose={() => setFinishingId(null)} />
       )}
     </div>
   )
