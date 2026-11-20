@@ -1,16 +1,27 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { rangeStart } from '../domain/reports.ts'
 import type { Database } from './database.types.ts'
 import { createTaskArgs, saveCarArgs, updateTaskArgs, toCar, toLog, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import type { AppState, DataStore } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
 const RELOAD_DELAY_MS = 250
-/** ponytail: the board only shows recent history; raise this or page it once there's a log viewer. */
-const LOG_LIMIT = 500
+/** Supabase returns at most 1000 rows per request (the project's max rows setting). */
+const PAGE_SIZE = 1000
 
 type Db = SupabaseClient<Database>
 
 let channelCount = 0
+
+/** Reads page after page (rows from..to, inclusive) until one comes back short. */
+export async function readAllPages<T>(page: (from: number, to: number) => Promise<T[]>, size = PAGE_SIZE): Promise<T[]> {
+  const all: T[] = []
+  for (let from = 0; ; from += size) {
+    const rows = await page(from, from + size - 1)
+    all.push(...rows)
+    if (rows.length < size) return all
+  }
+}
 
 /** Throws the database's own message ("You are not allowed to do that.", "Rego already exists") so the UI can show it. */
 function check<T>({ data, error }: { data: T | null; error: { message: string } | null }): T {
@@ -24,6 +35,9 @@ function check<T>({ data, error }: { data: T | null; error: { message: string } 
  */
 export function createSupabaseStore(db: Db): DataStore {
   async function load(): Promise<AppState> {
+    // The log from the start of the longest report range (last 7 days, NZ time), every row of it, oldest first.
+    // Older entries are read by the history page, a page at a time.
+    const since = rangeStart('last7', new Date()).toISOString()
     const [staff, yards, slots, cars, tasks, log] = await Promise.all([
       db.from('staff').select('*'),
       db.from('yards').select('id, name').order('sort'),
@@ -31,7 +45,7 @@ export function createSupabaseStore(db: Db): DataStore {
       db.from('cars').select('*'),
       // ponytail: every task, finished ones too; filter to recent ones if the table grows past a demo's worth.
       db.from('tasks').select('*').order('created_at'),
-      db.from('task_log').select('*').order('id', { ascending: false }).limit(LOG_LIMIT),
+      readAllPages(async (from, to) => check(await db.from('task_log').select('*').gte('at', since).order('id').range(from, to))),
     ])
     return {
       staff: check(staff).map(toStaff),
@@ -39,7 +53,7 @@ export function createSupabaseStore(db: Db): DataStore {
       slots: check(slots).map(toSlot),
       cars: check(cars).map(toCar),
       tasks: check(tasks).map(toTask),
-      log: check(log).map(toLog).reverse(),
+      log: log.map(toLog),
     }
   }
 
@@ -66,8 +80,8 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
-    async updateTask(_staffId, taskId, changes) {
-      check(await db.rpc('update_task', updateTaskArgs(taskId, changes)))
+    async updateTask(_staffId, taskId, changes, expectedEditedAt) {
+      check(await db.rpc('update_task', updateTaskArgs(taskId, changes, expectedEditedAt)))
       return load()
     },
 

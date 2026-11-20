@@ -7,5 +7,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
+    // Tests read like the yard clock: local times in the fixtures mean Christchurch time on any machine or CI.
+    env: { TZ: 'Pacific/Auckland' },
   },
 })

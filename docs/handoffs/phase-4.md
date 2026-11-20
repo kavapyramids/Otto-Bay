@@ -114,7 +114,7 @@ Phase 5 (notifications, car status and search) follows straight after.
 ## Done when
 - [ ] `save_car` migration applied, headers live, sign-ups off, rate limit lowered (Karlos confirms the dashboard parts).
 - [ ] A reset produces a week of sample history in both live and demo mode.
-- [ ] Tracy and RJ see `/reports` with correct numbers (tested in `reports.test.ts`). Sales and Eyad can't open it, and the database refuses them too.
+- [ ] Tracy and RJ see `/reports` with correct numbers (tested in `reports.test.ts`). The page is managers-only; job data is shared on the board. (Reworded 21 Nov in Phase 6: Karlos decided all staff share the job board, so the database doesn't lock report data.)
 - [ ] Queued jobs can be edited and reprioritised by the right people only, the change is logged, and the queue re-sorts live on other devices.
 - [ ] Shift status shows on the office board and changes the wording, live on other devices.
 - [ ] `npm run test`, `npm run typecheck`, `npm run lint`, `npm run build` and `npm run test:e2e` pass. One new e2e step covers editing a job. CI is green.

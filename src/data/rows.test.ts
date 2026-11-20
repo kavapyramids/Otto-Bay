@@ -3,14 +3,20 @@ import { createTaskArgs, saveCarArgs, toCar, toLog, toSlot, toStaff, toTask, upd
 
 describe('update_task arguments', () => {
   it('sends every field, so a cleared time or rego is cleared in the database', () => {
-    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null })).toEqual({
+    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null }, null)).toEqual({
       p_task: 't1',
       p_details: '',
       p_rego: null,
       p_priority: null,
       p_start_by: null,
       p_done_by: null,
+      p_expected_edited_at: null,
     })
+  })
+
+  it('sends the version the person was looking at, so the database can refuse a stale change', () => {
+    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null }
+    expect(updateTaskArgs('t1', changes, '2026-11-24T09:30:00.123456+00:00').p_expected_edited_at).toBe('2026-11-24T09:30:00.123456+00:00')
   })
 })
 

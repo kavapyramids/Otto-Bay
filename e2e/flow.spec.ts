@@ -59,8 +59,14 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await edit.getByLabel('Priority').selectOption('low')
   await edit.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status')).toHaveText("Updated. It's now 2nd in Eyad's queue.")
-  await expect(board.getByRole('article', { name: 'Groom car GBA414' })).toContainText('Edited')
-  await expect(board.getByRole('article', { name: 'Groom car GBA414' })).toContainText('No rush, after lunch')
+  const edited = board.getByRole('article', { name: 'Groom car GBA414' })
+  await expect(edited).toContainText('Edited')
+  await expect(edited).toContainText('No rush, after lunch')
+  // Keyboard users land back on the card they were working on, after Save and after Back.
+  await expect(edited.getByRole('button', { name: 'Edit' })).toBeFocused()
+  await edited.getByRole('button', { name: 'Edit' }).click()
+  await edit.getByRole('button', { name: 'Back' }).click()
+  await expect(edited.getByRole('button', { name: 'Edit' })).toBeFocused()
 
   // 5. Eyad finishes the first with a note and a flag; Jean's job comes up next.
   await signInAs(page, 'Eyad')

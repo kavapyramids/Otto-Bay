@@ -1,6 +1,6 @@
 import { useEffect, useRef, type FormEvent } from 'react'
 import { useSearchParams } from 'react-router'
-import { SHOWN_STATUSES, STATUS_LABEL, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
+import { SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
 import { can, canSetCarStatus } from '../domain/permissions.ts'
 import type { Car, CarStatus, Slot } from '../domain/types.ts'
 import { carPlace, slotLabel } from '../lib/slots.ts'
@@ -219,6 +219,13 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
 
   const statusButtons = !isNew && (
     <div className="flex flex-wrap items-center gap-3">
+      {canMarkCleaned(car) && (
+        // On hold stays until Eyad clears it; Cleaned makes it Ready for sales without a job.
+        <button type="button" className={`${BTN} flex items-center gap-1`} onClick={() => void setStatus('ready')}>
+          <StatusIcon status="ready" />
+          Cleaned
+        </button>
+      )}
       <div role="group" aria-label={`Status of ${car.rego}`} className="grid grid-cols-2 overflow-hidden rounded-sm border border-line sm:flex">
         {SETTABLE.map((s) => (
           <button

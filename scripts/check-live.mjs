@@ -82,7 +82,7 @@ assert.match(adds.find((a) => a.status === 'rejected').reason.message, /Rego alr
 ok('two adds of the same new rego at once: one wins, the other gets "Rego already exists"')
 
 // Editing a queued task: the asker, Tracy or RJ only; logged as 'edited'.
-const changes = { p_task: first, p_details: 'Now for a 4pm pickup', p_rego: 'GBA202', p_priority: 'high', p_start_by: null, p_done_by: null }
+const changes = { p_task: first, p_details: 'Now for a 4pm pickup', p_rego: 'GBA202', p_priority: 'high', p_start_by: null, p_done_by: null, p_expected_edited_at: null }
 const Martin = people.Martin
 const Tracy = people.Tracy
 await refused(Martin.rpc('update_task', changes), /not allowed/, "Martin cannot edit Rosie's task")
@@ -95,6 +95,10 @@ assert.ok(editedRow.data.edited_at)
 const editedLog = await Rosie.from('task_log').select('action').eq('task_id', first).eq('action', 'edited')
 assert.equal(editedLog.data.length, 1)
 ok("Tracy can edit Rosie's queued task (logged); Martin and Eyad cannot")
+// A change from a copy made before Tracy's edit (a stale one-tap priority) is refused and changes nothing.
+await refused(RJ.rpc('update_task', { ...changes, p_priority: 'low' }), /Someone just changed this job/, "RJ's stale priority tap is refused")
+assert.equal((await Rosie.from('tasks').select('priority').eq('id', first).single()).data.priority, 'high')
+ok("a change from an old copy is refused, so it can't undo Tracy's edit")
 
 // Shift status: only Eyad sets his own.
 await refused(Rosie.rpc('set_shift_status', { p_status: 'off' }), /not allowed/, 'Rosie cannot set the shift status')

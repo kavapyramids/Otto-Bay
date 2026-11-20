@@ -277,6 +277,7 @@ export type Database = {
         Args: {
           p_details: string
           p_done_by: string
+          p_expected_edited_at: string
           p_priority: Database["public"]["Enums"]["task_priority"]
           p_rego: string
           p_start_by: string

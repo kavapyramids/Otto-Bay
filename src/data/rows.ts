@@ -52,9 +52,9 @@ export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'cre
 
 /**
  * Every field is sent, so clearing a time or a rego clears it in the database too. The type generator marks every
- * function argument non-null, but update_task takes null to clear a field, hence the one cast.
+ * function argument non-null, but update_task takes null to clear a field (and null as "never edited"), hence the one cast.
  */
-export function updateTaskArgs(taskId: string, changes: TaskChanges): Args<'update_task'> {
+export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEditedAt: string | null): Args<'update_task'> {
   return {
     p_task: taskId,
     p_details: changes.details,
@@ -62,6 +62,7 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges): Args<'upda
     p_priority: changes.priority,
     p_start_by: changes.startBy,
     p_done_by: changes.doneBy,
+    p_expected_edited_at: expectedEditedAt,
   } as Args<'update_task'>
 }
 

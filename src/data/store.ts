@@ -38,8 +38,11 @@ export interface DataStore {
   startTask(staffId: string, taskId: string): Promise<AppState>
   finishTask(staffId: string, taskId: string, details?: FinishDetails): Promise<AppState>
   cancelTask(staffId: string, taskId: string): Promise<AppState>
-  /** Change a queued task (canEdit decides who). The queue re-sorts from the new priority and times. */
-  updateTask(staffId: string, taskId: string, changes: TaskChanges): Promise<AppState>
+  /**
+   * Change a queued task (canEdit decides who). The queue re-sorts from the new priority and times.
+   * `expectedEditedAt` is the task's editedAt as the person saw it; a newer edit refuses the change (STALE_EDIT).
+   */
+  updateTask(staffId: string, taskId: string, changes: TaskChanges, expectedEditedAt: string | null): Promise<AppState>
   /** The groomer sets On shift, On break or Off. Information only: tasks can still be queued. */
   setShiftStatus(staffId: string, status: ShiftStatus): Promise<AppState>
   /** Add a car (isNew: refuses a rego that already exists), or edit or move one. Null yard and slot means not parked. */

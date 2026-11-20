@@ -205,7 +205,7 @@ describe('editing a queued task', () => {
 
   it('the asker can change it; it is marked edited, logged, and re-sorted', async () => {
     const { taskId } = await store.createTask('rosie', draft)
-    const state = await store.updateTask('rosie', taskId!, changes)
+    const state = await store.updateTask('rosie', taskId!, changes, null)
     expect(byId(state, taskId!)).toMatchObject({ ...changes, editedAt: NOW.toISOString() })
     expect(state.log.at(-1)).toMatchObject({ action: 'edited', staffId: 'rosie', taskId })
     expect(queueOrder(state.tasks, state.staff)[0].id).toBe(taskId)
@@ -213,21 +213,31 @@ describe('editing a queued task', () => {
 
   it("Tracy can change anyone's; another salesperson and Eyad cannot", async () => {
     const { taskId } = await store.createTask('rosie', draft)
-    await expect(store.updateTask('martin', taskId!, changes)).rejects.toThrow(/not allowed/)
-    await expect(store.updateTask('eyad', taskId!, changes)).rejects.toThrow(/not allowed/)
-    expect(byId(await store.updateTask('tracy', taskId!, changes), taskId!).priority).toBe('high')
+    await expect(store.updateTask('martin', taskId!, changes, null)).rejects.toThrow(/not allowed/)
+    await expect(store.updateTask('eyad', taskId!, changes, null)).rejects.toThrow(/not allowed/)
+    expect(byId(await store.updateTask('tracy', taskId!, changes, null), taskId!).priority).toBe('high')
   })
 
   it('tidies the rego and details the same way the database does', async () => {
     const { taskId } = await store.createTask('rosie', draft)
-    const state = await store.updateTask('rosie', taskId!, { ...changes, rego: ' gba202 ', details: '  Spaces  ' })
+    const state = await store.updateTask('rosie', taskId!, { ...changes, rego: ' gba202 ', details: '  Spaces  ' }, null)
     expect(byId(state, taskId!)).toMatchObject({ rego: 'GBA202', details: 'Spaces' })
   })
 
   it('a started task cannot be changed', async () => {
     const { taskId } = await store.createTask('rosie', { ...draft, priority: 'high' })
     await store.startTask('eyad', taskId!)
-    await expect(store.updateTask('rj', taskId!, changes)).rejects.toThrow(/not allowed/)
+    await expect(store.updateTask('rj', taskId!, changes, null)).rejects.toThrow(/not allowed/)
+  })
+
+  it("Tracy's priority tap from an old copy is refused after Rosie's edit, and nothing changes", async () => {
+    const { taskId } = await store.createTask('rosie', draft)
+    await store.updateTask('rosie', taskId!, changes, null)
+    // Tracy's board still shows the version from before Rosie's edit (editedAt null).
+    await expect(store.updateTask('tracy', taskId!, { ...changes, priority: 'low' }, null)).rejects.toThrow(
+      'Someone just changed this job. Check it and try again.',
+    )
+    expect(byId(await store.load(), taskId!).priority).toBe('high')
   })
 })
 
@@ -334,6 +344,22 @@ describe('car status through the store', () => {
     const flagged = await store.createTask('rosie', { ...draft, rego: 'GBB616' })
     await store.startTask('eyad', flagged.taskId!)
     expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBB616')).toBe('needs_groom')
+  })
+
+  it('"Cleaned": Eyad clears an on-hold car to Ready without a job (logged); the office cannot', async () => {
+    await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+    await expect(store.setCarStatus('tracy', 'GBA202', 'ready')).rejects.toThrow(/not allowed/)
+    const cleaned = await store.setCarStatus('eyad', 'GBA202', 'ready')
+    expect(statusOf(cleaned, 'GBA202')).toBe('ready')
+    expect(cleaned.log.at(-1)).toMatchObject({ staffId: 'eyad', action: 'car_status', rego: 'GBA202' })
+    expect(cleaned.tasks.filter((t) => t.rego === 'GBA202' && t.status !== 'done')).toHaveLength(0)
+  })
+
+  it('finishing a Groom job turns an On hold car Ready', async () => {
+    await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+    const { taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA202' })
+    await store.startTask('eyad', taskId!)
+    expect(statusOf(await store.finishTask('eyad', taskId!), 'GBA202')).toBe('ready')
   })
 
   it('editing or moving a car keeps its status', async () => {

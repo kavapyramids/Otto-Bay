@@ -1,3 +1,4 @@
+import { yardMidnight } from '../lib/time.ts'
 import type { Staff, Task } from './types.ts'
 
 /**
@@ -100,13 +101,19 @@ export function finishTask(tasks: Task[], id: string, now: Date, details: Finish
 /** What the office can change on a queued task. The type stays: a different job is a new task. */
 export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy'>
 
-/** Who may edit is permissions.ts's call; this only refuses tasks that have started or are over. The queue re-sorts itself. */
-export function editTask(tasks: Task[], id: string, changes: TaskChanges, now: Date): Task[] {
+export const STALE_EDIT = 'Someone just changed this job. Check it and try again.'
+
+/**
+ * Who may edit is permissions.ts's call; this only refuses tasks that have started or are over, and changes made
+ * from an old copy: `expectedEditedAt` is the editedAt the person was looking at. The queue re-sorts itself.
+ */
+export function editTask(tasks: Task[], id: string, changes: TaskChanges, now: Date, expectedEditedAt: string | null): Task[] {
   return update(
     tasks,
     id,
     (t) => {
       if (t.status !== 'queued') throw new Error('Only a queued task can be changed.')
+      if (t.editedAt !== expectedEditedAt) throw new Error(STALE_EDIT)
     },
     { ...changes, editedAt: now.toISOString() },
   )
@@ -124,10 +131,9 @@ export function cancelTask(tasks: Task[], id: string): Task[] {
   )
 }
 
-/** The groomer's "Done today": tasks finished since local midnight, newest first. */
+/** The groomer's "Done today": tasks finished since midnight at the yard (NZ), newest first. */
 export function doneToday(tasks: Task[], now: Date): Task[] {
-  const midnight = new Date(now)
-  midnight.setHours(0, 0, 0, 0)
+  const midnight = yardMidnight(now)
   return tasks
     .filter((t) => t.status === 'done' && t.finishedAt !== null && Date.parse(t.finishedAt) >= midnight.getTime())
     .sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))

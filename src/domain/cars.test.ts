@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { readyAfterFinish, shownStatus, statusSummary, yardCounts } from './cars.ts'
+import { canMarkCleaned, readyAfterFinish, readyCars, shownStatus, statusSummary, yardCounts } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
@@ -53,5 +53,39 @@ describe('car status (handoff Phase 5, task 2)', () => {
       expect(canSetCarStatus(who(id), 'sold')).toBe(true)
       for (const status of ['needs_groom', 'ready', 'on_hold'] as const) expect(canSetCarStatus(who(id), status)).toBe(false)
     }
+  })
+
+  it('On hold stays until Eyad clears it: "Cleaned" shows for a car on hold or needing a groom, never for sold or ready', () => {
+    expect(canMarkCleaned(car({ status: 'on_hold' }))).toBe(true)
+    expect(canMarkCleaned(car({ status: 'needs_groom' }))).toBe(true)
+    expect(canMarkCleaned(car({ status: 'ready' }))).toBe(false)
+    expect(canMarkCleaned(car({ status: 'sold' }))).toBe(false)
+    // Only the groomer clears a car: the office can't set Ready.
+    expect(canSetCarStatus(who('eyad'), 'ready')).toBe(true)
+    expect(canSetCarStatus(who('rosie'), 'ready')).toBe(false)
+  })
+})
+
+describe('Ready cars for sales (Phase 6, review finding e)', () => {
+  const yards = [
+    { id: 'main', name: 'Main' },
+    { id: 'moorhouse', name: 'Moorhouse' },
+  ]
+
+  it('lists the cars that are Ready, yard by yard in map order, then by bay, with unparked ones last', () => {
+    const cars = [
+      car({ rego: 'MOOR1', yardId: 'moorhouse', slot: 'M1-1', status: 'ready' }),
+      car({ rego: 'MAIN10', slot: 'M1-10', status: 'ready' }),
+      car({ rego: 'MAIN2', slot: 'M1-2', status: 'ready' }),
+      car({ rego: 'LOOSE', yardId: null, slot: null, status: 'ready' }),
+      car({ rego: 'DIRTY', slot: 'M1-3' }),
+      car({ rego: 'SOLD', slot: 'M1-4', status: 'sold' }),
+    ]
+    expect(readyCars(cars, [], yards).map((c) => c.rego)).toEqual(['MAIN2', 'MAIN10', 'MOOR1', 'LOOSE'])
+  })
+
+  it('leaves out a Ready car while it is being groomed again', () => {
+    const cars = [car({ status: 'ready' })]
+    expect(readyCars(cars, [makeTask({ rego: 'GBA202', status: 'in_progress' })], yards)).toEqual([])
   })
 })

@@ -3,7 +3,8 @@ import { defineConfig, devices } from '@playwright/test'
 // Every spec runs twice: on a desktop and at phone width (375px, Chromium so CI needs one browser only).
 export default defineConfig({
   testDir: 'e2e',
-  use: { baseURL: 'http://localhost:5180' },
+  // Christchurch time, like the real phones and laptops, so Done today and reports match on any CI machine.
+  use: { baseURL: 'http://localhost:5180', timezoneId: 'Pacific/Auckland' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
     { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } } },

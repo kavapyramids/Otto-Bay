@@ -129,12 +129,12 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return write(withLog({ ...state, tasks: cancelTask(state.tasks, taskId) }, staffId, 'cancelled', { taskId }))
     },
 
-    async updateTask(staffId, taskId, changes) {
+    async updateTask(staffId, taskId, changes, expectedEditedAt) {
       const state = read()
       allow(canEdit(actor(state, staffId), findTask(state, taskId)))
       // Tidied the same way as update_task in the database.
       const tidy = { ...changes, details: changes.details.trim(), rego: changes.rego?.trim().toUpperCase() || null }
-      const tasks = editTask(state.tasks, taskId, tidy, now())
+      const tasks = editTask(state.tasks, taskId, tidy, now(), expectedEditedAt)
       return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))
     },
 

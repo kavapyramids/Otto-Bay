@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest'
-import { createSupabaseStore } from './supabaseStore.ts'
+import { createSupabaseStore, readAllPages } from './supabaseStore.ts'
 
 /** Just enough of the Supabase client to watch channels being opened and closed. */
 function fakeDb() {
@@ -27,5 +27,28 @@ describe('supabaseStore.subscribe', () => {
     expect(topics).toHaveLength(2)
     expect(topics[0]).not.toBe(topics[1])
     expect(removed).toEqual([topics[0]])
+  })
+})
+
+describe('readAllPages', () => {
+  it('keeps asking for the next page until one comes back short, so nothing past the first 1000 rows is lost', async () => {
+    const asked: [number, number][] = []
+    const rows = Array.from({ length: 2003 }, (_, i) => i)
+    const all = await readAllPages(async (from, to) => {
+      asked.push([from, to])
+      return rows.slice(from, to + 1)
+    }, 1000)
+    expect(all).toEqual(rows)
+    expect(asked).toEqual([
+      [0, 999],
+      [1000, 1999],
+      [2000, 2999],
+    ])
+  })
+
+  it('asks once when everything fits on one page', async () => {
+    let calls = 0
+    expect(await readAllPages(async () => (calls++, [1, 2]), 1000)).toEqual([1, 2])
+    expect(calls).toBe(1)
   })
 })
