@@ -28,3 +28,16 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 - The queue, lock and permission rules (plan section 2) are written test-first and kept in one place each.
 - Demo data uses staff first names only, made-up regos and no customer data.
 - Work on a branch, never directly on `main`. Don't push without asking.
+- One branch and one pull request into `main` per phase or piece of work. CI must be green, it gets a review, and Karlos merges before the next phase starts.
+- PR titles: `PR #<number> - Phase <n>: <what it does>`, or `PR #<number> - Docs: <what it does>` for non-phase work. Open the PR, then set the title with the real number (`gh pr edit`). Use a plain hyphen, not an em dash.
+- PR descriptions have these sections:
+  1. Summary, in plain English.
+  2. What's in this PR.
+  3. Decisions made.
+  4. How to test it.
+  5. Checks.
+  6. Not in this PR / next.
+  7. Screenshots for visible changes.
+
+  Never include PINs, keys or `.env` values.
+- Each phase has a handoff in `docs/handoffs/phase-<n>.md`; add a "Phase <n> done" note at the bottom when finished.
