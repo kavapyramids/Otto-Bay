@@ -10,7 +10,7 @@ import type { Staff } from './domain/types.ts'
  */
 
 const TICK_MS = 30_000
-const EMPTY: AppState = { staff: [], yards: [], slots: [], cars: [], tasks: [], log: [] }
+const EMPTY: AppState = { staff: [], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [] }
 
 interface AppContextValue {
   state: AppState

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import sampleSql from '../../supabase/migrations/20261122000100_demo_story.sql?raw'
 import carSql from '../../supabase/migrations/20261123000000_car_status.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
+import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
 import { CARS, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import type { AppState, DataStore, TaskDraft } from './store.ts'
@@ -367,6 +368,43 @@ describe('car status through the store', () => {
     const sold = cars.find((c) => c.status === 'sold')!
     const moved = await store.saveCar('eyad', { ...sold, yardId: null, slot: null, status: 'ready' })
     expect(statusOf(moved, sold.rego)).toBe('sold')
+  })
+})
+
+describe('yard layouts (Phase 6)', () => {
+  const mainLayout = (state: AppState) => layoutOf(state, 'main')
+
+  it('Tracy saves a renamed yard with one more bay as one batch, logged as yard_edited', async () => {
+    const before = await store.load()
+    const fence = before.sections.find((s) => s.yardId === 'main' && s.prefix === 'L')!
+    const next = { ...addBay(mainLayout(before), fence.id), name: 'Main display yard' }
+    const state = await store.saveYardLayout('tracy', next)
+    expect(state.yards.find((y) => y.id === 'main')?.name).toBe('Main display yard')
+    expect(state.slots.filter((s) => s.yardId === 'main')).toHaveLength(before.slots.filter((s) => s.yardId === 'main').length + 1)
+    expect(state.slots.some((s) => s.yardId === 'main' && s.code === 'L-7')).toBe(true)
+    // Other yards are untouched.
+    expect(state.slots.filter((s) => s.yardId !== 'main')).toEqual(before.slots.filter((s) => s.yardId !== 'main'))
+    expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'yard_edited', taskId: null, rego: null })
+  })
+
+  it('only Tracy and RJ; Eyad and sales are refused', async () => {
+    const layout = mainLayout(await store.load())
+    await expect(store.saveYardLayout('eyad', layout)).rejects.toThrow(/not allowed/)
+    await expect(store.saveYardLayout('rosie', layout)).rejects.toThrow(/not allowed/)
+    await expect(store.saveYardLayout('rj', layout)).resolves.toBeTruthy()
+  })
+
+  it('refuses to remove a bay with a car in it, and saves nothing', async () => {
+    const before = await store.load()
+    await expect(store.saveYardLayout('rj', removeBay(mainLayout(before), 'M1-2'))).rejects.toThrow('Move GBA202 out of bay M1-2 first.')
+    expect((await store.load()).slots).toEqual(before.slots)
+  })
+
+  it('a removed empty bay is gone from the map, and a car can no longer be parked there', async () => {
+    const state = await store.saveYardLayout('rj', removeBay(mainLayout(await store.load()), 'M3-4'))
+    expect(state.slots.some((s) => s.yardId === 'main' && s.code === 'M3-4')).toBe(false)
+    const car = state.cars.find((c) => c.rego === 'GBA202')!
+    await expect(store.saveCar('eyad', { ...car, slot: 'M3-4' })).rejects.toThrow(/No slot M3-4/)
   })
 })
 

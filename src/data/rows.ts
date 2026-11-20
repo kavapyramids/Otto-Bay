@@ -1,5 +1,6 @@
 import type { LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, Slot, Staff, Task, Yard } from '../domain/types.ts'
+import type { Car, Section, Slot, Staff, Task, Yard } from '../domain/types.ts'
+import type { YardLayout } from '../domain/yards.ts'
 import type { Database } from './database.types.ts'
 import type { LogEntry, TaskDraft } from './store.ts'
 
@@ -13,7 +14,29 @@ export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, ro
 
 export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.id, name: r.name })
 
-export const toSlot = (r: Row<'slots'>): Slot => ({ yardId: r.yard_id, code: r.code, x: r.x, y: r.y, vertical: r.vertical })
+export const toSlot = (r: Row<'slots'>): Slot => ({ yardId: r.yard_id, code: r.code, x: r.x, y: r.y, vertical: r.vertical, sectionId: r.section_id })
+
+export const toSection = (r: Row<'sections'>): Section => ({
+  id: r.id,
+  yardId: r.yard_id,
+  name: r.name,
+  prefix: r.prefix,
+  rows: r.row_count,
+  bays: r.bays_per_row,
+  facing: r.facing,
+  x: r.x,
+  y: r.y,
+})
+
+/** The yard id comes from the layout, never from a row, so a save can only touch that yard (the function checks too). */
+export function saveYardLayoutArgs(layout: YardLayout): Args<'save_yard_layout'> {
+  return {
+    p_yard: layout.yardId,
+    p_name: layout.name,
+    p_sections: layout.sections.map((s) => ({ id: s.id, name: s.name, prefix: s.prefix, row_count: s.rows, bays_per_row: s.bays, facing: s.facing, x: s.x, y: s.y })),
+    p_slots: layout.slots.map((s) => ({ code: s.code, x: s.x, y: s.y, vertical: s.vertical, section_id: s.sectionId })),
+  }
+}
 
 export const toCar = (r: Row<'cars'>): Car => ({ rego: r.rego, make: r.make, colour: r.colour, yardId: r.yard_id, slot: r.slot, status: r.status })
 

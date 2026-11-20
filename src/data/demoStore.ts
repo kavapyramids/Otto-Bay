@@ -1,18 +1,19 @@
 import { readyAfterFinish } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canSetCarStatus } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
 import { cancelTask, editTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task } from '../domain/types.ts'
-import { CARS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
+import { layoutProblem } from '../domain/yards.ts'
+import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import type { AppState, DataStore, LogEntry } from './store.ts'
 
-/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status), so old browser data is replaced. */
-export const DEMO_KEY = 'groomers-bay-demo-v3'
+/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections), so old browser data is replaced. */
+export const DEMO_KEY = 'groomers-bay-demo-v4'
 const KEY = DEMO_KEY
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 function seedState(now: Date): AppState {
-  return { staff: STAFF, yards: YARDS, slots: SLOTS, cars: CARS, tasks: sampleTasks(now), log: sampleLog(now) }
+  return { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: sampleTasks(now), log: sampleLog(now) }
 }
 
 /**
@@ -176,6 +177,23 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       if (!state.cars.some((c) => c.rego === rego)) throw new Error(`Unknown car: ${rego}`)
       const cars = state.cars.filter((c) => c.rego !== rego)
       return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego }))
+    },
+
+    async saveYardLayout(staffId, layout) {
+      const state = read()
+      allow(canEditYards(actor(state, staffId)))
+      if (!state.yards.some((y) => y.id === layout.yardId)) throw new Error(`Unknown yard: ${layout.yardId}`)
+      const problem = layoutProblem(layout, state.cars)
+      if (problem) throw new Error(problem)
+      const others = <T extends { yardId: string }>(rows: T[]) => rows.filter((r) => r.yardId !== layout.yardId)
+      // Every row is stamped with this yard, so a layout can never write into another yard.
+      const next: AppState = {
+        ...state,
+        yards: state.yards.map((y) => (y.id === layout.yardId ? { ...y, name: layout.name.trim() } : y)),
+        sections: [...others(state.sections), ...layout.sections.map((s) => ({ ...s, yardId: layout.yardId }))],
+        slots: [...others(state.slots), ...layout.slots.map((s) => ({ ...s, yardId: layout.yardId }))],
+      }
+      return write(withLog(next, staffId, 'yard_edited', {}))
     },
 
     async reset(staffId) {

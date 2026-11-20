@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest'
+import { CARS, SECTIONS, SLOTS } from '../data/seed.ts'
+import { canEditYards } from './permissions.ts'
+import type { Car, Section, Staff } from './types.ts'
+import { addBay, layoutOf, layoutProblem, removeBay, removeSection, sectionBays, setSection, type YardLayout } from './yards.ts'
+
+const fence: Section = { id: 's-l', yardId: 'main', name: 'Left fence', prefix: 'L', rows: 1, bays: 3, facing: 'left', x: 14, y: 30 }
+const middle: Section = { id: 's-m', yardId: 'main', name: 'Middle rows', prefix: 'M', rows: 2, bays: 2, facing: 'gate', x: 110, y: 60 }
+const layout = (): YardLayout => ({
+  yardId: 'main',
+  name: 'Main',
+  sections: [fence, middle],
+  slots: [...sectionBays(fence), ...sectionBays(middle)],
+})
+const parked = (rego: string, slot: string): Car => ({ rego, make: 'Toyota Corolla', colour: 'Red', yardId: 'main', slot, status: 'ready' })
+const codes = (l: YardLayout) => l.slots.map((s) => s.code)
+
+describe('sections make bays (Phase 6, task 1)', () => {
+  it('a fence (L) is one line of side-on bays: L-1, L-2, L-3, going down', () => {
+    expect(sectionBays(fence)).toEqual([
+      { yardId: 'main', code: 'L-1', x: 14, y: 30, vertical: false, sectionId: 's-l' },
+      { yardId: 'main', code: 'L-2', x: 14, y: 92, vertical: false, sectionId: 's-l' },
+      { yardId: 'main', code: 'L-3', x: 14, y: 154, vertical: false, sectionId: 's-l' },
+    ])
+  })
+
+  it('facing the gate: nose-in bays across, one row under the other (M1-1, M1-2, M2-1, M2-2)', () => {
+    const bays = sectionBays(middle)
+    expect(bays.map((b) => b.code)).toEqual(['M1-1', 'M1-2', 'M2-1', 'M2-2'])
+    expect(bays.every((b) => b.vertical)).toBe(true)
+    expect(bays.map((b) => [b.x, b.y])).toEqual([
+      [110, 60],
+      [150, 60],
+      [110, 210],
+      [150, 210],
+    ])
+  })
+
+  it('facing left or right: side-on bays going down, each row a column to the right (R1-1, R1-2, R2-1)', () => {
+    const right: Section = { ...middle, id: 's-r', prefix: 'R', facing: 'right', x: 310, y: 30, rows: 2, bays: 2 }
+    expect(sectionBays(right).map((b) => [b.code, b.x, b.y, b.vertical])).toEqual([
+      ['R1-1', 310, 30, false],
+      ['R1-2', 310, 92, false],
+      ['R2-1', 390, 30, false],
+      ['R2-2', 390, 92, false],
+    ])
+  })
+
+  it('the stand-in layouts come from sections, with the same bays the cars are parked in', () => {
+    // The same bays and places as the hand-written Phase 1 layouts (and the live slots table).
+    const count = (yard: string) => SLOTS.filter((s) => s.yardId === yard).length
+    expect([count('main'), count('moorhouse'), count('st-david')]).toEqual([6 + 12 + 18, 4 + 8 + 10, 6 + 6])
+    expect(SLOTS.find((s) => s.yardId === 'main' && s.code === 'R3-6')).toMatchObject({ x: 470, y: 340, vertical: false })
+    expect(SLOTS.find((s) => s.yardId === 'moorhouse' && s.code === 'M2-4')).toMatchObject({ x: 230, y: 210, vertical: true })
+    expect(SECTIONS.some((s) => s.yardId === 'st-david' && s.prefix === 'L')).toBe(false)
+    for (const car of CARS) expect(SLOTS.some((s) => s.yardId === car.yardId && s.code === car.slot)).toBe(true)
+  })
+})
+
+describe('editing a layout', () => {
+  it('changing a section redraws its bays and leaves the others alone', () => {
+    const next = setSection(layout(), { ...middle, bays: 3, x: 120 })
+    expect(codes(next)).toEqual(['L-1', 'L-2', 'L-3', 'M1-1', 'M1-2', 'M1-3', 'M2-1', 'M2-2', 'M2-3'])
+    expect(next.slots.find((s) => s.code === 'M1-1')?.x).toBe(120)
+    expect(next.slots.find((s) => s.code === 'L-1')).toEqual(layout().slots[0])
+  })
+
+  it('a new section is added with its bays', () => {
+    const side: Section = { id: 's-r', yardId: 'main', name: 'Side rows', prefix: 'R', rows: 1, bays: 2, facing: 'right', x: 310, y: 30 }
+    expect(codes(setSection(layout(), side))).toEqual(['L-1', 'L-2', 'L-3', 'M1-1', 'M1-2', 'M2-1', 'M2-2', 'R1-1', 'R1-2'])
+  })
+
+  it('removing a section removes its bays', () => {
+    expect(codes(removeSection(layout(), 's-m'))).toEqual(['L-1', 'L-2', 'L-3'])
+  })
+
+  it('single bays: remove one, or add one to the end of a section’s last row', () => {
+    const fewer = removeBay(layout(), 'M2-2')
+    expect(codes(fewer)).not.toContain('M2-2')
+    const more = addBay(layout(), 's-m')
+    expect(more.slots.at(-1)).toMatchObject({ code: 'M2-3', x: 190, y: 210, vertical: true, sectionId: 's-m' })
+    expect(addBay(layout(), 's-l').slots.find((s) => s.code === 'L-4')).toMatchObject({ x: 14, y: 216 })
+  })
+
+  it('never changes the layout it was given', () => {
+    const before = layout()
+    const copy = structuredClone(before)
+    setSection(before, { ...middle, rows: 1 })
+    removeBay(before, 'L-1')
+    addBay(before, 's-l')
+    expect(before).toEqual(copy)
+  })
+
+  it('layoutOf picks one yard out of the whole state', () => {
+    const l = layoutOf({ yards: [{ id: 'main', name: 'Main' }], sections: [fence, { ...middle, yardId: 'other' }], slots: sectionBays(fence) }, 'main')
+    expect(l).toEqual({ yardId: 'main', name: 'Main', sections: [fence], slots: sectionBays(fence) })
+  })
+})
+
+describe('layout rules', () => {
+  it('a good layout has no problem', () => {
+    expect(layoutProblem(layout(), [parked('GBA202', 'M1-2')])).toBeNull()
+  })
+
+  it("you can't remove a bay that has a car in it", () => {
+    const cars = [parked('GBA202', 'M1-2')]
+    expect(layoutProblem(removeBay(layout(), 'M1-2'), cars)).toBe('Move GBA202 out of bay M1-2 first.')
+    expect(layoutProblem(setSection(layout(), { ...middle, bays: 1 }), cars)).toBe('Move GBA202 out of bay M1-2 first.')
+    // A car in another yard with the same bay code doesn't count.
+    expect(layoutProblem(removeBay(layout(), 'M1-2'), [{ ...parked('GBA202', 'M1-2'), yardId: 'moorhouse' }])).toBeNull()
+  })
+
+  it('bay codes stay unique within a yard', () => {
+    const clash = setSection(layout(), { ...fence, id: 's-l2', name: 'Back fence', x: 500 })
+    expect(layoutProblem(clash, [])).toBe('Two sections use the letter L. Give each section its own letter.')
+  })
+
+  it('names, letters and sizes are checked', () => {
+    expect(layoutProblem({ ...layout(), name: '  ' }, [])).toBe('Give the yard a name.')
+    expect(layoutProblem(setSection(layout(), { ...middle, name: '' }), [])).toBe('Give every section a name.')
+    expect(layoutProblem(setSection(layout(), { ...middle, prefix: 'm1' }), [])).toBe('A section letter is one capital letter, A to Z.')
+    expect(layoutProblem(setSection(layout(), { ...middle, rows: 0 }), [])).toBe('Middle rows needs 1 to 20 rows and 1 to 40 bays a row.')
+    expect(layoutProblem(setSection(layout(), { ...middle, bays: 41 }), [])).toBe('Middle rows needs 1 to 20 rows and 1 to 40 bays a row.')
+    expect(layoutProblem(setSection(layout(), { ...fence, rows: 2 }), [])).toBe('The fence (L) is a single line of bays.')
+  })
+})
+
+describe('who edits yards', () => {
+  const staff = (role: Staff['role']): Staff => ({ id: role, name: role, role, rank: 0, shiftStatus: 'on_shift' })
+
+  it('only the branch manager and the general manager; everyone else, Eyad included, sees the maps read-only', () => {
+    expect(canEditYards(staff('manager'))).toBe(true)
+    expect(canEditYards(staff('gm'))).toBe(true)
+    expect(canEditYards(staff('sales'))).toBe(false)
+    expect(canEditYards(staff('groomer'))).toBe(false)
+  })
+})

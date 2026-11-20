@@ -107,6 +107,30 @@ const onBreak = await Rosie.from('staff').select('shift_status').eq('name', 'Eya
 assert.equal(onBreak.data.shift_status, 'on_break')
 ok('Eyad goes on a break and the office can read it')
 
+// Yard layouts (Phase 6): only Tracy and RJ save one, and a bay with a car in it can't be removed.
+const yardName = (await Rosie.from('yards').select('name').eq('id', 'main').single()).data.name
+const mainSections = (await Rosie.from('sections').select('*').eq('yard_id', 'main')).data
+const mainSlots = (await Rosie.from('slots').select('*').eq('yard_id', 'main')).data
+const parkedInMain = (await Rosie.from('cars').select('rego, slot').eq('yard_id', 'main').limit(1).single()).data
+const layoutArgs = (slots) => ({
+  p_yard: 'main',
+  p_name: yardName,
+  p_sections: mainSections.map(({ yard_id, ...section }) => section),
+  p_slots: slots.map(({ yard_id, ...bay }) => bay),
+})
+await refused(Rosie.rpc('save_yard_layout', layoutArgs(mainSlots)), /not allowed/, 'Rosie cannot save a yard layout')
+await refused(Eyad.rpc('save_yard_layout', layoutArgs(mainSlots)), /not allowed/, 'Eyad cannot save a yard layout')
+await refused(
+  Tracy.rpc('save_yard_layout', layoutArgs(mainSlots.filter((b) => b.code !== parkedInMain.slot))),
+  new RegExp(`Move ${parkedInMain.rego} out of bay ${parkedInMain.slot} first`),
+  'a bay with a car in it cannot be removed',
+)
+await rpc(Tracy, 'save_yard_layout', layoutArgs(mainSlots))
+const yardLog = await Rosie.from('task_log').select('id').eq('action', 'yard_edited')
+assert.equal(yardLog.data.length, 1)
+assert.equal((await Rosie.from('slots').select('code').eq('yard_id', 'main')).data.length, mainSlots.length)
+ok('only Tracy and RJ save a yard layout (logged); a bay with a car in it cannot be removed')
+
 // Car status: Eyad sets any, the office only Sold; a finished Groom job makes the car Ready (all logged).
 await refused(Rosie.rpc('set_car_status', { p_rego: 'GBB616', p_status: 'ready' }), /not allowed/, 'Rosie cannot mark a car ready')
 await rpc(Rosie, 'set_car_status', { p_rego: 'GBC838', p_status: 'sold' })

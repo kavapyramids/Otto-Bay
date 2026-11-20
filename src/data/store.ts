@@ -1,5 +1,6 @@
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, CarStatus, ShiftStatus, Slot, Staff, Task, Yard } from '../domain/types.ts'
+import type { Car, CarStatus, Section, ShiftStatus, Slot, Staff, Task, Yard } from '../domain/types.ts'
+import type { YardLayout } from '../domain/yards.ts'
 
 /**
  * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
@@ -9,6 +10,7 @@ import type { Car, CarStatus, ShiftStatus, Slot, Staff, Task, Yard } from '../do
 export interface AppState {
   staff: Staff[]
   yards: Yard[]
+  sections: Section[]
   slots: Slot[]
   cars: Car[]
   tasks: Task[]
@@ -18,7 +20,7 @@ export interface AppState {
 export interface LogEntry {
   at: string
   staffId: string
-  action: 'created' | 'sorted_myself' | 'started' | 'finished' | 'cancelled' | 'car_saved' | 'car_removed' | 'edited' | 'shift_changed' | 'car_status'
+  action: 'created' | 'sorted_myself' | 'started' | 'finished' | 'cancelled' | 'car_saved' | 'car_removed' | 'edited' | 'shift_changed' | 'car_status' | 'yard_edited'
   taskId: string | null
   rego: string | null
 }
@@ -50,6 +52,11 @@ export interface DataStore {
   removeCar(staffId: string, rego: string): Promise<AppState>
   /** Eyad sets any status; office staff can only mark a car sold (canSetCarStatus). Logged as car_status. */
   setCarStatus(staffId: string, rego: string, status: CarStatus): Promise<AppState>
+  /**
+   * Tracy or RJ save one yard's name, sections and bays as one batch (canEditYards, layoutProblem).
+   * Refuses to remove a bay with a car in it. Logged as yard_edited.
+   */
+  saveYardLayout(staffId: string, layout: YardLayout): Promise<AppState>
   /** Restores the starting demo data. */
   reset(staffId: string): Promise<AppState>
   /** Calls onChange when the data changes somewhere else (another tab or device). Returns the unsubscribe. */

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { rangeStart } from '../domain/reports.ts'
 import type { Database } from './database.types.ts'
-import { createTaskArgs, saveCarArgs, updateTaskArgs, toCar, toLog, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toLog, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import type { AppState, DataStore } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
@@ -38,9 +38,10 @@ export function createSupabaseStore(db: Db): DataStore {
     // The log from the start of the longest report range (last 7 days, NZ time), every row of it, oldest first.
     // Older entries are read by the history page, a page at a time.
     const since = rangeStart('last7', new Date()).toISOString()
-    const [staff, yards, slots, cars, tasks, log] = await Promise.all([
+    const [staff, yards, sections, slots, cars, tasks, log] = await Promise.all([
       db.from('staff').select('*'),
       db.from('yards').select('id, name').order('sort'),
+      db.from('sections').select('*').order('prefix'),
       db.from('slots').select('*'),
       db.from('cars').select('*'),
       // ponytail: every task, finished ones too; filter to recent ones if the table grows past a demo's worth.
@@ -50,6 +51,7 @@ export function createSupabaseStore(db: Db): DataStore {
     return {
       staff: check(staff).map(toStaff),
       yards: check(yards).map(toYard),
+      sections: check(sections).map(toSection),
       slots: check(slots).map(toSlot),
       cars: check(cars).map(toCar),
       tasks: check(tasks).map(toTask),
@@ -105,6 +107,11 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
+    async saveYardLayout(_staffId, layout) {
+      check(await db.rpc('save_yard_layout', saveYardLayoutArgs(layout)))
+      return load()
+    },
+
     async reset() {
       check(await db.rpc('reset_demo'))
       return load()
@@ -124,6 +131,10 @@ export function createSupabaseStore(db: Db): DataStore {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'cars' }, soon)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'task_log' }, soon)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'staff' }, soon)
+        // A saved yard layout redraws the map on every device.
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'slots' }, soon)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sections' }, soon)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'yards' }, soon)
         // Catch up on anything missed while the connection was down (e.g. a phone that went to sleep).
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') soon()

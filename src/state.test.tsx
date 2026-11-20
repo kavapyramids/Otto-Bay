@@ -9,7 +9,7 @@ import { AppProvider, useApp } from './state.tsx'
 afterEach(cleanup)
 
 const ROSIE = { id: 'u-rosie', name: 'Rosie', role: 'sales' as const, rank: 1, shiftStatus: 'on_shift' as const }
-const stateWith = (staff = [ROSIE]): AppState => ({ staff, yards: [], slots: [], cars: [], tasks: [], log: [] })
+const stateWith = (staff = [ROSIE]): AppState => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [] })
 
 function fakeBackend(signedInAs: string | null, load: DataStore['load']): Backend & { signOut: ReturnType<typeof vi.fn> } {
   const signOut = vi.fn(async () => {})

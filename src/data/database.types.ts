@@ -51,9 +51,54 @@ export type Database = {
           },
         ]
       }
+      sections: {
+        Row: {
+          bays_per_row: number
+          facing: Database["public"]["Enums"]["facing"]
+          id: string
+          name: string
+          prefix: string
+          row_count: number
+          x: number
+          y: number
+          yard_id: string
+        }
+        Insert: {
+          bays_per_row: number
+          facing: Database["public"]["Enums"]["facing"]
+          id?: string
+          name: string
+          prefix: string
+          row_count: number
+          x: number
+          y: number
+          yard_id: string
+        }
+        Update: {
+          bays_per_row?: number
+          facing?: Database["public"]["Enums"]["facing"]
+          id?: string
+          name?: string
+          prefix?: string
+          row_count?: number
+          x?: number
+          y?: number
+          yard_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sections_yard_id_fkey"
+            columns: ["yard_id"]
+            isOneToOne: false
+            referencedRelation: "yards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       slots: {
         Row: {
           code: string
+          section_id: string | null
           vertical: boolean
           x: number
           y: number
@@ -61,6 +106,7 @@ export type Database = {
         }
         Insert: {
           code: string
+          section_id?: string | null
           vertical: boolean
           x: number
           y: number
@@ -68,6 +114,7 @@ export type Database = {
         }
         Update: {
           code?: string
+          section_id?: string | null
           vertical?: boolean
           x?: number
           y?: number
@@ -257,6 +304,10 @@ export type Database = {
         Args: { p_rego: string; p_status: Database["public"]["Enums"]["car_status"] }
         Returns: undefined
       }
+      save_yard_layout: {
+        Args: { p_name: string; p_sections: Json; p_slots: Json; p_yard: string }
+        Returns: undefined
+      }
       set_shift_status: {
         Args: { p_status: Database["public"]["Enums"]["shift_status"] }
         Returns: undefined
@@ -298,7 +349,9 @@ export type Database = {
         | "edited"
         | "shift_changed"
         | "car_status"
+        | "yard_edited"
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
+      facing: "gate" | "left" | "right"
       shift_status: "on_shift" | "on_break" | "off"
       staff_role: "groomer" | "sales" | "manager" | "gm"
       task_priority: "low" | "medium" | "high"

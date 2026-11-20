@@ -1,34 +1,18 @@
 import { useEffect, useRef, type FormEvent } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
-import { can, canSetCarStatus } from '../domain/permissions.ts'
-import type { Car, CarStatus, Slot } from '../domain/types.ts'
+import { can, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
+import type { Car, CarStatus } from '../domain/types.ts'
+import { PAINT } from '../lib/paint.ts'
 import { carPlace, slotLabel } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
-import { StatusBadge, StatusIcon, StatusTag } from './CarStatus.tsx'
+import BayMap from './BayMap.tsx'
+import { StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
-
-/** Bay sizes in the seed's pixel grid (same as the v0.1.0 demo). */
-const BAY_LONG = 44
-const BAY_SHORT = 26
-const PAD = 10
-
-/** Paint colours for the bay fill; text flips to dark on the light ones. */
-const PAINT: Record<string, { fill: string; light: boolean }> = {
-  White: { fill: '#ffffff', light: true },
-  Silver: { fill: '#c4c4c0', light: true },
-  Grey: { fill: '#7a7a76', light: false },
-  Black: { fill: '#1d1d1b', light: false },
-  Red: { fill: '#c8081a', light: false },
-  Blue: { fill: '#1f4e9c', light: false },
-}
-const paint = (colour: string) => PAINT[colour] ?? { fill: '#9a9a96', light: false }
-
-const size = (s: Slot) => (s.vertical ? { w: BAY_SHORT, h: BAY_LONG } : { w: BAY_LONG, h: BAY_SHORT })
 
 /**
  * The yard maps: one tab per yard, bays drawn from the slots and filled with the car's paint colour.
- * An SVG viewBox scales the map to the screen, so nothing scrolls sideways at 375px.
+ * The page never scrolls sideways at 375px; a big yard scrolls inside its own box (BayMap).
  * Which yard and bay are picked lives in the URL (?yard, ?car, ?slot), so any rego link can open it.
  */
 export default function YardMap() {
@@ -40,11 +24,7 @@ export default function YardMap() {
   const yardId = params.get('yard') ?? focusCar?.yardId ?? state.yards[0].id
   const focusSlot = focusCar?.yardId === yardId ? focusCar.slot : params.get('slot')
   const slots = state.slots.filter((s) => s.yardId === yardId)
-  // Fit the view to this yard's bays, so a yard with no fence doesn't show an empty strip.
-  const left = Math.min(...slots.map((s) => s.x)) - PAD
-  const top = Math.min(...slots.map((s) => s.y)) - PAD
-  const width = Math.max(...slots.map((s) => s.x + size(s).w)) + PAD - left
-  const height = Math.max(...slots.map((s) => s.y + size(s).h)) + PAD - top
+  const yardName = state.yards.find((y) => y.id === yardId)?.name
   const editable = me !== null && can(me, 'editCars')
   const unparked = state.cars.filter((c) => c.yardId === null)
 
@@ -56,9 +36,16 @@ export default function YardMap() {
 
   return (
     <section ref={ref} aria-labelledby="yards-heading" className="space-y-3">
-      <h2 id="yards-heading" className="font-display text-xl font-semibold">
-        Yards
-      </h2>
+      <div className="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="yards-heading" className="font-display text-xl font-semibold">
+          Yards
+        </h2>
+        {me && canEditYards(me) && (
+          <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="text-sm font-semibold underline hover:text-red-text">
+            Edit yard layouts
+          </Link>
+        )}
+      </div>
       <div role="group" aria-label="Pick a yard" className="flex gap-1 border-b border-line">
         {state.yards.map((y) => (
           <button
@@ -76,57 +63,14 @@ export default function YardMap() {
       {slots.length === 0 ? (
         <p className="rounded-md border border-line bg-surface-alt p-4 text-ink-muted">No bays in this yard yet.</p>
       ) : (
-      <svg viewBox={`${left} ${top} ${width} ${height}`} className="block w-full rounded-md border border-line bg-surface-alt" role="group" aria-label={`${state.yards.find((y) => y.id === yardId)?.name} yard map`}>
-        {slots.map((s) => {
-          const car = state.cars.find((c) => c.yardId === yardId && c.slot === s.code)
-          const { w, h } = size(s)
-          const picked = s.code === focusSlot
-          const fill = car ? paint(car.colour) : null
-          const select = () => pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code })
-          return (
-            <g
-              key={s.code}
-              role="button"
-              tabIndex={0}
-              aria-label={car ? `${car.rego}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, state.tasks)]}` : `Empty, ${slotLabel(s.code)}`}
-              aria-pressed={picked}
-              className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-red [&:focus-visible>rect]:stroke-3"
-              onClick={select}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  select()
-                }
-              }}
-            >
-              <rect
-                x={s.x}
-                y={s.y}
-                width={w}
-                height={h}
-                rx={3}
-                fill={fill?.fill ?? 'var(--color-surface)'}
-                stroke={picked ? 'var(--color-red)' : car ? 'var(--color-ink)' : 'var(--color-line)'}
-                strokeWidth={picked ? 3 : 1.5}
-                strokeDasharray={car ? undefined : '3 2'}
-              />
-              <text
-                x={s.x + w / 2}
-                y={s.y + h / 2}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize={11}
-                className="pointer-events-none font-mono"
-                fill={car ? (fill!.light ? '#1d1d1b' : '#ffffff') : 'var(--color-ink-muted)'}
-                transform={s.vertical ? `rotate(-90 ${s.x + w / 2} ${s.y + h / 2})` : undefined}
-              >
-                {car ? car.rego : s.code}
-              </text>
-              {car && <StatusBadge status={shownStatus(car, state.tasks)} cx={s.x + w} cy={s.y} />}
-            </g>
-          )
-        })}
-      </svg>
+        <BayMap
+          slots={slots}
+          cars={state.cars}
+          tasks={state.tasks}
+          label={`${yardName} yard map`}
+          picked={focusSlot}
+          onPick={(s, car) => pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code })}
+        />
       )}
 
       <MapKey />
