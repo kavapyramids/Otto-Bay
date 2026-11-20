@@ -1,1 +1,73 @@
 @import 'tailwindcss';
+
+/* Brand tokens from docs/brand/tokens.json (light values). Dark values override the same variables below. */
+@theme {
+  --color-red: #eb0a1e;
+  --color-red-deep: #b8000f;
+  --color-red-text: #c8081a;
+  --color-asphalt: #1d1d1b;
+  --color-ink: #1d1d1b;
+  --color-ink-muted: #565656;
+  --color-surface: #ffffff;
+  --color-surface-alt: #f9f9f9;
+  --color-line: #dddddd;
+  --color-free: #0f7b3f;
+  --color-soon: #9a6b00;
+  --color-soon-tint: #fff6d6;
+  --color-close: #c24e00;
+  --color-close-tint: #ffe8d6;
+  --color-overdue-tint: #fde3e5;
+
+  --font-display: 'Barlow Semi Condensed', 'Barlow', 'Arial Narrow', system-ui, sans-serif;
+  --font-sans: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-red-text: #ff5a66;
+    --color-asphalt: #2a2a27;
+    --color-ink: #f4f4f2;
+    --color-ink-muted: #a8a8a4;
+    --color-surface: #141413;
+    --color-surface-alt: #1d1d1b;
+    --color-line: #3a3a37;
+    --color-free: #3ddc84;
+    --color-soon: #f5c542;
+    --color-soon-tint: #332a07;
+    --color-close: #ff8a3d;
+    --color-close-tint: #3b230f;
+    --color-overdue-tint: #45161a;
+    color-scheme: dark;
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-surface-alt font-sans text-ink;
+  }
+  /* Native time and select controls follow the theme. */
+  input,
+  select,
+  textarea {
+    @apply min-w-0 rounded-sm border border-line bg-surface px-3 py-2 text-ink;
+  }
+  dialog {
+    @apply m-auto w-[min(24rem,calc(100vw-2rem))] rounded-md border border-line bg-surface p-4 text-ink;
+  }
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.5);
+  }
+}
+
+@utility label {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}

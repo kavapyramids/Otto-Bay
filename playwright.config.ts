@@ -1,10 +1,13 @@
 import { defineConfig, devices } from '@playwright/test'
 
-// ponytail: Chromium only; add a phone profile when the dashboards land (Phase 2).
+// Every spec runs twice: on a desktop and at phone width (375px, Chromium so CI needs one browser only).
 export default defineConfig({
   testDir: 'e2e',
   use: { baseURL: 'http://localhost:5180' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'] } },
+    { name: 'phone', use: { ...devices['Pixel 7'], viewport: { width: 375, height: 812 } } },
+  ],
   // Own port, never reused, so e2e always tests this checkout and not another session's dev server on 5173.
   webServer: {
     command: 'npm run dev -- --port 5180 --strictPort',
