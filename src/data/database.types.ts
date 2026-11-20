@@ -269,10 +269,10 @@ export type Database = {
       update_task: {
         Args: {
           p_details: string
-          p_done_by: string | null
-          p_priority: Database["public"]["Enums"]["task_priority"] | null
-          p_rego: string | null
-          p_start_by: string | null
+          p_done_by: string
+          p_priority: Database["public"]["Enums"]["task_priority"]
+          p_rego: string
+          p_start_by: string
           p_task: string
         }
         Returns: undefined

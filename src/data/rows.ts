@@ -50,7 +50,10 @@ export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'cre
   }
 }
 
-/** Every field is sent, so clearing a time or a rego clears it in the database too. */
+/**
+ * Every field is sent, so clearing a time or a rego clears it in the database too. The type generator marks every
+ * function argument non-null, but update_task takes null to clear a field, hence the one cast.
+ */
 export function updateTaskArgs(taskId: string, changes: TaskChanges): Args<'update_task'> {
   return {
     p_task: taskId,
@@ -59,7 +62,7 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges): Args<'upda
     p_priority: changes.priority,
     p_start_by: changes.startBy,
     p_done_by: changes.doneBy,
-  }
+  } as Args<'update_task'>
 }
 
 export function saveCarArgs(car: Car, isNew: boolean): Args<'save_car'> {
