@@ -136,3 +136,27 @@ Phase 5 (notifications, car status and search) follows straight after.
 ## Still open with Karlos
 - Real yard sizes.
 - "K&P Enterprise" vs "KP Enterprise". The app says KP Enterprise.
+
+## Phase 4 done
+
+Built in [PR #6](https://github.com/kavapyramids/Groomers-Bay/pull/6), 22 Nov 2026.
+
+### Done
+- **Reports** at `/reports` for Tracy and RJ. The maths is in `src/domain/reports.ts`, with tests.
+- **Editing queued jobs:** edit mode in `TaskForm`, and Tracy and RJ get one-tap priority. The rules are in `canEdit()` and `editTask()`, and the database checks them again in `update_task`, which logs `edited`.
+- **Eyad's shift status:** On shift, On break or Off, through `staff.shift_status` and `set_shift_status`. The office sees the matching wording and question.
+- **Sample data:** a reset sets up 11 cars and a week of jobs, the same in live and demo mode, with a test that checks the SQL against `seed.ts`.
+- **Hardening:**
+  - the `save_car` plain insert, plus a clear message when two moves race for one bay;
+  - `vercel.json` security headers;
+  - sign-ups turned off in Supabase by Karlos.
+- **Migrations** `20261122000000`, `000100` and `000200` are applied to the live project with Karlos's OK, and `check-live.mjs` passes against it.
+- **Offline steps** are in the README. The README has no pitch wording, and the CHANGELOG is updated.
+- **Production deploys** go through the Vercel API after each merge (written in CLAUDE.md).
+
+### Left for later
+- Lower the sign-in rate limit in the Supabase dashboard (Authentication, Rate Limits). CAPTCHA needs a Turnstile key and a sign-in code change.
+- Return focus to the card after Save or Back in the edit form.
+- The live board loads the latest 500 log rows; page it if "sorted it myself" counts ever need more.
+- Check the security headers on the production link after the merge deploy: sign-in, live updates and the yard map.
+- Still open: real yard sizes; "K&P Enterprise" vs "KP Enterprise".
