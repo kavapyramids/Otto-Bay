@@ -21,6 +21,7 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 - `src/lib/`: small pure helpers, each with a `.test.ts`
 - `e2e/`: Playwright tests
 - `legacy/index.html`: the v0.1.0 single-file demo, kept for reference only
+- `docs/brand/`: brand guide (colours, type, logo rules, voice) and tokens; logos in `public/brand/`. All UI follows `docs/brand/brand-guide.md`.
 
 ## Rules
 - Plan first and wait for Karlos's go-ahead before edits, deploys or anything live.
