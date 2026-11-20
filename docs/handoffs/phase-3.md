@@ -157,3 +157,88 @@ The next phase starts only after the merge. Never commit to `main` directly. Ask
 - Real yard sizes: keep the stand-in layouts until he sends them.
 - "K&P Enterprise" (Supabase org) vs "KP Enterprise". The app says KP Enterprise until he says otherwise.
 - Whether the production link should be public for the pitch.
+
+## Phase 3 done (21 Nov 2026)
+Merged as [PR #3](https://github.com/kavapyramids/Groomers-Bay/pull/3) (Phase 3), after [PR #4](https://github.com/kavapyramids/Groomers-Bay/pull/4) (docs: README, PR rules, this handoff). Built on branch `phase-3-supabase` in a separate worktree, so the other session's checkout wasn't touched.
+
+### Production link
+**https://groomers-bay-kp-enterprise.vercel.app**
+- Public, as Karlos chose. Anyone with the link sees the sign-in screen. Reading any data needs a staff PIN.
+- Preview links need a Vercel login.
+
+### Where the PINs are
+- `docs/demo-logins.local.md` on Karlos's machine, in the Phase 3 worktree (`.claude/worktrees/phase-3-supabase/`). Git ignores it (`*.local.md`), and it was never put in chat, a commit or a PR.
+- To make new PINs for everyone, run `node --env-file=.env.local scripts/create-logins.mjs`. It needs `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`, without a `VITE_` prefix, and never in Vercel.
+- The logins are `name@groomersbay.test`. That's a reserved domain, so no email is ever sent.
+
+### What was built
+- **Review fixes a to g**, each with a test written first:
+  - a duplicate rego is refused;
+  - `createTask` returns the new task's id;
+  - `DataStore.subscribe()`;
+  - a task overdue by seconds is red;
+  - a past time rolls to tomorrow, with a "tomorrow" label;
+  - "Eyad has 1 job waiting to start";
+  - a confirm before removing a car that's on an unfinished job.
+- **Database:** four migrations in `supabase/migrations/`, all applied.
+  - Row-level security is on every table, and reads are for the 8 staff only.
+  - Every write goes through a Postgres function that checks the role and writes the log row.
+  - The one-job lock is a row lock on Eyad plus a unique index, so only one task can ever be in progress.
+  - Realtime is on for `tasks`, `cars` and `task_log`.
+  - `reset_demo` is for RJ only.
+  - Types are in `src/data/database.types.ts`.
+  - **Advisors:** nothing critical. Two warnings are on purpose: signed-in staff can call the write functions, which check roles themselves; and leaked-password protection is off, because 6-digit PINs can't use it.
+- **Logins:**
+  - Tap your name, then "Hi Rosie. Enter your PIN.". A wrong PIN shows "That PIN didn't match. Try again."
+  - Sign out is in the header, and you stay signed in after a reload.
+  - A failed load offers Try again and Sign out. A login with no staff row says so.
+- **App:**
+  - `src/data/supabaseStore.ts`: Realtime triggers a reload a moment later, and it catches up after reconnecting or when a phone is unlocked.
+  - `src/data/rows.ts`: the one place rows are mapped to the app's shapes.
+  - `src/data/backend.ts`: `VITE_DATA_SOURCE=supabase|demo`, defaulting to Supabase when its settings exist.
+  - The demo store still works offline.
+
+### Checks
+- 87 unit and component tests, typecheck, lint (the 2 old warnings) and build all pass. e2e passes 4 runs (desktop and 375px) on the demo store. CI is green on PRs #3 and #4.
+- `scripts/check-live.mjs` passes against the live project:
+  - a wrong PIN is refused, and all 8 staff sign in;
+  - signed out, you read nothing;
+  - Rosie can't start a task, Eyad can't create one, Rosie can't edit cars, only RJ can reset, and Tama can't cancel Rosie's task;
+  - a direct table write changes nothing;
+  - two starts at once: exactly one wins;
+  - two sends while Eyad is busy: both are asked to choose;
+  - "sorted it myself" is logged;
+  - Realtime arrives in about 0.1 to 0.6 seconds.
+- **Production, two browsers** (Rosie on a laptop-sized window, Eyad at 375px):
+  - a wrong PIN is refused;
+  - Rosie's task reached Eyad's phone in 1.5 seconds with no refresh;
+  - the lock prompt worked;
+  - Eyad's flagged finish showed on Rosie's board live;
+  - refreshing on `/groomer` kept him signed in, with no sideways scroll.
+  - The board was reset afterwards.
+- Security and React review agents: no critical issues. The high finding (a reused Realtime channel name) and the medium ones were fixed, with tests.
+
+### Calls made where the plan was silent
+- **Staff ids in Supabase are the login ids.** The sign-in picker lists the names from `seed.ts`, so it can show them before anyone signs in.
+- **The database doesn't sort the queue.** The app sorts with `queueOrder()`, so there's one copy of the rule and nothing to keep in step with SQL.
+- **In Supabase mode, "Switch person" becomes Sign out.** Each person uses their own device. The demo keeps the picker.
+- **No `on_shift` column.** It wasn't needed for the pitch.
+- **e2e runs on the demo store**, so CI never touches the live project. The live project is covered by `check-live.mjs`.
+
+### Vercel deploys: read this before merging Phase 4
+KP Enterprise is on Vercel Hobby, which only builds commits from people on the team. Commits and merges by `karlos-h` show a red "Vercel: Deployment was blocked" check and don't deploy.
+- **What works now:** start the deployment through the Vercel API as the team owner (the Vercel MCP is signed in as `kavapyramids`). Use `create_deployment` with `gitSource` (`kavapyramids` / `Groomers-Bay`, ref and sha). Add `target: "production"` for `main` after a merge. This also turns the PR's Vercel check green.
+- **Or:** move KP Enterprise to Pro and add `karlos-h` (US$20 a month, already in the plan's paid-trial costs). Then merges deploy themselves.
+
+### Left for Phase 4
+- **Before the pitch, in the Supabase dashboard:**
+  - turn off "Allow new users to sign up" (a second guard: reads are already staff-only);
+  - check the Auth rate limits;
+  - open the app the day before, because the free project pauses after a week without use.
+- **Run through on real phones.** It's been checked in a phone-sized browser, not on an actual phone yet.
+- **Demo script and visual polish** (plan step 9).
+- **Bundle size:** 175 kB gzipped, and Vite warns about it (500 kB before compression). Split it after the pitch.
+- **After the pitch:**
+  - rotate the PINs (re-run `create-logins.mjs`) or delete the project, and delete the PIN file;
+  - log viewer, "Off" status, reports and push notifications.
+- **Still open:** real yard sizes; "K&P Enterprise" vs "KP Enterprise".

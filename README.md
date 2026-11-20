@@ -50,11 +50,11 @@ The app is being built in phases for a pitch to Toyota management. Each phase is
 | v0.1.0 | Single-file demo shown to Miles Toyota management | Done (kept in `legacy/`) |
 | Phase 1 | Task rules (queue order, one-job lock, time warnings, permissions) with tests, and a demo data layer | Done |
 | Phase 2 | Office and groomer dashboards, yard maps, brand | Done |
-| Phase 3 | Supabase database, PIN sign-in for each person, live updates between devices, Vercel deploy | Next |
-| Phase 4 | Demo script and pitch polish | Planned |
+| Phase 3 | Supabase database, PIN sign-in for each person, live updates between devices, Vercel deploy | Done |
+| Phase 4 | Demo script and pitch polish | Next |
 | Later | Reports (turnaround times), notifications, more groomers and branches, iPhone and Android apps | After the pitch |
 
-Right now the app runs on **demo data stored in your browser**: pick a person on the home screen to try it. Real sign-in and shared live data arrive in Phase 3.
+The live app is at **https://groomers-bay-kp-enterprise.vercel.app**. Each person taps their name and enters their own PIN, and the office and the groomer see each other's changes within a second or two. Staff PINs are handed out separately, never in this repo.
 
 ## Try it locally
 
@@ -65,7 +65,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and pick a person. Use **Switch person** in the header to flip between the office and the groomer on one device.
+Copy `.env.example` to `.env.local`. With the Supabase settings filled in, the app uses the live database and PIN sign-in. Without them, or with `VITE_DATA_SOURCE=demo`, it runs on **demo data stored in your browser**, with no network needed: open http://localhost:5173, pick a person, and use **Switch person** in the header to flip between the office and the groomer on one device. The demo mode is the offline fallback for the pitch.
 
 | Command | What it does |
 |---|---|
@@ -85,8 +85,8 @@ GitHub Actions runs the typecheck, tests, build and end-to-end tests on every pu
 | App | React 19, TypeScript, Vite, React Router |
 | Styling | Tailwind CSS 4, with the Groomers Bay brand tokens |
 | Dates and icons | date-fns, lucide-react |
-| Data | A `DataStore` interface: a browser demo version now, Supabase (Sydney region) in Phase 3 |
-| Hosting | Vercel (from Phase 3) |
+| Data | A `DataStore` interface with two versions: Supabase (Postgres, Auth, Realtime, Sydney region) and an offline browser demo |
+| Hosting | Vercel |
 | Tests | Vitest, Testing Library, Playwright |
 
 ```
