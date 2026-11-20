@@ -1,0 +1,285 @@
+// Generated from the groomers-bay Supabase project (Supabase MCP generate_typescript_types), trimmed to the
+// Database type the client uses. Do not edit by hand: regenerate after each migration.
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[]
+
+export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.18"
+  }
+  public: {
+    Tables: {
+      cars: {
+        Row: {
+          colour: string
+          make: string
+          rego: string
+          slot: string | null
+          yard_id: string | null
+        }
+        Insert: {
+          colour: string
+          make: string
+          rego: string
+          slot?: string | null
+          yard_id?: string | null
+        }
+        Update: {
+          colour?: string
+          make?: string
+          rego?: string
+          slot?: string | null
+          yard_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "cars_yard_id_slot_fkey"
+            columns: ["yard_id", "slot"]
+            isOneToOne: true
+            referencedRelation: "slots"
+            referencedColumns: ["yard_id", "code"]
+          },
+        ]
+      }
+      slots: {
+        Row: {
+          code: string
+          vertical: boolean
+          x: number
+          y: number
+          yard_id: string
+        }
+        Insert: {
+          code: string
+          vertical: boolean
+          x: number
+          y: number
+          yard_id: string
+        }
+        Update: {
+          code?: string
+          vertical?: boolean
+          x?: number
+          y?: number
+          yard_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "slots_yard_id_fkey"
+            columns: ["yard_id"]
+            isOneToOne: false
+            referencedRelation: "yards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      staff: {
+        Row: {
+          id: string
+          name: string
+          rank: number
+          role: Database["public"]["Enums"]["staff_role"]
+        }
+        Insert: {
+          id: string
+          name: string
+          rank: number
+          role: Database["public"]["Enums"]["staff_role"]
+        }
+        Update: {
+          id?: string
+          name?: string
+          rank?: number
+          role?: Database["public"]["Enums"]["staff_role"]
+        }
+        Relationships: []
+      }
+      task_log: {
+        Row: {
+          action: Database["public"]["Enums"]["log_action"]
+          at: string
+          id: number
+          rego: string | null
+          staff_id: string
+          task_id: string | null
+        }
+        Insert: {
+          action: Database["public"]["Enums"]["log_action"]
+          at?: string
+          id?: never
+          rego?: string | null
+          staff_id: string
+          task_id?: string | null
+        }
+        Update: {
+          action?: Database["public"]["Enums"]["log_action"]
+          at?: string
+          id?: never
+          rego?: string | null
+          staff_id?: string
+          task_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_log_staff_id_fkey"
+            columns: ["staff_id"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_log_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tasks: {
+        Row: {
+          created_at: string
+          created_by: string
+          details: string
+          done_by: string | null
+          finish_note: string | null
+          finished_at: string | null
+          flagged: boolean
+          id: string
+          priority: Database["public"]["Enums"]["task_priority"] | null
+          rego: string | null
+          start_by: string | null
+          started_at: string | null
+          status: Database["public"]["Enums"]["task_status"]
+          type: Database["public"]["Enums"]["task_type"]
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          details?: string
+          done_by?: string | null
+          finish_note?: string | null
+          finished_at?: string | null
+          flagged?: boolean
+          id?: string
+          priority?: Database["public"]["Enums"]["task_priority"] | null
+          rego?: string | null
+          start_by?: string | null
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["task_status"]
+          type: Database["public"]["Enums"]["task_type"]
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          details?: string
+          done_by?: string | null
+          finish_note?: string | null
+          finished_at?: string | null
+          flagged?: boolean
+          id?: string
+          priority?: Database["public"]["Enums"]["task_priority"] | null
+          rego?: string | null
+          start_by?: string | null
+          started_at?: string | null
+          status?: Database["public"]["Enums"]["task_status"]
+          type?: Database["public"]["Enums"]["task_type"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tasks_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      yards: {
+        Row: {
+          id: string
+          name: string
+          sort: number
+        }
+        Insert: {
+          id: string
+          name: string
+          sort: number
+        }
+        Update: {
+          id?: string
+          name?: string
+          sort?: number
+        }
+        Relationships: []
+      }
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      cancel_task: { Args: { p_task: string }; Returns: undefined }
+      create_task: {
+        Args: {
+          p_choice?: string
+          p_details?: string
+          p_done_by?: string
+          p_priority?: Database["public"]["Enums"]["task_priority"]
+          p_rego?: string
+          p_start_by?: string
+          p_type: Database["public"]["Enums"]["task_type"]
+        }
+        Returns: string
+      }
+      finish_task: {
+        Args: { p_flagged?: boolean; p_note?: string; p_task: string }
+        Returns: undefined
+      }
+      remove_car: { Args: { p_rego: string }; Returns: undefined }
+      reset_demo: { Args: never; Returns: undefined }
+      save_car: {
+        Args: {
+          p_colour: string
+          p_is_new?: boolean
+          p_make: string
+          p_rego: string
+          p_slot?: string
+          p_yard?: string
+        }
+        Returns: undefined
+      }
+      start_task: { Args: { p_task: string }; Returns: undefined }
+    }
+    Enums: {
+      log_action:
+        | "created"
+        | "sorted_myself"
+        | "started"
+        | "finished"
+        | "cancelled"
+        | "car_saved"
+        | "car_removed"
+      staff_role: "groomer" | "sales" | "manager" | "gm"
+      task_priority: "low" | "medium" | "high"
+      task_status: "queued" | "in_progress" | "done" | "cancelled"
+      task_type:
+        | "Groom car"
+        | "Move to main yard"
+        | "Move to storage yard"
+        | "Drop off for work"
+        | "Airport pickup"
+        | "Customer pickup prep"
+        | "Other"
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
+}

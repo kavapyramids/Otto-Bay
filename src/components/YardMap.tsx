@@ -180,10 +180,12 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
       yardId: yardId || null,
       slot: slot || null,
     }
-    if (await act((store) => store.saveCar(me!.id, next))) onMoved(next)
+    if (await act((store) => store.saveCar(me!.id, next, isNew))) onMoved(next)
   }
 
   async function remove() {
+    const onJob = state.tasks.some((t) => t.rego === car.rego && (t.status === 'queued' || t.status === 'in_progress'))
+    if (onJob && !window.confirm(`${car.rego} is on a job that isn't finished. Remove it anyway?`)) return
     if (await act((store) => store.removeCar(me!.id, car.rego))) {
       const rest = new URLSearchParams(params)
       rest.delete('car')

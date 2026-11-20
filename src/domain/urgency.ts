@@ -16,8 +16,10 @@ export function urgency(task: Task, now: Date): { colour: UrgencyColour; label: 
   const due = dueTime(task)
   if (due === null) return { colour: 'white', label: `waiting ${differenceInMinutes(now, new Date(task.createdAt))} min` }
 
-  const mins = differenceInMinutes(new Date(due), now)
+  // Milliseconds, not whole minutes, so a task a few seconds overdue is already red.
+  const ms = Date.parse(due) - now.getTime()
+  const within = (mins: number) => ms <= mins * 60_000
   const colour: UrgencyColour =
-    mins < 0 ? 'red' : mins <= URGENCY_SETTINGS.orangeWithinMins ? 'orange' : mins <= URGENCY_SETTINGS.yellowWithinMins ? 'yellow' : 'white'
+    ms < 0 ? 'red' : within(URGENCY_SETTINGS.orangeWithinMins) ? 'orange' : within(URGENCY_SETTINGS.yellowWithinMins) ? 'yellow' : 'white'
   return { colour, label: timeLabel(new Date(due), now) }
 }

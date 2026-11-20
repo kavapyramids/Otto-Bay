@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createDemoStore } from './demoStore.ts'
 import type { DataStore, TaskDraft } from './store.ts'
@@ -67,7 +68,8 @@ describe('demo data', () => {
     const seed = await store.load()
     await store.createTask('rosie', draft)
     await store.removeCar('eyad', seed.cars[0].rego)
-    expect(await store.reset()).toEqual(seed)
+    await expect(store.reset('tracy')).rejects.toThrow(/not allowed/)
+    expect(await store.reset('rj')).toEqual(seed)
     expect(await store.load()).toEqual(seed)
   })
 
@@ -79,8 +81,10 @@ describe('demo data', () => {
 
 describe('tasks through the store', () => {
   it('office creates a task, Eyad starts and finishes it, and each step is logged', async () => {
-    let state = await store.createTask('rosie', draft)
-    const id = state.tasks[0].id
+    const created = await store.createTask('rosie', draft)
+    const id = created.taskId!
+    let state = created.state
+    expect(state.tasks[0].id).toBe(id)
     expect(state.tasks[0]).toMatchObject({ createdBy: 'rosie', status: 'queued', createdAt: NOW.toISOString() })
 
     await store.startTask('eyad', id)
@@ -91,26 +95,27 @@ describe('tasks through the store', () => {
 
   it('the groomer cannot create tasks and office staff cannot start them', async () => {
     await expect(store.createTask('eyad', draft)).rejects.toThrow(/not allowed/)
-    const { tasks } = await store.createTask('rosie', draft)
-    await expect(store.startTask('rosie', tasks[0].id)).rejects.toThrow(/not allowed/)
+    const { taskId } = await store.createTask('rosie', draft)
+    await expect(store.startTask('rosie', taskId!)).rejects.toThrow(/not allowed/)
   })
 
   it('when Eyad is busy the asker must choose, and "sorted it myself" is logged', async () => {
     const first = await store.createTask('rosie', draft)
-    await store.startTask('eyad', first.tasks[0].id)
+    await store.startTask('eyad', first.taskId!)
 
     await expect(store.createTask('tama', draft)).rejects.toThrow(/busy/)
-    const state = await store.createTask('tama', draft, 'self')
+    const { state, taskId } = await store.createTask('tama', draft, 'self')
+    expect(taskId).toBeNull()
     expect(state.tasks).toHaveLength(1)
     expect(state.log.at(-1)).toMatchObject({ action: 'sorted_myself', staffId: 'tama' })
 
-    expect((await store.createTask('tama', draft, 'queue')).tasks).toHaveLength(2)
+    expect((await store.createTask('tama', draft, 'queue')).state.tasks).toHaveLength(2)
   })
 
   it('sales cannot cancel someone else’s task but Tracy can', async () => {
-    const { tasks } = await store.createTask('martin', draft)
-    await expect(store.cancelTask('rosie', tasks[0].id)).rejects.toThrow(/not allowed/)
-    const state = await store.cancelTask('tracy', tasks[0].id)
+    const { taskId } = await store.createTask('martin', draft)
+    await expect(store.cancelTask('rosie', taskId!)).rejects.toThrow(/not allowed/)
+    const state = await store.cancelTask('tracy', taskId!)
     expect(state.tasks[0].status).toBe('cancelled')
   })
 
@@ -142,15 +147,34 @@ describe('cars through the store', () => {
   })
 
   it('Eyad can add a new car and remove one', async () => {
-    const added = await store.saveCar('eyad', {
-      rego: 'TST100',
-      make: 'Toyota Prius',
-      colour: 'Silver',
-      yardId: null,
-      slot: null,
-    })
+    const added = await store.saveCar(
+      'eyad',
+      { rego: 'TST100', make: 'Toyota Prius', colour: 'Silver', yardId: null, slot: null },
+      true,
+    )
     expect(added.cars.some((c) => c.rego === 'TST100')).toBe(true)
     const removed = await store.removeCar('eyad', 'TST100')
     expect(removed.cars.some((c) => c.rego === 'TST100')).toBe(false)
+  })
+
+  it('adding a car whose rego already exists fails, but editing that car still works', async () => {
+    const { cars } = await store.load()
+    const copy = { ...cars[0], make: 'Toyota Prius', yardId: null, slot: null }
+    await expect(store.saveCar('eyad', copy, true)).rejects.toThrow('Rego already exists')
+    const state = await store.saveCar('eyad', copy)
+    expect(state.cars.find((c) => c.rego === copy.rego)?.make).toBe('Toyota Prius')
+  })
+})
+
+describe('subscribe', () => {
+  it('tells the app when another tab changes the demo data, and stops after unsubscribing', () => {
+    let calls = 0
+    const stop = store.subscribe(() => calls++)
+    window.dispatchEvent(new StorageEvent('storage', { key: 'groomers-bay-demo' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: 'some-other-app' }))
+    expect(calls).toBe(1)
+    stop()
+    window.dispatchEvent(new StorageEvent('storage', { key: 'groomers-bay-demo' }))
+    expect(calls).toBe(1)
   })
 })

@@ -1,21 +1,24 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { createDemoStore } from './data/demoStore.ts'
+import { defaultBackend, type Auth, type Backend } from './data/backend.ts'
 import type { AppState, DataStore } from './data/store.ts'
 import type { Staff } from './domain/types.ts'
 
 /**
- * The one app-wide hook: loads AppState from the DataStore, swaps in the new state after each write,
- * remembers the demo sign-in per tab (sessionStorage, so an office tab and Eyad's tab can sit side by side)
- * and ticks a clock for countdowns. Pages only ever see the DataStore interface.
+ * The one app-wide hook: who is signed in (demo pick or Supabase PIN login), the AppState from the DataStore
+ * (loaded once someone is signed in, and reloaded when it changes elsewhere), each write's new state,
+ * and a clock for countdowns. Pages only ever see the DataStore interface.
  */
 
-const PERSON_KEY = 'groomers-bay-person'
 const TICK_MS = 30_000
+const EMPTY: AppState = { staff: [], yards: [], slots: [], cars: [], tasks: [], log: [] }
 
 interface AppContextValue {
   state: AppState
   me: Staff | null
-  setMe: (staffId: string | null) => void
+  /** "pick" (demo: tap a name) or "pin" (real logins). */
+  authKind: Auth['kind']
+  signIn: Auth['signIn']
+  signOut: () => Promise<void>
   now: Date
   /** Runs one store write. Returns the new state, or null (and shows the error) if the store refuses it. */
   act: (write: (store: DataStore) => Promise<AppState>) => Promise<AppState | null>
@@ -25,79 +28,120 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null)
 
-function readPerson(): string | null {
-  try {
-    return sessionStorage.getItem(PERSON_KEY)
-  } catch {
-    return null
-  }
-}
+const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
-function writePerson(id: string | null): void {
-  try {
-    if (id) sessionStorage.setItem(PERSON_KEY, id)
-    else sessionStorage.removeItem(PERSON_KEY)
-  } catch {
-    // Private mode: the pick just isn't remembered after a reload.
-  }
-}
-
-export function AppProvider({ children, store = defaultStore() }: { children: ReactNode; store?: DataStore }) {
-  const [state, setState] = useState<AppState | null>(null)
-  const [meId, setMeId] = useState<string | null>(readPerson)
+export function AppProvider({ children, backend = defaultBackend() }: { children: ReactNode; backend?: Backend }) {
+  const { store, auth } = backend
+  const [meId, setMeId] = useState<string | null | undefined>(undefined)
+  // The state remembers whose sign-in it was loaded for, so a new person never sees the last person's data.
+  const [loaded, setLoaded] = useState<{ forId: string; state: AppState } | null>(null)
+  const state = meId && loaded?.forId === meId ? loaded.state : null
   const [now, setNow] = useState(() => new Date())
+  /** A write the store refused (shown as a banner). */
   const [error, setError] = useState<string | null>(null)
+  /** Loading failed (shown full screen with Try again until a load works). */
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
   const writing = useRef(false)
+  // Each load or write takes a number; only the newest result is applied, so a slow older reload can't undo a newer one.
+  const latest = useRef(0)
+
+  useEffect(() => auth.watch(setMeId), [auth])
 
   useEffect(() => {
-    store.load().then(setState, (e: unknown) => setError(String(e)))
-    // Another tab on this device changed the demo data: reload it. Other devices come with Supabase in Phase 3.
-    const onStorage = () => store.load().then(setState)
-    const tick = setInterval(() => setNow(new Date()), TICK_MS)
-    window.addEventListener('storage', onStorage)
-    return () => {
-      clearInterval(tick)
-      window.removeEventListener('storage', onStorage)
+    if (!meId) return
+    const reload = () => {
+      const seq = ++latest.current
+      store.load().then(
+        (s) => {
+          if (seq !== latest.current) return
+          setLoaded({ forId: meId, state: s })
+          setLoadError(null)
+        },
+        (e: unknown) => {
+          if (seq === latest.current) setLoadError(message(e))
+        },
+      )
     }
-  }, [store])
+    reload()
+    // Someone else changed the data (another tab, or another device through Supabase Realtime): reload it.
+    return store.subscribe(reload)
+  }, [store, meId, attempt])
+
+  useEffect(() => {
+    const tick = setInterval(() => setNow(new Date()), TICK_MS)
+    return () => clearInterval(tick)
+  }, [])
 
   const act = useCallback(
     async (write: (store: DataStore) => Promise<AppState>) => {
       // A double tap sends one write, not two (the second would fail and show a false error).
       if (writing.current) return null
       writing.current = true
+      const seq = ++latest.current
       try {
         const next = await write(store)
-        setState(next)
+        if (meId && seq === latest.current) setLoaded({ forId: meId, state: next })
         setNow(new Date())
         setError(null)
         return next
       } catch (e) {
-        setError(e instanceof Error ? e.message : String(e))
+        setError(message(e))
         return null
       } finally {
         writing.current = false
       }
     },
-    [store],
+    [store, meId],
   )
 
-  const setMe = useCallback((id: string | null) => {
-    writePerson(id)
-    setMeId(id)
-  }, [])
+  const signOut = useCallback(async () => {
+    try {
+      await auth.signOut()
+      setError(null)
+    } catch (e) {
+      setError(message(e))
+    }
+  }, [auth])
 
-  if (!state) return <p role={error ? 'alert' : undefined} className="p-4 text-ink-muted">{error ?? 'Loading…'}</p>
-  const me = state.staff.find((s) => s.id === meId) ?? null
+  const current = state ?? EMPTY
+  const me = current.staff.find((s) => s.id === meId) ?? null
+  if (meId && !state && loadError) {
+    const retry = () => {
+      setLoadError(null)
+      setAttempt((a) => a + 1)
+    }
+    return <Stuck text={`Couldn't load Groomers Bay. ${loadError}`} retry={retry} signOut={signOut} />
+  }
+  if (meId === undefined || (meId && !state)) return <p className="p-4 text-ink-muted">Loading…</p>
+  if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
   return (
-    <AppContext value={{ state, me, setMe, now, act, error, clearError: () => setError(null) }}>{children}</AppContext>
+    <AppContext
+      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signOut, now, act, error, clearError: () => setError(null) }}
+    >
+      {children}
+    </AppContext>
   )
 }
 
-let demoStore: DataStore | undefined
-function defaultStore(): DataStore {
-  demoStore ??= createDemoStore()
-  return demoStore
+/** Full-screen problem with a way out, so nobody is left on a dead "Loading…". */
+function Stuck({ text, retry, signOut }: { text: string; retry?: () => void; signOut: () => Promise<void> }) {
+  const btn = 'rounded-sm border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-ink'
+  return (
+    <div role="alert" className="mx-auto max-w-sm space-y-3 p-4">
+      <p className="font-semibold">{text}</p>
+      <div className="flex flex-wrap gap-2">
+        {retry && (
+          <button type="button" onClick={retry} className={btn}>
+            Try again
+          </button>
+        )}
+        <button type="button" onClick={() => void signOut()} className={btn}>
+          Sign out
+        </button>
+      </div>
+    </div>
+  )
 }
 
 export function useApp(): AppContextValue {

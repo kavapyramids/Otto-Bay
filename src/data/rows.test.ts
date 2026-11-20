@@ -1,0 +1,93 @@
+import { describe, expect, it } from 'vitest'
+import { createTaskArgs, saveCarArgs, toCar, toLog, toSlot, toStaff, toTask } from './rows.ts'
+
+describe('database rows to app shapes', () => {
+  it('maps a task row (snake_case) to a Task', () => {
+    expect(
+      toTask({
+        id: 'a1',
+        type: 'Groom car',
+        details: 'For a 3pm pickup',
+        rego: 'GBA101',
+        priority: null,
+        start_by: null,
+        done_by: '2026-11-24T02:00:00+00:00',
+        created_by: 'u-rosie',
+        created_at: '2026-11-24T01:00:00+00:00',
+        status: 'queued',
+        started_at: null,
+        finished_at: null,
+        finish_note: null,
+        flagged: false,
+      }),
+    ).toEqual({
+      id: 'a1',
+      type: 'Groom car',
+      details: 'For a 3pm pickup',
+      rego: 'GBA101',
+      priority: null,
+      startBy: null,
+      doneBy: '2026-11-24T02:00:00+00:00',
+      createdBy: 'u-rosie',
+      createdAt: '2026-11-24T01:00:00+00:00',
+      status: 'queued',
+      startedAt: null,
+      finishedAt: null,
+      finishNote: null,
+      flagged: false,
+    })
+  })
+
+  it('maps staff, cars, slots and log rows', () => {
+    expect(toStaff({ id: 'u1', name: 'Rosie', role: 'sales', rank: 1 })).toEqual({ id: 'u1', name: 'Rosie', role: 'sales', rank: 1 })
+    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'main', slot: 'L-1' })).toEqual({
+      rego: 'GBA101',
+      make: 'Toyota RAV4',
+      colour: 'White',
+      yardId: 'main',
+      slot: 'L-1',
+    })
+    expect(toSlot({ yard_id: 'main', code: 'L-1', x: 14, y: 30, vertical: false })).toEqual({ yardId: 'main', code: 'L-1', x: 14, y: 30, vertical: false })
+    expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, rego: 'GBA101' })).toEqual({
+      at: '2026-11-24T01:00:00+00:00',
+      staffId: 'u1',
+      action: 'sorted_myself',
+      taskId: null,
+      rego: 'GBA101',
+    })
+  })
+})
+
+describe('app shapes to function arguments', () => {
+  it('leaves out blank fields so the database defaults apply', () => {
+    expect(createTaskArgs({ type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null })).toEqual({
+      p_type: 'Other',
+      p_details: '',
+    })
+  })
+
+  it('passes every field that is set, plus the lock choice', () => {
+    const args = createTaskArgs(
+      { type: 'Groom car', details: 'x', rego: 'GBA101', priority: 'high', startBy: null, doneBy: '2026-11-24T02:00:00.000Z' },
+      'queue',
+    )
+    expect(args).toEqual({ p_type: 'Groom car', p_details: 'x', p_rego: 'GBA101', p_priority: 'high', p_done_by: '2026-11-24T02:00:00.000Z', p_choice: 'queue' })
+  })
+
+  it('saves a parked car with its bay, and an unparked one without', () => {
+    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'main', slot: 'L-1' }, true)).toEqual({
+      p_rego: 'GBA101',
+      p_make: 'Toyota RAV4',
+      p_colour: 'White',
+      p_yard: 'main',
+      p_slot: 'L-1',
+      p_is_new: true,
+    })
+    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null }, false)).toEqual({
+      p_rego: 'GBA101',
+      p_make: 'Toyota RAV4',
+      p_colour: 'White',
+      p_is_new: false,
+    })
+  })
+})
