@@ -1,0 +1,40 @@
+import type { FinishDetails, LockChoice } from '../domain/queue.ts'
+import type { Car, Slot, Staff, Task, Yard } from '../domain/types.ts'
+
+/**
+ * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
+ * Phase 3 adds a Supabase version behind the same interface. Async so that swap needs no caller changes.
+ * Every write takes the acting staff member's id and returns the whole new state.
+ */
+export interface AppState {
+  staff: Staff[]
+  yards: Yard[]
+  slots: Slot[]
+  cars: Car[]
+  tasks: Task[]
+  log: LogEntry[]
+}
+
+export interface LogEntry {
+  at: string
+  staffId: string
+  action: 'created' | 'sorted_myself' | 'started' | 'finished' | 'cancelled' | 'car_saved' | 'car_removed'
+  taskId: string | null
+  rego: string | null
+}
+
+export type TaskDraft = Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy'>
+
+export interface DataStore {
+  load(): Promise<AppState>
+  /** When the groomer is busy, `choice` is required (the one-job lock). */
+  createTask(staffId: string, draft: TaskDraft, choice?: LockChoice): Promise<AppState>
+  startTask(staffId: string, taskId: string): Promise<AppState>
+  finishTask(staffId: string, taskId: string, details?: FinishDetails): Promise<AppState>
+  cancelTask(staffId: string, taskId: string): Promise<AppState>
+  /** Add a car, or move it (including to another yard). Null yard and slot means not parked. */
+  saveCar(staffId: string, car: Car): Promise<AppState>
+  removeCar(staffId: string, rego: string): Promise<AppState>
+  /** Restores the starting demo data. */
+  reset(): Promise<AppState>
+}

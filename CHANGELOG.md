@@ -9,6 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+- v0.2.0 app foundation: Vite, React, TypeScript, Tailwind CSS 4, React Router 8, date-fns and lucide-react
+- Office and Groomer dashboard pages (placeholders until build steps 4 and 5)
+- Countdown helper for task cards ("due in 25 min", "8 min overdue"), with unit tests
+- GitHub Actions check that runs typecheck, tests and build
+
+### Changed
+- The v0.1.0 single-file demo moved to `legacy/index.html`
+
 ## [0.1.0] - 2026-11-20
 First demo, shown to Miles Toyota management.
 
