@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
+import { can } from './domain/permissions.ts'
 import { useApp } from './state.tsx'
 
 const tab = ({ isActive }: { isActive: boolean }) =>
@@ -41,6 +42,11 @@ export default function App() {
             <NavLink to="/groomer" className={tab}>
               Groomer
             </NavLink>
+            {can(me, 'viewReports') && (
+              <NavLink to="/reports" className={tab}>
+                Reports
+              </NavLink>
+            )}
           </nav>
         )}
       </header>

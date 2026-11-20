@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types.ts'
-import { createTaskArgs, saveCarArgs, toCar, toLog, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { createTaskArgs, saveCarArgs, updateTaskArgs, toCar, toLog, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import type { AppState, DataStore } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
@@ -66,6 +66,16 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
+    async updateTask(_staffId, taskId, changes) {
+      check(await db.rpc('update_task', updateTaskArgs(taskId, changes)))
+      return load()
+    },
+
+    async setShiftStatus(_staffId, status) {
+      check(await db.rpc('set_shift_status', { p_status: status }))
+      return load()
+    },
+
     async saveCar(_staffId, car, isNew = false) {
       check(await db.rpc('save_car', saveCarArgs(car, isNew)))
       return load()
@@ -94,6 +104,7 @@ export function createSupabaseStore(db: Db): DataStore {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, soon)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'cars' }, soon)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'task_log' }, soon)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'staff' }, soon)
         // Catch up on anything missed while the connection was down (e.g. a phone that went to sleep).
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') soon()

@@ -86,18 +86,21 @@ export type Database = {
           name: string
           rank: number
           role: Database["public"]["Enums"]["staff_role"]
+          shift_status: Database["public"]["Enums"]["shift_status"]
         }
         Insert: {
           id: string
           name: string
           rank: number
           role: Database["public"]["Enums"]["staff_role"]
+          shift_status?: Database["public"]["Enums"]["shift_status"]
         }
         Update: {
           id?: string
           name?: string
           rank?: number
           role?: Database["public"]["Enums"]["staff_role"]
+          shift_status?: Database["public"]["Enums"]["shift_status"]
         }
         Relationships: []
       }
@@ -149,6 +152,7 @@ export type Database = {
           created_by: string
           details: string
           done_by: string | null
+          edited_at: string | null
           finish_note: string | null
           finished_at: string | null
           flagged: boolean
@@ -165,6 +169,7 @@ export type Database = {
           created_by: string
           details?: string
           done_by?: string | null
+          edited_at?: string | null
           finish_note?: string | null
           finished_at?: string | null
           flagged?: boolean
@@ -181,6 +186,7 @@ export type Database = {
           created_by?: string
           details?: string
           done_by?: string | null
+          edited_at?: string | null
           finish_note?: string | null
           finished_at?: string | null
           flagged?: boolean
@@ -244,6 +250,10 @@ export type Database = {
       }
       remove_car: { Args: { p_rego: string }; Returns: undefined }
       reset_demo: { Args: never; Returns: undefined }
+      set_shift_status: {
+        Args: { p_status: Database["public"]["Enums"]["shift_status"] }
+        Returns: undefined
+      }
       save_car: {
         Args: {
           p_colour: string
@@ -256,6 +266,17 @@ export type Database = {
         Returns: undefined
       }
       start_task: { Args: { p_task: string }; Returns: undefined }
+      update_task: {
+        Args: {
+          p_details: string
+          p_done_by: string
+          p_priority: Database["public"]["Enums"]["task_priority"]
+          p_rego: string
+          p_start_by: string
+          p_task: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
       log_action:
@@ -266,6 +287,9 @@ export type Database = {
         | "cancelled"
         | "car_saved"
         | "car_removed"
+        | "edited"
+        | "shift_changed"
+      shift_status: "on_shift" | "on_break" | "off"
       staff_role: "groomer" | "sales" | "manager" | "gm"
       task_priority: "low" | "medium" | "high"
       task_status: "queued" | "in_progress" | "done" | "cancelled"

@@ -1,4 +1,4 @@
-import type { LockChoice } from '../domain/queue.ts'
+import type { LockChoice, TaskChanges } from '../domain/queue.ts'
 import type { Car, Slot, Staff, Task, Yard } from '../domain/types.ts'
 import type { Database } from './database.types.ts'
 import type { LogEntry, TaskDraft } from './store.ts'
@@ -9,7 +9,7 @@ type Tables = Database['public']['Tables']
 type Row<T extends keyof Tables> = Tables[T]['Row']
 type Args<F extends keyof Database['public']['Functions']> = Database['public']['Functions'][F]['Args']
 
-export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank })
+export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank, shiftStatus: r.shift_status })
 
 export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.id, name: r.name })
 
@@ -32,6 +32,7 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   finishedAt: r.finished_at,
   finishNote: r.finish_note,
   flagged: r.flagged,
+  editedAt: r.edited_at,
 })
 
 export const toLog = (r: Row<'task_log'>): LogEntry => ({ at: r.at, staffId: r.staff_id, action: r.action, taskId: r.task_id, rego: r.rego })
@@ -47,6 +48,21 @@ export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'cre
     ...(draft.doneBy && { p_done_by: draft.doneBy }),
     ...(choice && { p_choice: choice }),
   }
+}
+
+/**
+ * Every field is sent, so clearing a time or a rego clears it in the database too. The type generator marks every
+ * function argument non-null, but update_task takes null to clear a field, hence the one cast.
+ */
+export function updateTaskArgs(taskId: string, changes: TaskChanges): Args<'update_task'> {
+  return {
+    p_task: taskId,
+    p_details: changes.details,
+    p_rego: changes.rego,
+    p_priority: changes.priority,
+    p_start_by: changes.startBy,
+    p_done_by: changes.doneBy,
+  } as Args<'update_task'>
 }
 
 export function saveCarArgs(car: Car, isNew: boolean): Args<'save_car'> {

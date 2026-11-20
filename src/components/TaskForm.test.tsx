@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { makeTask } from '../domain/fixtures.ts'
 import { CARS } from '../data/seed.ts'
 import TaskForm from './TaskForm.tsx'
 
@@ -11,7 +12,7 @@ const LOCK = 'Eyad is on a job. Add this to his queue, or sort it yourself?'
 
 function setup(isBusy: boolean) {
   const onSubmit = vi.fn(async () => true)
-  render(<TaskForm isBusy={isBusy} cars={CARS} onSubmit={onSubmit} />)
+  render(<TaskForm ask={isBusy ? LOCK : null} cars={CARS} onSubmit={onSubmit} />)
   return { onSubmit, user: userEvent.setup() }
 }
 
@@ -38,5 +39,58 @@ describe('TaskForm one-job lock prompt', () => {
     await user.click(screen.getByRole('button', { name: 'Send to Eyad' }))
     await user.click(screen.getByRole('button', { name: "I'll sort it myself" }))
     expect(onSubmit).toHaveBeenCalledWith(expect.anything(), 'self')
+  })
+})
+
+describe('TaskForm edit mode', () => {
+  const task = makeTask({ type: 'Airport pickup', details: 'Flight at 4', rego: 'GBA202', priority: 'low', doneBy: new Date('2026-11-24T15:30:00').toISOString() })
+
+  it('starts filled in, keeps the type fixed and saves without the lock question', async () => {
+    const onSubmit = vi.fn(async () => true)
+    render(<TaskForm ask={LOCK} cars={CARS} onSubmit={onSubmit} editing={task} onCancel={() => {}} />)
+    const user = userEvent.setup()
+    expect(screen.getByRole('heading', { name: 'Change this job' })).toBeTruthy()
+    expect((screen.getByLabelText('Type') as HTMLSelectElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Rego') as HTMLInputElement).value).toBe('GBA202')
+    expect((screen.getByLabelText('Time') as HTMLInputElement).value).toBe('15:30')
+    await user.selectOptions(screen.getByLabelText('Priority'), 'high')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(screen.queryByText(LOCK)).toBeNull()
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'Airport pickup', details: 'Flight at 4', rego: 'GBA202', priority: 'high' }), undefined)
+  })
+
+  it('saving without touching the time keeps it exactly, even when it has already passed today', async () => {
+    const overdue = makeTask({ doneBy: new Date(Date.now() - 30 * 60_000).toISOString() })
+    const onSubmit = vi.fn(async () => true)
+    render(<TaskForm ask={null} cars={CARS} onSubmit={onSubmit} editing={overdue} onCancel={() => {}} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ doneBy: overdue.doneBy, startBy: null }), undefined)
+  })
+
+  it('keeps a Done by time the form does not show when a task has both times', async () => {
+    const both = makeTask({ startBy: new Date(Date.now() + 60 * 60_000).toISOString(), doneBy: new Date(Date.now() + 120 * 60_000).toISOString() })
+    const onSubmit = vi.fn(async () => true)
+    render(<TaskForm ask={null} cars={CARS} onSubmit={onSubmit} editing={both} onCancel={() => {}} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ startBy: both.startBy, doneBy: both.doneBy }), undefined)
+  })
+
+  it('Back leaves edit mode without saving', async () => {
+    const onSubmit = vi.fn(async () => true)
+    const onCancel = vi.fn()
+    render(<TaskForm ask={null} cars={CARS} onSubmit={onSubmit} editing={task} onCancel={onCancel} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Back' }))
+    expect(onCancel).toHaveBeenCalled()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+})
+
+describe('TaskForm question wording', () => {
+  it('shows whatever question the office page asks, e.g. when Eyad is on a break', async () => {
+    const onSubmit = vi.fn(async () => true)
+    const question = 'Eyad is on a break. Add this to his queue, or sort it yourself?'
+    render(<TaskForm ask={question} cars={CARS} onSubmit={onSubmit} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Send to Eyad' }))
+    expect(screen.getByText(question)).toBeTruthy()
   })
 })

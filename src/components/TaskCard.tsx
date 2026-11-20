@@ -1,4 +1,4 @@
-import { format } from 'date-fns'
+import { format, isSameDay } from 'date-fns'
 import { Clock, Flag, MapPin, User } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -67,6 +67,11 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
             </span>
           )}
           {task.status === 'cancelled' && <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">Cancelled</span>}
+          {task.editedAt && !finished && (
+            <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted" title={`Changed at ${format(new Date(task.editedAt), 'h:mm aaa')}`}>
+              Edited
+            </span>
+          )}
           {!finished && <PriorityChip priority={task.priority} />}
         </span>
       </div>
@@ -103,7 +108,7 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
             {capitalise(label)}
           </li>
         )}
-        {task.finishedAt && <li>Finished {format(new Date(task.finishedAt), 'h:mm aaa')}</li>}
+        {task.finishedAt && <li>Finished {format(new Date(task.finishedAt), isSameDay(task.finishedAt, now) ? 'h:mm aaa' : 'EEE d MMM, h:mm aaa')}</li>}
       </ul>
 
       {task.finishNote && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{task.finishNote}”</p>}

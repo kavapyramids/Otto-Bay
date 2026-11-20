@@ -4,8 +4,14 @@ import TaskCard, { BTN_MAIN } from '../components/TaskCard.tsx'
 import YardMap from '../components/YardMap.tsx'
 import { can } from '../domain/permissions.ts'
 import { doneToday, nowTask, queueOrder, type FinishDetails } from '../domain/queue.ts'
-import type { Task } from '../domain/types.ts'
+import type { ShiftStatus, Task } from '../domain/types.ts'
 import { useApp, useMe } from '../state.tsx'
+
+const SHIFTS: [ShiftStatus, string][] = [
+  ['on_shift', 'On shift'],
+  ['on_break', 'On break'],
+  ['off', 'Off'],
+]
 
 const title = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
@@ -28,6 +34,25 @@ export default function GroomerDashboard() {
     <div className="mx-auto max-w-xl space-y-8">
       {!isGroomer && (
         <p className="rounded-md border border-line bg-surface p-3 text-sm text-ink-muted">You're seeing Eyad's screen. Only Eyad can start and finish tasks.</p>
+      )}
+
+      {isGroomer && (
+        <div role="group" aria-label="Your status" className="flex flex-wrap items-center gap-3">
+          <span className="label">Your status</span>
+          <div className="flex overflow-hidden rounded-sm border border-line">
+            {SHIFTS.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={me.shiftStatus === value}
+                onClick={() => act((store) => store.setShiftStatus(me.id, value))}
+                className={`px-4 py-2 font-semibold ${me.shiftStatus === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
       )}
 
       <section aria-labelledby="now-heading" className="space-y-3">

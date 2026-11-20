@@ -1,7 +1,10 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
-import { createDemoStore } from './demoStore.ts'
-import type { DataStore, TaskDraft } from './store.ts'
+import sampleSql from '../../supabase/migrations/20261122000100_demo_story.sql?raw'
+import { doneToday, queueOrder } from '../domain/queue.ts'
+import { createDemoStore, DEMO_KEY } from './demoStore.ts'
+import { CARS, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
+import type { AppState, DataStore, TaskDraft } from './store.ts'
 
 /** In-memory stand-in for window.localStorage. */
 function memoryStorage() {
@@ -22,6 +25,8 @@ const draft: TaskDraft = {
   doneBy: null,
 }
 
+const byId = (state: AppState, id: string) => state.tasks.find((t) => t.id === id)!
+
 let storage: ReturnType<typeof memoryStorage>
 let store: DataStore
 const NOW = new Date('2026-11-24T10:00:00')
@@ -32,7 +37,7 @@ beforeEach(() => {
 })
 
 describe('demo data', () => {
-  it('loads the seed staff, three yards and sample cars with no tasks', async () => {
+  it('loads the seed staff, three yards and sample cars', async () => {
     const state = await store.load()
     expect(state.staff.map((s) => `${s.name}:${s.role}:${s.rank}`)).toEqual([
       'RJ:gm:3',
@@ -46,7 +51,6 @@ describe('demo data', () => {
     ])
     expect(state.yards.map((y) => y.name)).toEqual(['Main', 'Moorhouse', 'St David St'])
     expect(state.cars.length).toBeGreaterThanOrEqual(5)
-    expect(state.tasks).toEqual([])
   })
 
   it('parks every sample car in a real, unshared slot with a unique rego', async () => {
@@ -58,10 +62,16 @@ describe('demo data', () => {
     for (const yard of ['main', 'moorhouse', 'st-david']) expect(slots.some((s) => s.yardId === yard)).toBe(true)
   })
 
+  it('ignores demo data saved by an older version (no shift status), so the sample week loads', async () => {
+    storage.setItem('groomers-bay-demo', JSON.stringify({ staff: [], tasks: [] }))
+    expect((await store.load()).staff).toHaveLength(8)
+    expect(DEMO_KEY).not.toBe('groomers-bay-demo')
+  })
+
   it('keeps changes in storage between page loads', async () => {
-    await store.createTask('rosie', draft)
+    const { taskId } = await store.createTask('rosie', draft)
     const reopened = createDemoStore(storage, () => NOW)
-    expect((await reopened.load()).tasks).toHaveLength(1)
+    expect((await reopened.load()).tasks.some((t) => t.id === taskId)).toBe(true)
   })
 
   it('reset restores the starting demo data', async () => {
@@ -74,8 +84,72 @@ describe('demo data', () => {
   })
 
   it('falls back to the seed if storage holds rubbish', async () => {
-    storage.setItem('groomers-bay-demo', '{not json')
+    storage.setItem(DEMO_KEY, '{not json')
     expect((await store.load()).staff).toHaveLength(8)
+  })
+})
+
+describe('sample data (what a reset sets up)', () => {
+  const sql = sampleSql
+  const nameOf = (id: string) => STAFF.find((s) => s.id === id)!.name
+  const sqlText = (v: string | number | null) => (v === null ? 'null' : typeof v === 'number' ? String(v) : `'${v}'`)
+
+  it('today: two jobs done and one low job from Jean queued, nothing in progress', async () => {
+    const { tasks } = await store.load()
+    expect(doneToday(tasks, NOW).map((t) => t.rego)).toEqual(['GBA303', 'GBA101'])
+    expect(tasks.filter((t) => t.status === 'queued')).toMatchObject([{ rego: 'GBB404', priority: 'low', createdBy: 'jean' }])
+    expect(tasks.some((t) => t.status === 'in_progress')).toBe(false)
+  })
+
+  it("just after midnight, today's two finished jobs still land today, in order", async () => {
+    const early = new Date('2026-11-24T00:30:00')
+    const { tasks } = await createDemoStore(memoryStorage(), () => early).load()
+    const today = doneToday(tasks, early)
+    expect(today.map((t) => t.rego)).toEqual(['GBA303', 'GBA101'])
+    for (const t of tasks.filter((t) => t.id.startsWith('today-')))
+      expect(Date.parse(t.createdAt)).toBeLessThan(Date.parse(t.startedAt ?? t.createdAt) + 1)
+  })
+
+  it('a week of finished jobs from all seven office staff, two flagged, with real wait and work times', async () => {
+    const { tasks } = await store.load()
+    const done = tasks.filter((t) => t.status === 'done')
+    expect(done).toHaveLength(HISTORY.length + 2)
+    const days = new Set(done.map((t) => new Date(t.finishedAt!).toDateString()))
+    expect(days.size).toBe(7)
+    expect(new Set(done.map((t) => t.createdBy))).toEqual(new Set(['rj', 'tracy', 'rosie', 'martin', 'tama', 'kiz', 'jean']))
+    expect(done.filter((t) => t.flagged).every((t) => t.finishNote)).toBe(true)
+    expect(done.filter((t) => t.flagged)).toHaveLength(2)
+    for (const t of done) {
+      expect(Date.parse(t.createdAt)).toBeLessThan(Date.parse(t.startedAt!))
+      expect(Date.parse(t.startedAt!)).toBeLessThan(Date.parse(t.finishedAt!))
+      expect(Date.parse(t.finishedAt!)).toBeLessThanOrEqual(NOW.getTime())
+    }
+    expect(done.some((t) => t.doneBy && t.finishedAt! > t.doneBy)).toBe(true)
+  })
+
+  it('the log has a few "sorted it myself" entries from the same week', async () => {
+    const { log } = await store.load()
+    expect(log.filter((e) => e.action === 'sorted_myself')).toHaveLength(SORTED_MYSELF.length)
+    expect(SORTED_MYSELF.length).toBeGreaterThanOrEqual(3)
+  })
+
+  it('every sample job is about a car in a yard, and cars sit in all three yards', async () => {
+    const { tasks, cars } = await store.load()
+    for (const t of tasks) expect(cars.find((c) => c.rego === t.rego)?.yardId).toBeTruthy()
+    expect(new Set(cars.map((c) => c.yardId))).toEqual(new Set(['main', 'moorhouse', 'st-david']))
+  })
+
+  it("a fresh task from Rosie goes ahead of Jean's low job", async () => {
+    const { state, taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA202' })
+    expect(queueOrder(state.tasks, state.staff)[0].id).toBe(taskId)
+  })
+
+  it('the live reset (SQL migration) uses the same cars, jobs and log entries', () => {
+    for (const c of CARS) expect(sql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}')`)
+    for (const rego of ['GBA101', 'GBA303', 'GBB404']) expect(sql).toContain(`'${rego}'`)
+    for (const [days, at, wait, work, type, priority, asker, rego, due, note] of HISTORY)
+      expect(sql).toContain(`(${[days, at, wait, work, type, priority, nameOf(asker), rego, due, note].map(sqlText).join(', ')})`)
+    for (const [days, at, who, rego] of SORTED_MYSELF) expect(sql).toContain(`(${[days, at, nameOf(who), rego].map(sqlText).join(', ')})`)
   })
 })
 
@@ -84,13 +158,12 @@ describe('tasks through the store', () => {
     const created = await store.createTask('rosie', draft)
     const id = created.taskId!
     let state = created.state
-    expect(state.tasks[0].id).toBe(id)
-    expect(state.tasks[0]).toMatchObject({ createdBy: 'rosie', status: 'queued', createdAt: NOW.toISOString() })
+    expect(byId(state, id)).toMatchObject({ createdBy: 'rosie', status: 'queued', createdAt: NOW.toISOString() })
 
     await store.startTask('eyad', id)
     state = await store.finishTask('eyad', id, { note: 'All good', flagged: false })
-    expect(state.tasks[0]).toMatchObject({ status: 'done', finishNote: 'All good' })
-    expect(state.log.map((e) => e.action)).toEqual(['created', 'started', 'finished'])
+    expect(byId(state, id)).toMatchObject({ status: 'done', finishNote: 'All good' })
+    expect(state.log.slice(-3).map((e) => e.action)).toEqual(['created', 'started', 'finished'])
   })
 
   it('the groomer cannot create tasks and office staff cannot start them', async () => {
@@ -103,20 +176,21 @@ describe('tasks through the store', () => {
     const first = await store.createTask('rosie', draft)
     await store.startTask('eyad', first.taskId!)
 
+    const before = (await store.load()).tasks.length
     await expect(store.createTask('tama', draft)).rejects.toThrow(/busy/)
     const { state, taskId } = await store.createTask('tama', draft, 'self')
     expect(taskId).toBeNull()
-    expect(state.tasks).toHaveLength(1)
+    expect(state.tasks).toHaveLength(before)
     expect(state.log.at(-1)).toMatchObject({ action: 'sorted_myself', staffId: 'tama' })
 
-    expect((await store.createTask('tama', draft, 'queue')).state.tasks).toHaveLength(2)
+    expect((await store.createTask('tama', draft, 'queue')).state.tasks).toHaveLength(before + 1)
   })
 
   it('sales cannot cancel someone else’s task but Tracy can', async () => {
     const { taskId } = await store.createTask('martin', draft)
     await expect(store.cancelTask('rosie', taskId!)).rejects.toThrow(/not allowed/)
     const state = await store.cancelTask('tracy', taskId!)
-    expect(state.tasks[0].status).toBe('cancelled')
+    expect(byId(state, taskId!).status).toBe('cancelled')
   })
 
   it('rejects an unknown staff member or task', async () => {
@@ -125,10 +199,70 @@ describe('tasks through the store', () => {
   })
 })
 
+describe('editing a queued task', () => {
+  const changes = { details: 'Now for a 4pm pickup', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: null }
+
+  it('the asker can change it; it is marked edited, logged, and re-sorted', async () => {
+    const { taskId } = await store.createTask('rosie', draft)
+    const state = await store.updateTask('rosie', taskId!, changes)
+    expect(byId(state, taskId!)).toMatchObject({ ...changes, editedAt: NOW.toISOString() })
+    expect(state.log.at(-1)).toMatchObject({ action: 'edited', staffId: 'rosie', taskId })
+    expect(queueOrder(state.tasks, state.staff)[0].id).toBe(taskId)
+  })
+
+  it("Tracy can change anyone's; another salesperson and Eyad cannot", async () => {
+    const { taskId } = await store.createTask('rosie', draft)
+    await expect(store.updateTask('martin', taskId!, changes)).rejects.toThrow(/not allowed/)
+    await expect(store.updateTask('eyad', taskId!, changes)).rejects.toThrow(/not allowed/)
+    expect(byId(await store.updateTask('tracy', taskId!, changes), taskId!).priority).toBe('high')
+  })
+
+  it('tidies the rego and details the same way the database does', async () => {
+    const { taskId } = await store.createTask('rosie', draft)
+    const state = await store.updateTask('rosie', taskId!, { ...changes, rego: ' gba202 ', details: '  Spaces  ' })
+    expect(byId(state, taskId!)).toMatchObject({ rego: 'GBA202', details: 'Spaces' })
+  })
+
+  it('a started task cannot be changed', async () => {
+    const { taskId } = await store.createTask('rosie', { ...draft, priority: 'high' })
+    await store.startTask('eyad', taskId!)
+    await expect(store.updateTask('rj', taskId!, changes)).rejects.toThrow(/not allowed/)
+  })
+})
+
+describe("Eyad's shift status", () => {
+  const eyad = (state: AppState) => state.staff.find((s) => s.id === 'eyad')!
+
+  it('starts on shift; Eyad can go on a break or off, and it is logged', async () => {
+    expect(eyad(await store.load()).shiftStatus).toBe('on_shift')
+    const state = await store.setShiftStatus('eyad', 'on_break')
+    expect(eyad(state).shiftStatus).toBe('on_break')
+    expect(state.log.at(-1)).toMatchObject({ action: 'shift_changed', staffId: 'eyad' })
+    expect(eyad(await store.setShiftStatus('eyad', 'off')).shiftStatus).toBe('off')
+  })
+
+  it('tapping the status he is already on changes and logs nothing', async () => {
+    const before = await store.load()
+    expect((await store.setShiftStatus('eyad', 'on_shift')).log).toEqual(before.log)
+  })
+
+  it('nobody else can change it, and tasks can still be sent while he is off', async () => {
+    await expect(store.setShiftStatus('rj', 'off')).rejects.toThrow(/not allowed/)
+    await store.setShiftStatus('eyad', 'off')
+    const { taskId } = await store.createTask('rosie', draft)
+    expect(taskId).toBeTruthy()
+  })
+
+  it('a reset puts him back on shift', async () => {
+    await store.setShiftStatus('eyad', 'off')
+    expect(eyad(await store.reset('rj')).shiftStatus).toBe('on_shift')
+  })
+})
+
 describe('cars through the store', () => {
   it('Eyad can move a car to another yard', async () => {
     const { cars } = await store.load()
-    const moved = { ...cars[0], yardId: 'st-david', slot: 'M1-1' }
+    const moved = { ...cars[0], yardId: 'st-david', slot: 'M2-1' }
     const state = await store.saveCar('eyad', moved)
     expect(state.cars.find((c) => c.rego === moved.rego)).toEqual(moved)
   })
@@ -170,11 +304,11 @@ describe('subscribe', () => {
   it('tells the app when another tab changes the demo data, and stops after unsubscribing', () => {
     let calls = 0
     const stop = store.subscribe(() => calls++)
-    window.dispatchEvent(new StorageEvent('storage', { key: 'groomers-bay-demo' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: DEMO_KEY }))
     window.dispatchEvent(new StorageEvent('storage', { key: 'some-other-app' }))
     expect(calls).toBe(1)
     stop()
-    window.dispatchEvent(new StorageEvent('storage', { key: 'groomers-bay-demo' }))
+    window.dispatchEvent(new StorageEvent('storage', { key: DEMO_KEY }))
     expect(calls).toBe(1)
   })
 })

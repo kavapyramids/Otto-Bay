@@ -10,6 +10,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Reports** for the branch manager and general manager (`/reports`): jobs done, average wait, average job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with bar charts by job type, by who asked and by hour, and a list of recent flags linking to the car on the map
+- **Change a queued job:** the person who asked, the branch manager or the general manager can change its details, rego, priority or time; managers get a one-tap priority on the task board. Changes are logged, the queue re-sorts straight away on every device, and the card shows "Edited"
+- **Shift status:** the groomer sets On shift, On break or Off; the office sees "Eyad is on a break" or "Eyad is off", and sending a job asks first. Jobs can still be queued
+- **Sample data:** a reset sets up 11 cars across the three yards and about a week of finished jobs, so the reports have something to show, the same in live and demo mode
+- Offline steps in the README: a demo-data build that runs on a laptop with no internet
+
+### Changed
+- Finished jobs from earlier days show their date as well as the time
+
+### Security
+- Adding a car is now a plain insert, so two adds of the same rego at once fail cleanly instead of overwriting
+- Security headers on the hosted app: content security policy, no framing, `nosniff` and a strict referrer policy
+
+### Added (earlier in 0.2.0)
 - v0.2.0 app foundation: Vite, React, TypeScript, Tailwind CSS 4, React Router 8, date-fns and lucide-react
 - Office and Groomer dashboard pages (placeholders until build steps 4 and 5)
 - Countdown helper for task cards ("due in 25 min", "8 min overdue"), with unit tests

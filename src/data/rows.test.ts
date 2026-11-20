@@ -1,5 +1,18 @@
 import { describe, expect, it } from 'vitest'
-import { createTaskArgs, saveCarArgs, toCar, toLog, toSlot, toStaff, toTask } from './rows.ts'
+import { createTaskArgs, saveCarArgs, toCar, toLog, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
+
+describe('update_task arguments', () => {
+  it('sends every field, so a cleared time or rego is cleared in the database', () => {
+    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null })).toEqual({
+      p_task: 't1',
+      p_details: '',
+      p_rego: null,
+      p_priority: null,
+      p_start_by: null,
+      p_done_by: null,
+    })
+  })
+})
 
 describe('database rows to app shapes', () => {
   it('maps a task row (snake_case) to a Task', () => {
@@ -19,6 +32,7 @@ describe('database rows to app shapes', () => {
         finished_at: null,
         finish_note: null,
         flagged: false,
+        edited_at: '2026-11-24T01:30:00+00:00',
       }),
     ).toEqual({
       id: 'a1',
@@ -35,11 +49,18 @@ describe('database rows to app shapes', () => {
       finishedAt: null,
       finishNote: null,
       flagged: false,
+      editedAt: '2026-11-24T01:30:00+00:00',
     })
   })
 
   it('maps staff, cars, slots and log rows', () => {
-    expect(toStaff({ id: 'u1', name: 'Rosie', role: 'sales', rank: 1 })).toEqual({ id: 'u1', name: 'Rosie', role: 'sales', rank: 1 })
+    expect(toStaff({ id: 'u1', name: 'Eyad', role: 'groomer', rank: 0, shift_status: 'on_break' })).toEqual({
+      id: 'u1',
+      name: 'Eyad',
+      role: 'groomer',
+      rank: 0,
+      shiftStatus: 'on_break',
+    })
     expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'main', slot: 'L-1' })).toEqual({
       rego: 'GBA101',
       make: 'Toyota RAV4',
