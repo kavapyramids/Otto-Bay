@@ -2,12 +2,17 @@
 
 export type Role = 'groomer' | 'sales' | 'manager' | 'gm'
 
+/** The groomer's shift status. Information for the office, never a block on sending tasks. */
+export type ShiftStatus = 'on_shift' | 'on_break' | 'off'
+
 export interface Staff {
   id: string
   name: string
   role: Role
   /** 3 GM, 2 manager, 1 sales, 0 groomer. Used to break priority ties. */
   rank: number
+  /** Only the groomer changes his; everyone else stays 'on_shift'. */
+  shiftStatus: ShiftStatus
 }
 
 export const TASK_TYPES = [
@@ -40,6 +45,8 @@ export interface Task {
   finishedAt: string | null
   finishNote: string | null
   flagged: boolean
+  /** Set when someone changed the task after sending it (shows "Edited" on the card). */
+  editedAt: string | null
 }
 
 export interface Yard {

@@ -97,6 +97,21 @@ export function finishTask(tasks: Task[], id: string, now: Date, details: Finish
   )
 }
 
+/** What the office can change on a queued task. The type stays: a different job is a new task. */
+export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy'>
+
+/** Who may edit is permissions.ts's call; this only refuses tasks that have started or are over. The queue re-sorts itself. */
+export function editTask(tasks: Task[], id: string, changes: TaskChanges, now: Date): Task[] {
+  return update(
+    tasks,
+    id,
+    (t) => {
+      if (t.status !== 'queued') throw new Error('Only a queued task can be changed.')
+    },
+    { ...changes, editedAt: now.toISOString() },
+  )
+}
+
 /** Who may cancel is permissions.ts's call; this only refuses tasks that are already over. */
 export function cancelTask(tasks: Task[], id: string): Task[] {
   return update(

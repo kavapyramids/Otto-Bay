@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { cancelTask, doneToday, finishTask, isBusy, nowTask, placeRequest, queueOrder, startTask } from './queue.ts'
+import { cancelTask, doneToday, editTask, finishTask, isBusy, nowTask, placeRequest, queueOrder, startTask } from './queue.ts'
 
 const ids = (tasks: { id: string }[]) => tasks.map((t) => t.id)
 const NOW = new Date('2026-11-24T10:00:00')
@@ -175,5 +175,26 @@ describe('doneToday', () => {
       makeTask({ id: 'cancelled', status: 'cancelled' }),
     ]
     expect(ids(doneToday(tasks, NOW))).toEqual(['later', 'early'])
+  })
+})
+
+describe('editTask', () => {
+  const now = new Date('2026-11-24T10:00:00')
+  const changes = { details: 'Pickup moved to 4pm', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: '2026-11-24T16:00:00.000Z' }
+
+  it('changes a queued task, keeps its type and marks it edited', () => {
+    const [t] = editTask([makeTask({ id: 'a', type: 'Airport pickup' })], 'a', changes, now)
+    expect(t).toMatchObject({ ...changes, type: 'Airport pickup', status: 'queued', editedAt: now.toISOString() })
+  })
+
+  it('re-sorts the queue straight away when the priority goes up', () => {
+    const tasks = [makeTask({ id: 'first', createdAt: '2026-11-24T08:00:00' }), makeTask({ id: 'second', createdAt: '2026-11-24T09:00:00' })]
+    const edited = editTask(tasks, 'second', { ...changes, doneBy: null }, now)
+    expect(queueOrder(edited, STAFF).map((t) => t.id)).toEqual(['second', 'first'])
+  })
+
+  it('refuses a task that has started or is over', () => {
+    for (const status of ['in_progress', 'done', 'cancelled'] as const)
+      expect(() => editTask([makeTask({ id: 'a', status })], 'a', changes, now)).toThrow(/Only a queued task/)
   })
 })

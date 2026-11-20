@@ -44,15 +44,22 @@ for (const name of Object.keys(pins)) people[name] = await as(name)
 ok('all 8 staff sign in with their PIN')
 const { Rosie, Tama, Eyad, RJ } = people
 
-// 2. Staff-only reads
+// 2. Staff-only reads, and the sample data RJ's reset sets up
+await rpc(RJ, 'reset_demo')
 const anon = await client().from('tasks').select('id')
 assert.deepEqual(anon.data, [])
-const cars = await Rosie.from('cars').select('rego')
-assert.equal(cars.data.length, 6)
-ok('signed out sees nothing; staff see the 6 cars')
+const cars = await Rosie.from('cars').select('rego, yard_id')
+assert.equal(cars.data.length, 11)
+assert.equal(new Set(cars.data.map((c) => c.yard_id)).size, 3)
+const sample = await Rosie.from('tasks').select('status, flagged')
+assert.equal(sample.data.filter((t) => t.status === 'done').length, 39)
+assert.equal(sample.data.filter((t) => t.status === 'queued').length, 1)
+assert.equal(sample.data.filter((t) => t.flagged).length, 2)
+const sortedBefore = (await Rosie.from('task_log').select('id').eq('action', 'sorted_myself')).data.length
+assert.equal(sortedBefore, 3)
+ok('signed out sees nothing; staff see the sample data: 11 cars in 3 yards, a week of 39 done jobs, 1 queued')
 
 // 3. Roles are enforced by the database, not just the UI
-await rpc(RJ, 'reset_demo')
 const first = await rpc(Rosie, 'create_task', { p_type: 'Groom car', p_rego: 'GBA101' })
 await refused(Rosie.rpc('start_task', { p_task: first }), /not allowed/, 'Rosie cannot start a task')
 await refused(Eyad.rpc('create_task', { p_type: 'Other' }), /not allowed/, 'Eyad cannot create a task')
@@ -65,6 +72,36 @@ const still = await Rosie.from('tasks').select('status').eq('id', first).single(
 assert.equal(still.data.status, 'queued')
 ok('a direct table write changes nothing')
 
+// Two adds of the same new rego at once: one wins, the other is told it exists (no silent overwrite).
+const adds = await Promise.allSettled(
+  ['White', 'Black'].map((colour) => rpc(Eyad, 'save_car', { p_rego: 'GBZ999', p_make: 'Toyota Yaris', p_colour: colour, p_is_new: true })),
+)
+assert.equal(adds.filter((a) => a.status === 'fulfilled').length, 1, 'exactly one add wins')
+assert.match(adds.find((a) => a.status === 'rejected').reason.message, /Rego already exists/)
+ok('two adds of the same new rego at once: one wins, the other gets "Rego already exists"')
+
+// Editing a queued task: the asker, Tracy or RJ only; logged as 'edited'.
+const changes = { p_task: first, p_details: 'Now for a 4pm pickup', p_rego: 'GBA202', p_priority: 'high', p_start_by: null, p_done_by: null }
+const Martin = people.Martin
+const Tracy = people.Tracy
+await refused(Martin.rpc('update_task', changes), /not allowed/, "Martin cannot edit Rosie's task")
+await refused(Eyad.rpc('update_task', changes), /not allowed/, 'Eyad cannot edit a task')
+await rpc(Tracy, 'update_task', changes)
+const editedRow = await Rosie.from('tasks').select('priority, rego, edited_at').eq('id', first).single()
+assert.equal(editedRow.data.priority, 'high')
+assert.equal(editedRow.data.rego, 'GBA202')
+assert.ok(editedRow.data.edited_at)
+const editedLog = await Rosie.from('task_log').select('action').eq('task_id', first).eq('action', 'edited')
+assert.equal(editedLog.data.length, 1)
+ok("Tracy can edit Rosie's queued task (logged); Martin and Eyad cannot")
+
+// Shift status: only Eyad sets his own.
+await refused(Rosie.rpc('set_shift_status', { p_status: 'off' }), /not allowed/, 'Rosie cannot set the shift status')
+await rpc(Eyad, 'set_shift_status', { p_status: 'on_break' })
+const onBreak = await Rosie.from('staff').select('shift_status').eq('name', 'Eyad').single()
+assert.equal(onBreak.data.shift_status, 'on_break')
+ok('Eyad goes on a break and the office can read it')
+
 // 4. The one-job lock under two requests at once
 const second = await rpc(Tama, 'create_task', { p_type: 'Move to main yard', p_rego: 'GBB404' })
 const starts = await Promise.allSettled([rpc(Eyad, 'start_task', { p_task: first }), rpc(Eyad, 'start_task', { p_task: second })])
@@ -74,9 +111,11 @@ assert.ok(sends.every((s) => s.status === 'rejected' && /busy/.test(s.reason.mes
 const inProgress = await Rosie.from('tasks').select('id').eq('status', 'in_progress')
 assert.equal(inProgress.data.length, 1)
 ok('two starts at once: one wins; two sends while busy: both asked to choose')
+const started = (await Rosie.from('tasks').select('id').eq('status', 'in_progress').single()).data.id
+await refused(RJ.rpc('update_task', { ...changes, p_task: started }), /Only a queued task/, 'a started task cannot be edited, even by RJ')
 assert.equal(await rpc(Rosie, 'create_task', { p_type: 'Other', p_choice: 'self' }), null)
 const log = await Rosie.from('task_log').select('action').eq('action', 'sorted_myself')
-assert.equal(log.data.length, 1)
+assert.equal(log.data.length, sortedBefore + 1)
 ok('"I\'ll sort it myself" is logged')
 
 // 5. Realtime: Rosie sends, Eyad hears about it
@@ -98,5 +137,7 @@ await heard
 
 // Clean up
 await rpc(RJ, 'reset_demo')
-ok('reset: board clean, cars back')
+const backOn = await Rosie.from('staff').select('shift_status').eq('name', 'Eyad').single()
+assert.equal(backOn.data.shift_status, 'on_shift')
+ok('reset: sample data back, Eyad back on shift')
 process.exit(0)

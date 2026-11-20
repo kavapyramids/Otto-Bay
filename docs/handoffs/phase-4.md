@@ -1,151 +1,138 @@
-# Handoff: Phase 4 (live link, demo script and pitch polish)
+# Handoff: Phase 4 (manager reports, editing and shift status)
 
-Written 21 Nov 2026. Read these first, in this order: `CLAUDE.md` (including the PR rules), `docs/plan.md`, the description of [PR #3](https://github.com/kavapyramids/Groomers-Bay/pull/3) (the Phase 3 record), and `docs/brand/brand-guide.md`.
+Written 21 Nov 2026, **rewritten the same day**. Every phase now builds out features. There is no pitch work: no story, demo script or pitch deadline. Read these first: `CLAUDE.md` (deploy and PR rules), `docs/plan.md` (sections 1 and 2), the description of [PR #3](https://github.com/kavapyramids/Groomers-Bay/pull/3), and `docs/brand/brand-guide.md`.
 
 ## Goal
-By the end of Phase 4, Karlos and Eyad can walk into the Toyota management meeting with:
-- **a public link that works** on a phone and a laptop at the same time;
-- **a short demo script** that shows the problem and the fix in about 5 minutes;
-- **a fallback** if the wifi fails;
-- **an app that looks finished.**
+By the end of Phase 4:
+- **managers have a reports page** showing how the groomer's day and week are going;
+- **the office can edit and reprioritise queued jobs**;
+- **everyone sees whether Eyad is on shift, on a break or off**;
+- the security fixes started earlier in this phase are finished.
 
-This is the plan's build step 9 (Tuesday morning buffer). Pitch target: **Tuesday 24 Nov 2026**, not locked in. No new features unless they fix something the demo needs.
+Phase 5 (notifications, car status and search) follows straight after.
 
-## How we work (from CLAUDE.md)
-- Start from an up-to-date `main`, make branch `phase-4-pitch`, and open one PR into `main`.
-- **PR title:** `PR #<number> - Phase 4: <what it does>`, using the real number (open the PR, then `gh pr edit`), with a plain hyphen.
+## Changed from the first version of this handoff
+- **Dropped:**
+  - all pitch work: the demo script (`docs/pitch/`), the story framing, the run-through and the pitch deadline.
+- **Kept:**
+  - the production link (done);
+  - the Supabase hardening;
+  - the offline fallback;
+  - polish, for the new screens only.
+- **The uncommitted `20261122000100_demo_story.sql` and `seed.ts` changes stay, as sample data.** They give a realistic board after a reset: 11 cars and a few jobs. Extend them so the reports have something to show (task 2).
+
+## How we work
+- Branch `phase-4-pitch` (already in use; it's fine to keep the name), with one PR into `main`.
+- **PR title:** `PR #<number> - Phase 4: <what it does>`.
 - **PR description:** the 7 sections from CLAUDE.md.
-- CI green, a review, then Karlos merges.
-- Ask Karlos before pushing, merging, deploying, or changing anything in the Supabase or Vercel dashboards.
-- Never put PINs, keys or `.env` values in chat, commits or the PR.
+- **Production deploys go through the Vercel API**, as signed in as `kavapyramids` (see CLAUDE.md), after Karlos merges and says go.
+- Ask Karlos before migrations, dashboard changes, deploys, pushes and the PR. No PINs or keys anywhere.
+- New rules go in `src/domain/`, test-first. Database changes go in new migrations, each with role checks inside the function, the same as Phase 3.
 
-## Where things stand (checked 21 Nov)
-- **Checks on `main`:** 87 unit tests, typecheck, build and 4 end-to-end runs (desktop and phone) all pass. Lint has 2 known harmless warnings in `src/state.tsx`. The build warns the bundle is over 500 kB; leave that for after the pitch.
-- PRs **#1, #2 and #3 are merged**. #4 (README, PR rules, Phase 3 handoff) was being merged at the time of writing; check it's in `main` before starting.
-- **Supabase** `groomers-bay` (Sydney):
-  - 6 tables, all with row-level security;
-  - 8 staff, 3 yards, 70 bays, 6 cars.
-  - Advisors show 2 warnings, both expected:
-    - signed-in users can run the task functions (on purpose; each function checks the role);
-    - leaked-password protection is off (6-digit PINs can't use it).
-- **Vercel** project `groomers-bay` in team KP Enterprise (Hobby):
-  - **Production is not live.** `https://groomers-bay.vercel.app` returns **404**.
-  - Every production deploy from `main` was **BLOCKED**: on the Hobby plan, Vercel only deploys commits from the account that owns the team (`kavapyramids`), and the merges were made by `karlos-h`.
-  - The Phase 3 branch preview did build, but preview links sit behind Vercel's login.
+## Where things stand (21 Nov)
+- **Production is live** at https://groomers-bay.vercel.app (checked: `/groomer` returns 200). It's deployed through the Vercel API as signed in as `kavapyramids`.
+- **Uncommitted on `phase-4-pitch`:**
+  - `save_car` insert fix (`20261122000000_save_car_insert.sql`);
+  - `vercel.json` security headers;
+  - sample data (`20261122000100_demo_story.sql`, `seed.ts`, `demoStore`);
+  - `check-live.mjs` and CLAUDE.md updates.
+
+  Check `git status` and carry on from there.
+- **Schema reminders:**
+  - `tasks`: `created_at`, `started_at`, `finished_at`, `created_by`, `priority`, `start_by`, `done_by`, `status`, `flagged`, `finish_note`.
+  - `task_log`: `at`, `staff_id`, `action`, `task_id`, `rego`. Actions include `created`, `sorted_myself`, `started`, `finished`, `cancelled`, `car_saved`, `car_removed`.
+  - `staff`: `name`, `role`, `rank`.
 
 ## Phase 4 tasks
 
-### 1. Get the production link live (do this first; Karlos decides which way)
-Pick one with Karlos:
+### 1. Finish the hardening already started
+- **Apply the `save_car` migration** (after Karlos's OK). Keep the `vercel.json` headers and check that sign-in, live updates and the yard map all still work on the production link.
+- **In the Supabase dashboard, with Karlos:**
+  - turn off "Allow new users to sign up";
+  - lower the sign-in rate limit;
+  - turn on CAPTCHA only if it's quick; otherwise note it under "Later".
+- **Offline fallback:** write down how to run a demo-data build on the laptop with no internet (`VITE_DATA_SOURCE=demo npm run build`, then `npm run preview`). Put the steps in the README under "Try it locally". No demo script.
 
-| Option | How | Cost | Notes |
-|---|---|---|---|
-| **A. Merge as `kavapyramids`** | Karlos merges PRs on GitHub while signed in as `kavapyramids`. That account authors the merge commit, so Vercel deploys it. | Free | The quickest fix for the pitch. To deploy the current `main`, the next merge (e.g. this phase's PR) just has to be done by `kavapyramids`. |
-| **B. Deploy production through the API** | After each merge, trigger a production deploy of `main` with the Vercel connector or CLI, signed in as `kavapyramids`. | Free | Phase 3 suggested this. It's one more step to remember. |
-| **C. Vercel Pro** | Upgrade the KP Enterprise team and add `karlos-h` as a member. | US$20/month | Cleanest long term; already in the plan's costs for the paid trial. |
+### 2. Sample history (makes the reports meaningful)
+- **Extend the sample data** so a reset also creates about a week of finished jobs:
+  - spread across the five salespeople, Tracy and RJ;
+  - a mix of task types and priorities;
+  - realistic wait and work times;
+  - a couple flagged, and a few "sorted it myself" log entries.
+- **Times are relative to the reset**, so the data always looks current.
+- **Live and offline match:** change `reset_demo()` / the migration and `seed.ts` together.
+- Made-up regos only.
 
-Recommend **A for the pitch, C once Miles starts a paid trial**.
+### 3. Manager reports (`/reports`)
+- **Who sees it:** Tracy and RJ only, checked with `can()` in `src/domain/permissions.ts`, and in the database if a new function is added. Add a "Reports" tab in the header for them.
+- **Date range:** Today / This week / Last 7 days.
+- **Headline numbers:**
+  - jobs done;
+  - average wait (created → started);
+  - average job time (started → finished);
+  - jobs finished late (finished after `done_by`);
+  - flagged;
+  - "sorted it myself" count.
+- **Breakdowns:**
+  - jobs by type;
+  - jobs by who asked;
+  - jobs by hour of the day (when the rush hits).
 
-**Then:**
-- Confirm `https://groomers-bay.vercel.app` loads.
-- Confirm refreshing `/office` and `/groomer` works.
-- Confirm the production link is **public**: no Vercel login. Production domains are public by default; previews aren't.
+  Simple bar charts in brand colours. Use CSS or SVG bars; add no chart library unless it saves real effort.
+- **Recent flags:** a list with their notes and links to the car on the map.
+- **The maths:** all calculations live in one pure, tested function (`src/domain/reports.ts`) that works on the `tasks` and `log` already in `AppState`, so demo and live give the same numbers. No new database queries are needed unless the data gets large.
+- **Wording** follows the brand voice: "Average wait 12 min", not "Mean latency".
 
-### 2. Supabase settings and small hardening (from the Phase 3 security review, 21 Nov)
-The review found **no critical or high issues**:
-- row-level security is on everywhere;
-- writes only go through role-checked functions;
-- the one-job lock is atomic (row lock plus a unique index);
-- no secrets are in git;
-- a stranger who signs up gets nothing.
+### 4. Edit and reprioritise queued jobs
+- **Edit a queued job:**
+  - the person who asked, Tracy or RJ can change its details, rego, priority and Start by / Done by time;
+  - jobs in progress or finished can't be edited.
+- **Bump priority:** Tracy and RJ can set any queued job's priority from the task board with one tap.
+- **Rules:**
+  - live in `src/domain/` with tests (`canEdit()`);
+  - are enforced again in a new `update_task` database function, which writes a new `edited` log action;
+  - the queue re-sorts straight away for everyone.
+- **UI:**
+  - reuse `TaskForm` in an edit mode;
+  - an "Edited" marker on the card;
+  - the brand voice for messages, e.g. "Updated. It's now 2nd in Eyad's queue."
 
-Fix these before the pitch.
+### 5. Eyad's shift status
+- **Eyad sets On shift, On break or Off** from his dashboard header. Only the groomer can change his own status. Add a new column (`staff.shift_status`) and a `set_shift_status` function.
+- **What the office sees:**
+  - **"Eyad is off"** or **"Eyad is on a break"** instead of "free".
+  - Jobs can still be queued.
+  - The lock prompt says: "Eyad is on a break. Add this to his queue, or sort it yourself?"
+- **Rules:** the queue and lock rules don't otherwise change. Status is information, not a block.
+- **Demo store:** add the same field so offline mode matches.
 
-**In the Supabase dashboard, with Karlos:**
-- **Turn off "Allow new users to sign up".** It can't be checked from the repo, since there's no `supabase/config.toml`.
-- **PIN guessing:** the 8 login emails can be worked out from the app, and a PIN has 1,000,000 options.
-  - Lower the sign-in rate limit.
-  - Turn on CAPTCHA (Cloudflare Turnstile) for sign-in if it takes under an hour; otherwise write it down for after the pitch.
-- **Open the app the day before the pitch** and run `node --env-file=.env.local scripts/check-live.mjs`. The free project pauses after a week without use.
-
-**In code (small, test-first where it's logic):**
-- **`save_car`:** when `p_is_new`, use a plain `insert` instead of check-then-upsert, so two adds at once fail cleanly instead of overwriting (`schema.sql:224,235-237`). Add it as a new migration.
-- **`vercel.json`:** add security headers (`X-Content-Type-Options: nosniff`, `Referrer-Policy`, `frame-ancestors 'none'` via CSP or `X-Frame-Options: DENY`). Check the app and Supabase calls still work after adding a CSP.
-- **Docs:**
-  - migrations are applied through the Supabase CLI or MCP only; they aren't safe to paste twice;
-  - after a database reset, re-run `scripts/create-logins.mjs`.
-
-  Put both in CLAUDE.md.
-
-### 3. Demo script (`docs/pitch/demo-script.md`)
-A 5-minute walkthrough for Eyad to lead, in the brand voice (plain, NZ English, no em dashes):
-1. **The problem (30 s):** one groomer, seven people who can give him jobs, three yards, all by phone.
-2. **Office view on the laptop:** Rosie sends "Groom GBA202, customer pickup at 3pm".
-3. **Eyad's view on the phone:** it appears instantly, he taps Start.
-4. **The lock:** Martin tries to send another job and gets "Eyad is on a job. Add this to his queue, or sort it yourself?".
-5. **Priority:** RJ sends a High job and it jumps to the top of Eyad's queue without interrupting him.
-6. **Time warning:** a card turning yellow, then orange, then red.
-7. **Yard map:** tap the rego and see the car's bay in Moorhouse.
-8. **Finish with a flag:** "car not where the map says". The office sees it flagged.
-9. **The ask:** a 4 to 6 week trial at the CBD branch, measured against today's numbers (cars groomed a week, time to front line, phone-call jobs).
-
-Include:
-- which person signs in on which device;
-- a **pre-pitch checklist**: Supabase awake, demo reset by RJ, both devices signed in, phone charged, fallback ready;
-- **what to say if something breaks.**
-
-### 4. Demo data that tells the story
-- **A demo reset that sets up the story,** not an empty board: for example, two tasks already done today, one queued, and cars spread across all three yards.
-  - Change `reset_demo()` and `seed.ts` together so live and offline match.
-  - Keep regos made up.
-- **Real yard sizes:** if Karlos has sent them, update the three yard layouts. If not, keep the stand-ins and make sure the Main map's bays are big enough to tap on a phone. Phase 2 flagged them at about 22px; aim for 40px or more, letting the map scroll inside its own box if it has to.
-
-### 5. Offline fallback
-- **The data source is fixed when the app is built** (`src/data/backend.ts`), so the live link can't switch to demo mode on the day.
-- **Make the fallback a separate build:**
-  - a **demo copy on the laptop** (`VITE_DATA_SOURCE=demo npm run build`, then `npm run preview`) that works with no internet;
-  - optionally, a second public link with demo data, as a Vercel project or environment.
-- **Write down the exact steps** in the demo script.
-
-### 6. Visual polish (only what the demo shows)
-- **Check every screen in the demo** at 375px and on a laptop, in light and dark mode, against `docs/brand/brand-guide.md`: logo, colours, type, wording, spacing, empty states.
-- **Fix anything that looks unfinished:** loading states, error banners, focus states, long names or details wrapping.
-- **Show "Miles Toyota CBD" correctly** in the header. Never the Toyota or Miles logos.
-- **Browser tab title and icon:** "Groomers Bay" with the bay mark. A social share image is optional.
-
-### 7. Docs
-- **README:**
-  - mark Phase 3 Done, with the production link and a line on PIN sign-in and live updates;
-  - Phase 4 as In progress;
-  - "Right now the app runs on demo data" becomes: live data by default, demo mode as fallback.
-- **`docs/handoffs/phase-3.md`:** add a "Phase 3 done" note pointing to PR #3, since Phase 3 couldn't write it there.
-- **CHANGELOG:** add a `0.2.0` entry covering Phases 1 to 3 and the pitch build.
+### 6. Polish (new screens only) and docs
+- **Check the reports page, edit mode and shift status** at 375px and on a laptop, in light and dark mode, against the brand guide.
+- **README:** remove the pitch wording ("built in phases for a pitch", "Demo script and pitch polish", "After the pitch", "the pitch build plan") so the roadmap lists feature phases only, and add the three features to "What Groomers Bay does", and update the roadmap (Phase 4 In progress, Phase 5 Next).
+- **CHANGELOG:** add an entry under Unreleased.
 
 ## Done when
-- [ ] `https://groomers-bay.vercel.app` is public and works, including refreshes on `/office` and `/groomer`, and the way future merges deploy is agreed and written in CLAUDE.md.
-- [ ] Sign-ups are off in Supabase, the sign-in rate limit is lowered (CAPTCHA on, or noted for later), and the `save_car` and `vercel.json` header fixes are in.
-- [ ] `docs/pitch/demo-script.md` exists, and Karlos has run it once end to end on a real phone and a laptop using the production link.
-- [ ] The demo reset sets up the story, the same in live and demo mode.
-- [ ] The offline fallback works without internet, with steps in the script.
-- [ ] Polish pass done on every demo screen at phone and laptop size, in light and dark mode.
-- [ ] The README, the Phase 3 note and the CHANGELOG are updated.
-- [ ] `npm run test`, `npm run typecheck`, `npm run lint`, `npm run build` and `npm run test:e2e` pass. CI is green.
-- [ ] One PR, `PR #<n> - Phase 4: ...`, is opened after Karlos OKs the push.
-- [ ] A "Phase 4 done" note is added at the bottom of this file.
+- [ ] `save_car` migration applied, headers live, sign-ups off, rate limit lowered (Karlos confirms the dashboard parts).
+- [ ] A reset produces a week of sample history in both live and demo mode.
+- [ ] Tracy and RJ see `/reports` with correct numbers (tested in `reports.test.ts`). Sales and Eyad can't open it, and the database refuses them too.
+- [ ] Queued jobs can be edited and reprioritised by the right people only, the change is logged, and the queue re-sorts live on other devices.
+- [ ] Shift status shows on the office board and changes the wording, live on other devices.
+- [ ] `npm run test`, `npm run typecheck`, `npm run lint`, `npm run build` and `npm run test:e2e` pass. One new e2e step covers editing a job. CI is green.
+- [ ] One PR, `PR #<n> - Phase 4: Manager reports, job editing, shift status and security fixes`, or whatever accurately describes what was built.
+- [ ] After Karlos merges: production deployed through the API, and `/`, `/office`, `/groomer` and `/reports` checked.
+- [ ] A "Phase 4 done" note at the bottom of this file.
 
 ## Not in Phase 4
-Reports, push notifications, the log viewer, the "Off" status, more groomers or branches, app store builds, bundle splitting. Those come after the pitch.
+- Notifications, and car status and search (Phase 5).
+- More groomers or branches, app store builds, bundle splitting (later phases).
 
-## After the pitch (write these down, don't do them)
-- Rotate the PINs (re-run `scripts/create-logins.mjs`) or delete the demo logins.
-- Decide on Vercel Pro and Supabase Pro if a trial starts.
-- Get the IP and ownership email from Miles (see `docs/plan.md`, risks).
-- **Before any real regos go in:**
-  - Supabase Realtime sends DELETE events (the row's key) even to signed-out listeners, and `cars` is keyed by rego. Switch to private Realtime channels or key cars by a uuid.
-  - Turn on CAPTCHA if it wasn't done in Phase 4.
-- Delete the `.claude/worktrees/phase-3-supabase` worktree. It holds a local copy of `.env.local` and the PIN file.
+## Later (write these down, don't do them now)
+- Rotate the PINs or delete the demo logins.
+- Vercel Pro and Supabase Pro if a trial starts.
+- The IP and ownership email from Miles.
+- Before real regos go in: private Realtime channels (DELETE events reach signed-out listeners), and CAPTCHA if not done.
+- Delete the `.claude/worktrees/phase-3-supabase` worktree (it has local copies of `.env.local` and the PIN file).
 
 ## Still open with Karlos
 - Real yard sizes.
-- "K&P Enterprise" (Supabase org) vs "KP Enterprise". The app says KP Enterprise.
-- How production deploys from now on: option A, B or C above.
+- "K&P Enterprise" vs "KP Enterprise". The app says KP Enterprise.

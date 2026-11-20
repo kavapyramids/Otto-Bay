@@ -19,39 +19,50 @@ async function sendTask(page: Page, rego: string) {
   await page.getByRole('button', { name: 'Send to Eyad' }).click()
 }
 
-test('office creates a task, Eyad finishes it with a flag, the board shows it', async ({ page }) => {
+test('office sends a job, edits another, Eyad finishes one with a flag, the board shows it', async ({ page }) => {
   await page.goto('/')
 
-  // 1. Rosie sends a task while Eyad is free.
+  // 1. Rosie sends a task. The sample data has Jean's low job waiting, so Eyad isn't "free".
   await signInAs(page, 'Rosie')
   await expect(page).toHaveURL(/\/office$/)
-  await expect(page.getByText('Eyad is free')).toBeVisible()
-  await sendTask(page, 'gba101')
+  await expect(page.getByText('Eyad has 1 job waiting to start')).toBeVisible()
+  await sendTask(page, 'gba202')
   await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's up now.")
   await expectNoSidewaysScroll(page)
 
-  // 2. Eyad starts it.
+  // 2. Eyad starts it (High goes above Jean's Low).
   await signInAs(page, 'Eyad')
   await expect(page).toHaveURL(/\/groomer$/)
-  const now = page.getByRole('article', { name: 'Groom car GBA101' })
+  const now = page.getByRole('article', { name: 'Groom car GBA202' })
   await expect(now).toContainText('Waiting 0 min')
   await page.getByRole('button', { name: 'Start' }).click()
   await expectNoSidewaysScroll(page)
 
   // The rego's location links to its bay on the yard map.
-  await now.getByRole('link', { name: 'Main, fence, bay 1' }).click()
+  await now.getByRole('link', { name: 'Main, middle row 1, bay 2' }).click()
   await expect(page.getByRole('button', { name: 'Main', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: 'GBA101, fence, bay 1' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'GBA202, middle row 1, bay 2' })).toHaveAttribute('aria-pressed', 'true')
 
   // 3. Rosie sends another while Eyad is busy: the one-job lock asks first.
   await signInAs(page, 'Rosie')
-  await expect(page.getByText('Eyad is on: Groom car GBA101')).toBeVisible()
-  await sendTask(page, 'GBB404')
+  await expect(page.getByText('Eyad is on: Groom car GBA202')).toBeVisible()
+  await sendTask(page, 'GBA414')
   await expect(page.getByText('Eyad is on a job. Add this to his queue, or sort it yourself?')).toBeVisible()
   await page.getByRole('button', { name: 'Add to queue' }).click()
   await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's next in his queue.")
 
-  // 4. Eyad finishes the first with a note and a flag; the queued one comes up next.
+  // 4. Rosie edits that job down to Low: it drops behind Jean's older Low job and shows "Edited".
+  const board = page.getByRole('region', { name: 'Task board' })
+  await board.getByRole('article', { name: 'Groom car GBA414' }).getByRole('button', { name: 'Edit' }).click()
+  const edit = board.getByRole('form', { name: 'Change this job' })
+  await edit.getByLabel('Details').fill('No rush, after lunch')
+  await edit.getByLabel('Priority').selectOption('low')
+  await edit.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('status')).toHaveText("Updated. It's now 2nd in Eyad's queue.")
+  await expect(board.getByRole('article', { name: 'Groom car GBA414' })).toContainText('Edited')
+  await expect(board.getByRole('article', { name: 'Groom car GBA414' })).toContainText('No rush, after lunch')
+
+  // 5. Eyad finishes the first with a note and a flag; Jean's job comes up next.
   await signInAs(page, 'Eyad')
   await page.getByRole('button', { name: 'Finish' }).click()
   const dialog = page.getByRole('dialog')
@@ -59,15 +70,35 @@ test('office creates a task, Eyad finishes it with a flag, the board shows it', 
   await dialog.getByLabel(/Flag a problem/).check()
   await dialog.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('article', { name: 'Groom car GBB404' }).getByRole('button', { name: 'Start' })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Done today (1)' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Done today (3)' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
-  // 5. The office board shows it done and flagged, with the note.
+  // 6. The office board shows it done and flagged, with the note.
   await signInAs(page, 'Rosie')
-  const board = page.getByRole('region', { name: 'Task board' })
-  await expect(board.getByRole('heading', { name: 'Done today (1)' })).toBeVisible()
-  await expect(board.getByRole('heading', { name: 'Flagged (1)' })).toBeVisible()
+  await expect(board.getByRole('heading', { name: 'Done today (3)' })).toBeVisible()
+  await expect(board.getByRole('heading', { name: 'Flagged (3)' })).toBeVisible()
   await expect(board.getByText('“Car was in L-2, not L-1”').first()).toBeVisible()
-  // GBB404 is queued but Eyad hasn't tapped Start, so he isn't "free".
-  await expect(page.getByText('Eyad has 1 job waiting to start')).toBeVisible()
+  await expect(page.getByText('Eyad has 2 jobs waiting to start')).toBeVisible()
+})
+
+test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie does not', async ({ page }) => {
+  await page.goto('/')
+
+  await signInAs(page, 'Eyad')
+  await page.getByRole('group', { name: 'Your status' }).getByRole('button', { name: 'On break' }).click()
+  await expect(page.getByRole('button', { name: 'On break' })).toHaveAttribute('aria-pressed', 'true')
+
+  await signInAs(page, 'Rosie')
+  await expect(page.getByText('Eyad is on a break', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Send to Eyad' }).click()
+  await expect(page.getByText('Eyad is on a break. Add this to his queue, or sort it yourself?')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Reports' })).toHaveCount(0)
+
+  await signInAs(page, 'Tracy')
+  await page.getByRole('link', { name: 'Reports' }).click()
+  await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible()
+  await page.getByRole('button', { name: 'Last 7 days' }).click()
+  await expect(page.getByRole('region', { name: 'Headline numbers' })).toContainText('39')
+  await expect(page.getByRole('region', { name: 'Flags' })).toContainText('Car not where the map says')
+  await expectNoSidewaysScroll(page)
 })

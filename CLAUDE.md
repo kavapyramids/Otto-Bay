@@ -1,9 +1,16 @@
 # Groomers Bay
 
-Job board and storage-yard map for car dealership groomers. Owned by KP Enterprise (Karlos: developer; Eyad: marketing, sales, voice of the app). The full pitch build plan is in `docs/plan.md`; follow it.
+Job board and storage-yard map for car dealership groomers. Owned by KP Enterprise (Karlos: developer; Eyad: marketing, sales, voice of the app). The full build plan is in `docs/plan.md`; follow it.
 
 ## Stack
-Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Router 8, date-fns 4, lucide-react 1, Vitest 5. Supabase comes in build step 7.
+Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Router 8, date-fns 4, lucide-react 1, Vitest 5, Supabase (supabase-js 2), hosted on Vercel.
+
+## Deploys and live services
+- Production: https://groomers-bay.vercel.app (Vercel project `groomers-bay`, team KP Enterprise, Hobby plan). Public; preview links need a Vercel login.
+- **Production deploys go through the Vercel API, not git.** On Hobby, Vercel blocks deploys of commits authored by `karlos-h` (not on the team), so a merge into `main` shows a BLOCKED deploy. After each merge, ask Karlos, then create a production deployment of `main` through the Vercel connector or CLI signed in as `kavapyramids` (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, target `production`). Then check `/`, `/office` and `/groomer` load. A red Vercel check on a PR is this block, not a build failure. Revisit with Vercel Pro once a paid trial starts.
+- **Supabase migrations** (`supabase/migrations/`) are applied through the Supabase CLI or MCP only, with Karlos's OK. They aren't written to be run twice, so never paste one into the SQL editor again.
+- **After a database reset,** re-run `node --env-file=.env.local scripts/create-logins.mjs` to recreate the 8 logins. It writes new PINs to a git-ignored local file only.
+- Check the live project with `node --env-file=.env.local scripts/check-live.mjs`. The free Supabase project pauses after a week without use, so open the app the day before any demo.
 
 ## Commands
 - `npm run dev`: local dev server (http://localhost:5173)
@@ -14,10 +21,10 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 - CI (`.github/workflows/ci.yml`) runs typecheck, test and build on pushes to `main` and on pull requests.
 
 ## Layout
-- `src/main.tsx`: router (`/`, `/office`, `/groomer`)
+- `src/main.tsx`: router (`/`, `/office`, `/groomer`, `/reports`)
 - `src/pages/`: dashboards
-- `src/domain/`: queue, lock, urgency and permission rules, each with a `.test.ts`
-- `src/data/`: the `DataStore` interface, the localStorage demo version and seed data
+- `src/domain/`: queue, lock, urgency, permission and report rules, each with a `.test.ts`
+- `src/data/`: the `DataStore` interface, the Supabase and localStorage demo versions, and the sample data (`seed.ts`, kept in step with the sample data migration by a test)
 - `src/lib/`: small pure helpers, each with a `.test.ts`
 - `e2e/`: Playwright tests
 - `legacy/index.html`: the v0.1.0 single-file demo, kept for reference only

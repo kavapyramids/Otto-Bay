@@ -1,15 +1,17 @@
-import { can, canCancel } from '../domain/permissions.ts'
-import { cancelTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
+import { can, canCancel, canEdit } from '../domain/permissions.ts'
+import { cancelTask, editTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task } from '../domain/types.ts'
-import { CARS, SLOTS, STAFF, YARDS } from './seed.ts'
+import { CARS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import type { AppState, DataStore, LogEntry } from './store.ts'
 
-const KEY = 'groomers-bay-demo'
+/** Bumped when the stored shape changes (v2: sample week, shift status, edits), so old browser data is replaced. */
+export const DEMO_KEY = 'groomers-bay-demo-v2'
+const KEY = DEMO_KEY
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-function seedState(): AppState {
-  return { staff: STAFF, yards: YARDS, slots: SLOTS, cars: CARS, tasks: [], log: [] }
+function seedState(now: Date): AppState {
+  return { staff: STAFF, yards: YARDS, slots: SLOTS, cars: CARS, tasks: sampleTasks(now), log: sampleLog(now) }
 }
 
 /**
@@ -28,7 +30,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         // Deliberate: unreadable demo data falls back to the seed, the same as pressing reset.
       }
     }
-    return seedState()
+    // Stored straight away, so the story's times are fixed at the moment of the reset, not every load.
+    return write(seedState(now()))
   }
 
   function write(state: AppState): AppState {
@@ -90,6 +93,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         finishedAt: null,
         finishNote: null,
         flagged: false,
+        editedAt: null,
       }
       const placed = placeRequest(state.tasks, task, choice)
       const taskId = placed.outcome === 'self' ? null : task.id
@@ -116,6 +120,24 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const state = read()
       allow(canCancel(actor(state, staffId), findTask(state, taskId)))
       return write(withLog({ ...state, tasks: cancelTask(state.tasks, taskId) }, staffId, 'cancelled', { taskId }))
+    },
+
+    async updateTask(staffId, taskId, changes) {
+      const state = read()
+      allow(canEdit(actor(state, staffId), findTask(state, taskId)))
+      // Tidied the same way as update_task in the database.
+      const tidy = { ...changes, details: changes.details.trim(), rego: changes.rego?.trim().toUpperCase() || null }
+      const tasks = editTask(state.tasks, taskId, tidy, now())
+      return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))
+    },
+
+    async setShiftStatus(staffId, status) {
+      const state = read()
+      const me = actor(state, staffId)
+      allow(can(me, 'setShift'))
+      if (me.shiftStatus === status) return state
+      const staff = state.staff.map((s) => (s.id === staffId ? { ...s, shiftStatus: status } : s))
+      return write(withLog({ ...state, staff }, staffId, 'shift_changed', {}))
     },
 
     async saveCar(staffId, car, isNew = false) {

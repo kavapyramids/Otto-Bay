@@ -20,13 +20,16 @@ At Miles Toyota Christchurch Central there is one groomer, Eyad, and seven peopl
 **For the office (sales and managers)**
 - Send a task to the groomer: groom a car, move it to the main or a storage yard, drop it off for work, an airport pickup, or customer pickup prep.
 - Add an optional **priority** (Low, Medium, High) and an optional **Start by** or **Done by** time.
-- See at a glance whether the groomer is **free or busy**, what he's on, and what's queued.
-- **The one-job lock:** if the groomer is busy, choose to **add it to his queue** or **sort it yourself**. Many of these jobs belong to sales anyway.
+- See at a glance whether the groomer is **free, busy, on a break or off**, what he's on, and what's queued.
+- **The one-job lock:** if the groomer is busy, on a break or off, choose to **add it to his queue** or **sort it yourself**. Many of these jobs belong to sales anyway.
 - A shared task board: in progress, queued, done today and flagged problems.
+- **Change a queued job:** the person who asked, the branch manager or the general manager can change its details, rego, priority or time. Managers can bump a job's priority with one tap. The queue re-sorts straight away, and the card shows "Edited".
+- **Reports (managers only):** jobs done, average wait and job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with breakdowns by job type, by who asked and by the hour the jobs came in.
 
 **For the groomer**
 - A phone-first dashboard: **Now** (the current task), **Up next** and **Done today**.
 - Tap **Start**, then **Finish**, with an optional note or a **Flag a problem** (for example, the car isn't where the map says).
+- Set your status to **On shift**, **On break** or **Off**, so the office knows. Jobs can still be queued.
 - Every task shows the rego, the car, and exactly which yard and bay it's in.
 
 **The queue sorts itself**, the same way for everyone:
@@ -43,18 +46,19 @@ The current task is never interrupted.
 
 ## Status and roadmap
 
-The app is being built in phases for a pitch to Toyota management. Each phase is one pull request into `main`.
+The app is built in phases, each one a set of features. Each phase is one pull request into `main`.
 
 | Phase | What it delivers | Status |
 |---|---|---|
 | v0.1.0 | Single-file demo shown to Miles Toyota management | Done (kept in `legacy/`) |
 | Phase 1 | Task rules (queue order, one-job lock, time warnings, permissions) with tests, and a demo data layer | Done |
 | Phase 2 | Office and groomer dashboards, yard maps, brand | Done |
-| Phase 3 | Supabase database, PIN sign-in for each person, live updates between devices, Vercel deploy | Next |
-| Phase 4 | Demo script and pitch polish | Planned |
-| Later | Reports (turnaround times), notifications, more groomers and branches, iPhone and Android apps | After the pitch |
+| Phase 3 | Supabase database, PIN sign-in for each person, live updates between devices, Vercel deploy | Done |
+| Phase 4 | Manager reports, editing and reprioritising queued jobs, the groomer's shift status, security fixes | In progress |
+| Phase 5 | Notifications, car status and search | Next |
+| Later | More groomers and branches, iPhone and Android apps | Later |
 
-Right now the app runs on **demo data stored in your browser**: pick a person on the home screen to try it. Real sign-in and shared live data arrive in Phase 3.
+The live app is at **https://groomers-bay.vercel.app**: each person taps their name and enters their own PIN, and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback.
 
 ## Try it locally
 
@@ -65,7 +69,19 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173 and pick a person. Use **Switch person** in the header to flip between the office and the groomer on one device.
+Open http://localhost:5173. With the Supabase settings in `.env.local` (see `.env.example`) it uses the live database and PIN sign-in. Without them, or with `VITE_DATA_SOURCE=demo`, it runs on demo data in your browser: pick a person, and use **Switch person** in the header to flip between the office and the groomer on one device.
+
+**Offline (no internet), for example on a laptop at a meeting.** Build a demo-data copy while you still have internet, then run it with none:
+
+```bash
+VITE_DATA_SOURCE=demo npm run build
+```
+
+```bash
+npm run preview
+```
+
+Open the address it prints (http://localhost:4173). Everything works from the laptop, with the sample week of jobs; RJ's **Reset demo data** puts it back. On Windows PowerShell, set the variable first with `$env:VITE_DATA_SOURCE = "demo"`, then run `npm run build`. The fonts need internet, so offline it falls back to the system font.
 
 | Command | What it does |
 |---|---|
@@ -85,18 +101,20 @@ GitHub Actions runs the typecheck, tests, build and end-to-end tests on every pu
 | App | React 19, TypeScript, Vite, React Router |
 | Styling | Tailwind CSS 4, with the Groomers Bay brand tokens |
 | Dates and icons | date-fns, lucide-react |
-| Data | A `DataStore` interface: a browser demo version now, Supabase (Sydney region) in Phase 3 |
-| Hosting | Vercel (from Phase 3) |
+| Data | A `DataStore` interface with two versions: Supabase (Postgres, Auth, Realtime; Sydney region) and a browser demo version |
+| Hosting | Vercel |
 | Tests | Vitest, Testing Library, Playwright |
 
 ```
 src/
-  domain/      queue order, one-job lock, time warnings, permissions (each with tests)
-  data/        the DataStore interface, demo store and seed data
+  domain/      queue order, one-job lock, time warnings, permissions, reports (each with tests)
+  data/        the DataStore interface, Supabase and demo stores, sample data
   components/  task cards, task form, finish dialog, yard map
-  pages/       home (pick a person), office dashboard, groomer dashboard
+  pages/       home (sign in), office dashboard, groomer dashboard, reports
+supabase/
+  migrations/  tables, role rules and sample data
 docs/
-  plan.md      the pitch build plan
+  plan.md      the build plan
   handoffs/    one brief per build phase
   brand/       brand guide (colours, type, logo, voice) and tokens
 legacy/        the v0.1.0 single-file demo
@@ -108,7 +126,7 @@ Groomers Bay uses the Miles Toyota colours (Toyota red and near-black) so it fee
 
 ## Data and privacy
 
-The demo uses staff first names, made-up regos and no customer details. The live version will store data in New Zealand's nearest region (Sydney) and keep it to what the job needs: who asked, what, when, and where the car is.
+The app uses staff first names, made-up regos and no customer details. The live version stores data in New Zealand's nearest region (Sydney) and keeps it to what the job needs: who asked, what, when, and where the car is.
 
 ## Who's behind it
 

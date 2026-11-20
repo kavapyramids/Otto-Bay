@@ -4,10 +4,10 @@ import TaskCard, { BTN } from '../components/TaskCard.tsx'
 import TaskForm from '../components/TaskForm.tsx'
 import YardMap from '../components/YardMap.tsx'
 import type { TaskDraft } from '../data/store.ts'
-import { can, canCancel } from '../domain/permissions.ts'
-import { doneToday, queueOrder, type LockChoice } from '../domain/queue.ts'
-import type { Task } from '../domain/types.ts'
-import { groomerStatus } from '../lib/status.ts'
+import { can, canCancel, canEdit } from '../domain/permissions.ts'
+import { doneToday, queueOrder, type LockChoice, type TaskChanges } from '../domain/queue.ts'
+import type { Priority, Task } from '../domain/types.ts'
+import { groomerStatus, lockQuestion, updatedMessage } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
 
 /** The office dashboard, desktop-first: Eyad's status, the new task form, the task board and view-only yards. */
@@ -15,14 +15,17 @@ export default function OfficeDashboard() {
   const { state, now, act } = useApp()
   const me = useMe()
   const [sent, setSent] = useState<string | null>(null)
-  const groomer = state.staff.find((s) => s.role === 'groomer')?.name ?? 'The groomer'
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const groomerStaff = state.staff.find((s) => s.role === 'groomer')
+  const groomer = groomerStaff?.name ?? 'The groomer'
+  const shift = groomerStaff?.shiftStatus ?? 'on_shift'
   const inProgress = state.tasks.filter((t) => t.status === 'in_progress')
   const queued = queueOrder(state.tasks, state.staff)
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
-  const status = groomerStatus(groomer, state.tasks)
+  const status = groomerStatus(groomer, state.tasks, shift)
   const busy = status.kind === 'busy' ? status.task : undefined
-  const dot = { busy: 'bg-red', waiting: 'bg-soon', free: 'bg-free' }[status.kind]
+  const dot = { busy: 'bg-red', waiting: 'bg-soon', free: 'bg-free', break: 'bg-soon', off: 'bg-ink-muted' }[status.kind]
 
   async function create(draft: TaskDraft, choice?: LockChoice) {
     let taskId: string | null = null
@@ -48,6 +51,18 @@ export default function OfficeDashboard() {
     return true
   }
 
+  async function save(task: Task, changes: TaskChanges) {
+    const next = await act((store) => store.updateTask(me.id, task.id, changes))
+    if (!next) return false
+    // A priority tap on another card leaves an open edit form alone.
+    if (task.id === editingId) setEditingId(null)
+    const place = queueOrder(next.tasks, next.staff).findIndex((t) => t.id === task.id)
+    setSent(updatedMessage(groomer, place, next.tasks.some((t) => t.status === 'in_progress')))
+    return true
+  }
+
+  const changesOf = (t: Task): TaskChanges => ({ details: t.details, rego: t.rego, priority: t.priority, startBy: t.startBy, doneBy: t.doneBy })
+
   async function reset() {
     if (window.confirm('Reset the demo? This clears every task and puts the cars back.')) {
       if (await act((store) => store.reset(me.id))) setSent(null)
@@ -59,6 +74,33 @@ export default function OfficeDashboard() {
       <button type="button" className={BTN} onClick={() => act((store) => store.cancelTask(me.id, t.id))}>
         Cancel
       </button>
+    )
+
+  // Queued cards: Tracy and RJ get the one-tap priority; whoever may edit gets Edit; then Cancel.
+  const queuedActions = (t: Task) => (
+    <>
+      {can(me, 'reprioritise') && (
+        <PriorityButtons
+          label={`Set priority for ${t.type}${t.rego ? ` ${t.rego}` : ''}`}
+          value={t.priority ?? 'medium'}
+          onPick={(priority) => void save(t, { ...changesOf(t), priority })}
+        />
+      )}
+      {canEdit(me, t) && (
+        <button type="button" className={BTN} onClick={() => setEditingId(t.id)}>
+          Edit
+        </button>
+      )}
+      {cancelButton(t)}
+    </>
+  )
+
+  const queuedItem = (t: Task) =>
+    t.id === editingId ? (
+      // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
+      <TaskForm key={t.editedAt ?? 'new'} ask={null} cars={state.cars} editing={t} onCancel={() => setEditingId(null)} onSubmit={(draft) => save(t, draft)} />
+    ) : (
+      <TaskCard task={t}>{queuedActions(t)}</TaskCard>
     )
 
   return (
@@ -89,7 +131,7 @@ export default function OfficeDashboard() {
       <div className="grid gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <div className="space-y-3">
           {can(me, 'createTask') ? (
-            <TaskForm isBusy={busy !== undefined} cars={state.cars} onSubmit={create} />
+            <TaskForm ask={lockQuestion(groomer, state.tasks, shift)} cars={state.cars} onSubmit={create} />
           ) : (
             <p className="rounded-md border border-line bg-surface p-4 text-ink-muted">The office sends tasks from here. You're signed in as {me.name}.</p>
           )}
@@ -100,7 +142,7 @@ export default function OfficeDashboard() {
 
         <section aria-label="Task board" className="grid content-start gap-6 sm:grid-cols-2">
           <Column title="In progress" tasks={inProgress} empty="Nothing on the go." action={cancelButton} />
-          <Column title="Queued" tasks={queued} empty="Nothing waiting. Nice." action={cancelButton} ordered />
+          <Column title="Queued" tasks={queued} empty="Nothing waiting. Nice." item={queuedItem} ordered />
           <Column title="Done today" tasks={done} empty="Nothing finished yet today." />
           <Column title="Flagged" tasks={flagged} empty="No problems flagged." />
         </section>
@@ -119,9 +161,34 @@ interface ColumnProps {
   empty: string
   ordered?: boolean
   action?: (task: Task) => ReactNode
+  /** Replaces the plain card, e.g. the queued column's edit form. */
+  item?: (task: Task) => ReactNode
 }
 
-function Column({ title, tasks, empty, ordered = false, action }: ColumnProps) {
+const PRIORITIES: Priority[] = ['high', 'medium', 'low']
+const PRIORITY_LABELS: Record<Priority, string> = { high: 'High', medium: 'Medium', low: 'Low' }
+
+/** Tracy and RJ's one-tap priority on a queued card. Blank priority shows as Medium, the same as the queue treats it. */
+function PriorityButtons({ label, value, onPick }: { label: string; value: Priority; onPick: (p: Priority) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex overflow-hidden rounded-sm border border-line">
+      {PRIORITIES.map((p) => (
+        <button
+          key={p}
+          type="button"
+          aria-pressed={p === value}
+          // Not disabled: the focused button stays focusable after the tap re-sorts the board.
+          onClick={() => p !== value && onPick(p)}
+          className={`px-3 py-2 text-sm font-semibold ${p === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+        >
+          {PRIORITY_LABELS[p]}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+function Column({ title, tasks, empty, ordered = false, action, item }: ColumnProps) {
   const List = ordered ? 'ol' : 'ul'
   return (
     <div className="space-y-3">
@@ -131,9 +198,7 @@ function Column({ title, tasks, empty, ordered = false, action }: ColumnProps) {
       {tasks.length ? (
         <List className="space-y-3">
           {tasks.map((t) => (
-            <li key={t.id}>
-              <TaskCard task={t}>{action?.(t)}</TaskCard>
-            </li>
+            <li key={t.id}>{item ? item(t) : <TaskCard task={t}>{action?.(t)}</TaskCard>}</li>
           ))}
         </List>
       ) : (

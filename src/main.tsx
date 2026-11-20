@@ -7,6 +7,7 @@ import App from './App.tsx'
 import GroomerDashboard from './pages/GroomerDashboard.tsx'
 import Home from './pages/Home.tsx'
 import OfficeDashboard from './pages/OfficeDashboard.tsx'
+import Reports from './pages/Reports.tsx'
 import { AppProvider } from './state.tsx'
 
 const router = createBrowserRouter([
@@ -17,6 +18,7 @@ const router = createBrowserRouter([
       { index: true, Component: Home },
       { path: 'office', Component: OfficeDashboard },
       { path: 'groomer', Component: GroomerDashboard },
+      { path: 'reports', Component: Reports },
     ],
   },
 ])

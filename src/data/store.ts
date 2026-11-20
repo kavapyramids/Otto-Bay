@@ -1,5 +1,5 @@
-import type { FinishDetails, LockChoice } from '../domain/queue.ts'
-import type { Car, Slot, Staff, Task, Yard } from '../domain/types.ts'
+import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
+import type { Car, ShiftStatus, Slot, Staff, Task, Yard } from '../domain/types.ts'
 
 /**
  * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
@@ -18,7 +18,7 @@ export interface AppState {
 export interface LogEntry {
   at: string
   staffId: string
-  action: 'created' | 'sorted_myself' | 'started' | 'finished' | 'cancelled' | 'car_saved' | 'car_removed'
+  action: 'created' | 'sorted_myself' | 'started' | 'finished' | 'cancelled' | 'car_saved' | 'car_removed' | 'edited' | 'shift_changed'
   taskId: string | null
   rego: string | null
 }
@@ -38,6 +38,10 @@ export interface DataStore {
   startTask(staffId: string, taskId: string): Promise<AppState>
   finishTask(staffId: string, taskId: string, details?: FinishDetails): Promise<AppState>
   cancelTask(staffId: string, taskId: string): Promise<AppState>
+  /** Change a queued task (canEdit decides who). The queue re-sorts from the new priority and times. */
+  updateTask(staffId: string, taskId: string, changes: TaskChanges): Promise<AppState>
+  /** The groomer sets On shift, On break or Off. Information only: tasks can still be queued. */
+  setShiftStatus(staffId: string, status: ShiftStatus): Promise<AppState>
   /** Add a car (isNew: refuses a rego that already exists), or edit or move one. Null yard and slot means not parked. */
   saveCar(staffId: string, car: Car, isNew?: boolean): Promise<AppState>
   removeCar(staffId: string, rego: string): Promise<AppState>

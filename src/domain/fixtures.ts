@@ -17,6 +17,7 @@ export function makeTask(over: Partial<Task> = {}): Task {
     finishedAt: null,
     finishNote: null,
     flagged: false,
+    editedAt: null,
     ...over,
   }
 }

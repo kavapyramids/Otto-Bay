@@ -1,61 +1,75 @@
+import { format } from 'date-fns'
 import { useRef, useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
 import type { LockChoice } from '../domain/queue.ts'
-import { TASK_TYPES, type Car, type Priority, type TaskType } from '../domain/types.ts'
+import { TASK_TYPES, type Car, type Priority, type Task, type TaskType } from '../domain/types.ts'
 import { nextAt } from '../lib/time.ts'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 interface TaskFormProps {
-  /** Eyad has a task in progress: sending asks the one-job lock question first. */
-  isBusy: boolean
+  /** The question to ask before sending (Eyad on a job, on a break or off; see lockQuestion), or null to send straight away. */
+  ask: string | null
   cars: Car[]
   /** Resolves true when the store took it, so the form can clear. */
   onSubmit: (draft: TaskDraft, choice?: LockChoice) => Promise<boolean>
+  /** Edit mode: the queued task being changed. Its type stays, and saving never asks the question. */
+  editing?: Task
+  onCancel?: () => void
 }
 
-function readDraft(form: HTMLFormElement): TaskDraft {
+/** "HH:mm" for the time input from a task's Start by or Done by. */
+const timeOf = (iso: string | null) => (iso ? format(new Date(iso), 'HH:mm') : '')
+
+function readDraft(form: HTMLFormElement, editing?: Task): TaskDraft {
   const f = new FormData(form)
   const rego = String(f.get('rego') ?? '').trim().toUpperCase()
   const time = String(f.get('time') ?? '')
-  // No date picker: a time already gone today means tomorrow (00:30 typed at 11pm).
-  const when = time ? nextAt(time, new Date()) : null
   const byDone = f.get('timeKind') === 'doneBy'
+  // Edit mode shows one time: Start by if there is one, else Done by. Left untouched, it keeps its exact stored
+  // value (an overdue job stays overdue), and a Done by the form doesn't show is kept as it was.
+  const shownKind = editing?.startBy ? 'startBy' : 'doneBy'
+  const shown = editing?.startBy ?? editing?.doneBy ?? null
+  const untouched = editing !== undefined && (byDone ? 'doneBy' : 'startBy') === shownKind && time === timeOf(shown)
+  // No date picker: a new time already gone today means tomorrow (00:30 typed at 11pm).
+  const when = untouched ? shown : time ? nextAt(time, new Date()) : null
+  const hiddenDoneBy = editing?.startBy && editing.doneBy ? editing.doneBy : null
   return {
-    type: String(f.get('type')) as TaskType,
+    type: editing?.type ?? (String(f.get('type')) as TaskType),
     details: String(f.get('details') ?? '').trim(),
     rego: rego || null,
     priority: (String(f.get('priority')) || null) as Priority | null,
     startBy: byDone ? null : when,
-    doneBy: byDone ? when : null,
+    doneBy: byDone ? when : hiddenDoneBy,
   }
 }
 
-/** The office's new task form, with the one-job lock prompt when Eyad is busy. */
-export default function TaskForm({ isBusy, cars, onSubmit }: TaskFormProps) {
+/** The office's task form: a new task (asking `ask` first when there is one), or edit mode for a queued task. */
+export default function TaskForm({ ask, cars, onSubmit, editing, onCancel }: TaskFormProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const [asking, setAsking] = useState(false)
+  const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
 
   async function send(choice?: LockChoice) {
     const form = formRef.current!
-    if (await onSubmit(readDraft(form), choice)) form.reset()
+    if ((await onSubmit(readDraft(form, editing), choice)) && !editing) form.reset()
     setAsking(false)
   }
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    if (isBusy) setAsking(true)
+    if (ask && !editing) setAsking(true)
     else void send()
   }
 
   return (
-    <form ref={formRef} onSubmit={submit} aria-labelledby="new-task-heading" className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <h2 id="new-task-heading" className="font-display text-xl font-semibold">
-        New task
+    <form ref={formRef} onSubmit={submit} aria-labelledby={headingId} className="space-y-3 rounded-md border border-line bg-surface p-4">
+      <h2 id={headingId} className="font-display text-xl font-semibold">
+        {editing ? 'Change this job' : 'New task'}
       </h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
         <label className="grid gap-1">
           <span className="label">Type</span>
-          <select name="type" required>
+          <select name="type" required defaultValue={editing?.type} disabled={editing !== undefined}>
             {TASK_TYPES.map((t) => (
               <option key={t}>{t}</option>
             ))}
@@ -63,15 +77,15 @@ export default function TaskForm({ isBusy, cars, onSubmit }: TaskFormProps) {
         </label>
         <label className="grid gap-1">
           <span className="label">Rego</span>
-          <input name="rego" list="yard-cars" placeholder="Pick or type" pattern="[A-Za-z0-9]{1,8}" className="font-mono uppercase placeholder:font-sans placeholder:normal-case" />
+          <input name="rego" defaultValue={editing?.rego ?? ''} autoFocus={editing !== undefined} list={`${headingId}-cars`} placeholder="Pick or type" pattern="[A-Za-z0-9]{1,8}" className="font-mono uppercase placeholder:font-sans placeholder:normal-case" />
         </label>
         <label className="grid gap-1 sm:col-span-2 lg:col-span-1">
           <span className="label">Details</span>
-          <input name="details" placeholder="e.g. customer picking up at 3pm" maxLength={200} />
+          <input name="details" defaultValue={editing?.details} placeholder="e.g. customer picking up at 3pm" maxLength={200} />
         </label>
         <label className="grid gap-1">
           <span className="label">Priority</span>
-          <select name="priority" defaultValue="">
+          <select name="priority" defaultValue={editing?.priority ?? ''}>
             <option value="">Not set (Medium)</option>
             <option value="high">High</option>
             <option value="medium">Medium</option>
@@ -81,15 +95,15 @@ export default function TaskForm({ isBusy, cars, onSubmit }: TaskFormProps) {
         <fieldset className="grid gap-1">
           <legend className="label mb-1">Time today (optional)</legend>
           <div className="flex gap-2">
-            <select name="timeKind" aria-label="Time kind" defaultValue="doneBy">
+            <select name="timeKind" aria-label="Time kind" defaultValue={editing?.startBy ? 'startBy' : 'doneBy'}>
               <option value="doneBy">Done by</option>
               <option value="startBy">Start by</option>
             </select>
-            <input type="time" name="time" aria-label="Time" className="min-w-0 flex-1 font-mono" />
+            <input type="time" name="time" aria-label="Time" defaultValue={timeOf(editing?.startBy ?? editing?.doneBy ?? null)} className="min-w-0 flex-1 font-mono" />
           </div>
         </fieldset>
       </div>
-      <datalist id="yard-cars">
+      <datalist id={`${headingId}-cars`}>
         {cars.map((c) => (
           <option key={c.rego} value={c.rego}>
             {c.colour} {c.make}
@@ -100,7 +114,7 @@ export default function TaskForm({ isBusy, cars, onSubmit }: TaskFormProps) {
       {asking ? (
         <div role="alertdialog" aria-labelledby="lock-text" className="space-y-3 rounded-md border border-red bg-overdue-tint p-3">
           <p id="lock-text" className="font-semibold">
-            Eyad is on a job. Add this to his queue, or sort it yourself?
+            {ask}
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" autoFocus className={BTN_MAIN} onClick={() => send('queue')}>
@@ -113,6 +127,15 @@ export default function TaskForm({ isBusy, cars, onSubmit }: TaskFormProps) {
               Back
             </button>
           </div>
+        </div>
+      ) : editing ? (
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className={BTN_MAIN}>
+            Save changes
+          </button>
+          <button type="button" className={BTN} onClick={onCancel}>
+            Back
+          </button>
         </div>
       ) : (
         <button type="submit" className={BTN_MAIN}>
