@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from '../domain/fixtures.ts'
 import type { ShiftStatus } from '../domain/types.ts'
-import { anyWaiting, boardRows, lockQuestion, placeInUpNext, updatedMessage } from './status.ts'
+import { boardRows, lockQuestion, placeInUpNext, updatedMessage } from './status.ts'
 
 const crew = (eyad: ShiftStatus = 'on_shift', charlieStatus: ShiftStatus = 'on_shift') =>
   STAFF.map((s) => (s.id === 'eyad' ? { ...s, shiftStatus: eyad } : s.id === 'charlie' ? { ...s, shiftStatus: charlieStatus } : s))
@@ -36,14 +36,6 @@ describe('boardRows: one status row per groomer on the board', () => {
   it('a job in progress still shows on a break, with the task for the card', () => {
     const now = makeTask({ id: 'e', status: 'in_progress', rego: 'GBA202' })
     expect(boardRows(crew('on_break'), [now])[0]).toEqual({ id: 'eyad', kind: 'busy', text: 'Eyad: on GBA202', task: now })
-  })
-})
-
-describe('anyWaiting: the Any-groomer line', () => {
-  it('counts queued jobs for Any groomer, or says nothing', () => {
-    expect(anyWaiting([makeTask({ assignedTo: null })])).toBe('1 job waiting for Any groomer')
-    expect(anyWaiting([makeTask({ assignedTo: null }), makeTask({ id: 'b', assignedTo: null }), makeTask({ id: 'c' })])).toBe('2 jobs waiting for Any groomer')
-    expect(anyWaiting([makeTask(), makeTask({ status: 'in_progress', assignedTo: null })])).toBeNull()
   })
 })
 

@@ -200,6 +200,18 @@ describe('today at the yard (Phase 9)', () => {
     expect(rows[3].finishedAt).toBeNull()
   })
 
+  it('late is the same everywhere: seconds past Done by is "1 min late", not on time', () => {
+    const by = new Date('2026-11-25T09:00:00').toISOString()
+    const seconds = done('2026-11-25T08:00:00', 10, 50, { id: 's', doneBy: by, finishedAt: new Date('2026-11-25T09:00:30').toISOString() })
+    expect(todayJobs([seconds], STAFF, NOW)[0].lateMin).toBe(1)
+    expect(todaySummary([seconds], STAFF, NOW)).toMatchObject({ onTime: 0, onTimeOf: 1 })
+  })
+
+  it('done count matches the Done today fold, even for a job with no start time', () => {
+    const noStart = done('2026-11-25T09:00:00', 0, 10, { id: 'ns', startedAt: null })
+    expect(todaySummary([noStart], STAFF, NOW)).toMatchObject({ done: 1, avgJobMin: null })
+  })
+
   it('uses NZ midnight on a London laptop', () => {
     inZone('Europe/London', () => {
       const nz = new Date('2026-11-25T14:00:00+13:00')

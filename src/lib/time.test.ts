@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeTask } from '../domain/fixtures.ts'
-import { nextAt, timeLabel, timedLabel } from './time.ts'
+import { lateMinutes, nextAt, timeLabel, timedLabel } from './time.ts'
 
 describe('timeLabel', () => {
   const now = new Date('2026-11-24T10:00:00')
@@ -41,5 +41,16 @@ describe('timedLabel (Start by / Done by on a card)', () => {
 
   it('is null when the task has no time', () => {
     expect(timedLabel(makeTask(), now)).toBeNull()
+  })
+})
+
+describe('lateMinutes (one rule for "late")', () => {
+  const by = '2026-11-25T09:00:00.000Z'
+  it('is null on time or with no Done by, and at least 1 once past it', () => {
+    expect(lateMinutes(null, by)).toBeNull()
+    expect(lateMinutes(by, by)).toBeNull()
+    expect(lateMinutes(by, '2026-11-25T08:59:00.000Z')).toBeNull()
+    expect(lateMinutes(by, '2026-11-25T09:00:30.000Z')).toBe(1)
+    expect(lateMinutes(by, '2026-11-25T09:10:59.000Z')).toBe(10)
   })
 })

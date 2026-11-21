@@ -57,6 +57,15 @@ describe('Fold', () => {
     expect(details().open).toBe(false)
   })
 
+  it('a saved choice beats forceOpen, on first draw and when it turns on later', () => {
+    localStorage.setItem('gb-folds', JSON.stringify({ '/f': false }))
+    const { rerender } = render(<Fold id="f" title="Flagged" forceOpen><p>Body</p></Fold>)
+    expect(details().open).toBe(false)
+    rerender(<Fold id="f" title="Flagged"><p>Body</p></Fold>)
+    rerender(<Fold id="f" title="Flagged" forceOpen><p>Body</p></Fold>)
+    expect(details().open).toBe(false)
+  })
+
   it('never breaks the page when storage fails', () => {
     vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
       throw new Error('blocked')

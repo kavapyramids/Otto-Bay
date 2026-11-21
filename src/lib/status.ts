@@ -37,12 +37,6 @@ export function boardRows(staff: Staff[], tasks: Task[]): BoardRow[] {
     })
 }
 
-/** "2 jobs waiting for Any groomer", or null when none are. */
-export function anyWaiting(tasks: Task[]): string | null {
-  const n = tasks.filter((t) => t.status === 'queued' && t.assignedTo === null).length
-  return n ? `${n} ${n === 1 ? 'job' : 'jobs'} waiting for Any groomer` : null
-}
-
 const ordinal = (n: number) => {
   const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
   return `${n}${suffix}`

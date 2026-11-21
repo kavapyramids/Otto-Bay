@@ -32,19 +32,21 @@ interface FoldProps {
   summary?: string
   /** Used until the person chooses. */
   defaultOpen?: boolean
-  /** Opens the section when it turns true (something flagged today). The person can still close it afterwards. */
+  /** Opens the section by itself when it turns true (something flagged today), until the person has chosen: once they have opened or closed it, their saved choice wins. */
   forceOpen?: boolean
+  /** The title's heading level: h2, or h3 when the fold sits under another section. */
+  level?: 'h2' | 'h3'
   children: ReactNode
 }
 
-export default function Fold({ id, person = '', title, count, summary, defaultOpen = false, forceOpen = false, children }: FoldProps) {
+export default function Fold({ id, person = '', title, count, summary, defaultOpen = false, forceOpen = false, level: Heading = 'h2', children }: FoldProps) {
   const key = `${person}/${id}`
-  const [open, setOpen] = useState(() => forceOpen || (readFolds()[key] ?? defaultOpen))
-  // Adjusting state while rendering: opens once when forceOpen turns on, and leaves the person free to close it.
+  const [open, setOpen] = useState(() => readFolds()[key] ?? (forceOpen || defaultOpen))
+  // Adjusting state while rendering: opens once when forceOpen turns on, unless the person has already chosen.
   const [wasForced, setWasForced] = useState(forceOpen)
   if (forceOpen !== wasForced) {
     setWasForced(forceOpen)
-    if (forceOpen) setOpen(true)
+    if (forceOpen && readFolds()[key] === undefined) setOpen(true)
   }
 
   return (
@@ -59,7 +61,7 @@ export default function Fold({ id, person = '', title, count, summary, defaultOp
       className="rounded-md border border-line bg-surface"
     >
       <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-2.5 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
-        <h3 className="font-display text-xl font-semibold">{title}</h3>
+        <Heading className="font-display text-xl font-semibold">{title}</Heading>
         {count !== undefined && <span className="rounded-full border border-line px-2 font-mono text-sm">{count}</span>}
         {summary && !open && <span className="min-w-0 flex-1 truncate text-sm text-ink-muted">{summary}</span>}
         <ChevronDown aria-hidden className={`ml-auto size-5 shrink-0 text-ink-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />

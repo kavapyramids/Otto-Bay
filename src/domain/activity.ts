@@ -1,7 +1,7 @@
 import type { LogEntry } from '../data/store.ts'
 import { format } from 'date-fns'
 import { TZDate } from '@date-fns/tz'
-import { YARD_TZ, yardMidnight } from '../lib/time.ts'
+import { lateMinutes, YARD_TZ, yardMidnight } from '../lib/time.ts'
 import type { Staff, Task } from './types.ts'
 
 /**
@@ -79,7 +79,8 @@ export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], me
         parts = line(`${actor} ${shown.verb} `, (e.action === 'created' ? ` to ${target}` : '') + (shown.tail ?? ''), shown.withType)
         if (e.action === 'finished') {
           note = task?.finishNote ?? null
-          if (task?.doneBy && Date.parse(e.at) > Date.parse(task.doneBy)) late = `${Math.max(1, Math.floor((Date.parse(e.at) - Date.parse(task.doneBy)) / 60_000))} min late`
+          const mins = lateMinutes(task?.doneBy ?? null, e.at)
+          if (mins) late = `${mins} min late`
         }
         if (e.action === 'car_saved') note = e.note
       }

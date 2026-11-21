@@ -36,6 +36,17 @@ describe('activityLines', () => {
     expect(lines[0]).toMatchObject({ before: 'Eyad finished ', rego: 'GBA202', after: ' Customer pickup prep', late: '6 min late', note: 'Keys at reception.' })
   })
 
+  it('seconds past Done by still reads "1 min late"', () => {
+    const lines = activityLines(
+      [entry({ action: 'finished', staffId: 'eyad', taskId: 't1', at: '2026-11-25T10:00:30' })],
+      [task({ doneBy: new Date('2026-11-25T10:00:00').toISOString() })],
+      STAFF,
+      'tracy',
+      5,
+    )
+    expect(lines[0].late).toBe('1 min late')
+  })
+
   it('a job moved to Any groomer gives the reason', () => {
     const moved = entry({ action: 'reassigned', note: 'Eyad is off' })
     expect(text([moved], [task({ assignedTo: null })])).toEqual(["GBA202's job moved to Any groomer: Eyad is off"])

@@ -1,6 +1,7 @@
 import { startOfWeek, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
-import { inYard, yardHour, yardMidnight } from '../lib/time.ts'
+import { inYard, lateMinutes, yardHour, yardMidnight } from '../lib/time.ts'
+import { doneToday } from './queue.ts'
 import type { Staff, Task } from './types.ts'
 
 /** The managers' report (Phase 4). Pure, so demo and live data give the same numbers. */
@@ -142,7 +143,6 @@ export function todayJobs(tasks: Task[], staff: Staff[], now: Date): JobRow[] {
     .filter((t) => (t.status === 'done' ? finished.has(t.id) : t.status === 'queued' || t.status === 'in_progress'))
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .map((t) => {
-      const late = t.status === 'done' && t.doneBy ? Math.floor(minutes(t.doneBy, t.finishedAt!)) : 0
       return {
         id: t.id,
         label: t.rego ?? t.type,
@@ -151,29 +151,32 @@ export function todayJobs(tasks: Task[], staff: Staff[], now: Date): JobRow[] {
         startedAt: t.startedAt,
         finishedAt: t.finishedAt,
         status: JOB_STATUS[t.status]!,
-        lateMin: late > 0 ? late : null,
+        lateMin: t.status === 'done' ? lateMinutes(t.doneBy, t.finishedAt!) : null,
       }
     })
 }
 
+/** How many of these done jobs, and the average minutes from Start to Finish (jobs with no start time count but don't average). */
+export function jobStats(done: Task[]): { jobsDone: number; avgJobMin: number | null } {
+  return { jobsDone: done.length, avgJobMin: average(done.filter((t) => t.startedAt).map((t) => minutes(t.startedAt!, t.finishedAt!))) }
+}
+
 export function todaySummary(tasks: Task[], staff: Staff[], now: Date): TodaySummary {
   const rows = todayJobs(tasks, staff, now)
-  const done = doneSince(tasks, yardMidnight(now).getTime())
+  const done = doneToday(tasks, now)
+  const timed = done.filter((t) => t.startedAt)
   const withDoneBy = done.filter((t) => t.doneBy !== null)
   const jobMin = (t: Task) => minutes(t.startedAt!, t.finishedAt!)
   return {
     done: done.length,
     onTheGo: rows.filter((r) => r.status === 'on_the_go').length,
     waiting: rows.filter((r) => r.status === 'waiting').length,
-    avgWaitMin: average(done.map((t) => minutes(t.createdAt, t.startedAt!))),
-    avgJobMin: average(done.map(jobMin)),
-    onTime: withDoneBy.filter((t) => Date.parse(t.finishedAt!) <= Date.parse(t.doneBy!)).length,
+    avgWaitMin: average(timed.map((t) => minutes(t.createdAt, t.startedAt!))),
+    avgJobMin: average(timed.map(jobMin)),
+    onTime: withDoneBy.filter((t) => lateMinutes(t.doneBy, t.finishedAt!) === null).length,
     onTimeOf: withDoneBy.length,
     groomers: staff
       .filter((s) => s.role === 'groomer' && s.active)
-      .map((s) => {
-        const mine = done.filter((t) => t.assignedTo === s.id)
-        return { id: s.id, name: s.name, jobsDone: mine.length, avgJobMin: average(mine.map(jobMin)) }
-      }),
+      .map((s) => ({ id: s.id, name: s.name, ...jobStats(done.filter((t) => t.assignedTo === s.id)) })),
   }
 }
