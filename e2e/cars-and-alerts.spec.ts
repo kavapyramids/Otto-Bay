@@ -6,6 +6,9 @@ import { findRego, openTab, sendJob, switchPerson } from './helpers.ts'
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+  // The header draws at "/" a moment before the app moves on to the dashboard, and moving on closes the phone search
+  // row. Wait for the dashboard so the search is never opened in that gap.
+  await expect(page.getByRole('heading', { level: 1, name: /^(Office|My jobs|Groomers' jobs)$/ })).toBeVisible()
 }
 
 async function expectNoSidewaysScroll(page: Page) {
