@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openAccountMenu, switchPerson } from './helpers.ts'
 
 /** The pitch flow on one device: Rosie sends tasks, Eyad starts and finishes one with a flag, the board updates. */
 
@@ -6,8 +7,7 @@ import { expect, test, type Page } from '@playwright/test'
 const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
 
 async function signInAs(page: Page, name: string) {
-  const switcher = page.getByRole('button', { name: 'Switch person' })
-  if (await switcher.isVisible()) await switcher.click()
+  await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
@@ -108,8 +108,9 @@ test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie
   await page.goto('/')
 
   await signInAs(page, 'Eyad')
+  await openAccountMenu(page)
   await page.getByRole('group', { name: 'Your status' }).getByRole('button', { name: 'On break' }).click()
-  await expect(page.getByRole('button', { name: 'On break' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'On break', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
   await signInAs(page, 'Rosie')
   await expect(page.getByText('Eyad: on a break', { exact: true })).toBeVisible()

@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import { findRego, openTab, switchPerson } from './helpers.ts'
 
 /** Phase 5: rego search, car status on the yard maps, and live alerts between two people. */
 
 async function signInAs(page: Page, name: string) {
-  const switcher = page.getByRole('button', { name: 'Switch person' })
-  if (await switcher.isVisible()) await switcher.click()
+  await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
@@ -13,24 +13,23 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(fits, 'page scrolls sideways').toBe(true)
 }
 
-const search = (page: Page) => page.getByRole('searchbox', { name: 'Search the yards' })
 const results = (page: Page) => page.getByRole('list', { name: 'Matching cars' })
 
 test('search finds a car by part of its rego and opens its bay; no match offers a job', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
 
-  await search(page).fill('gbb5')
+  await findRego(page, 'gbb5')
   const result = results(page).getByRole('link', { name: /GBB505/ })
   await expect(result).toContainText('Moorhouse, row 1, bay 3')
   await expect(result).toContainText('Ready')
   await expectNoSidewaysScroll(page)
   await result.click()
-  await expect(page).toHaveURL(/\/office\?yard=moorhouse&car=GBB505$/)
+  await expect(page).toHaveURL(/\/yards\?yard=moorhouse&car=GBB505$/)
   await expect(page.getByRole('button', { name: 'Moorhouse', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: /^GBB505, row 1, bay 3/ })).toHaveAttribute('aria-pressed', 'true')
 
-  await search(page).fill('zz 9')
+  await findRego(page, 'zz 9')
   await expect(page.getByText('No car with that rego in the yards.')).toBeVisible()
   await page.getByRole('link', { name: 'Send a job for ZZ9 anyway' }).click()
   await expect(page.getByRole('form', { name: 'New task' }).getByLabel('Rego')).toHaveValue('ZZ9')
@@ -39,10 +38,11 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
 test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
+  await openTab(page, 'Map')
   const counts = page.getByRole('list', { name: 'Cars in each yard' })
   await expect(counts).toContainText('Main: 2 ready, 1 needs a groom, 1 sold, awaiting pickup, 1 on hold')
 
-  await search(page).fill('GBA202')
+  await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   const status = page.getByRole('group', { name: 'Status of GBA202' })
   await status.getByRole('button', { name: 'On hold' }).click()
@@ -53,7 +53,7 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
 
   // The office can only mark it sold.
   await signInAs(page, 'Rosie')
-  await search(page).fill('GBA202')
+  await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   await page.getByRole('button', { name: 'Mark as sold' }).click()
   await expect(page.getByRole('button', { name: 'Mark as sold' })).toHaveCount(0)
@@ -82,6 +82,7 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await groomer.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(office.getByText('Eyad finished Groom car GBB616')).toBeVisible()
   await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toHaveCount(0) // on Main's map: not shown
+  await openTab(office, 'Map')
   await office.getByRole('button', { name: 'Moorhouse', exact: true }).click()
   await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toBeVisible()
 

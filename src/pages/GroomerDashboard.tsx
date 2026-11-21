@@ -1,18 +1,11 @@
 import { useState } from 'react'
 import FinishDialog from '../components/FinishDialog.tsx'
 import TaskCard, { BTN_MAIN } from '../components/TaskCard.tsx'
-import YardMap from '../components/YardMap.tsx'
 import { can } from '../domain/permissions.ts'
 import { doneToday, nowTask, upNext as queue, type FinishDetails } from '../domain/queue.ts'
-import type { ShiftStatus, Task } from '../domain/types.ts'
+import type { Task } from '../domain/types.ts'
 import { shrinkPhoto } from '../lib/photos.ts'
 import { useApp, useMe } from '../state.tsx'
-
-const SHIFTS: [ShiftStatus, string][] = [
-  ['on_shift', 'On shift'],
-  ['on_break', 'On break'],
-  ['off', 'Off'],
-]
 
 const title = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
@@ -61,25 +54,6 @@ export default function GroomerDashboard() {
     <div className="mx-auto max-w-xl space-y-8">
       {!isGroomer && (
         <p className="rounded-md border border-line bg-surface p-3 text-sm text-ink-muted">You're seeing the groomers' screen. Only a groomer can start and finish jobs.</p>
-      )}
-
-      {isGroomer && (
-        <div role="group" aria-label="Your status" className="flex flex-wrap items-center gap-3">
-          <span className="label">Your status</span>
-          <div className="flex overflow-hidden rounded-sm border border-line">
-            {SHIFTS.map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={me.shiftStatus === value}
-                onClick={() => act((store) => store.setShiftStatus(me.id, value))}
-                className={`px-4 py-2 font-semibold ${me.shiftStatus === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
       )}
 
       <section aria-labelledby="now-heading" className="space-y-3">
@@ -133,8 +107,6 @@ export default function GroomerDashboard() {
           <p className="text-ink-muted">Nothing finished yet today.</p>
         )}
       </section>
-
-      <YardMap />
 
       {/* Closes by itself if the task is cancelled or finished from another tab meanwhile. */}
       {current?.id === finishingId && current.status === 'in_progress' && (

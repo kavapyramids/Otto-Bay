@@ -19,13 +19,13 @@ const CARD: Record<UrgencyColour, { card: string; stripe: string; text: string }
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-/** Links to the car's bay on this page's yard map. */
+/** Links to the car's bay on the Map page. */
 export function RegoPlate({ rego }: { rego: string }) {
   const { state } = useApp()
   const plate = 'inline-block rounded-sm border border-ink px-1.5 font-mono text-base font-semibold tracking-[0.04em] uppercase'
   if (!state.cars.some((c) => c.rego === rego)) return <span className={plate}>{rego}</span>
   return (
-    <Link to={{ search: `?car=${encodeURIComponent(rego)}` }} className={`${plate} hover:bg-ink hover:text-surface`} title="Show on the yard map">
+    <Link to={`/yards?car=${encodeURIComponent(rego)}`} className={`${plate} hover:bg-ink hover:text-surface`} title="Show on the yard map">
       {rego}
     </Link>
   )
@@ -98,7 +98,7 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
         {car && (
           <li className="flex items-center gap-1">
             <MapPin className="size-4" aria-hidden />
-            <Link to={{ search: `?car=${encodeURIComponent(car.rego)}` }} className="underline hover:text-ink">
+            <Link to={`/yards?car=${encodeURIComponent(car.rego)}`} className="underline hover:text-ink">
               {carPlace(car, state.yards)}
             </Link>
           </li>

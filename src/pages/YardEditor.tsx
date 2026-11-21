@@ -24,7 +24,7 @@ export default function YardEditor() {
     <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h1 className="font-display text-[28px] leading-8 font-bold">Yard layouts</h1>
-        <Link to={`/office?yard=${encodeURIComponent(yardId)}`} className="text-sm font-semibold underline hover:text-red-text">
+        <Link to={`/yards?yard=${encodeURIComponent(yardId)}`} className="text-sm font-semibold underline hover:text-red-text">
           Back to the yards
         </Link>
       </div>

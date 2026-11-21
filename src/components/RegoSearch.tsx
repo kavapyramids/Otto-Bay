@@ -1,6 +1,6 @@
 import { Search } from 'lucide-react'
 import { useState, type FocusEvent } from 'react'
-import { Link, useLocation } from 'react-router'
+import { Link } from 'react-router'
 import { shownStatus } from '../domain/cars.ts'
 import { can } from '../domain/permissions.ts'
 import type { Staff } from '../domain/types.ts'
@@ -12,24 +12,16 @@ import { StatusTag } from './CarStatus.tsx'
 const MAX_REGO = 8
 const JOB_STATE = { queued: 'queued', in_progress: 'in progress' } as const
 
-/** Results open on the dashboard you're on, or your own one from Home or Reports (they have no yard map). */
-function mapPage(pathname: string, me: Staff): string {
-  if (pathname === '/office' || pathname === '/groomer') return pathname
-  return me.role === 'groomer' ? '/groomer' : '/office'
-}
-
 /**
  * The header's "Find a rego" box, for everyone. Searches the cars already loaded, so it works offline.
  * A result opens that yard's map with the car picked (the same ?yard=&car= links the task cards use).
  */
 export default function RegoSearch({ me }: { me: Staff }) {
   const { state } = useApp()
-  const { pathname } = useLocation()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const q = tidyRego(query)
   const results = findCars(state.cars, query)
-  const page = mapPage(pathname, me)
   const done = () => {
     setQuery('')
     setOpen(false)
@@ -40,8 +32,8 @@ export default function RegoSearch({ me }: { me: Staff }) {
   }
 
   return (
-    // On a phone it sits above the tabs, full width; on a laptop, to the right of them.
-    <div role="search" className="relative order-first w-full pb-2 sm:order-none sm:ml-auto sm:w-64" onBlur={leave}>
+    // The header sizes it: a full-width row on a phone, a fixed-width box on a laptop.
+    <div role="search" className="relative w-full" onBlur={leave}>
       <label htmlFor="rego-search" className="sr-only">
         Search the yards
       </label>
@@ -69,7 +61,7 @@ export default function RegoSearch({ me }: { me: Staff }) {
                 const search = car.yardId ? `?yard=${car.yardId}&car=${car.rego}` : `?car=${car.rego}`
                 return (
                   <li key={car.rego} className="flex items-start gap-1">
-                    <Link to={`${page}${search}`} onClick={done} className="block flex-1 rounded-sm p-2 hover:bg-surface-alt focus-visible:bg-surface-alt">
+                    <Link to={`/yards${search}`} onClick={done} className="block flex-1 rounded-sm p-2 hover:bg-surface-alt focus-visible:bg-surface-alt">
                       <span className="flex flex-wrap items-center gap-x-2">
                         <span className="rounded-sm border border-ink px-1.5 font-mono font-semibold">{car.rego}</span>
                         <span className="text-sm text-ink-muted">
