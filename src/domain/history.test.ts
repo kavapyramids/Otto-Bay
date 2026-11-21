@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
 import { makeTask } from './fixtures.ts'
-import { carSummary, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters } from './history.ts'
+import { carSummary, groupByDay, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from './history.ts'
 
 const NONE: HistoryFilters = { from: null, to: null, type: null, askedBy: null, groomer: null, rego: null, flagged: false }
 
@@ -105,5 +105,47 @@ describe('CSV export', () => {
     const tricky = { ...rows[1], details: 'Front, then "back"\nside', note: '=SUM(A1)' }
     const line = historyCsv([tricky], STAFF).split('\r\n')[1]
     expect(line).toBe(`2026-11-24 10:00,Done,Groom car,GBA202,Rosie,Eyad,No,"Front, then ""back""\nside",'=SUM(A1)`)
+  })
+})
+
+describe('history by day', () => {
+  const row = (id: string, at: string): HistoryRow => ({ id, kind: 'done', at, type: 'Groom car', rego: null, askedBy: 'rosie', groomer: null, flagged: false, details: '', note: null })
+  // Wed 25 Nov 2026, 3pm in Christchurch (2am UTC the same day).
+  const now = new Date('2026-11-25T02:00:00Z')
+
+  it('groups newest-first rows under Today, Yesterday, then the date', () => {
+    const rows = [
+      row('a', '2026-11-25T01:30:00Z'), // 2:30pm Wed
+      row('b', '2026-11-24T20:00:00Z'), // 9am Wed
+      row('c', '2026-11-24T05:00:00Z'), // 6pm Tue
+      row('d', '2026-11-18T09:00:00Z'), // 10pm Wed 18th
+    ]
+    const days = groupByDay(rows, now)
+    expect(days.map((d) => [d.label, d.rows.map((r) => r.id)])).toEqual([
+      ['Today', ['a', 'b']],
+      ['Yesterday', ['c']],
+      ['Wed 18 Nov', ['d']],
+    ])
+  })
+
+  it('cuts days at midnight at the yard, not in UTC', () => {
+    // 11:30pm Tue and 12:30am Wed in Christchurch are on either side of midnight, and both are Tuesday in UTC.
+    const days = groupByDay([row('late', '2026-11-24T11:30:00Z'), row('early', '2026-11-24T10:30:00Z')], now)
+    expect(days.map((d) => [d.label, d.rows.map((r) => r.id)])).toEqual([
+      ['Today', ['late']],
+      ['Yesterday', ['early']],
+    ])
+  })
+
+  it('adds the year only for a day in another year, and returns nothing for no rows', () => {
+    expect(groupByDay([row('old', '2025-12-30T09:00:00Z')], now)[0].label).toBe('Tue 30 Dec 2025')
+    expect(groupByDay([], now)).toEqual([])
+  })
+
+  it('keeps one day together when more rows are added to the end of the list', () => {
+    const first = [row('a', '2026-11-18T09:00:00Z')]
+    const more = [...first, row('b', '2026-11-18T01:00:00Z'), row('c', '2026-11-17T01:00:00Z')]
+    expect(groupByDay(first, now)).toHaveLength(1)
+    expect(groupByDay(more, now).map((d) => d.rows.length)).toEqual([2, 1])
   })
 })

@@ -7,17 +7,18 @@ import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
-import { carSummary, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
+import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
 import { canEditYards } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
 
+const dayId = (label: string) => `history-day-${label.replace(/\s+/g, '-')}`
 const when = (iso: string) => format(new TZDate(iso, YARD_TZ), 'EEE d MMM yyyy, h:mm aaa')
 
 /** Everyone's job history (Phase 6): filters live in the URL, rows load 50 at a time, managers export CSV. */
 export default function History() {
-  const { state, store } = useApp()
+  const { state, store, now } = useApp()
   const me = useMe()
   const [params, setParams] = useSearchParams()
   const filters = readFilters(params)
@@ -176,32 +177,43 @@ export default function History() {
         </p>
       )}
       {rows.length ? (
-        <ol aria-label="Past jobs" className="space-y-3">
-          {rows.map((r) => (
-            <li key={r.id}>
-              <article aria-label={`${r.type ?? 'Sorted it myself'}${r.rego ? ` ${r.rego}` : ''}`} className="rounded-md border border-line bg-surface p-3">
-                <p className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-mono text-ink-muted">{when(r.at)}</span>
-                  <span className={`rounded-full border px-2 text-xs font-semibold ${r.kind === 'done' ? 'border-free text-free' : 'border-line text-ink-muted'}`}>{KIND_LABEL[r.kind]}</span>
-                  {r.flagged && (
-                    <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">
-                      <Flag className="size-3" aria-hidden />
-                      Flagged
-                    </span>
-                  )}
-                </p>
-                <p className="mt-1 flex flex-wrap items-center gap-2">
-                  <span className="font-display text-lg font-bold">{r.type ?? 'Sorted it myself'}</span>
-                  {r.rego && <RegoPlate rego={r.rego} />}
-                </p>
-                <p className="mt-1 text-sm text-ink-muted">
-                  {r.kind === 'sorted_myself' ? `${name(r.askedBy)} sorted it themselves` : `Asked by ${name(r.askedBy)}`}
-                  {r.groomer && ` · Groomer ${name(r.groomer)}`}
-                  {r.details && ` · ${r.details}`}
-                </p>
-                {r.note && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{r.note}”</p>}
-                {r.kind === 'done' && r.type && <PhotoThumbs task={{ id: r.id, type: r.type, rego: r.rego }} />}
-              </article>
+        <ol aria-label="Past jobs" className="space-y-6">
+          {groupByDay(rows, now).map((day) => (
+            <li key={day.label}>
+              <section aria-labelledby={dayId(day.label)}>
+                <h2 id={dayId(day.label)} className="mb-3 font-display text-xl font-semibold">
+                  {day.label}
+                </h2>
+                <ol className="space-y-3">
+                  {day.rows.map((r) => (
+                    <li key={r.id}>
+                      <article aria-label={`${r.type ?? 'Sorted it myself'}${r.rego ? ` ${r.rego}` : ''}`} className="rounded-md border border-line bg-surface p-3">
+                        <p className="flex flex-wrap items-center gap-2 text-sm">
+                          <span className="font-mono text-ink-muted">{when(r.at)}</span>
+                          <span className={`rounded-full border px-2 text-xs font-semibold ${r.kind === 'done' ? 'border-free text-free' : 'border-line text-ink-muted'}`}>{KIND_LABEL[r.kind]}</span>
+                          {r.flagged && (
+                            <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">
+                              <Flag className="size-3" aria-hidden />
+                              Flagged
+                            </span>
+                          )}
+                        </p>
+                        <p className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="font-display text-lg font-bold">{r.type ?? 'Sorted it myself'}</span>
+                          {r.rego && <RegoPlate rego={r.rego} />}
+                        </p>
+                        <p className="mt-1 text-sm text-ink-muted">
+                          {r.kind === 'sorted_myself' ? `${name(r.askedBy)} sorted it themselves` : `Asked by ${name(r.askedBy)}`}
+                          {r.groomer && ` · Groomer ${name(r.groomer)}`}
+                          {r.details && ` · ${r.details}`}
+                        </p>
+                        {r.note && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{r.note}”</p>}
+                        {r.kind === 'done' && r.type && <PhotoThumbs task={{ id: r.id, type: r.type, rego: r.rego }} />}
+                      </article>
+                    </li>
+                  ))}
+                </ol>
+              </section>
             </li>
           ))}
         </ol>

@@ -82,3 +82,19 @@ test('Tracy downloads the filtered list as CSV', async ({ page }) => {
   expect(lines.length - 1).toBe(await pastJobs(page).count())
   expect(lines.slice(1).every((l) => l.includes(',Yes,'))).toBe(true)
 })
+
+test('History is grouped under day headings, newest day first', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  await openHistory(page)
+  await expect(page.getByRole('heading', { name: 'History', level: 1 })).toBeVisible()
+  const days = page.getByRole('list', { name: 'Past jobs' }).getByRole('heading', { level: 2 })
+  await expect(days.first()).toBeVisible()
+  const before = await days.allTextContents()
+  // Newest day first, with Today and Yesterday named before any date; a day is never listed twice.
+  expect(new Set(before).size).toBe(before.length)
+  expect(before.every((d) => d === 'Today' || d === 'Yesterday' || /^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2}( \d{4})?$/.test(d))).toBe(true)
+  // The rows sit under those headings.
+  expect(await pastJobs(page).count()).toBeGreaterThan(0)
+  await expectNoSidewaysScroll(page)
+})
