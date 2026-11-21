@@ -5,6 +5,9 @@
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
+// The only pages a push may open, so a notification can never send someone off the site.
+const PAGES = ['/', '/groomer', '/office']
+
 const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true })
 
 // A push is { title, body, tag, url }. The tag is the same as the in-app alert's, so the phone replaces rather than
@@ -16,7 +19,7 @@ self.addEventListener('push', (event) => {
   } catch {
     return
   }
-  const url = typeof alert.url === 'string' && alert.url.startsWith('/') ? alert.url : '/'
+  const url = PAGES.includes(alert.url) ? alert.url : '/'
   event.waitUntil(
     windows().then((open) => {
       if (open.some((w) => w.visibilityState === 'visible' && w.focused)) return

@@ -214,8 +214,10 @@ else {
 }
 
 // Push subscriptions: each person adds and removes only their own, and nobody else can read them.
-const fakeDevice = { p_endpoint: `https://push.invalid/check-${crypto.randomUUID()}`, p_p256dh: 'BPcheck', p_auth: 'check', p_device: 'Check script' }
+const fakeDevice = { p_endpoint: `https://fcm.googleapis.com/fcm/send/check-${crypto.randomUUID()}`, p_p256dh: 'BPcheck', p_auth: 'check', p_device: 'Check script' }
 const mine = async (db) => (await db.from('push_subscriptions').select('endpoint').eq('endpoint', fakeDevice.p_endpoint)).data ?? []
+await refused(Rosie.rpc('save_push_subscription', { ...fakeDevice, p_endpoint: 'https://evil.example/x' }), /push_subscriptions_endpoint_check/, 'only real push services')
+await refused(Rosie.rpc('end_sessions', { p_user: pins.Tama.id }), /permission denied/, 'nobody but the Edge Function ends sessions')
 await rpc(Rosie, 'save_push_subscription', fakeDevice)
 assert.equal((await mine(Rosie)).length, 1)
 assert.equal((await mine(Tama)).length, 0)

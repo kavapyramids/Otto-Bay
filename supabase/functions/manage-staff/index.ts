@@ -81,6 +81,16 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
   throw new Refused('Could not find a free login. Try a different name.')
 }
 
+/**
+ * Signs the person out on every device, so a reset PIN or a turned-off login can't stay signed in elsewhere.
+ * Their access token still works until it expires (up to an hour); the database already refuses a turned-off one.
+ * Best effort: the PIN or ban is already in place, so a failure here is logged, not shown.
+ */
+async function endSessions(admin: SupabaseClient, staffId: string): Promise<void> {
+  const { error } = await admin.rpc('end_sessions', { p_user: staffId })
+  if (error) console.error('manage-staff: could not end sessions:', error.message)
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return reply(405, { error: 'Use POST.' })
@@ -116,6 +126,7 @@ Deno.serve(async (req) => {
       const pin = newPin()
       const { error } = await admin.auth.admin.updateUserById(request.staffId, { password: pin })
       adminOk(error, 'set PIN')
+      await endSessions(admin, request.staffId)
       return reply(200, { pin })
     }
 
@@ -123,6 +134,7 @@ Deno.serve(async (req) => {
     // A turned-off login can't sign in; the database already blocks its reads and writes.
     const { error } = await admin.auth.admin.updateUserById(request.staffId, { ban_duration: request.active ? 'none' : BAN_FOREVER })
     adminOk(error, 'ban or unban login')
+    if (!request.active) await endSessions(admin, request.staffId)
     return reply(200, {})
   } catch (e) {
     if (e instanceof Refused) return reply(400, { error: e.message })

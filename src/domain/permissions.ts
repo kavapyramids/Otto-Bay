@@ -59,7 +59,8 @@ export function staffChangeProblem(
   const others = state.staff.filter((s) => s.active && s.id !== target?.id)
   if (!isBoss(me)) return 'You are not allowed to do that.'
   // Tracy can't change RJ, or make anyone a GM: that would let a manager take over the top login.
-  if ((target && target.rank > me.rank) || rankForRole(change.role) > me.rank) return 'Only a general manager can change or appoint a general manager.'
+  const mine = rankForRole(me.role)
+  if ((target && rankForRole(target.role) > mine) || rankForRole(change.role) > mine) return 'Only a general manager can change or appoint a general manager.'
   if (target?.id === me.id && !change.active) return "You can't turn off your own login."
   if (wasActiveGm && (change.role !== 'gm' || !change.active) && !others.some((s) => s.role === 'gm'))
     return 'There must always be at least one active general manager.'
@@ -74,7 +75,7 @@ export function staffChangeProblem(
 export function pinResetProblem(me: Staff, target: Staff | undefined): string | null {
   if (!isBoss(me)) return 'You are not allowed to do that.'
   if (!target?.active) return 'Only an active login can get a new PIN.'
-  if (target.rank > me.rank) return "Only a general manager can reset a general manager's PIN."
+  if (rankForRole(target.role) > rankForRole(me.role)) return "Only a general manager can reset a general manager's PIN."
   return null
 }
 

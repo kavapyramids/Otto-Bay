@@ -8,7 +8,11 @@
 create extension if not exists pg_net with schema extensions;
 
 create table public.push_subscriptions (
-  endpoint text primary key check (endpoint ~ '^https://' and length(endpoint) <= 1000),
+  -- Only the browsers' real push services (Chrome, Safari, Firefox, Edge), so send-alerts never posts anywhere else.
+  endpoint text primary key check (
+    endpoint ~ '^https://([a-z0-9-]+\.)*(fcm\.googleapis\.com|push\.apple\.com|push\.services\.mozilla\.com|notify\.windows\.com)/'
+    and length(endpoint) <= 1000
+  ),
   staff_id uuid not null references public.staff (id) on delete cascade,
   p256dh text not null check (length(p256dh) between 1 and 200),
   auth text not null check (length(auth) between 1 and 100),
@@ -23,7 +27,8 @@ alter table public.push_subscriptions enable row level security;
 create policy "own subscriptions" on public.push_subscriptions for select to authenticated
   using (staff_id = (select auth.uid()) and (select private.is_staff()));
 
--- Turn alerts on for this device. A device someone else used before becomes this person's.
+-- Turn alerts on for this device. A device someone else used before becomes this person's. Each person keeps
+-- their 5 newest devices; older ones are dropped.
 create function public.save_push_subscription(p_endpoint text, p_p256dh text, p_auth text, p_device text default '')
 returns void
 language plpgsql security definer set search_path = '' as $$
@@ -34,6 +39,9 @@ begin
   values (p_endpoint, me.id, p_p256dh, p_auth, coalesce(p_device, ''))
   on conflict (endpoint) do update
     set staff_id = excluded.staff_id, p256dh = excluded.p256dh, auth = excluded.auth, device = excluded.device, created_at = now();
+  delete from public.push_subscriptions
+  where staff_id = me.id
+    and endpoint not in (select endpoint from public.push_subscriptions where staff_id = me.id order by created_at desc limit 5);
 end $$;
 
 -- Turn alerts off for this device (only your own).

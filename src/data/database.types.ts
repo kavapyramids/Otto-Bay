@@ -377,6 +377,7 @@ export type Database = {
         Args: { p_id: string; p_login: string; p_name: string; p_role: Database["public"]["Enums"]["staff_role"] }
         Returns: undefined
       }
+      end_sessions: { Args: { p_user: string }; Returns: undefined }
       log_pin_reset: { Args: { p_staff: string }; Returns: undefined }
       remove_push_subscription: { Args: { p_endpoint: string }; Returns: undefined }
       save_push_subscription: {

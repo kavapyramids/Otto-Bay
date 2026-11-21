@@ -71,7 +71,7 @@ declare
 begin
   if me.role not in ('manager', 'gm') then perform private.deny(); end if;
   -- Tracy can't change RJ, or make anyone a GM: that would let a manager take over the top login.
-  if (t.id is not null and t.rank > me.rank) or private.rank_for(p_role) > me.rank then
+  if (t.id is not null and private.rank_for(t.role) > private.rank_for(me.role)) or private.rank_for(p_role) > private.rank_for(me.role) then
     raise exception 'Only a general manager can change or appoint a general manager.';
   end if;
   if t.id = me.id and not p_active then
@@ -110,6 +110,7 @@ declare
 begin
   if me.role not in ('manager', 'gm') then perform private.deny(); end if;
   perform private.lock_staff();
+  me := private.caller();
   select * into t from public.staff where id = p_staff;
   if not found then raise exception 'Unknown staff member.'; end if;
   perform private.check_staff_change(me, t, p_role, t.active);
@@ -126,6 +127,7 @@ declare
 begin
   if me.role not in ('manager', 'gm') then perform private.deny(); end if;
   perform private.lock_staff();
+  me := private.caller();
   select * into t from public.staff where id = p_staff;
   if not found then raise exception 'Unknown staff member.'; end if;
   perform private.check_staff_change(me, t, t.role, p_active);
@@ -142,8 +144,15 @@ declare
 begin
   if me.role not in ('manager', 'gm') then perform private.deny(); end if;
   perform private.lock_staff();
+  me := private.caller();
   perform private.check_staff_change(me, null, p_role, true);
   if exists (select 1 from public.staff where login = p_login) then raise exception 'That login is taken.'; end if;
+  if not exists (
+    select 1 from auth.users
+    where id = p_id and email = p_login || '@groomersbay.test' and created_at > now() - interval '5 minutes'
+  ) then
+    raise exception 'That login isn''t ready. Try adding them again.';
+  end if;
   insert into public.staff (id, login, name, role, rank) values (p_id, p_login, v_name, p_role, private.rank_for(p_role));
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'staff_added', p_id);
 end $$;
@@ -157,14 +166,40 @@ declare
   t public.staff;
 begin
   if me.role not in ('manager', 'gm') then perform private.deny(); end if;
+  perform private.lock_staff();
+  me := private.caller();
+  if me.role not in ('manager', 'gm') then perform private.deny(); end if;
   select * into t from public.staff where id = p_staff;
   if not found or not t.active then
     raise exception 'Only an active login can get a new PIN.';
   end if;
-  if t.rank > me.rank then
+  if private.rank_for(t.role) > private.rank_for(me.role) then
     raise exception 'Only a general manager can reset a general manager''s PIN.';
   end if;
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'pin_reset', p_staff);
+end $$;
+
+-- Ends every session a login has, so a reset PIN or a turned-off login can't stay signed in on some other
+-- device. Only the manage-staff Edge Function (service role) calls this, after its own checks.
+create function public.end_sessions(p_user uuid) returns void
+language sql security definer set search_path = '' as $$
+  delete from auth.sessions where user_id = p_user;
+$$;
+
+-- RJ's reset clears the board and the job log, but keeps the record of staff changes and PIN resets.
+create or replace function public.reset_demo() returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me public.staff := private.caller();
+begin
+  if me.role <> 'gm' then perform private.deny(); end if;
+  perform private.lock_groomer();
+  delete from public.task_log where target_staff_id is null;
+  delete from public.tasks where true;
+  delete from public.cars where true;
+  update public.staff set shift_status = 'on_shift' where true;
+  perform private.seed_cars();
+  perform private.seed_tasks();
 end $$;
 
 -- The sign-in picker, before anyone is signed in: active staff's first names and roles, nothing else.
@@ -182,6 +217,8 @@ revoke execute on function public.set_staff_active(uuid, boolean) from public, a
 revoke execute on function public.add_staff(uuid, text, text, public.staff_role) from public, anon;
 revoke execute on function public.log_pin_reset(uuid) from public, anon;
 revoke execute on function public.sign_in_list() from public;
+revoke execute on function public.end_sessions(uuid) from public, anon, authenticated;
+grant execute on function public.end_sessions(uuid) to service_role;
 grant execute on function public.update_staff(uuid, text, public.staff_role) to authenticated;
 grant execute on function public.set_staff_active(uuid, boolean) to authenticated;
 grant execute on function public.add_staff(uuid, text, text, public.staff_role) to authenticated;

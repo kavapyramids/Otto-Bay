@@ -142,6 +142,8 @@ function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
       if (check.error) throw new Error(signInError(check.error))
       const { error } = await db.auth.updateUser({ password: newPin })
       if (error) throw new Error(signInError(error))
+      // Anyone else signed in as them (an old phone, a borrowed tablet) is signed out. Best effort.
+      await db.auth.signOut({ scope: 'others' }).catch(() => undefined)
     },
     async signOut() {
       const { error } = await db.auth.signOut()
