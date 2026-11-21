@@ -4,7 +4,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 
 ## Where the project stands
 - **Live:** https://groomers-bay.vercel.app, Phases 1 to 9. Phase 9 (clearer layout) merged as [PR #12](https://github.com/kavapyramids/Groomers-Bay/pull/12) and went live on 22 Nov 2026 (deployment `dpl_7x5PxZi1s4hUbw15tsTeU8fRKoLu`, commit `7f957f4`).
-- **In progress:** Phase 10 on branch `phase-10-profile` (started 22 Nov 2026). Built, reviewed and checked locally; waiting on Karlos's OK to push and open the PR. Detail and the release-day steps are in the "Phase 10 done" note in `phase-10.md`.
+- **In progress:** Phase 10 on branch `phase-10-profile` (started 22 Nov 2026). Built, reviewed, and proven on a real local Supabase stack (22 Nov). Karlos said to push, open the PR and merge once it is clean; the live steps still need his OK one by one. Detail and the release-day steps are in the "Phase 10 done" note in `phase-10.md`.
 - **Next:** Phase 10 (profile and account), then Phase 11 (security audit). Parked: more branches and app store versions.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
@@ -70,6 +70,10 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - Already noted for it: the storage policy lets any groomer upload a photo file into any job's folder; the signed-out Realtime check reported "CLOSED" in the last live check and needs a proper look.
 
 ## Live setup lessons
+- **The caller's address in an Edge Function is the `cf-connecting-ip` header.** Proven on live on 22 Nov 2026: forged `X-Forwarded-For` is dropped, and a caller-sent `cf-connecting-ip` is refused by Cloudflare. Never use the right-most `X-Forwarded-For` hop.
+- **Setting a password through the Auth admin API ends every session that person has**, including the one making the change. Change PIN therefore hands back a one-time token for a fresh session.
+- **A real local Supabase stack works on this PC:** start Docker Desktop (`C:\Program Files\Docker\Docker\Docker Desktop.exe`), then `supabase start` in the repo. It applies every migration. Never link it to live. Cloudflare's test keys make the robot check pass locally.
+- A leftover function `address-check` on live is an empty stub; Karlos deletes it in the dashboard.
 - **Compare live's migration history with the repo before applying any migration.** PR #10's migration was merged but never applied, and Phase 8's migration broke staff changes on live until the missing pieces were applied by hand. Live's history uses different version numbers from the repo files.
 - Production deploys go through the Vercel API as `kavapyramids`, because Hobby blocks `karlos-h` commits. A red Vercel check on a PR is that block.
 - Migrations and Edge Functions go through the Supabase MCP. `send-alerts` is deployed as `send-alerts/index.ts` plus `_shared/alertRules.ts`, with `verify_jwt` off.
