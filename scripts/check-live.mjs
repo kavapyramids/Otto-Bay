@@ -285,6 +285,24 @@ assert.equal((await logRows(anyJob, 'released')).length, 1)
 await rpc(winnerDb, 'start_task', { p_task: anyJob })
 ok('a manager puts a job in progress back in the queue (logged, start time cleared, lock freed); sales and groomers cannot')
 
+// Release can hand the job to another groomer or to Any groomer (null); the lock is freed either way.
+const other = winner === 'Eyad' ? 'Charlie' : 'Eyad'
+await rpc(Tracy, 'release_task', { p_task: anyJob, p_to: pins[other].id })
+assert.equal((await taskRow(anyJob)).assigned_to, pins[other].id)
+await rpc(people[other], 'start_task', { p_task: anyJob })
+await rpc(Tracy, 'release_task', { p_task: anyJob, p_to: null })
+const toAny = await taskRow(anyJob)
+assert.equal(toAny.status, 'queued')
+assert.equal(toAny.assigned_to, null)
+ok('release_task hands a job to another groomer, or to Any groomer (null)')
+
+// update_task changes who a queued job is for; the new groomer must be an active groomer.
+const forArgs = { p_task: anyJob, p_details: 'Front line for the weekend', p_rego: 'GBC838', p_priority: 'medium', p_start_by: null, p_done_by: null, p_expected_edited_at: null }
+await rpc(Tracy, 'update_task', { ...forArgs, p_assigned_to: pins[other].id })
+assert.equal((await taskRow(anyJob)).assigned_to, pins[other].id)
+await refused(Tracy.rpc('update_task', { ...forArgs, p_assigned_to: pins.Rosie.id }), /Pick a groomer who's on the board, or Any groomer\./, 'a job cannot be for a non-groomer')
+ok('update_task moves a queued job to another groomer, and refuses a non-groomer')
+
 // Off moves a groomer's queued jobs to Any groomer (logged with the reason); a break moves nothing.
 await rpc(RJ, 'reset_demo')
 const eyadQueued = await queuedId('GBB404')
