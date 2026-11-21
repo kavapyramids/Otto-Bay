@@ -21,6 +21,13 @@ Read these first:
 
 Every phase is a feature build-out.
 
+## Karlos's choices (21 Nov 2026)
+Mock-ups: https://claude.ai/artifact/7jF2hVh4zVnE3bmY2MUYA6 (private). Critique: `docs/handoffs/phase-9-critique.md`.
+- **Direction:** a mix of A (the board by groomer) and B (the day by stage). Which parts of each is still to confirm with Karlos.
+- **History:** a recent-activity panel on the right of the Office dashboard, with a link to the full History page.
+- **Phones:** a tab bar along the bottom, with Send a job floating above it.
+- **Groomer tab:** dropped for managers and sales. Groomers get My jobs.
+
 ## Goal
 Make Groomers Bay easy to understand for someone opening it for the first time. The rules and features stay the same; this phase is about layout, navigation, visuals and wording. By the end:
 - the **Office dashboard** is calm, not cluttered;
