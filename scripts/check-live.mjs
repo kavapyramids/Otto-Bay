@@ -143,12 +143,12 @@ await rpc(RJ, 'set_work_email', { p_staff: pins.Charlie.id, p_email: throwaway }
 try {
   const linkHash = `check-token-${crypto.randomUUID()}`
   assert.equal(await askLink(throwaway, `check-email-${crypto.randomUUID()}`, undefined, linkHash), 'send')
-  const useLink = async () =>
+  const spendLink = async () =>
     (await rpc(admin, 'pin_reset_use', { p_token_hash: linkHash, p_new_pin: String(10_000_000 + Math.floor(Math.random() * 89_999_999)), p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }))[0]
-  const first = await useLink()
+  const first = await spendLink()
   // A random 8-number PIN is almost never someone's (1 in millions); if it is, run the check again.
   assert.deepEqual(first, { outcome: 'ok', staff_id: pins.Charlie.id })
-  assert.equal((await useLink()).outcome, 'expired')
+  assert.equal((await spendLink()).outcome, 'expired')
   ok('Forgot PIN: a link works once; the second try with it gets "expired or used"')
 } finally {
   await rpc(RJ, 'set_work_email', { p_staff: pins.Charlie.id, p_email: charlieEmail })
