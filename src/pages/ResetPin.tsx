@@ -6,6 +6,7 @@ import { NOT_IN_DEMO } from '../data/backend.ts'
 import { newPinProblem } from '../domain/permissions.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH } from '../lib/pinLength.ts'
+import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 import { LINK_DONE } from '../../supabase/functions/forgot-pin/logic.ts'
 
@@ -38,13 +39,14 @@ export default function ResetPin() {
     const [newPin, again] = ['new', 'again'].map((n) => String(data.get(n) ?? ''))
     // No PIN now to compare with: '' never matches an 8-number PIN.
     const shape = newPinProblem(newPin, again, '')
+    setProblem(null)
     if (shape) return setProblem(shape)
     setBusy(true)
     try {
       await resetPin(token, newPin, captcha ?? undefined)
       setDone(true)
     } catch (err) {
-      setProblem(err instanceof Error ? err.message : String(err))
+      setProblem(words(err))
       form.reset()
       // A robot-check token works once: each try gets a fresh check.
       setTries((n) => n + 1)

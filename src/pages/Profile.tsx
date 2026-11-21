@@ -1,14 +1,13 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { AlertsSetup } from '../components/Alerts.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN } from '../components/TaskCard.tsx'
 import type { MyProfile } from '../data/store.ts'
 import { readAppearance, saveAppearance, type Appearance } from '../lib/appearance.ts'
+import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 import ChangePin from './ChangePin.tsx'
-
-const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 const ROLE_LABEL: Record<string, string> = { groomer: 'Groomer', sales: 'Sales', manager: 'Manager', gm: 'General manager' }
 
@@ -39,6 +38,9 @@ export default function Profile() {
   const [problem, setProblem] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const saving = useRef(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadTry, setLoadTry] = useState(0)
   const meId = me?.id
   // /pin sends people here as /profile#change-pin.
   useEffect(() => {
@@ -49,16 +51,17 @@ export default function Profile() {
     let live = true
     store.myProfile(meId).then(
       (p) => live && setProfile(p),
-      (e: unknown) => live && setProblem(`Couldn't load your work email. ${words(e)}`),
+      (e: unknown) => live && setLoadError(`Couldn't load your work email. ${words(e)}`),
     )
     return () => {
       live = false
     }
-  }, [store, meId])
+  }, [store, meId, loadTry])
   if (!me) return null
 
   async function switchEmails(on: boolean) {
-    if (!me || !profile) return
+    if (!me || !profile || saving.current) return
+    saving.current = true
     const before = profile
     // The box follows the tap straight away, and goes back if saving fails.
     setProfile({ ...before, emailReadyAlerts: on })
@@ -73,6 +76,7 @@ export default function Profile() {
       setProfile(before)
       setProblem(words(e))
     } finally {
+      saving.current = false
       setBusy(false)
     }
   }
@@ -90,7 +94,23 @@ export default function Profile() {
           <dd>{ROLE_LABEL[me.role] ?? me.role}</dd>
           <dt className="label self-center">Work email</dt>
           <dd className="break-all">
-            {!profile ? <span className="text-ink-muted">…</span> : (workEmail ?? <span className="text-ink-muted">No work email yet. Ask Tracy or RJ.</span>)}
+            {loadError ? (
+              <div className="space-y-1">
+                <span role="alert" className="block font-semibold text-red-text">
+                  {loadError}
+                </span>
+                <button type="button" className={`${BTN} min-h-11`} onClick={() => {
+                    setLoadError(null)
+                    setLoadTry((n) => n + 1)
+                  }}>
+                  Try again
+                </button>
+              </div>
+            ) : !profile ? (
+              <span className="text-ink-muted">…</span>
+            ) : (
+              (workEmail ?? <span className="text-ink-muted">No work email yet. Ask Tracy or RJ.</span>)
+            )}
           </dd>
         </dl>
       </Section>
@@ -108,7 +128,8 @@ export default function Profile() {
               <input
                 type="checkbox"
                 checked={profile.emailReadyAlerts}
-                disabled={busy || !workEmail}
+                disabled={!workEmail}
+                aria-busy={busy}
                 aria-describedby={workEmail ? undefined : 'email-alerts-note'}
                 onChange={(e) => void switchEmails(e.target.checked)}
                 className="size-5 accent-red"

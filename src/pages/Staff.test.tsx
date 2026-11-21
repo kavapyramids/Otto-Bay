@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
@@ -12,6 +12,8 @@ import ChangePin from './ChangePin.tsx'
 import Staff from './Staff.tsx'
 
 afterEach(cleanup)
+
+const EMPTY: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
 
 /** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that hands back a new PIN. */
 function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', extra: Partial<DataStore> = {}): Backend {
@@ -84,6 +86,40 @@ describe('work emails (Phase 10)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(setWorkEmail).toHaveBeenCalledWith('tracy', 'rosie', 'rosie.b@example.com')
     expect(await screen.findByText('rosie.b@example.com')).toBeTruthy()
+  })
+
+  it("won't touch an email it couldn't load: the box is off and a rename leaves it alone", async () => {
+    const setWorkEmail = vi.fn()
+    const updateStaff = vi.fn(async () => EMPTY)
+    renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => Promise.reject(new Error('offline')), setWorkEmail, updateStaff }))
+    expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load work emails")
+    await userEvent.click(screen.getByRole('button', { name: 'Change Rosie' }))
+    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(true)
+    const name = screen.getAllByLabelText('First name')[1]
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Rosa')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(updateStaff).toHaveBeenCalled()
+    expect(setWorkEmail).not.toHaveBeenCalled()
+  })
+
+  it('an email that arrives after the form opened fills the box, and a rename alone leaves it alone', async () => {
+    let arrive: (found: Record<string, string>) => void = () => {}
+    const setWorkEmail = vi.fn()
+    const updateStaff = vi.fn(async () => EMPTY)
+    const workEmails = () => new Promise<Record<string, string>>((resolve) => (arrive = resolve))
+    renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails, setWorkEmail, updateStaff }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Rosie' }))
+    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(true)
+    act(() => arrive({ rosie: 'rosie@example.com' }))
+    await waitFor(() => expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('rosie@example.com'))
+    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(false)
+    const name = screen.getAllByLabelText('First name')[1]
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Rosa')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(updateStaff).toHaveBeenCalled()
+    expect(setWorkEmail).not.toHaveBeenCalled()
   })
 
   it('clearing the box clears the email', async () => {

@@ -4,6 +4,7 @@ import { BTN_MAIN } from '../components/TaskCard.tsx'
 import { newPinProblem } from '../domain/permissions.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
+import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 
 const PIN_FIELDS = [
@@ -32,7 +33,7 @@ export default function ChangePin() {
       await changePin(oldPin, newPin, token ?? undefined)
       setMessage({ ok: true, text: 'Your PIN is changed.' })
     } catch (err) {
-      setMessage({ ok: false, text: err instanceof Error ? err.message : String(err) })
+      setMessage({ ok: false, text: words(err) })
     } finally {
       form.reset()
       // A robot-check token works once: each try gets a fresh check.

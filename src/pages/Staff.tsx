@@ -5,6 +5,7 @@ import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
 import { ROLE_NAME } from '../lib/status.ts'
+import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
 
 /** A new or reset PIN, shown once. Null `pin` in the demo, which has no PINs. */
@@ -26,7 +27,7 @@ export default function Staff() {
   const [shown, setShown] = useState<ShownPin | null>(null)
   // Work emails aren't in the app state (only Tracy, RJ and the person themselves may read them), so they are read
   // here, again after every change to the state.
-  const [emails, setEmails] = useState<Record<string, string>>({})
+  const [emails, setEmails] = useState<Record<string, string> | null>(null)
   const [emailsProblem, setEmailsProblem] = useState<string | null>(null)
   useEffect(() => {
     let live = true
@@ -37,7 +38,7 @@ export default function Staff() {
         setEmailsProblem(null)
       },
       (e: unknown) => {
-        if (live) setEmailsProblem(`Couldn't load work emails. ${e instanceof Error ? e.message : String(e)}`)
+        if (live) setEmailsProblem(`Couldn't load work emails. ${words(e)}`)
       },
     )
     return () => {
@@ -60,7 +61,7 @@ export default function Staff() {
         )}
         <ul className="divide-y divide-line rounded-md border border-line bg-surface">
           {[...state.staff].sort(order).map((person) => (
-            <StaffRow key={person.id} person={person} email={emails[person.id] ?? null} onPin={setShown} />
+            <StaffRow key={person.id} person={person} email={emails?.[person.id] ?? null} emailsReady={emails !== null && !emailsProblem} onPin={setShown} />
           ))}
         </ul>
       </section>
@@ -162,7 +163,7 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
 
 type Mode = 'view' | 'edit' | 'confirm-off'
 
-function StaffRow({ person, email, onPin }: { person: Person; email: string | null; onPin: (shown: ShownPin) => void }) {
+function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email: string | null; emailsReady: boolean; onPin: (shown: ShownPin) => void }) {
   const { state, act } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
@@ -187,12 +188,13 @@ function StaffRow({ person, email, onPin }: { person: Person; email: string | nu
     e.preventDefault()
     const data = new FormData(e.currentTarget)
     const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role }
+    // The email box is off until the emails have loaded, and an off box sends nothing: then the email is left alone.
     const nextEmail = String(data.get('email') ?? '').trim().toLowerCase() || null
-    const rule = staffNameProblem(draft.name) ?? workEmailProblem(nextEmail ?? '')
+    const rule = staffNameProblem(draft.name) ?? (emailsReady ? workEmailProblem(nextEmail ?? '') : null)
     if (rule) return setProblem(rule)
     if (blocked(draft.role, person.active)) return
     const renamed = draft.name !== person.name || draft.role !== person.role
-    const emailChanged = nextEmail !== email
+    const emailChanged = emailsReady && nextEmail !== email
     if (!renamed && !emailChanged) return go('view')
     // One write, or the rename then the email: the first refusal stops it and its words show in the banner.
     const saved = await act(async (store) => {
@@ -267,7 +269,17 @@ function StaffRow({ person, email, onPin }: { person: Person; email: string | nu
           </label>
           <label className="grid flex-1 basis-60 gap-1">
             <span className="label">Work email</span>
-            <input name="email" type="email" inputMode="email" maxLength={254} defaultValue={email ?? ''} autoComplete="off" placeholder="Leave blank for none" />
+            <input
+              key={email ?? ''}
+              name="email"
+              type="email"
+              inputMode="email"
+              maxLength={254}
+              defaultValue={email ?? ''}
+              disabled={!emailsReady}
+              autoComplete="off"
+              placeholder={emailsReady ? 'Leave blank for none' : "Work emails aren't loaded"}
+            />
           </label>
           <label className="grid basis-40 gap-1">
             <span className="label">Role</span>

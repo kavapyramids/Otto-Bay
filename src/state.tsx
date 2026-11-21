@@ -3,6 +3,7 @@ import { defaultBackend, type Auth, type Backend } from './data/backend.ts'
 import type { AppState, DataStore } from './data/store.ts'
 import type { Staff } from './domain/types.ts'
 import { turnOffPush } from './lib/notify.ts'
+import { words } from './lib/words.ts'
 
 /**
  * The one app-wide hook: who is signed in (demo pick or Supabase PIN login), the AppState from the DataStore
@@ -37,7 +38,6 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null)
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function AppProvider({ children, backend = defaultBackend() }: { children: ReactNode; backend?: Backend }) {
   const { store, auth } = backend
@@ -68,7 +68,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
           setLoadError(null)
         },
         (e: unknown) => {
-          if (seq === latest.current) setLoadError(message(e))
+          if (seq === latest.current) setLoadError(words(e))
         },
       )
     }
@@ -95,7 +95,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
         setError(null)
         return next
       } catch (e) {
-        setError(message(e))
+        setError(words(e))
         return null
       } finally {
         writing.current = false
@@ -111,7 +111,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
       await auth.signOut()
       setError(null)
     } catch (e) {
-      setError(message(e))
+      setError(words(e))
     }
   }, [auth, store, meId])
 

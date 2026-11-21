@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
 import PageHead from '../components/PageHead.tsx'
@@ -8,6 +8,7 @@ import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
 import { ROLE_NAME } from '../lib/status.ts'
+import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 
 /**
@@ -35,6 +36,11 @@ function ForgotPin({ onBack }: { onBack: () => void }) {
   const [busy, setBusy] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  // The result is read out by the always-there status line, and focus goes to it so it isn't lost when the form goes.
+  useEffect(() => {
+    if (answer) statusRef.current?.focus()
+  }, [answer])
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -45,7 +51,7 @@ function ForgotPin({ onBack }: { onBack: () => void }) {
       setAnswer((await forgotPin(email, token ?? undefined)) === 'not_set_up' ? RESET_NOT_SET_UP : LINK_SENT)
     } catch (err) {
       // Only the robot check or a failure: never anything about the email.
-      setProblem(err instanceof Error ? err.message : String(err))
+      setProblem(words(err))
     } finally {
       setTries((n) => n + 1)
       setBusy(false)
@@ -58,11 +64,10 @@ function ForgotPin({ onBack }: { onBack: () => void }) {
         <h1 id="forgot-title" className="font-display text-[28px] leading-8 font-bold">
           Forgot your PIN?
         </h1>
-        {answer ? (
-          <p role="status" className="font-semibold">
-            {answer}
-          </p>
-        ) : (
+        <p ref={statusRef} role="status" tabIndex={-1} className="font-semibold outline-none empty:hidden">
+          {answer}
+        </p>
+        {!answer && (
           <>
             <p className="text-ink-muted">We'll email a link to choose a new PIN.</p>
             <label className="grid gap-1">
@@ -104,10 +109,11 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
     const pin = String(data.get('pin') ?? '')
     const email = withEmail ? String(data.get('email') ?? '') : null
     setBusy(true)
+    setMessage(null)
     try {
       await signIn(email, pin, token ?? undefined)
     } catch (err) {
-      const text = err instanceof Error ? err.message : String(err)
+      const text = words(err)
       setMessage(text)
       // PIN-only sign-in is closed for now: switch to work email and PIN, which stays open.
       if (text === USE_EMAIL) return setWithEmail(true)
@@ -207,7 +213,7 @@ function PickPerson() {
     let gone = false
     signInList().then(
       (list) => !gone && setPeople(list),
-      (e: unknown) => !gone && setListError(e instanceof Error ? e.message : String(e)),
+      (e: unknown) => !gone && setListError(words(e)),
     )
     return () => {
       gone = true
