@@ -144,4 +144,13 @@ describe('By groomer (Phase 8)', () => {
     expect(report.jobsDone).toBe(3)
     expect(report.avgJobMin).toBe(30)
   })
+
+  it('keeps two groomers with the same name apart (grouped by who, not by name)', () => {
+    const tasks = [done('2026-11-25T09:00:00', 5, 20), done('2026-11-25T10:00:00', 5, 40, { assignedTo: 'charlie' })]
+    const report = buildReport(tasks, [], STAFF.map((s) => (s.id === 'charlie' ? { ...s, name: 'Eyad' } : s)), 'today', NOW)
+    expect(report.byGroomer).toEqual([
+      { label: 'Eyad', jobsDone: 1, avgJobMin: 20 },
+      { label: 'Eyad', jobsDone: 1, avgJobMin: 40 },
+    ])
+  })
 })

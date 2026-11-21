@@ -12,7 +12,7 @@ export interface Alert {
   /** Stable for the same change, so a banner is never shown twice. Also the notification tag, same as the push's. */
   id: string
   text: string
-  /** Only Eyad's alerts make a sound. */
+  /** Only a groomer's alerts make a sound. */
   sound: boolean
 }
 

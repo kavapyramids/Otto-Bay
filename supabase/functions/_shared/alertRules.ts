@@ -171,7 +171,7 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   }
   if (e.action === 'started' && mine) return say(`${actor} started ${title(task)}`)
   if (e.action === 'claimed' && mine) return say(`${actor}'s on ${task.rego ?? task.type}`)
-  if (e.action === 'reassigned' && mine) return say(`${jobName(task)} moved to Any groomer: ${e.note}.`)
+  if (e.action === 'reassigned' && mine) return say(`${jobName(task)} moved to Any groomer${e.note ? `: ${e.note}` : ''}.`)
   if (e.action === 'released' && mine) {
     return say(`${jobName(task)} is back in the queue for ${task.assignedTo === null ? 'Any groomer' : name(task.assignedTo)}.`)
   }

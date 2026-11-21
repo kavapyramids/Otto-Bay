@@ -11,7 +11,7 @@ import { can, canCancel, canEdit, canRelease } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, queueOrder, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { carPlace } from '../lib/slots.ts'
-import { anyWaiting, boardRows, lockQuestion, updatedMessage } from '../lib/status.ts'
+import { anyWaiting, boardRows, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
 
 /** The office dashboard, desktop-first: each groomer's status, the new task form, the task board and view-only yards. */
@@ -48,7 +48,7 @@ export default function OfficeDashboard() {
   /** "Sent to Eyad. It's number 2 in Eyad's queue." Any groomer has no queue of its own, so no place is given. */
   function placeMessage(tasks: Task[], taskId: string, id: string | null, sentence: (name: string, place: number, busy: boolean) => string) {
     if (id === null) return null
-    const place = queueOrder(tasks.filter((t) => t.assignedTo === id), state.staff).findIndex((t) => t.id === taskId)
+    const place = placeInUpNext(tasks, state.staff, id, taskId)
     return sentence(nameOf(id), place, isBusy(tasks, id))
   }
 

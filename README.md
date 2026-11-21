@@ -98,7 +98,7 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173. With the Supabase settings in `.env.local` (see `.env.example`) it uses the live database and PIN sign-in. Without them, or with `VITE_DATA_SOURCE=demo`, it runs on demo data in your browser: pick a person, and use **Switch person** in the header to flip between the office and the groomer on one device.
+Open http://localhost:5173. With the Supabase settings in `.env.local` (see `.env.example`) it uses the live database and PIN sign-in. Without them, or with `VITE_DATA_SOURCE=demo`, it runs on demo data in your browser: pick a person, and use **Switch person** in the header to flip between the office and a groomer on one device.
 
 **Offline (no internet), for example on a laptop at a meeting.** Build a demo-data copy while you still have internet, then run it with none:
 

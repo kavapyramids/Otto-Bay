@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { canMarkCleaned, readyAfterFinish, readyCars, shownStatus, statusSummary, yardCounts } from './cars.ts'
+import { canMarkCleaned, cleanNote, readyAfterFinish, readyCars, shownStatus, statusSummary, yardCounts } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
@@ -87,5 +87,15 @@ describe('Ready cars for sales (Phase 6, review finding e)', () => {
   it('leaves out a Ready car while it is being groomed again', () => {
     const cars = [car({ status: 'ready' })]
     expect(readyCars(cars, [makeTask({ rego: 'GBA202', status: 'in_progress' })], yards)).toEqual([])
+  })
+})
+
+describe('cleanNote', () => {
+  it('turns newlines and other control characters into spaces, then trims', () => {
+    expect(cleanNote('\n Back from\tthe\r\npanel shop \u0000')).toBe('Back from the  panel shop')
+  })
+
+  it('treats a note of only control characters as none', () => {
+    expect(cleanNote('\n\t')).toBeNull()
   })
 })

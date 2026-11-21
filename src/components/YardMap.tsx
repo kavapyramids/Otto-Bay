@@ -1,6 +1,6 @@
 import { useEffect, useRef, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
+import { NOTE_MAX, SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
 import { can, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
 import type { Car, CarStatus } from '../domain/types.ts'
 import { PAINT } from '../lib/paint.ts'
@@ -98,11 +98,9 @@ export default function YardMap() {
   )
 }
 
-/** The statuses Eyad sets by hand ("Being groomed" comes from the job in progress). */
-/** Car notes (Phase 8) are up to 200 characters; the store and database check it too. */
-const NOTE_MAX = 200
 const noteOf = (f: FormData) => String(f.get('note') ?? '').trim() || undefined
 
+/** The statuses a groomer sets by hand ("Being groomed" comes from the job in progress). */
 const SETTABLE: CarStatus[] = ['needs_groom', 'ready', 'sold', 'on_hold']
 
 /** Under the map: what each badge means, and each yard's counts ("Moorhouse: 1 ready, 2 need a groom"). */
@@ -169,7 +167,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
   const statusButtons = !isNew && (
     <div className="flex flex-wrap items-center gap-3">
       {canMarkCleaned(car) && (
-        // On hold stays until Eyad clears it; Cleaned makes it Ready for sales without a job.
+        // On hold stays until a groomer clears it; Cleaned makes it Ready for sales without a job.
         <button type="button" className={`${BTN} flex items-center gap-1`} onClick={() => void setStatus('ready')}>
           <StatusIcon status="ready" />
           Cleaned

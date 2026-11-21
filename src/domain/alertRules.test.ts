@@ -147,6 +147,12 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
       })
     })
 
+    it('reassigned with no note just says where it went', () => {
+      expect(heard(entry('eyad', 'reassigned'), crewInput([{ ...job, assignedTo: null }]), crew)).toEqual({
+        rosie: "GBA202's job moved to Any groomer.",
+      })
+    })
+
     it('released tells the asker who it is back with', () => {
       expect(heard(entry('tracy', 'released'), crewInput([{ ...job, assignedTo: 'eyad' }]), crew)).toEqual({
         rosie: "GBA202's job is back in the queue for Eyad.",

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from '../domain/fixtures.ts'
 import type { ShiftStatus } from '../domain/types.ts'
-import { anyWaiting, boardRows, lockQuestion, updatedMessage } from './status.ts'
+import { anyWaiting, boardRows, lockQuestion, placeInUpNext, updatedMessage } from './status.ts'
 
 const crew = (eyad: ShiftStatus = 'on_shift', charlieStatus: ShiftStatus = 'on_shift') =>
   STAFF.map((s) => (s.id === 'eyad' ? { ...s, shiftStatus: eyad } : s.id === 'charlie' ? { ...s, shiftStatus: charlieStatus } : s))
@@ -55,5 +55,13 @@ describe('updatedMessage (after editing a job)', () => {
     expect(updatedMessage('Eyad', 2, false)).toBe("Updated. It's now 3rd in Eyad's queue.")
     expect(updatedMessage('Eyad', 10, false)).toBe("Updated. It's now 11th in Eyad's queue.")
     expect(updatedMessage('Eyad', 20, false)).toBe("Updated. It's now 21st in Eyad's queue.")
+  })
+})
+
+describe('placeInUpNext (where a job sits for its groomer)', () => {
+  it('counts Any-groomer jobs ahead of the groomer\'s own, so the job is not "up now" behind one', () => {
+    const tasks = [makeTask({ id: 'any', assignedTo: null }), makeTask({ id: 'mine' })]
+    expect(placeInUpNext(tasks, STAFF, 'eyad', 'mine')).toBe(1)
+    expect(placeInUpNext([makeTask({ id: 'mine' })], STAFF, 'eyad', 'mine')).toBe(0)
   })
 })

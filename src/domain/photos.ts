@@ -1,7 +1,7 @@
 import type { Staff, Task, TaskPhoto } from './types.ts'
 
 /**
- * Photos on jobs (Phase 6): Eyad adds up to 3 when he finishes or flags a job. Same rules as add_task_photo and
+ * Photos on jobs (Phase 6): a groomer adds up to 3 when they finish or flag a job. Same rules as add_task_photo and
  * the job-photos storage policies in the database. Staff read them through signed URLs; only Tracy and RJ delete.
  */
 export const MAX_PHOTOS = 3

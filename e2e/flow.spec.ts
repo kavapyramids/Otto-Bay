@@ -53,7 +53,8 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await sendTask(page, 'GBA414')
   await expect(page.getByText("Eyad is on a job. Add this to Eyad's queue, or sort it yourself?")).toBeVisible()
   await page.getByRole('button', { name: 'Add to queue' }).click()
-  await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's next in Eyad's queue.")
+  // Martin's Any-groomer job waits ahead of it in Eyad's Up next.
+  await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's number 2 in Eyad's queue.")
 
   // 4. Rosie edits that job down to Low: it drops behind Jean's older Low job and shows "Edited".
   const board = page.getByRole('region', { name: 'Task board' })
@@ -62,7 +63,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await edit.getByLabel('Details').fill('No rush, after lunch')
   await edit.getByLabel('Priority').selectOption('low')
   await edit.getByRole('button', { name: 'Save changes' }).click()
-  await expect(page.getByRole('status')).toHaveText("Updated. It's now 2nd in Eyad's queue.")
+  await expect(page.getByRole('status')).toHaveText("Updated. It's now 3rd in Eyad's queue.")
   const edited = board.getByRole('article', { name: 'Groom car GBA414' })
   await expect(edited).toContainText('Edited')
   await expect(edited).toContainText('No rush, after lunch')

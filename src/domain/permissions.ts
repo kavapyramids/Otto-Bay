@@ -26,8 +26,8 @@ export function canEdit(staff: Staff, task: Task): boolean {
 }
 
 /**
- * Eyad sets any car status. Office staff can only mark a car "Sold, awaiting pickup" (they know when it sells);
- * Eyad changes it from there. Same rule as set_car_status in the database.
+ * A groomer sets any car status. Office staff can only mark a car "Sold, awaiting pickup" (they know when it sells);
+ * A groomer changes it from there. Same rule as set_car_status in the database.
  */
 export function canSetCarStatus(staff: Staff, status: CarStatus): boolean {
   return staff.role === 'groomer' || status === 'sold'

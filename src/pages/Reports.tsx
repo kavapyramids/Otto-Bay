@@ -12,7 +12,7 @@ const minLabel = (min: number | null) => (min === null ? 'No jobs yet' : `${min}
 const LABEL_EVERY_HOUR_UP_TO = 9
 const hourLabel = (hour: number) => format(new Date(2026, 0, 1, hour), 'haaa')
 
-/** Tracy and RJ's reports: how the groomer's day and week are going. All the maths is in src/domain/reports.ts. */
+/** Tracy and RJ's reports: how the groomers' day and week are going. All the maths is in src/domain/reports.ts. */
 export default function Reports() {
   const { state, now } = useApp()
   const me = useMe()
@@ -130,7 +130,7 @@ function BarList({ title, bars }: { title: string; bars: Bar[] }) {
   )
 }
 
-/** Phase 8: jobs done and average job time for each groomer (Any groomer for jobs nobody was named on). */
+/** Phase 8: jobs done and average job time for each groomer (a done job always has one). */
 function GroomerTable({ rows }: { rows: GroomerStat[] }) {
   return (
     <section aria-label="By groomer" className="space-y-3 rounded-md border border-line bg-surface p-4 lg:col-span-3">

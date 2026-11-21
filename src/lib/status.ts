@@ -1,4 +1,4 @@
-import { isBusy } from '../domain/queue.ts'
+import { isBusy, upNext } from '../domain/queue.ts'
 import type { Role, Staff, Task } from '../domain/types.ts'
 
 /** What each role is called on screen (sign-in picker, Staff page). */
@@ -48,7 +48,11 @@ const ordinal = (n: number) => {
   return `${n}${suffix}`
 }
 
-/** After an edit: where the job now sits. `place` is its 0-based spot in queueOrder(); `busy` is a job in progress. */
+/** A job's 0-based place in a named groomer's Up next, so Any-groomer jobs waiting ahead of it count. */
+export const placeInUpNext = (tasks: Task[], staff: Staff[], groomerId: string, taskId: string): number =>
+  upNext(tasks, staff, groomerId).findIndex((t) => t.id === taskId)
+
+/** After an edit: where the job now sits. `place` is its 0-based spot in upNext() (placeInUpNext); `busy` is a job in progress. */
 export function updatedMessage(name: string, place: number, busy: boolean): string {
   if (place === 0) return busy ? `Updated. It's next in ${name}'s queue.` : "Updated. It's up now."
   return `Updated. It's now ${ordinal(place + 1)} in ${name}'s queue.`

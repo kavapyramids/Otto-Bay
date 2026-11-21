@@ -105,7 +105,7 @@ export interface Car {
   status: CarStatus
 }
 
-/** A photo Eyad added when finishing or flagging a job (Phase 6). The file lives in private storage at `path`. */
+/** A photo a groomer added when finishing or flagging a job (Phase 6). The file lives in private storage at `path`. */
 export interface TaskPhoto {
   taskId: string
   path: string

@@ -84,7 +84,7 @@ const toStaff = (r: Row): AlertStaff => ({
   role: String(r.role),
   rank: Number(r.rank),
   active: r.active === true,
-  shiftStatus: r.shift_status as AlertStaff['shiftStatus'],
+  shiftStatus: String(r.shift_status) as AlertStaff['shiftStatus'],
 })
 
 /** Sends one push. False when it didn't go; a device the push service says is gone (404, 410) is removed. */
@@ -128,7 +128,7 @@ async function sendAlerts(logId: number): Promise<number> {
   ])
   const staff = (check(staffRows) as Row[]).map(toStaff)
   // ponytail: topBefore false. The function only sees the state after the change, so an edited High job that is
-  // now on top always alerts the groomer (Karlos's call). Passing the old queue top in the log row would fix it.
+  // now on top of a groomer's Up next always alerts them (Karlos's call). Passing the old queue top in the log row would fix it.
   const input = { tasks: (check(taskRows) as Row[]).map(toTask), staff, topBefore: false, now: new Date() }
 
   // alertFor already leaves out the actor and turned-off logins.

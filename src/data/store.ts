@@ -115,7 +115,7 @@ export interface DataStore {
    * Refuses to remove a bay with a car in it. Logged as yard_edited.
    */
   saveYardLayout(staffId: string, layout: YardLayout): Promise<AppState>
-  /** Eyad adds photos (already shrunk, JPEG) to a job he finished or flagged; photoProblem decides. */
+  /** A groomer adds photos (already shrunk, JPEG) to a job they finished or flagged; photoProblem decides. */
   addTaskPhotos(staffId: string, taskId: string, photos: Blob[]): Promise<AppState>
   /** Links to show photos to signed-in staff (signed and short-lived in Supabase), by path. */
   photoUrls(paths: string[]): Promise<Record<string, string>>

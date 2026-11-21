@@ -14,7 +14,7 @@ const PUSH_OFF_KEY = 'groomers-bay-push-off'
 
 /**
  * Watches every reload (Realtime, another tab, or the person's own write) and turns what changed into banners,
- * a chime for Eyad, and a system notification when the app is in the background. The rules are in domain/alerts.ts.
+ * a chime for groomers, and a system notification when the app is in the background. The rules are in domain/alerts.ts.
  */
 export function AlertBanners() {
   const { state, me } = useApp()

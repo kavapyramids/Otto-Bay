@@ -86,10 +86,11 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
     byAsker: tally(done.map((t) => name(t.createdBy))),
     byHour,
     flags: done.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!)),
-    byGroomer: tally(done.map((t) => name(t.assignedTo))).map(({ label, count }) => ({
-      label,
+    // By id, not name, so two groomers who share a name stay apart.
+    byGroomer: tally(done.map((t) => t.assignedTo ?? '')).map(({ label: id, count }) => ({
+      label: name(id),
       jobsDone: count,
-      avgJobMin: average(done.filter((t) => name(t.assignedTo) === label).map(jobMin)),
+      avgJobMin: average(done.filter((t) => (t.assignedTo ?? '') === id).map(jobMin)),
     })),
   }
 }

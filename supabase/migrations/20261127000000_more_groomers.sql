@@ -17,7 +17,15 @@ alter table public.task_log add column note text constraint task_log_note_length
 alter table public.tasks add column assigned_to uuid references public.staff (id);
 create index tasks_assigned_to on public.tasks (assigned_to);
 
--- Every job so far was for the one groomer (Eyad on the live board), so his queue and history stay his.
+-- Every job so far was for the one groomer (Eyad on the live board), so his queue and history stay his. With two
+-- active groomers there'd be no telling whose they were, so this stops instead of guessing.
+do $$
+begin
+  if exists (select 1 from public.tasks)
+     and (select count(*) from public.staff where role = 'groomer' and active) <> 1 then
+    raise exception 'Backfill expects exactly one active groomer: apply this before adding a second groomer.';
+  end if;
+end $$;
 update public.tasks
 set assigned_to = (select id from public.staff where role = 'groomer' and active order by name limit 1)
 where assigned_to is null;
@@ -30,24 +38,33 @@ alter table public.tasks add constraint tasks_in_progress_has_groomer check (sta
 -- Locks one groomer's row and checks they're an active groomer. Create, start, claim, release, Off and Hide for the
 -- same groomer take turns on this row, so a job can't slip in as "Eyad is free" while Eyad starts another one, and
 -- two groomers claiming the same job can't both win. Staff rows are always locked before task rows.
+-- The staff locks are "no key update", not "update": a new task or log row checks its staff foreign key with a
+-- key-share lock, which "for update" blocks, so two calls locking groomers in different orders could deadlock.
 drop function private.lock_groomer();
 create function private.lock_groomer(p_groomer uuid) returns public.staff
 language plpgsql security definer set search_path = '' as $$
 declare
   g public.staff;
 begin
-  select * into g from public.staff where id = p_groomer for update;
+  select * into g from public.staff where id = p_groomer for no key update;
   if not found or g.role <> 'groomer' or not g.active then
     raise exception 'Pick a groomer who''s on the board, or Any groomer.';
   end if;
   return g;
 end $$;
 
--- A note on a car change: trimmed, blank is none, at most 200 characters.
+-- Every staff row's lock (staff changes and RJ's reset), in id order, "no key update" for the same reason as above.
+create or replace function private.lock_staff() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform 1 from public.staff order by id for no key update;
+end $$;
+
+-- A note on a car change: control characters (newlines too) become spaces, trimmed, blank is none, at most 200.
 create function private.clean_note(p_note text) returns text
 language plpgsql immutable set search_path = '' as $$
 declare
-  v text := nullif(trim(coalesce(p_note, '')), '');
+  v text := nullif(trim(regexp_replace(coalesce(p_note, ''), '[[:cntrl:]]', ' ', 'g')), '');
 begin
   if length(v) > 200 then raise exception 'A note can be up to 200 characters.'; end if;
   return v;
@@ -111,9 +128,22 @@ begin
 end $$;
 
 -- Update gains p_assigned_to, passed every time like the other fields. Changing "For" never prompts, even for a busy
--- groomer. The old versions go, so the API has one update_task.
+-- groomer. The 6-argument stub goes; the 7-argument one becomes a stub like it, so a tab still running the old app
+-- is asked to refresh instead of getting "function not found".
 drop function public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz);
-drop function public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz);
+create or replace function public.update_task(
+  p_task uuid,
+  p_details text,
+  p_rego text,
+  p_priority public.task_priority,
+  p_start_by timestamptz,
+  p_done_by timestamptz,
+  p_expected_edited_at timestamptz
+) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  raise exception 'Groomers Bay has been updated. Refresh the page and try again.';
+end $$;
 create function public.update_task(
   p_task uuid,
   p_details text,
@@ -194,6 +224,8 @@ begin
     if not found then raise exception 'Unknown task: %', p_task; end if;
     if v_status = 'in_progress' then raise exception '%''s already on it.', v_owner; end if;
     if v_status <> 'queued' then raise exception 'This task is already over.'; end if;
+    -- Released to Any groomer between the update and this look: there's no one to name.
+    if v_owner is null then raise exception 'That job just changed. Try again.'; end if;
     raise exception 'That job is for %.', v_owner;
   end if;
   insert into public.task_log (staff_id, action, task_id, rego) values (me.id, 'claimed', p_task, v_rego);
@@ -568,15 +600,18 @@ end $$;
 
 -- Helpers stay out of the API; the new and re-signatured public functions are for signed-in staff only.
 revoke execute on function private.lock_groomer(uuid) from public, anon, authenticated;
+revoke execute on function private.lock_staff() from public, anon, authenticated;
 revoke execute on function private.clean_note(text) from public, anon, authenticated;
 revoke execute on function private.move_to_any(uuid, uuid, text) from public, anon, authenticated;
 revoke execute on function public.create_task(public.task_type, text, text, public.task_priority, timestamptz, timestamptz, text, uuid) from public, anon;
+revoke execute on function public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz) from public, anon;
 revoke execute on function public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz, uuid) from public, anon;
 revoke execute on function public.claim_task(uuid) from public, anon;
 revoke execute on function public.release_task(uuid, uuid) from public, anon;
 revoke execute on function public.save_car(text, text, text, text, text, boolean, text) from public, anon;
 revoke execute on function public.remove_car(text, text) from public, anon;
 grant execute on function public.create_task(public.task_type, text, text, public.task_priority, timestamptz, timestamptz, text, uuid) to authenticated;
+grant execute on function public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz) to authenticated;
 grant execute on function public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz, uuid) to authenticated;
 grant execute on function public.claim_task(uuid) to authenticated;
 grant execute on function public.release_task(uuid, uuid) to authenticated;
