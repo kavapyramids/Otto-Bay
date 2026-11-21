@@ -1,8 +1,10 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { Captcha } from '../components/Captcha.tsx'
 import { BTN_MAIN } from '../components/TaskCard.tsx'
 import { NOT_IN_DEMO } from '../data/backend.ts'
 import { newPinProblem } from '../domain/permissions.ts'
+import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH } from '../lib/pinLength.ts'
 import { useApp } from '../state.tsx'
 import { LINK_DONE } from '../../supabase/functions/forgot-pin/logic.ts'
@@ -21,6 +23,8 @@ export default function ResetPin() {
   const [done, setDone] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [captcha, setCaptcha] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
 
   useEffect(() => {
     // Out of the address bar and this history entry, so the link isn't left on screen or in the back button.
@@ -37,11 +41,13 @@ export default function ResetPin() {
     if (shape) return setProblem(shape)
     setBusy(true)
     try {
-      await resetPin(token, newPin)
+      await resetPin(token, newPin, captcha ?? undefined)
       setDone(true)
     } catch (err) {
       setProblem(err instanceof Error ? err.message : String(err))
       form.reset()
+      // A robot-check token works once: each try gets a fresh check.
+      setTries((n) => n + 1)
     } finally {
       setBusy(false)
     }
@@ -100,12 +106,13 @@ export default function ResetPin() {
         </label>
       ))}
       <p className="text-sm text-ink-muted">{PIN_LENGTH} numbers that nobody else uses.</p>
+      <Captcha onToken={setCaptcha} resetKey={tries} />
       {problem && (
         <p role="alert" className="font-semibold text-red-text">
           {problem}
         </p>
       )}
-      <button type="submit" disabled={busy} className={BTN_MAIN}>
+      <button type="submit" disabled={busy || (captchaOn && !captcha)} className={BTN_MAIN}>
         Change PIN
       </button>
     </form>,

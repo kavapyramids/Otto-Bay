@@ -4,8 +4,9 @@
 //   token itself goes in the email, in the link's fragment (#), which never reaches a server log or a Referer.
 //   The reply is the same whether or not the email is known or the limits were hit. The one other reply,
 //   { status: 'not_set_up' }, says only that email isn't set up yet (RESEND_API_KEY or EMAIL_FROM missing).
-// - reset { token, newPin }: public.pin_reset_use checks the limit, uses up the link and logs the reset, all at once;
-//   then the PIN is set with the admin API and every session the person had is ended. It does not sign them in.
+// - reset { token, newPin, captchaToken }: the robot check, then public.pin_reset_use checks the limits (per address,
+//   and 3 taken PINs a link), uses up the link and logs the reset, all at once; then the PIN is set with the admin API
+//   and every session the person had is ended. It does not sign them in.
 // Never logged: the token or its hash, the PIN, the email address, the robot-check token, the request body or the IP.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -47,8 +48,9 @@ Deno.serve(async (req) => {
   const ipHash = await keyedHash(`ip:${ip}`, adminKey)
   const admin = createClient(url, adminKey, { auth: { persistSession: false, autoRefreshToken: false } })
   try {
+    // Both actions: a reset tries a new PIN against everyone's, so it gets the robot check too.
+    if (!(await turnstilePassed(turnstileSecret, request.captchaToken, ip))) return reply(400, { error: "The robot check didn't work. Try again." })
     if (request.action === 'request') {
-      if (!(await turnstilePassed(turnstileSecret, request.captchaToken, ip))) return reply(400, { error: "The robot check didn't work. Try again." })
       if (!emailSetUp()) return reply(200, { status: 'not_set_up' })
       // An email that can't be anyone's gets the same reply as an unknown one, and isn't counted (it tests nobody).
       if (request.email) await requestLink(admin, request.email, ipHash, ip === UNKNOWN_IP, adminKey)

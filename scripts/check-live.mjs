@@ -1,5 +1,6 @@
 // A scripted check of the live Supabase project, signed in as the real staff:
-// sign-in and wrong PINs, PIN-only sign-in (no names readable, the robot check, the rate limits), roles enforced by the database, the one-job lock under two requests at once,
+// sign-in and wrong PINs, PIN-only sign-in (no names readable, the robot check, the rate limits), Forgot PIN (the robot
+// check, the limits, a link working once), roles enforced by the database, the one-job lock under two requests at once,
 // the Phase 8 groomer rules (the claim race, one job per groomer, Off and Hide moving queued jobs, releasing a job,
 // car notes), staff-only reads, staff management rules, push subscriptions, and Realtime (including that a signed-out
 // listener gets no car or task data). Ends with RJ's reset, so the board is clean afterwards.
@@ -99,6 +100,59 @@ ok('email sign-in: an unknown email gets "wrong" like a wrong PIN; 5 tries on on
 assert.equal(await rpc(admin, 'pin_in_use', { p_pin: 'not-a-pin' }), false)
 assert.equal(await rpc(admin, 'pin_change_check', { p_staff: pins.Rosie.id, p_old: 'not-a-pin', p_new: '00000000', p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }), 'wrong')
 ok("Change PIN: a wrong PIN now is refused (and nobody's PIN changes here)")
+
+// Forgot PIN (Phase 10, task 3). Both actions refuse without a real robot-check token.
+const noRobotForgot = await client().functions.invoke('forgot-pin', { body: { action: 'request', email: 'nobody@example.invalid' } })
+if (noRobotForgot.error?.context?.status === 404) console.log('skip forgot-pin is not deployed yet')
+else {
+  const bodies = [
+    { action: 'request', email: 'nobody@example.invalid', captchaToken: 'not-a-real-token' },
+    { action: 'reset', token: 'A'.repeat(43), newPin: '12345678' },
+    { action: 'reset', token: 'A'.repeat(43), newPin: '12345678', captchaToken: 'not-a-real-token' },
+  ]
+  for (const refusedForgot of [noRobotForgot, ...(await Promise.all(bodies.map((body) => client().functions.invoke('forgot-pin', { body }))))]) {
+    assert.equal(refusedForgot.error?.context?.status, 400)
+    assert.match((await refusedForgot.error.context.json()).error, /robot check/)
+  }
+  ok('forgot-pin refuses a request or a reset without a real robot-check token')
+}
+for (const db of [client(), Rosie]) {
+  assert.ok((await db.rpc('pin_reset_request', { p_email: 'x@y.nz', p_email_hash: 'x', p_ip_hash: 'x', p_ip_unknown: false, p_token_hash: 'x' })).error, 'pin_reset_request is service role only')
+  assert.ok((await db.rpc('pin_reset_use', { p_token_hash: 'x', p_new_pin: '12345678', p_ip_hash: 'x', p_ip_unknown: false })).error, 'pin_reset_use is service role only')
+}
+ok('signed out and signed in, nobody but the Edge Function can ask for or use a reset link')
+
+// The limits, with made-up hashes: 3 requests an hour per work email (known or not, same answers), 5 per address in 15 minutes.
+const askLink = async (email, emailHash, ip = `check-ip-${crypto.randomUUID()}`, tokenHash = `check-token-${crypto.randomUUID()}`) =>
+  rpc(admin, 'pin_reset_request', { p_email: email, p_email_hash: emailHash, p_ip_hash: ip, p_ip_unknown: false, p_token_hash: tokenHash })
+const forgotHash = `check-email-${crypto.randomUUID()}`
+for (let i = 0; i < 3; i++) assert.equal(await askLink(nobody, forgotHash), 'none')
+assert.equal(await askLink(nobody, forgotHash), 'too_many')
+ok('Forgot PIN: 3 requests on one work email in an hour (from 3 addresses), then "too many" (the caller sees the same words)')
+const forgotIp = `check-ip-${crypto.randomUUID()}`
+for (let i = 0; i < 5; i++) assert.equal(await askLink(`nobody-${i}@example.invalid`, `check-email-${crypto.randomUUID()}`, forgotIp), 'none')
+assert.equal(await askLink('nobody-5@example.invalid', `check-email-${crypto.randomUUID()}`, forgotIp), 'too_many')
+ok('Forgot PIN: 5 requests from one address in 15 minutes, then "too many"')
+
+// A link works once. Charlie gets a throwaway work email for this, then his own back. The 'ok' only uses the link up
+// and logs it (as Charlie's own PIN reset, kept by RJ's reset like every PIN reset); the PIN itself is set by the
+// Edge Function, which isn't called here, so nobody's PIN changes.
+const charlieEmail = (await admin.from('staff_emails').select('work_email').eq('staff_id', pins.Charlie.id).maybeSingle()).data?.work_email ?? null
+const throwaway = `check-${crypto.randomUUID()}@example.invalid`
+await rpc(RJ, 'set_work_email', { p_staff: pins.Charlie.id, p_email: throwaway })
+try {
+  const linkHash = `check-token-${crypto.randomUUID()}`
+  assert.equal(await askLink(throwaway, `check-email-${crypto.randomUUID()}`, undefined, linkHash), 'send')
+  const useLink = async () =>
+    (await rpc(admin, 'pin_reset_use', { p_token_hash: linkHash, p_new_pin: String(10_000_000 + Math.floor(Math.random() * 89_999_999)), p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }))[0]
+  const first = await useLink()
+  // A random 8-number PIN is almost never someone's (1 in millions); if it is, run the check again.
+  assert.deepEqual(first, { outcome: 'ok', staff_id: pins.Charlie.id })
+  assert.equal((await useLink()).outcome, 'expired')
+  ok('Forgot PIN: a link works once; the second try with it gets "expired or used"')
+} finally {
+  await rpc(RJ, 'set_work_email', { p_staff: pins.Charlie.id, p_email: charlieEmail })
+}
 
 // 2. Staff-only reads, and the sample data RJ's reset sets up
 await rpc(RJ, 'reset_demo')

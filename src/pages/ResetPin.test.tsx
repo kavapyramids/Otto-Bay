@@ -47,7 +47,8 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
     expect(window.location.hash).toBe('')
     expect(window.location.pathname).toBe('/reset-pin')
     await choose('12345678')
-    expect(resetPin).toHaveBeenCalledWith(TOKEN, '12345678')
+    // No robot-check token in tests (no site key); the server refuses a reset without one.
+    expect(resetPin).toHaveBeenCalledWith(TOKEN, '12345678', undefined)
     expect((await screen.findByRole('status')).textContent).toContain('Your PIN is changed.')
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/')
   })

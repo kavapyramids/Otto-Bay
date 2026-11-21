@@ -18,8 +18,9 @@ describe('readForgot: the two actions', () => {
     expect(readForgot({ action: 'request', email: 42, captchaToken: '' })).toEqual({ action: 'request', email: null, captchaToken: null })
   })
 
-  it('reset: the link token and an 8-number PIN', () => {
-    expect(readForgot({ action: 'reset', token, newPin: '12345678' })).toEqual({ action: 'reset', token, newPin: '12345678' })
+  it('reset: the link token, an 8-number PIN and the robot-check token (null when missing, so the check refuses it)', () => {
+    expect(readForgot({ action: 'reset', token, newPin: '12345678', captchaToken: 'tok' })).toEqual({ action: 'reset', token, newPin: '12345678', captchaToken: 'tok' })
+    expect(readForgot({ action: 'reset', token, newPin: '12345678' })).toEqual({ action: 'reset', token, newPin: '12345678', captchaToken: null })
   })
 
   it('reset: a token that was never made here gets the expired-link words; a wrong-shaped PIN gets the PIN words', () => {
@@ -57,5 +58,10 @@ describe('resetRefusal: words for each refused reset', () => {
     expect(resetRefusal('taken')).toBe('Choose a different PIN.')
     expect(resetRefusal('too_many')).toBe('Too many tries. Wait 15 minutes, then try again.')
     expect(resetRefusal('something new')).toBe(LINK_DONE)
+  })
+
+  it("the link's 3rd taken PIN uses the link up: they're told to ask for a new one", () => {
+    expect(resetRefusal('used_up')).toBe('That PIN is taken too. Ask for a new link, then choose a different PIN.')
+    expect(resetRefusal('used_up')).not.toBe(resetRefusal('taken'))
   })
 })

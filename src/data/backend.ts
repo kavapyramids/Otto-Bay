@@ -82,7 +82,7 @@ export interface Auth {
    */
   forgotPin(email: string, captchaToken?: string): Promise<'sent' | 'not_set_up'>
   /** A new PIN from a Forgot PIN link's token. Doesn't sign in. Throws the server's words. Real logins only. */
-  resetPin(token: string, newPin: string): Promise<void>
+  resetPin(token: string, newPin: string, captchaToken?: string): Promise<void>
   signOut(): Promise<void>
 }
 
@@ -180,8 +180,8 @@ function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
       if (error) throw new Error(await functionError(error))
       return data?.status === 'not_set_up' ? 'not_set_up' : 'sent'
     },
-    async resetPin(token, newPin) {
-      const { error } = await db.functions.invoke('forgot-pin', { body: { action: 'reset', token, newPin } })
+    async resetPin(token, newPin, captchaToken) {
+      const { error } = await db.functions.invoke('forgot-pin', { body: { action: 'reset', token, newPin, captchaToken } })
       if (error) throw new Error(await functionError(error))
     },
     async signOut() {

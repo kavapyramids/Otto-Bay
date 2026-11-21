@@ -2,12 +2,14 @@
 -- stores a link token (only its SHA-256, made by the Edge Function, which emails the token itself) that lasts 30 minutes
 -- and works once. Every function here is for the Edge Functions (service role) only.
 
--- Live link tokens: only the SHA-256 of each, whose login, and when it runs out. A row goes when it's used, when the
--- same person asks again (only the newest link works), or once it's a day past its expiry. No email, no PIN.
+-- Live link tokens: only the SHA-256 of each, whose login, when it runs out, and how many new PINs it was refused as
+-- taken. A row goes when it's used, after its 3rd "taken", when the same person asks again (only the newest link
+-- works), or once it's a day past its expiry. No email, no PIN.
 create table private.pin_reset_tokens (
   token_hash text primary key,
   staff_id uuid not null references public.staff (id) on delete cascade,
-  expires_at timestamptz not null
+  expires_at timestamptz not null,
+  taken_count integer not null default 0
 );
 create index pin_reset_tokens_staff_id on private.pin_reset_tokens (staff_id);
 alter table private.pin_reset_tokens enable row level security;
@@ -72,14 +74,20 @@ end $$;
 --   'expired': no live link has this hash (expired, used, voided by a newer one, or never made), or the login is now
 --     turned off. Counted as a failed try;
 --   'taken': another login has the new PIN. Counted (each "taken" confirms a PIN somebody uses); the link still works;
+--   'used_up': the same, for the link's 3rd "taken": the link is deleted, so one link can confirm at most 3 PINs
+--     (and a person can get at most 3 links an hour). Counted. The count and the delete happen under the row lock
+--     taken by the check, so two tries at once can't both slip under it;
 --   'ok': the link is used up (deleted, with any others for the same person, in this transaction, so a second try with
 --     it fails even at the same moment: the row lock makes it wait, then finds nothing) and the reset is logged as the
 --     person's own PIN reset. The Edge Function then sets the PIN in Auth and ends their sessions.
+-- Failed tries here are counted against the address only (pin_only stays false), never towards the 100 an hour that
+-- close PIN-only sign-in for everyone, so one person can't close it with resets.
 create function public.pin_reset_use(p_token_hash text, p_new_pin text, p_ip_hash text, p_ip_unknown boolean)
 returns table (outcome text, staff_id uuid)
 language plpgsql security definer set search_path = '' as $$
 declare
   v_staff uuid;
+  v_taken integer;
 begin
   if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), null) then
     return query select 'too_many'::text, null::uuid;
@@ -99,6 +107,14 @@ begin
   end if;
   if exists (select 1 from unnest(private.pin_owners(p_new_pin, false)) o where o <> v_staff) then
     insert into private.pin_tries (ip_hash) values (p_ip_hash);
+    update private.pin_reset_tokens t set taken_count = t.taken_count + 1
+    where t.token_hash = p_token_hash
+    returning t.taken_count into v_taken;
+    if v_taken >= 3 then
+      delete from private.pin_reset_tokens t where t.token_hash = p_token_hash;
+      return query select 'used_up'::text, null::uuid;
+      return;
+    end if;
     return query select 'taken'::text, null::uuid;
     return;
   end if;
