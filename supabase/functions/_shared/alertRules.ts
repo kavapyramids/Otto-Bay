@@ -181,3 +181,53 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   if (e.action === 'finished' && mine) return say(`${actor} finished ${title(task)}`)
   return null
 }
+
+export interface ReadyEmailInput {
+  /** The entry's task as it is now. */
+  task: AlertTask | undefined
+  staff: readonly AlertStaff[]
+  /** The asker's staff_emails row, or null when they have none. */
+  email: { workEmail: string | null; on: boolean } | null
+  /**
+   * finish_task logged car_status for this car in the same go. It only does that when it made the car Ready: an
+   * unflagged Groom job on a car that wasn't ready or sold (the same rule as readyAfterFinish in src/domain/cars.ts).
+   * The Cleaned button logs no finished entry, so it never emails.
+   */
+  carTurnedReady: boolean
+}
+
+/**
+ * Phase 10, task 4: the work email that hears "this car is ready" for one log entry, or null. Only the person who
+ * asked for the Groom job, when they're active, didn't finish it themselves, have a work email and switched these on.
+ */
+export function readyEmailTo(e: AlertEntry, { task, staff, email, carTurnedReady }: ReadyEmailInput): string | null {
+  if (e.action !== 'finished' || !carTurnedReady || !task || task.id !== e.taskId) return null
+  if (task.type !== 'Groom car' || task.flagged || !task.rego) return null
+  const asker = staff.find((s) => s.id === task.createdBy)
+  if (!asker?.active || asker.id === e.staffId) return null
+  return email?.on && email.workEmail ? email.workEmail : null
+}
+
+/** What the ready email says about the car. Yard (its name) and bay are null when it isn't parked. */
+export interface ReadyCar {
+  rego: string
+  make: string
+  colour: string
+  yard: string | null
+  bay: string | null
+}
+
+const escapeHtml = (s: string) =>
+  s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
+
+/** "GBA202 is ready": the car, where it is and a link to it on the map. Plain text and a minimal HTML version. */
+export function readyEmail(car: ReadyCar, appUrl: string): { subject: string; text: string; html: string } {
+  const where = car.yard && car.bay ? `In ${car.yard}, bay ${car.bay}.` : 'Not parked in a yard.'
+  const link = `${appUrl.replace(/\/+$/, '')}/yards?car=${encodeURIComponent(car.rego)}`
+  const lines = [`${car.rego} is ready.`, `${car.make}, ${car.colour}\n${where}`]
+  return {
+    subject: `${car.rego} is ready`,
+    text: `${lines.join('\n\n')}\n\nSee it on the map: ${link}\n`,
+    html: `${lines.map((l) => `<p>${escapeHtml(l).replace('\n', '<br>')}</p>`).join('')}<p><a href="${escapeHtml(link)}">See it on the map</a></p>`,
+  }
+}
