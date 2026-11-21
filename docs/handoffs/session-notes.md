@@ -1,10 +1,10 @@
 # Groomers Bay: decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 21 Nov 2026, with Phase 9 built and waiting for Karlos's review.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 22 Nov 2026, with Phase 9 live.
 
 ## Where the project stands
-- **Live:** https://groomers-bay.vercel.app, Phases 1 to 8. Phase 8 (more groomers) merged as [PR #11](https://github.com/kavapyramids/Groomers-Bay/pull/11) and went live on 21 Nov 2026.
-- **In progress:** Phase 9 (clearer layout) on branch `phase-9-touch-ups`. Built and in review, not pushed.
+- **Live:** https://groomers-bay.vercel.app, Phases 1 to 9. Phase 9 (clearer layout) merged as [PR #12](https://github.com/kavapyramids/Groomers-Bay/pull/12) and went live on 22 Nov 2026 (deployment `dpl_7x5PxZi1s4hUbw15tsTeU8fRKoLu`, commit `7f957f4`).
+- **In progress:** nothing. Phase 10 starts on Karlos's go.
 - **Next:** Phase 10 (profile and account), then Phase 11 (security audit). Parked: more branches and app store versions.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
@@ -33,7 +33,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - Only a GM manages managers (PR #10). Tracy acts on sales and groomers only.
 - The second sample groomer is Charlie.
 
-### Phase 9: clearer layout (in progress)
+### Phase 9: clearer layout (live)
 - **Direction A, the board by groomer,** with all of A's design choices. Mock-up: `docs/design/phase-9-directions.html`.
 - **From direction B, only these three:** the job chart by number plate (hidden until "Today so far" is clicked, then it drops down), icons on the tabs, and the bottom tab bar on phones with Send a job floating above it.
 - **History** is a recent-activity panel on the right of Office with an "All history" link. It is no longer a tab.
@@ -72,3 +72,6 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - Karlos tested the live site (Phase 8) on an iPhone on 22 Nov: good, no errors. Still to test: push with the app closed from the Home Screen, an Android phone, and the Phase 9 screens on a phone once live (bottom tab bar, name menu, Send a job panel, job chart).
 - Paid Supabase and Vercel plans once Miles uses it daily.
 - Left open from Phase 9 (Karlos's OK to carry them, 22 Nov), detail in `phase-9.md`: the Send a job panel's fields look narrow on a phone and the Any groomer status wraps; the five open-item fixes had no separate review, so the Phase 11 audit should look at them.
+
+## Vercel deploy labels
+Vercel shows a deployment's description from the merge commit message, so the PR title is the label. Extra `meta` tags sent through the API (phase, pr, description) did not come back in the deployment record on 22 Nov, so don't rely on them.
