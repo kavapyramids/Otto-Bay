@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, Navigate, useSearchParams } from 'react-router'
+import PageHead from '../components/PageHead.tsx'
 import BayMap from '../components/BayMap.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { canEditYards } from '../domain/permissions.ts'
@@ -22,12 +23,11 @@ export default function YardEditor() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-[28px] leading-8 font-bold">Yard layouts</h1>
-        <Link to={`/office?yard=${encodeURIComponent(yardId)}`} className="text-sm font-semibold underline hover:text-red-text">
-          Back to the yards
+      <PageHead title="Yard layouts" note="Change where the bays are. Saving updates the map for everyone.">
+        <Link to={`/yards?yard=${encodeURIComponent(yardId)}`} className={`${BTN} inline-flex min-h-11 items-center`}>
+          Back to the map
         </Link>
-      </div>
+      </PageHead>
       <div role="group" aria-label="Pick a yard" className="flex gap-1 border-b border-line">
         {state.yards.map((y) => (
           <button
@@ -35,7 +35,7 @@ export default function YardEditor() {
             type="button"
             aria-pressed={y.id === yardId}
             onClick={() => setParams({ yard: y.id }, { replace: true })}
-            className={`-mb-px border-b-2 px-3 py-2 font-semibold ${y.id === yardId ? 'border-red text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
+            className={`-mb-px min-h-11 border-b-2 px-3 py-2 font-semibold ${y.id === yardId ? 'border-red text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
           >
             {y.name}
           </button>

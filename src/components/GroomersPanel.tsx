@@ -17,10 +17,7 @@ export default function GroomersPanel() {
   const groomers = state.staff.filter((s) => s.role === 'groomer' && s.active)
 
   return (
-    <section aria-labelledby="groomers-heading" className="space-y-3">
-      <h2 id="groomers-heading" className="font-display text-xl font-semibold">
-        Groomers
-      </h2>
+    <section aria-label="Groomers" className="space-y-3">
       {shown && <PinCard shown={shown} onDone={() => setShown(null)} />}
       <ul className="divide-y divide-line rounded-md border border-line bg-surface">
         {groomers.map((g) => (

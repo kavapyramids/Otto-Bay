@@ -367,6 +367,8 @@ const heard = new Promise((resolve, reject) => {
 })
 await heard
 // A car removed (its rego is the key) and a reset (every job and log row deleted) while the outsider listens.
+// The Phase 8 checks reset the board, so the test car is put back before it's removed.
+await rpc(Eyad, 'save_car', { p_rego: 'GBZ999', p_make: 'Toyota Yaris', p_colour: 'White' })
 await rpc(Eyad, 'remove_car', { p_rego: 'GBZ999' })
 await rpc(RJ, 'reset_demo')
 await new Promise((resolve) => setTimeout(resolve, 3000))

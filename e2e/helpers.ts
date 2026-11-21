@@ -1,0 +1,65 @@
+import type { Locator, Page } from '@playwright/test'
+
+/** Opens the header's name menu. */
+export async function openAccountMenu(page: Page) {
+  const button = page.locator('#account-button')
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
+}
+
+/** Types into Find a rego. On a phone the box is behind the search icon, so open that first. */
+export async function findRego(page: Page, text: string) {
+  const icon = page.getByRole('button', { name: 'Search', exact: true })
+  if ((await icon.isVisible()) && (await icon.getAttribute('aria-expanded')) !== 'true') await icon.click()
+  await page.getByRole('searchbox', { name: 'Search the yards' }).fill(text)
+}
+
+/** Goes to a tab by its name (Office, Map, Reports, Staff, My jobs). */
+export async function openTab(page: Page, name: string) {
+  await page.getByRole('navigation', { name: 'Dashboards' }).getByRole('link', { name }).click()
+}
+
+/**
+ * Opens a folded section of the Office page by its title (Done today, Flagged, Groomers, Recent activity, or a groomer's
+ * column on a phone). Does nothing when there is no such fold (a column on a laptop) or it is already open.
+ */
+export async function unfold(page: Page, title: string) {
+  // Folds only exist once the Office page has drawn, so wait for it before deciding there is nothing to open.
+  await page.getByRole('heading', { name: 'Office', level: 1 }).waitFor()
+  const fold = page.locator('details').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).first()
+  if ((await fold.count()) === 0) return
+  if (!(await fold.evaluate((el) => (el as HTMLDetailsElement).open))) await fold.locator('summary').first().click()
+}
+
+/** A groomer's column on the Office page (or Any groomer), opened first when it is folded on a phone. */
+export async function lane(page: Page, name: string) {
+  await unfold(page, name)
+  return page.getByRole('region', { name, exact: true })
+}
+
+/** Picks who a job is for in the panel's For list (a groomer's name, or Any groomer). */
+export function pickFor(form: Locator, who: string) {
+  return form.getByRole('radio', { name: new RegExp(`^${who}`) }).check()
+}
+
+/** Opens the Send a job panel, fills it in and sends. Rego and the For picker are the parts that vary. */
+export async function sendJob(page: Page, rego: string, to: string, priority = 'low') {
+  await page.getByRole('button', { name: 'Send a job' }).click()
+  const form = page.getByRole('form', { name: 'Send a job' })
+  await form.getByLabel('Rego').fill(rego)
+  await form.getByLabel('Priority').selectOption(priority)
+  await pickFor(form, to)
+  await form.getByRole('button', { name: `Send to ${to}` }).click()
+}
+
+/** From the Office page to History, the way a person does it: the All history link under Recent activity. */
+export async function openHistory(page: Page) {
+  await unfold(page, 'Recent activity')
+  await page.getByRole('link', { name: 'All history' }).click()
+}
+
+/** Signs out through the name menu (does nothing on the sign-in screen, where nobody is signed in). */
+export async function switchPerson(page: Page) {
+  if (!(await page.locator('#account-button').isVisible())) return
+  await openAccountMenu(page)
+  await page.getByRole('button', { name: 'Switch person' }).click()
+}

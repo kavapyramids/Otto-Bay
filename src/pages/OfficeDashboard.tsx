@@ -1,49 +1,94 @@
-import { CircleCheck, RotateCcw } from 'lucide-react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { TZDate } from '@date-fns/tz'
+import { format } from 'date-fns'
+import { Ellipsis, Plus, RotateCcw } from 'lucide-react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { useSearchParams } from 'react-router'
+import ActivityFeed from '../components/ActivityFeed.tsx'
+import BoardLane from '../components/BoardLane.tsx'
+import Drawer from '../components/Drawer.tsx'
+import Fold from '../components/Fold.tsx'
 import GroomersPanel from '../components/GroomersPanel.tsx'
-import TaskCard, { BTN, RegoPlate } from '../components/TaskCard.tsx'
+import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import TaskForm from '../components/TaskForm.tsx'
-import YardMap from '../components/YardMap.tsx'
+import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
-import { readyCars } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canRelease } from '../domain/permissions.ts'
-import { defaultFor, doneToday, isBusy, queueOrder, type LockChoice, type TaskChanges } from '../domain/queue.ts'
+import { activityLines, lineText } from '../domain/activity.ts'
+import { can, canCancel, canEdit, canManageStaff, canRelease } from '../domain/permissions.ts'
+import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
+import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
-import { carPlace } from '../lib/slots.ts'
-import { anyWaiting, boardRows, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
+import { urgency } from '../domain/urgency.ts'
+import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
+import { useFocusJob } from '../lib/focus.ts'
+import { lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
+import { YARD_TZ, yardMidnight } from '../lib/time.ts'
+import { useMedia } from '../lib/useMedia.ts'
+import { useStatus } from '../lib/useStatus.ts'
 import { useApp, useMe } from '../state.tsx'
 
-/** The office dashboard, desktop-first: each groomer's status, the new task form, the task board and view-only yards. */
+const BTN_44 = `${BTN.replace('px-4', 'px-3')} min-h-11`
+const DRAWER_SLOT = 'floating-action-slot'
+// The slot above the phone tab bar belongs to App, so it only exists once the page has mounted; React re-reads it then.
+const noSubscribe = () => () => {}
+const readSlot = () => document.getElementById(DRAWER_SLOT)
+const noSlot = () => null
+
+/** The office page (Phase 9, Direction A): today's numbers, the board by groomer, folded extras, recent activity. */
 export default function OfficeDashboard() {
-  const { state, now, act } = useApp()
+  const { state, now, act, error, clearError } = useApp()
   const me = useMe()
-  const [sent, setSent] = useState<string | null>(null)
-  const [editingId, setEditingId] = useState<string | null>(null)
-  // After Save or Back the form goes away; focus goes back to that card's Edit button instead of the page top.
-  const refocusEdit = useRef<string | null>(null)
-  useEffect(() => {
-    if (editingId !== null || !refocusEdit.current) return
-    document.getElementById(`edit-${refocusEdit.current}`)?.focus()
-    refocusEdit.current = null
-  })
-  const closeEdit = (id: string) => {
-    refocusEdit.current = id
-    setEditingId(null)
-  }
-  // Search's "Send a job for GBX123 anyway" lands here with ?rego=. Only a valid rego is used.
+  const [sent, say] = useStatus()
+  const focusJob = useFocusJob()
+  // The Send a job panel: 'new', the id of the queued job being changed, or closed.
   const [params, setParams] = useSearchParams()
   const askedRego = params.get('rego')
+  // Search's "Send a job for GBX123 anyway" lands here with ?rego= and opens the panel filled in. Only a valid rego is used.
   const prefill = askedRego && /^[A-Z0-9]{1,8}$/.test(askedRego) ? askedRego : undefined
-  const inProgress = state.tasks.filter((t) => t.status === 'in_progress')
-  const queued = queueOrder(state.tasks, state.staff)
+  const canSend = can(me, 'createTask')
+  const [panel, setPanel] = useState<string | null>(null)
+  // A new ?rego= (also while already on this page) opens the panel filled in.
+  const [seenRego, setSeenRego] = useState<string | undefined>()
+  if (prefill !== seenRego) {
+    setSeenRego(prefill)
+    if (prefill && canSend) setPanel('new')
+  }
+  const opener = useRef<{ el: HTMLElement | null; id?: string }>({ el: null })
+  const columns = useMedia('(min-width: 640px)')
+  const rail = useMedia('(min-width: 1024px)')
+  const slot = useSyncExternalStore(noSubscribe, readSlot, noSlot)
+
+  // After the panel closes, focus goes back to the button that opened it (or that job's Edit button if it moved).
+  useEffect(() => {
+    if (panel !== null) return
+    const { el, id } = opener.current
+    opener.current = { el: null }
+    const target = el?.isConnected ? el : id ? document.getElementById(id) : null
+    target?.focus()
+  })
+
+  const open = (which: string, e: MouseEvent<HTMLElement>) => {
+    opener.current = { el: e.currentTarget, id: which === 'new' ? undefined : `edit-${which}` }
+    clearError()
+    setPanel(which)
+  }
+
+  // Closing without sending drops a ?rego= prefill, so a cancelled one doesn't come back.
+  const closePanel = () => {
+    setPanel(null)
+    if (askedRego) setParams((p) => (p.delete('rego'), p), { replace: true, preventScrollReset: true })
+  }
+
+  const queuedAll = state.tasks.filter((t) => t.status === 'queued')
+  const editing = panel && panel !== 'new' ? queuedAll.find((t) => t.id === panel) : undefined
+  const lanes = boardLanes(state.staff, state.tasks)
+  const summary = todaySummary(state.tasks, state.staff, now)
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
-  const rows = boardRows(state.staff, state.tasks)
-  const waiting = anyWaiting(state.tasks)
+  const flaggedToday = flagged.some((t) => Date.parse(t.finishedAt!) >= yardMidnight(now).getTime())
   const groomers = state.staff.filter((s) => s.role === 'groomer' && s.active)
-  const dot = { busy: 'bg-red', free: 'bg-free', break: 'bg-soon' }
   const nameOf = (id: string | null) => state.staff.find((s) => s.id === id)?.name ?? 'Any groomer'
+  const clock = (iso: string) => format(new TZDate(iso, YARD_TZ), 'h:mm aaa')
 
   /** "Sent to Eyad. It's number 2 in Eyad's queue." Any groomer has no queue of its own, so no place is given. */
   function placeMessage(tasks: Task[], taskId: string, id: string | null, sentence: (name: string, place: number, busy: boolean) => string) {
@@ -60,29 +105,26 @@ export default function OfficeDashboard() {
       return created.state
     })
     if (!next) return false
-    if (askedRego) {
-      const rest = new URLSearchParams(params)
-      rest.delete('rego')
-      setParams(rest, { replace: true, preventScrollReset: true })
-    }
+    if (askedRego) setParams((p) => (p.delete('rego'), p), { replace: true, preventScrollReset: true })
     if (!taskId) {
-      setSent("Logged: you're sorting it yourself.")
+      say("Logged: you're sorting it yourself.")
     } else {
       const msg = placeMessage(next.tasks, taskId, draft.assignedTo, (name, place, busy) => {
         const first = place === 0 ? (busy ? `It's next in ${name}'s queue.` : "It's up now.") : `It's number ${place + 1} in ${name}'s queue.`
         return `Sent to ${name}. ${first}`
       })
-      setSent(msg ?? 'Sent to Any groomer. Any groomer can take it.')
+      say(msg ?? 'Sent to Any groomer. Any groomer can take it.')
     }
+    setPanel(null)
     return true
   }
 
   async function save(task: Task, changes: TaskChanges) {
     const next = await act((store) => store.updateTask(me.id, task.id, changes, task.editedAt))
     if (!next) return false
-    // A priority tap on another card leaves an open edit form alone.
-    if (task.id === editingId) closeEdit(task.id)
-    setSent(placeMessage(next.tasks, task.id, changes.assignedTo, (name, place, busy) => updatedMessage(name, place, busy)) ?? "Updated. It's for Any groomer.")
+    // A priority tap on another card leaves an open edit panel alone.
+    if (task.id === panel) setPanel(null)
+    say(placeMessage(next.tasks, task.id, changes.assignedTo, (name, place, busy) => updatedMessage(name, place, busy)) ?? "Updated. It's for Any groomer.")
     return true
   }
 
@@ -94,176 +136,254 @@ export default function OfficeDashboard() {
     doneBy: t.doneBy,
     assignedTo: t.assignedTo,
   })
-  const forId = defaultFor(state.staff)
 
   async function reset() {
-    if (window.confirm('Reset the demo? This clears every task and puts the cars back.')) {
-      if (await act((store) => store.reset(me.id))) setSent(null)
+    if (window.confirm('Reset the demo? This clears every job and puts the cars back.')) {
+      if (await act((store) => store.reset(me.id))) say(null)
     }
   }
 
-  const cancelButton = (t: Task) =>
+  const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
+
+  /** Runs a write and, if the store took it, says what happened on the status line. */
+  // `focusId` is the job whose card the person was on: focus follows it, or goes to the page heading when it has left (null).
+  const doAndSay = async (write: Parameters<typeof act>[0], message: string, focusId: string | null) => {
+    if (await act(write)) {
+      say(message)
+      focusJob(focusId)
+    }
+  }
+
+  // Cancel hides behind "More", away from Edit, so it isn't hit by mistake.
+  const cancelMore = (t: Task) =>
     canCancel(me, t) && (
-      <button type="button" className={BTN} onClick={() => act((store) => store.cancelTask(me.id, t.id))}>
-        Cancel
-      </button>
+      <More label={jobName(t)}>
+        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() => void doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null)}>
+          Cancel job
+        </button>
+      </More>
     )
 
   // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer), then Cancel.
-  const release = (t: Task, to: string | null) => act((store) => store.releaseTask(me.id, t.id, to))
-  const inProgressActions = (t: Task) => (
-    <>
-      {canRelease(me) && (
-        <>
-          <button type="button" className={BTN} onClick={() => release(t, t.assignedTo)}>
-            Put back in queue
-          </button>
-          <select
-            aria-label={`Give ${t.type}${t.rego ? ` ${t.rego}` : ''} to another groomer`}
-            value=""
-            onChange={(e) => release(t, e.target.value === 'any' ? null : e.target.value)}
-            className="w-auto"
-          >
-            <option value="" disabled>
-              Give to another groomer
-            </option>
-            {groomers
-              .filter((g) => g.id !== t.assignedTo)
-              .map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.name}
-                </option>
-              ))}
-            <option value="any">Any groomer</option>
-          </select>
-        </>
-      )}
-      {cancelButton(t)}
-    </>
-  )
-
-  // Queued cards: Tracy and RJ get the one-tap priority; whoever may edit gets Edit; then Cancel.
-  const queuedActions = (t: Task) => (
-    <>
-      {can(me, 'reprioritise') && (
-        <PriorityButtons
-          label={`Set priority for ${t.type}${t.rego ? ` ${t.rego}` : ''}`}
-          value={t.priority ?? 'medium'}
-          onPick={(priority) => void save(t, { ...changesOf(t), priority })}
-        />
-      )}
-      {canEdit(me, t) && (
-        <button type="button" id={`edit-${t.id}`} className={BTN} onClick={() => setEditingId(t.id)}>
-          Edit
-        </button>
-      )}
-      {cancelButton(t)}
-    </>
-  )
-
-  const queuedItem = (t: Task) =>
-    t.id === editingId ? (
-      // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
-      <TaskForm key={t.editedAt ?? 'new'} askFor={() => null} staff={state.staff} cars={state.cars} editing={t} onCancel={() => closeEdit(t.id)} onSubmit={(draft) => save(t, draft)} />
-    ) : (
-      <TaskCard task={t}>{queuedActions(t)}</TaskCard>
+  const release = (t: Task, to: string | null, message: string) => doAndSay((store) => store.releaseTask(me.id, t.id, to), message, t.id)
+  const currentActions = (t: Task) =>
+    (canRelease(me) || canCancel(me, t)) && (
+      <>
+        {canRelease(me) && (
+          <>
+            <button type="button" className={BTN_44} onClick={() => void release(t, t.assignedTo, `Put ${jobName(t)} back in the queue.`)}>
+              Put back in queue
+            </button>
+            <select
+              aria-label={`Give ${jobName(t)} to another groomer`}
+              value=""
+              onChange={(e) => void release(t, e.target.value === 'any' ? null : e.target.value, `Gave ${jobName(t)} to ${nameOf(e.target.value === 'any' ? null : e.target.value)}.`)}
+              className="min-h-11 w-auto max-w-full"
+            >
+              <option value="" disabled>
+                Give to another groomer
+              </option>
+              {groomers
+                .filter((g) => g.id !== t.assignedTo)
+                .map((g) => (
+                  <option key={g.id} value={g.id}>
+                    {g.name}
+                  </option>
+                ))}
+              <option value="any">Any groomer</option>
+            </select>
+          </>
+        )}
+        {cancelMore(t)}
+      </>
     )
 
+  // Queued cards: Tracy and RJ get the one-tap priority; whoever may edit gets Edit; Cancel is under More.
+  const queuedActions = (t: Task) =>
+    (can(me, 'reprioritise') || canEdit(me, t) || canCancel(me, t)) && (
+      <>
+        {can(me, 'reprioritise') && <PriorityButtons label={`Set priority for ${jobName(t)}`} value={t.priority ?? 'medium'} onPick={(priority) => void save(t, { ...changesOf(t), priority })} />}
+        {canEdit(me, t) && (
+          <button type="button" id={`edit-${t.id}`} className={BTN_44} onClick={(e) => open(t.id, e)}>
+            Edit
+          </button>
+        )}
+        {cancelMore(t)}
+      </>
+    )
+
+  const lane = (l: (typeof lanes)[number]) => {
+    // From the lane's own done jobs, so a hidden or Off groomer who still holds a job isn't "0 done today".
+    const stat = jobStats(doneToday(state.tasks, now, l.id ?? undefined))
+    const line = laneLine(l, stat.jobsDone, stat.avgJobMin)
+    return (
+      <BoardLane
+        key={l.id ?? 'any'}
+        lane={l}
+        line={line}
+        column={columns}
+        renderCurrent={(t) => (
+          <TaskCard task={t} heading="h4">
+            {currentActions(t) || null}
+          </TaskCard>
+        )}
+        renderQueued={(t) => (
+          <TaskCard task={t} hideFor heading="h4">
+            {queuedActions(t) || null}
+          </TaskCard>
+        )}
+      />
+    )
+  }
+
+  const board = columns ? (
+    // Four or more columns scroll sideways inside this box, never the page. Focusable so a keyboard can scroll it.
+    <section aria-label="Jobs by groomer" tabIndex={0} className="grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
+      {lanes.map(lane)}
+    </section>
+  ) : (
+    <section aria-label="Jobs by groomer" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+      {lanes.map((l) => (
+        <Fold
+          key={l.id ?? 'any'}
+          id={`office-lane-${l.id ?? 'any'}`}
+          person={me.id}
+          title={l.name}
+          level="h3"
+          summary={l.kind === 'any' ? `${l.queued.length} waiting` : `${markerWord(l.kind)}, ${l.queued.length} up next`}
+          defaultOpen={l.current.length > 0 || l.queued.some((t) => urgency(t, now).colour !== 'white')}
+        >
+          {lane(l)}
+        </Fold>
+      ))}
+    </section>
+  )
+
+  const doneSummary = done.length
+    ? `${done
+        .slice(0, 2)
+        .map((t) => `${t.rego ?? t.type} by ${nameOf(t.assignedTo)}, ${clock(t.finishedAt!)}`)
+        .join('. ')}${done.length > 2 ? `. ${done.length - 2} more` : ''}`
+    : 'Nothing finished yet today.'
+  const activity = activityLines(state.log, state.tasks, state.staff, me.id, 10)
+
+  const sendButton = (className: string) => (
+    <button type="button" onClick={(e) => open('new', e)} className={`${BTN_MAIN} min-h-11 items-center gap-2 ${className}`}>
+      <Plus aria-hidden className="size-5" />
+      Send a job
+    </button>
+  )
+
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      <section aria-label="Groomer status" className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-line bg-surface p-4">
-        <div className="space-y-1 font-display text-2xl font-bold">
-          <ul className="space-y-1">
-            {rows.map((r) => (
-              <li key={r.id} className="flex items-center gap-3">
-                <span className={`size-3 shrink-0 rounded-full ${dot[r.kind]}`} aria-hidden />
-                <span className={r.kind === 'free' ? 'text-free' : undefined}>{r.text}</span>
-              </li>
-            ))}
-          </ul>
-          {!rows.length && <p>No groomer on shift</p>}
-          {waiting && <p className="text-lg font-semibold text-ink-muted">{waiting}</p>}
+    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+      <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h1 tabIndex={-1} className="font-display text-[28px] leading-8 font-bold">Office</h1>
+            <p className="text-sm text-ink-muted">{format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')}</p>
+          </div>
+          {canSend && sendButton('hidden sm:inline-flex')}
         </div>
-        <p className="flex items-center gap-4 text-ink-muted">
-          <span>{queued.length} queued</span>
-          {me.role === 'gm' && (
-            <button type="button" onClick={reset} className="flex items-center gap-1 text-sm underline hover:text-ink">
-              <RotateCcw className="size-4" aria-hidden />
-              Reset demo data
-            </button>
-          )}
+        <p role="status" className="font-semibold empty:sr-only">
+          {sent}
         </p>
-      </section>
 
-      <div className="grid gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
-        <div className="space-y-3">
-          {can(me, 'createTask') ? (
-            // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={forId} />
+        <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now)} now={now} />
+
+        <h2 className="sr-only">Jobs by groomer</h2>
+        {board}
+
+        <Fold
+          id="office-done"
+          person={me.id}
+          title="Done today"
+          count={done.length}
+          summary={doneSummary}
+        >
+          {done.length ? <CardGrid tasks={done} /> : <p className="text-sm text-ink-muted">Nothing finished yet today. Finished jobs show up here, with who did them.</p>}
+        </Fold>
+        <Fold
+          id="office-flagged"
+          person={me.id}
+          title="Flagged"
+          count={flagged.length}
+          summary={flagged.length ? (flaggedToday ? 'Something was flagged today.' : 'From earlier days.') : 'No problems flagged.'}
+          forceOpen={flaggedToday}
+        >
+          {flagged.length ? <CardGrid tasks={flagged} /> : <p className="text-sm text-ink-muted">No problems flagged. When a groomer flags one as they finish, it shows up here and opens this section.</p>}
+        </Fold>
+        {canManageStaff(me) && (
+          <Fold id="office-groomers" person={me.id} title="Groomers" summary={`${groomers.map((g) => g.name).join(' and ') || 'No one'} on the board. Add or hide a groomer.`}>
+            <GroomersPanel />
+          </Fold>
+        )}
+        {!rail && (
+          <Fold id="office-activity" person={me.id} title="Recent activity" summary={activity[0] ? `${clock(activity[0].at)} ${lineText(activity[0])}` : 'Nothing yet.'}>
+            <ActivityFeed now={now} lines={activity} bare />
+          </Fold>
+        )}
+        {me.role === 'gm' && (
+          <button type="button" onClick={reset} className="flex min-h-11 items-center gap-1 justify-self-start text-sm text-ink-muted underline hover:text-ink">
+            <RotateCcw className="size-4" aria-hidden />
+            Reset demo data
+          </button>
+        )}
+      </div>
+
+      {rail && (
+        <aside aria-label="Recent activity" className="sticky top-4">
+          <ActivityFeed now={now} lines={activity} />
+        </aside>
+      )}
+
+      {canSend && slot && createPortal(sendButton('inline-flex shadow-lg'), slot)}
+
+      {(panel === 'new' && canSend) || editing ? (
+        <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>
+          {editing ? (
+            // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
+            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
           ) : (
-            <p className="rounded-md border border-line bg-surface p-4 text-ink-muted">The office sends tasks from here. You're signed in as {me.name}.</p>
+            // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
+            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} error={error} />
           )}
-          <p role="status" className="font-semibold">
-            {sent}
-          </p>
-        </div>
-
-        <section aria-label="Task board" className="grid content-start gap-6 sm:grid-cols-2">
-          <Column title="In progress" tasks={inProgress} empty="Nothing on the go." action={inProgressActions} />
-          <Column title="Queued" tasks={queued} empty="Nothing waiting. Nice." item={queuedItem} ordered />
-          <Column title="Done today" tasks={done} empty="Nothing finished yet today." />
-          <Column title="Flagged" tasks={flagged} empty="No problems flagged." />
-        </section>
-      </div>
-
-      <GroomersPanel />
-
-      <div className="max-w-3xl space-y-8">
-        <ReadyCars />
-        <YardMap />
-      </div>
+        </Drawer>
+      ) : null}
     </div>
   )
 }
 
-/** For sales: the cars the groomers have cleaned and that are ready to show or hand over. Each rego opens it on the map. */
-function ReadyCars() {
-  const { state } = useApp()
-  const ready = readyCars(state.cars, state.tasks, state.yards)
+/** Finished or flagged jobs: two across on a laptop. */
+function CardGrid({ tasks }: { tasks: Task[] }) {
   return (
-    <section aria-labelledby="ready-heading" className="space-y-3">
-      <h2 id="ready-heading" className="flex items-center gap-2 font-display text-xl font-semibold">
-        <CircleCheck className="size-5 text-free" aria-hidden />
-        Ready cars ({ready.length})
-      </h2>
-      {ready.length ? (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {ready.map((c) => (
-            <li key={c.rego} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-3 py-2">
-              <RegoPlate rego={c.rego} />
-              <span className="text-sm text-ink-muted">{carPlace(c, state.yards)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-ink-muted">No cars ready yet.</p>
-      )}
-    </section>
+    <ul className="grid gap-3 md:grid-cols-2">
+      {tasks.map((t) => (
+        <li key={t.id}>
+          <TaskCard task={t} />
+        </li>
+      ))}
+    </ul>
   )
 }
 
-interface ColumnProps {
-  title: string
-  tasks: Task[]
-  empty: string
-  ordered?: boolean
-  action?: (task: Task) => ReactNode
-  /** Replaces the plain card, e.g. the queued column's edit form. */
-  item?: (task: Task) => ReactNode
+/** A "More" button that opens the less-used actions on their own row of the card. */
+function More({ label, children }: { label: string; children: ReactNode }) {
+  const [shown, setShown] = useState(false)
+  const id = useId()
+  return (
+    <>
+      <button type="button" aria-expanded={shown} aria-controls={id} aria-label={`More for ${label}`} onClick={() => setShown(!shown)} className={`${BTN} grid size-11 place-items-center !p-0`}>
+        <Ellipsis aria-hidden className="size-5" />
+      </button>
+      <div id={id} hidden={!shown} className="flex basis-full gap-2">
+        {children}
+      </div>
+    </>
+  )
 }
 
 const PRIORITIES: Priority[] = ['high', 'medium', 'low']
-const PRIORITY_LABELS: Record<Priority, string> = { high: 'High', medium: 'Medium', low: 'Low' }
+const PRIORITY_SHORT: Record<Priority, string> = { high: 'High', medium: 'Med', low: 'Low' }
 
 /** Tracy and RJ's one-tap priority on a queued card. Blank priority shows as Medium, the same as the queue treats it. */
 function PriorityButtons({ label, value, onPick }: { label: string; value: Priority; onPick: (p: Priority) => void }) {
@@ -276,31 +396,11 @@ function PriorityButtons({ label, value, onPick }: { label: string; value: Prior
           aria-pressed={p === value}
           // Not disabled: the focused button stays focusable after the tap re-sorts the board.
           onClick={() => p !== value && onPick(p)}
-          className={`px-3 py-2 text-sm font-semibold ${p === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+          className={`min-h-11 min-w-11 px-2 text-sm font-semibold focus-visible:-outline-offset-2 ${p === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
         >
-          {PRIORITY_LABELS[p]}
+          {PRIORITY_SHORT[p]}
         </button>
       ))}
-    </div>
-  )
-}
-
-function Column({ title, tasks, empty, ordered = false, action, item }: ColumnProps) {
-  const List = ordered ? 'ol' : 'ul'
-  return (
-    <div className="space-y-3">
-      <h2 className="label">
-        {title} ({tasks.length})
-      </h2>
-      {tasks.length ? (
-        <List className="space-y-3">
-          {tasks.map((t) => (
-            <li key={t.id}>{item ? item(t) : <TaskCard task={t}>{action?.(t)}</TaskCard>}</li>
-          ))}
-        </List>
-      ) : (
-        <p className="text-sm text-ink-muted">{empty}</p>
-      )}
     </div>
   )
 }

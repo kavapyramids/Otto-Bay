@@ -21,6 +21,13 @@ export function timeLabel(due: Date, now: Date): string {
   return ms >= 0 ? `due in ${Math.floor(ms / MINUTE_MS)} min` : `${Math.max(1, Math.floor(-ms / MINUTE_MS))} min overdue`
 }
 
+/** Whole minutes a job finished after its Done by time, at least 1, or null when it was on time (or has no Done by). One rule for the chart, the strip and the activity line. */
+export function lateMinutes(doneBy: string | null, finishedAt: string): number | null {
+  if (!doneBy) return null
+  const ms = Date.parse(finishedAt) - Date.parse(doneBy)
+  return ms > 0 ? Math.max(1, Math.floor(ms / MINUTE_MS)) : null
+}
+
 /** "HH:MM" from <input type="time"> as an ISO time: today, or tomorrow if that time has already gone (00:30 typed at 11pm). */
 export function nextAt(hhmm: string, now: Date): string {
   const [h, m] = hhmm.split(':').map(Number)

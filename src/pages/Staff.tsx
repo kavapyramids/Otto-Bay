@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
+import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
@@ -13,7 +14,7 @@ export interface ShownPin {
   added: boolean
 }
 
-const ROW_BTN = 'rounded-sm border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-ink disabled:opacity-50'
+const ROW_BTN = 'min-h-11 rounded-sm border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-ink disabled:opacity-50'
 
 /** Active people first (most senior first), then turned-off logins. */
 const order = (a: Person, b: Person) => Number(b.active) - Number(a.active) || b.rank - a.rank || a.name.localeCompare(b.name)
@@ -27,7 +28,7 @@ export default function Staff() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <h1 className="font-display text-[28px] leading-8 font-bold">Staff</h1>
+      <PageHead title="Staff" note="Add people, change roles and reset PINs." />
       {shown && <PinCard shown={shown} onDone={() => setShown(null)} />}
       <AddPerson onPin={setShown} />
       <section className="space-y-2">
@@ -142,6 +143,8 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
   const [mode, setMode] = useState<Mode>('view')
   const [problem, setProblem] = useState<string | null>(null)
   const isMe = person.id === me.id
+  // A groomer is "hidden" (the Groomers panel says Hide too); anyone else is "turned off". Both do the same thing.
+  const off = person.role === 'groomer' ? 'Hide' : 'Turn off'
 
   const go = (next: Mode) => {
     setMode(next)
@@ -195,7 +198,7 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
           </p>
           <p className="text-sm text-ink-muted">
             {ROLE_NAME[person.role]}
-            {!person.active && ' · Turned off'}
+            {!person.active && (person.role === 'groomer' ? ' · Hidden' : ' · Turned off')}
           </p>
         </div>
         {mode === 'view' && canActOn(me, person) && (
@@ -208,8 +211,8 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
                 <button type="button" className={ROW_BTN} onClick={() => void resetPin()} aria-label={`Reset ${person.name}'s PIN`}>
                   Reset PIN
                 </button>
-                <button type="button" className={ROW_BTN} onClick={askOff} aria-label={`Turn off ${person.name}`}>
-                  Turn off
+                <button type="button" className={ROW_BTN} onClick={askOff} aria-label={`${off} ${person.name}`}>
+                  {off}
                 </button>
               </>
             ) : (
@@ -250,13 +253,18 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
 
       {mode === 'confirm-off' && (
         <div className="space-y-2 rounded-sm bg-overdue-tint p-3">
-          <p className="font-semibold">Turn off {person.name}'s login? They can't sign in until it's turned back on. Their history stays.</p>
+          <p className="font-semibold">
+            {off} {person.name}?{' '}
+            {person.role === 'groomer'
+              ? "They can't sign in until they're turned back on. Their history stays, and their queued jobs move to Any groomer."
+              : "They can't sign in until they're turned back on. Their history stays."}
+          </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className={BTN_MAIN} onClick={() => void setActive(false)}>
-              Turn off
+              {off}
             </button>
             <button type="button" className={BTN} onClick={() => go('view')}>
-              Keep it on
+              {person.role === 'groomer' ? 'Keep on the board' : 'Keep it on'}
             </button>
           </div>
         </div>

@@ -41,7 +41,7 @@ export default function YardMap() {
           Yards
         </h2>
         {me && canEditYards(me) && (
-          <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="text-sm font-semibold underline hover:text-red-text">
+          <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-red-text">
             Edit yard layouts
           </Link>
         )}
@@ -180,7 +180,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
             type="button"
             aria-pressed={car.status === s}
             onClick={() => car.status !== s && void setStatus(s)}
-            className={`flex items-center gap-1 px-3 py-2 text-sm font-semibold ${car.status === s ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+            className={`flex items-center gap-1 px-3 py-2 text-sm font-semibold focus-visible:-outline-offset-2 ${car.status === s ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
           >
             <StatusIcon status={s} />
             {s === 'sold' ? 'Sold' : STATUS_LABEL[s]}
@@ -283,7 +283,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
 /** Opens the car's past jobs and status changes. */
 function HistoryLink({ rego }: { rego: string }) {
   return (
-    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className="text-sm font-semibold underline hover:text-red-text">
+    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-red-text">
       History
     </Link>
   )

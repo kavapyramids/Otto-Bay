@@ -9,6 +9,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Phase 9: a clearer layout
+- **Map tab** (`/yards`) holds the yard maps and the Ready cars. Every rego and bay link opens it with that car picked
+- **Tabs by role, with icons**, and on phones a bar along the bottom with **Send a job** floating above it. Groomers get **My jobs** (the old Groomer tab) and managers and sales no longer see one
+- **Office board by groomer:** a column for each groomer and one for Any groomer, folding up on a phone. A card in a groomer's column no longer repeats "For" that groomer
+- **Today so far** at the top of the Office page: done, on the go and waiting squares, average wait, average job and on-time count, with a **job chart** that drops down (wait pale, job dark, a Now line, drawn in ink so colour is never the only cue)
+- **Send a job panel** that slides in from the side, or up from the bottom on a phone
+- **Folded sections** for Done today, Flagged, Groomers and Recent activity, remembered for each person on each device
+- **Recent activity** on the Office page and My jobs, with a link to History. Entries from earlier days show the day ("Mon 16") instead of a bare time
+- **Header** with a name menu (status, Change PIN, Switch person)
+- **The For list** in Send a job: Any groomer and each active groomer as a row with a status dot and words (Free, Busy, On a break, Off, and how many are waiting for them), in place of the drop-down. Editing a queued job uses the same list
+- **History by day:** jobs sit under "Today", "Yesterday" and then "Wed 18 Nov" headings at the yard's time. Filters, paging, the CSV and the address are unchanged
+
+### Fixed (Phase 9)
+- The job chart's "Now" label was cut off at the right edge
+- Today so far shows its three stats in one row on a phone
+- Rego plates, bay links, the priority buttons and the name menu items are at least 44px tall on a phone
+- One focus outline instead of two competing rules, with a colour that passes contrast on light and dark
+- Recent activity lines in a fold no longer have double padding
+- The job chart fits a phone's width, with "Now" on screen and no sideways scroll
+- After Cancel job, Put back in queue, Give to another groomer, Start, I'm on it or Finish, keyboard focus goes to the job's card, or to the page heading when the card has gone or is folded away
+- A flaky end-to-end test: it opened the phone search row in the moment before the app moved on to the dashboard, which closed the row
+
 ### Added
 - **More than one groomer:** a job is for a named groomer or for **Any groomer**. The For picker defaults to Any groomer when two or more groomers aren't Off, and to that groomer when only one is. Each groomer has their own queue and their own one-job lock. The person who asked, or a manager, can change who a queued job is for
 - **"I'm on it":** a groomer takes an Any-groomer job and starts it in one tap. Two groomers tapping at once can't both get it; the second is told "Tama's already on it." A groomer's Up next shows Any-groomer jobs first, then their own queue

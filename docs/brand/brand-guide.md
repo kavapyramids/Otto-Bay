@@ -41,6 +41,7 @@ Red is loud, so it is used for a few things only: the mark, the main button on a
   | Overdue | `overdue-tint` | `red-text` |
 
   The countdown is always written out ("Due in 25 min", "8 min overdue"), so the colour is never the only signal.
+- **Form fields:** text boxes, drop-downs and text areas take a `field` border (3:1 on `surface`); cards and dividers keep `line`.
 - **Text contrast:** body text is `ink` on `surface` or `surface-alt`. Red words use `red-text`, never `red`. White text only goes on `red`, `red-deep` or `asphalt`.
 
 ## Type
@@ -55,6 +56,13 @@ Red is loud, so it is used for a few things only: the mark, the main button on a
 - Squared, practical shapes: `radius-sm` on buttons, inputs and rego plates, `radius-md` on cards, `radius-pill` on status and priority chips.
 - Spacing steps of 4px. Cards use `space-4` padding; lists use `space-3` gaps.
 - Borders, not shadows. Cards get a 1px `line` border. The groomer's current task can get a 4px left stripe in its urgency colour.
+
+### Phase 9 patterns
+
+- **Folded sections:** a `radius-md` box with a 1px `line` border, a Barlow Semi Condensed title, an optional count chip and a one-line summary shown while closed. A chevron turns when it opens. The summary row is at least 52px tall.
+- **Today strip and job chart:** drawn in `ink` and `ink-muted`, never red. Done is solid, on the go is hatched, waiting is outlined, so the meaning never depends on colour. In the chart the wait is pale `ink-muted` and the job is `ink`, with a dashed `ink` Now line. Red stays for overdue and flags.
+- **Bottom tab bar (phones):** a fixed bar with an icon over a word for each tab and a red line over the current one. **Send a job** floats above it as the one red button.
+- **Slide-in panel:** Send a job and Edit open in a panel from the right on a laptop and up from the bottom on a phone, with a 1px `line` edge and no shadow, and it closes with Escape.
 
 ## Iconography
 

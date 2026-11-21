@@ -1,0 +1,74 @@
+# Groomers Bay: decisions, direction and plans
+
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 21 Nov 2026, with Phase 9 built and waiting for Karlos's review.
+
+## Where the project stands
+- **Live:** https://groomers-bay.vercel.app, Phases 1 to 8. Phase 8 (more groomers) merged as [PR #11](https://github.com/kavapyramids/Groomers-Bay/pull/11) and went live on 21 Nov 2026.
+- **In progress:** Phase 9 (clearer layout) on branch `phase-9-touch-ups`. Built and in review, not pushed.
+- **Next:** Phase 10 (profile and account), then Phase 11 (security audit). Parked: more branches and app store versions.
+- **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
+
+## How Karlos wants the work done
+- **Plan first.** Stop before every push and every PR with the full breakdown, and before anything live: migrations, Edge Function deploys, production deploys, dashboard settings, secrets.
+- **Stop for:** anything that costs money, new accounts or domains, installing a tool or package that isn't a dependency, deleting data, sign-in screens (Karlos signs in himself), and design choices he asked to make.
+- **The lead delegates.** Worker agents write the code, the lead reviews every result, and separate reviewers check each phase. Cheapest model that does the job: Sonnet for most building, Opus for the database, rules, security and hard bugs.
+- **Ponytail for all code:** the shortest working change, reuse what's there, no speculative code. Every worker loads the skill. It also keeps the Phase 11 audit small.
+- **After every phase:** update the CHANGELOG, README, CLAUDE.md, the phase's done note, the overview page and this file. Then Karlos runs `/compact` before the next phase starts.
+- **Ideas as they come:** Karlos adds ideas mid-phase. Each goes into the handoff of the phase it fits, and he's told where it went.
+- **Every phase builds features.** No pitch, demo script or story work.
+- **Writing:** NZ spelling, plain words, no em dashes in public copy, first names only, made-up regos, no customer data. Use the person's name, never "his" or "her".
+- **Never** open, print or copy `.env.local`, PINs or keys.
+
+## Product decisions so far
+### Phase 8: more groomers (live)
+- A job is for a named groomer or for **Any groomer**. Each groomer has their own one-job lock.
+- Up next for a groomer is the Any groomer jobs first, then their own.
+- "I'm on it" claims an Any groomer job. Only one groomer can win it.
+- Only Tracy and RJ can put a job in progress back in the queue or give it to another groomer.
+- Going Off or being hidden moves a groomer's queued jobs to Any groomer. On a break moves nothing. A job in progress never moves by itself.
+- A groomer finishes only their own job, and adds photos only to their own job.
+- A groomer changed to another role loses their queue to Any groomer.
+- Shift status is information only: an Off groomer can still start a job.
+- Car changes take an optional note. Car history says "Added or moved by", because the log can't tell an add from a move.
+- Only a GM manages managers (PR #10). Tracy acts on sales and groomers only.
+- The second sample groomer is Charlie.
+
+### Phase 9: clearer layout (in progress)
+- **Direction A, the board by groomer,** with all of A's design choices. Mock-up: `docs/design/phase-9-directions.html`.
+- **From direction B, only these three:** the job chart by number plate (hidden until "Today so far" is clicked, then it drops down), icons on the tabs, and the bottom tab bar on phones with Send a job floating above it.
+- **History** is a recent-activity panel on the right of Office with an "All history" link. It is no longer a tab.
+- **Tabs by role:** groomers get My jobs, Map, Office. Sales get Office, Map. Tracy and RJ get Office, Map, Reports, Staff. Managers and sales no longer have a Groomer tab.
+- **The map has its own tab** (`/yards`), with the Ready cars list.
+- "Today" on the strip counts every job still open, even one asked yesterday, plus jobs finished since midnight.
+- Three colour tokens were darkened for contrast: form field borders, and the "due soon" yellow and "due very soon" orange text in light mode.
+- The "For" picker in the Send a job panel is a list, as A drew it: Any groomer, then each groomer with their status and jobs waiting.
+- History is grouped by day (Today, Yesterday, then dates).
+- Karlos asked for every open item to be fixed before the PR (22 Nov): the flaky test, the job chart on a phone, keyboard focus after an action, History by day and the For list.
+
+## Plans for the phases ahead
+### Phase 10: profile and account (`phase-10.md`)
+- A profile icon next to the search opens name, role, work email, Change PIN, alert switches and Sign out.
+- **Appearance:** Light, Dark or Match my device, saved on the device (Karlos, 21 Nov).
+- Forgot PIN by work email, and "car is ready" emails with an on/off switch.
+- **Needs Karlos first:** an email service and most likely a domain. Stop early with options and prices.
+- **PIN-only sign-in screen** (Karlos's idea, to confirm before building): "Please enter your staff PIN" with no list of names. Still to settle: unique PINs, guessing being easier across every login at once (tighter lockout or 8 numbers), and demo mode keeping the pick-a-person screen.
+- **Easy test PINs** (123456 and so on) never go on the live site, which is public. Use demo mode or a separate test project.
+
+### Phase 11: security audit (`phase-11.md`)
+- Audit the whole app, fix every risk found, line up the migration history and connect Supabase to GitHub.
+- Already noted for it: the storage policy lets any groomer upload a photo file into any job's folder; the signed-out Realtime check reported "CLOSED" in the last live check and needs a proper look.
+
+## Live setup lessons
+- **Compare live's migration history with the repo before applying any migration.** PR #10's migration was merged but never applied, and Phase 8's migration broke staff changes on live until the missing pieces were applied by hand. Live's history uses different version numbers from the repo files.
+- Production deploys go through the Vercel API as `kavapyramids`, because Hobby blocks `karlos-h` commits. A red Vercel check on a PR is that block.
+- Migrations and Edge Functions go through the Supabase MCP. `send-alerts` is deployed as `send-alerts/index.ts` plus `_shared/alertRules.ts`, with `verify_jwt` off.
+- `check-live.mjs` runs from `.claude/worktrees/phase-3-supabase` and resets the live board. It needs a groomer login named Charlie.
+- A migration can be tested first in an in-memory Postgres (PGlite via a one-off `npx` download, nothing added to the project). It can't test two people acting at the same instant.
+- For a quick look at every role, use demo mode locally: pick anyone, no PIN.
+
+## Still open with Karlos
+- Real yard sizes from Miles.
+- "K&P Enterprise" or "KP Enterprise". The app says KP Enterprise.
+- Karlos tested the live site (Phase 8) on an iPhone on 22 Nov: good, no errors. Still to test: push with the app closed from the Home Screen, an Android phone, and the Phase 9 screens on a phone once live (bottom tab bar, name menu, Send a job panel, job chart).
+- Paid Supabase and Vercel plans once Miles uses it daily.
+- Left open from Phase 9 (Karlos's OK to carry them, 22 Nov), detail in `phase-9.md`: the Send a job panel's fields look narrow on a phone and the Any groomer status wraps; the five open-item fixes had no separate review, so the Phase 11 audit should look at them.

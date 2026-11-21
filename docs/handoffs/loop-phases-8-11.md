@@ -55,7 +55,8 @@ Work one phase at a time, in order. Karlos follows along and steps in at the sto
      - `database-reviewer` when SQL changed.
    - **Fix** every critical and high finding, and the medium ones where practical.
    - **Screens:** check new screens at 375px and on a laptop, in light and dark mode, against the brand guide.
-   - **Notes:** add a "Phase <n> done" note to the handoff, and update the README, CHANGELOG and CLAUDE.md (the Stack and Layout lines if dependencies or routes changed).
+   - **Notes:** add a "Phase <n> done" note to the handoff, and update the README, CHANGELOG and CLAUDE.md (the Stack and Layout lines if dependencies or routes changed). The CHANGELOG gets an entry for every phase, without exception (Karlos, 21 Nov 2026).
+   - **Decisions:** keep `docs/handoffs/session-notes.md` current with every decision, the direction and the plans ahead, as they're made and again at the end of the phase.
 8. **Before any push or PR: stop.** Give Karlos the full breakdown, then wait for his OK and review:
    - what was built, slice by slice;
    - the decisions you made and why;
@@ -76,6 +77,10 @@ Work one phase at a time, in order. Karlos follows along and steps in at the sto
     - check `/`, `/office`, `/groomer` and the phase's new pages on production;
     - run `check-live.mjs`;
     - update the overview page.
+
+    - **compact the session** (added by Karlos, 21 Nov 2026):
+      1. update `docs/handoffs/session-notes.md` with what must survive: where the project stands, Karlos's decisions and preferences, live setup lessons, what's open, and what the next phase starts with;
+      2. ask Karlos to run `/compact` (the lead can't run it itself), with a one-line instruction to keep those notes.
 
     Then start the next phase.
 

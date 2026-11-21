@@ -11,10 +11,11 @@
   --color-surface: #ffffff;
   --color-surface-alt: #f9f9f9;
   --color-line: #dddddd;
+  --color-field: #767676;
   --color-free: #0f7b3f;
-  --color-soon: #9a6b00;
+  --color-soon: #8a5f00;
   --color-soon-tint: #fff6d6;
-  --color-close: #c24e00;
+  --color-close: #a84300;
   --color-close-tint: #ffe8d6;
   --color-overdue-tint: #fde3e5;
 
@@ -35,6 +36,7 @@
     --color-surface: #141413;
     --color-surface-alt: #1d1d1b;
     --color-line: #3a3a37;
+    --color-field: #8a8a86;
     --color-free: #3ddc84;
     --color-soon: #f5c542;
     --color-soon-tint: #332a07;
@@ -53,13 +55,30 @@
   input,
   select,
   textarea {
-    @apply min-w-0 rounded-sm border border-line bg-surface px-3 py-2 text-ink;
+    @apply min-w-0 rounded-sm border border-field bg-surface px-3 py-2 text-ink;
   }
   dialog {
     @apply m-auto w-[min(24rem,calc(100vw-2rem))] rounded-md border border-line bg-surface p-4 text-ink;
   }
   dialog::backdrop {
     background: rgb(0 0 0 / 0.5);
+  }
+  /* One visible focus ring for every control, in both themes (red text colour is tuned for contrast on each surface). */
+  :focus-visible {
+    outline: 2px solid var(--color-red-text);
+    outline-offset: 2px;
+  }
+  /* Tap targets: 44px on phones. Focused controls scroll clear of the tab bar and the floating button. */
+  @media (max-width: 639px) {
+    html {
+      scroll-padding-bottom: 8rem;
+    }
+    button:not([role='switch']),
+    select,
+    input:not([type='checkbox'], [type='radio']),
+    summary {
+      min-height: 44px;
+    }
   }
 }
 
@@ -70,4 +89,51 @@
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--color-ink-muted);
+}
+
+/* The Send a job panel (components/Drawer.tsx): from the right on a laptop, up from the bottom on a phone. */
+dialog.drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(26rem, 100vw);
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  overflow-y: auto;
+  border-width: 0 0 0 1px;
+  border-radius: 0;
+  animation: drawer-in 0.2s ease-out;
+}
+@media (max-width: 639px) {
+  dialog.drawer {
+    inset: auto 0 0 0;
+    width: 100%;
+    height: auto;
+    max-height: 92dvh;
+    border-width: 1px 0 0;
+    border-radius: 12px 12px 0 0;
+    animation-name: drawer-up;
+  }
+}
+@keyframes drawer-in {
+  from {
+    transform: translateX(100%);
+  }
+}
+@keyframes drawer-up {
+  from {
+    transform: translateY(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.drawer {
+    animation: none;
+  }
+}
+
+/* A refused write shows inside the open panel or dialog, so the page banner behind it steps aside. */
+body:has(dialog[open]) .app-error {
+  display: none;
 }

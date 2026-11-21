@@ -1,15 +1,16 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { makeTask } from '../domain/fixtures.ts'
+import type { Task } from '../domain/types.ts'
 import { CARS, STAFF } from '../data/seed.ts'
 import TaskForm from './TaskForm.tsx'
 
 afterEach(cleanup)
 
 const LOCK = "Eyad is on a job. Add this to Eyad's queue, or sort it yourself?"
-const common = { staff: STAFF, cars: CARS }
+const common = { staff: STAFF, tasks: [] as Task[], cars: CARS }
 
 function setup(isBusy: boolean) {
   const onSubmit = vi.fn(async () => true)
@@ -51,7 +52,7 @@ describe('TaskForm edit mode', () => {
     render(<TaskForm askFor={() => LOCK} {...common} onSubmit={onSubmit} editing={task} onCancel={() => {}} />)
     const user = userEvent.setup()
     expect(screen.getByRole('heading', { name: 'Change this job' })).toBeTruthy()
-    expect((screen.getByLabelText('Type') as HTMLSelectElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Job') as HTMLSelectElement).disabled).toBe(true)
     expect((screen.getByLabelText('Rego') as HTMLInputElement).value).toBe('GBA202')
     expect((screen.getByLabelText('Time') as HTMLInputElement).value).toBe('15:30')
     await user.selectOptions(screen.getByLabelText('Priority'), 'high')
@@ -96,18 +97,53 @@ describe('TaskForm question wording', () => {
   })
 })
 
-describe('TaskForm "For" picker', () => {
-  it('lists the active groomers and Any groomer, and sends to the pick', async () => {
+describe('TaskForm "For" list', () => {
+  const forList = () => screen.getByRole('radiogroup', { name: 'For' })
+  const radio = (name: RegExp) => screen.getByRole('radio', { name })
+
+  it('is a radio group: Any groomer first, then each active groomer, and sends to the pick', async () => {
     const onSubmit = vi.fn(async () => true)
     render(<TaskForm askFor={() => null} {...common} assignedTo={null} onSubmit={onSubmit} />)
     const user = userEvent.setup()
-    const pick = screen.getByLabelText('For') as HTMLSelectElement
-    expect([...pick.options].map((o) => o.text)).toEqual(['Any groomer', 'Eyad', 'Charlie'])
+    expect(within(forList()).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0].textContent)).toEqual([
+      'Any groomerFirst free groomer takes it',
+      'EyadFree',
+      'CharlieFree',
+    ])
+    expect((radio(/^Any groomer/) as HTMLInputElement).checked).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ assignedTo: null }), undefined)
-    await user.selectOptions(pick, 'Charlie')
+    await user.click(radio(/^Charlie/))
     await user.click(screen.getByRole('button', { name: 'Send to Charlie' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ assignedTo: 'charlie' }), undefined)
+  })
+
+  it('arrow keys move the pick', async () => {
+    render(<TaskForm askFor={() => null} {...common} assignedTo={null} onSubmit={async () => true} />)
+    const user = userEvent.setup()
+    radio(/^Any groomer/).focus()
+    await user.keyboard('{ArrowDown}')
+    expect((radio(/^Eyad/) as HTMLInputElement).checked).toBe(true)
+    expect(screen.getByRole('button', { name: 'Send to Eyad' })).toBeTruthy()
+  })
+
+  it("says each groomer's status in words, with how many jobs wait for them", () => {
+    const tasks = [
+      makeTask({ id: 'a', assignedTo: 'eyad', status: 'in_progress', startedAt: '2026-11-24T09:05:00' }),
+      makeTask({ id: 'b', assignedTo: 'eyad' }),
+      makeTask({ id: 'c', assignedTo: 'charlie' }),
+      makeTask({ id: 'd', assignedTo: 'charlie' }),
+    ]
+    const staff = STAFF.map((s) => (s.id === 'charlie' ? { ...s, shiftStatus: 'on_break' as const } : s))
+    render(<TaskForm askFor={() => null} staff={staff} tasks={tasks} cars={CARS} assignedTo={null} onSubmit={async () => true} />)
+    expect(radio(/^Eyad/).closest('label')?.textContent).toBe('EyadBusy, 1 waiting')
+    expect(radio(/^Charlie/).closest('label')?.textContent).toBe('CharlieOn a break, 2 waiting')
+  })
+
+  it('says Off for a groomer who is off and has nothing waiting', () => {
+    const staff = STAFF.map((s) => (s.id === 'charlie' ? { ...s, shiftStatus: 'off' as const } : s))
+    render(<TaskForm askFor={() => null} staff={staff} tasks={[]} cars={CARS} assignedTo={null} onSubmit={async () => true} />)
+    expect(radio(/^Charlie/).closest('label')?.textContent).toBe('CharlieOff')
   })
 
   it('asks the question for the groomer picked, and never for Any groomer', async () => {
@@ -116,7 +152,7 @@ describe('TaskForm "For" picker', () => {
     const user = userEvent.setup()
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenCalledTimes(1)
-    await user.selectOptions(screen.getByLabelText('For'), 'Charlie')
+    await user.click(radio(/^Charlie/))
     await user.click(screen.getByRole('button', { name: 'Send to Charlie' }))
     expect(screen.getByText(/Charlie is off/)).toBeTruthy()
     expect(onSubmit).toHaveBeenCalledTimes(1)
@@ -126,8 +162,8 @@ describe('TaskForm "For" picker', () => {
     const onSubmit = vi.fn(async () => true)
     render(<TaskForm askFor={() => 'ignored'} {...common} editing={makeTask({ assignedTo: 'eyad' })} onCancel={() => {}} onSubmit={onSubmit} />)
     const user = userEvent.setup()
-    expect((screen.getByLabelText('For') as HTMLSelectElement).value).toBe('eyad')
-    await user.selectOptions(screen.getByLabelText('For'), 'Any groomer')
+    expect((radio(/^Eyad/) as HTMLInputElement).checked).toBe(true)
+    await user.click(radio(/^Any groomer/))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ assignedTo: null }), undefined)
   })

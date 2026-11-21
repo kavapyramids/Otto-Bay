@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
 import { makeTask } from './fixtures.ts'
-import { buildReport, rangeStart } from './reports.ts'
+import { buildReport, rangeStart, todayJobs, todaySummary } from './reports.ts'
 import type { Task } from './types.ts'
 
 // Wednesday 25 Nov 2026, 2pm local time.
@@ -118,7 +118,9 @@ describe('buildReport', () => {
 
   it('an empty range gives zeros and no averages', () => {
     const r = buildReport([], [], STAFF, 'today', NOW)
-    expect(r).toMatchObject({ jobsDone: 0, avgWaitMin: null, avgJobMin: null, late: 0, flagged: 0, sortedMyself: 0, byType: [], byAsker: [], byHour: [], flags: [], byGroomer: [] })
+    expect(r).toMatchObject({ jobsDone: 0, avgWaitMin: null, avgJobMin: null, late: 0, flagged: 0, sortedMyself: 0, byType: [], byAsker: [], byHour: [], flags: [] })
+    // Every active groomer is still listed, with 0.
+    expect(r.byGroomer.map((g) => g.jobsDone)).toEqual(STAFF.filter((s) => s.role === 'groomer' && s.active).map(() => 0))
   })
 })
 
@@ -152,5 +154,70 @@ describe('By groomer (Phase 8)', () => {
       { label: 'Eyad', jobsDone: 1, avgJobMin: 20 },
       { label: 'Eyad', jobsDone: 1, avgJobMin: 40 },
     ])
+  })
+})
+
+describe('today at the yard (Phase 9)', () => {
+  const tasks = [
+    done('2026-11-25T08:10:00', 10, 30, { id: 'a', rego: 'GBA101', doneBy: new Date('2026-11-25T09:00:00').toISOString() }), // finishes 8:50, on time
+    done('2026-11-25T09:00:00', 20, 20, { id: 'b', rego: 'GBA414', assignedTo: 'charlie', doneBy: new Date('2026-11-25T09:30:00').toISOString() }), // finishes 9:40, 10 min late
+    done('2026-11-25T10:00:00', 30, 10, { id: 'c', type: 'Airport pickup' }),
+    done('2026-11-24T09:00:00', 5, 25, { id: 'yesterday' }),
+    makeTask({ id: 'go', status: 'in_progress', rego: 'GBB616', createdAt: '2026-11-25T12:00:00', startedAt: '2026-11-25T12:10:00' }),
+    makeTask({ id: 'wait', rego: 'GBB404', createdAt: '2026-11-25T13:00:00' }),
+    makeTask({ id: 'any', assignedTo: null, createdAt: '2026-11-25T13:30:00' }),
+    makeTask({ id: 'cancelled', status: 'cancelled', createdAt: '2026-11-25T12:00:00' }),
+  ]
+
+  it('counts done, on the go and waiting, with averages and the on-time count', () => {
+    expect(todaySummary(tasks, STAFF, NOW)).toMatchObject({ done: 3, onTheGo: 1, waiting: 2, avgWaitMin: 20, avgJobMin: 20, onTime: 1, onTimeOf: 2 })
+  })
+
+  it('lists every active groomer, with 0 jobs and no average when they have none', () => {
+    expect(todaySummary(tasks, STAFF, NOW).groomers).toEqual([
+      { id: 'eyad', name: 'Eyad', jobsDone: 2, avgJobMin: 20 },
+      { id: 'charlie', name: 'Charlie', jobsDone: 1, avgJobMin: 20 },
+    ])
+    const crew = STAFF.map((p) => (p.id === 'charlie' ? { ...p, active: false } : p))
+    expect(todaySummary([], crew, NOW).groomers).toEqual([{ id: 'eyad', name: 'Eyad', jobsDone: 0, avgJobMin: null }])
+  })
+
+  it('an empty day is all zeros', () => {
+    expect(todaySummary([], STAFF, NOW)).toMatchObject({ done: 0, onTheGo: 0, waiting: 0, avgWaitMin: null, avgJobMin: null, onTime: 0, onTimeOf: 0 })
+  })
+
+  it('chart rows: asked order, rego or type, who it is for, status and minutes late', () => {
+    const rows = todayJobs(tasks, STAFF, NOW)
+    expect(rows.map((r) => [r.id, r.label, r.who, r.status])).toEqual([
+      ['a', 'GBA101', 'Eyad', 'done'],
+      ['b', 'GBA414', 'Charlie', 'done'],
+      ['c', 'Airport pickup', 'Eyad', 'done'],
+      ['go', 'GBB616', 'Eyad', 'on_the_go'],
+      ['wait', 'GBB404', 'Eyad', 'waiting'],
+      ['any', 'Groom car', 'Any groomer', 'waiting'],
+    ])
+    expect(rows.map((r) => r.lateMin)).toEqual([null, 10, null, null, null, null])
+    expect(rows[3].finishedAt).toBeNull()
+  })
+
+  it('late is the same everywhere: seconds past Done by is "1 min late", not on time', () => {
+    const by = new Date('2026-11-25T09:00:00').toISOString()
+    const seconds = done('2026-11-25T08:00:00', 10, 50, { id: 's', doneBy: by, finishedAt: new Date('2026-11-25T09:00:30').toISOString() })
+    expect(todayJobs([seconds], STAFF, NOW)[0].lateMin).toBe(1)
+    expect(todaySummary([seconds], STAFF, NOW)).toMatchObject({ onTime: 0, onTimeOf: 1 })
+  })
+
+  it('done count matches the Done today fold, even for a job with no start time', () => {
+    const noStart = done('2026-11-25T09:00:00', 0, 10, { id: 'ns', startedAt: null })
+    expect(todaySummary([noStart], STAFF, NOW)).toMatchObject({ done: 1, avgJobMin: null })
+  })
+
+  it('uses NZ midnight on a London laptop', () => {
+    inZone('Europe/London', () => {
+      const nz = new Date('2026-11-25T14:00:00+13:00')
+      const early = done('2026-11-25T00:30:00+13:00', 5, 10, { id: 'early' })
+      const old = done('2026-11-24T23:30:00+13:00', 5, 10, { id: 'old' })
+      expect(todaySummary([early, old], STAFF, nz).done).toBe(1)
+    })
   })
 })

@@ -1,5 +1,5 @@
 import { TZDate } from '@date-fns/tz'
-import { format, startOfMonth } from 'date-fns'
+import { format, startOfMonth, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
 import { inYard, YARD_TZ } from '../lib/time.ts'
 import { TASK_TYPES, type Staff, type Task, type TaskType } from './types.ts'
@@ -152,6 +152,31 @@ export function historyRows(tasks: Task[], log: LogEntry[]): HistoryRow[] {
       note: null,
     }))
   return [...jobs, ...selfSorted].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+}
+
+export interface HistoryDay {
+  /** "Today", "Yesterday", or "Wed 18 Nov" (the year too when it isn't this year). */
+  label: string
+  rows: HistoryRow[]
+}
+
+/** Newest-first rows grouped under their day at the yard. Pure, so more rows added to the end only grow the right groups. */
+export function groupByDay(rows: HistoryRow[], now: Date): HistoryDay[] {
+  const day = (d: Date | string) => format(new TZDate(new Date(d), YARD_TZ), 'yyyy-MM-dd')
+  const today = day(now)
+  const yesterday = format(subDays(new TZDate(now, YARD_TZ), 1), 'yyyy-MM-dd')
+  const days: (HistoryDay & { key: string })[] = []
+  for (const row of rows) {
+    const key = day(row.at)
+    const last = days[days.length - 1]
+    if (last?.key === key) last.rows.push(row)
+    else {
+      const sameYear = key.slice(0, 4) === today.slice(0, 4)
+      const label = key === today ? 'Today' : key === yesterday ? 'Yesterday' : format(new TZDate(row.at, YARD_TZ), sameYear ? 'EEE d MMM' : 'EEE d MMM yyyy')
+      days.push({ key, label, rows: [row] })
+    }
+  }
+  return days.map(({ label, rows }) => ({ label, rows }))
 }
 
 /** For a car's history: when its last Groom job finished, and how many finished this month (NZ). */

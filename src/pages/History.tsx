@@ -1,22 +1,24 @@
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
-import { Download, Flag } from 'lucide-react'
+import { ArrowLeft, Download, Flag } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
+import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
-import { carSummary, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
+import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
 import { canEditYards } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
 
+const dayId = (label: string) => `history-day-${label.replace(/\s+/g, '-')}`
 const when = (iso: string) => format(new TZDate(iso, YARD_TZ), 'EEE d MMM yyyy, h:mm aaa')
 
 /** Everyone's job history (Phase 6): filters live in the URL, rows load 50 at a time, managers export CSV. */
 export default function History() {
-  const { state, store } = useApp()
+  const { state, store, now } = useApp()
   const me = useMe()
   const [params, setParams] = useSearchParams()
   const filters = readFilters(params)
@@ -92,15 +94,20 @@ export default function History() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-[28px] leading-8 font-bold">History</h1>
-        {canEditYards(me) && (
-          <button type="button" className={`${BTN} flex items-center gap-2`} onClick={() => void exportCsv().catch((e: unknown) => setFailed(String(e)))}>
-            <Download className="size-4" aria-hidden />
-            Download CSV
-          </button>
-        )}
-      </div>
+      <PageHead title="History" note="Every job, newest first.">
+        <div className="flex flex-wrap gap-2">
+          <Link to={me.role === 'groomer' ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
+            <ArrowLeft className="size-4" aria-hidden />
+            {me.role === 'groomer' ? 'Back to My jobs' : 'Back to Office'}
+          </Link>
+          {canEditYards(me) && (
+            <button type="button" className={`${BTN} flex items-center gap-2`} onClick={() => void exportCsv().catch((e: unknown) => setFailed(String(e)))}>
+              <Download className="size-4" aria-hidden />
+              Download CSV
+            </button>
+          )}
+        </div>
+      </PageHead>
 
       <form role="search" aria-label="Filter the history" className="grid grid-cols-2 gap-3 rounded-md border border-line bg-surface p-4 sm:grid-cols-3" onSubmit={(e) => e.preventDefault()}>
         <label className="grid gap-1">
@@ -151,12 +158,12 @@ export default function History() {
             onChange={(e) => set({ rego: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') || null })}
           />
         </label>
-        <label className="flex items-center gap-2 self-end pb-2">
+        <label className="flex min-h-11 items-center gap-2 self-end">
           <input type="checkbox" checked={draft.flagged} className="size-5 accent-red" onChange={(e) => set({ flagged: e.target.checked })} />
           Flagged only
         </label>
         {key && (
-          <button type="button" className="col-span-full justify-self-start text-sm underline" onClick={() => setParams({}, { replace: true })}>
+          <button type="button" className="col-span-full inline-flex min-h-11 items-center justify-self-start text-sm underline" onClick={() => setParams({}, { replace: true })}>
             Clear filters
           </button>
         )}
@@ -170,32 +177,43 @@ export default function History() {
         </p>
       )}
       {rows.length ? (
-        <ol aria-label="Past jobs" className="space-y-3">
-          {rows.map((r) => (
-            <li key={r.id}>
-              <article aria-label={`${r.type ?? 'Sorted it myself'}${r.rego ? ` ${r.rego}` : ''}`} className="rounded-md border border-line bg-surface p-3">
-                <p className="flex flex-wrap items-center gap-2 text-sm">
-                  <span className="font-mono text-ink-muted">{when(r.at)}</span>
-                  <span className={`rounded-full border px-2 text-xs font-semibold ${r.kind === 'done' ? 'border-free text-free' : 'border-line text-ink-muted'}`}>{KIND_LABEL[r.kind]}</span>
-                  {r.flagged && (
-                    <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">
-                      <Flag className="size-3" aria-hidden />
-                      Flagged
-                    </span>
-                  )}
-                </p>
-                <p className="mt-1 flex flex-wrap items-center gap-2">
-                  <span className="font-display text-lg font-bold">{r.type ?? 'Sorted it myself'}</span>
-                  {r.rego && <RegoPlate rego={r.rego} />}
-                </p>
-                <p className="mt-1 text-sm text-ink-muted">
-                  {r.kind === 'sorted_myself' ? `${name(r.askedBy)} sorted it themselves` : `Asked by ${name(r.askedBy)}`}
-                  {r.groomer && ` · Groomer ${name(r.groomer)}`}
-                  {r.details && ` · ${r.details}`}
-                </p>
-                {r.note && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{r.note}”</p>}
-                {r.kind === 'done' && r.type && <PhotoThumbs task={{ id: r.id, type: r.type, rego: r.rego }} />}
-              </article>
+        <ol aria-label="Past jobs" className="space-y-6">
+          {groupByDay(rows, now).map((day) => (
+            <li key={day.label}>
+              <section aria-labelledby={dayId(day.label)}>
+                <h2 id={dayId(day.label)} className="mb-3 font-display text-xl font-semibold">
+                  {day.label}
+                </h2>
+                <ol className="space-y-3">
+                  {day.rows.map((r) => (
+                    <li key={r.id}>
+                      <article aria-label={`${r.type ?? 'Sorted it myself'}${r.rego ? ` ${r.rego}` : ''}`} className="rounded-md border border-line bg-surface p-3">
+                        <p className="flex flex-wrap items-center gap-2 text-sm">
+                          <span className="font-mono text-ink-muted">{when(r.at)}</span>
+                          <span className={`rounded-full border px-2 text-xs font-semibold ${r.kind === 'done' ? 'border-free text-free' : 'border-line text-ink-muted'}`}>{KIND_LABEL[r.kind]}</span>
+                          {r.flagged && (
+                            <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">
+                              <Flag className="size-3" aria-hidden />
+                              Flagged
+                            </span>
+                          )}
+                        </p>
+                        <p className="mt-1 flex flex-wrap items-center gap-2">
+                          <span className="font-display text-lg font-bold">{r.type ?? 'Sorted it myself'}</span>
+                          {r.rego && <RegoPlate rego={r.rego} />}
+                        </p>
+                        <p className="mt-1 text-sm text-ink-muted">
+                          {r.kind === 'sorted_myself' ? `${name(r.askedBy)} sorted it themselves` : `Asked by ${name(r.askedBy)}`}
+                          {r.groomer && ` · Groomer ${name(r.groomer)}`}
+                          {r.details && ` · ${r.details}`}
+                        </p>
+                        {r.note && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{r.note}”</p>}
+                        {r.kind === 'done' && r.type && <PhotoThumbs task={{ id: r.id, type: r.type, rego: r.rego }} />}
+                      </article>
+                    </li>
+                  ))}
+                </ol>
+              </section>
             </li>
           ))}
         </ol>

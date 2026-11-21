@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
+import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { TOO_MANY_TRIES, WRONG_PIN, type SignInPerson } from '../data/backend.ts'
 import type { Role } from '../domain/types.ts'
@@ -67,12 +68,10 @@ export default function Home() {
 
   return (
     <section className="mx-auto max-w-xl space-y-6">
-      <div>
-        <h1 className="font-display text-[28px] leading-8 font-bold">Who's using Groomers Bay?</h1>
-        <p className="mt-1 text-ink-muted">
-          {authKind === 'pin' ? 'Tap your name, then enter your PIN.' : 'Pick yourself. You can switch person from the header at any time.'}
-        </p>
-      </div>
+      <PageHead
+        title="Who's using Groomers Bay?"
+        note={authKind === 'pin' ? 'Tap your name, then enter your PIN.' : 'Pick yourself. You can switch person from your name menu at any time.'}
+      />
       {GROUPS.map((group) => (
         <div key={group.title} className="space-y-2">
           <h2 className="label">{group.title}</h2>
@@ -82,7 +81,7 @@ export default function Home() {
                 <button
                   type="button"
                   onClick={() => pick(p)}
-                  className="w-full rounded-md border border-line bg-surface p-4 text-left hover:border-ink focus-visible:outline-2 focus-visible:outline-red"
+                  className="w-full rounded-md border border-line bg-surface p-4 text-left hover:border-ink"
                 >
                   <span className="block font-display text-xl font-semibold">{p.name}</span>
                   <span className="text-sm text-ink-muted">{ROLE_NAME[p.role]}</span>

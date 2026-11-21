@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import { openTab, switchPerson } from './helpers.ts'
 
 /** Phase 6, task 1: Tracy and RJ change a yard's layout; everyone else sees the maps read-only. */
 
 async function signInAs(page: Page, name: string) {
-  const switcher = page.getByRole('button', { name: 'Switch person' })
-  if (await switcher.isVisible()) await switcher.click()
+  await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
@@ -16,6 +16,7 @@ async function expectNoSidewaysScroll(page: Page) {
 test('Tracy adds a bay and renames the yard; a bay with a car in it cannot be removed', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Tracy')
+  await openTab(page, 'Map')
   await page.getByRole('link', { name: 'Edit yard layouts' }).click()
   await expect(page.getByRole('heading', { name: 'Yard layouts' })).toBeVisible()
   await expectNoSidewaysScroll(page)
@@ -32,7 +33,7 @@ test('Tracy adds a bay and renames the yard; a bay with a car in it cannot be re
   await expect(page.getByRole('status')).toHaveText('Saved. The map is updated for everyone.')
 
   // The real map shows the new bay and name.
-  await page.getByRole('link', { name: 'Back to the yards' }).click()
+  await page.getByRole('link', { name: 'Back to the map' }).click()
   await expect(page.getByRole('button', { name: 'Main display yard', exact: true })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Main display yard yard map' }).getByRole('button', { name: 'Empty, fence, bay 7' })).toBeVisible()
 })
@@ -52,6 +53,7 @@ test('a layout that breaks the rules cannot be saved', async ({ page }) => {
 test('sales and Eyad see the maps read-only, and the editor sends them back', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
+  await openTab(page, 'Map')
   await expect(page.getByRole('heading', { name: 'Yards' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Edit yard layouts' })).toHaveCount(0)
   await page.goto('/yards/edit')
@@ -62,17 +64,19 @@ test('sales and Eyad see the maps read-only, and the editor sends them back', as
   await expect(page).not.toHaveURL(/yards\/edit/)
 })
 
-test('on a phone, map bays are at least 40px and a big yard scrolls inside its box, not the page', async ({ page, isMobile }) => {
+test('on a phone, map bays are at least 44px, a big yard scrolls inside its box, and a hint says so', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone only')
   await page.goto('/')
   await signInAs(page, 'Rosie')
+  await openTab(page, 'Map')
   const bay = page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA202/ })
   await bay.scrollIntoViewIfNeeded()
   const box = await bay.locator('rect').boundingBox()
-  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(40)
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(43.5)
+  await expect(page.getByText('Swipe it sideways')).toBeVisible()
   await expectNoSidewaysScroll(page)
 
   // A car far to the right (from a search or a card) is scrolled into view inside the box.
-  await page.goto('/office?yard=main&car=GBA303')
+  await page.goto('/yards?yard=main&car=GBA303')
   await expect(page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA303/ })).toBeInViewport()
 })

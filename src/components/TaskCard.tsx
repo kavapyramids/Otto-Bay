@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
 import type { Priority, Task } from '../domain/types.ts'
+import { jobCardId } from '../lib/focus.ts'
 import { carPlace } from '../lib/slots.ts'
 import { timedLabel } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -19,13 +20,15 @@ const CARD: Record<UrgencyColour, { card: string; stripe: string; text: string }
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-/** Links to the car's bay on this page's yard map. */
+export const PLATE = 'inline-block rounded-sm border border-ink px-1.5 font-mono text-base font-semibold tracking-[0.04em] uppercase'
+
+/** Links to the car's bay on the Map page. */
 export function RegoPlate({ rego }: { rego: string }) {
   const { state } = useApp()
-  const plate = 'inline-block rounded-sm border border-ink px-1.5 font-mono text-base font-semibold tracking-[0.04em] uppercase'
+  const plate = PLATE
   if (!state.cars.some((c) => c.rego === rego)) return <span className={plate}>{rego}</span>
   return (
-    <Link to={{ search: `?car=${encodeURIComponent(rego)}` }} className={`${plate} hover:bg-ink hover:text-surface`} title="Show on the yard map">
+    <Link to={`/yards?car=${encodeURIComponent(rego)}`} className={`${plate} hover:bg-ink hover:text-surface max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center`} title="Show on the yard map">
       {rego}
     </Link>
   )
@@ -41,10 +44,14 @@ interface TaskCardProps {
   task: Task
   /** The groomer's Now card: bigger type and the urgency stripe. */
   big?: boolean
+  /** In a named groomer's column, which already says who the job is for. */
+  hideFor?: boolean
+  /** The card's heading level: h3 under a page section, h4 inside the office board. */
+  heading?: 'h3' | 'h4'
   children?: ReactNode
 }
 
-export default function TaskCard({ task, big = false, children }: TaskCardProps) {
+export default function TaskCard({ task, big = false, hideFor = false, heading: Heading = 'h3', children }: TaskCardProps) {
   const { state, now } = useApp()
   const me = useMe()
   const { colour, label } = urgency(task, now)
@@ -57,11 +64,13 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
 
   return (
     <article
+      id={jobCardId(task.id)}
+      tabIndex={-1}
       className={`rounded-md border border-line ${finished ? 'bg-surface' : style.card} ${big ? `border-l-4 ${style.stripe} p-4` : 'p-3'}`}
       aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className={`font-display font-bold ${big ? 'text-[28px] leading-8' : 'text-lg leading-6'}`}>{task.type}</h3>
+        <Heading className={`font-display font-bold ${big ? 'text-[28px] leading-8' : 'text-lg leading-6'}`}>{task.type}</Heading>
         <span className="flex gap-1">
           {task.flagged && (
             <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">
@@ -98,7 +107,7 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
         {car && (
           <li className="flex items-center gap-1">
             <MapPin className="size-4" aria-hidden />
-            <Link to={{ search: `?car=${encodeURIComponent(car.rego)}` }} className="underline hover:text-ink">
+            <Link to={`/yards?car=${encodeURIComponent(car.rego)}`} className="underline hover:text-ink max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
               {carPlace(car, state.yards)}
             </Link>
           </li>
@@ -107,8 +116,9 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
           <User className="size-4" aria-hidden />
           {asker}
         </li>
-        {task.status === 'queued' && forName && me.role !== 'groomer' && <li>For {forName}</li>}
+        {task.status === 'queued' && forName && !hideFor && me.role !== 'groomer' && <li>For {forName}</li>}
         {task.status === 'in_progress' && forName && forName !== me.name && <li>{forName}'s on it</li>}
+        {task.status === 'done' && forName && me.role !== 'groomer' && <li>Done by {forName}</li>}
         {!finished && timed && <li>{timed}</li>}
         {!finished && (
           <li className={`flex items-center gap-1 font-mono font-medium ${style.text}`}>
