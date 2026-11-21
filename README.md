@@ -22,7 +22,7 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 **For the office (sales and managers)**
 - **Today so far** sits at the top of the Office page: jobs done, on the go and waiting as a row of squares, with the average wait, the average job time and how many finished on time. Tap it to drop down the **job chart**: one line per job, pale for the wait and dark for the job, with a Now line.
 - **The board by groomer:** one column for each groomer, and one for Any groomer, each showing the groomer's status and the job they're on, then their queue. On a phone each column folds up, and the ones that need attention are open.
-- **Send a job** opens a panel from the side (up from the bottom on a phone), so the page stays calm until you need it.
+- **Send a job** opens a panel from the side (up from the bottom on a phone), so the page stays calm until you need it. Its **For** list shows Any groomer and each groomer with their status (Free, Busy, On a break, Off) and how many jobs are waiting for them.
 - **Folded sections:** Done today, Flagged and Groomers open and close, and each device remembers what you chose. Flagged opens by itself when something is flagged today.
 - **Recent activity:** the latest jobs and car changes in plain words, newest first. Entries from earlier days show the day ("Mon 16"), and today's show the time.
 - Send a task to a named groomer or to **Any groomer**: groom a car, move it to the main or a storage yard, drop it off for work, an airport pickup, or customer pickup prep.
@@ -61,7 +61,7 @@ The current task is never interrupted.
 
 **Photos on jobs.** When a groomer finishes or flags a job, they can add up to 3 photos. They're shrunk in the browser before upload (location data is left behind), kept private, and only signed-in staff can see them. They show on the job's card in Done today and Flagged, and on the reports' flags; tap one to see it full size. In demo mode, photos last until the page is closed.
 
-**History.** Every finished, cancelled and "sorted it myself" job, newest first, with filters for dates, job type, who asked, groomer, rego and flagged only. The filters live in the address, so a filtered view can be shared. **History** on a search result or a car on the map shows that car's jobs, when it was last groomed, how often this month, and its status changes. Managers can download the filtered list as a CSV file.
+**History.** Every finished, cancelled and "sorted it myself" job, newest first and grouped by day (Today, Yesterday, then the date), with filters for dates, job type, who asked, groomer, rego and flagged only. The filters live in the address, so a filtered view can be shared. **History** on a search result or a car on the map shows that car's jobs, when it was last groomed, how often this month, and its status changes. Managers can download the filtered list as a CSV file.
 
 **Find a rego.** The search box in the header finds a car from part of its rego, in any yard, with its bay, status and any open job. Tap it to open that yard's map with the car picked. It searches what's already loaded, so it works offline too. No match? The office can send a job for that rego anyway.
 

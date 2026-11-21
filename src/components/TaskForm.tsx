@@ -114,7 +114,7 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
             >
               <input type="radio" name="for" value={o.id ?? ''} checked={forId === o.id} onChange={() => setForId(o.id)} className="size-[18px] shrink-0 accent-ink" />
               {o.dot && <span aria-hidden className={`size-2 shrink-0 rounded-full ${o.dot}`} />}
-              {o.name}
+              <span className="whitespace-nowrap">{o.name}</span>
               <span className="ml-auto text-right text-[13px] text-ink-muted">{o.status}</span>
             </label>
           ))}

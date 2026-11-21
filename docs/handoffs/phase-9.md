@@ -187,9 +187,4 @@ Built on branch `phase-9-touch-ups`, 21 Nov 2026. A layout and navigation rebuil
 3. Update the overview page and `session-notes.md`, then Karlos runs `/compact`.
 
 ### Not done / later
-- The "For" picker in the Send a job panel is a drop-down, not the mock-up's list with each groomer's status.
-- On a phone the job chart scrolls sideways inside its box, and "Now" is at the right-hand end.
-- Nothing moves keyboard focus after Cancel, Start or Finish; the result is announced.
-- History is still one long list.
-- The phone e2e run of "search finds a car" in `cars-and-alerts.spec.ts` failed once for two different workers and passed on re-run: a flake to track down.
 - Not tested on a real iPhone or Android phone.
