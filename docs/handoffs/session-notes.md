@@ -4,7 +4,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 
 ## Where the project stands
 - **Live:** https://groomers-bay.vercel.app, Phases 1 to 9. Phase 9 (clearer layout) merged as [PR #12](https://github.com/kavapyramids/Groomers-Bay/pull/12) and went live on 22 Nov 2026 (deployment `dpl_7x5PxZi1s4hUbw15tsTeU8fRKoLu`, commit `7f957f4`).
-- **In progress:** Phase 10 on branch `phase-10-profile` (started 22 Nov 2026).
+- **In progress:** Phase 10 on branch `phase-10-profile` (started 22 Nov 2026). Built, reviewed and checked locally; waiting on Karlos's OK to push and open the PR. Detail and the release-day steps are in the "Phase 10 done" note in `phase-10.md`.
 - **Next:** Phase 10 (profile and account), then Phase 11 (security audit). Parked: more branches and app store versions.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
@@ -62,6 +62,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Later on 22 Nov:** the domain is **not being bought soon**. Build Forgot PIN and the car-ready emails anyway; they stay switched off (no Resend secrets) until the domain exists. Nothing in the phase waits on it.
 - **Sign in with work email and PIN** as a second way in, next to PIN only (Karlos, 22 Nov). The work email is the one Tracy and RJ set on the Staff page.
 - Lead's calls: sign-in accepts today's 6-number PINs during the changeover, and every new or changed PIN is 8 numbers; a person gets no ready email for a job they finished themselves.
+- Lead's calls after the reviews: a work email gets 5 wrong tries per device and 30 an hour from anywhere (so knowing someone's email can't easily lock them out); Change PIN is limited per person; Forgot PIN sends at most 50 emails a day; `scripts/create-logins.mjs` still makes 6-number PINs and was left alone.
 - Lead's call: appearance is applied with a `data-theme` attribute set before first paint, not CSS `light-dark()`, so older iPhones keep their colours.
 
 ### Phase 11: security audit (`phase-11.md`)

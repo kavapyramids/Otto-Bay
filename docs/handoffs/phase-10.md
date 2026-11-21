@@ -163,7 +163,10 @@ Built on branch `phase-10-profile`, 22 Nov 2026. Nothing is applied or deployed 
 Resend (free plan) and `groomersbay.com`, with no domain bought soon; PIN-only sign-in with 8 numbers; work email and PIN as a second way in; the name button stays a small menu.
 
 ### Checks
-CHECKS: lead to fill
+- 448 unit tests, typecheck, lint (0 errors) and build pass. E2E: 73 passed, 1 phone-only skip, on desktop and a 375px phone. A new e2e test serves the built app with the live site's security header, to prove the appearance script runs there.
+- The three migrations were loaded into an in-memory Postgres (PGlite, outside the repo) with a stand-in for Supabase Auth: 183 of 183 checks passed. Locks under real concurrency, real Auth tokens and the real address header are unproven until live.
+- Reviews by agents that didn't write the code: code (2 high, 5 medium), security (1 high, 3 medium, 6 low) and database (1 critical, 1 medium, 7 low). All critical, high and medium findings are fixed. Left for Phase 11: the robot check's hostname check, and three low database notes (clean-up waits, two people picking the same new PIN at the same instant, a reset link lost if the Auth update fails).
+- Open after the last automated check: the caller's address is read by skipping Cloudflare and private hops from the right of `X-Forwarded-For`. A caller sending from Cloudflare's own network could then choose their own bucket; the per-email, per-person and shop-wide limits still apply. The live check of the header in the release steps decides the final rule.
 
 ### Release day, in order (each step with Karlos's OK)
 1. **Pre-flight on live:** compare `supabase_migrations.schema_migrations` with the repo's migrations; confirm `private.outranks` exists and `staff_emails` and `pin_tries` do not; confirm `pgcrypto` is in the `extensions` schema.
