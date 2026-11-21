@@ -3,6 +3,7 @@ import { Captcha } from '../components/Captcha.tsx'
 import { BTN_MAIN } from '../components/TaskCard.tsx'
 import { newPinProblem } from '../domain/permissions.ts'
 import { captchaOn } from '../lib/captcha.ts'
+import { PIN_LENGTH } from '../lib/pinLength.ts'
 import { useApp } from '../state.tsx'
 
 const PIN_FIELDS = [
@@ -50,9 +51,9 @@ export default function ChangePin() {
             type="password"
             inputMode="numeric"
             autoComplete={f.name === 'old' ? 'current-password' : 'new-password'}
-            pattern="[0-9]{6}"
-            minLength={6}
-            maxLength={6}
+            pattern={`[0-9]{${PIN_LENGTH}}`}
+            minLength={PIN_LENGTH}
+            maxLength={PIN_LENGTH}
             required
             className="font-mono text-2xl tracking-[0.3em]"
           />

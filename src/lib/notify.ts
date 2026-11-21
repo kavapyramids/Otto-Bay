@@ -66,7 +66,7 @@ export function needsHomeScreen(): boolean {
   return ios && !standalone
 }
 
-/** Per-device "don't show this again" for the alerts prompt and the iPhone tip. Private mode just forgets. */
+/** Per-device flags (the alerts-turned-off-here choice). Private mode just forgets. */
 export function remembered(key: string): boolean {
   try {
     return localStorage.getItem(key) === '1'

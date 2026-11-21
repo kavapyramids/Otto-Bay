@@ -30,25 +30,32 @@ test('Profile opens from the name menu and shows who you are, alerts and appeara
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
 
-test('the appearance choice changes the colours and survives a reload', async ({ page }) => {
+test('Match my device follows the device, and an explicit choice beats it, even after a reload', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/')
   await signInAs(page, 'Tracy')
-  await openProfile(page)
-  await page.getByRole('radio', { name: 'Light' }).check()
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  const light = await background(page)
-  await page.getByRole('radio', { name: 'Dark' }).check()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   const dark = await background(page)
-  expect(dark).not.toBe(light)
+  await openProfile(page)
+  await expect(page.getByRole('radio', { name: 'Match my device' })).toBeChecked()
 
+  // The device switches while Match my device is chosen: the page follows.
+  await page.emulateMedia({ colorScheme: 'light' })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  const light = await background(page)
+  expect(light).not.toBe(dark)
+
+  // An explicit Dark beats a light device, and survives a reload.
+  await page.getByRole('radio', { name: 'Dark' }).check()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await expect(page.getByRole('radio', { name: 'Dark' })).toBeChecked()
   expect(await background(page)).toBe(dark)
 
+  // Back to Match my device: the (light) device wins again.
   await page.getByRole('radio', { name: 'Match my device' }).check()
-  await expect(page.locator('html')).not.toHaveAttribute('data-theme', /.*/)
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
 })
 
 test('Switch person on the Profile page goes back to the picker', async ({ page }) => {

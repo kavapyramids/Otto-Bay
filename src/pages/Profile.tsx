@@ -55,9 +55,6 @@ export default function Profile() {
       </Section>
       {authKind === 'pin' && (
         <Section id="change-pin" title="Change PIN">
-          <p className="text-sm text-ink-muted">
-            Six digits. You use it each time you sign in.
-          </p>
           <ChangePin />
         </Section>
       )}

@@ -6,7 +6,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
-    <meta name="theme-color" content="#1D1D1B" />
+    <meta name="theme-color" content="#ffffff" />
     <meta name="apple-mobile-web-app-title" content="Groomers Bay" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -16,11 +16,14 @@
     />
     <title>Groomers Bay</title>
     <script>
-      // Applies a saved Light or Dark before first paint (same key as src/lib/appearance.ts), so there is no flash.
+      // Sets data-theme (light or dark) on <html> before first paint, so there is no flash. Same rules as src/lib/appearance.ts.
+      var dark = window.matchMedia('(prefers-color-scheme: dark)').matches
       try {
         var a = localStorage.getItem('gb-appearance')
-        if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a
+        if (a === 'light' || a === 'dark') dark = a === 'dark'
       } catch (e) {}
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#141413' : '#ffffff')
     </script>
   </head>
   <body>

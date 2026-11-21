@@ -13,10 +13,12 @@ import Reports from './pages/Reports.tsx'
 import Staff from './pages/Staff.tsx'
 import Yards from './pages/Yards.tsx'
 import YardEditor from './pages/YardEditor.tsx'
+import { followDevice } from './lib/appearance.ts'
 import { unlockSoundOnFirstTap } from './lib/notify.ts'
 import { AppProvider } from './state.tsx'
 
 unlockSoundOnFirstTap()
+followDevice()
 // Shows notifications (Android Chrome needs a service worker for that) and receives Web Push. No caching.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')
 
