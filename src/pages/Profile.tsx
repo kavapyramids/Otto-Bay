@@ -6,10 +6,10 @@ import { BTN } from '../components/TaskCard.tsx'
 import type { MyProfile } from '../data/store.ts'
 import { readAppearance, saveAppearance, type Appearance } from '../lib/appearance.ts'
 import { words } from '../lib/words.ts'
+import { ROLE_NAME } from '../lib/status.ts'
 import { useApp } from '../state.tsx'
 import ChangePin from './ChangePin.tsx'
 
-const ROLE_LABEL: Record<string, string> = { groomer: 'Groomer', sales: 'Sales', manager: 'Manager', gm: 'General manager' }
 
 const CHOICES: [Appearance, string][] = [
   ['system', 'Match my device'],
@@ -91,7 +91,7 @@ export default function Profile() {
           <dt className="label self-center">Name</dt>
           <dd className="font-semibold">{me.name}</dd>
           <dt className="label self-center">Role</dt>
-          <dd>{ROLE_LABEL[me.role] ?? me.role}</dd>
+          <dd>{ROLE_NAME[me.role]}</dd>
           <dt className="label self-center">Work email</dt>
           <dd className="break-all">
             {loadError ? (
