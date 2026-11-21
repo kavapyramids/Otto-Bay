@@ -1,13 +1,47 @@
-// Groomers Bay service worker: only here so Android Chrome can show alerts as system notifications.
-// No caching (the app always loads fresh) and no push. Web Push for a closed app is a later phase.
+// Groomers Bay service worker: system notifications (Android Chrome needs a service worker for them) and Web Push,
+// so alerts still arrive when the app is closed or the phone is locked. The pushes come from the send-alerts
+// Edge Function. No caching: the app always loads fresh.
 
 self.addEventListener('install', () => self.skipWaiting())
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
 
-// Tapping a notification brings the app back to the front, or opens it.
+const windows = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+
+// A push is { title, body, tag, url }. The tag is the same as the in-app alert's, so the phone replaces rather than
+// doubles. When the app is open and in front, the in-app banner already shows it, so no notification.
+self.addEventListener('push', (event) => {
+  let alert
+  try {
+    alert = event.data.json()
+  } catch {
+    return
+  }
+  const url = typeof alert.url === 'string' && alert.url.startsWith('/') ? alert.url : '/'
+  event.waitUntil(
+    windows().then((open) => {
+      if (open.some((w) => w.visibilityState === 'visible' && w.focused)) return
+      return self.registration.showNotification(alert.title || 'Groomers Bay', {
+        body: alert.body,
+        tag: alert.tag,
+        icon: '/brand/icon-192.png',
+        badge: '/brand/icon-192.png',
+        data: { url },
+      })
+    }),
+  )
+})
+
+// Tapping a notification brings the app to the front on the right page (Eyad's dashboard or the office board),
+// or opens it there. In-app notifications carry no page: they just bring the app back.
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
+  const url = event.notification.data?.url
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => (windows[0] ? windows[0].focus() : self.clients.openWindow('/'))),
+    windows().then(async (open) => {
+      const win = open[0]
+      if (!win) return self.clients.openWindow(url || '/')
+      await win.focus()
+      if (url && new URL(win.url).pathname !== url) await win.navigate(url).catch(() => undefined)
+    }),
   )
 })

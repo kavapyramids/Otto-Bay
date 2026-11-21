@@ -14,7 +14,7 @@ import { unlockSoundOnFirstTap } from './lib/notify.ts'
 import { AppProvider } from './state.tsx'
 
 unlockSoundOnFirstTap()
-// Only shows notifications (Android Chrome needs a service worker for that). No caching, no push.
+// Shows notifications (Android Chrome needs a service worker for that) and receives Web Push. No caching.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')
 
 const router = createBrowserRouter([

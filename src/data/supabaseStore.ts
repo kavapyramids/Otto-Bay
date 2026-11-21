@@ -171,12 +171,12 @@ export function createSupabaseStore(db: Db): DataStore {
       return rows.map(toLog)
     },
 
-    // PUSH-STUBS (Phase 7 push work replaces these)
-    async savePushDevice() {
-      throw new Error('Not built yet.')
+    // Both act for the signed-in person only (the functions use auth.uid()), so the staff id isn't sent.
+    async savePushDevice(_staffId, d) {
+      check(await db.rpc('save_push_subscription', { p_endpoint: d.endpoint, p_p256dh: d.p256dh, p_auth: d.auth, p_device: d.device }))
     },
-    async removePushDevice() {
-      throw new Error('Not built yet.')
+    async removePushDevice(_staffId, endpoint) {
+      check(await db.rpc('remove_push_subscription', { p_endpoint: endpoint }))
     },
 
     async reset() {
