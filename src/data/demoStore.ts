@@ -1,16 +1,19 @@
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
-import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type StaffDraft } from './store.ts'
+import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
 
 /** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections; v5: staff active; v6: more groomers), so old browser data is replaced. */
 export const DEMO_KEY = 'groomers-bay-demo-v6'
 const KEY = DEMO_KEY
+/** Work emails and email switches, by staff id (Phase 10). Kept apart from the rest, like the staff_emails table. */
+const EMAILS_KEY = `${DEMO_KEY}-emails`
+const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -49,6 +52,17 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     storage.setItem(KEY, JSON.stringify({ ...state, photos: undefined }))
     return state
   }
+
+  function readEmails(): Record<string, MyProfile> {
+    try {
+      return (JSON.parse(storage.getItem(EMAILS_KEY) ?? '{}') as Record<string, MyProfile>) ?? {}
+    } catch {
+      // Deliberate: unreadable demo emails count as none, the same as after a reset.
+      return {}
+    }
+  }
+
+  const writeEmails = (emails: Record<string, MyProfile>) => storage.setItem(EMAILS_KEY, JSON.stringify(emails))
 
   function actor(state: AppState, staffId: string): Staff {
     const staff = state.staff.find((s) => s.id === staffId)
@@ -322,6 +336,42 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         .reverse()
     },
 
+    // Work emails sit under their own key, like the staff_emails table, and are read with the same rule as its
+    // row-level security: your own, or everyone's for Tracy and RJ. Sample people have none.
+    async myProfile(staffId) {
+      actor(read(), staffId)
+      return readEmails()[staffId] ?? NO_PROFILE
+    },
+
+    async workEmails(staffId) {
+      const me = actor(read(), staffId)
+      const out: Record<string, string> = {}
+      for (const [id, p] of Object.entries(readEmails()))
+        if (p.workEmail && (id === staffId || canManageStaff(me))) out[id] = p.workEmail
+      return out
+    },
+
+    async setWorkEmail(staffId, targetId, email) {
+      refuse(workEmailProblem(email ?? ''))
+      const clean = email?.trim().toLowerCase() || null
+      const state = read()
+      const target = findStaff(state, targetId)
+      refuse(staffChangeProblem(actor(state, staffId), target, target, state))
+      const emails = readEmails()
+      if (clean && Object.entries(emails).some(([id, p]) => id !== targetId && p.workEmail === clean))
+        throw new Error('Someone else already has that email.')
+      writeEmails({ ...emails, [targetId]: { ...(emails[targetId] ?? NO_PROFILE), workEmail: clean } })
+      return write(withLog(state, staffId, 'staff_changed', {}))
+    },
+
+    async setEmailReadyAlerts(staffId, on) {
+      actor(read(), staffId)
+      const emails = readEmails()
+      const mine = { ...(emails[staffId] ?? NO_PROFILE), emailReadyAlerts: on }
+      writeEmails({ ...emails, [staffId]: mine })
+      return mine
+    },
+
     // Demo mode has no push service: alerts reach an open app or a background tab only.
     async savePushDevice() {},
     async removePushDevice() {},
@@ -331,6 +381,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       photos = []
       files.clear()
       storage.removeItem(KEY)
+      storage.removeItem(EMAILS_KEY)
       return read()
     },
 

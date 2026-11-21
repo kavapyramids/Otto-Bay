@@ -100,6 +100,15 @@ export function staffNameProblem(name: string): string | null {
   return length >= 1 && length <= 30 ? null : 'A name needs 1 to 30 characters.'
 }
 
+/**
+ * A work email (Phase 10): blank clears it, otherwise a basic "name@place.nz" shape, at most 254 characters.
+ * Same check as private.clean_work_email in the database, which also stores it trimmed and lower-case.
+ */
+export function workEmailProblem(email: string): string | null {
+  const v = email.trim()
+  return v === '' || (v.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) ? null : "That doesn't look like an email address."
+}
+
 /** Change PIN: exactly 6 digits, typed the same twice, and not the PIN they have now. */
 export function newPinProblem(newPin: string, again: string, oldPin: string): string | null {
   if (!/^\d{6}$/.test(newPin)) return 'A PIN is 6 numbers.'

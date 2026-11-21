@@ -80,6 +80,12 @@ export interface PushDevice {
   device: string
 }
 
+/** What only the signed-in person (and Tracy and RJ) can read about them (Phase 10). Null email: none yet. */
+export interface MyProfile {
+  workEmail: string | null
+  emailReadyAlerts: boolean
+}
+
 export interface DataStore {
   load(): Promise<AppState>
   /** When the groomer it's for is busy, `choice` is required (the one-job lock). Any groomer never needs one. */
@@ -131,6 +137,17 @@ export interface DataStore {
   setStaffActive(staffId: string, targetId: string, active: boolean): Promise<AppState>
   /** Tracy or RJ give someone a new random PIN. */
   resetPin(staffId: string, targetId: string): Promise<PinResult>
+  /** The signed-in person's own work email and "car is ready" email switch (Profile page). */
+  myProfile(staffId: string): Promise<MyProfile>
+  /**
+   * Work emails by staff id, for the Staff page. Tracy and RJ get everyone's; anyone else gets only their own
+   * (row-level security). People with no email are left out.
+   */
+  workEmails(staffId: string): Promise<Record<string, string>>
+  /** Tracy or RJ add, change or clear (null or blank) a work email, for themselves or someone they outrank. Logged as staff_changed. */
+  setWorkEmail(staffId: string, targetId: string, email: string | null): Promise<AppState>
+  /** The signed-in person switches their own "car is ready" emails on or off. Returns their profile after the change. */
+  setEmailReadyAlerts(staffId: string, on: boolean): Promise<MyProfile>
   /** Alerts on this device reach this person when the app is closed (Web Push). No-op in demo mode. */
   savePushDevice(staffId: string, device: PushDevice): Promise<void>
   /** Stop push alerts to this device. No-op in demo mode. */

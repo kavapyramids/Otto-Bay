@@ -230,6 +230,32 @@ export type Database = {
         }
         Relationships: []
       }
+      staff_emails: {
+        Row: {
+          email_ready_alerts: boolean
+          staff_id: string
+          work_email: string | null
+        }
+        Insert: {
+          email_ready_alerts?: boolean
+          staff_id: string
+          work_email?: string | null
+        }
+        Update: {
+          email_ready_alerts?: boolean
+          staff_id?: string
+          work_email?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "staff_emails_staff_id_fkey"
+            columns: ["staff_id"]
+            isOneToOne: true
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       task_log: {
         Row: {
           action: Database["public"]["Enums"]["log_action"]
@@ -398,7 +424,9 @@ export type Database = {
         Args: { p_auth: string; p_device?: string; p_endpoint: string; p_p256dh: string }
         Returns: undefined
       }
+      set_email_ready_alerts: { Args: { p_on: boolean }; Returns: undefined }
       set_staff_active: { Args: { p_active: boolean; p_staff: string }; Returns: undefined }
+      set_work_email: { Args: { p_email: string; p_staff: string }; Returns: undefined }
       sign_in_list: {
         Args: never
         Returns: { login: string; name: string; role: Database["public"]["Enums"]["staff_role"] }[]

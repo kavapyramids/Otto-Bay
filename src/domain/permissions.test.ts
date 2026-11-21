@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { can, canActOn, canCancel, canEdit, canManageStaff, canRelease, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canManageStaff, canRelease, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -155,6 +155,17 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(staffNameProblem('x'.repeat(31))).toBe('A name needs 1 to 30 characters.')
     expect(staffNameProblem(' Rosie ')).toBeNull()
     expect(staffNameProblem(`  ${'x'.repeat(30)}  `)).toBeNull()
+  })
+
+  it('a work email is blank (none) or looks like an address, up to 254 characters', () => {
+    expect(workEmailProblem('')).toBeNull()
+    expect(workEmailProblem('  ')).toBeNull()
+    expect(workEmailProblem(' Rosie@Example.com ')).toBeNull()
+    expect(workEmailProblem('rosie')).toBe("That doesn't look like an email address.")
+    expect(workEmailProblem('rosie@example')).toBe("That doesn't look like an email address.")
+    expect(workEmailProblem('ro sie@example.com')).toBe("That doesn't look like an email address.")
+    expect(workEmailProblem('a@b@example.com')).toBe("That doesn't look like an email address.")
+    expect(workEmailProblem(`${'x'.repeat(243)}@example.com`)).toBe("That doesn't look like an email address.")
   })
 
   it('a new PIN is 6 digits, typed the same twice, and not the old one', () => {

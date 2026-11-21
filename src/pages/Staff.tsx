@@ -1,8 +1,8 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem } from '../domain/permissions.ts'
+import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -21,9 +21,29 @@ const order = (a: Person, b: Person) => Number(b.active) - Number(a.active) || b
 
 /** Tracy and RJ's staff page (Phase 7): add people, rename them, change roles, turn logins off or on, reset PINs. */
 export default function Staff() {
-  const { state } = useApp()
+  const { state, store } = useApp()
   const me = useMe()
   const [shown, setShown] = useState<ShownPin | null>(null)
+  // Work emails aren't in the app state (only Tracy, RJ and the person themselves may read them), so they are read
+  // here, again after every change to the state.
+  const [emails, setEmails] = useState<Record<string, string>>({})
+  const [emailsProblem, setEmailsProblem] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    store.workEmails(me.id).then(
+      (found) => {
+        if (!live) return
+        setEmails(found)
+        setEmailsProblem(null)
+      },
+      (e: unknown) => {
+        if (live) setEmailsProblem(`Couldn't load work emails. ${e instanceof Error ? e.message : String(e)}`)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [store, me.id, state])
   if (!canManageStaff(me)) return <Navigate to="/office" replace />
 
   return (
@@ -33,9 +53,14 @@ export default function Staff() {
       <AddPerson onPin={setShown} />
       <section className="space-y-2">
         <h2 className="label">Everyone</h2>
+        {emailsProblem && (
+          <p role="alert" className="font-semibold text-red-text">
+            {emailsProblem}
+          </p>
+        )}
         <ul className="divide-y divide-line rounded-md border border-line bg-surface">
           {[...state.staff].sort(order).map((person) => (
-            <StaffRow key={person.id} person={person} onPin={setShown} />
+            <StaffRow key={person.id} person={person} email={emails[person.id] ?? null} onPin={setShown} />
           ))}
         </ul>
       </section>
@@ -137,7 +162,7 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
 
 type Mode = 'view' | 'edit' | 'confirm-off'
 
-function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) => void }) {
+function StaffRow({ person, email, onPin }: { person: Person; email: string | null; onPin: (shown: ShownPin) => void }) {
   const { state, act } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
@@ -162,10 +187,19 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
     e.preventDefault()
     const data = new FormData(e.currentTarget)
     const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role }
-    const nameRule = staffNameProblem(draft.name)
-    if (nameRule) return setProblem(nameRule)
+    const nextEmail = String(data.get('email') ?? '').trim().toLowerCase() || null
+    const rule = staffNameProblem(draft.name) ?? workEmailProblem(nextEmail ?? '')
+    if (rule) return setProblem(rule)
     if (blocked(draft.role, person.active)) return
-    if (await act((store) => store.updateStaff(me.id, person.id, draft))) go('view')
+    const renamed = draft.name !== person.name || draft.role !== person.role
+    const emailChanged = nextEmail !== email
+    if (!renamed && !emailChanged) return go('view')
+    // One write, or the rename then the email: the first refusal stops it and its words show in the banner.
+    const saved = await act(async (store) => {
+      const after = renamed ? await store.updateStaff(me.id, person.id, draft) : null
+      return emailChanged || !after ? store.setWorkEmail(me.id, person.id, nextEmail) : after
+    })
+    if (saved) go('view')
   }
 
   async function setActive(active: boolean) {
@@ -200,6 +234,7 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
             {ROLE_NAME[person.role]}
             {!person.active && (person.role === 'groomer' ? ' · Hidden' : ' · Turned off')}
           </p>
+          {email && <p className="text-sm break-all text-ink-muted">{email}</p>}
         </div>
         {mode === 'view' && canActOn(me, person) && (
           <div className="flex flex-wrap gap-2">
@@ -229,6 +264,10 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
           <label className="grid flex-1 basis-40 gap-1">
             <span className="label">First name</span>
             <input name="name" required maxLength={30} defaultValue={person.name} autoComplete="off" />
+          </label>
+          <label className="grid flex-1 basis-60 gap-1">
+            <span className="label">Work email</span>
+            <input name="email" type="email" inputMode="email" maxLength={254} defaultValue={email ?? ''} autoComplete="off" placeholder="Leave blank for none" />
           </label>
           <label className="grid basis-40 gap-1">
             <span className="label">Role</span>
