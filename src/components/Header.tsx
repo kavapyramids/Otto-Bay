@@ -58,7 +58,7 @@ export default function Header() {
             <div className="ml-auto flex items-center gap-2 sm:order-last sm:ml-0">
               <button
                 type="button"
-                aria-label="Open search"
+                aria-label="Search"
                 aria-expanded={searchOpen}
                 onClick={() => setSearchPath(searchOpen ? null : pathname)}
                 className="grid size-11 place-items-center rounded-full border border-line hover:border-ink sm:hidden"
@@ -103,14 +103,25 @@ function AccountMenu({ me }: { me: Staff }) {
   const isGroomer = me.role === 'groomer'
   const shift = SHIFTS.find(([v]) => v === me.shiftStatus)?.[1]
   const close = () => setOpen(false)
-  // Close when focus leaves the button and its menu (a tap elsewhere, or Tab away).
+  const wrapper = useRef<HTMLDivElement>(null)
+  // Tabbing away closes it. A blur with no related target is iOS Safari not focusing a tapped button, so the pointer rule below handles that one.
   const leave = (e: FocusEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget)) close()
+    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) close()
   }
+  // A tap or click outside closes it.
+  useEffect(() => {
+    if (!open) return
+    const outside = (e: PointerEvent) => {
+      if (!wrapper.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
   const item = 'flex min-h-11 w-full items-center rounded-sm px-3 py-2.5 text-left font-semibold hover:bg-surface-alt'
 
   return (
     <div
+      ref={wrapper}
       className="relative"
       onBlur={leave}
       onKeyDown={(e) => {

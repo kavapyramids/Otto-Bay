@@ -14,9 +14,9 @@ export default function App() {
       <Header />
       {me && <AlertBanners />}
       {error && (
-        <div role="alert" className="flex items-start justify-between gap-3 bg-overdue-tint px-4 py-2 text-sm md:px-8">
+        <div role="alert" className="app-error flex items-start justify-between gap-3 bg-overdue-tint px-4 py-2 text-sm md:px-8">
           <span>{error}</span>
-          <button type="button" onClick={clearError} aria-label="Dismiss">
+          <button type="button" onClick={clearError} aria-label="Dismiss" className="p-2">
             <X className="size-5" aria-hidden />
           </button>
         </div>

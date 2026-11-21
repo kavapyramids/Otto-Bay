@@ -12,9 +12,9 @@ export default function ActivityFeed({ lines, now, bare = false }: { lines: Acti
       {!bare && (
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <History aria-hidden className="size-5" />
-          <h3 id="activity-heading" className="font-display text-xl font-semibold">
+          <h2 id="activity-heading" className="font-display text-xl font-semibold">
             Recent activity
-          </h3>
+          </h2>
         </div>
       )}
       {lines.length === 0 ? (

@@ -180,7 +180,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
             type="button"
             aria-pressed={car.status === s}
             onClick={() => car.status !== s && void setStatus(s)}
-            className={`flex items-center gap-1 px-3 py-2 text-sm font-semibold ${car.status === s ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+            className={`flex items-center gap-1 px-3 py-2 text-sm font-semibold focus-visible:-outline-offset-2 ${car.status === s ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
           >
             <StatusIcon status={s} />
             {s === 'sold' ? 'Sold' : STATUS_LABEL[s]}

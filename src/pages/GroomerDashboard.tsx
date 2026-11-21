@@ -14,6 +14,7 @@ import { doneToday, nowTask, upNext as queue, type FinishDetails } from '../doma
 import { todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { shrinkPhoto } from '../lib/photos.ts'
+import { useStatus } from '../lib/useStatus.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
 
@@ -24,6 +25,7 @@ const FEED_LINES = 6
 export default function GroomerDashboard() {
   const { state, now, act, error, authKind } = useApp()
   const me = useMe()
+  const [said, say] = useStatus()
   // The id of the task being finished, so the dialog never reopens on a different task.
   const [finishingId, setFinishingId] = useState<string | null>(null)
   const current = nowTask(state.tasks, state.staff, me.id)
@@ -40,15 +42,18 @@ export default function GroomerDashboard() {
   }
   const feed = activityLinesFor(state.log, state.tasks, state.staff, me.id, FEED_LINES)
   // On the Now card only, so the queue order holds: their own queued job is started; an Any-groomer job is claimed (assigned to them and started).
+  const start = async (t: Task, write: Parameters<typeof act>[0], message: string) => {
+    if (await act(write)) say(`${message} ${title(t)}.`)
+  }
   const takeButton = (t: Task, className: string) =>
     isGroomer &&
     t.status === 'queued' &&
     (t.assignedTo === null ? (
-      <button type="button" className={className} onClick={() => act((store) => store.claimTask(me.id, t.id))}>
+      <button type="button" className={className} onClick={() => void start(t, (store) => store.claimTask(me.id, t.id), "You're on")}>
         I'm on it
       </button>
     ) : t.assignedTo === me.id ? (
-      <button type="button" className={className} onClick={() => act((store) => store.startTask(me.id, t.id))}>
+      <button type="button" className={className} onClick={() => void start(t, (store) => store.startTask(me.id, t.id), 'Started')}>
         Start
       </button>
     ) : null)
@@ -67,13 +72,19 @@ export default function GroomerDashboard() {
         throw new Error(`Finished, but the photos didn't upload. ${e instanceof Error ? e.message : ''}`.trim())
       }
     })
-    if (finished) setFinishingId(null)
+    if (finished) {
+      setFinishingId(null)
+      say(`Finished ${title(current)}.`)
+    }
   }
 
   return (
     <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,40rem)_minmax(0,18.75rem)] lg:justify-between">
       <div className="min-w-0 space-y-6">
         <PageHead title={isGroomer ? 'My jobs' : "Groomers' jobs"} note={format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')} />
+        <p role="status" className="font-semibold empty:sr-only">
+          {said}
+        </p>
         {!isGroomer && (
           <p className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface p-3 text-sm text-ink-muted">
             You're seeing the groomers' screen. Only a groomer can start and finish jobs.

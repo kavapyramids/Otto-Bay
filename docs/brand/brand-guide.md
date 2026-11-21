@@ -41,6 +41,7 @@ Red is loud, so it is used for a few things only: the mark, the main button on a
   | Overdue | `overdue-tint` | `red-text` |
 
   The countdown is always written out ("Due in 25 min", "8 min overdue"), so the colour is never the only signal.
+- **Form fields:** text boxes, drop-downs and text areas take a `field` border (3:1 on `surface`); cards and dividers keep `line`.
 - **Text contrast:** body text is `ink` on `surface` or `surface-alt`. Red words use `red-text`, never `red`. White text only goes on `red`, `red-deep` or `asphalt`.
 
 ## Type

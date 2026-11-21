@@ -18,6 +18,7 @@ const min = (m: number | null) => (m === null ? 'none yet' : `${m} min`)
 export default function TodayStrip({ summary, jobs, now }: { summary: TodaySummary; jobs: JobRow[]; now: Date }) {
   const [open, setOpen] = useState(false)
   const panel = useId()
+  const stats = useId()
   const line = `${summary.done} done, ${summary.onTheGo} on the go, ${summary.waiting} waiting`
   const sorted = ORDER.flatMap((s) => jobs.filter((j) => j.status === s))
 
@@ -26,7 +27,10 @@ export default function TodayStrip({ summary, jobs, now }: { summary: TodaySumma
       <button
         type="button"
         aria-expanded={open}
-        aria-controls={panel}
+        aria-controls={open ? panel : undefined}
+        // The name is the heading and the count line; the three figures are the description.
+        aria-label={jobs.length === 0 ? 'Today so far: no jobs yet today' : `Today so far: ${line}`}
+        aria-describedby={stats}
         onClick={() => setOpen(!open)}
         className="grid min-h-11 w-full grid-cols-3 gap-x-3 gap-y-4 p-4 text-left sm:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] sm:gap-4"
       >
@@ -49,6 +53,7 @@ export default function TodayStrip({ summary, jobs, now }: { summary: TodaySumma
           )}
           <Key />
         </span>
+        <span id={stats} className="contents">
         <Stat label="Average wait" value={min(summary.avgWaitMin)} note="From asking to Start" />
         <Stat label="Average job" value={min(summary.avgJobMin)} note="From Start to Finish" />
         <Stat label="On time" value={summary.onTimeOf ? `${summary.onTime} of ${summary.onTimeOf}` : 'none yet'} note="Finished by Done by">
@@ -58,6 +63,7 @@ export default function TodayStrip({ summary, jobs, now }: { summary: TodaySumma
             </span>
           )}
         </Stat>
+        </span>
       </button>
       {open && (
         <div id={panel} className="border-t border-line p-4">
@@ -131,7 +137,9 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
 
   return (
     <div className="space-y-2">
-      <svg viewBox={`0 0 ${W} ${bottom + 20}`} role="img" aria-label={`Each job today as a line from when it was asked to when it finished. The pale part is the wait, the dark part is the job. ${jobs.length} jobs, listed below.`} className="w-full">
+      {/* At 480px wide the labels stay full size; narrower screens scroll sideways inside this box, never the page. */}
+      <div tabIndex={0} role="region" aria-label="Job chart, scrolls sideways" className="overflow-x-auto">
+      <svg viewBox={`0 0 ${W} ${bottom + 20}`} role="img" aria-label={`Each job today as a line from when it was asked to when it finished. The pale part is the wait, the dark part is the job. ${jobs.length} jobs, listed below.`} className="w-full min-w-[480px]">
         <defs>
           <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="var(--color-surface)" />
@@ -158,7 +166,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
               <text x="0" y={y + 9} fontSize="11" fontWeight="600" fontFamily="IBM Plex Mono, monospace" fill="var(--color-ink)">
                 {j.label.length > 9 ? `${j.label.slice(0, 8)}…` : j.label}
               </text>
-              <rect x={x(asked)} y={y} width={width(asked, waitEnd)} height="9" rx="2" fill="var(--color-ink-muted)" opacity="0.35" />
+              <rect x={x(asked)} y={y} width={width(asked, waitEnd)} height="9" rx="2" fill="var(--color-ink-muted)" opacity="0.35" stroke="var(--color-ink-muted)" />
               {started !== null && (
                 <rect
                   x={x(started)}
@@ -179,6 +187,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
           Now
         </text>
       </svg>
+      </div>
       <ul className="sr-only">
         {jobs.map((j) => (
           <li key={j.id}>{describe(j)}</li>

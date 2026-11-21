@@ -16,38 +16,45 @@ import type { TaskDraft } from '../data/store.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
 import { can, canCancel, canEdit, canManageStaff, canRelease } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
-import { todayJobs, todaySummary } from '../domain/reports.ts'
+import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
 import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
 import { lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
+import { useStatus } from '../lib/useStatus.ts'
 import { useApp, useMe } from '../state.tsx'
 
 const BTN_44 = `${BTN.replace('px-4', 'px-3')} min-h-11`
 const DRAWER_SLOT = 'floating-action-slot'
+// The slot above the phone tab bar belongs to App, so it only exists once the page has mounted; React re-reads it then.
+const noSubscribe = () => () => {}
+const readSlot = () => document.getElementById(DRAWER_SLOT)
+const noSlot = () => null
 
 /** The office page (Phase 9, Direction A): today's numbers, the board by groomer, folded extras, recent activity. */
 export default function OfficeDashboard() {
-  const { state, now, act } = useApp()
+  const { state, now, act, error, clearError } = useApp()
   const me = useMe()
-  const [sent, setSent] = useState<string | null>(null)
+  const [sent, say] = useStatus()
   // The Send a job panel: 'new', the id of the queued job being changed, or closed.
   const [params, setParams] = useSearchParams()
   const askedRego = params.get('rego')
   // Search's "Send a job for GBX123 anyway" lands here with ?rego= and opens the panel filled in. Only a valid rego is used.
   const prefill = askedRego && /^[A-Z0-9]{1,8}$/.test(askedRego) ? askedRego : undefined
-  const [panel, setPanel] = useState<string | null>(prefill && can(me, 'createTask') ? 'new' : null)
+  const canSend = can(me, 'createTask')
+  const [panel, setPanel] = useState<string | null>(null)
+  // A new ?rego= (also while already on this page) opens the panel filled in.
+  const [seenRego, setSeenRego] = useState<string | undefined>()
+  if (prefill !== seenRego) {
+    setSeenRego(prefill)
+    if (prefill && canSend) setPanel('new')
+  }
   const opener = useRef<{ el: HTMLElement | null; id?: string }>({ el: null })
   const columns = useMedia('(min-width: 640px)')
   const rail = useMedia('(min-width: 1024px)')
-  // The slot above the phone tab bar belongs to App, so it only exists once the page has mounted; React re-reads it then.
-  const slot = useSyncExternalStore(
-    () => () => {},
-    () => document.getElementById(DRAWER_SLOT),
-    () => null,
-  )
+  const slot = useSyncExternalStore(noSubscribe, readSlot, noSlot)
 
   // After the panel closes, focus goes back to the button that opened it (or that job's Edit button if it moved).
   useEffect(() => {
@@ -60,12 +67,18 @@ export default function OfficeDashboard() {
 
   const open = (which: string, e: MouseEvent<HTMLElement>) => {
     opener.current = { el: e.currentTarget, id: which === 'new' ? undefined : `edit-${which}` }
+    clearError()
     setPanel(which)
+  }
+
+  // Closing without sending drops a ?rego= prefill, so a cancelled one doesn't come back.
+  const closePanel = () => {
+    setPanel(null)
+    if (askedRego) setParams((p) => (p.delete('rego'), p), { replace: true, preventScrollReset: true })
   }
 
   const queuedAll = state.tasks.filter((t) => t.status === 'queued')
   const editing = panel && panel !== 'new' ? queuedAll.find((t) => t.id === panel) : undefined
-  const canSend = can(me, 'createTask')
   const lanes = boardLanes(state.staff, state.tasks)
   const summary = todaySummary(state.tasks, state.staff, now)
   const done = doneToday(state.tasks, now)
@@ -90,19 +103,15 @@ export default function OfficeDashboard() {
       return created.state
     })
     if (!next) return false
-    if (askedRego) {
-      const rest = new URLSearchParams(params)
-      rest.delete('rego')
-      setParams(rest, { replace: true, preventScrollReset: true })
-    }
+    if (askedRego) setParams((p) => (p.delete('rego'), p), { replace: true, preventScrollReset: true })
     if (!taskId) {
-      setSent("Logged: you're sorting it yourself.")
+      say("Logged: you're sorting it yourself.")
     } else {
       const msg = placeMessage(next.tasks, taskId, draft.assignedTo, (name, place, busy) => {
         const first = place === 0 ? (busy ? `It's next in ${name}'s queue.` : "It's up now.") : `It's number ${place + 1} in ${name}'s queue.`
         return `Sent to ${name}. ${first}`
       })
-      setSent(msg ?? 'Sent to Any groomer. Any groomer can take it.')
+      say(msg ?? 'Sent to Any groomer. Any groomer can take it.')
     }
     setPanel(null)
     return true
@@ -113,7 +122,7 @@ export default function OfficeDashboard() {
     if (!next) return false
     // A priority tap on another card leaves an open edit panel alone.
     if (task.id === panel) setPanel(null)
-    setSent(placeMessage(next.tasks, task.id, changes.assignedTo, (name, place, busy) => updatedMessage(name, place, busy)) ?? "Updated. It's for Any groomer.")
+    say(placeMessage(next.tasks, task.id, changes.assignedTo, (name, place, busy) => updatedMessage(name, place, busy)) ?? "Updated. It's for Any groomer.")
     return true
   }
 
@@ -128,36 +137,41 @@ export default function OfficeDashboard() {
 
   async function reset() {
     if (window.confirm('Reset the demo? This clears every job and puts the cars back.')) {
-      if (await act((store) => store.reset(me.id))) setSent(null)
+      if (await act((store) => store.reset(me.id))) say(null)
     }
   }
 
   const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
+  /** Runs a write and, if the store took it, says what happened on the status line. */
+  const doAndSay = async (write: Parameters<typeof act>[0], message: string) => {
+    if (await act(write)) say(message)
+  }
+
   // Cancel hides behind "More", away from Edit, so it isn't hit by mistake.
   const cancelMore = (t: Task) =>
     canCancel(me, t) && (
       <More label={jobName(t)}>
-        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() => act((store) => store.cancelTask(me.id, t.id))}>
+        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() => void doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`)}>
           Cancel job
         </button>
       </More>
     )
 
   // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer), then Cancel.
-  const release = (t: Task, to: string | null) => act((store) => store.releaseTask(me.id, t.id, to))
+  const release = (t: Task, to: string | null, message: string) => doAndSay((store) => store.releaseTask(me.id, t.id, to), message)
   const currentActions = (t: Task) =>
     (canRelease(me) || canCancel(me, t)) && (
       <>
         {canRelease(me) && (
           <>
-            <button type="button" className={BTN_44} onClick={() => release(t, t.assignedTo)}>
+            <button type="button" className={BTN_44} onClick={() => void release(t, t.assignedTo, `Put ${jobName(t)} back in the queue.`)}>
               Put back in queue
             </button>
             <select
               aria-label={`Give ${jobName(t)} to another groomer`}
               value=""
-              onChange={(e) => release(t, e.target.value === 'any' ? null : e.target.value)}
+              onChange={(e) => void release(t, e.target.value === 'any' ? null : e.target.value, `Gave ${jobName(t)} to ${nameOf(e.target.value === 'any' ? null : e.target.value)}.`)}
               className="min-h-11 w-auto max-w-full"
             >
               <option value="" disabled>
@@ -193,16 +207,25 @@ export default function OfficeDashboard() {
     )
 
   const lane = (l: (typeof lanes)[number]) => {
-    const stat = summary.groomers.find((g) => g.id === l.id)
-    const line = laneLine(l, stat?.jobsDone ?? 0, stat?.avgJobMin ?? null)
+    // From the lane's own done jobs, so a hidden or Off groomer who still holds a job isn't "0 done today".
+    const stat = jobStats(doneToday(state.tasks, now, l.id ?? undefined))
+    const line = laneLine(l, stat.jobsDone, stat.avgJobMin)
     return (
       <BoardLane
         key={l.id ?? 'any'}
         lane={l}
         line={line}
         column={columns}
-        renderCurrent={(t) => <TaskCard task={t}>{currentActions(t) || null}</TaskCard>}
-        renderQueued={(t) => <TaskCard task={t} hideFor>{queuedActions(t) || null}</TaskCard>}
+        renderCurrent={(t) => (
+          <TaskCard task={t} heading="h4">
+            {currentActions(t) || null}
+          </TaskCard>
+        )}
+        renderQueued={(t) => (
+          <TaskCard task={t} hideFor heading="h4">
+            {queuedActions(t) || null}
+          </TaskCard>
+        )}
       />
     )
   }
@@ -220,8 +243,9 @@ export default function OfficeDashboard() {
           id={`office-lane-${l.id ?? 'any'}`}
           person={me.id}
           title={l.name}
+          level="h3"
           summary={l.kind === 'any' ? `${l.queued.length} waiting` : `${markerWord(l.kind)}, ${l.queued.length} up next`}
-          defaultOpen={[...l.current, ...l.queued].some((t) => l.current.includes(t) || urgency(t, now).colour !== 'white')}
+          defaultOpen={l.current.length > 0 || l.queued.some((t) => urgency(t, now).colour !== 'white')}
         >
           {lane(l)}
         </Fold>
@@ -254,12 +278,13 @@ export default function OfficeDashboard() {
           </div>
           {canSend && sendButton('hidden sm:inline-flex')}
         </div>
-        <p role="status" className="font-semibold empty:hidden">
+        <p role="status" className="font-semibold empty:sr-only">
           {sent}
         </p>
 
         <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now)} now={now} />
 
+        <h2 className="sr-only">Jobs by groomer</h2>
         {board}
 
         <Fold
@@ -308,13 +333,13 @@ export default function OfficeDashboard() {
       {canSend && slot && createPortal(sendButton('inline-flex shadow-lg'), slot)}
 
       {(panel === 'new' && canSend) || editing ? (
-        <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={() => setPanel(null)}>
+        <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>
           {editing ? (
             // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
-            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} cars={state.cars} editing={editing} onCancel={() => setPanel(null)} onSubmit={(draft) => save(editing, draft)} />
+            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} cars={state.cars} editing={editing} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
           ) : (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} />
+            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} error={error} />
           )}
         </Drawer>
       ) : null}
@@ -352,7 +377,6 @@ function More({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const PRIORITIES: Priority[] = ['high', 'medium', 'low']
-const PRIORITY_LABELS: Record<Priority, string> = { high: 'High', medium: 'Medium', low: 'Low' }
 const PRIORITY_SHORT: Record<Priority, string> = { high: 'High', medium: 'Med', low: 'Low' }
 
 /** Tracy and RJ's one-tap priority on a queued card. Blank priority shows as Medium, the same as the queue treats it. */
@@ -364,10 +388,9 @@ function PriorityButtons({ label, value, onPick }: { label: string; value: Prior
           key={p}
           type="button"
           aria-pressed={p === value}
-          aria-label={PRIORITY_LABELS[p]}
           // Not disabled: the focused button stays focusable after the tap re-sorts the board.
           onClick={() => p !== value && onPick(p)}
-          className={`min-h-11 min-w-11 px-2 text-sm font-semibold ${p === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+          className={`min-h-11 min-w-11 px-2 text-sm font-semibold focus-visible:-outline-offset-2 ${p === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
         >
           {PRIORITY_SHORT[p]}
         </button>

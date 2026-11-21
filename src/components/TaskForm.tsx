@@ -21,6 +21,8 @@ interface TaskFormProps {
   defaultRego?: string
   /** Who a new task is for to begin with (a groomer's id, or null for Any groomer; see defaultFor). Edit mode starts with the task's own. */
   assignedTo?: string | null
+  /** A refused send or save, shown here because the page banner sits behind the open panel. */
+  error?: string | null
 }
 
 /** "HH:mm" for the time input from a task's Start by or Done by. */
@@ -51,7 +53,7 @@ function readDraft(form: HTMLFormElement, assignedTo: string | null, editing?: T
 }
 
 /** The office's task form: a new task (asking `ask` first when there is one), or edit mode for a queued task. */
-export default function TaskForm({ askFor, staff, cars, onSubmit, editing, onCancel, defaultRego, assignedTo = null }: TaskFormProps) {
+export default function TaskForm({ askFor, staff, cars, onSubmit, editing, onCancel, defaultRego, assignedTo = null, error }: TaskFormProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const [asking, setAsking] = useState(false)
   const [forId, setForId] = useState<string | null>(editing ? editing.assignedTo : assignedTo)
@@ -134,6 +136,11 @@ export default function TaskForm({ askFor, staff, cars, onSubmit, editing, onCan
         ))}
       </datalist>
 
+      {error && (
+        <p role="alert" className="text-sm text-red-text">
+          {error}
+        </p>
+      )}
       {asking ? (
         <div role="alertdialog" aria-labelledby="lock-text" className="space-y-3 rounded-md border border-red bg-overdue-tint p-3">
           <p id="lock-text" className="font-semibold">

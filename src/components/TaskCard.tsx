@@ -45,10 +45,12 @@ interface TaskCardProps {
   big?: boolean
   /** In a named groomer's column, which already says who the job is for. */
   hideFor?: boolean
+  /** The card's heading level: h3 under a page section, h4 inside the office board. */
+  heading?: 'h3' | 'h4'
   children?: ReactNode
 }
 
-export default function TaskCard({ task, big = false, hideFor = false, children }: TaskCardProps) {
+export default function TaskCard({ task, big = false, hideFor = false, heading: Heading = 'h3', children }: TaskCardProps) {
   const { state, now } = useApp()
   const me = useMe()
   const { colour, label } = urgency(task, now)
@@ -65,7 +67,7 @@ export default function TaskCard({ task, big = false, hideFor = false, children 
       aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className={`font-display font-bold ${big ? 'text-[28px] leading-8' : 'text-lg leading-6'}`}>{task.type}</h3>
+        <Heading className={`font-display font-bold ${big ? 'text-[28px] leading-8' : 'text-lg leading-6'}`}>{task.type}</Heading>
         <span className="flex gap-1">
           {task.flagged && (
             <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">

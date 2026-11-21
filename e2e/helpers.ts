@@ -8,7 +8,7 @@ export async function openAccountMenu(page: Page) {
 
 /** Types into Find a rego. On a phone the box is behind the search icon, so open that first. */
 export async function findRego(page: Page, text: string) {
-  const icon = page.getByRole('button', { name: 'Open search' })
+  const icon = page.getByRole('button', { name: 'Search', exact: true })
   if ((await icon.isVisible()) && (await icon.getAttribute('aria-expanded')) !== 'true') await icon.click()
   await page.getByRole('searchbox', { name: 'Search the yards' }).fill(text)
 }
