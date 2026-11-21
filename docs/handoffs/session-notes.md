@@ -71,3 +71,4 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - "K&P Enterprise" or "KP Enterprise". The app says KP Enterprise.
 - Karlos tested the live site (Phase 8) on an iPhone on 22 Nov: good, no errors. Still to test: push with the app closed from the Home Screen, an Android phone, and the Phase 9 screens on a phone once live (bottom tab bar, name menu, Send a job panel, job chart).
 - Paid Supabase and Vercel plans once Miles uses it daily.
+- Left open from Phase 9 (Karlos's OK to carry them, 22 Nov), detail in `phase-9.md`: the Send a job panel's fields look narrow on a phone and the Any groomer status wraps; the five open-item fixes had no separate review, so the Phase 11 audit should look at them.

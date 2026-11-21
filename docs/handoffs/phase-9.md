@@ -187,4 +187,6 @@ Built on branch `phase-9-touch-ups`, 21 Nov 2026. A layout and navigation rebuil
 3. Update the overview page and `session-notes.md`, then Karlos runs `/compact`.
 
 ### Not done / later
-- Not tested on a real iPhone or Android phone.
+- Not tested on a real iPhone or Android phone. Once Phase 9 is live, check the bottom tab bar, name menu, Send a job panel and job chart.
+- In the Send a job panel on a phone, the fields stop short of the right edge (in line with the close button's column), and the Any groomer status text wraps to two lines. It works; it only looks narrow.
+- The five open-item fixes (flaky test, phone job chart, focus after an action, History by day, the For list) were checked by the lead with the tests and screenshots, not by a separate reviewer. The code and accessibility reviews ran before them. Phase 11's audit covers them.
