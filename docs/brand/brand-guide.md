@@ -56,6 +56,13 @@ Red is loud, so it is used for a few things only: the mark, the main button on a
 - Spacing steps of 4px. Cards use `space-4` padding; lists use `space-3` gaps.
 - Borders, not shadows. Cards get a 1px `line` border. The groomer's current task can get a 4px left stripe in its urgency colour.
 
+### Phase 9 patterns
+
+- **Folded sections:** a `radius-md` box with a 1px `line` border, a Barlow Semi Condensed title, an optional count chip and a one-line summary shown while closed. A chevron turns when it opens. The summary row is at least 52px tall.
+- **Today strip and job chart:** drawn in `ink` and `ink-muted`, never red. Done is solid, on the go is hatched, waiting is outlined, so the meaning never depends on colour. In the chart the wait is pale `ink-muted` and the job is `ink`, with a dashed `ink` Now line. Red stays for overdue and flags.
+- **Bottom tab bar (phones):** a fixed bar with an icon over a word for each tab and a red line over the current one. **Send a job** floats above it as the one red button.
+- **Slide-in panel:** Send a job and Edit open in a panel from the right on a laptop and up from the bottom on a phone, with a 1px `line` edge and no shadow, and it closes with Escape.
+
 ## Iconography
 
 Use lucide icons at 20px, stroke 2, coloured `ink` or `ink-muted`: `car`, `clock`, `flag`, `map-pin`, `check`, `user`. No emoji in the app.

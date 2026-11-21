@@ -17,20 +17,26 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 
 ## What Groomers Bay does
 
+**Finding your way round.** The tabs depend on who you are: the office sees **Office** and **Map** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel.
+
 **For the office (sales and managers)**
+- **Today so far** sits at the top of the Office page: jobs done, on the go and waiting as a row of squares, with the average wait, the average job time and how many finished on time. Tap it to drop down the **job chart**: one line per job, pale for the wait and dark for the job, with a Now line.
+- **The board by groomer:** one column for each groomer, and one for Any groomer, each showing the groomer's status and the job they're on, then their queue. On a phone each column folds up, and the ones that need attention are open.
+- **Send a job** opens a panel from the side (up from the bottom on a phone), so the page stays calm until you need it.
+- **Folded sections:** Done today, Flagged and Groomers open and close, and each device remembers what you chose. Flagged opens by itself when something is flagged today.
+- **Recent activity:** the latest jobs and car changes in plain words, newest first. Entries from earlier days show the day ("Mon 16"), and today's show the time.
 - Send a task to a named groomer or to **Any groomer**: groom a car, move it to the main or a storage yard, drop it off for work, an airport pickup, or customer pickup prep.
 - Add an optional **priority** (Low, Medium, High) and an optional **Start by** or **Done by** time.
-- See at a glance, one row per groomer on shift, who is **free, on a job or on a break**, what they're on, and how many jobs are waiting for Any groomer.
+- See at a glance who is **free, on a job or on a break**, what they're on, and how many jobs are waiting for Any groomer.
 - **The one-job lock:** if the groomer you pick is busy, on a break or off, choose to **add it to their queue** or **sort it yourself**. Any groomer never asks: the job waits on the shared list for the first groomer free. Many of these jobs belong to sales anyway.
-- A shared task board: in progress, queued, done today and flagged problems.
 - **Change a queued job:** the person who asked, the branch manager or the general manager can change its details, rego, priority, time or who it's for. Managers can bump a job's priority with one tap. The queue re-sorts straight away, and the card shows "Edited".
-- **Groomers panel (managers only):** each active groomer with their status and current job, **Add a groomer** and **Hide**. A hidden groomer's queued jobs move to Any groomer.
+- **Groomers panel (managers only, in a fold under the board):** each active groomer with their status and current job, **Add a groomer** and **Hide**. A hidden groomer's queued jobs move to Any groomer.
 - **Put a job back (managers only):** a job left In progress stays with its groomer until someone puts it back in the queue, or gives it to another groomer or Any groomer.
-- **Ready cars:** the cars the groomers have cleaned and marked Ready, yard by yard, each linking to its bay.
+- **Ready cars** are on the Map tab: the cars the groomers have cleaned and marked Ready, each linking to its bay.
 - **Reports (managers only):** jobs done, average wait and job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with breakdowns by job type, by who asked, by the hour the jobs came in and by groomer (jobs done and average job time).
 
 **For each groomer**
-- A phone-first dashboard: **Now** (your current task), **Up next** (Any-groomer jobs first, then your own queue) and **Done today**.
+- A phone-first **My jobs** page: **Now** (your current task), **Up next** (Any-groomer jobs first, then your own queue), **Done today** and your recent activity.
 - Tap **I'm on it** on an Any-groomer job to take it and start it in one go. If two groomers tap at once, one gets it and the other is told who has it. You can only have one job in progress.
 - Tap **Start**, then **Finish**, with an optional note or a **Flag a problem** (for example, the car isn't where the map says), and up to **3 photos** from the camera or the gallery.
 - Tap **Cleaned** on a car that's on hold or needs a groom to make it Ready without a job.
@@ -47,7 +53,7 @@ The current task is never interrupted.
 
 **Time warnings, without reordering.** Each card warms up as its time gets close: white, then yellow (under 60 min), orange (under 30 min), then red when overdue. A countdown always spells it out: "Due in 25 min", "8 min overdue".
 
-**Yard maps.** Maps of the main display yard and the Moorhouse and St David Street storage yards. Each bay shows the car parked in it, in its paint colour. Any rego on a task links to its bay. Every groomer can add, move or remove cars, with an optional note (for example "Back from the panel shop"), which shows on the car's History.
+**Yard maps.** The **Map** tab holds maps of the main display yard and the Moorhouse and St David Street storage yards. Each bay shows the car parked in it, in its paint colour. Any rego on a task links to its bay. Every groomer can add, move or remove cars, with an optional note (for example "Back from the panel shop"), which shows on the car's History.
 
 **Car status.** Every car on the maps shows what it needs, with an icon and a word: **Needs groom**, **Being groomed** (while its Groom job is under way), **Ready**, **Sold, awaiting pickup** or **On hold**. Any groomer sets any status; the office can mark a car sold. Finishing a Groom job sets the car to Ready, unless it was flagged or the car is sold. Under the map, each yard's counts: "Moorhouse: 1 ready, 2 need a groom".
 
@@ -85,6 +91,7 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 6 | Yard layout editor, photos on jobs, job history, review fixes | Done |
 | Phase 7 | Alerts when the app is closed (Web Push), staff and PIN management, security for real data | Done |
 | Phase 8 | More groomers: jobs for a named groomer or Any groomer, "I'm on it", a Groomers panel, car notes | Done |
+| Phase 9 | A clearer layout: the Map tab, tabs by role, the Office board by groomer, Today so far with a job chart, Send a job panel, folded sections, recent activity, My jobs and a phone tab bar | Done |
 | Later | More branches, iPhone and Android apps | Later |
 
 The live app is at **https://groomers-bay.vercel.app**: each person taps their name and enters their own PIN, and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
@@ -138,8 +145,8 @@ GitHub Actions runs the typecheck, tests, build and end-to-end tests on every pu
 src/
   domain/      queue order, one-job lock per groomer, claiming, time warnings, permissions, reports (each with tests)
   data/        the DataStore interface, Supabase and demo stores, sample data
-  components/  task cards, task form, finish dialog, yard map
-  pages/       home (sign in), office dashboard, groomer dashboard, reports
+  components/  task cards, board columns, Today so far, folds, activity feed, Send a job panel, task form, yard map
+  pages/       home (sign in), office dashboard, My jobs, Map, history, reports, staff
 supabase/
   migrations/  tables, role rules and sample data
 docs/

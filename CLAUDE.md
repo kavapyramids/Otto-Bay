@@ -28,11 +28,12 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 - CI (`.github/workflows/ci.yml`) runs typecheck, test and build on pushes to `main` and on pull requests.
 
 ## Layout
-- `src/main.tsx`: router (`/`, `/office`, `/groomer`, `/reports`, `/history`, `/yards/edit`, `/staff`, `/pin`)
-- `src/pages/`: dashboards
+- `src/main.tsx`: router (`/`, `/office`, `/groomer` (My jobs), `/yards` (the Map tab; `/yards?car=REGO` opens a car), `/yards/edit`, `/reports`, `/history`, `/staff`, `/pin`)
+- `src/pages/`: dashboards, the Map page and the other tabs
+- `src/components/`: shared UI. Worth knowing: `Header.tsx` (name menu, tabs, phone tab bar), `BoardLane.tsx` (one groomer's column), `TodayStrip.tsx` (Today so far and the job chart), `Fold.tsx` (folding sections, choices kept in `localStorage`), `Drawer.tsx` (the Send a job panel), `ActivityFeed.tsx` (fed by `domain/activity.ts`), `TaskCard.tsx` (cards, rego plates, button styles)
 - `src/domain/`: queue (per groomer), lock, claim, urgency, permission, report (with a by-groomer breakdown), car, yard layout, photo and history rules, each with a `.test.ts`
 - `src/data/`: the `DataStore` interface, the Supabase and localStorage demo versions, and the sample data (`seed.ts`, kept in step with the sample data migration by a test)
-- `src/lib/`: small pure helpers, each with a `.test.ts`
+- `src/lib/`: small pure helpers (lanes, time, search and more), each with a `.test.ts`
 - `e2e/`: Playwright tests
 - `supabase/migrations/`: the database (tables, row-level security, the write functions that enforce the rules); `supabase/functions/`: Edge Functions, with the alert rules shared by the app and `send-alerts` in `_shared/alertRules.ts`
 - `legacy/index.html`: the v0.1.0 single-file demo, kept for reference only
