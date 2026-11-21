@@ -195,8 +195,6 @@ export default function OfficeDashboard() {
         </p>
       </section>
 
-      <GroomersPanel />
-
       <div className="grid gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <div className="space-y-3">
           {can(me, 'createTask') ? (
@@ -217,6 +215,8 @@ export default function OfficeDashboard() {
           <Column title="Flagged" tasks={flagged} empty="No problems flagged." />
         </section>
       </div>
+
+      <GroomersPanel />
 
       <div className="max-w-3xl space-y-8">
         <ReadyCars />
