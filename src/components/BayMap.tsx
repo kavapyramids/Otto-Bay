@@ -62,7 +62,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick }: Ba
           const select = () => onPick(s, car)
           return (
             <g
-              key={s.code}
+              key={`${s.sectionId ?? ''}:${s.code}`}
               role="button"
               tabIndex={0}
               aria-label={car ? `${car.rego}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, tasks)]}` : `Empty, ${slotLabel(s.code)}`}

@@ -1,29 +1,34 @@
-// A scripted check of the live Supabase project, signed in as the real staff logins:
+// A scripted check of the live Supabase project, signed in as the real staff:
 // sign-in and wrong PINs, roles enforced by the database, the one-job lock under two requests at once,
-// staff-only reads, and Realtime. Ends with RJ's reset, so the board is clean afterwards.
+// staff-only reads, staff management rules, push subscriptions, and Realtime (including that a signed-out
+// listener gets no car or task data). Ends with RJ's reset, so the board is clean afterwards.
 //
 //   node --env-file=.env.local scripts/check-live.mjs
 //
-// Reads the PINs from docs/demo-logins.local.md (made by create-logins.mjs) and never prints them.
+// Needs VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY and SUPABASE_SERVICE_ROLE_KEY (secret, .env.local only).
+// Sign-in has a robot check (Turnstile) a script can't pass, so it signs each person in with a one-time
+// admin-made link instead of their PIN. It never prints a PIN, a link or a key, and it changes nobody's PIN.
 
 import { createClient } from '@supabase/supabase-js'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 
 const url = process.env.VITE_SUPABASE_URL
 const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
-const pins = Object.fromEntries(
-  [...readFileSync('docs/demo-logins.local.md', 'utf8').matchAll(/^\| (\w+) \| \w+ \| (\S+@groomersbay\.test) \| (\d{6}) \|$/gm)].map(
-    ([, name, email, pin]) => [name, { email, pin }],
-  ),
-)
-assert.equal(Object.keys(pins).length, 8, 'expected 8 logins in docs/demo-logins.local.md')
+const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
+assert.ok(url && key && serviceKey, 'needs VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY and SUPABASE_SERVICE_ROLE_KEY in .env.local')
 
 const client = () => createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
+const staffRows = (await admin.from('staff').select('id, login, name, role, active')).data
+const pins = Object.fromEntries(staffRows.filter((s) => s.active).map((s) => [s.name, { email: `${s.login}@groomersbay.test`, id: s.id }]))
+for (const name of ['RJ', 'Tracy', 'Rosie', 'Martin', 'Tama', 'Kiz', 'Jean', 'Eyad']) assert.ok(pins[name], `${name} should be an active login`)
+
 async function as(name) {
+  const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email: pins[name].email })
+  if (error) throw new Error(`${name}: no sign-in link: ${error.message}`)
   const db = client()
-  const { error } = await db.auth.signInWithPassword({ email: pins[name].email, password: pins[name].pin })
-  if (error) throw new Error(`${name} could not sign in: ${error.message}`)
+  const signedIn = await db.auth.verifyOtp({ token_hash: data.properties.hashed_token, type: 'magiclink' })
+  if (signedIn.error) throw new Error(`${name} could not sign in: ${signedIn.error.message}`)
   return db
 }
 const ok = (label) => console.log(`ok   ${label}`)
@@ -36,13 +41,21 @@ async function refused(promise, pattern, label) {
 const rpc = (db, fn, args) => db.rpc(fn, args).then((r) => (r.error ? Promise.reject(new Error(`${fn}: ${r.error.message}`)) : r.data))
 
 // 1. Sign-in
-const wrong = await client().auth.signInWithPassword({ email: pins.Rosie.email, password: '000000' === pins.Rosie.pin ? '111111' : '000000' })
-assert.equal(wrong.error?.code, 'invalid_credentials')
-ok('a wrong PIN is refused')
+// Without a robot-check token every password sign-in is refused (captcha_failed), right PIN or not.
+const wrong = await client().auth.signInWithPassword({ email: pins.Rosie.email, password: 'not-a-pin' })
+assert.ok(['invalid_credentials', 'captcha_failed'].includes(wrong.error?.code), `a wrong PIN is refused (got ${wrong.error?.code})`)
+ok(`a sign-in without a valid PIN and robot check is refused (${wrong.error?.code})`)
 const people = {}
 for (const name of Object.keys(pins)) people[name] = await as(name)
-ok('all 8 staff sign in with their PIN')
+ok(`all ${Object.keys(pins).length} active staff sign in`)
 const { Rosie, Tama, Eyad, RJ } = people
+
+// The picker list is the one thing a signed-out visitor can read: active first names and roles, nothing else.
+const picker = await client().rpc('sign_in_list')
+assert.ifError(picker.error)
+assert.equal(picker.data.length, staffRows.filter((s) => s.active).length)
+assert.deepEqual(Object.keys(picker.data[0]).sort(), ['login', 'name', 'role'])
+ok('signed out, the sign-in list has only active logins, names and roles')
 
 // 2. Staff-only reads, and the sample data RJ's reset sets up
 await rpc(RJ, 'reset_demo')
@@ -161,6 +174,55 @@ assert.ok(!(await client().storage.from('job-photos').createSignedUrl(photoPaths
 assert.equal((await Eyad.storage.from('job-photos').remove([photoPaths[0]])).data?.length ?? 0, 0, 'Eyad cannot delete a photo')
 assert.equal((await RJ.storage.from('job-photos').remove(photoPaths)).data?.length, 4, 'RJ deletes them (and cleans up)')
 ok('Eyad adds up to 3 photos to a finished job; staff get signed links, signed-out visitors do not; only RJ and Tracy delete')
+assert.equal((await Rosie.from('task_log').select('id').eq('action', 'photo_added').eq('task_id', groomJob)).data.length, 3)
+ok('each photo is logged (so other devices reload)')
+
+// Staff management (Phase 7): only Tracy and RJ, and the rules hold in the database.
+const Jean = people.Jean
+const staffArgs = (name, p_role) => ({ p_staff: pins[name].id, p_name: name, p_role })
+await refused(Rosie.rpc('update_staff', staffArgs('Tama', 'manager')), /not allowed/, 'Rosie cannot change staff')
+await refused(Eyad.rpc('set_staff_active', { p_staff: pins.Jean.id, p_active: false }), /not allowed/, 'Eyad cannot turn a login off')
+await refused(RJ.rpc('set_staff_active', { p_staff: pins.RJ.id, p_active: false }), /your own login/, 'RJ cannot turn off his own login')
+await refused(Tracy.rpc('update_staff', staffArgs('RJ', 'manager')), /at least one active general manager/, 'the only GM cannot be demoted')
+await refused(
+  Tracy.rpc('add_staff', { p_id: crypto.randomUUID(), p_login: 'checkbot', p_name: 'Checkbot', p_role: 'groomer' }),
+  /only be one active groomer/,
+  'a second active groomer is refused',
+)
+await refused(Tracy.rpc('update_staff', staffArgs('Tama', 'groomer')), /only be one active groomer/, 'nobody else can be made a groomer')
+await rpc(Tracy, 'update_staff', { ...staffArgs('Jean', 'sales'), p_name: 'Jeanie' })
+assert.equal((await Rosie.from('staff').select('name').eq('id', pins.Jean.id).single()).data.name, 'Jeanie')
+await rpc(Tracy, 'update_staff', staffArgs('Jean', 'sales'))
+ok('Tracy renames Jean and back (logged); Rosie and Eyad cannot change staff; the GM and groomer rules hold')
+// A turned-off login can't read or write, even with a session it already had, and leaves the picker.
+await rpc(RJ, 'set_staff_active', { p_staff: pins.Jean.id, p_active: false })
+assert.deepEqual((await Jean.from('tasks').select('id')).data, [])
+await refused(Jean.rpc('create_task', { p_type: 'Other' }), /turned off/, 'a turned-off login cannot send a job')
+assert.ok(!(await client().rpc('sign_in_list')).data.some((p) => p.name === 'Jean'), 'Jean is off the picker')
+await rpc(RJ, 'set_staff_active', { p_staff: pins.Jean.id, p_active: true })
+assert.ok((await Jean.from('tasks').select('id')).data.length > 0, 'back on, Jean reads again')
+ok('turned off, Jean reads nothing, cannot write and leaves the picker; turned back on, all works again')
+// The Edge Function (once deployed) refuses anyone but Tracy and RJ. Nobody's PIN is changed here.
+const fn = await Rosie.functions.invoke('manage-staff', { body: { action: 'reset_pin', staffId: pins.Tama.id } })
+if (fn.error?.context?.status === 404) console.log('skip manage-staff is not deployed yet')
+else {
+  assert.ok(fn.error, 'Rosie cannot reset a PIN')
+  assert.match((await fn.error.context.json()).error, /not allowed/)
+  ok('manage-staff refuses Rosie a PIN reset')
+}
+
+// Push subscriptions: each person adds and removes only their own, and nobody else can read them.
+const fakeDevice = { p_endpoint: `https://push.invalid/check-${crypto.randomUUID()}`, p_p256dh: 'BPcheck', p_auth: 'check', p_device: 'Check script' }
+const mine = async (db) => (await db.from('push_subscriptions').select('endpoint').eq('endpoint', fakeDevice.p_endpoint)).data ?? []
+await rpc(Rosie, 'save_push_subscription', fakeDevice)
+assert.equal((await mine(Rosie)).length, 1)
+assert.equal((await mine(Tama)).length, 0)
+assert.equal((await mine(client())).length, 0)
+await rpc(Tama, 'remove_push_subscription', { p_endpoint: fakeDevice.p_endpoint })
+assert.equal((await mine(Rosie)).length, 1, 'Tama cannot remove a subscription that is not hers')
+await rpc(Rosie, 'remove_push_subscription', { p_endpoint: fakeDevice.p_endpoint })
+assert.equal((await mine(Rosie)).length, 0)
+ok('push subscriptions: own ones only, invisible to others and to signed-out visitors')
 
 // 4. The one-job lock under two requests at once
 const second = await rpc(Tama, 'create_task', { p_type: 'Move to main yard', p_rego: 'GBB404' })
@@ -171,6 +233,7 @@ assert.ok(sends.every((s) => s.status === 'rejected' && /busy/.test(s.reason.mes
 const inProgress = await Rosie.from('tasks').select('id').eq('status', 'in_progress')
 assert.equal(inProgress.data.length, 1)
 ok('two starts at once: one wins; two sends while busy: both asked to choose')
+await refused(people.Tracy.rpc('update_staff', { p_staff: pins.Eyad.id, p_name: 'Eyad', p_role: 'sales' }), /job in progress/, "Eyad's role cannot change mid-job")
 const started = (await Rosie.from('tasks').select('id').eq('status', 'in_progress').single()).data.id
 await refused(RJ.rpc('update_task', { ...changes, p_task: started }), /Only a queued task/, 'a started task cannot be edited, even by RJ')
 assert.equal(await rpc(Rosie, 'create_task', { p_type: 'Other', p_choice: 'self' }), null)
@@ -178,11 +241,25 @@ const log = await Rosie.from('task_log').select('action').eq('action', 'sorted_m
 assert.equal(log.data.length, sortedBefore + 1)
 ok('"I\'ll sort it myself" is logged')
 
-// 5. Realtime: Rosie sends, Eyad hears about it
+// 5. Realtime: Rosie sends, Eyad hears about it; a signed-out listener hears no car or task data.
+const outsider = client()
+const overheard = []
+const outsiderChannel = outsider.channel('check-outsider')
+for (const table of ['task_log', 'tasks', 'cars', 'staff', 'slots', 'task_photos']) {
+  outsiderChannel.on('postgres_changes', { event: '*', schema: 'public', table }, (m) => overheard.push(m))
+}
+await new Promise((resolve, reject) => {
+  const timer = setTimeout(() => reject(new Error('the signed-out listener did not connect')), 10_000)
+  outsiderChannel.subscribe((status) => {
+    if (status !== 'SUBSCRIBED') return
+    clearTimeout(timer)
+    resolve()
+  })
+})
 const heard = new Promise((resolve, reject) => {
   const timer = setTimeout(() => reject(new Error('Eyad heard nothing within 10 s')), 10_000)
   const channel = Eyad.channel('check')
-    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tasks' }, () => {
+    .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_log' }, () => {
       clearTimeout(timer)
       resolve(Date.now())
     })
@@ -194,6 +271,14 @@ const heard = new Promise((resolve, reject) => {
     })
 })
 await heard
+// A car removed (its rego is the key) and a reset (every job and log row deleted) while the outsider listens.
+await rpc(Eyad, 'remove_car', { p_rego: 'GBZ999' })
+await rpc(RJ, 'reset_demo')
+await new Promise((resolve) => setTimeout(resolve, 3000))
+await outsider.removeChannel(outsiderChannel)
+const leaked = overheard.filter((m) => m.table !== 'task_log' || m.eventType !== 'DELETE' || Object.keys(m.old).some((k) => k !== 'id'))
+assert.deepEqual(leaked, [], 'a signed-out listener got car or task data')
+ok(`a signed-out Realtime listener got no car or task data (${overheard.length} bare log ids from the reset)`)
 
 // Clean up
 await rpc(RJ, 'reset_demo')
