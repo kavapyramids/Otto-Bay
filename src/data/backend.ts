@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Database } from './database.types.ts'
 import { createDemoStore } from './demoStore.ts'
+import type { Role } from '../domain/types.ts'
 import type { DataStore } from './store.ts'
 import { createSupabaseStore } from './supabaseStore.ts'
 
@@ -26,6 +27,26 @@ export function pickDataSource(env: Env): DataSource {
 /** Each person's login is a placeholder on the reserved .test domain, so no real email is ever sent. */
 export const loginEmail = (personId: string) => `${personId}@groomersbay.test`
 
+/** One name on the sign-in picker. `id` is what signIn takes: the staff id (demo) or the login (rj, rosie2). */
+export interface SignInPerson {
+  id: string
+  name: string
+  role: Role
+}
+
+export const WRONG_PIN = "That PIN didn't match. Try again."
+export const TOO_MANY_TRIES = 'Too many tries. Wait a minute and try again.'
+
+/** The words to show for a refused Supabase sign-in (or PIN change). */
+export function signInError(error: { code?: string; status?: number; message: string }): string {
+  if (error.code === 'invalid_credentials') return WRONG_PIN
+  if (error.code === 'over_request_rate_limit' || error.status === 429) return TOO_MANY_TRIES
+  if (error.code === 'user_banned') return 'This login is turned off. Ask Tracy or RJ.'
+  if (error.code === 'captcha_failed') return "The robot check didn't work. Try again."
+  if (error.code === 'same_password') return "That's your PIN now. Choose a different one."
+  return error.message
+}
+
 /**
  * Who is signed in. "pick" is the demo's tap-your-name (per tab, sessionStorage);
  * "pin" is Supabase Auth with a 6-digit PIN, kept signed in on the device across reloads.
@@ -34,8 +55,15 @@ export interface Auth {
   kind: 'pick' | 'pin'
   /** Calls back now and on every change with the signed-in staff id (or null). Returns the unsubscribe. */
   watch(onChange: (staffId: string | null) => void): () => void
-  /** personId is the seed id (rosie, rj, ...). Throws "That PIN didn't match. Try again." for a wrong PIN. */
-  signIn(personId: string, pin?: string): Promise<void>
+  /** Active staff for the picker, before anyone signs in. */
+  signInList(): Promise<SignInPerson[]>
+  /**
+   * personId is a SignInPerson id. Throws WRONG_PIN for a wrong PIN, TOO_MANY_TRIES when rate limited.
+   * captchaToken: the Turnstile token when sign-in is protected (VITE_TURNSTILE_SITE_KEY).
+   */
+  signIn(personId: string, pin?: string, captchaToken?: string): Promise<void>
+  /** The signed-in person changes their own PIN: the old one is checked first. Real logins only. */
+  changePin(oldPin: string, newPin: string, captchaToken?: string): Promise<void>
   signOut(): Promise<void>
 }
 
@@ -47,7 +75,7 @@ export interface Backend {
 
 const PERSON_KEY = 'groomers-bay-person'
 
-function demoAuth(): Auth {
+function demoAuth(store: DataStore): Auth {
   const listeners = new Set<(id: string | null) => void>()
   const read = () => {
     try {
@@ -72,8 +100,15 @@ function demoAuth(): Auth {
       onChange(read())
       return () => listeners.delete(onChange)
     },
+    async signInList() {
+      const { staff } = await store.load()
+      return staff.filter((s) => s.active).map(({ id, name, role }) => ({ id, name, role }))
+    },
     async signIn(personId) {
       write(personId)
+    },
+    async changePin() {
+      throw new Error('The demo has no PINs.')
     },
     async signOut() {
       write(null)
@@ -89,10 +124,24 @@ function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
       const { data } = db.auth.onAuthStateChange((_event, session) => onChange(session?.user.id ?? null))
       return () => data.subscription.unsubscribe()
     },
-    async signIn(personId, pin = '') {
-      const { error } = await db.auth.signInWithPassword({ email: loginEmail(personId), password: pin })
-      if (error?.code === 'invalid_credentials') throw new Error("That PIN didn't match. Try again.")
+    async signInList() {
+      const { data, error } = await db.rpc('sign_in_list')
       if (error) throw new Error(error.message)
+      return data.map((p) => ({ id: p.login, name: p.name, role: p.role }))
+    },
+    async signIn(personId, pin = '', captchaToken) {
+      const { error } = await db.auth.signInWithPassword({ email: loginEmail(personId), password: pin, options: { captchaToken } })
+      if (error) throw new Error(signInError(error))
+    },
+    async changePin(oldPin, newPin, captchaToken) {
+      const { data } = await db.auth.getUser()
+      const email = data.user?.email
+      if (!email) throw new Error('Sign in again, then change your PIN.')
+      // Signing in again with the old PIN proves it's really them (same person, so nothing else changes).
+      const check = await db.auth.signInWithPassword({ email, password: oldPin, options: { captchaToken } })
+      if (check.error) throw new Error(signInError(check.error))
+      const { error } = await db.auth.updateUser({ password: newPin })
+      if (error) throw new Error(signInError(error))
     },
     async signOut() {
       const { error } = await db.auth.signOut()
@@ -109,7 +158,8 @@ export function defaultBackend(): Backend {
   const env = import.meta.env
   const source = pickDataSource(env)
   if (source === 'demo') {
-    backend = { source, store: createDemoStore(), auth: demoAuth() }
+    const store = createDemoStore()
+    backend = { source, store, auth: demoAuth(store) }
   } else {
     const db = createClient<Database>(env.VITE_SUPABASE_URL!, env.VITE_SUPABASE_PUBLISHABLE_KEY!)
     backend = { source, store: createSupabaseStore(db), auth: pinAuth(db) }

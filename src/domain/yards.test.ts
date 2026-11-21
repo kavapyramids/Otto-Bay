@@ -126,7 +126,7 @@ describe('layout rules', () => {
 })
 
 describe('who edits yards', () => {
-  const staff = (role: Staff['role']): Staff => ({ id: role, name: role, role, rank: 0, shiftStatus: 'on_shift' })
+  const staff = (role: Staff['role']): Staff => ({ id: role, name: role, role, rank: 0, shiftStatus: 'on_shift', active: true })
 
   it('only the branch manager and the general manager; everyone else, Eyad included, sees the maps read-only', () => {
     expect(canEditYards(staff('manager'))).toBe(true)

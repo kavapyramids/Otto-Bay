@@ -13,6 +13,8 @@ export interface Staff {
   rank: number
   /** Only the groomer changes his; everyone else stays 'on_shift'. */
   shiftStatus: ShiftStatus
+  /** Off: they can't sign in, and their history stays (Phase 7). */
+  active: boolean
 }
 
 export const TASK_TYPES = [

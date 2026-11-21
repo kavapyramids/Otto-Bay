@@ -8,12 +8,12 @@ import { AppProvider, useApp } from './state.tsx'
 
 afterEach(cleanup)
 
-const ROSIE = { id: 'u-rosie', name: 'Rosie', role: 'sales' as const, rank: 1, shiftStatus: 'on_shift' as const }
+const ROSIE = { id: 'u-rosie', name: 'Rosie', role: 'sales' as const, rank: 1, shiftStatus: 'on_shift' as const, active: true }
 const stateWith = (staff = [ROSIE]): AppState => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] })
 
 function fakeBackend(signedInAs: string | null, load: DataStore['load']): Backend & { signOut: ReturnType<typeof vi.fn> } {
   const signOut = vi.fn(async () => {})
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(signedInAs), () => {}), signIn: async () => {}, signOut }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(signedInAs), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signOut }
   const store = { load, subscribe: () => () => {} } as unknown as DataStore
   return { source: 'supabase', store, auth, signOut }
 }

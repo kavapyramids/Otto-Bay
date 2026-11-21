@@ -173,23 +173,56 @@ export type Database = {
           },
         ]
       }
+      push_subscriptions: {
+        Row: {
+          auth: string
+          created_at: string
+          device: string
+          endpoint: string
+          p256dh: string
+          staff_id: string
+        }
+        Insert: {
+          auth: string
+          created_at?: string
+          device?: string
+          endpoint: string
+          p256dh: string
+          staff_id: string
+        }
+        Update: {
+          auth?: string
+          created_at?: string
+          device?: string
+          endpoint?: string
+          p256dh?: string
+          staff_id?: string
+        }
+        Relationships: []
+      }
       staff: {
         Row: {
+          active: boolean
           id: string
+          login: string
           name: string
           rank: number
           role: Database["public"]["Enums"]["staff_role"]
           shift_status: Database["public"]["Enums"]["shift_status"]
         }
         Insert: {
+          active?: boolean
           id: string
+          login: string
           name: string
           rank: number
           role: Database["public"]["Enums"]["staff_role"]
           shift_status?: Database["public"]["Enums"]["shift_status"]
         }
         Update: {
+          active?: boolean
           id?: string
+          login?: string
           name?: string
           rank?: number
           role?: Database["public"]["Enums"]["staff_role"]
@@ -204,6 +237,7 @@ export type Database = {
           id: number
           rego: string | null
           staff_id: string
+          target_staff_id: string | null
           task_id: string | null
         }
         Insert: {
@@ -212,6 +246,7 @@ export type Database = {
           id?: never
           rego?: string | null
           staff_id: string
+          target_staff_id?: string | null
           task_id?: string | null
         }
         Update: {
@@ -220,6 +255,7 @@ export type Database = {
           id?: never
           rego?: string | null
           staff_id?: string
+          target_staff_id?: string | null
           task_id?: string | null
         }
         Relationships: [
@@ -337,6 +373,25 @@ export type Database = {
       }
     }
     Functions: {
+      add_staff: {
+        Args: { p_id: string; p_login: string; p_name: string; p_role: Database["public"]["Enums"]["staff_role"] }
+        Returns: undefined
+      }
+      log_pin_reset: { Args: { p_staff: string }; Returns: undefined }
+      remove_push_subscription: { Args: { p_endpoint: string }; Returns: undefined }
+      save_push_subscription: {
+        Args: { p_auth: string; p_device?: string; p_endpoint: string; p_p256dh: string }
+        Returns: undefined
+      }
+      set_staff_active: { Args: { p_active: boolean; p_staff: string }; Returns: undefined }
+      sign_in_list: {
+        Args: never
+        Returns: { login: string; name: string; role: Database["public"]["Enums"]["staff_role"] }[]
+      }
+      update_staff: {
+        Args: { p_name: string; p_role: Database["public"]["Enums"]["staff_role"]; p_staff: string }
+        Returns: undefined
+      }
       cancel_task: { Args: { p_task: string }; Returns: undefined }
       create_task: {
         Args: {
@@ -410,6 +465,10 @@ export type Database = {
         | "shift_changed"
         | "car_status"
         | "yard_edited"
+        | "photo_added"
+        | "staff_added"
+        | "staff_changed"
+        | "pin_reset"
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
       facing: "gate" | "left" | "right"
       shift_status: "on_shift" | "on_break" | "off"

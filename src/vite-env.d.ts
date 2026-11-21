@@ -6,4 +6,8 @@ interface ImportMetaEnv {
   readonly VITE_SUPABASE_URL?: string
   /** The publishable (public) key. Safe in the browser: the database's row-level security does the guarding. */
   readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string
+  /** Cloudflare Turnstile site key (public). Unset: no robot check on sign-in (demo, local dev, e2e). */
+  readonly VITE_TURNSTILE_SITE_KEY?: string
+  /** Web Push VAPID public key. Unset: "Turn on alerts" only asks for notifications, no push when closed. */
+  readonly VITE_VAPID_PUBLIC_KEY?: string
 }

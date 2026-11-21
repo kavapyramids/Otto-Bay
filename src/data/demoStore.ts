@@ -8,8 +8,8 @@ import { layoutProblem } from '../domain/yards.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import type { AppState, DataStore, LogEntry } from './store.ts'
 
-/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections), so old browser data is replaced. */
-export const DEMO_KEY = 'groomers-bay-demo-v4'
+/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections; v5: staff active), so old browser data is replaced. */
+export const DEMO_KEY = 'groomers-bay-demo-v5'
 const KEY = DEMO_KEY
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -229,6 +229,20 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return out
     },
 
+    // STAFF-STUBS (Phase 7 staff work replaces these)
+    async addStaff() {
+      throw new Error('Not built yet.')
+    },
+    async updateStaff() {
+      throw new Error('Not built yet.')
+    },
+    async setStaffActive() {
+      throw new Error('Not built yet.')
+    },
+    async resetPin() {
+      throw new Error('Not built yet.')
+    },
+
     async loadHistory(query, page) {
       const state = read()
       const rows = historyRows(state.tasks, state.log).filter((r) => matchesHistory(r, query))
@@ -241,6 +255,10 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         .log.filter((e) => e.action === 'car_status' && e.rego === rego)
         .reverse()
     },
+
+    // Demo mode has no push service: alerts reach an open app or a background tab only.
+    async savePushDevice() {},
+    async removePushDevice() {},
 
     async reset(staffId) {
       allow(actor(read(), staffId).role === 'gm')

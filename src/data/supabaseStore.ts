@@ -137,6 +137,20 @@ export function createSupabaseStore(db: Db): DataStore {
       return out
     },
 
+    // STAFF-STUBS (Phase 7 staff work replaces these)
+    async addStaff() {
+      throw new Error('Not built yet.')
+    },
+    async updateStaff() {
+      throw new Error('Not built yet.')
+    },
+    async setStaffActive() {
+      throw new Error('Not built yet.')
+    },
+    async resetPin() {
+      throw new Error('Not built yet.')
+    },
+
     async loadHistory(query, page) {
       let q = db.from('job_history').select('*')
       if (query.since) q = q.gte('at', query.since)
@@ -157,6 +171,14 @@ export function createSupabaseStore(db: Db): DataStore {
       return rows.map(toLog)
     },
 
+    // PUSH-STUBS (Phase 7 push work replaces these)
+    async savePushDevice() {
+      throw new Error('Not built yet.')
+    },
+    async removePushDevice() {
+      throw new Error('Not built yet.')
+    },
+
     async reset() {
       check(await db.rpc('reset_demo'))
       return load()
@@ -170,17 +192,11 @@ export function createSupabaseStore(db: Db): DataStore {
       }
       // A fresh topic each time: the client hands back a still-closing channel of the same name, and adding
       // listeners to it throws (React StrictMode's double mount, or sign out then straight back in).
+      // Only task_log is published (Phase 7): every write logs a row, and its key is a plain number, so a
+      // signed-out listener never sees a rego. Row-level security keeps the inserts themselves to staff.
       const channel = db
         .channel(`groomers-bay-${++channelCount}`)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'tasks' }, soon)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'cars' }, soon)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'task_log' }, soon)
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'staff' }, soon)
-        // A saved yard layout redraws the map on every device.
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'slots' }, soon)
-        .on('postgres_changes', { event: '*', schema: 'public', table: 'sections' }, soon)
-        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'yards' }, soon)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_photos' }, soon)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_log' }, soon)
         // Catch up on anything missed while the connection was down (e.g. a phone that went to sleep).
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') soon()

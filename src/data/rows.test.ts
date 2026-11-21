@@ -60,12 +60,13 @@ describe('database rows to app shapes', () => {
   })
 
   it('maps staff, cars, slots and log rows', () => {
-    expect(toStaff({ id: 'u1', name: 'Eyad', role: 'groomer', rank: 0, shift_status: 'on_break' })).toEqual({
+    expect(toStaff({ id: 'u1', name: 'Eyad', role: 'groomer', rank: 0, shift_status: 'on_break', login: 'eyad', active: false })).toEqual({
       id: 'u1',
       name: 'Eyad',
       role: 'groomer',
       rank: 0,
       shiftStatus: 'on_break',
+      active: false,
     })
     expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'main', slot: 'L-1', status: 'sold' })).toEqual({
       rego: 'GBA101',
@@ -83,7 +84,7 @@ describe('database rows to app shapes', () => {
       vertical: false,
       sectionId: 's1',
     })
-    expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, rego: 'GBA101' })).toEqual({
+    expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, target_staff_id: null, rego: 'GBA101' })).toEqual({
       at: '2026-11-24T01:00:00+00:00',
       staffId: 'u1',
       action: 'sorted_myself',
