@@ -1,7 +1,23 @@
 import { describe, expect, it, vi } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { cancelTask, doneToday, editTask, finishTask, isBusy, nowTask, placeRequest, queueOrder, startTask } from './queue.ts'
+import {
+  cancelTask,
+  claimTask,
+  defaultFor,
+  doneToday,
+  editTask,
+  finishTask,
+  isBusy,
+  moveQueuedToAny,
+  nowTask,
+  placeRequest,
+  queueOrder,
+  releaseTask,
+  startTask,
+  upNext,
+} from './queue.ts'
+import type { ShiftStatus, Staff } from './types.ts'
 
 const ids = (tasks: { id: string }[]) => tasks.map((t) => t.id)
 const NOW = new Date('2026-11-24T10:00:00')
@@ -71,28 +87,48 @@ describe('queueOrder (plan section 2)', () => {
   })
 })
 
-describe('the one-job lock', () => {
+const charlie: Staff = { id: 'charlie', name: 'Charlie', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true }
+const CREW = [...STAFF, charlie]
+
+describe('the one-job lock, per groomer (Phase 8)', () => {
   const working = makeTask({ id: 'current', status: 'in_progress', startedAt: '2026-11-24T09:30:00' })
 
-  it('queues straight away when the groomer is free', () => {
-    const result = placeRequest([], makeTask({ id: 'new' }))
+  it('queues straight away when that groomer is free', () => {
+    const result = placeRequest([], CREW, makeTask({ id: 'new' }))
     expect(result.outcome).toBe('queued')
     expect(ids(result.tasks)).toEqual(['new'])
   })
 
-  it('makes the asker choose when the groomer is busy', () => {
-    expect(isBusy([working])).toBe(true)
-    expect(() => placeRequest([working], makeTask({ id: 'new' }))).toThrow(/busy/)
+  it('is busy only for the groomer with a job in progress', () => {
+    expect(isBusy([working], 'eyad')).toBe(true)
+    expect(isBusy([working], 'charlie')).toBe(false)
+  })
+
+  it('makes the asker choose when the named groomer is busy, with their name', () => {
+    expect(() => placeRequest([working], CREW, makeTask({ id: 'new' }))).toThrow('Eyad is busy: choose "Add to queue" or "I\'ll sort it myself".')
+  })
+
+  it('never locks for another groomer, or for Any groomer', () => {
+    expect(placeRequest([working], CREW, makeTask({ id: 'c', assignedTo: 'charlie' })).outcome).toBe('queued')
+    expect(placeRequest([working], CREW, makeTask({ id: 'any', assignedTo: null })).outcome).toBe('queued')
+  })
+
+  it('refuses a "For" that is not an active groomer', () => {
+    const msg = "Pick a groomer who's on the board, or Any groomer."
+    expect(() => placeRequest([], CREW, makeTask({ assignedTo: 'rosie' }))).toThrow(msg)
+    expect(() => placeRequest([], CREW, makeTask({ assignedTo: 'nobody' }))).toThrow(msg)
+    const hidden = CREW.map((s) => (s.id === 'charlie' ? { ...s, active: false } : s))
+    expect(() => placeRequest([], hidden, makeTask({ assignedTo: 'charlie' }))).toThrow(msg)
   })
 
   it('"Add to queue" queues it behind the current task', () => {
-    const result = placeRequest([working], makeTask({ id: 'new' }), 'queue')
+    const result = placeRequest([working], CREW, makeTask({ id: 'new' }), 'queue')
     expect(result.outcome).toBe('queued')
     expect(ids(result.tasks)).toEqual(['current', 'new'])
   })
 
   it('"I\'ll sort it myself" adds nothing', () => {
-    const result = placeRequest([working], makeTask({ id: 'new' }), 'self')
+    const result = placeRequest([working], CREW, makeTask({ id: 'new' }), 'self')
     expect(result.outcome).toBe('self')
     expect(ids(result.tasks)).toEqual(['current'])
   })
@@ -100,28 +136,139 @@ describe('the one-job lock', () => {
   it('an urgent RJ task goes to the top of the queue but never interrupts the current task', () => {
     const queued = makeTask({ id: 'rosie', priority: 'high', createdBy: 'rosie' })
     const urgent = makeTask({ id: 'urgent', priority: 'high', createdBy: 'rj', createdAt: '2026-11-24T09:59:00' })
-    const { tasks } = placeRequest([working, queued], urgent, 'queue')
-    expect(nowTask(tasks, STAFF)?.id).toBe('current')
-    expect(ids(queueOrder(tasks, STAFF))).toEqual(['urgent', 'rosie'])
-  })
-
-  it('will not start a second task while one is in progress', () => {
-    expect(() => startTask([working, makeTask({ id: 'q' })], 'q', NOW)).toThrow(/busy/)
+    const { tasks } = placeRequest([working, queued], CREW, urgent, 'queue')
+    expect(nowTask(tasks, CREW, 'eyad')?.id).toBe('current')
+    expect(ids(upNext(tasks, CREW, 'eyad'))).toEqual(['urgent', 'rosie'])
   })
 })
 
-describe('start and finish', () => {
-  it('Now shows the top of the sorted queue when nothing is in progress', () => {
-    const tasks = [makeTask({ id: 'low', priority: 'low' }), makeTask({ id: 'high', priority: 'high' })]
-    expect(nowTask(tasks, STAFF)?.id).toBe('high')
-    expect(nowTask([], STAFF)).toBeUndefined()
+describe('Up next and Now, per groomer', () => {
+  const tasks = [
+    makeTask({ id: 'eyad-high', priority: 'high' }),
+    makeTask({ id: 'any-low', priority: 'low', assignedTo: null }),
+    makeTask({ id: 'charlie', assignedTo: 'charlie' }),
+    makeTask({ id: 'any-mid', assignedTo: null }),
+  ]
+
+  it('is the Any-groomer jobs first, then their own, each in queue order', () => {
+    expect(ids(upNext(tasks, CREW, 'eyad'))).toEqual(['any-mid', 'any-low', 'eyad-high'])
+    expect(ids(upNext(tasks, CREW, 'charlie'))).toEqual(['any-mid', 'any-low', 'charlie'])
   })
 
-  it('start marks the task in progress with a start time', () => {
-    const [task] = startTask([makeTask({ id: 'q' })], 'q', NOW)
-    expect(task).toMatchObject({ status: 'in_progress', startedAt: NOW.toISOString() })
+  it('Now is their job in progress, else the top of their Up next', () => {
+    expect(nowTask(tasks, CREW, 'eyad')?.id).toBe('any-mid')
+    const busy = [...tasks, makeTask({ id: 'c-now', status: 'in_progress', assignedTo: 'charlie' })]
+    expect(nowTask(busy, CREW, 'charlie')?.id).toBe('c-now')
+    expect(nowTask(busy, CREW, 'eyad')?.id).toBe('any-mid')
+    expect(nowTask([], CREW, 'eyad')).toBeUndefined()
+  })
+})
+
+describe("start: a groomer's own queued job", () => {
+  it('marks it in progress with a start time', () => {
+    const [task] = startTask([makeTask({ id: 'q' })], 'eyad', 'q', NOW)
+    expect(task).toMatchObject({ status: 'in_progress', startedAt: NOW.toISOString(), assignedTo: 'eyad' })
   })
 
+  it('will not start a second job while one is in progress, but another groomer can start theirs', () => {
+    const working = makeTask({ id: 'current', status: 'in_progress' })
+    const tasks = [working, makeTask({ id: 'q' }), makeTask({ id: 'c', assignedTo: 'charlie' })]
+    expect(() => startTask(tasks, 'eyad', 'q', NOW)).toThrow('You already have a job in progress. Finish it first.')
+    expect(startTask(tasks, 'charlie', 'c', NOW).find((t) => t.id === 'c')?.status).toBe('in_progress')
+  })
+
+  it("refuses an Any-groomer job (that's claim) and someone else's job", () => {
+    expect(() => startTask([makeTask({ id: 'any', assignedTo: null })], 'eyad', 'any', NOW)).toThrow("That job isn't in your queue.")
+    expect(() => startTask([makeTask({ id: 'c', assignedTo: 'charlie' })], 'eyad', 'c', NOW)).toThrow("That job isn't in your queue.")
+  })
+
+  it('only a queued job can be started', () => {
+    expect(() => startTask([makeTask({ id: 'd', status: 'done' })], 'eyad', 'd', NOW)).toThrow('Only a queued task can be started.')
+  })
+})
+
+describe('claim ("I\'m on it"): take an Any-groomer job', () => {
+  const any = makeTask({ id: 'any', assignedTo: null })
+
+  it('assigns it and starts it in one step', () => {
+    const [task] = claimTask([any], CREW, 'charlie', 'any', NOW)
+    expect(task).toMatchObject({ status: 'in_progress', assignedTo: 'charlie', startedAt: NOW.toISOString() })
+  })
+
+  it('the second groomer to tap loses the race', () => {
+    const won = claimTask([any], CREW, 'charlie', 'any', NOW)
+    expect(() => claimTask(won, CREW, 'eyad', 'any', NOW)).toThrow("Charlie's already on it.")
+  })
+
+  it('is refused while that groomer has a job in progress', () => {
+    const busy = makeTask({ id: 'busy', status: 'in_progress' })
+    expect(() => claimTask([busy, any], CREW, 'eyad', 'any', NOW)).toThrow('You already have a job in progress. Finish it first.')
+  })
+
+  it('only takes Any-groomer jobs that are still waiting', () => {
+    expect(() => claimTask([makeTask({ id: 'c', assignedTo: 'charlie' })], CREW, 'eyad', 'c', NOW)).toThrow('That job is for Charlie.')
+    expect(() => claimTask([makeTask({ id: 'd', status: 'done', assignedTo: null })], CREW, 'eyad', 'd', NOW)).toThrow('This task is already over.')
+  })
+})
+
+describe('release: put an In progress job back in the queue', () => {
+  const working = makeTask({ id: 'w', status: 'in_progress', startedAt: '2026-11-24T09:30:00' })
+
+  it('back to queued for the same groomer, start time cleared', () => {
+    const [task] = releaseTask([working], CREW, 'w', 'eyad')
+    expect(task).toMatchObject({ status: 'queued', startedAt: null, assignedTo: 'eyad' })
+    expect(isBusy([task], 'eyad')).toBe(false)
+  })
+
+  it('or to another groomer, or to Any groomer', () => {
+    expect(releaseTask([working], CREW, 'w', 'charlie')[0].assignedTo).toBe('charlie')
+    expect(releaseTask([working], CREW, 'w', null)[0].assignedTo).toBeNull()
+  })
+
+  it('only a job in progress, and only to an active groomer', () => {
+    expect(() => releaseTask([makeTask({ id: 'q' })], CREW, 'q', null)).toThrow('Only a job in progress can be put back.')
+    expect(() => releaseTask([working], CREW, 'w', 'rosie')).toThrow("Pick a groomer who's on the board, or Any groomer.")
+  })
+})
+
+describe('Off and Hide move queued jobs to Any groomer', () => {
+  it("moves only that groomer's queued jobs and says which", () => {
+    const tasks = [
+      makeTask({ id: 'q1' }),
+      makeTask({ id: 'q2' }),
+      makeTask({ id: 'now', status: 'in_progress' }),
+      makeTask({ id: 'c', assignedTo: 'charlie' }),
+      makeTask({ id: 'done', status: 'done' }),
+    ]
+    const before = JSON.stringify(tasks)
+    const result = moveQueuedToAny(tasks, 'eyad')
+    expect(result.moved).toEqual(['q1', 'q2'])
+    expect(result.tasks.filter((t) => t.assignedTo === null).map((t) => t.id)).toEqual(['q1', 'q2'])
+    expect(result.tasks.find((t) => t.id === 'now')?.assignedTo).toBe('eyad')
+    expect(JSON.stringify(tasks)).toBe(before)
+  })
+})
+
+describe('defaultFor: the "For" picker default', () => {
+  const crew = (eyad: ShiftStatus, charlieStatus: ShiftStatus) =>
+    CREW.map((s) => (s.id === 'eyad' ? { ...s, shiftStatus: eyad } : s.id === 'charlie' ? { ...s, shiftStatus: charlieStatus } : s))
+
+  it('Any groomer when two or more groomers are not Off', () => {
+    expect(defaultFor(crew('on_shift', 'on_break'))).toBeNull()
+  })
+
+  it('that groomer when exactly one is not Off', () => {
+    expect(defaultFor(crew('off', 'on_break'))).toBe('charlie')
+    expect(defaultFor(STAFF)).toBe('eyad')
+  })
+
+  it('Any groomer when none are, and hidden groomers never count', () => {
+    expect(defaultFor(crew('off', 'off'))).toBeNull()
+    expect(defaultFor(CREW.map((s) => (s.id === 'charlie' ? { ...s, active: false } : s)))).toBe('eyad')
+  })
+})
+
+describe('finish', () => {
   it('finish records the note and flag, then the top of the queue comes up next', () => {
     const tasks = [
       makeTask({ id: 'current', status: 'in_progress' }),
@@ -135,8 +282,8 @@ describe('start and finish', () => {
       finishNote: 'Car not where the map says',
       flagged: true,
     })
-    expect(isBusy(after)).toBe(false)
-    expect(nowTask(after, STAFF)?.id).toBe('high')
+    expect(isBusy(after, 'eyad')).toBe(false)
+    expect(nowTask(after, CREW, 'eyad')?.id).toBe('high')
   })
 
   it('finish works with no note or flag', () => {
@@ -177,6 +324,15 @@ describe('doneToday', () => {
     expect(ids(doneToday(tasks, NOW))).toEqual(['later', 'early'])
   })
 
+  it("with a groomer's id, only that groomer's jobs", () => {
+    const tasks = [
+      makeTask({ id: 'eyad', status: 'done', finishedAt: '2026-11-24T09:00:00' }),
+      makeTask({ id: 'charlie', status: 'done', finishedAt: '2026-11-24T09:30:00', assignedTo: 'charlie' }),
+    ]
+    expect(ids(doneToday(tasks, NOW, 'charlie'))).toEqual(['charlie'])
+    expect(ids(doneToday(tasks, NOW))).toEqual(['charlie', 'eyad'])
+  })
+
   it('resets at NZ midnight, even on a device set to another timezone', () => {
     vi.stubEnv('TZ', 'UTC')
     try {
@@ -194,28 +350,40 @@ describe('doneToday', () => {
 
 describe('editTask', () => {
   const now = new Date('2026-11-24T10:00:00')
-  const changes = { details: 'Pickup moved to 4pm', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: '2026-11-24T16:00:00.000Z' }
+  const changes = { details: 'Pickup moved to 4pm', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: '2026-11-24T16:00:00.000Z', assignedTo: 'eyad' }
 
   it('changes a queued task, keeps its type and marks it edited', () => {
-    const [t] = editTask([makeTask({ id: 'a', type: 'Airport pickup' })], 'a', changes, now, null)
+    const [t] = editTask([makeTask({ id: 'a', type: 'Airport pickup' })], CREW, 'a', changes, now, null)
     expect(t).toMatchObject({ ...changes, type: 'Airport pickup', status: 'queued', editedAt: now.toISOString() })
   })
 
   it('re-sorts the queue straight away when the priority goes up', () => {
     const tasks = [makeTask({ id: 'first', createdAt: '2026-11-24T08:00:00' }), makeTask({ id: 'second', createdAt: '2026-11-24T09:00:00' })]
-    const edited = editTask(tasks, 'second', { ...changes, doneBy: null }, now, null)
+    const edited = editTask(tasks, CREW, 'second', { ...changes, doneBy: null }, now, null)
     expect(queueOrder(edited, STAFF).map((t) => t.id)).toEqual(['second', 'first'])
   })
 
   it('refuses a task that has started or is over', () => {
     for (const status of ['in_progress', 'done', 'cancelled'] as const)
-      expect(() => editTask([makeTask({ id: 'a', status })], 'a', changes, now, null)).toThrow(/Only a queued task/)
+      expect(() => editTask([makeTask({ id: 'a', status })], CREW, 'a', changes, now, null)).toThrow(/Only a queued task/)
   })
 
   it('refuses a change made from an old copy, so a priority tap never undoes someone else’s edit', () => {
     const edited = makeTask({ id: 'a', editedAt: '2026-11-24T09:30:00.000Z' })
-    expect(() => editTask([edited], 'a', changes, now, null)).toThrow('Someone just changed this job. Check it and try again.')
-    expect(() => editTask([edited], 'a', changes, now, '2026-11-24T09:00:00.000Z')).toThrow(/Someone just changed/)
-    expect(editTask([edited], 'a', changes, now, '2026-11-24T09:30:00.000Z')[0].editedAt).toBe(now.toISOString())
+    expect(() => editTask([edited], CREW, 'a', changes, now, null)).toThrow('Someone just changed this job. Check it and try again.')
+    expect(() => editTask([edited], CREW, 'a', changes, now, '2026-11-24T09:00:00.000Z')).toThrow(/Someone just changed/)
+    expect(editTask([edited], CREW, 'a', changes, now, '2026-11-24T09:30:00.000Z')[0].editedAt).toBe(now.toISOString())
+  })
+
+  it('changes who it is for, which moves it between queues straight away', () => {
+    const tasks = [makeTask({ id: 'a' }), makeTask({ id: 'b', assignedTo: 'charlie' })]
+    const moved = editTask(tasks, CREW, 'a', { ...changes, assignedTo: 'charlie' }, now, null)
+    expect(ids(upNext(moved, CREW, 'charlie'))).toEqual(['a', 'b'])
+    expect(upNext(moved, CREW, 'eyad')).toEqual([])
+    expect(editTask(tasks, CREW, 'a', { ...changes, assignedTo: null }, now, null)[0].assignedTo).toBeNull()
+  })
+
+  it('refuses a "For" that is not an active groomer', () => {
+    expect(() => editTask([makeTask({ id: 'a' })], CREW, 'a', { ...changes, assignedTo: 'tracy' }, now, null)).toThrow(/Pick a groomer/)
   })
 })

@@ -7,7 +7,7 @@ import YardMap from '../components/YardMap.tsx'
 import type { TaskDraft } from '../data/store.ts'
 import { readyCars } from '../domain/cars.ts'
 import { can, canCancel, canEdit } from '../domain/permissions.ts'
-import { doneToday, queueOrder, type LockChoice, type TaskChanges } from '../domain/queue.ts'
+import { defaultFor, doneToday, queueOrder, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { carPlace } from '../lib/slots.ts'
 import { groomerStatus, lockQuestion, updatedMessage } from '../lib/status.ts'
@@ -84,7 +84,15 @@ export default function OfficeDashboard() {
     return true
   }
 
-  const changesOf = (t: Task): TaskChanges => ({ details: t.details, rego: t.rego, priority: t.priority, startBy: t.startBy, doneBy: t.doneBy })
+  const changesOf = (t: Task): TaskChanges => ({
+    details: t.details,
+    rego: t.rego,
+    priority: t.priority,
+    startBy: t.startBy,
+    doneBy: t.doneBy,
+    assignedTo: t.assignedTo,
+  })
+  const forId = defaultFor(state.staff)
 
   async function reset() {
     if (window.confirm('Reset the demo? This clears every task and puts the cars back.')) {
@@ -155,7 +163,7 @@ export default function OfficeDashboard() {
         <div className="space-y-3">
           {can(me, 'createTask') ? (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} ask={lockQuestion(groomer, state.tasks, shift)} cars={state.cars} onSubmit={create} defaultRego={prefill} />
+            <TaskForm key={prefill ?? ''} ask={lockQuestion(state.staff, state.tasks, forId)} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={forId} />
           ) : (
             <p className="rounded-md border border-line bg-surface p-4 text-ink-muted">The office sends tasks from here. You're signed in as {me.name}.</p>
           )}

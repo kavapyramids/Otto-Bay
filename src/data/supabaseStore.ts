@@ -101,6 +101,15 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
+    // ponytail: stubs so the interface compiles; built on claim_task and release_task once the Phase 8 migration lands.
+    async claimTask() {
+      throw new Error('Not built yet')
+    },
+
+    async releaseTask() {
+      throw new Error('Not built yet')
+    },
+
     async finishTask(_staffId, taskId, details = {}) {
       check(await db.rpc('finish_task', { p_task: taskId, p_flagged: details.flagged ?? false, ...(details.note && { p_note: details.note }) }))
       return load()
@@ -187,6 +196,8 @@ export function createSupabaseStore(db: Db): DataStore {
       if (query.before) q = q.lt('at', query.before)
       if (query.type) q = q.eq('type', query.type)
       if (query.askedBy) q = q.eq('asked_by', query.askedBy)
+      // filter(), not eq(): job_history.assigned_to comes with the Phase 8 migration, before the generated types have it.
+      if (query.groomer) q = q.filter('assigned_to', 'eq', query.groomer)
       // The rego is letters and digits only (readFilters), so it is safe inside the pattern.
       if (query.rego) q = q.ilike('rego', `%${query.rego}%`)
       if (query.flaggedOnly) q = q.eq('flagged', true)

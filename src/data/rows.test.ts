@@ -3,7 +3,7 @@ import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, toCar, toLog, toSectio
 
 describe('update_task arguments', () => {
   it('sends every field, so a cleared time or rego is cleared in the database', () => {
-    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null }, null)).toEqual({
+    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null }, null)).toEqual({
       p_task: 't1',
       p_details: '',
       p_rego: null,
@@ -15,7 +15,7 @@ describe('update_task arguments', () => {
   })
 
   it('sends the version the person was looking at, so the database can refuse a stale change', () => {
-    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null }
+    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null, assignedTo: null }
     expect(updateTaskArgs('t1', changes, '2026-11-24T09:30:00.123456+00:00').p_expected_edited_at).toBe('2026-11-24T09:30:00.123456+00:00')
   })
 })
@@ -56,7 +56,15 @@ describe('database rows to app shapes', () => {
       finishNote: null,
       flagged: false,
       editedAt: '2026-11-24T01:30:00+00:00',
+      assignedTo: null,
     })
+  })
+
+  it('reads the Phase 8 columns once the database has them', () => {
+    const task = { id: 'a1', assigned_to: 'u-eyad' } as unknown as Parameters<typeof toTask>[0]
+    expect(toTask(task).assignedTo).toBe('u-eyad')
+    const log = { at: '2026-11-24T01:00:00+00:00', action: 'car_saved', note: 'Moved to Moorhouse for the weekend' } as unknown as Parameters<typeof toLog>[0]
+    expect(toLog(log).note).toBe('Moved to Moorhouse for the weekend')
   })
 
   it('maps staff, cars, slots and log rows', () => {
@@ -90,13 +98,14 @@ describe('database rows to app shapes', () => {
       action: 'sorted_myself',
       taskId: null,
       rego: 'GBA101',
+      note: null,
     })
   })
 })
 
 describe('app shapes to function arguments', () => {
   it('leaves out blank fields so the database defaults apply', () => {
-    expect(createTaskArgs({ type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null })).toEqual({
+    expect(createTaskArgs({ type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null })).toEqual({
       p_type: 'Other',
       p_details: '',
     })
@@ -104,7 +113,7 @@ describe('app shapes to function arguments', () => {
 
   it('passes every field that is set, plus the lock choice', () => {
     const args = createTaskArgs(
-      { type: 'Groom car', details: 'x', rego: 'GBA101', priority: 'high', startBy: null, doneBy: '2026-11-24T02:00:00.000Z' },
+      { type: 'Groom car', details: 'x', rego: 'GBA101', priority: 'high', startBy: null, doneBy: '2026-11-24T02:00:00.000Z', assignedTo: null },
       'queue',
     )
     expect(args).toEqual({ p_type: 'Groom car', p_details: 'x', p_rego: 'GBA101', p_priority: 'high', p_done_by: '2026-11-24T02:00:00.000Z', p_choice: 'queue' })

@@ -3,7 +3,7 @@ import FinishDialog from '../components/FinishDialog.tsx'
 import TaskCard, { BTN_MAIN } from '../components/TaskCard.tsx'
 import YardMap from '../components/YardMap.tsx'
 import { can } from '../domain/permissions.ts'
-import { doneToday, nowTask, queueOrder, type FinishDetails } from '../domain/queue.ts'
+import { doneToday, nowTask, upNext as queue, type FinishDetails } from '../domain/queue.ts'
 import type { ShiftStatus, Task } from '../domain/types.ts'
 import { shrinkPhoto } from '../lib/photos.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -22,9 +22,9 @@ export default function GroomerDashboard() {
   const me = useMe()
   // The id of the task being finished, so the dialog never reopens on a different task.
   const [finishingId, setFinishingId] = useState<string | null>(null)
-  const current = nowTask(state.tasks, state.staff)
-  const upNext = queueOrder(state.tasks, state.staff).filter((t) => t.id !== current?.id)
-  const done = doneToday(state.tasks, now)
+  const current = nowTask(state.tasks, state.staff, me.id)
+  const upNext = queue(state.tasks, state.staff, me.id).filter((t) => t.id !== current?.id)
+  const done = doneToday(state.tasks, now, me.id)
   const isGroomer = can(me, 'startTask')
 
   async function finish(details: FinishDetails, photos: File[]) {

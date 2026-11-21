@@ -26,6 +26,7 @@ const draft: TaskDraft = {
   priority: null,
   startBy: null,
   doneBy: null,
+  assignedTo: 'eyad',
 }
 
 const byId = (state: AppState, id: string) => state.tasks.find((t) => t.id === id)!
@@ -203,7 +204,7 @@ describe('tasks through the store', () => {
 })
 
 describe('editing a queued task', () => {
-  const changes = { details: 'Now for a 4pm pickup', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: null }
+  const changes = { details: 'Now for a 4pm pickup', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: null, assignedTo: 'eyad' }
 
   it('the asker can change it; it is marked edited, logged, and re-sorted', async () => {
     const { taskId } = await store.createTask('rosie', draft)
@@ -448,7 +449,7 @@ describe('photos on jobs (Phase 6)', () => {
 })
 
 describe('job history (Phase 6)', () => {
-  const all = { since: null, before: null, type: null, askedBy: null, rego: null, flaggedOnly: false }
+  const all = { since: null, before: null, type: null, askedBy: null, groomer: null, rego: null, flaggedOnly: false }
 
   it('pages of 50, newest first, with "more" until the end', async () => {
     const first = await store.loadHistory(all, 0)
@@ -499,9 +500,10 @@ describe('staff and PINs (Phase 7)', () => {
     expect(lastLog(state)).toMatchObject({ staffId: 'rj', action: 'staff_added' })
   })
 
-  it('refuses a bad name, a second groomer, and anyone but Tracy and RJ', async () => {
+  it('refuses a bad name and anyone but Tracy and RJ; a second groomer is fine (Phase 8)', async () => {
     await expect(store.addStaff('rj', { name: ' ', role: 'sales' })).rejects.toThrow('A name needs 1 to 30 characters.')
-    await expect(store.addStaff('tracy', { name: 'Ana', role: 'groomer' })).rejects.toThrow('There can only be one active groomer for now.')
+    const { state } = await store.addStaff('tracy', { name: 'Ana', role: 'groomer' })
+    expect(state.staff.filter((s) => s.role === 'groomer' && s.active).map((s) => s.name)).toEqual(['Eyad', 'Ana'])
     await expect(store.addStaff('rosie', { name: 'Ana', role: 'sales' })).rejects.toThrow('You are not allowed to do that.')
   })
 

@@ -83,8 +83,13 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     if (!ok) throw new Error('You are not allowed to do that.')
   }
 
-  function withLog(state: AppState, staffId: string, action: LogEntry['action'], ids: { taskId?: string | null; rego?: string | null }): AppState {
-    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null }
+  function withLog(
+    state: AppState,
+    staffId: string,
+    action: LogEntry['action'],
+    ids: { taskId?: string | null; rego?: string | null; note?: string | null },
+  ): AppState {
+    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null }
     return { ...state, log: [...state.log, entry] }
   }
 
@@ -128,8 +133,9 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         finishNote: null,
         flagged: false,
         editedAt: null,
+        assignedTo: draft.assignedTo,
       }
-      const placed = placeRequest(state.tasks, task, choice)
+      const placed = placeRequest(state.tasks, state.staff, task, choice)
       const taskId = placed.outcome === 'self' ? null : task.id
       const next = write(
         withLog({ ...state, tasks: placed.tasks }, staffId, taskId ? 'created' : 'sorted_myself', { taskId, rego: draft.rego }),
@@ -140,7 +146,16 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     async startTask(staffId, taskId) {
       const state = read()
       allow(can(actor(state, staffId), 'startTask'))
-      return write(withLog({ ...state, tasks: startTask(state.tasks, taskId, now()) }, staffId, 'started', { taskId }))
+      return write(withLog({ ...state, tasks: startTask(state.tasks, staffId, taskId, now()) }, staffId, 'started', { taskId }))
+    },
+
+    // ponytail: stubs so the interface compiles; the store worker builds claim and release next.
+    async claimTask() {
+      throw new Error('Not built yet')
+    },
+
+    async releaseTask() {
+      throw new Error('Not built yet')
     },
 
     async finishTask(staffId, taskId, details) {
@@ -167,7 +182,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       allow(canEdit(actor(state, staffId), findTask(state, taskId)))
       // Tidied the same way as update_task in the database.
       const tidy = { ...changes, details: changes.details.trim(), rego: changes.rego?.trim().toUpperCase() || null }
-      const tasks = editTask(state.tasks, taskId, tidy, now(), expectedEditedAt)
+      const tasks = editTask(state.tasks, state.staff, taskId, tidy, now(), expectedEditedAt)
       return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))
     },
 

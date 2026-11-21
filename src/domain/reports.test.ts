@@ -21,7 +21,7 @@ function done(asked: string, wait: number, work: number, over: Partial<Task> = {
   })
 }
 
-const sorted = (at: string, staffId = 'tama'): LogEntry => ({ at: new Date(at).toISOString(), staffId, action: 'sorted_myself', taskId: null, rego: null })
+const sorted = (at: string, staffId = 'tama'): LogEntry => ({ at: new Date(at).toISOString(), staffId, action: 'sorted_myself', taskId: null, rego: null, note: null })
 
 describe('report date ranges', () => {
   it('today starts at local midnight, this week on Monday, last 7 days six days before today', () => {
@@ -118,6 +118,30 @@ describe('buildReport', () => {
 
   it('an empty range gives zeros and no averages', () => {
     const r = buildReport([], [], STAFF, 'today', NOW)
-    expect(r).toMatchObject({ jobsDone: 0, avgWaitMin: null, avgJobMin: null, late: 0, flagged: 0, sortedMyself: 0, byType: [], byAsker: [], byHour: [], flags: [] })
+    expect(r).toMatchObject({ jobsDone: 0, avgWaitMin: null, avgJobMin: null, late: 0, flagged: 0, sortedMyself: 0, byType: [], byAsker: [], byHour: [], flags: [], byGroomer: [] })
+  })
+})
+
+describe('By groomer (Phase 8)', () => {
+  const charlie = { ...STAFF.find((s) => s.id === 'eyad')!, id: 'charlie', name: 'Charlie' }
+  const crew = [...STAFF, charlie]
+
+  it('jobs done and average job time (start to finish) per groomer, most jobs first', () => {
+    const tasks = [
+      done('2026-11-25T09:00:00', 5, 20),
+      done('2026-11-25T10:00:00', 5, 30, { assignedTo: 'charlie' }),
+      done('2026-11-25T11:00:00', 5, 41, { assignedTo: 'charlie' }),
+      // Last week and queued jobs don't count.
+      done('2026-11-18T09:00:00', 5, 90, { assignedTo: 'charlie' }),
+      makeTask({ id: 'q', assignedTo: 'charlie' }),
+    ]
+    const report = buildReport(tasks, [], crew, 'today', NOW)
+    expect(report.byGroomer).toEqual([
+      { label: 'Charlie', jobsDone: 2, avgJobMin: 36 },
+      { label: 'Eyad', jobsDone: 1, avgJobMin: 20 },
+    ])
+    // The existing numbers still cover every groomer.
+    expect(report.jobsDone).toBe(3)
+    expect(report.avgJobMin).toBe(30)
   })
 })

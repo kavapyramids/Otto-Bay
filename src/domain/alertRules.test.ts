@@ -6,7 +6,13 @@ import { makeTask } from './fixtures.ts'
 import type { Task } from './types.ts'
 
 const NOW = new Date('2026-11-23T20:00:00Z') // 9:00 am, 24 Nov, at the yard (NZDT, UTC+13)
-const entry = (staffId: string, action: string, taskId = 'g1'): AlertEntry => ({ at: '2026-11-23T20:00:00.123+00:00', staffId, action, taskId })
+const entry = (staffId: string, action: string, taskId = 'g1', note: string | null = null): AlertEntry => ({
+  at: '2026-11-23T20:00:00.123+00:00',
+  staffId,
+  action,
+  taskId,
+  note,
+})
 const job = makeTask({ id: 'g1', rego: 'GBA202', createdBy: 'rosie' })
 const input = (tasks: Task[], over: Partial<AlertInput> = {}): AlertInput => ({ tasks, staff: STAFF, topBefore: false, now: NOW, ...over })
 
@@ -94,6 +100,64 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
       const higher = makeTask({ id: 'hi', priority: 'high', createdBy: 'rj' })
       expect(heard(entry('tracy', 'edited'), input([higher, bumped]))).toEqual({})
       expect(heard(entry('tracy', 'edited'), input([{ ...job, priority: 'medium' }]))).toEqual({})
+    })
+  })
+
+  describe('more than one groomer (Phase 8)', () => {
+    const charlie = { ...STAFF.find((s) => s.id === 'eyad')!, id: 'charlie', name: 'Charlie' }
+    const ana = { ...charlie, id: 'ana', name: 'Ana', shiftStatus: 'on_break' as const }
+    const crew = [...STAFF, charlie, ana]
+    const crewInput = (tasks: Task[], over: Partial<AlertInput> = {}) => input(tasks, { staff: crew, ...over })
+
+    it('a new job alerts only the groomer it is for', () => {
+      expect(heard(entry('rosie', 'created'), crewInput([{ ...job, assignedTo: 'charlie' }]), crew)).toEqual({
+        charlie: 'New job from Rosie: Groom car GBA202',
+      })
+    })
+
+    it('an Any-groomer job alerts every active groomer who is On shift', () => {
+      const text = 'New job from Rosie: Groom car GBA202'
+      expect(heard(entry('rosie', 'created'), crewInput([{ ...job, assignedTo: null }]), crew)).toEqual({ eyad: text, charlie: text })
+    })
+
+    it("'moved to the top' looks at that groomer's own Up next", () => {
+      const charliesOld = makeTask({ id: 'old', createdBy: 'jean', createdAt: '2026-11-24T08:00:00', assignedTo: 'charlie' })
+      const bumped = { ...job, priority: 'high' as const, assignedTo: 'eyad' }
+      expect(heard(entry('tracy', 'edited'), crewInput([charliesOld, bumped]), crew)).toEqual({
+        eyad: 'Tracy moved Groom car GBA202 to the top of your queue',
+      })
+      // An Any-groomer job waiting ahead keeps it off the top of Eyad's Up next.
+      const anyJob = makeTask({ id: 'any', assignedTo: null })
+      expect(heard(entry('tracy', 'edited'), crewInput([anyJob, bumped]), crew)).toEqual({})
+    })
+
+    it('claimed tells the asker who is on it', () => {
+      const claimed = { ...job, status: 'in_progress' as const, assignedTo: 'charlie' }
+      expect(heard(entry('charlie', 'claimed'), crewInput([claimed]), crew)).toEqual({ rosie: "Charlie's on GBA202" })
+      expect(heard(entry('charlie', 'claimed'), crewInput([{ ...claimed, rego: null }]), crew)).toEqual({ rosie: "Charlie's on Groom car" })
+    })
+
+    it('reassigned tells the asker why, with the note', () => {
+      const moved = { ...job, assignedTo: null }
+      expect(heard(entry('eyad', 'reassigned', 'g1', 'Eyad is off'), crewInput([moved]), crew)).toEqual({
+        rosie: "GBA202's job moved to Any groomer: Eyad is off.",
+      })
+      expect(heard(entry('tracy', 'reassigned', 'g1', 'Eyad is no longer on the board'), crewInput([{ ...moved, rego: null }]), crew)).toEqual({
+        rosie: 'Your Groom car job moved to Any groomer: Eyad is no longer on the board.',
+      })
+    })
+
+    it('released tells the asker who it is back with', () => {
+      expect(heard(entry('tracy', 'released'), crewInput([{ ...job, assignedTo: 'eyad' }]), crew)).toEqual({
+        rosie: "GBA202's job is back in the queue for Eyad.",
+      })
+      expect(heard(entry('rj', 'released'), crewInput([{ ...job, assignedTo: null }]), crew)).toEqual({
+        rosie: "GBA202's job is back in the queue for Any groomer.",
+      })
+    })
+
+    it('nobody hears their own release', () => {
+      expect(heard(entry('tracy', 'released'), crewInput([{ ...job, createdBy: 'tracy', assignedTo: null }]), crew)).toEqual({})
     })
   })
 

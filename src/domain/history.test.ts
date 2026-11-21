@@ -4,16 +4,16 @@ import type { LogEntry } from '../data/store.ts'
 import { makeTask } from './fixtures.ts'
 import { carSummary, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters } from './history.ts'
 
-const NONE: HistoryFilters = { from: null, to: null, type: null, askedBy: null, rego: null, flagged: false }
+const NONE: HistoryFilters = { from: null, to: null, type: null, askedBy: null, groomer: null, rego: null, flagged: false }
 
 const done = makeTask({ id: 'done', status: 'done', type: 'Groom car', rego: 'GBA202', createdBy: 'rosie', finishedAt: '2026-11-24T10:00:00+13:00', finishNote: 'All good' })
 const flagged = makeTask({ id: 'flag', status: 'done', type: 'Airport pickup', rego: 'GBB404', createdBy: 'tracy', flagged: true, finishedAt: '2026-11-23T09:00:00+13:00' })
-const cancelled = makeTask({ id: 'gone', status: 'cancelled', type: 'Other', createdBy: 'martin', createdAt: '2026-11-22T08:00:00+13:00' })
+const cancelled = makeTask({ id: 'gone', status: 'cancelled', type: 'Other', createdBy: 'martin', createdAt: '2026-11-22T08:00:00+13:00', assignedTo: null })
 const queued = makeTask({ id: 'q' })
 const log: LogEntry[] = [
-  { at: '2026-11-22T09:30:00+13:00', staffId: 'martin', action: 'cancelled', taskId: 'gone', rego: null },
-  { at: '2026-11-24T11:00:00+13:00', staffId: 'tama', action: 'sorted_myself', taskId: null, rego: 'GBC727' },
-  { at: '2026-11-24T11:05:00+13:00', staffId: 'eyad', action: 'car_status', taskId: null, rego: 'GBA202' },
+  { at: '2026-11-22T09:30:00+13:00', staffId: 'martin', action: 'cancelled', taskId: 'gone', rego: null, note: null },
+  { at: '2026-11-24T11:00:00+13:00', staffId: 'tama', action: 'sorted_myself', taskId: null, rego: 'GBC727', note: null },
+  { at: '2026-11-24T11:05:00+13:00', staffId: 'eyad', action: 'car_status', taskId: null, rego: 'GBA202', note: null },
 ]
 const rows = historyRows([queued, cancelled, done, flagged], log)
 
@@ -30,6 +30,10 @@ describe('history rows (Phase 6, task 3)', () => {
   it('a cancelled job is dated when it was cancelled; a sorted-myself one keeps who and which rego', () => {
     expect(rows.find((r) => r.id === 'gone')?.at).toBe(new Date('2026-11-22T09:30:00+13:00').toISOString())
     expect(rows[0]).toMatchObject({ kind: 'sorted_myself', askedBy: 'tama', rego: 'GBC727', type: null, flagged: false })
+  })
+
+  it('each row knows its groomer (Phase 8); nobody for a sorted-myself one', () => {
+    expect(rows.map((r) => r.groomer)).toEqual([null, 'eyad', 'eyad', null])
   })
 })
 
@@ -50,6 +54,12 @@ describe('history filters', () => {
     expect(pick({ type: 'Groom car', flagged: true })).toEqual([])
   })
 
+  it('groomer (Phase 8)', () => {
+    const charlies = historyRows([{ ...done, id: 'c', assignedTo: 'charlie' }, done], [])
+    expect(charlies.filter((r) => matchesHistory(r, toQuery({ ...NONE, groomer: 'charlie' }))).map((r) => r.id)).toEqual(['c'])
+    expect(pick({ groomer: 'eyad' })).toEqual(['done', 'flag'])
+  })
+
   it('the range starts at NZ midnight and ends at the next NZ midnight', () => {
     expect(toQuery({ ...NONE, from: '2026-11-24', to: '2026-11-24' })).toMatchObject({
       since: new Date('2026-11-24T00:00:00+13:00').toISOString(),
@@ -58,10 +68,10 @@ describe('history filters', () => {
   })
 
   it('filters live in the URL: read back what was written, and ignore anything that is not valid', () => {
-    const f: HistoryFilters = { from: '2026-11-01', to: '2026-11-24', type: 'Airport pickup', askedBy: 'tracy', rego: 'GBA2', flagged: true }
+    const f: HistoryFilters = { from: '2026-11-01', to: '2026-11-24', type: 'Airport pickup', askedBy: 'tracy', groomer: 'eyad', rego: 'GBA2', flagged: true }
     expect(readFilters(writeFilters(f))).toEqual(f)
     expect(writeFilters(NONE).toString()).toBe('')
-    expect(readFilters(new URLSearchParams('from=yesterday&type=Wash&rego=<b>&flagged=yes'))).toEqual(NONE)
+    expect(readFilters(new URLSearchParams('from=yesterday&type=Wash&groomer=<b>&rego=<b>&flagged=yes'))).toEqual(NONE)
     expect(readFilters(new URLSearchParams('rego=gba 202'))).toMatchObject({ rego: 'GBA202' })
   })
 })
@@ -88,12 +98,12 @@ describe('car history summary', () => {
 describe('CSV export', () => {
   it('one line per job in NZ time, with names, and quotes where needed', () => {
     const csv = historyCsv(rows.slice(1, 2), STAFF)
-    expect(csv).toBe('Date,Outcome,Job type,Rego,Asked by,Flagged,Details,Note\r\n2026-11-24 10:00,Done,Groom car,GBA202,Rosie,No,,All good\r\n')
+    expect(csv).toBe('Date,Outcome,Job type,Rego,Asked by,Groomer,Flagged,Details,Note\r\n2026-11-24 10:00,Done,Groom car,GBA202,Rosie,Eyad,No,,All good\r\n')
   })
 
   it('quotes commas, quotes and new lines, and stops a cell being read as a formula', () => {
     const tricky = { ...rows[1], details: 'Front, then "back"\nside', note: '=SUM(A1)' }
     const line = historyCsv([tricky], STAFF).split('\r\n')[1]
-    expect(line).toBe(`2026-11-24 10:00,Done,Groom car,GBA202,Rosie,No,"Front, then ""back""\nside",'=SUM(A1)`)
+    expect(line).toBe(`2026-11-24 10:00,Done,Groom car,GBA202,Rosie,Eyad,No,"Front, then ""back""\nside",'=SUM(A1)`)
   })
 })

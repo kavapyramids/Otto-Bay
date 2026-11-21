@@ -48,12 +48,6 @@ test('the rules show their message before anything changes', async ({ page }) =>
   await page.goto('/staff')
   await page.getByRole('button', { name: 'Turn off RJ' }).click()
   await expect(page.getByRole('alert')).toHaveText("You can't turn off your own login.")
-
-  await page.getByLabel('First name').fill('Sam')
-  await page.getByLabel('Role').selectOption('groomer')
-  await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByRole('alert').filter({ hasText: 'one active groomer' })).toHaveText('There can only be one active groomer for now.')
-  await expect(page.getByText('Sam', { exact: true })).toHaveCount(0)
 })
 
 test('Rosie has no Staff tab, and the page sends her back', async ({ page }) => {

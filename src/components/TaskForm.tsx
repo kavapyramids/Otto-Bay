@@ -17,12 +17,14 @@ interface TaskFormProps {
   onCancel?: () => void
   /** A new task's rego filled in already (from search's "Send a job for this rego"). */
   defaultRego?: string
+  /** Who a new task is for (a groomer's id, or null for Any groomer; see defaultFor). Edit mode keeps the task's own. */
+  assignedTo?: string | null
 }
 
 /** "HH:mm" for the time input from a task's Start by or Done by. */
 const timeOf = (iso: string | null) => (iso ? format(new Date(iso), 'HH:mm') : '')
 
-function readDraft(form: HTMLFormElement, editing?: Task): TaskDraft {
+function readDraft(form: HTMLFormElement, editing?: Task, assignedTo: string | null = null): TaskDraft {
   const f = new FormData(form)
   const rego = String(f.get('rego') ?? '').trim().toUpperCase()
   const time = String(f.get('time') ?? '')
@@ -42,18 +44,19 @@ function readDraft(form: HTMLFormElement, editing?: Task): TaskDraft {
     priority: (String(f.get('priority')) || null) as Priority | null,
     startBy: byDone ? null : when,
     doneBy: byDone ? when : hiddenDoneBy,
+    assignedTo: editing ? editing.assignedTo : assignedTo,
   }
 }
 
 /** The office's task form: a new task (asking `ask` first when there is one), or edit mode for a queued task. */
-export default function TaskForm({ ask, cars, onSubmit, editing, onCancel, defaultRego }: TaskFormProps) {
+export default function TaskForm({ ask, cars, onSubmit, editing, onCancel, defaultRego, assignedTo }: TaskFormProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const [asking, setAsking] = useState(false)
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
 
   async function send(choice?: LockChoice) {
     const form = formRef.current!
-    if ((await onSubmit(readDraft(form, editing), choice)) && !editing) form.reset()
+    if ((await onSubmit(readDraft(form, editing, assignedTo), choice)) && !editing) form.reset()
     setAsking(false)
   }
 
