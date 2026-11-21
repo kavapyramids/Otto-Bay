@@ -1,0 +1,79 @@
+import type { LogEntry } from '../data/store.ts'
+import type { Staff, Task } from './types.ts'
+
+/**
+ * Recent activity for the office page: the log turned into plain lines ("Kiz sent GBA202 Groom car to Charlie").
+ * Only job and car actions; staff, PIN, shift and yard-layout changes never show. Names, never his or her.
+ */
+
+export interface ActivityLine {
+  id: string
+  at: string
+  /** The line is before + rego + after; the rego is split out so the page can draw it as a plate. */
+  before: string
+  rego: string | null
+  after: string
+  /** "6 min late", for a job finished after its Done by time. */
+  late: string | null
+  /** A finish note or a car note. */
+  note: string | null
+}
+
+export const lineText = (l: ActivityLine): string => `${l.before}${l.rego ?? ''}${l.after}${l.late ? `, ${l.late}` : ''}`
+
+type Action = LogEntry['action']
+
+/** The verb and tail for each shown action. withType adds the job type after the rego. */
+const SHOWN: Partial<Record<Action, { verb: string; tail?: string; withType?: boolean }>> = {
+  created: { verb: 'sent', withType: true },
+  started: { verb: 'started', withType: true },
+  finished: { verb: 'finished', withType: true },
+  cancelled: { verb: 'cancelled', withType: true },
+  edited: { verb: 'edited', withType: true },
+  released: { verb: 'put', tail: ' back in the queue' },
+  photo_added: { verb: 'added a photo to' },
+  car_saved: { verb: 'updated' },
+  car_removed: { verb: 'removed', tail: ' from the yard' },
+  car_status: { verb: 'changed the status of' },
+}
+
+export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], meId: string, limit: number): ActivityLine[] {
+  const nameOf = (id: string | null) => (id === meId ? 'you' : (staff.find((s) => s.id === id)?.name ?? 'Any groomer'))
+  const who = (id: string) => (id === meId ? 'You' : (staff.find((s) => s.id === id)?.name ?? 'Someone'))
+
+  return log
+    .filter((e) => e.action in SHOWN || e.action === 'sorted_myself' || e.action === 'claimed' || e.action === 'reassigned')
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, limit)
+    .map((e, i): ActivityLine => {
+      const task = tasks.find((t) => t.id === e.taskId)
+      const rego = e.rego ?? task?.rego ?? null
+      const type = task?.type ?? null
+      const actor = who(e.staffId)
+      const target = task?.assignedTo ? nameOf(task.assignedTo) : 'Any groomer'
+      const line = (before: string, after: string, withType = false): Pick<ActivityLine, 'before' | 'rego' | 'after'> =>
+        rego
+          ? { before, rego, after: (withType && type ? ` ${type}` : '') + after }
+          : { before: before + (withType && type ? type : 'a job'), rego: null, after }
+
+      let parts: Pick<ActivityLine, 'before' | 'rego' | 'after'>
+      let late: string | null = null
+      let note: string | null = null
+      if (e.action === 'claimed') parts = line(`${e.staffId === meId ? "You're" : `${actor}'s`} on `, '')
+      else if (e.action === 'sorted_myself') parts = line(`${actor} sorted `, e.staffId === meId ? ' out yourself' : ' out themselves')
+      else if (e.action === 'reassigned') {
+        parts = rego
+          ? { before: '', rego, after: `'s job moved to ${target}${e.note ? `: ${e.note}` : ''}` }
+          : { before: `A job moved to ${target}${e.note ? `: ${e.note}` : ''}`, rego: null, after: '' }
+      } else {
+        const shown = SHOWN[e.action]!
+        parts = line(`${actor} ${shown.verb} `, (e.action === 'created' ? ` to ${target}` : '') + (shown.tail ?? ''), shown.withType)
+        if (e.action === 'finished') {
+          note = task?.finishNote ?? null
+          if (task?.doneBy && Date.parse(e.at) > Date.parse(task.doneBy)) late = `${Math.max(1, Math.floor((Date.parse(e.at) - Date.parse(task.doneBy)) / 60_000))} min late`
+        }
+        if (e.action === 'car_saved') note = e.note
+      }
+      return { id: `${e.at}-${e.staffId}-${e.action}-${e.taskId ?? e.rego ?? ''}-${i}`, at: e.at, ...parts, late, note }
+    })
+}

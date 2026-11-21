@@ -60,13 +60,17 @@ function tally(labels: string[]): Bar[] {
   return [...counts].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count)
 }
 
+/** Jobs finished since `from`, oldest asked first. No upper bound: the page clock ticks every 30 seconds, and a job finished since then still counts. */
+function doneSince(tasks: Task[], from: number): Task[] {
+  return tasks
+    .filter((t) => t.status === 'done' && t.startedAt && t.finishedAt && Date.parse(t.finishedAt) >= from)
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+}
+
 export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], range: ReportRange, now: Date): Report {
   const from = rangeStart(range, now).getTime()
-  // No upper bound: the page clock ticks every 30 seconds, and a job finished since then still counts.
   const inRange = (iso: string | null) => iso !== null && Date.parse(iso) >= from
-  const done = tasks
-    .filter((t) => t.status === 'done' && inRange(t.finishedAt) && t.startedAt)
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+  const done = doneSince(tasks, from)
   const name = (id: string | null) => staff.find((s) => s.id === id)?.name ?? 'Someone'
   const jobMin = (t: Task) => minutes(t.startedAt!, t.finishedAt!)
   const hours = done.map((t) => yardHour(t.createdAt))
@@ -92,5 +96,80 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
       jobsDone: count,
       avgJobMin: average(done.filter((t) => (t.assignedTo ?? '') === id).map(jobMin)),
     })),
+  }
+}
+
+/** Today at the yard (Phase 9): the strip on the office page and its job chart. Both come from tasks and staff alone. */
+export type JobStatus = 'waiting' | 'on_the_go' | 'done'
+
+export interface JobRow {
+  id: string
+  /** The rego, or the job type when there is none. */
+  label: string
+  /** The groomer it is for, or "Any groomer". */
+  who: string
+  askedAt: string
+  startedAt: string | null
+  finishedAt: string | null
+  status: JobStatus
+  /** Whole minutes after Done by, for a done job that finished late. */
+  lateMin: number | null
+}
+
+export interface TodaySummary {
+  done: number
+  onTheGo: number
+  waiting: number
+  avgWaitMin: number | null
+  avgJobMin: number | null
+  /** Done jobs that had a Done by time: how many finished by it, and how many had one. */
+  onTime: number
+  onTimeOf: number
+  /** Every active groomer, including one with no jobs yet. */
+  groomers: { id: string; name: string; jobsDone: number; avgJobMin: number | null }[]
+}
+
+const JOB_STATUS: Partial<Record<Task['status'], JobStatus>> = { queued: 'waiting', in_progress: 'on_the_go', done: 'done' }
+
+/** Today's work in asked order: jobs still open (queued or on the go) and jobs finished since NZ midnight. */
+export function todayJobs(tasks: Task[], staff: Staff[], now: Date): JobRow[] {
+  const finished = new Set(doneSince(tasks, yardMidnight(now).getTime()).map((t) => t.id))
+  return tasks
+    .filter((t) => (t.status === 'done' ? finished.has(t.id) : t.status === 'queued' || t.status === 'in_progress'))
+    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .map((t) => {
+      const late = t.status === 'done' && t.doneBy ? Math.floor(minutes(t.doneBy, t.finishedAt!)) : 0
+      return {
+        id: t.id,
+        label: t.rego ?? t.type,
+        who: staff.find((s) => s.id === t.assignedTo)?.name ?? 'Any groomer',
+        askedAt: t.createdAt,
+        startedAt: t.startedAt,
+        finishedAt: t.finishedAt,
+        status: JOB_STATUS[t.status]!,
+        lateMin: late > 0 ? late : null,
+      }
+    })
+}
+
+export function todaySummary(tasks: Task[], staff: Staff[], now: Date): TodaySummary {
+  const rows = todayJobs(tasks, staff, now)
+  const done = doneSince(tasks, yardMidnight(now).getTime())
+  const withDoneBy = done.filter((t) => t.doneBy !== null)
+  const jobMin = (t: Task) => minutes(t.startedAt!, t.finishedAt!)
+  return {
+    done: done.length,
+    onTheGo: rows.filter((r) => r.status === 'on_the_go').length,
+    waiting: rows.filter((r) => r.status === 'waiting').length,
+    avgWaitMin: average(done.map((t) => minutes(t.createdAt, t.startedAt!))),
+    avgJobMin: average(done.map(jobMin)),
+    onTime: withDoneBy.filter((t) => Date.parse(t.finishedAt!) <= Date.parse(t.doneBy!)).length,
+    onTimeOf: withDoneBy.length,
+    groomers: staff
+      .filter((s) => s.role === 'groomer' && s.active)
+      .map((s) => {
+        const mine = done.filter((t) => t.assignedTo === s.id)
+        return { id: s.id, name: s.name, jobsDone: mine.length, avgJobMin: average(mine.map(jobMin)) }
+      }),
   }
 }

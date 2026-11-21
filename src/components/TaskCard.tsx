@@ -19,10 +19,12 @@ const CARD: Record<UrgencyColour, { card: string; stripe: string; text: string }
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
+export const PLATE = 'inline-block rounded-sm border border-ink px-1.5 font-mono text-base font-semibold tracking-[0.04em] uppercase'
+
 /** Links to the car's bay on this page's yard map. */
 export function RegoPlate({ rego }: { rego: string }) {
   const { state } = useApp()
-  const plate = 'inline-block rounded-sm border border-ink px-1.5 font-mono text-base font-semibold tracking-[0.04em] uppercase'
+  const plate = PLATE
   if (!state.cars.some((c) => c.rego === rego)) return <span className={plate}>{rego}</span>
   return (
     <Link to={{ search: `?car=${encodeURIComponent(rego)}` }} className={`${plate} hover:bg-ink hover:text-surface`} title="Show on the yard map">
