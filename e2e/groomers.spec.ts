@@ -55,7 +55,7 @@ test('the For picker puts a job in that groomer\'s Up next, and editing For move
   const edit = page.getByRole('form', { name: 'Change this job' })
   await edit.locator('select[name="for"]').selectOption({ label: 'Eyad' })
   await edit.getByRole('button', { name: 'Save changes' }).click()
-  await expect((await lane(page, 'Eyad')).getByRole('article', { name: 'Groom car GBX200' })).toContainText('For Eyad')
+  await expect((await lane(page, 'Eyad')).getByRole('article', { name: 'Groom car GBX200' })).not.toContainText('For ')
 
   await signInAs(page, 'Charlie')
   await expect(card(page, 'Groom car GBX200')).toHaveCount(0)
@@ -96,16 +96,15 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
   await signInAs(page, 'Tracy')
   const job = (name = 'Move to main yard GBC838') => board(page).getByRole('article', { name })
   await job().getByRole('button', { name: 'Put back in queue' }).click()
-  await unfold(page, 'Eyad')
-  await expect(job()).toContainText('For Eyad')
+  // The card sits in Eyad's column, which already says who it's for, so it has no "For" line.
+  await expect((await lane(page, 'Eyad')).getByRole('article', { name: 'Move to main yard GBC838' })).toBeVisible()
   await expect(job().getByRole('button', { name: 'Put back in queue' })).toHaveCount(0)
 
   await signInAs(page, 'Eyad')
   await page.getByRole('button', { name: 'Start' }).click()
   await signInAs(page, 'Tracy')
   await board(page).getByLabel('Give Move to main yard GBC838 to another groomer').selectOption({ label: 'Charlie' })
-  await unfold(page, 'Charlie')
-  await expect(job()).toContainText('For Charlie')
+  await expect((await lane(page, 'Charlie')).getByRole('article', { name: 'Move to main yard GBC838' })).toBeVisible()
   await expect(await lane(page, 'Eyad')).toContainText('Free')
 })
 

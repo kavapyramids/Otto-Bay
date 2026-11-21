@@ -28,9 +28,9 @@ export default function TodayStrip({ summary, jobs, now }: { summary: TodaySumma
         aria-expanded={open}
         aria-controls={panel}
         onClick={() => setOpen(!open)}
-        className="grid min-h-11 w-full gap-4 p-4 text-left sm:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))]"
+        className="grid min-h-11 w-full grid-cols-3 gap-x-3 gap-y-4 p-4 text-left sm:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] sm:gap-4"
       >
-        <span className="grid min-w-0 gap-2">
+        <span className="col-span-3 grid min-w-0 gap-2 sm:col-span-1">
           <span className="label flex items-center gap-2">
             Today so far
             <ChevronDown aria-hidden className={`size-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
@@ -85,7 +85,7 @@ function Stat({ label, value, note, children }: { label: string; value: string; 
   return (
     <span className="block sm:border-l sm:border-line sm:pl-5">
       <span className="block text-[13px] text-ink-muted">{label}</span>
-      <span className="block font-display text-3xl leading-none font-bold tabular-nums">{value}</span>
+      <span className="block font-display text-2xl leading-none sm:text-3xl font-bold tabular-nums">{value}</span>
       {children}
       <span className="block text-[13px] text-ink-muted">{note}</span>
     </span>
@@ -94,7 +94,8 @@ function Stat({ label, value, note, children }: { label: string; value: string; 
 
 const W = 480
 const LEFT = 76
-const RIGHT = 474
+/** Leaves room at the right for the "Now" label, which is centred on the Now line. */
+const RIGHT = 450
 const ROW = 18
 const HOUR_MS = 3_600_000
 

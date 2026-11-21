@@ -27,7 +27,7 @@ export function RegoPlate({ rego }: { rego: string }) {
   const plate = PLATE
   if (!state.cars.some((c) => c.rego === rego)) return <span className={plate}>{rego}</span>
   return (
-    <Link to={`/yards?car=${encodeURIComponent(rego)}`} className={`${plate} hover:bg-ink hover:text-surface`} title="Show on the yard map">
+    <Link to={`/yards?car=${encodeURIComponent(rego)}`} className={`${plate} hover:bg-ink hover:text-surface max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center`} title="Show on the yard map">
       {rego}
     </Link>
   )
@@ -43,10 +43,12 @@ interface TaskCardProps {
   task: Task
   /** The groomer's Now card: bigger type and the urgency stripe. */
   big?: boolean
+  /** In a named groomer's column, which already says who the job is for. */
+  hideFor?: boolean
   children?: ReactNode
 }
 
-export default function TaskCard({ task, big = false, children }: TaskCardProps) {
+export default function TaskCard({ task, big = false, hideFor = false, children }: TaskCardProps) {
   const { state, now } = useApp()
   const me = useMe()
   const { colour, label } = urgency(task, now)
@@ -100,7 +102,7 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
         {car && (
           <li className="flex items-center gap-1">
             <MapPin className="size-4" aria-hidden />
-            <Link to={`/yards?car=${encodeURIComponent(car.rego)}`} className="underline hover:text-ink">
+            <Link to={`/yards?car=${encodeURIComponent(car.rego)}`} className="underline hover:text-ink max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
               {carPlace(car, state.yards)}
             </Link>
           </li>
@@ -109,7 +111,7 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
           <User className="size-4" aria-hidden />
           {asker}
         </li>
-        {task.status === 'queued' && forName && me.role !== 'groomer' && <li>For {forName}</li>}
+        {task.status === 'queued' && forName && !hideFor && me.role !== 'groomer' && <li>For {forName}</li>}
         {task.status === 'in_progress' && forName && forName !== me.name && <li>{forName}'s on it</li>}
         {task.status === 'done' && forName && me.role !== 'groomer' && <li>Done by {forName}</li>}
         {!finished && timed && <li>{timed}</li>}

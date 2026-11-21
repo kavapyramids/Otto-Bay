@@ -86,12 +86,6 @@
   color: var(--color-ink-muted);
 }
 
-/* Visible keyboard focus everywhere (brand red, offset so it clears the control's border). */
-:focus-visible {
-  outline: 2px solid var(--color-red);
-  outline-offset: 2px;
-}
-
 /* The Send a job panel (components/Drawer.tsx): from the right on a laptop, up from the bottom on a phone. */
 dialog.drawer {
   position: fixed;

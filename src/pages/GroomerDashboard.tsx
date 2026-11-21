@@ -147,7 +147,7 @@ export default function GroomerDashboard() {
 
         <div className="lg:hidden">
           <Fold id="groomer-activity" person={me.id} title="Recent activity">
-            <ActivityFeed lines={feed} bare />
+            <ActivityFeed now={now} lines={feed} bare />
           </Fold>
         </div>
       </div>
@@ -161,7 +161,7 @@ export default function GroomerDashboard() {
             </div>
           </section>
         )}
-        <ActivityFeed lines={feed} />
+        <ActivityFeed now={now} lines={feed} />
       </aside>
 
       {/* Closes by itself if the task is cancelled or finished from another tab meanwhile. */}

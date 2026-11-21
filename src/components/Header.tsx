@@ -107,7 +107,7 @@ function AccountMenu({ me }: { me: Staff }) {
   const leave = (e: FocusEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget)) close()
   }
-  const item = 'block w-full rounded-sm px-3 py-2.5 text-left font-semibold hover:bg-surface-alt'
+  const item = 'flex min-h-11 w-full items-center rounded-sm px-3 py-2.5 text-left font-semibold hover:bg-surface-alt'
 
   return (
     <div

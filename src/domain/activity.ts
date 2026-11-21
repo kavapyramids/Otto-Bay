@@ -1,4 +1,7 @@
 import type { LogEntry } from '../data/store.ts'
+import { format } from 'date-fns'
+import { TZDate } from '@date-fns/tz'
+import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import type { Staff, Task } from './types.ts'
 
 /**
@@ -20,6 +23,12 @@ export interface ActivityLine {
 }
 
 export const lineText = (l: ActivityLine): string => `${l.before}${l.rego ?? ''}${l.after}${l.late ? `, ${l.late}` : ''}`
+
+/** "12:55" for an entry from today at the yard, "Mon 16" for an earlier day, so an old entry never reads as today's. */
+export const activityWhen = (at: string, now: Date): string => {
+  const when = new TZDate(at, YARD_TZ)
+  return format(when, Date.parse(at) >= yardMidnight(now).getTime() ? 'h:mm' : 'EEE d')
+}
 
 type Action = LogEntry['action']
 

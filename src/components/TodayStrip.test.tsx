@@ -56,7 +56,7 @@ describe('ActivityFeed', () => {
     const lines = activityLines(log, [{ ...tasks[0], doneBy: at('2026-11-25T08:44:00') }], STAFF, 'tracy', 5)
     render(
       <MemoryRouter>
-        <ActivityFeed lines={lines} />
+        <ActivityFeed now={NOW} lines={lines} />
       </MemoryRouter>,
     )
     expect(screen.getByText('GBA101')).toBeTruthy()
@@ -67,7 +67,7 @@ describe('ActivityFeed', () => {
   it('says what the panel is for when nothing has happened', () => {
     render(
       <MemoryRouter>
-        <ActivityFeed lines={[]} />
+        <ActivityFeed now={NOW} lines={[]} />
       </MemoryRouter>,
     )
     expect(screen.getByText(/show up here/)).toBeTruthy()

@@ -202,7 +202,7 @@ export default function OfficeDashboard() {
         line={line}
         column={columns}
         renderCurrent={(t) => <TaskCard task={t}>{currentActions(t) || null}</TaskCard>}
-        renderQueued={(t) => <TaskCard task={t}>{queuedActions(t) || null}</TaskCard>}
+        renderQueued={(t) => <TaskCard task={t} hideFor>{queuedActions(t) || null}</TaskCard>}
       />
     )
   }
@@ -288,7 +288,7 @@ export default function OfficeDashboard() {
         )}
         {!rail && (
           <Fold id="office-activity" person={me.id} title="Recent activity" summary={activity[0] ? `${clock(activity[0].at)} ${lineText(activity[0])}` : 'Nothing yet.'}>
-            <ActivityFeed lines={activity} bare />
+            <ActivityFeed now={now} lines={activity} bare />
           </Fold>
         )}
         {me.role === 'gm' && (
@@ -301,7 +301,7 @@ export default function OfficeDashboard() {
 
       {rail && (
         <aside aria-label="Recent activity" className="sticky top-4">
-          <ActivityFeed lines={activity} />
+          <ActivityFeed now={now} lines={activity} />
         </aside>
       )}
 
@@ -367,7 +367,7 @@ function PriorityButtons({ label, value, onPick }: { label: string; value: Prior
           aria-label={PRIORITY_LABELS[p]}
           // Not disabled: the focused button stays focusable after the tap re-sorts the board.
           onClick={() => p !== value && onPick(p)}
-          className={`min-h-11 px-2 text-sm font-semibold ${p === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+          className={`min-h-11 min-w-11 px-2 text-sm font-semibold ${p === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
         >
           {PRIORITY_SHORT[p]}
         </button>
