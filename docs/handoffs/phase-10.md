@@ -8,7 +8,12 @@
 - Phones have a bottom tab bar. Profile is not a tab: it opens from the name menu.
 - Dark mode follows the device through `prefers-color-scheme` in `src/index.css`, and the header logo swaps with a `<picture>` media query. Appearance has to drive both.
 
-## Options checked on 22 Nov 2026 (Karlos decides)
+## Decided by Karlos (22 Nov 2026)
+- **Email service:** Resend, free plan. **Domain:** `groomersbay.com`, bought through Vercel. Karlos sets both up.
+- **Task 7 is in:** PIN-only sign-in with **8 numbers**, unique PINs, demo mode keeps the pick-a-person screen.
+- **Name button:** a small menu (a groomer's status, Profile, Sign out), not a straight link to Profile.
+
+## Options checked on 22 Nov 2026
 - **Email service:** Resend free plan (3,000 emails a month, 100 a day, US$0) covers this app. Postmark's free plan is 100 a month (US$15 a month above that). Cloudflare Email Service needs the paid Workers plan.
 - **Domain:** `groomersbay.com` is free to register (US$12.03 a year through Vercel), `groomersbay.app` US$9.99 then US$15 a year, `groomersbay.co.nz` is free to register (price to check at an NZ registrar). `groomersbay.nz` is taken.
 

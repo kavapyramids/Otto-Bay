@@ -4,7 +4,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 
 ## Where the project stands
 - **Live:** https://groomers-bay.vercel.app, Phases 1 to 9. Phase 9 (clearer layout) merged as [PR #12](https://github.com/kavapyramids/Groomers-Bay/pull/12) and went live on 22 Nov 2026 (deployment `dpl_7x5PxZi1s4hUbw15tsTeU8fRKoLu`, commit `7f957f4`).
-- **In progress:** nothing. Phase 10 starts on Karlos's go.
+- **In progress:** Phase 10 on branch `phase-10-profile` (started 22 Nov 2026).
 - **Next:** Phase 10 (profile and account), then Phase 11 (security audit). Parked: more branches and app store versions.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
@@ -53,6 +53,13 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Needs Karlos first:** an email service and most likely a domain. Stop early with options and prices.
 - **PIN-only sign-in screen** (Karlos's idea, to confirm before building): "Please enter your staff PIN" with no list of names. Still to settle: unique PINs, guessing being easier across every login at once (tighter lockout or 8 numbers), and demo mode keeping the pick-a-person screen.
 - **Easy test PINs** (123456 and so on) never go on the live site, which is public. Use demo mode or a separate test project.
+
+**Decided by Karlos on 22 Nov 2026, at the start of Phase 10:**
+- **Email service: Resend**, free plan (3,000 a month, 100 a day). Karlos signs up.
+- **Domain: `groomersbay.com`**, bought through Vercel (US$12.03 a year). Karlos buys it. Emails send from it, and it can become the app's address later.
+- **Sign-in: PIN only, 8 numbers.** No list of names. Every PIN is unique, everyone gets a new 8-number PIN, and sign-in gains a server step. Demo mode keeps the pick-a-person screen.
+- **Name button: a small menu** with a groomer's status, Profile and Sign out.
+- Lead's call: appearance is applied with a `data-theme` attribute set before first paint, not CSS `light-dark()`, so older iPhones keep their colours.
 
 ### Phase 11: security audit (`phase-11.md`)
 - Audit the whole app, fix every risk found, line up the migration history and connect Supabase to GitHub.
