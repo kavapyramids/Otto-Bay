@@ -6,6 +6,7 @@ import {
   nzTime,
   readyEmail,
   readyEmailTo,
+  resetPinEmail,
   type AlertEntry,
   type AlertInput,
   type ReadyEmailInput,
@@ -251,5 +252,28 @@ describe('readyEmail: the email itself', () => {
     expect(html).toContain('&lt;b&gt;&amp;&quot;')
     expect(html).toContain('O&#39;Red')
     expect(html).toContain('href="https://x.test/yards?car=%3Cb%3E%26%22"')
+  })
+})
+
+describe('resetPinEmail: the Forgot PIN email', () => {
+  const token = 'aB3_-x'.repeat(7) + 'Z'
+
+  it('has the link (token in the fragment), says it lasts 30 minutes and can be ignored, and names nobody', () => {
+    const email = resetPinEmail(token, 'https://groomers-bay.vercel.app/')
+    const link = `https://groomers-bay.vercel.app/reset-pin#${token}`
+    expect(email.subject).toBe('Reset your Groomers Bay PIN')
+    expect(email.text).toContain(link)
+    expect(email.text).toContain('30 minutes')
+    expect(email.text).toMatch(/didn't ask/)
+    expect(email.html).toContain(`href="${link}"`)
+    expect(email.html).toContain('30 minutes')
+    for (const s of STAFF) expect(email.text + email.html).not.toContain(s.name)
+    expect(email.text + email.html).not.toMatch(/—/)
+  })
+
+  it('escapes everything put into the HTML', () => {
+    const { html } = resetPinEmail('x"><script>', 'https://x.test')
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('href="https://x.test/reset-pin#x&quot;&gt;&lt;script&gt;"')
   })
 })

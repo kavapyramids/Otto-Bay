@@ -10,6 +10,7 @@ import Home from './pages/Home.tsx'
 import OfficeDashboard from './pages/OfficeDashboard.tsx'
 import Profile from './pages/Profile.tsx'
 import Reports from './pages/Reports.tsx'
+import ResetPin from './pages/ResetPin.tsx'
 import Staff from './pages/Staff.tsx'
 import Yards from './pages/Yards.tsx'
 import YardEditor from './pages/YardEditor.tsx'
@@ -36,6 +37,7 @@ const router = createBrowserRouter([
       { path: 'history', Component: History },
       { path: 'staff', Component: Staff },
       { path: 'profile', Component: Profile },
+      { path: 'reset-pin', Component: ResetPin },
       { path: 'pin', element: <Navigate to="/profile#change-pin" replace /> },
     ],
   },

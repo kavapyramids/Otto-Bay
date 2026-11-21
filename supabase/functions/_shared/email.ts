@@ -1,12 +1,15 @@
 /**
- * Sends one email through the Resend REST API, with fetch and no SDK. Used by send-alerts (car-ready emails); the
- * Forgot PIN function will reuse it.
+ * Sends one email through the Resend REST API, with fetch and no SDK. Used by send-alerts (car-ready emails) and
+ * forgot-pin (reset links).
  * Secrets (names only): RESEND_API_KEY, EMAIL_FROM (for example "Groomers Bay <alerts@groomersbay.com>"). Until both
  * are set it sends nothing, so the live site keeps working. Never logs the key, the address or the email.
  */
 
 // Only the part of Deno this reads; declared here because the app's typecheck (tsc) also reads _shared.
 declare const Deno: { env: { get(name: string): string | undefined } }
+
+/** Both email secrets are set. Until then Forgot PIN says it isn't set up, and no email is sent. */
+export const emailSetUp = (): boolean => Boolean(Deno.env.get('RESEND_API_KEY') && Deno.env.get('EMAIL_FROM'))
 
 /** True when Resend took the email. Never throws. */
 export async function sendEmail(to: string, email: { subject: string; text: string; html: string }): Promise<boolean> {

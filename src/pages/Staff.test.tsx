@@ -16,7 +16,7 @@ afterEach(cleanup)
 /** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that hands back a new PIN. */
 function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', extra: Partial<DataStore> = {}): Backend {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
   const store = {
     load: async () => state,
     subscribe: () => () => {},

@@ -7,7 +7,8 @@ import { useApp } from './state.tsx'
 export default function App() {
   const { me, error, clearError } = useApp()
   const { pathname } = useLocation()
-  if (!me && pathname !== '/') return <Navigate to="/" replace />
+  // The Forgot PIN link's page is for people who can't sign in.
+  if (!me && pathname !== '/' && pathname !== '/reset-pin') return <Navigate to="/" replace />
 
   return (
     <div className="flex min-h-screen flex-col">

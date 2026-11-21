@@ -23,6 +23,8 @@ interface AppContextValue {
   signIn: Auth['signIn']
   signInList: Auth['signInList']
   changePin: Auth['changePin']
+  forgotPin: Auth['forgotPin']
+  resetPin: Auth['resetPin']
   signOut: () => Promise<void>
   now: Date
   /** Runs one store write. Returns the new state, or null (and shows the error) if the store refuses it. */
@@ -126,7 +128,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
   return (
     <AppContext
-      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, signOut, now, act, error, clearError: () => setError(null), store }}
+      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, forgotPin: auth.forgotPin, resetPin: auth.resetPin, signOut, now, act, error, clearError: () => setError(null), store }}
     >
       {children}
     </AppContext>

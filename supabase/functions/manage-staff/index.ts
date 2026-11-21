@@ -5,8 +5,8 @@
 // (change_pin: robot check, rate limit, old PIN checked, new one unique; see public.pin_change_check).
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { clientIp, envKey, keyedHash, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { freeLogin, PIN_TAKEN, readRequest, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
+import { clientIp, envKey, keyedHash, PIN_TAKEN, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { freeLogin, readRequest, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
 
 const CORS = {
   // Any origin is fine: the caller proves who they are with a bearer token, not cookies.
@@ -96,7 +96,7 @@ async function endSessions(admin: SupabaseClient, staffId: string): Promise<void
 const CHANGE_REFUSED: Record<string, string> = {
   wrong: WRONG_OLD_PIN,
   taken: PIN_TAKEN,
-  too_many: 'Too many tries. Wait 15 minutes, then try again.',
+  too_many: TOO_MANY_TRIES,
 }
 
 /**

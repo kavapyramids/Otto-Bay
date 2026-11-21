@@ -13,7 +13,7 @@ afterEach(cleanup)
 
 function renderAs(who: string, store: Partial<DataStore> = {}) {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
   const backend: Backend = { source: 'supabase', auth, store: { load: async () => state, subscribe: () => () => {}, ...store } as unknown as DataStore }
   return render(
     <AppProvider backend={backend}>

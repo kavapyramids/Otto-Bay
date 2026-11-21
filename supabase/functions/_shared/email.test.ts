@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { sendEmail } from './email.ts'
+import { emailSetUp, sendEmail } from './email.ts'
 
 const email = { subject: 'GBA202 is ready', text: 'GBA202 is ready.', html: '<p>GBA202 is ready.</p>' }
 
@@ -47,6 +47,15 @@ describe('sendEmail: one email through the Resend REST API', () => {
     expect(await sendEmail('rosie@example.com', email)).toBe(false)
     expect(logged()).toContain('422')
     expect(logged()).not.toMatch(/re_test_key|rosie@example\.com|GBA202/)
+  })
+
+  it('emailSetUp is true only with both secrets', () => {
+    setUp(secrets)
+    expect(emailSetUp()).toBe(true)
+    for (const missing of ['RESEND_API_KEY', 'EMAIL_FROM']) {
+      setUp({ ...secrets, [missing]: '' })
+      expect(emailSetUp()).toBe(false)
+    }
   })
 
   it('returns false when Resend cannot be reached', async () => {

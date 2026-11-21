@@ -231,3 +231,20 @@ export function readyEmail(car: ReadyCar, appUrl: string): { subject: string; te
     html: `${lines.map((l) => `<p>${escapeHtml(l).replace('\n', '<br>')}</p>`).join('')}<p><a href="${escapeHtml(link)}">See it on the map</a></p>`,
   }
 }
+
+/**
+ * The Forgot PIN email (forgot-pin Edge Function): the link, how long it lasts, and that it can be ignored. No names.
+ * The token goes in the fragment (#), which browsers never send to a server or in a Referer.
+ */
+export function resetPinEmail(token: string, appUrl: string): { subject: string; text: string; html: string } {
+  const link = `${appUrl.replace(/\/+$/, '')}/reset-pin#${token}`
+  const ignore = "If you didn't ask for this, you can ignore this email. Your PIN stays the same."
+  return {
+    subject: 'Reset your Groomers Bay PIN',
+    text: `Someone asked to reset the PIN for your Groomers Bay login.\n\nChoose a new PIN here: ${link}\n\nThe link lasts 30 minutes and works once.\n\n${ignore}\n`,
+    html:
+      '<p>Someone asked to reset the PIN for your Groomers Bay login.</p>' +
+      `<p><a href="${escapeHtml(link)}">Choose a new PIN</a></p>` +
+      `<p>The link lasts 30 minutes and works once.</p><p>${escapeHtml(ignore)}</p>`,
+  }
+}

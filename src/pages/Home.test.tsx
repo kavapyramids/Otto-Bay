@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { USE_EMAIL, WRONG_PIN, type Auth, type Backend } from '../data/backend.ts'
+import { LINK_SENT, RESET_NOT_SET_UP, USE_EMAIL, WRONG_PIN, type Auth, type Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
@@ -12,9 +12,18 @@ import Home from './Home.tsx'
 afterEach(cleanup)
 
 /** Real logins (authKind 'pin'), nobody signed in. */
-function signedOut(signIn: Auth['signIn']): Backend {
+function signedOut(signIn: Auth['signIn'], forgotPin: Auth['forgotPin'] = async () => 'sent'): Backend {
   const signInList = vi.fn(async () => STAFF.map(({ id, name, role }) => ({ id, name, role })))
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(null), () => {}), signIn, signInList, changePin: async () => {}, signOut: async () => {} }
+  const auth: Auth = {
+    kind: 'pin',
+    watch: (cb) => (cb(null), () => {}),
+    signIn,
+    signInList,
+    changePin: async () => {},
+    forgotPin,
+    resetPin: async () => {},
+    signOut: async () => {},
+  }
   return { source: 'supabase', store: {} as DataStore, auth }
 }
 
@@ -84,6 +93,45 @@ describe('PIN sign-in screen', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Sign in with just your PIN' }))
     expect(screen.queryByLabelText('Work email')).toBeNull()
+    expect(screen.getByLabelText('Please enter your staff PIN', { selector: 'input' })).toBeTruthy()
+  })
+})
+
+describe('Forgot your PIN?', () => {
+  async function askFor(email: string, forgotPin: Auth['forgotPin']) {
+    renderHome(signedOut(async () => {}, forgotPin))
+    await userEvent.click(screen.getByRole('button', { name: 'Forgot your PIN?' }))
+    await userEvent.type(screen.getByLabelText('Work email'), email)
+    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
+  }
+
+  it('always gives the same answer, whatever the email (known, unknown or rate limited all come back as "sent")', async () => {
+    const answers: string[] = []
+    for (const email of ['rosie@example.co.nz', 'nobody@example.co.nz']) {
+      const forgotPin = vi.fn<Auth['forgotPin']>(async () => 'sent')
+      await askFor(email, forgotPin)
+      expect(forgotPin).toHaveBeenCalledWith(email, undefined)
+      answers.push((await screen.findByRole('status')).textContent ?? '')
+      expect(screen.queryByLabelText('Work email')).toBeNull()
+      cleanup()
+    }
+    expect(answers).toEqual([LINK_SENT, LINK_SENT])
+    expect(LINK_SENT).toBe("If that work email is set up, we've sent a link. It lasts 30 minutes.")
+  })
+
+  it('says to ask Tracy or RJ while email is not set up', async () => {
+    await askFor('rosie@example.co.nz', async () => 'not_set_up')
+    expect((await screen.findByRole('status')).textContent).toBe("PIN reset by email isn't set up yet. Ask Tracy or RJ to reset your PIN.")
+    expect(RESET_NOT_SET_UP).not.toMatch(/rosie/i)
+  })
+
+  it('shows a robot-check failure and lets them try again; Back returns to the PIN screen', async () => {
+    await askFor('rosie@example.co.nz', async () => {
+      throw new Error("The robot check didn't work. Try again.")
+    })
+    expect((await screen.findByRole('alert')).textContent).toBe("The robot check didn't work. Try again.")
+    expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
     expect(screen.getByLabelText('Please enter your staff PIN', { selector: 'input' })).toBeTruthy()
   })
 })

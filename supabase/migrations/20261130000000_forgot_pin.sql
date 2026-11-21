@@ -1,0 +1,114 @@
+-- Phase 10, task 3: Forgot PIN by work email (the forgot-pin Edge Function). A request with a known, active work email
+-- stores a link token (only its SHA-256, made by the Edge Function, which emails the token itself) that lasts 30 minutes
+-- and works once. Every function here is for the Edge Functions (service role) only.
+
+-- Live link tokens: only the SHA-256 of each, whose login, and when it runs out. A row goes when it's used, when the
+-- same person asks again (only the newest link works), or once it's a day past its expiry. No email, no PIN.
+create table private.pin_reset_tokens (
+  token_hash text primary key,
+  staff_id uuid not null references public.staff (id) on delete cascade,
+  expires_at timestamptz not null
+);
+create index pin_reset_tokens_staff_id on private.pin_reset_tokens (staff_id);
+alter table private.pin_reset_tokens enable row level security;
+revoke all on private.pin_reset_tokens from public, anon, authenticated;
+
+-- Forgot PIN requests, for the limits: keyed hashes (HMACs made by the Edge Function) of the caller's address and of
+-- the work email asked about, and the time. Known and unknown emails are counted the same. Rows go after an hour.
+create table private.pin_reset_requests (
+  id bigint generated always as identity primary key,
+  ip_hash text not null,
+  email_hash text not null,
+  at timestamptz not null default now()
+);
+create index pin_reset_requests_ip_hash_at on private.pin_reset_requests (ip_hash, at);
+create index pin_reset_requests_email_hash_at on private.pin_reset_requests (email_hash, at);
+alter table private.pin_reset_requests enable row level security;
+revoke all on private.pin_reset_requests from public, anon, authenticated;
+
+-- A Forgot PIN request. Outcome:
+--   'too_many': 3 requests on this work email in the last hour (from anywhere), or 5 from this address in 15 minutes
+--     (3 for the shared bucket of callers whose address couldn't be read). Not counted;
+--   'send': counted; the email belongs to an active login, whose earlier links are voided and whose new one
+--     (p_token_hash, 30 minutes) is stored. The Edge Function then emails the token;
+--   'none': counted; the email is nobody's, or belongs to someone turned off. Nothing is stored.
+-- The caller's reply is the same for all three. Requests from one address, and on one email, take turns (advisory locks
+-- until the transaction ends, the address first), so a burst can't all slip under the limits.
+create function public.pin_reset_request(p_email text, p_email_hash text, p_ip_hash text, p_ip_unknown boolean, p_token_hash text)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid;
+begin
+  if p_email is null or p_email_hash is null or p_ip_hash is null or p_token_hash is null then
+    raise exception 'pin_reset_request needs the email, both hashes and the token hash.';
+  end if;
+  perform pg_advisory_xact_lock(hashtextextended('pin_reset:ip:' || p_ip_hash, 0));
+  perform pg_advisory_xact_lock(hashtextextended('pin_reset:email:' || p_email_hash, 0));
+  delete from private.pin_reset_requests where at < now() - interval '1 hour';
+  delete from private.pin_reset_tokens where expires_at < now() - interval '1 day';
+  if (select count(*) from private.pin_reset_requests where email_hash = p_email_hash) >= 3
+     or (select count(*) from private.pin_reset_requests where ip_hash = p_ip_hash and at > now() - interval '15 minutes')
+        >= case when coalesce(p_ip_unknown, true) then 3 else 5 end then
+    return 'too_many';
+  end if;
+  insert into private.pin_reset_requests (ip_hash, email_hash) values (p_ip_hash, p_email_hash);
+
+  select s.id into v_id
+  from public.staff_emails e
+  join public.staff s on s.id = e.staff_id
+  join auth.users u on u.id = s.id
+  where e.work_email = lower(trim(p_email))
+    and s.active and u.deleted_at is null and (u.banned_until is null or u.banned_until <= now());
+  if v_id is null then return 'none'; end if;
+  delete from private.pin_reset_tokens where staff_id = v_id;
+  insert into private.pin_reset_tokens (token_hash, staff_id, expires_at) values (p_token_hash, v_id, now() + interval '30 minutes');
+  return 'send';
+end $$;
+
+-- A reset from the link. Outcome, with the login for 'ok':
+--   'too_many': the address has 5 failed PIN tries in 15 minutes (3 for unknown addresses), the same count as sign-in
+--     and Change PIN (private.pin_tries). Not counted;
+--   'expired': no live link has this hash (expired, used, voided by a newer one, or never made), or the login is now
+--     turned off. Counted as a failed try;
+--   'taken': another login has the new PIN. Counted (each "taken" confirms a PIN somebody uses); the link still works;
+--   'ok': the link is used up (deleted, with any others for the same person, in this transaction, so a second try with
+--     it fails even at the same moment: the row lock makes it wait, then finds nothing) and the reset is logged as the
+--     person's own PIN reset. The Edge Function then sets the PIN in Auth and ends their sessions.
+create function public.pin_reset_use(p_token_hash text, p_new_pin text, p_ip_hash text, p_ip_unknown boolean)
+returns table (outcome text, staff_id uuid)
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_staff uuid;
+begin
+  if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), null) then
+    return query select 'too_many'::text, null::uuid;
+    return;
+  end if;
+  select t.staff_id into v_staff
+  from private.pin_reset_tokens t
+  join public.staff s on s.id = t.staff_id
+  join auth.users u on u.id = s.id
+  where t.token_hash = p_token_hash and t.expires_at > now()
+    and s.active and u.deleted_at is null and (u.banned_until is null or u.banned_until <= now())
+  for update of t;
+  if v_staff is null then
+    insert into private.pin_tries (ip_hash) values (p_ip_hash);
+    return query select 'expired'::text, null::uuid;
+    return;
+  end if;
+  if exists (select 1 from unnest(private.pin_owners(p_new_pin, false)) o where o <> v_staff) then
+    insert into private.pin_tries (ip_hash) values (p_ip_hash);
+    return query select 'taken'::text, null::uuid;
+    return;
+  end if;
+  delete from private.pin_reset_tokens where pin_reset_tokens.staff_id = v_staff;
+  -- Their own reset, like a manager's (log_pin_reset): the person and the login are the same.
+  insert into public.task_log (staff_id, action, target_staff_id) values (v_staff, 'pin_reset', v_staff);
+  return query select 'ok'::text, v_staff;
+end $$;
+
+revoke execute on function public.pin_reset_request(text, text, text, boolean, text) from public, anon, authenticated;
+revoke execute on function public.pin_reset_use(text, text, text, boolean) from public, anon, authenticated;
+grant execute on function public.pin_reset_request(text, text, text, boolean, text) to service_role;
+grant execute on function public.pin_reset_use(text, text, text, boolean) to service_role;

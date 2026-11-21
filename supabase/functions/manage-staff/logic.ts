@@ -3,7 +3,7 @@
  * No Deno globals here, so Vitest tests it alongside the app.
  */
 
-import { isNewPin, isSignInPin, PIN_LENGTH, readToken } from '../_shared/guard.ts'
+import { isNewPin, isSignInPin, NEW_PIN_SHAPE, PIN_LENGTH, readToken } from '../_shared/guard.ts'
 
 export type Role = 'groomer' | 'sales' | 'manager' | 'gm'
 const ROLES: readonly string[] = ['groomer', 'sales', 'manager', 'gm']
@@ -17,10 +17,8 @@ export type StaffRequest =
 const NONSENSE = "That request didn't make sense."
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The words for a refused Change PIN. TAKEN says nothing about whose PIN it is. */
+/** The words for a refused Change PIN when their PIN now is wrong (the others are in ../_shared/guard.ts). */
 export const WRONG_OLD_PIN = "Your PIN now didn't match. Try again."
-export const PIN_TAKEN = 'Choose a different PIN.'
-export const NEW_PIN_SHAPE = `A PIN is ${PIN_LENGTH} numbers.`
 
 /** The request, or the plain words to send back when it's wrong. The database checks the rules again. */
 export function readRequest(body: unknown): StaffRequest | string {

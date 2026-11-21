@@ -20,6 +20,11 @@ export const isSignInPin = (pin: unknown): pin is string =>
 /** A new, reset or changed PIN: exactly PIN_LENGTH numbers. */
 export const isNewPin = (pin: unknown): pin is string => typeof pin === 'string' && new RegExp(`^[0-9]{${PIN_LENGTH}}$`).test(pin)
 
+/** The words for a refused new PIN. TAKEN says nothing about whose PIN it is. */
+export const NEW_PIN_SHAPE = `A PIN is ${PIN_LENGTH} numbers.`
+export const PIN_TAKEN = 'Choose a different PIN.'
+export const TOO_MANY_TRIES = 'Too many tries. Wait 15 minutes, then try again.'
+
 /** Turnstile tokens are at most 2048 characters (Cloudflare's docs). */
 const TOKEN_MAX = 2048
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { freeLogin, NEW_PIN_SHAPE, newPin, PIN_LIMIT, PIN_TAKEN, readRequest, uniquePin, WRONG_OLD_PIN } from './logic.ts'
+import { NEW_PIN_SHAPE, PIN_TAKEN } from '../_shared/guard.ts'
+import { freeLogin, newPin, PIN_LIMIT, readRequest, uniquePin, WRONG_OLD_PIN } from './logic.ts'
 
 describe('freeLogin', () => {
   it('is the first name in lowercase letters and digits', () => {

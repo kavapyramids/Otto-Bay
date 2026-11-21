@@ -3,7 +3,7 @@ import { Navigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { USE_EMAIL, type SignInPerson } from '../data/backend.ts'
+import { LINK_SENT, RESET_NOT_SET_UP, USE_EMAIL, type SignInPerson } from '../data/backend.ts'
 import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
@@ -23,6 +23,72 @@ export default function Home() {
 const LINK_BTN = 'min-h-11 text-sm font-semibold text-ink-muted underline underline-offset-4 hover:text-ink'
 
 function PinSignIn() {
+  const [forgot, setForgot] = useState(false)
+  return forgot ? <ForgotPin onBack={() => setForgot(false)} /> : <SignInForm onForgot={() => setForgot(true)} />
+}
+
+/** Forgot PIN: a work email and the robot check. The forgot-pin Edge Function emails a link if the email is known. */
+function ForgotPin({ onBack }: { onBack: () => void }) {
+  const { forgotPin } = useApp()
+  const [answer, setAnswer] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [token, setToken] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const email = String(new FormData(e.currentTarget).get('email') ?? '')
+    setBusy(true)
+    setProblem(null)
+    try {
+      setAnswer((await forgotPin(email, token ?? undefined)) === 'not_set_up' ? RESET_NOT_SET_UP : LINK_SENT)
+    } catch (err) {
+      // Only the robot check or a failure: never anything about the email.
+      setProblem(err instanceof Error ? err.message : String(err))
+    } finally {
+      setTries((n) => n + 1)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="mx-auto max-w-sm space-y-2">
+      <form onSubmit={submit} aria-labelledby="forgot-title" className="space-y-4 rounded-md border border-line bg-surface p-4">
+        <h1 id="forgot-title" className="font-display text-[28px] leading-8 font-bold">
+          Forgot your PIN?
+        </h1>
+        {answer ? (
+          <p role="status" className="font-semibold">
+            {answer}
+          </p>
+        ) : (
+          <>
+            <p className="text-ink-muted">We'll email a link to choose a new PIN.</p>
+            <label className="grid gap-1">
+              <span className="label">Work email</span>
+              <input name="email" type="email" inputMode="email" autoComplete="username" maxLength={254} required autoFocus />
+            </label>
+            <Captcha onToken={setToken} resetKey={tries} />
+            {problem && (
+              <p role="alert" className="font-semibold text-red-text">
+                {problem}
+              </p>
+            )}
+            <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>
+              Send
+            </button>
+          </>
+        )}
+      </form>
+      <button type="button" onClick={onBack} className={LINK_BTN}>
+        Back to sign in
+      </button>
+    </section>
+  )
+}
+
+function SignInForm({ onForgot }: { onForgot: () => void }) {
   const { signIn } = useApp()
   // Not remembered between visits: PIN only is where everyone starts.
   const [withEmail, setWithEmail] = useState(false)
@@ -112,9 +178,14 @@ function PinSignIn() {
           Sign in
         </button>
       </form>
-      <button type="button" onClick={switchWay} className={LINK_BTN}>
-        {withEmail ? 'Sign in with just your PIN' : 'Sign in with your work email instead'}
-      </button>
+      <div className="flex flex-wrap gap-x-6">
+        <button type="button" onClick={switchWay} className={LINK_BTN}>
+          {withEmail ? 'Sign in with just your PIN' : 'Sign in with your work email instead'}
+        </button>
+        <button type="button" onClick={onForgot} className={LINK_BTN}>
+          Forgot your PIN?
+        </button>
+      </div>
     </section>
   )
 }

@@ -76,8 +76,22 @@ export interface Auth {
   signIn(who: string | null, pin?: string, captchaToken?: string): Promise<void>
   /** The signed-in person changes their own PIN: the old one is checked first. Real logins only. */
   changePin(oldPin: string, newPin: string, captchaToken?: string): Promise<void>
+  /**
+   * Forgot PIN: asks for a reset link to a work email. 'sent' is the one answer for every email, known or not, and when
+   * rate limited; 'not_set_up' until email is set up. Throws only for the robot check or a failure. Real logins only.
+   */
+  forgotPin(email: string, captchaToken?: string): Promise<'sent' | 'not_set_up'>
+  /** A new PIN from a Forgot PIN link's token. Doesn't sign in. Throws the server's words. Real logins only. */
+  resetPin(token: string, newPin: string): Promise<void>
   signOut(): Promise<void>
 }
+
+/** Forgot PIN and its reset page in the demo, which has no PINs. */
+export const NOT_IN_DEMO = "PIN resets aren't available in the demo."
+/** The one answer to every Forgot PIN request, known email or not, so nobody learns who has a work email. */
+export const LINK_SENT = "If that work email is set up, we've sent a link. It lasts 30 minutes."
+/** Until Karlos sets up the email service. Says nothing about any person. */
+export const RESET_NOT_SET_UP = "PIN reset by email isn't set up yet. Ask Tracy or RJ to reset your PIN."
 
 export interface Backend {
   source: DataSource
@@ -122,6 +136,12 @@ function demoAuth(store: DataStore): Auth {
     async changePin() {
       throw new Error('The demo has no PINs.')
     },
+    async forgotPin() {
+      throw new Error(NOT_IN_DEMO)
+    },
+    async resetPin() {
+      throw new Error(NOT_IN_DEMO)
+    },
     async signOut() {
       write(null)
     },
@@ -154,6 +174,15 @@ function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
       if (error) throw new Error(await functionError(error))
       // Anyone else signed in as them (an old phone, a borrowed tablet) is signed out. Best effort.
       await db.auth.signOut({ scope: 'others' }).catch(() => undefined)
+    },
+    async forgotPin(email, captchaToken) {
+      const { data, error } = await db.functions.invoke<{ status?: string }>('forgot-pin', { body: { action: 'request', email, captchaToken } })
+      if (error) throw new Error(await functionError(error))
+      return data?.status === 'not_set_up' ? 'not_set_up' : 'sent'
+    },
+    async resetPin(token, newPin) {
+      const { error } = await db.functions.invoke('forgot-pin', { body: { action: 'reset', token, newPin } })
+      if (error) throw new Error(await functionError(error))
     },
     async signOut() {
       const { error } = await db.auth.signOut()
