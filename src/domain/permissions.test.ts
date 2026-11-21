@@ -168,12 +168,14 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(workEmailProblem(`${'x'.repeat(243)}@example.com`)).toBe("That doesn't look like an email address.")
   })
 
-  it('a new PIN is 6 digits, typed the same twice, and not the old one', () => {
-    expect(newPinProblem('12345', '12345', '000000')).toBe('A PIN is 6 numbers.')
-    expect(newPinProblem('12345a', '12345a', '000000')).toBe('A PIN is 6 numbers.')
-    expect(newPinProblem('123456', '123465', '000000')).toBe("The new PINs don't match.")
-    expect(newPinProblem('123456', '123456', '123456')).toBe("That's your PIN now. Choose a different one.")
-    expect(newPinProblem('123456', '123456', '000000')).toBeNull()
+  it('a new PIN is 8 digits (Karlos, 22 Nov 2026), typed the same twice, and not the old one', () => {
+    expect(newPinProblem('123456', '123456', '000000')).toBe('A PIN is 8 numbers.')
+    expect(newPinProblem('1234567', '1234567', '000000')).toBe('A PIN is 8 numbers.')
+    expect(newPinProblem('123456789', '123456789', '000000')).toBe('A PIN is 8 numbers.')
+    expect(newPinProblem('1234567a', '1234567a', '000000')).toBe('A PIN is 8 numbers.')
+    expect(newPinProblem('12345678', '12345687', '000000')).toBe("The new PINs don't match.")
+    expect(newPinProblem('12345678', '12345678', '12345678')).toBe("That's your PIN now. Choose a different one.")
+    expect(newPinProblem('12345678', '12345678', '000000')).toBeNull()
   })
 })
 

@@ -35,6 +35,7 @@ describe('signInError', () => {
     expect(signInError({ status: 429, message: 'Too many requests' })).toBe(TOO_MANY_TRIES)
     expect(signInError({ code: 'user_banned', message: 'User is banned' })).toMatch(/turned off/)
     expect(signInError({ code: 'captcha_failed', message: 'captcha protection: request disallowed' })).toMatch(/robot check/)
+    expect(signInError({ code: 'pin_shared', message: 'x' })).toMatch(/Ask Tracy or RJ to reset your PIN/)
   })
 
   it('passes anything else through', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { freeLogin, newPin, PIN_LIMIT, readRequest } from './logic.ts'
+import { freeLogin, NEW_PIN_SHAPE, newPin, PIN_LIMIT, PIN_TAKEN, readRequest, uniquePin, WRONG_OLD_PIN } from './logic.ts'
 
 describe('freeLogin', () => {
   it('is the first name in lowercase letters and digits', () => {
@@ -32,15 +32,38 @@ describe('freeLogin', () => {
 })
 
 describe('newPin', () => {
-  it('is 6 digits, padded with zeros', () => {
-    expect(newPin((b) => b.fill(42))).toBe('000042')
-    expect(newPin()).toMatch(/^\d{6}$/)
+  it('is 8 digits, padded with zeros', () => {
+    expect(newPin((b) => b.fill(42))).toBe('00000042')
+    expect(newPin()).toMatch(/^\d{8}$/)
   })
 
-  it('throws away values past the last whole million, so every PIN is equally likely', () => {
-    const values = [PIN_LIMIT, 2 ** 32 - 1, 1_234_567]
-    expect(newPin((b) => b.fill(values.shift()!))).toBe('234567')
+  it('throws away values past the last whole hundred million, so every PIN is equally likely', () => {
+    expect(PIN_LIMIT).toBe(4_200_000_000)
+    const values = [PIN_LIMIT, 2 ** 32 - 1, 1_234_567_890]
+    expect(newPin((b) => b.fill(values.shift()!))).toBe('34567890')
     expect(values).toEqual([])
+  })
+})
+
+describe('uniquePin', () => {
+  it('keeps making PINs until one is nobody else\'s', async () => {
+    const made = ['11111111', '22222222', '33333333']
+    const asked: string[] = []
+    const pin = await uniquePin(
+      async (p) => {
+        asked.push(p)
+        return p !== '33333333'
+      },
+      () => made.shift()!,
+    )
+    expect(pin).toBe('33333333')
+    expect(asked).toEqual(['11111111', '22222222', '33333333'])
+  })
+
+  it('gives up rather than hand out a PIN someone already has', async () => {
+    let tries = 0
+    await expect(uniquePin(async () => (tries++, true))).rejects.toThrow('Could not find a free PIN.')
+    expect(tries).toBe(10)
   })
 })
 
@@ -50,6 +73,20 @@ describe('readRequest', () => {
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
     expect(readRequest({ action: 'reset_pin', staffId: id })).toEqual({ action: 'reset_pin', staffId: id })
     expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
+  })
+
+  it('reads a Change PIN: the PIN now may be 6 to 8 numbers, the new one must be 8', () => {
+    expect(readRequest({ action: 'change_pin', oldPin: '123456', newPin: '12345678', captchaToken: 't' })).toEqual({
+      action: 'change_pin',
+      oldPin: '123456',
+      newPin: '12345678',
+      captchaToken: 't',
+    })
+    expect(readRequest({ action: 'change_pin', oldPin: '12345678', newPin: '87654321' })).toMatchObject({ captchaToken: null })
+    expect(readRequest({ action: 'change_pin', oldPin: '12345', newPin: '12345678' })).toBe(WRONG_OLD_PIN)
+    expect(readRequest({ action: 'change_pin', oldPin: '12345678', newPin: '123456' })).toBe(NEW_PIN_SHAPE)
+    expect(NEW_PIN_SHAPE).toBe('A PIN is 8 numbers.')
+    expect(PIN_TAKEN).toBe('Choose a different PIN.')
   })
 
   it('refuses anything else in plain words', () => {

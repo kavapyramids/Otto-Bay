@@ -30,6 +30,31 @@ test('Profile opens from the name menu and shows who you are, alerts and appeara
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
 
+test('Tracy adds a work email; that person sees it on Profile and switches the car-ready email on', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  await openProfile(page)
+  const emails = page.getByRole('checkbox', { name: 'Email me when a car I asked for is ready' })
+  await expect(emails).toBeDisabled()
+  await expect(page.getByText('This needs a work email. Ask Tracy or RJ to add yours.')).toBeVisible()
+
+  await signInAs(page, 'Tracy')
+  await page.goto('/staff')
+  await page.getByRole('button', { name: 'Change Rosie' }).click()
+  await page.getByLabel('Work email').fill('Rosie@Example.co.nz')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('rosie@example.co.nz')).toBeVisible()
+
+  await signInAs(page, 'Rosie')
+  await openProfile(page)
+  await expect(page.getByText('rosie@example.co.nz')).toBeVisible()
+  await expect(emails).not.toBeChecked()
+  await emails.check()
+  await expect(page.getByRole('status').filter({ hasText: 'Car-ready emails are on.' })).toBeVisible()
+  await page.reload()
+  await expect(emails).toBeChecked()
+})
+
 test('Match my device follows the device, and an explicit choice beats it, even after a reload', async ({ page }) => {
   await page.emulateMedia({ colorScheme: 'dark' })
   await page.goto('/')

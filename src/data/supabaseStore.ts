@@ -39,7 +39,7 @@ function check<T>({ data, error }: { data: T | null; error: { message: string } 
 const MANAGE_STAFF = 'manage-staff'
 
 /** The words to show for a refused Edge Function call: its own { error } when it sent one. */
-async function functionError(error: unknown): Promise<string> {
+export async function functionError(error: unknown): Promise<string> {
   if (error instanceof FunctionsHttpError) {
     try {
       const body = (await error.context.json()) as { error?: unknown }

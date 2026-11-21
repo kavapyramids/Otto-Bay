@@ -3,7 +3,7 @@ import { Captcha } from '../components/Captcha.tsx'
 import { BTN_MAIN } from '../components/TaskCard.tsx'
 import { newPinProblem } from '../domain/permissions.ts'
 import { captchaOn } from '../lib/captcha.ts'
-import { PIN_LENGTH } from '../lib/pinLength.ts'
+import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
 import { useApp } from '../state.tsx'
 
 const PIN_FIELDS = [
@@ -43,7 +43,10 @@ export default function ChangePin() {
 
   return (
     <form onSubmit={submit} aria-labelledby="change-pin-title" className="space-y-4">
-      {PIN_FIELDS.map((f) => (
+      {PIN_FIELDS.map((f) => {
+        // The PIN they have now may still be an old 6-number one; a new PIN is always PIN_LENGTH numbers.
+        const min = f.name === 'old' ? SIGN_IN_PIN_MIN : PIN_LENGTH
+        return (
         <label key={f.name} className="grid gap-1">
           <span className="label">{f.label}</span>
           <input
@@ -51,14 +54,15 @@ export default function ChangePin() {
             type="password"
             inputMode="numeric"
             autoComplete={f.name === 'old' ? 'current-password' : 'new-password'}
-            pattern={`[0-9]{${PIN_LENGTH}}`}
-            minLength={PIN_LENGTH}
+            pattern={`[0-9]{${min},${PIN_LENGTH}}`}
+            minLength={min}
             maxLength={PIN_LENGTH}
             required
             className="font-mono text-2xl tracking-[0.3em]"
           />
         </label>
-      ))}
+        )
+      })}
       <Captcha onToken={setToken} resetKey={tries} />
       {message && (
         <p role={message.ok ? 'status' : 'alert'} className={`font-semibold ${message.ok ? 'text-free' : 'text-red-text'}`}>

@@ -3,12 +3,12 @@ import { useLocation } from 'react-router'
 import { AlertsSetup } from '../components/Alerts.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN } from '../components/TaskCard.tsx'
+import type { MyProfile } from '../data/store.ts'
 import { readAppearance, saveAppearance, type Appearance } from '../lib/appearance.ts'
 import { useApp } from '../state.tsx'
 import ChangePin from './ChangePin.tsx'
 
-/** The signed-in person's work email. The lead wires this to the real field; null shows the "ask Tracy or RJ" line. */
-const WORK_EMAIL: string | null = null
+const words = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 const ROLE_LABEL: Record<string, string> = { groomer: 'Groomer', sales: 'Sales', manager: 'Manager', gm: 'General manager' }
 
@@ -31,14 +31,49 @@ function Section({ id, title, children }: { id: string; title: string; children:
 
 /** Your own details and settings: who you are, your PIN, alerts on this device, appearance, sign out. */
 export default function Profile() {
-  const { me, authKind, signOut } = useApp()
+  const { me, authKind, signOut, store } = useApp()
   const { hash } = useLocation()
   const [appearance, setAppearance] = useState(readAppearance)
+  // Your work email and email switch aren't in the app state (only you, Tracy and RJ may read them), so they load here.
+  const [profile, setProfile] = useState<MyProfile | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const meId = me?.id
   // /pin sends people here as /profile#change-pin.
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
   }, [hash])
+  useEffect(() => {
+    if (!meId) return
+    let live = true
+    store.myProfile(meId).then(
+      (p) => live && setProfile(p),
+      (e: unknown) => live && setProblem(`Couldn't load your work email. ${words(e)}`),
+    )
+    return () => {
+      live = false
+    }
+  }, [store, meId])
   if (!me) return null
+
+  async function switchEmails(on: boolean) {
+    if (!me) return
+    setBusy(true)
+    setProblem(null)
+    setSaved(null)
+    try {
+      const next = await store.setEmailReadyAlerts(me.id, on)
+      setProfile(next)
+      setSaved(next.emailReadyAlerts ? 'Car-ready emails are on.' : 'Car-ready emails are off.')
+    } catch (e) {
+      setProblem(words(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const workEmail = profile?.workEmail ?? null
 
   return (
     <div className="mx-auto max-w-xl space-y-4">
@@ -50,7 +85,9 @@ export default function Profile() {
           <dt className="label self-center">Role</dt>
           <dd>{ROLE_LABEL[me.role] ?? me.role}</dd>
           <dt className="label self-center">Work email</dt>
-          <dd>{WORK_EMAIL ?? <span className="text-ink-muted">No work email yet. Ask Tracy or RJ.</span>}</dd>
+          <dd className="break-all">
+            {!profile ? <span className="text-ink-muted">…</span> : (workEmail ?? <span className="text-ink-muted">No work email yet. Ask Tracy or RJ.</span>)}
+          </dd>
         </dl>
       </Section>
       {authKind === 'pin' && (
@@ -61,7 +98,34 @@ export default function Profile() {
       <Section id="alerts" title="Alerts">
         <p className="text-sm text-ink-muted">Phone alerts are set for each device you use.</p>
         <AlertsSetup />
-        {/* Wire the "car is ready" email switch here, next to the phone alerts switch. */}
+        {profile && (
+          <div className="space-y-1">
+            <label className="flex min-h-11 items-center gap-3 font-semibold">
+              <input
+                type="checkbox"
+                checked={profile.emailReadyAlerts}
+                disabled={busy || !workEmail}
+                aria-describedby={workEmail ? undefined : 'email-alerts-note'}
+                onChange={(e) => void switchEmails(e.target.checked)}
+                className="size-5 accent-red"
+              />
+              Email me when a car I asked for is ready
+            </label>
+            {!workEmail && (
+              <p id="email-alerts-note" className="text-sm text-ink-muted">
+                This needs a work email. Ask Tracy or RJ to add yours.
+              </p>
+            )}
+          </div>
+        )}
+        {problem && (
+          <p role="alert" className="font-semibold text-red-text">
+            {problem}
+          </p>
+        )}
+        <p role="status" className="text-sm text-ink-muted empty:hidden">
+          {saved}
+        </p>
       </Section>
       <Section id="appearance" title="Appearance">
         <fieldset className="space-y-1">

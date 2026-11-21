@@ -427,10 +427,6 @@ export type Database = {
       set_email_ready_alerts: { Args: { p_on: boolean }; Returns: undefined }
       set_staff_active: { Args: { p_active: boolean; p_staff: string }; Returns: undefined }
       set_work_email: { Args: { p_email: string; p_staff: string }; Returns: undefined }
-      sign_in_list: {
-        Args: never
-        Returns: { login: string; name: string; role: Database["public"]["Enums"]["staff_role"] }[]
-      }
       update_staff: {
         Args: { p_name: string; p_role: Database["public"]["Enums"]["staff_role"]; p_staff: string }
         Returns: undefined

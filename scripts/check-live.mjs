@@ -1,5 +1,5 @@
 // A scripted check of the live Supabase project, signed in as the real staff:
-// sign-in and wrong PINs, roles enforced by the database, the one-job lock under two requests at once,
+// sign-in and wrong PINs, PIN-only sign-in (no names readable, the robot check, the rate limits), roles enforced by the database, the one-job lock under two requests at once,
 // the Phase 8 groomer rules (the claim race, one job per groomer, Off and Hide moving queued jobs, releasing a job,
 // car notes), staff-only reads, staff management rules, push subscriptions, and Realtime (including that a signed-out
 // listener gets no car or task data). Ends with RJ's reset, so the board is clean afterwards.
@@ -56,12 +56,44 @@ for (const name of Object.keys(pins)) people[name] = await as(name)
 ok(`all ${Object.keys(pins).length} active staff sign in`)
 const { Rosie, Tama, Eyad, RJ, Charlie } = people
 
-// The picker list is the one thing a signed-out visitor can read: active first names and roles, nothing else.
-const picker = await client().rpc('sign_in_list')
-assert.ifError(picker.error)
-assert.equal(picker.data.length, staffRows.filter((s) => s.active).length)
-assert.deepEqual(Object.keys(picker.data[0]).sort(), ['login', 'name', 'role'])
-ok('signed out, the sign-in list has only active logins, names and roles')
+// PIN-only sign-in (Phase 10): no names before sign-in, and the PIN checks are for the Edge Functions only.
+assert.ok((await client().rpc('sign_in_list')).error, 'the old sign-in list is gone')
+ok('signed out, no list of staff names can be read')
+for (const db of [client(), Rosie]) {
+  assert.ok((await db.rpc('pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: 'x' })).error, 'pin_sign_in is service role only')
+  assert.ok((await db.rpc('pin_in_use', { p_pin: 'not-a-pin' })).error, 'pin_in_use is service role only')
+  assert.ok((await db.rpc('pin_change_check', { p_staff: pins.Rosie.id, p_old: 'x', p_new: 'y', p_ip_hash: 'x' })).error, 'pin_change_check is service role only')
+}
+ok('signed out and signed in, nobody but the Edge Functions can check a PIN')
+
+// The pin-sign-in function refuses without a real robot-check token (Turnstile can't be passed by a script).
+const noRobotCheck = await client().functions.invoke('pin-sign-in', { body: { pin: '12345678' } })
+if (noRobotCheck.error?.context?.status === 404) console.log('skip pin-sign-in is not deployed yet')
+else {
+  for (const captchaToken of [undefined, 'not-a-real-token']) {
+    const refusedSignIn = captchaToken ? await client().functions.invoke('pin-sign-in', { body: { pin: '12345678', captchaToken } }) : noRobotCheck
+    assert.equal(refusedSignIn.error?.context?.status, 400)
+    assert.equal((await refusedSignIn.error.context.json()).code, 'captcha_failed')
+  }
+  ok('pin-sign-in refuses a sign-in without a real robot-check token')
+}
+
+// The rate limits, checked in the database with made-up IP and email hashes (no real PIN is tried; 'not-a-pin' can't
+// match one). They add 11 failed tries to the global count of 100 an hour; they clear themselves within the hour.
+const tryPin = async (ipHash, email = null, emailHash = null) =>
+  (await rpc(admin, 'pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: ipHash, p_email: email, p_email_hash: emailHash }))[0].outcome
+const ipHash = `check-ip-${crypto.randomUUID()}`
+for (let i = 0; i < 5; i++) assert.equal(await tryPin(ipHash), 'wrong')
+assert.equal(await tryPin(ipHash), 'too_many')
+ok('PIN sign-in: 5 wrong PINs from one IP, then "too many tries"')
+const nobody = `nobody-${crypto.randomUUID()}@example.invalid`
+const emailHash = `check-email-${crypto.randomUUID()}`
+for (let i = 0; i < 5; i++) assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'wrong')
+assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'too_many')
+ok('email sign-in: an unknown email gets "wrong" like a wrong PIN; 5 tries on one email from 5 IPs, then "too many tries"')
+assert.equal(await rpc(admin, 'pin_in_use', { p_pin: 'not-a-pin' }), false)
+assert.equal(await rpc(admin, 'pin_change_check', { p_staff: pins.Rosie.id, p_old: 'not-a-pin', p_new: '00000000', p_ip_hash: `check-ip-${crypto.randomUUID()}` }), 'wrong')
+ok("Change PIN: a wrong PIN now is refused (and nobody's PIN changes here)")
 
 // 2. Staff-only reads, and the sample data RJ's reset sets up
 await rpc(RJ, 'reset_demo')
@@ -201,10 +233,9 @@ ok('Tracy renames Jean and back (logged); Rosie and Eyad cannot change staff; th
 await rpc(RJ, 'set_staff_active', { p_staff: pins.Jean.id, p_active: false })
 assert.deepEqual((await Jean.from('tasks').select('id')).data, [])
 await refused(Jean.rpc('create_task', { p_type: 'Other' }), /turned off/, 'a turned-off login cannot send a job')
-assert.ok(!(await client().rpc('sign_in_list')).data.some((p) => p.name === 'Jean'), 'Jean is off the picker')
 await rpc(RJ, 'set_staff_active', { p_staff: pins.Jean.id, p_active: true })
 assert.ok((await Jean.from('tasks').select('id')).data.length > 0, 'back on, Jean reads again')
-ok('turned off, Jean reads nothing, cannot write and leaves the picker; turned back on, all works again')
+ok('turned off, Jean reads nothing and cannot write; turned back on, all works again')
 // The Edge Function (once deployed) refuses anyone but Tracy and RJ. Nobody's PIN is changed here.
 const fn = await Rosie.functions.invoke('manage-staff', { body: { action: 'reset_pin', staffId: pins.Tama.id } })
 if (fn.error?.context?.status === 404) console.log('skip manage-staff is not deployed yet')

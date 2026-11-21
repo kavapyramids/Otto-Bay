@@ -1,0 +1,120 @@
+/**
+ * The PIN rules (one place for the app and the Edge Functions) and the pure parts of pin-sign-in: reading the
+ * request, the robot check and the caller's IP hash. No Deno globals here, so Vitest tests it and the app imports it.
+ */
+
+/** Every new, reset or changed PIN has exactly this many numbers (Karlos, 22 Nov 2026). */
+export const PIN_LENGTH = 8
+
+/**
+ * Sign-in also takes the 6-number PINs from before Phase 10, so nobody is locked out on release day.
+ * Once Tracy and RJ have reset everyone to 8 numbers, drop the 6: set this to PIN_LENGTH.
+ */
+export const SIGN_IN_PIN_MIN = 6
+
+/** A PIN that sign-in will check: 6 to 8 numbers during the changeover. */
+export const isSignInPin = (pin: unknown): pin is string =>
+  typeof pin === 'string' && new RegExp(`^[0-9]{${SIGN_IN_PIN_MIN},${PIN_LENGTH}}$`).test(pin)
+
+/** A new, reset or changed PIN: exactly PIN_LENGTH numbers. */
+export const isNewPin = (pin: unknown): pin is string => typeof pin === 'string' && new RegExp(`^[0-9]{${PIN_LENGTH}}$`).test(pin)
+
+/** Turnstile tokens are at most 2048 characters (Cloudflare's docs). */
+const TOKEN_MAX = 2048
+
+/** The robot-check token from a request body, or null when there isn't a usable one. */
+export function readToken(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 && value.length <= TOKEN_MAX ? value : null
+}
+
+/** Same shape as workEmailProblem (src/domain/permissions.ts) and private.clean_work_email in the database. */
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+
+/** A sign-in request: the PIN, and the work email when they chose "Sign in with your work email instead". */
+export interface SignIn {
+  pin: string
+  /** Trimmed and lower-case, as staff_emails stores it. Null: PIN only. */
+  email: string | null
+}
+
+/**
+ * Reads a sign-in request (its robot-check token is read and checked first, with readToken). 'wrong' for a PIN or
+ * email that can't be anyone's: it gets the same reply as a wrong PIN, and isn't counted as a try (it tests no real
+ * PIN). The 6-to-8-number changeover applies to both ways in.
+ */
+export function readSignIn(body: unknown): SignIn | 'wrong' {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
+  if (!isSignInPin(b.pin)) return 'wrong'
+  if (b.email === undefined || b.email === null) return { pin: b.pin, email: null }
+  const email = typeof b.email === 'string' ? b.email.trim().toLowerCase() : ''
+  if (email.length > 254 || !EMAIL.test(email)) return 'wrong'
+  return { pin: b.pin, email }
+}
+
+const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
+
+/**
+ * Asks Cloudflare whether a Turnstile token is real. Each token passes once (a replayed one fails) and expires after
+ * 5 minutes. Any problem (no token, Cloudflare down, a strange reply) counts as a failed check, never a pass.
+ */
+export async function turnstilePassed(secret: string, token: string | null, ip: string, post: typeof fetch = fetch): Promise<boolean> {
+  if (!secret || !token) return false
+  try {
+    const body = new URLSearchParams({ secret, response: token })
+    if (ip) body.set('remoteip', ip)
+    const res = await post(SITEVERIFY, { method: 'POST', body })
+    if (!res.ok) return false
+    const reply = (await res.json()) as { success?: unknown }
+    return reply.success === true
+  } catch {
+    return false
+  }
+}
+
+/**
+ * The caller's IP: the first address in X-Forwarded-For, as Supabase's gateway passes it on. Empty when missing.
+ * ponytail: a caller can put their own address first, so the per-IP limit alone can be dodged; the global limit and a
+ * fresh robot check per try still hold. Use the gateway's own client-IP header if Supabase documents one.
+ */
+export function clientIp(headers: Headers): string {
+  return (headers.get('x-forwarded-for') ?? '').split(',')[0]?.trim() ?? ''
+}
+
+/**
+ * A keyed hash (HMAC-SHA-256, hex) of an IP or a work email, so the rate-limit table never holds an address that can
+ * be read back, even from a copy of the database (the key is an Edge Function secret).
+ */
+export async function keyedHash(value: string, key: string): Promise<string> {
+  const enc = new TextEncoder()
+  const hmac = await crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, enc.encode(value)))
+  return Array.from(sig, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** A Supabase key from its own setting, or the `default` entry of the newer JSON list of keys. Never echoed. */
+export function envKey(get: (name: string) => string | undefined, single: string, list: string): string | undefined {
+  const value = get(single)
+  if (value) return value
+  try {
+    const parsed: unknown = JSON.parse(get(list) ?? 'null')
+    const fallback = (parsed as { default?: unknown } | null)?.default
+    return typeof fallback === 'string' && fallback ? fallback : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** What the database said about a PIN (public.pin_sign_in). */
+export type Outcome = 'ok' | 'wrong' | 'shared' | 'too_many'
+
+/**
+ * The reply for each outcome. The codes match Supabase Auth's own, so the app's signInError() words them.
+ * "wrong" is the one reply for every way a sign-in can fail: no such PIN, an unknown work email, someone with no work
+ * email, a turned-off login, a malformed PIN or email.
+ */
+export const REPLY: Record<Exclude<Outcome, 'ok'>, { status: number; code: string }> = {
+  wrong: { status: 400, code: 'invalid_credentials' },
+  shared: { status: 400, code: 'pin_shared' },
+  too_many: { status: 429, code: 'over_request_rate_limit' },
+}
+export const CAPTCHA_FAILED = { status: 400, code: 'captcha_failed' }

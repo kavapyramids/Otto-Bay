@@ -1,9 +1,9 @@
-import { createClient } from '@supabase/supabase-js'
+import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import type { Database } from './database.types.ts'
 import { createDemoStore } from './demoStore.ts'
 import type { Role } from '../domain/types.ts'
 import type { DataStore } from './store.ts'
-import { createSupabaseStore } from './supabaseStore.ts'
+import { createSupabaseStore, functionError } from './supabaseStore.ts'
 
 export type DataSource = 'supabase' | 'demo'
 
@@ -35,33 +35,43 @@ export interface SignInPerson {
 }
 
 export const WRONG_PIN = "That PIN didn't match. Try again."
-export const TOO_MANY_TRIES = 'Too many tries. Wait a minute and try again.'
+export const TOO_MANY_TRIES = 'Too many tries. Wait 15 minutes, then try again.'
+const NOT_WORKING = "Sign-in isn't working right now. Try again soon."
 
-/** The words to show for a refused Supabase sign-in (or PIN change). */
+/** The words to show for a refused sign-in (the pin-sign-in function and Supabase Auth use the same codes). */
 export function signInError(error: { code?: string; status?: number; message: string }): string {
   if (error.code === 'invalid_credentials') return WRONG_PIN
   if (error.code === 'over_request_rate_limit' || error.status === 429) return TOO_MANY_TRIES
   if (error.code === 'user_banned') return 'This login is turned off. Ask Tracy or RJ.'
   if (error.code === 'captcha_failed') return "The robot check didn't work. Try again."
-  if (error.code === 'same_password') return "That's your PIN now. Choose a different one."
+  if (error.code === 'pin_shared') return 'That PIN works for more than one login. Ask Tracy or RJ to reset your PIN.'
   return error.message
+}
+
+/** The code and status from a refused pin-sign-in call, for signInError. */
+async function refusal(error: unknown): Promise<{ code?: string; status?: number; message: string }> {
+  if (!(error instanceof FunctionsHttpError)) return { message: NOT_WORKING }
+  const body: unknown = await error.context.json().catch(() => null)
+  const code = (body as { code?: unknown } | null)?.code
+  return { code: typeof code === 'string' ? code : undefined, status: error.context.status, message: NOT_WORKING }
 }
 
 /**
  * Who is signed in. "pick" is the demo's tap-your-name (per tab, sessionStorage);
- * "pin" is Supabase Auth with a 6-digit PIN, kept signed in on the device across reloads.
+ * "pin" is Supabase Auth with a staff PIN alone, or a work email and PIN, kept signed in on the device across reloads.
  */
 export interface Auth {
   kind: 'pick' | 'pin'
   /** Calls back now and on every change with the signed-in staff id (or null). Returns the unsubscribe. */
   watch(onChange: (staffId: string | null) => void): () => void
-  /** Active staff for the picker, before anyone signs in. */
+  /** Active staff for the demo's picker. Real logins have no list before sign-in, so it's empty for them. */
   signInList(): Promise<SignInPerson[]>
   /**
-   * personId is a SignInPerson id. Throws WRONG_PIN for a wrong PIN, TOO_MANY_TRIES when rate limited.
+   * who: the demo's SignInPerson id; for real logins, a work email, or null to sign in with the PIN alone.
+   * Throws WRONG_PIN for a wrong PIN (or unknown email), TOO_MANY_TRIES when rate limited.
    * captchaToken: the Turnstile token when sign-in is protected (VITE_TURNSTILE_SITE_KEY).
    */
-  signIn(personId: string, pin?: string, captchaToken?: string): Promise<void>
+  signIn(who: string | null, pin?: string, captchaToken?: string): Promise<void>
   /** The signed-in person changes their own PIN: the old one is checked first. Real logins only. */
   changePin(oldPin: string, newPin: string, captchaToken?: string): Promise<void>
   signOut(): Promise<void>
@@ -125,23 +135,21 @@ function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
       return () => data.subscription.unsubscribe()
     },
     async signInList() {
-      const { data, error } = await db.rpc('sign_in_list')
-      if (error) throw new Error(error.message)
-      return data.map((p) => ({ id: p.login, name: p.name, role: p.role }))
+      return []
     },
-    async signIn(personId, pin = '', captchaToken) {
-      const { error } = await db.auth.signInWithPassword({ email: loginEmail(personId), password: pin, options: { captchaToken } })
-      if (error) throw new Error(signInError(error))
+    async signIn(email, pin = '', captchaToken) {
+      // The pin-sign-in Edge Function finds the login and hands back a one-time token hash, swapped here for a session.
+      const body = { pin, captchaToken, ...(email ? { email } : {}) }
+      const { data, error } = await db.functions.invoke<{ token_hash?: string }>('pin-sign-in', { body })
+      if (error) throw new Error(signInError(await refusal(error)))
+      if (!data?.token_hash) throw new Error(NOT_WORKING)
+      const signedIn = await db.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' })
+      if (signedIn.error) throw new Error(signInError(signedIn.error))
     },
     async changePin(oldPin, newPin, captchaToken) {
-      const { data } = await db.auth.getUser()
-      const email = data.user?.email
-      if (!email) throw new Error('Sign in again, then change your PIN.')
-      // Signing in again with the old PIN proves it's really them (same person, so nothing else changes).
-      const check = await db.auth.signInWithPassword({ email, password: oldPin, options: { captchaToken } })
-      if (check.error) throw new Error(signInError(check.error))
-      const { error } = await db.auth.updateUser({ password: newPin })
-      if (error) throw new Error(signInError(error))
+      // manage-staff checks the robot check, the rate limit, the PIN now, and that the new one is nobody else's.
+      const { error } = await db.functions.invoke('manage-staff', { body: { action: 'change_pin', oldPin, newPin, captchaToken } })
+      if (error) throw new Error(await functionError(error))
       // Anyone else signed in as them (an old phone, a borrowed tablet) is signed out. Best effort.
       await db.auth.signOut({ scope: 'others' }).catch(() => undefined)
     },

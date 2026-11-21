@@ -1,3 +1,4 @@
+import { isNewPin, PIN_LENGTH } from '../../supabase/functions/pin-sign-in/logic.ts'
 import type { CarStatus, Role, Staff, Task } from './types.ts'
 
 /**
@@ -109,9 +110,9 @@ export function workEmailProblem(email: string): string | null {
   return v === '' || (v.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) ? null : "That doesn't look like an email address."
 }
 
-/** Change PIN: exactly 6 digits, typed the same twice, and not the PIN they have now. */
+/** Change PIN: exactly PIN_LENGTH (8) digits, typed the same twice, and not the PIN they have now. manage-staff checks it again. */
 export function newPinProblem(newPin: string, again: string, oldPin: string): string | null {
-  if (!/^\d{6}$/.test(newPin)) return 'A PIN is 6 numbers.'
+  if (!isNewPin(newPin)) return `A PIN is ${PIN_LENGTH} numbers.`
   if (newPin !== again) return "The new PINs don't match."
   if (newPin === oldPin) return "That's your PIN now. Choose a different one."
   return null

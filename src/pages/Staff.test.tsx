@@ -110,17 +110,17 @@ describe('Change PIN', () => {
   it('checks the new PIN first, then changes it', async () => {
     const changePin = vi.fn(async () => {})
     renderPage(<ChangePin />, pinBackend(changePin))
-    await fill('111111', '222222', '222223')
+    await fill('111111', '22222222', '22222223')
     expect(screen.getByRole('alert').textContent).toBe("The new PINs don't match.")
     expect(changePin).not.toHaveBeenCalled()
-    await fill('111111', '222222', '222222')
-    expect(changePin).toHaveBeenCalledWith('111111', '222222', undefined)
+    await fill('111111', '22222222', '22222222')
+    expect(changePin).toHaveBeenCalledWith('111111', '22222222', undefined)
     expect((await screen.findByRole('status')).textContent).toBe('Your PIN is changed.')
   })
 
-  it("shows sign-in's own words when the old PIN is wrong", async () => {
-    renderPage(<ChangePin />, pinBackend(async () => Promise.reject(new Error("That PIN didn't match. Try again."))))
-    await fill('111111', '222222', '222222')
-    expect((await screen.findByRole('alert')).textContent).toBe("That PIN didn't match. Try again.")
+  it("shows the server's words when the PIN now is wrong (an old 6-number PIN is still accepted)", async () => {
+    renderPage(<ChangePin />, pinBackend(async () => Promise.reject(new Error("Your PIN now didn't match. Try again."))))
+    await fill('111111', '22222222', '22222222')
+    expect((await screen.findByRole('alert')).textContent).toBe("Your PIN now didn't match. Try again.")
   })
 })

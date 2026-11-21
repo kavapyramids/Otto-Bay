@@ -1,9 +1,12 @@
 // manage-staff (Phase 7, task 2): Tracy and RJ add staff, turn logins off or on, and reset PINs.
 // The database checks every rule as the signed-in manager (add_staff, set_staff_active, log_pin_reset);
 // only then does this use the service-role key for the Auth part. PINs, request bodies and keys are never logged.
+// Phase 10: every new or reset PIN is 8 numbers and nobody else's (pin_in_use), and anyone changes their own PIN here
+// (change_pin: robot check, rate limit, old PIN checked, new one unique; see public.pin_change_check).
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { freeLogin, newPin, readRequest, type Role } from './logic.ts'
+import { clientIp, envKey, keyedHash, turnstilePassed } from '../pin-sign-in/logic.ts'
+import { freeLogin, PIN_TAKEN, readRequest, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
 
 const CORS = {
   // Any origin is fine: the caller proves who they are with a bearer token, not cookies.
@@ -24,17 +27,15 @@ const reply = (status: number, body: Record<string, unknown>) =>
 /** A refusal with words for the manager (the database's own message). Sent back as a 400. */
 class Refused extends Error {}
 
-/** A key from its own setting, or the `default` entry of the newer JSON list of keys. Never echoed. */
-function key(single: string, list: string): string | undefined {
-  const value = Deno.env.get(single)
-  if (value) return value
-  try {
-    const parsed: unknown = JSON.parse(Deno.env.get(list) ?? 'null')
-    const fallback = (parsed as { default?: unknown } | null)?.default
-    return typeof fallback === 'string' && fallback ? fallback : undefined
-  } catch {
-    return undefined
-  }
+const key = (single: string, list: string) => envKey((n) => Deno.env.get(n), single, list)
+
+/** A new PIN that matches no other login (asked of the database, which compares it with every Auth hash). */
+function freePin(admin: SupabaseClient): Promise<string> {
+  return uniquePin(async (pin) => {
+    const { data, error } = await admin.rpc('pin_in_use', { p_pin: pin })
+    adminOk(error, 'check PIN is free')
+    return data === true
+  })
 }
 
 /** Runs a database function as the signed-in manager; its refusal becomes the words we send back. */
@@ -57,7 +58,7 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
   if (!me?.active || (me.role !== 'manager' && me.role !== 'gm')) throw new Refused('You are not allowed to do that.')
 
   const taken = new Set(rows.map((s) => s.login))
-  const pin = newPin()
+  const pin = await freePin(admin)
   for (let i = 0; i < LOGIN_TRIES; i++) {
     const login = freeLogin(name, taken)
     const made = await admin.auth.admin.createUser({ email: email(login), password: pin, email_confirm: true, user_metadata: { name } })
@@ -91,6 +92,31 @@ async function endSessions(admin: SupabaseClient, staffId: string): Promise<void
   if (error) console.error('manage-staff: could not end sessions:', error.message)
 }
 
+/** Words for each refusal pin_change_check can give. */
+const CHANGE_REFUSED: Record<string, string> = {
+  wrong: WRONG_OLD_PIN,
+  taken: PIN_TAKEN,
+  too_many: 'Too many tries. Wait 15 minutes, then try again.',
+}
+
+/**
+ * The signed-in person changes their own PIN. The database checks the rate limits, their PIN now, and that the new
+ * one is nobody else's; a wrong PIN now and a taken new PIN both count as failed tries (a "taken" confirms a PIN
+ * someone uses). The app then signs them out everywhere else.
+ */
+async function changePin(admin: SupabaseClient, req: Request, staffId: string, oldPin: string, newPin: string, token: string | null, adminKey: string) {
+  const secret = Deno.env.get('TURNSTILE_SECRET_KEY')
+  if (!secret) throw new Error('change PIN: not set up')
+  const ip = clientIp(req.headers)
+  if (!(await turnstilePassed(secret, token, ip))) throw new Refused("The robot check didn't work. Try again.")
+  const { data, error } = await admin.rpc('pin_change_check', { p_staff: staffId, p_old: oldPin, p_new: newPin, p_ip_hash: await keyedHash(`ip:${ip}`, adminKey) })
+  // The database's own refusal ("This login is turned off") is safe to show; nothing else in it holds a PIN.
+  if (error) throw new Refused(error.message)
+  if (data !== 'ok') throw new Refused(CHANGE_REFUSED[String(data)] ?? CHANGE_REFUSED.wrong)
+  const { error: setError } = await admin.auth.admin.updateUserById(staffId, { password: newPin })
+  adminOk(setError, 'set PIN')
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return reply(405, { error: 'Use POST.' })
@@ -121,9 +147,14 @@ Deno.serve(async (req) => {
 
     if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role))
 
+    if (request.action === 'change_pin') {
+      await changePin(admin, req, who.user.id, request.oldPin, request.newPin, request.captchaToken, adminKey)
+      return reply(200, {})
+    }
+
     if (request.action === 'reset_pin') {
       await asManager(user, 'log_pin_reset', { p_staff: request.staffId })
-      const pin = newPin()
+      const pin = await freePin(admin)
       const { error } = await admin.auth.admin.updateUserById(request.staffId, { password: pin })
       adminOk(error, 'set PIN')
       await endSessions(admin, request.staffId)
