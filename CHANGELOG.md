@@ -9,6 +9,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Phase 10: Profile, PIN-only sign-in and emails (in development, not yet released)
+- **Profile page** (`/profile`): name, role and work email, Change PIN, phone alerts, the "Email me when a car I asked for is ready" switch, **Appearance** (Light, Dark or Match my device) and Sign out. `/pin` now goes to it
+- **Appearance** is saved on the device and applied before the page paints (`public/theme-init.js`, a `data-theme` attribute), so there's no flash. Dark mode no longer depends on the device setting alone
+- **Name menu** in the header: a groomer's shift status, Profile and Sign out (Switch person in demo mode). Change PIN and the alerts row moved into Profile
+- **Work emails:** kept in their own `staff_emails` table, readable only by the person and by managers. Tracy and RJ add and change them on the Staff page. They're used only for Forgot PIN and the ready email
+- **PIN-only sign-in:** no list of names. The staff PIN alone, or a work email and PIN, signs the person in through the new `pin-sign-in` function, which does the robot check itself and limits tries. New and reset PINs are 8 numbers and unique to one person; 6-number PINs from before still sign in until they're reset. The public `sign_in_list` function is dropped. Demo mode keeps pick-a-person
+- **Change PIN** now goes through `manage-staff`, with the same robot check and limits
+- **Forgot PIN:** "Forgot your PIN?" on the sign-in screen, the `forgot-pin` function and the `/reset-pin` page. A single-use link lasts 30 minutes, is stored only as a hash, and the reply never shows whether an email is known. Built but off until the email service is set up; until then the screen says to ask Tracy or RJ
+- **"Car is ready" emails** from `send-alerts` through Resend, to the person who asked for the Groom job, when their switch is on. Also off until the email service is set up
+- Three migrations (`20261128000000_work_emails.sql`, `20261129000000_pin_sign_in.sql`, `20261130000000_forgot_pin.sql`), not yet applied to the live project
+
 ### Phase 9: a clearer layout
 - **Map tab** (`/yards`) holds the yard maps and the Ready cars. Every rego and bay link opens it with that car picked
 - **Tabs by role, with icons**, and on phones a bar along the bottom with **Send a job** floating above it. Groomers get **My jobs** (the old Groomer tab) and managers and sales no longer see one
