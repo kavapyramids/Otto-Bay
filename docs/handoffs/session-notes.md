@@ -59,6 +59,9 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Domain: `groomersbay.com`**, bought through Vercel (US$12.03 a year). Karlos buys it. Emails send from it, and it can become the app's address later.
 - **Sign-in: PIN only, 8 numbers.** No list of names. Every PIN is unique, everyone gets a new 8-number PIN, and sign-in gains a server step. Demo mode keeps the pick-a-person screen.
 - **Name button: a small menu** with a groomer's status, Profile and Sign out.
+- **Later on 22 Nov:** the domain is **not being bought soon**. Build Forgot PIN and the car-ready emails anyway; they stay switched off (no Resend secrets) until the domain exists. Nothing in the phase waits on it.
+- **Sign in with work email and PIN** as a second way in, next to PIN only (Karlos, 22 Nov). The work email is the one Tracy and RJ set on the Staff page.
+- Lead's calls: sign-in accepts today's 6-number PINs during the changeover, and every new or changed PIN is 8 numbers; a person gets no ready email for a job they finished themselves.
 - Lead's call: appearance is applied with a `data-theme` attribute set before first paint, not CSS `light-dark()`, so older iPhones keep their colours.
 
 ### Phase 11: security audit (`phase-11.md`)
