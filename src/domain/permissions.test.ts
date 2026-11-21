@@ -132,10 +132,9 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
   })
 
   it("only that groomer's own job in progress counts, not another groomer's", () => {
-    const charlie = { ...eyad, id: 'charlie', name: 'Charlie' }
-    const charlieBusy = { staff: [...STAFF, charlie], tasks: [makeTask({ status: 'in_progress', assignedTo: 'charlie' })] }
+    const charlieBusy = { staff: STAFF, tasks: [makeTask({ status: 'in_progress', assignedTo: 'charlie' })] }
     expect(staffChangeProblem(tracy, eyad, change('groomer', false), charlieBusy)).toBeNull()
-    expect(staffChangeProblem(tracy, charlie, change('groomer', false), charlieBusy)).toBe("Charlie has a job in progress. Try again once it's finished.")
+    expect(staffChangeProblem(tracy, STAFF.find((s) => s.id === 'charlie')!, change('groomer', false), charlieBusy)).toBe("Charlie has a job in progress. Try again once it's finished.")
   })
 
   it('more than one active groomer is fine now (Phase 8)', () => {

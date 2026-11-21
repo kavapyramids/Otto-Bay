@@ -373,10 +373,10 @@ export type Database = {
       job_history: {
         Row: {
           asked_by: string | null
+          assigned_to: string | null
           at: string | null
           details: string | null
           flagged: boolean | null
-          groomer: string | null
           id: string | null
           kind: string | null
           note: string | null

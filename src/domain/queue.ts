@@ -122,13 +122,13 @@ export interface FinishDetails {
   flagged?: boolean
 }
 
-/** Finish with an optional note and "flag a problem" tick. The next task is then nowTask(). */
-export function finishTask(tasks: Task[], id: string, now: Date, details: FinishDetails = {}): Task[] {
+/** A groomer finishes their own job in progress, with an optional note and "flag a problem" tick. The next task is then nowTask(). */
+export function finishTask(tasks: Task[], groomerId: string, id: string, now: Date, details: FinishDetails = {}): Task[] {
   return update(
     tasks,
     id,
     (t) => {
-      if (t.status !== 'in_progress') throw new Error('Only the task in progress can be finished.')
+      if (t.status !== 'in_progress' || t.assignedTo !== groomerId) throw new Error('Only your job in progress can be finished.')
     },
     {
       status: 'done',

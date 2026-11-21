@@ -159,7 +159,13 @@ begin
   end if;
   update public.tasks set status = 'in_progress', started_at = now()
   where id = p_task and status = 'queued' and assigned_to = me.id;
-  if not found then raise exception 'Only a queued job in your own queue can be started.'; end if;
+  if not found then
+    if not exists (select 1 from public.tasks where id = p_task) then raise exception 'Unknown task: %', p_task; end if;
+    if not exists (select 1 from public.tasks where id = p_task and status = 'queued') then
+      raise exception 'Only a queued task can be started.';
+    end if;
+    raise exception 'That job isn''t in your queue.';
+  end if;
   insert into public.task_log (staff_id, action, task_id) values (me.id, 'started', p_task);
 end $$;
 
@@ -171,6 +177,7 @@ declare
   me public.staff := private.caller();
   v_rego text;
   v_owner text;
+  v_status public.task_status;
 begin
   if me.role <> 'groomer' then perform private.deny(); end if;
   perform private.lock_groomer(me.id);
@@ -181,11 +188,13 @@ begin
   where id = p_task and status = 'queued' and assigned_to is null
   returning rego into v_rego;
   if not found then
-    select s.name into v_owner
-    from public.tasks t join public.staff s on s.id = t.assigned_to
-    where t.id = p_task and t.status in ('in_progress', 'done');
-    if v_owner is not null then raise exception '%''s already on it.', v_owner; end if;
-    raise exception 'Only a queued Any-groomer job can be claimed.';
+    select t.status, s.name into v_status, v_owner
+    from public.tasks t left join public.staff s on s.id = t.assigned_to
+    where t.id = p_task;
+    if not found then raise exception 'Unknown task: %', p_task; end if;
+    if v_status = 'in_progress' then raise exception '%''s already on it.', v_owner; end if;
+    if v_status <> 'queued' then raise exception 'This task is already over.'; end if;
+    raise exception 'That job is for %.', v_owner;
   end if;
   insert into public.task_log (staff_id, action, task_id, rego) values (me.id, 'claimed', p_task, v_rego);
 end $$;
@@ -417,7 +426,7 @@ create or replace view public.job_history with (security_invoker = true) as
     t.flagged,
     t.details,
     t.finish_note as note,
-    t.assigned_to as groomer
+    t.assigned_to
   from public.tasks t
   where t.status in ('done', 'cancelled')
   union all

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
-import sampleSql from '../../supabase/migrations/20261122000100_demo_story.sql?raw'
+import sampleSql from '../../supabase/migrations/20261127000000_more_groomers.sql?raw'
 import carSql from '../../supabase/migrations/20261124000100_yard_layouts.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
-import { CARS, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
+import { CARS, CHARLIE_HISTORY, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import type { AppState, DataStore, TaskDraft } from './store.ts'
 
 /** In-memory stand-in for window.localStorage. */
@@ -52,6 +52,7 @@ describe('demo data', () => {
       'Kiz:sales:1',
       'Jean:sales:1',
       'Eyad:groomer:0',
+      'Charlie:groomer:0',
     ])
     expect(state.yards.map((y) => y.name)).toEqual(['Main', 'Moorhouse', 'St David St'])
     expect(state.cars.length).toBeGreaterThanOrEqual(5)
@@ -68,7 +69,7 @@ describe('demo data', () => {
 
   it('ignores demo data saved by an older version (no shift status), so the sample week loads', async () => {
     storage.setItem('groomers-bay-demo', JSON.stringify({ staff: [], tasks: [] }))
-    expect((await store.load()).staff).toHaveLength(8)
+    expect((await store.load()).staff).toHaveLength(9)
     expect(DEMO_KEY).not.toBe('groomers-bay-demo')
   })
 
@@ -89,7 +90,7 @@ describe('demo data', () => {
 
   it('falls back to the seed if storage holds rubbish', async () => {
     storage.setItem(DEMO_KEY, '{not json')
-    expect((await store.load()).staff).toHaveLength(8)
+    expect((await store.load()).staff).toHaveLength(9)
   })
 })
 
@@ -98,10 +99,10 @@ describe('sample data (what a reset sets up)', () => {
   const nameOf = (id: string) => STAFF.find((s) => s.id === id)!.name
   const sqlText = (v: string | number | null) => (v === null ? 'null' : typeof v === 'number' ? String(v) : `'${v}'`)
 
-  it('today: two jobs done and one low job from Jean queued, nothing in progress', async () => {
+  it("today: two jobs done, Jean's low job queued for Eyad, one queued for Charlie, one for Any groomer, nothing in progress", async () => {
     const { tasks } = await store.load()
     expect(doneToday(tasks, NOW).map((t) => t.rego)).toEqual(['GBA303', 'GBA101'])
-    expect(tasks.filter((t) => t.status === 'queued')).toMatchObject([{ rego: 'GBB404', priority: 'low', createdBy: 'jean' }])
+    expect(tasks.filter((t) => t.status === 'queued').map((t) => [t.rego, t.assignedTo])).toEqual([['GBB404', 'eyad'], ['GBB616', 'charlie'], ['GBC838', null]])
     expect(tasks.some((t) => t.status === 'in_progress')).toBe(false)
   })
 
@@ -117,7 +118,7 @@ describe('sample data (what a reset sets up)', () => {
   it('a week of finished jobs from all seven office staff, two flagged, with real wait and work times', async () => {
     const { tasks } = await store.load()
     const done = tasks.filter((t) => t.status === 'done')
-    expect(done).toHaveLength(HISTORY.length + 2)
+    expect(done).toHaveLength(HISTORY.length + CHARLIE_HISTORY.length + 2)
     const days = new Set(done.map((t) => new Date(t.finishedAt!).toDateString()))
     expect(days.size).toBe(7)
     expect(new Set(done.map((t) => t.createdBy))).toEqual(new Set(['rj', 'tracy', 'rosie', 'martin', 'tama', 'kiz', 'jean']))
@@ -145,13 +146,13 @@ describe('sample data (what a reset sets up)', () => {
 
   it("a fresh task from Rosie goes ahead of Jean's low job", async () => {
     const { state, taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA202' })
-    expect(queueOrder(state.tasks, state.staff)[0].id).toBe(taskId)
+    expect(queueOrder(state.tasks.filter((t) => t.assignedTo === 'eyad'), state.staff)[0].id).toBe(taskId)
   })
 
   it('the live reset (SQL migration) uses the same cars, jobs and log entries', () => {
     for (const c of CARS) expect(carSql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}')`)
     for (const rego of ['GBA101', 'GBA303', 'GBB404']) expect(sql).toContain(`'${rego}'`)
-    for (const [days, at, wait, work, type, priority, asker, rego, due, note] of HISTORY)
+    for (const [days, at, wait, work, type, priority, asker, rego, due, note] of [...HISTORY, ...CHARLIE_HISTORY])
       expect(sql).toContain(`(${[days, at, wait, work, type, priority, nameOf(asker), rego, due, note].map(sqlText).join(', ')})`)
     for (const [days, at, who, rego] of SORTED_MYSELF) expect(sql).toContain(`(${[days, at, nameOf(who), rego].map(sqlText).join(', ')})`)
   })
@@ -211,7 +212,7 @@ describe('editing a queued task', () => {
     const state = await store.updateTask('rosie', taskId!, changes, null)
     expect(byId(state, taskId!)).toMatchObject({ ...changes, editedAt: NOW.toISOString() })
     expect(state.log.at(-1)).toMatchObject({ action: 'edited', staffId: 'rosie', taskId })
-    expect(queueOrder(state.tasks, state.staff)[0].id).toBe(taskId)
+    expect(queueOrder(state.tasks.filter((t) => t.assignedTo === 'eyad'), state.staff)[0].id).toBe(taskId)
   })
 
   it("Tracy can change anyone's; another salesperson and Eyad cannot", async () => {
@@ -503,7 +504,7 @@ describe('staff and PINs (Phase 7)', () => {
   it('refuses a bad name and anyone but Tracy and RJ; a second groomer is fine (Phase 8)', async () => {
     await expect(store.addStaff('rj', { name: ' ', role: 'sales' })).rejects.toThrow('A name needs 1 to 30 characters.')
     const { state } = await store.addStaff('tracy', { name: 'Ana', role: 'groomer' })
-    expect(state.staff.filter((s) => s.role === 'groomer' && s.active).map((s) => s.name)).toEqual(['Eyad', 'Ana'])
+    expect(state.staff.filter((s) => s.role === 'groomer' && s.active).map((s) => s.name)).toEqual(['Eyad', 'Charlie', 'Ana'])
     await expect(store.addStaff('rosie', { name: 'Ana', role: 'sales' })).rejects.toThrow('You are not allowed to do that.')
   })
 
@@ -532,8 +533,8 @@ describe('staff and PINs (Phase 7)', () => {
   })
 
   it("the groomer can't be turned off while a job is in progress", async () => {
-    const { tasks, staff } = await store.load()
-    if (!tasks.some((t) => t.status === 'in_progress')) await store.startTask('eyad', queueOrder(tasks, staff)[0].id)
+    const { tasks } = await store.load()
+    if (!tasks.some((t) => t.status === 'in_progress')) await store.startTask('eyad', 'today-3')
     await expect(store.setStaffActive('rj', 'eyad', false)).rejects.toThrow("Eyad has a job in progress. Try again once it's finished.")
   })
 
@@ -549,5 +550,68 @@ describe('staff and PINs (Phase 7)', () => {
     await expect(store.resetPin('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
     await store.setStaffActive('rj', 'martin', false)
     await expect(store.resetPin('rj', 'martin')).rejects.toThrow('Only an active login can get a new PIN.')
+  })
+})
+
+describe('more than one groomer (Phase 8)', () => {
+  const lastLog = (state: AppState) => state.log[state.log.length - 1]
+
+  it('claim: Charlie takes the Any-groomer job, Eyad is told who has it, and it is logged', async () => {
+    const state = await store.claimTask('charlie', 'today-5')
+    expect(byId(state, 'today-5')).toMatchObject({ status: 'in_progress', assignedTo: 'charlie' })
+    expect(lastLog(state)).toMatchObject({ action: 'claimed', staffId: 'charlie', taskId: 'today-5', rego: 'GBC838' })
+    await expect(store.claimTask('eyad', 'today-5')).rejects.toThrow("Charlie's already on it.")
+    await expect(store.claimTask('eyad', 'today-4')).rejects.toThrow('That job is for Charlie.')
+    await expect(store.claimTask('rosie', 'today-5')).rejects.toThrow('You are not allowed to do that.')
+    await expect(store.startTask('eyad', 'today-4')).rejects.toThrow("That job isn't in your queue.")
+    await expect(store.startTask('charlie', 'today-4')).rejects.toThrow('You already have a job in progress. Finish it first.')
+    await expect(store.finishTask('eyad', 'today-5')).rejects.toThrow('Only your job in progress can be finished.')
+  })
+
+  it('release: only Tracy and RJ, in-progress jobs only, to the same groomer, another or Any', async () => {
+    await store.startTask('eyad', 'today-3')
+    await expect(store.releaseTask('rosie', 'today-3', null)).rejects.toThrow('You are not allowed to do that.')
+    await expect(store.releaseTask('tracy', 'today-4', null)).rejects.toThrow('Only a job in progress can be put back.')
+    const state = await store.releaseTask('tracy', 'today-3', 'charlie')
+    expect(byId(state, 'today-3')).toMatchObject({ status: 'queued', startedAt: null, assignedTo: 'charlie' })
+    expect(lastLog(state)).toMatchObject({ action: 'released', staffId: 'tracy', taskId: 'today-3' })
+  })
+
+  it('create and edit honour For, and refuse a groomer who is not on the board', async () => {
+    const { state, taskId } = await store.createTask('rosie', { ...draft, assignedTo: null })
+    expect(byId(state, taskId!).assignedTo).toBeNull()
+    await expect(store.createTask('rosie', { ...draft, assignedTo: 'rosie' })).rejects.toThrow("Pick a groomer who's on the board, or Any groomer.")
+    const edited = await store.updateTask('rosie', taskId!, { ...draft, assignedTo: 'charlie' }, null)
+    expect(byId(edited, taskId!).assignedTo).toBe('charlie')
+  })
+
+  it('Off, Hide and a role change move queued jobs to Any groomer, one reassigned row each', async () => {
+    let state = await store.setShiftStatus('charlie', 'off')
+    expect(byId(state, 'today-4').assignedTo).toBeNull()
+    expect(lastLog(state)).toMatchObject({ action: 'reassigned', staffId: 'charlie', taskId: 'today-4', note: 'Charlie is off' })
+    await store.setShiftStatus('charlie', 'on_shift')
+    state = await store.setStaffActive('tracy', 'eyad', false)
+    expect(byId(state, 'today-3').assignedTo).toBeNull()
+    expect(lastLog(state)).toMatchObject({ action: 'reassigned', note: 'Eyad is no longer on the board' })
+    state = await store.updateStaff('rj', 'charlie', { name: 'Charlie', role: 'sales' })
+    expect(state.log.filter((e) => e.action === 'reassigned')).toHaveLength(2)
+  })
+
+  it('a break moves nothing', async () => {
+    const state = await store.setShiftStatus('charlie', 'on_break')
+    expect(byId(state, 'today-4').assignedTo).toBe('charlie')
+  })
+
+  it('car notes are kept on the log row, trimmed; blank is none; over 200 is refused', async () => {
+    const car = { ...CARS[0], yardId: 'moorhouse', slot: 'M1-2' }
+    let state = await store.saveCar('eyad', car, false, '  Moved for the weekend ')
+    expect(lastLog(state)).toMatchObject({ action: 'car_saved', rego: 'GBA101', note: 'Moved for the weekend' })
+    state = await store.saveCar('eyad', car, false, '   ')
+    expect(lastLog(state).note).toBeNull()
+    await expect(store.saveCar('eyad', car, false, 'x'.repeat(201))).rejects.toThrow('A note can be up to 200 characters.')
+    state = await store.removeCar('eyad', 'GBA101', 'Sold on')
+    expect(lastLog(state)).toMatchObject({ action: 'car_removed', note: 'Sold on' })
+    const history = await store.carStatusLog('GBA101')
+    expect(history.map((e) => e.action)).toEqual(['car_removed', 'car_saved', 'car_saved'])
   })
 })

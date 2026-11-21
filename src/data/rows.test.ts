@@ -11,6 +11,7 @@ describe('update_task arguments', () => {
       p_start_by: null,
       p_done_by: null,
       p_expected_edited_at: null,
+      p_assigned_to: null,
     })
   })
 
@@ -39,6 +40,7 @@ describe('database rows to app shapes', () => {
         finish_note: null,
         flagged: false,
         edited_at: '2026-11-24T01:30:00+00:00',
+        assigned_to: 'u-eyad',
       }),
     ).toEqual({
       id: 'a1',
@@ -56,15 +58,8 @@ describe('database rows to app shapes', () => {
       finishNote: null,
       flagged: false,
       editedAt: '2026-11-24T01:30:00+00:00',
-      assignedTo: null,
+      assignedTo: 'u-eyad',
     })
-  })
-
-  it('reads the Phase 8 columns once the database has them', () => {
-    const task = { id: 'a1', assigned_to: 'u-eyad' } as unknown as Parameters<typeof toTask>[0]
-    expect(toTask(task).assignedTo).toBe('u-eyad')
-    const log = { at: '2026-11-24T01:00:00+00:00', action: 'car_saved', note: 'Moved to Moorhouse for the weekend' } as unknown as Parameters<typeof toLog>[0]
-    expect(toLog(log).note).toBe('Moved to Moorhouse for the weekend')
   })
 
   it('maps staff, cars, slots and log rows', () => {
@@ -92,13 +87,13 @@ describe('database rows to app shapes', () => {
       vertical: false,
       sectionId: 's1',
     })
-    expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, target_staff_id: null, rego: 'GBA101' })).toEqual({
+    expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, target_staff_id: null, rego: 'GBA101', note: 'Moved to Moorhouse for the weekend' })).toEqual({
       at: '2026-11-24T01:00:00+00:00',
       staffId: 'u1',
       action: 'sorted_myself',
       taskId: null,
       rego: 'GBA101',
-      note: null,
+      note: 'Moved to Moorhouse for the weekend',
     })
   })
 })
@@ -117,6 +112,14 @@ describe('app shapes to function arguments', () => {
       'queue',
     )
     expect(args).toEqual({ p_type: 'Groom car', p_details: 'x', p_rego: 'GBA101', p_priority: 'high', p_done_by: '2026-11-24T02:00:00.000Z', p_choice: 'queue' })
+  })
+
+  it('sends who the job is for, and a car note, only when set', () => {
+    const draft = { type: 'Other' as const, details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'u-eyad' }
+    expect(createTaskArgs(draft).p_assigned_to).toBe('u-eyad')
+    const car = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' as const }
+    expect(saveCarArgs(car, false, 'Moved for the weekend').p_note).toBe('Moved for the weekend')
+    expect(saveCarArgs(car, false)).not.toHaveProperty('p_note')
   })
 
   it('saves a parked car with its bay, and an unparked one without', () => {

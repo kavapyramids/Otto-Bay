@@ -13,6 +13,7 @@ export const STAFF: Staff[] = [
   { id: 'kiz', name: 'Kiz', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
   { id: 'jean', name: 'Jean', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
   { id: 'eyad', name: 'Eyad', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true },
+  { id: 'charlie', name: 'Charlie', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true },
 ]
 
 export const YARDS: Yard[] = [
@@ -109,6 +110,13 @@ export const HISTORY: HistoryRow[] = [
   [1, '15:30', 20, 35, 'Groom car', null, 'jean', 'GBA414', null, null],
 ]
 
+/** Charlie's finished jobs (Phase 8), in the same shape. Kept in step with the `charlie` rows in the Phase 8 migration. */
+export const CHARLIE_HISTORY: HistoryRow[] = [
+  [3, '09:40', 10, 30, 'Groom car', null, 'tama', 'GBA202', null, null],
+  [2, '11:15', 15, 25, 'Move to storage yard', 'medium', 'kiz', 'GBC727', 60, null],
+  [1, '13:20', 12, 35, 'Groom car', 'low', 'rosie', 'GBA525', null, null],
+]
+
 /** "Sorted it myself" choices from the same week: [days ago, at (hh:mm), who, rego]. */
 export const SORTED_MYSELF: [number, string, string, string][] = [
   [5, '09:35', 'tama', 'GBA303'],
@@ -127,10 +135,10 @@ function onDay(now: Date, daysAgo: number, hhmm: string): Date {
 
 const plus = (d: Date, min: number) => new Date(d.getTime() + min * 60_000).toISOString()
 
-function historyTask([days, at, wait, work, type, priority, createdBy, rego, due, note]: HistoryRow, now: Date): Task {
+function historyTask([days, at, wait, work, type, priority, createdBy, rego, due, note]: HistoryRow, assignedTo: string, now: Date): Task {
   const asked = onDay(now, days, at)
   return {
-    id: `h-${days}-${at.replace(':', '')}`,
+    id: `h-${assignedTo}-${days}-${at.replace(':', '')}`,
     type,
     details: '',
     rego,
@@ -145,7 +153,7 @@ function historyTask([days, at, wait, work, type, priority, createdBy, rego, due
     finishNote: note,
     flagged: note !== null,
     editedAt: null,
-    assignedTo: 'eyad',
+    assignedTo,
   }
 }
 
@@ -153,7 +161,8 @@ function historyTask([days, at, wait, work, type, priority, createdBy, rego, due
 const TODAY_SPAN_MIN = 120
 
 /**
- * The jobs a reset sets up: the past week's history, today's two finished jobs and one low job from Jean waiting.
+ * The jobs a reset sets up: the past week's history (Eyad's, and three of Charlie's), today's two finished jobs and one low job
+ * from Jean waiting (all Eyad's), one job queued for Charlie, and one for Any groomer.
  * Kept in step with private.seed_tasks() in the sample data migration. Times count back from the reset.
  */
 export function sampleTasks(now: Date): Task[] {
@@ -162,7 +171,8 @@ export function sampleTasks(now: Date): Task[] {
   const ago = (min: number) => plus(now, -min * squeeze)
   const base = { startBy: null, doneBy: null, flagged: false, editedAt: null, assignedTo: 'eyad' }
   return [
-    ...HISTORY.map((row) => historyTask(row, now)),
+    ...HISTORY.map((row) => historyTask(row, 'eyad', now)),
+    ...CHARLIE_HISTORY.map((row) => historyTask(row, 'charlie', now)),
     {
       ...base,
       id: 'today-1',
@@ -204,6 +214,36 @@ export function sampleTasks(now: Date): Task[] {
       startedAt: null,
       finishedAt: null,
       finishNote: null,
+    },
+    {
+      ...base,
+      id: 'today-4',
+      type: 'Groom car',
+      details: 'Inside and out before Saturday',
+      rego: 'GBB616',
+      priority: null,
+      createdBy: 'rosie',
+      createdAt: ago(15),
+      status: 'queued',
+      startedAt: null,
+      finishedAt: null,
+      finishNote: null,
+      assignedTo: 'charlie',
+    },
+    {
+      ...base,
+      id: 'today-5',
+      type: 'Move to main yard',
+      details: 'Front line for the weekend',
+      rego: 'GBC838',
+      priority: 'medium',
+      createdBy: 'martin',
+      createdAt: ago(10),
+      status: 'queued',
+      startedAt: null,
+      finishedAt: null,
+      finishNote: null,
+      assignedTo: null,
     },
   ]
 }

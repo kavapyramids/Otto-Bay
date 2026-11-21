@@ -48,6 +48,9 @@ export interface LogEntry {
   note: string | null
 }
 
+/** What a car's history lists: status changes, and moves and removals with their notes. */
+export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_removed']
+
 /** `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor). */
 export type TaskDraft = Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'>
 
@@ -118,7 +121,7 @@ export interface DataStore {
   photoUrls(paths: string[]): Promise<Record<string, string>>
   /** One page (HISTORY_PAGE rows, newest first) of finished, cancelled and sorted-myself jobs. */
   loadHistory(query: HistoryQuery, page: number): Promise<{ rows: HistoryRow[]; more: boolean }>
-  /** A car's status changes (car_status log entries), newest first. */
+  /** A car's history log entries (CAR_ACTIONS: status changes, moves and removals with their notes), newest first. */
   carStatusLog(rego: string): Promise<LogEntry[]>
   /** Tracy or RJ add someone (staffChangeProblem decides). Supabase makes the login and a random PIN. */
   addStaff(staffId: string, draft: StaffDraft): Promise<PinResult>

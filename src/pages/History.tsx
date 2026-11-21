@@ -209,7 +209,7 @@ function CarHistory({ rego }: { rego: string }) {
   useEffect(() => {
     let live = true
     store.carStatusLog(rego).then(
-      (c) => live && setChanges(c),
+      (c) => live && setChanges(c.filter((e) => e.action === 'car_status')),
       () => live && setChanges([]),
     )
     return () => {

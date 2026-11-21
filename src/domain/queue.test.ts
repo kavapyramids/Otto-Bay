@@ -17,7 +17,7 @@ import {
   startTask,
   upNext,
 } from './queue.ts'
-import type { ShiftStatus, Staff } from './types.ts'
+import type { ShiftStatus } from './types.ts'
 
 const ids = (tasks: { id: string }[]) => tasks.map((t) => t.id)
 const NOW = new Date('2026-11-24T10:00:00')
@@ -87,8 +87,7 @@ describe('queueOrder (plan section 2)', () => {
   })
 })
 
-const charlie: Staff = { id: 'charlie', name: 'Charlie', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true }
-const CREW = [...STAFF, charlie]
+const CREW = STAFF
 
 describe('the one-job lock, per groomer (Phase 8)', () => {
   const working = makeTask({ id: 'current', status: 'in_progress', startedAt: '2026-11-24T09:30:00' })
@@ -259,7 +258,6 @@ describe('defaultFor: the "For" picker default', () => {
 
   it('that groomer when exactly one is not Off', () => {
     expect(defaultFor(crew('off', 'on_break'))).toBe('charlie')
-    expect(defaultFor(STAFF)).toBe('eyad')
   })
 
   it('Any groomer when none are, and hidden groomers never count', () => {
@@ -275,7 +273,7 @@ describe('finish', () => {
       makeTask({ id: 'low', priority: 'low' }),
       makeTask({ id: 'high', priority: 'high' }),
     ]
-    const after = finishTask(tasks, 'current', NOW, { note: 'Car not where the map says', flagged: true })
+    const after = finishTask(tasks, 'eyad', 'current', NOW, { note: 'Car not where the map says', flagged: true })
     expect(after.find((t) => t.id === 'current')).toMatchObject({
       status: 'done',
       finishedAt: NOW.toISOString(),
@@ -287,17 +285,22 @@ describe('finish', () => {
   })
 
   it('finish works with no note or flag', () => {
-    const [task] = finishTask([makeTask({ id: 'c', status: 'in_progress' })], 'c', NOW)
+    const [task] = finishTask([makeTask({ id: 'c', status: 'in_progress' })], 'eyad', 'c', NOW)
     expect(task).toMatchObject({ status: 'done', finishNote: null, flagged: false })
   })
 
   it('a blank note is stored as no note', () => {
-    const [task] = finishTask([makeTask({ id: 'c', status: 'in_progress' })], 'c', NOW, { note: '   ' })
+    const [task] = finishTask([makeTask({ id: 'c', status: 'in_progress' })], 'eyad', 'c', NOW, { note: '   ' })
     expect(task.finishNote).toBeNull()
   })
 
   it('only an in-progress task can be finished', () => {
-    expect(() => finishTask([makeTask({ id: 'q' })], 'q', NOW)).toThrow(/in progress/)
+    expect(() => finishTask([makeTask({ id: 'q' })], 'eyad', 'q', NOW)).toThrow('Only your job in progress can be finished.')
+  })
+
+  it("a groomer can't finish another groomer's job", () => {
+    const theirs = makeTask({ id: 'w', status: 'in_progress', assignedTo: 'charlie' })
+    expect(() => finishTask([theirs], 'eyad', 'w', NOW)).toThrow('Only your job in progress can be finished.')
   })
 })
 

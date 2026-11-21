@@ -3,7 +3,7 @@ import { HISTORY_PAGE } from '../domain/history.ts'
 import { rangeStart } from '../domain/reports.ts'
 import type { Database } from './database.types.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
-import type { AppState, DataStore } from './store.ts'
+import { CAR_ACTIONS, type AppState, type DataStore } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
 const RELOAD_DELAY_MS = 250
@@ -15,6 +15,7 @@ const PHOTO_BUCKET = 'job-photos'
 const PHOTO_LINK_SECONDS = 3600
 
 type Db = SupabaseClient<Database>
+type Args<F extends keyof Database['public']['Functions']> = Database['public']['Functions'][F]['Args']
 
 let channelCount = 0
 
@@ -101,13 +102,15 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
-    // ponytail: stubs so the interface compiles; built on claim_task and release_task once the Phase 8 migration lands.
-    async claimTask() {
-      throw new Error('Not built yet')
+    async claimTask(_staffId, taskId) {
+      check(await db.rpc('claim_task', { p_task: taskId }))
+      return load()
     },
 
-    async releaseTask() {
-      throw new Error('Not built yet')
+    async releaseTask(_staffId, taskId, to) {
+      // The type generator marks every argument non-null; release_task takes null for Any groomer.
+      check(await db.rpc('release_task', { p_task: taskId, p_to: to } as Args<'release_task'>))
+      return load()
     },
 
     async finishTask(_staffId, taskId, details = {}) {
@@ -130,13 +133,13 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
-    async saveCar(_staffId, car, isNew = false) {
-      check(await db.rpc('save_car', saveCarArgs(car, isNew)))
+    async saveCar(_staffId, car, isNew = false, note) {
+      check(await db.rpc('save_car', saveCarArgs(car, isNew, note)))
       return load()
     },
 
-    async removeCar(_staffId, rego) {
-      check(await db.rpc('remove_car', { p_rego: rego }))
+    async removeCar(_staffId, rego, note) {
+      check(await db.rpc('remove_car', { p_rego: rego, ...(note && { p_note: note }) }))
       return load()
     },
 
@@ -196,8 +199,7 @@ export function createSupabaseStore(db: Db): DataStore {
       if (query.before) q = q.lt('at', query.before)
       if (query.type) q = q.eq('type', query.type)
       if (query.askedBy) q = q.eq('asked_by', query.askedBy)
-      // filter(), not eq(): job_history.assigned_to comes with the Phase 8 migration, before the generated types have it.
-      if (query.groomer) q = q.filter('assigned_to', 'eq', query.groomer)
+      if (query.groomer) q = q.eq('assigned_to', query.groomer)
       // The rego is letters and digits only (readFilters), so it is safe inside the pattern.
       if (query.rego) q = q.ilike('rego', `%${query.rego}%`)
       if (query.flaggedOnly) q = q.eq('flagged', true)
@@ -208,7 +210,7 @@ export function createSupabaseStore(db: Db): DataStore {
     },
 
     async carStatusLog(rego) {
-      const rows = check(await db.from('task_log').select('*').eq('rego', rego).eq('action', 'car_status').order('id', { ascending: false }).limit(HISTORY_PAGE))
+      const rows = check(await db.from('task_log').select('*').eq('rego', rego).in('action', CAR_ACTIONS).order('id', { ascending: false }).limit(HISTORY_PAGE))
       return rows.map(toLog)
     },
 

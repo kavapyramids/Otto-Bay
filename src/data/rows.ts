@@ -11,13 +11,6 @@ type Tables = Database['public']['Tables']
 type Row<T extends keyof Tables> = Tables[T]['Row']
 type Args<F extends keyof Database['public']['Functions']> = Database['public']['Functions'][F]['Args']
 
-/**
- * Phase 8 columns (tasks.assigned_to, task_log.note, job_history.assigned_to) read before database.types.ts is
- * regenerated from the Phase 8 migration: the real value once the column exists, null until then.
- * ponytail: drop this and read r.assigned_to / r.note directly once the types are regenerated.
- */
-const phase8 = (r: object, column: 'assigned_to' | 'note'): string | null => (r as Record<string, string | null | undefined>)[column] ?? null
-
 export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank, shiftStatus: r.shift_status, active: r.active })
 
 export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.id, name: r.name })
@@ -37,7 +30,7 @@ export const toHistoryRow = (r: Database['public']['Views']['job_history']['Row'
   flagged: r.flagged ?? false,
   details: r.details ?? '',
   note: r.note,
-  groomer: phase8(r, 'assigned_to'),
+  groomer: r.assigned_to,
 })
 
 export const toSection = (r: Row<'sections'>): Section => ({
@@ -80,7 +73,7 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   finishNote: r.finish_note,
   flagged: r.flagged,
   editedAt: r.edited_at,
-  assignedTo: phase8(r, 'assigned_to'),
+  assignedTo: r.assigned_to,
 })
 
 export const toLog = (r: Row<'task_log'>): LogEntry => ({
@@ -89,7 +82,7 @@ export const toLog = (r: Row<'task_log'>): LogEntry => ({
   action: r.action,
   taskId: r.task_id,
   rego: r.rego,
-  note: phase8(r, 'note'),
+  note: r.note,
 })
 
 /** Blank fields are left out, so the function's defaults (null) apply. */
@@ -102,6 +95,7 @@ export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'cre
     ...(draft.startBy && { p_start_by: draft.startBy }),
     ...(draft.doneBy && { p_done_by: draft.doneBy }),
     ...(choice && { p_choice: choice }),
+    ...(draft.assignedTo && { p_assigned_to: draft.assignedTo }),
   }
 }
 
@@ -118,15 +112,17 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEdi
     p_start_by: changes.startBy,
     p_done_by: changes.doneBy,
     p_expected_edited_at: expectedEditedAt,
+    p_assigned_to: changes.assignedTo,
   } as Args<'update_task'>
 }
 
-export function saveCarArgs(car: Car, isNew: boolean): Args<'save_car'> {
+export function saveCarArgs(car: Car, isNew: boolean, note?: string): Args<'save_car'> {
   return {
     p_rego: car.rego,
     p_make: car.make,
     p_colour: car.colour,
     ...(car.yardId && car.slot && { p_yard: car.yardId, p_slot: car.slot }),
     p_is_new: isNew,
+    ...(note && { p_note: note }),
   }
 }

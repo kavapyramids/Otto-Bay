@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from '../domain/fixtures.ts'
-import type { ShiftStatus, Staff } from '../domain/types.ts'
+import type { ShiftStatus } from '../domain/types.ts'
 import { anyWaiting, boardRows, groomerStatus, lockQuestion, updatedMessage } from './status.ts'
 
 describe('groomerStatus (the office status line)', () => {
@@ -36,9 +36,8 @@ describe('shift status in the office wording', () => {
   })
 })
 
-const charlie: Staff = { id: 'charlie', name: 'Charlie', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true }
 const crew = (eyad: ShiftStatus = 'on_shift', charlieStatus: ShiftStatus = 'on_shift') =>
-  [...STAFF, charlie].map((s) => (s.id === 'eyad' ? { ...s, shiftStatus: eyad } : s.id === 'charlie' ? { ...s, shiftStatus: charlieStatus } : s))
+  STAFF.map((s) => (s.id === 'eyad' ? { ...s, shiftStatus: eyad } : s.id === 'charlie' ? { ...s, shiftStatus: charlieStatus } : s))
 
 describe('lockQuestion (asked before sending, for the groomer picked in "For")', () => {
   it('asks with the groomer\'s name when they are on a job, on a break or off, and not when they are free', () => {
