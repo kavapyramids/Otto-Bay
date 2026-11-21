@@ -72,13 +72,13 @@ export default function TaskForm({ askFor, staff, cars, onSubmit, editing, onCan
   }
 
   return (
-    <form ref={formRef} onSubmit={submit} aria-labelledby={headingId} className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <h2 id={headingId} className="font-display text-xl font-semibold">
-        {editing ? 'Change this job' : 'New task'}
+    <form ref={formRef} onSubmit={submit} aria-labelledby={headingId} className="space-y-4">
+      <h2 id={headingId} className="font-display text-2xl font-bold">
+        {editing ? 'Change this job' : 'Send a job'}
       </h2>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+      <div className="grid gap-3">
         <label className="grid gap-1">
-          <span className="label">Type</span>
+          <span className="label">Job</span>
           <select name="type" required defaultValue={editing?.type} disabled={editing !== undefined}>
             {TASK_TYPES.map((t) => (
               <option key={t}>{t}</option>
@@ -102,7 +102,7 @@ export default function TaskForm({ askFor, staff, cars, onSubmit, editing, onCan
           <span className="label">Rego</span>
           <input name="rego" defaultValue={editing?.rego ?? defaultRego ?? ''} autoFocus={editing !== undefined} list={`${headingId}-cars`} placeholder="Pick or type" pattern="[A-Za-z0-9]{1,8}" className="font-mono uppercase placeholder:font-sans placeholder:normal-case" />
         </label>
-        <label className="grid gap-1 sm:col-span-2 lg:col-span-1">
+        <label className="grid gap-1">
           <span className="label">Details</span>
           <input name="details" defaultValue={editing?.details} placeholder="e.g. customer picking up at 3pm" maxLength={200} />
         </label>
@@ -153,15 +153,15 @@ export default function TaskForm({ askFor, staff, cars, onSubmit, editing, onCan
         </div>
       ) : editing ? (
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={BTN_MAIN}>
+          <button type="submit" className={`${BTN_MAIN} min-h-11`}>
             Save changes
           </button>
-          <button type="button" className={BTN} onClick={onCancel}>
+          <button type="button" className={`${BTN} min-h-11`} onClick={onCancel}>
             Back
           </button>
         </div>
       ) : (
-        <button type="submit" className={BTN_MAIN}>
+        <button type="submit" className={`${BTN_MAIN} min-h-11 w-full`}>
           Send to {forName}
         </button>
       )}

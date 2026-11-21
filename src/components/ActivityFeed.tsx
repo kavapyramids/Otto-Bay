@@ -7,15 +7,17 @@ import { YARD_TZ } from '../lib/time.ts'
 import { BTN, PLATE } from './TaskCard.tsx'
 
 /** The recent-activity panel on the office page: plain lines from domain/activity.ts, newest first, then a link to all history. */
-export default function ActivityFeed({ lines }: { lines: ActivityLine[] }) {
+export default function ActivityFeed({ lines, bare = false }: { lines: ActivityLine[]; /** Inside a Fold that already has the title and the box. */ bare?: boolean }) {
   return (
-    <section aria-labelledby="activity-heading" className="rounded-md border border-line bg-surface">
-      <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-        <History aria-hidden className="size-5" />
-        <h3 id="activity-heading" className="font-display text-xl font-semibold">
-          Recent activity
-        </h3>
-      </div>
+    <section aria-labelledby={bare ? undefined : 'activity-heading'} aria-label={bare ? 'Recent activity' : undefined} className={bare ? '' : 'rounded-md border border-line bg-surface'}>
+      {!bare && (
+        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+          <History aria-hidden className="size-5" />
+          <h3 id="activity-heading" className="font-display text-xl font-semibold">
+            Recent activity
+          </h3>
+        </div>
+      )}
       {lines.length === 0 ? (
         <p className="px-4 py-3 text-sm text-ink-muted">Jobs sent, started and finished show up here.</p>
       ) : (

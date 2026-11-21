@@ -1,0 +1,40 @@
+import { X } from 'lucide-react'
+import { useEffect, useRef, type ReactNode } from 'react'
+
+interface DrawerProps {
+  /** The id of the heading inside `children` that names this panel. */
+  labelledBy: string
+  /** Called once the panel has closed (Escape, the close button, a tap outside, or the page asking). */
+  onClose: () => void
+  children: ReactNode
+}
+
+/**
+ * A modal panel: slides in from the right on a laptop and up from the bottom on a phone (index.css, `.drawer`).
+ * The native <dialog> does the hard parts: focus moves in and stays in, Escape closes, the page behind is inert.
+ * Mount it to open it. The page that mounted it puts focus back on the button that opened it.
+ */
+export default function Drawer({ labelledBy, onClose, children }: DrawerProps) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (!ref.current?.open) ref.current?.showModal()
+  }, [])
+
+  return (
+    <dialog
+      ref={ref}
+      aria-labelledby={labelledBy}
+      onClose={onClose}
+      // A tap on the dimmed page behind (the dialog's own box, outside the panel's content) closes it.
+      onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
+      className="drawer"
+    >
+      <div className="relative p-4 pr-16 sm:p-5 sm:pr-16">
+        <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="absolute top-3 right-3 grid size-11 place-items-center rounded-sm border border-line hover:border-ink">
+          <X aria-hidden className="size-5" />
+        </button>
+        {children}
+      </div>
+    </dialog>
+  )
+}

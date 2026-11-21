@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, switchPerson } from './helpers.ts'
+import { findRego, lane, sendJob, switchPerson, unfold } from './helpers.ts'
 
 /** Phase 8: more than one groomer (demo store: Eyad and Charlie, Charlie has GBB616, Any groomer has GBC838). */
 
@@ -8,17 +8,11 @@ async function signInAs(page: Page, name: string) {
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
-const board = (page: Page) => page.getByRole('region', { name: 'Task board' })
+const board = (page: Page) => page.getByRole('region', { name: 'Jobs by groomer' })
 const card = (page: Page, name: string) => page.getByRole('article', { name })
-const status = (page: Page) => page.getByRole('region', { name: 'Groomer status' })
 const upNext = (page: Page) => page.getByRole('region', { name: /^Up next/ })
 
-async function sendTo(page: Page, rego: string, to: string, priority = 'low') {
-  await page.getByLabel('Rego').fill(rego)
-  await page.getByLabel('Priority').selectOption(priority)
-  await page.locator('select[name="for"]').selectOption({ label: to })
-  await page.getByRole('button', { name: `Send to ${to}` }).click()
-}
+const sendTo = sendJob
 
 test('a job for Any groomer is taken with I\'m on it, finished, and the office sees who is on it', async ({ page }) => {
   await page.goto('/')
@@ -31,7 +25,9 @@ test('a job for Any groomer is taken with I\'m on it, finished, and the office s
   await page.getByRole('button', { name: "I'm on it" }).click()
 
   await signInAs(page, 'Rosie')
-  await expect(status(page).getByText('Charlie: on GBX100')).toBeVisible()
+  const charlie = await lane(page, 'Charlie')
+  await expect(charlie).toContainText('Busy')
+  await expect(charlie).toContainText('GBX100')
 
   await signInAs(page, 'Charlie')
   await page.getByRole('button', { name: 'Finish' }).click()
@@ -39,8 +35,8 @@ test('a job for Any groomer is taken with I\'m on it, finished, and the office s
   await expect(page.getByRole('heading', { name: /^Done today/ })).toBeVisible()
 
   await signInAs(page, 'Rosie')
-  await expect(status(page).getByText('Charlie: free')).toBeVisible()
-  await expect(board(page).getByRole('heading', { name: /^Done today/ })).toBeVisible()
+  await expect(await lane(page, 'Charlie')).toContainText('Free')
+  await expect(page.getByRole('heading', { name: 'Done today', exact: true })).toBeVisible()
 })
 
 test('the For picker puts a job in that groomer\'s Up next, and editing For moves it', async ({ page }) => {
@@ -54,10 +50,12 @@ test('the For picker puts a job in that groomer\'s Up next, and editing For move
   await expect(card(page, 'Groom car GBX200')).toHaveCount(0)
 
   await signInAs(page, 'Rosie')
+  await unfold(page, 'Charlie')
   await board(page).getByRole('article', { name: 'Groom car GBX200' }).getByRole('button', { name: 'Edit' }).click()
-  await board(page).getByRole('form', { name: 'Change this job' }).locator('select[name="for"]').selectOption({ label: 'Eyad' })
-  await board(page).getByRole('button', { name: 'Save changes' }).click()
-  await expect(board(page).getByRole('article', { name: 'Groom car GBX200' })).toContainText('For Eyad')
+  const edit = page.getByRole('form', { name: 'Change this job' })
+  await edit.locator('select[name="for"]').selectOption({ label: 'Eyad' })
+  await edit.getByRole('button', { name: 'Save changes' }).click()
+  await expect((await lane(page, 'Eyad')).getByRole('article', { name: 'Groom car GBX200' })).toContainText('For Eyad')
 
   await signInAs(page, 'Charlie')
   await expect(card(page, 'Groom car GBX200')).toHaveCount(0)
@@ -71,7 +69,8 @@ test('a manager hides a groomer: refused mid-job, then their queued jobs move to
   await page.getByRole('button', { name: "I'm on it" }).click()
 
   await signInAs(page, 'Tracy')
-  await expect(status(page).getByText('Charlie: on GBC838')).toBeVisible()
+  await expect(await lane(page, 'Charlie')).toContainText('Busy')
+  await unfold(page, 'Groomers')
   await page.getByRole('button', { name: 'Hide Charlie' }).click()
   await expect(page.getByRole('alert')).toContainText("Charlie has a job in progress. Try again once it's finished.")
 
@@ -80,9 +79,10 @@ test('a manager hides a groomer: refused mid-job, then their queued jobs move to
   await page.getByRole('button', { name: 'Hide Charlie' }).click()
   await page.getByRole('button', { name: 'Hide', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Hide Charlie' })).toHaveCount(0)
-  await expect(status(page).getByText(/^Charlie: /)).toHaveCount(0)
-  await expect(status(page).getByText('2 jobs waiting for Any groomer')).toBeVisible()
-  await expect(board(page).getByRole('article', { name: 'Groom car GBB616' })).toContainText('Any groomer')
+  await expect(board(page).getByRole('region', { name: 'Charlie', exact: true })).toHaveCount(0)
+  const any = await lane(page, 'Any groomer')
+  await expect(any).toContainText('2 waiting')
+  await expect(any.getByRole('article', { name: 'Groom car GBB616' })).toContainText('Any groomer')
 
   await switchPerson(page)
   await expect(page.getByRole('button', { name: /^Charlie/ })).toHaveCount(0)
@@ -96,6 +96,7 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
   await signInAs(page, 'Tracy')
   const job = (name = 'Move to main yard GBC838') => board(page).getByRole('article', { name })
   await job().getByRole('button', { name: 'Put back in queue' }).click()
+  await unfold(page, 'Eyad')
   await expect(job()).toContainText('For Eyad')
   await expect(job().getByRole('button', { name: 'Put back in queue' })).toHaveCount(0)
 
@@ -103,8 +104,9 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
   await page.getByRole('button', { name: 'Start' }).click()
   await signInAs(page, 'Tracy')
   await board(page).getByLabel('Give Move to main yard GBC838 to another groomer').selectOption({ label: 'Charlie' })
+  await unfold(page, 'Charlie')
   await expect(job()).toContainText('For Charlie')
-  await expect(status(page).getByText('Eyad: free')).toBeVisible()
+  await expect(await lane(page, 'Eyad')).toContainText('Free')
 })
 
 test('a note added when a car is moved shows in the car history', async ({ page }) => {

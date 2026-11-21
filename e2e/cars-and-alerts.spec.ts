@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, openTab, switchPerson } from './helpers.ts'
+import { findRego, openTab, sendJob, switchPerson } from './helpers.ts'
 
 /** Phase 5: rego search, car status on the yard maps, and live alerts between two people. */
 
@@ -32,7 +32,7 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
   await findRego(page, 'zz 9')
   await expect(page.getByText('No car with that rego in the yards.')).toBeVisible()
   await page.getByRole('link', { name: 'Send a job for ZZ9 anyway' }).click()
-  await expect(page.getByRole('form', { name: 'New task' }).getByLabel('Rego')).toHaveValue('ZZ9')
+  await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Rego')).toHaveValue('ZZ9')
 })
 
 test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow', async ({ page }) => {
@@ -68,24 +68,22 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await groomer.goto('/')
   await signInAs(groomer, 'Eyad')
 
-  await office.getByLabel('Rego').fill('GBB616')
-  await office.getByLabel('Priority').selectOption('high')
-  await office.locator('select[name="for"]').selectOption({ label: 'Any groomer' })
-  await office.getByRole('button', { name: 'Send to Any groomer' }).click()
+  await sendJob(office, 'GBB616', 'Any groomer', 'high')
   await expect(groomer.getByText('Urgent job from Rosie: Groom car GBB616')).toBeVisible()
   // Nobody hears about their own actions.
   await expect(office.getByText(/Urgent job from Rosie/)).toHaveCount(0)
 
   await groomer.getByRole('article', { name: 'Groom car GBB616' }).getByRole('button', { name: "I'm on it" }).click()
-  await expect(office.getByText("Eyad's on GBB616")).toBeVisible()
+  const toasts = office.locator('[aria-live="polite"]')
+  await expect(toasts.getByText("Eyad's on GBB616")).toBeVisible()
   await groomer.getByRole('button', { name: 'Finish' }).click()
   await groomer.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
-  await expect(office.getByText('Eyad finished Groom car GBB616')).toBeVisible()
+  await expect(toasts.getByText('Eyad finished Groom car GBB616')).toBeVisible()
   await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toHaveCount(0) // on Main's map: not shown
   await openTab(office, 'Map')
   await office.getByRole('button', { name: 'Moorhouse', exact: true }).click()
   await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toBeVisible()
 
-  await office.getByText('Eyad finished Groom car GBB616').locator('..').getByRole('button', { name: 'Dismiss alert' }).click()
-  await expect(office.getByText('Eyad finished Groom car GBB616')).toHaveCount(0)
+  await toasts.getByText('Eyad finished Groom car GBB616').locator('..').getByRole('button', { name: 'Dismiss alert' }).click()
+  await expect(toasts.getByText('Eyad finished Groom car GBB616')).toHaveCount(0)
 })
