@@ -26,6 +26,8 @@ test('filters narrow the list, live in the URL, and an empty result says so', as
   const filters = page.getByRole('search', { name: 'Filter the history' })
   await filters.getByLabel('Flagged only').check()
   await expect(page).toHaveURL(/flagged=1/)
+  // Wait for the filtered list: counting straight away can catch it mid-reload.
+  await expect(pastJobs(page).first()).toContainText('Flagged')
   const flaggedCount = await pastJobs(page).count()
   expect(flaggedCount).toBeGreaterThan(0)
   for (const job of await pastJobs(page).all()) await expect(job).toContainText('Flagged')

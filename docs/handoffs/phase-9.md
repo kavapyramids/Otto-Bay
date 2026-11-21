@@ -1,0 +1,157 @@
+# Handoff: Phase 9 (touch-ups: a clearer, friendlier design)
+
+**Status: in progress.** Written 21 Nov 2026 and refreshed the same day, after Phase 8 merged ([PR #11](https://github.com/kavapyramids/Groomers-Bay/pull/11)) and went live.
+
+## What Phase 8 changed (for this phase's design)
+- **More than one groomer** (Eyad and Charlie in the sample data). The office board's status line is one row per groomer, plus "N jobs waiting for Any groomer".
+- **The job form has a "For" picker** (a groomer, or Any groomer). Queued cards show who a job is for; In progress cards show who's on it.
+- **Tracy and RJ** get "Put back in queue" and "Give to another groomer" on In progress cards, and a **Groomers panel** (add and hide) below the task board. For managers, the office page now holds: status rows, job form, four board columns, Groomers panel, Ready cars and the yard maps. That's the clutter to fix.
+- **The groomer's dashboard:** Now, Up next (Any groomer jobs first, with "I'm on it"), Done today, then the yard maps.
+- **Reports** has a By groomer table. **History** has a Groomer filter and car notes.
+
+## Carried over from Phase 8
+- `scripts/check-live.mjs`: the test-car fix (first commit on this branch).
+- `e2e/history.spec.ts`: the "filters narrow the list" test counted rows before the filtered list had loaded and failed CI once. Fix the wait.
+- Done cards on the office board don't name the groomer. Decide in the chosen direction.
+
+Read these first:
+- `CLAUDE.md`;
+- the "Phase 8 done" note;
+- `docs/brand/brand-guide.md` and `docs/brand/tokens.json`.
+
+Every phase is a feature build-out.
+
+## Goal
+Make Groomers Bay easy to understand for someone opening it for the first time. The rules and features stay the same; this phase is about layout, navigation, visuals and wording. By the end:
+- the **Office dashboard** is calm, not cluttered;
+- the **yard map** has its own tab;
+- **progress and efficiency** are easy to see at a glance;
+- every screen follows the brand guide.
+
+## What Karlos said (21 Nov 2026)
+- The design feels basic, and the functions are "kind of everywhere": hard to follow for a new user.
+- The **Office dashboard** is cluttered, with too many things happening at once. Ideas:
+  - collapse parts of it;
+  - more visuals;
+  - more data on progress and efficiency.
+- The **map is good**, but give it **its own tab in the nav bar**.
+- **History "probably on the right side".** Confirm what this means with Karlos at the start of the phase:
+  - (a) History as a panel on the right of the Office dashboard, showing recent activity;
+  - (b) the History tab placed at the right-hand end of the nav;
+  - (c) something else.
+- **Use every design skill and plugin available.** Karlos may install more design skills before this phase: check for new ones at the start (`find-skills`, the skills list).
+
+## How we work
+- Branch `phase-9-touch-ups`, with one PR. The loop rules in `docs/handoffs/loop-phases-8-11.md` apply: stop before any push or PR with a full breakdown.
+- **Design before code:**
+  1. Critique what's there.
+  2. Show Karlos two directions.
+  3. Build the one he picks.
+
+  Don't restyle screens before he's chosen.
+
+## Phase 9 tasks
+
+### 1. Critique the current app (no code changes)
+- **Screenshots:** take them of every page as each role (sales, Tracy, RJ, a groomer) at 375px and on a laptop, in light and dark mode. Use the Playwright e2e setup or the built-in browser against `npm run dev` in demo mode.
+- **Run the design reviews:**
+  - `design:design-critique`;
+  - `ui-ux-pro-max`;
+  - `zizi-skills:information-architecture`;
+  - `design:accessibility-review` (or the `a11y-architect` agent);
+  - `design:ux-copy` for wording.
+- **Write up the findings** as a short list: what's confusing, what's crowded, what's hard to find, and what's missing for a first-time user.
+
+### 2. Two design directions (stop for Karlos)
+- **Make two directions** for the new layout:
+  - the nav, with the Map tab and wherever History goes;
+  - the Office dashboard;
+  - the groomer's dashboard.
+
+  Show them as a private artifact, as mock-ups at phone and laptop sizes, using the real brand tokens and sample data.
+- **Each direction answers:**
+  - What does the office see first?
+  - What is collapsed, and when does it open?
+  - Where do the progress and efficiency visuals sit?
+  - How does a new user find "send a job", "where is this car" and "what's the groomer doing"?
+- **Stop and ask Karlos** (and Eyad, through him) to pick one, or mix them. Update this handoff with the choice before building.
+
+### 3. Navigation
+- **Map tab:** a new **Map** tab (route `/yards`) holds the yard maps and the Ready cars list. Remove them from the bottom of the Office dashboard.
+  - Links to a bay (from task cards, search and History) open `/yards` with that car picked.
+  - `/yards/edit` stays where it is, linked from the Map tab for Tracy and RJ.
+- **Order:** the tabs stay in an order that makes sense for each role (the groomer sees their dashboard first). History goes where Karlos chose in task 2.
+- **Phone:** no sideways scrolling at 375px (see the Phase 7 tab-wrap fix). Consider a bottom tab bar on phones if the chosen direction calls for it.
+
+### 4. Office dashboard: calm by default
+- **At the top, a short summary:**
+  - each groomer's status (Phase 8);
+  - jobs waiting;
+  - jobs done today;
+  - anything overdue or flagged.
+- **Collapsible sections** for the board columns (In progress, Queued, Done today, Flagged):
+  - open the ones that need attention by default;
+  - remember each person's choice on that device, in `localStorage`, wrapped so it never breaks the page.
+- **"Send a job"** is one clear, always-visible button, not a form in the middle of the page.
+- **Empty states and first-run hints** say what each section is for, in the brand voice.
+
+### 5. Progress and efficiency visuals
+- **Today, at a glance:**
+  - jobs done vs waiting;
+  - average wait and job time so far;
+  - on-time rate (finished before Done by);
+  - per groomer: jobs done and current job.
+- **Reports page:** apply the same visual style there.
+- **The maths:** comes from `src/domain/reports.ts` (extend it test-first). No new database queries.
+- **Charts:**
+  - use the `dataviz` skill for the chart rules and colours, mapped onto the brand tokens;
+  - keep the CSS/SVG bars the Reports page already uses;
+  - add no chart library unless it clearly earns its place.
+
+### 6. The rest of the app
+- **Every page:** apply the chosen direction (groomer dashboard, History, Reports, Staff, Change PIN, yard editor), with consistent headings, spacing, buttons and cards.
+- **Wording:** a pass with `design:ux-copy` and the brand voice, short and plain.
+- **Accessibility:** focus order, labels, contrast in both themes, and tap targets at least 44px on phones.
+
+### 7. Checks and docs
+- **Tests:**
+  - update the e2e tests for the new nav and the Map tab;
+  - add one e2e test for the collapsed Office dashboard;
+  - re-run the critique screenshots and attach before/after pairs to the PR.
+- **Browser check:** run `browser-qa` or `click-path-audit` on the main flows:
+  - send a job;
+  - find a car;
+  - start and finish a job;
+  - add a groomer.
+- **Docs:**
+  - README screenshots and "What Groomers Bay does";
+  - CHANGELOG;
+  - CLAUDE.md's Layout and Stack lines if routes or dependencies change;
+  - the brand guide, if the direction adds new patterns.
+
+## Design skills to use
+- **Reviews:** `design:design-critique`, `ui-ux-pro-max`, `design:accessibility-review`, `design:ux-copy`, `zizi-skills:information-architecture`, `zizi-skills:design-guide`.
+- **Building:**
+  - `agent-skills:frontend-ui-engineering` and `zizi-skills:frontend`;
+  - `ui-styling` and `design-system`;
+  - `dataviz` for charts;
+  - `brand` with `docs/brand/brand-guide.md`;
+  - the `artifact-design` skill for the mock-ups.
+- **Checking:** `browser-qa`, `click-path-audit`, `webapp-testing`.
+- **Added by Karlos, 21 Nov 2026:** the front-end design skills are installed (`frontend-design:frontend-design` and `example-skills:frontend-design`). Use them for the two design directions and the new office and groomer dashboards.
+- **Later:** any other design skills Karlos adds before the phase starts.
+
+## Done when
+- [ ] Karlos picked a direction, and it's written into this file.
+- [ ] The Map tab exists, and the Office dashboard no longer holds the maps.
+- [ ] The Office dashboard opens calm: a summary at the top, collapsible sections, and one "Send a job" button.
+- [ ] Today's progress and efficiency visuals show on the Office dashboard, from tested maths in `reports.ts`.
+- [ ] Every page follows the chosen direction and the brand guide at 375px and on a laptop, in light and dark mode.
+- [ ] All checks pass and CI is green.
+- [ ] One PR, `PR #<n> - Phase 9: Clearer layout, Map tab and progress at a glance`, or whatever accurately describes it.
+- [ ] A "Phase 9 done" note at the bottom of this file.
+
+## Not in Phase 9
+- New rules or database changes, unless the chosen design needs a small one. Ask first.
+- Profile and account (Phase 10).
+- Security audit (Phase 11).
