@@ -487,3 +487,58 @@ describe('subscribe', () => {
     expect(calls).toBe(1)
   })
 })
+
+describe('staff and PINs (Phase 7)', () => {
+  const lastLog = (state: AppState) => state.log[state.log.length - 1]
+
+  it('RJ adds someone: active, rank from role, logged, and no PIN in the demo', async () => {
+    const { state, pin } = await store.addStaff('rj', { name: '  Ana ', role: 'sales' })
+    const ana = state.staff.find((s) => s.name === 'Ana')!
+    expect(ana).toMatchObject({ role: 'sales', rank: 1, active: true, shiftStatus: 'on_shift' })
+    expect(pin).toBeNull()
+    expect(lastLog(state)).toMatchObject({ staffId: 'rj', action: 'staff_added' })
+  })
+
+  it('refuses a bad name, a second groomer, and anyone but Tracy and RJ', async () => {
+    await expect(store.addStaff('rj', { name: ' ', role: 'sales' })).rejects.toThrow('A name needs 1 to 30 characters.')
+    await expect(store.addStaff('tracy', { name: 'Ana', role: 'groomer' })).rejects.toThrow('There can only be one active groomer for now.')
+    await expect(store.addStaff('rosie', { name: 'Ana', role: 'sales' })).rejects.toThrow('You are not allowed to do that.')
+  })
+
+  it('Tracy renames someone and changes their role; rank follows', async () => {
+    const state = await store.updateStaff('tracy', 'rosie', { name: 'Rosie B', role: 'manager' })
+    expect(state.staff.find((s) => s.id === 'rosie')).toMatchObject({ name: 'Rosie B', role: 'manager', rank: 2 })
+    expect(lastLog(state)).toMatchObject({ staffId: 'tracy', action: 'staff_changed' })
+  })
+
+  it('turns a login off and back on; nobody can turn themselves off or remove the last GM', async () => {
+    let state = await store.setStaffActive('rj', 'martin', false)
+    expect(state.staff.find((s) => s.id === 'martin')!.active).toBe(false)
+    state = await store.setStaffActive('rj', 'martin', true)
+    expect(state.staff.find((s) => s.id === 'martin')!.active).toBe(true)
+    await expect(store.setStaffActive('rj', 'rj', false)).rejects.toThrow("You can't turn off your own login.")
+    await expect(store.updateStaff('tracy', 'rj', { name: 'RJ', role: 'manager' })).rejects.toThrow(
+      'There must always be at least one active general manager.',
+    )
+  })
+
+  it("the groomer can't be turned off while a job is in progress", async () => {
+    const queued = (await store.load()).tasks.filter((t) => t.status === 'queued')
+    if (!(await store.load()).tasks.some((t) => t.status === 'in_progress')) await store.startTask('eyad', queueOrder(queued)[0].id)
+    await expect(store.setStaffActive('rj', 'eyad', false)).rejects.toThrow("Eyad has a job in progress. Try again once it's finished.")
+  })
+
+  it('a turned-off login can do nothing', async () => {
+    await store.setStaffActive('rj', 'rosie', false)
+    await expect(store.createTask('rosie', draft)).rejects.toThrow('This login is turned off. Ask Tracy or RJ.')
+  })
+
+  it('resets a PIN (logged, no PIN in the demo), active logins only', async () => {
+    const { state, pin } = await store.resetPin('tracy', 'rosie')
+    expect(pin).toBeNull()
+    expect(lastLog(state)).toMatchObject({ staffId: 'tracy', action: 'pin_reset' })
+    await expect(store.resetPin('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
+    await store.setStaffActive('rj', 'martin', false)
+    await expect(store.resetPin('rj', 'martin')).rejects.toThrow('Only an active login can get a new PIN.')
+  })
+})
