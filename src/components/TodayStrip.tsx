@@ -3,6 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import type { JobRow, TodaySummary } from '../domain/reports.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
+import { useMedia } from '../lib/useMedia.ts'
 
 /** The "Today so far" strip on the office page. Squares are told apart by fill, not colour: solid done, hatched on the go, outlined waiting. */
 export const SQUARE: Record<JobRow['status'], string> = {
@@ -98,10 +99,13 @@ function Stat({ label, value, note, children }: { label: string; value: string; 
   )
 }
 
-const W = 480
-const LEFT = 76
-/** Leaves room at the right for the "Now" label, which is centred on the Now line. */
-const RIGHT = 450
+/**
+ * The chart's drawing size. A laptop draws it 480 wide (scrolling sideways in its box if the box is narrower). A phone
+ * draws it at about the box's own width, so text stays near its real size and Now is always on screen. RIGHT leaves
+ * room for the "Now" label, which is centred on the Now line.
+ */
+const LAPTOP = { W: 480, LEFT: 76, RIGHT: 450, FONT: 11 }
+const PHONE = { W: 320, LEFT: 66, RIGHT: 300, FONT: 12 }
 const ROW = 18
 const HOUR_MS = 3_600_000
 
@@ -115,6 +119,8 @@ const clock = (iso: string) => new TZDate(iso, YARD_TZ).toLocaleTimeString('en-N
 /** One line per job: pale from asked to started (the wait), dark from started to finished (the job), dashed line for Now. */
 function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
   const hatch = `hatch${useId().replace(/:/g, '')}`
+  const wide = useMedia('(min-width: 640px)')
+  const { W, LEFT, RIGHT, FONT } = wide ? LAPTOP : PHONE
   if (jobs.length === 0) return <p className="text-ink-muted">No jobs to chart yet. They appear here as they are sent.</p>
 
   // Whole NZ hours are whole UTC hours, so flooring the timestamp lands on an hour at the yard.
@@ -125,6 +131,8 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
   const width = (a: number, b: number) => Math.max(2, x(b) - x(a))
   const hours: number[] = []
   for (let t = Math.ceil(start / HOUR_MS) * HOUR_MS; t <= end; t += HOUR_MS) hours.push(t)
+  // A phone has room for about four hour labels; past that, every second hour.
+  const shownHours = wide || hours.length <= 4 ? hours : hours.filter((t) => new TZDate(t, YARD_TZ).getHours() % 2 === 0)
   const bottom = jobs.length * ROW + 6
   const nowMs = now.getTime()
 
@@ -137,19 +145,19 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
 
   return (
     <div className="space-y-2">
-      {/* At 480px wide the labels stay full size; narrower screens scroll sideways inside this box, never the page. */}
-      <div tabIndex={0} role="region" aria-label="Job chart, scrolls sideways" className="overflow-x-auto">
-      <svg viewBox={`0 0 ${W} ${bottom + 20}`} role="img" aria-label={`Each job today as a line from when it was asked to when it finished. The pale part is the wait, the dark part is the job. ${jobs.length} jobs, listed below.`} className="w-full min-w-[480px]">
+      {/* A laptop keeps 480px so labels stay full size; if its box is narrower it scrolls sideways inside, never the page. A phone fits the chart to its width. */}
+      <div {...(wide ? { tabIndex: 0, role: 'region', 'aria-label': 'Job chart, scrolls sideways' } : {})} className="overflow-x-auto">
+      <svg viewBox={`0 0 ${W} ${bottom + 20}`} role="img" aria-label={`Each job today as a line from when it was asked to when it finished. The pale part is the wait, the dark part is the job. ${jobs.length} jobs, listed below.`} className={`w-full ${wide ? 'min-w-[480px]' : ''}`}>
         <defs>
           <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="var(--color-surface)" />
             <rect width="2.5" height="6" fill="var(--color-ink)" />
           </pattern>
         </defs>
-        {hours.map((t) => (
+        {shownHours.map((t) => (
           <g key={t}>
             <path d={`M${x(t)} 2V${bottom}`} stroke="var(--color-line)" />
-            <text x={x(t)} y={bottom + 14} textAnchor="middle" fontSize="11" fontFamily="IBM Plex Mono, monospace" fill="var(--color-ink-muted)">
+            <text x={x(t)} y={bottom + 14} textAnchor="middle" fontSize={FONT} fontFamily="IBM Plex Mono, monospace" fill="var(--color-ink-muted)">
               {hourLabel(t)}
             </text>
           </g>
@@ -163,8 +171,8 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
           return (
             <g key={j.id}>
               <title>{describe(j)}</title>
-              <text x="0" y={y + 9} fontSize="11" fontWeight="600" fontFamily="IBM Plex Mono, monospace" fill="var(--color-ink)">
-                {j.label.length > 9 ? `${j.label.slice(0, 8)}…` : j.label}
+              <text x="0" y={y + 9} fontSize={FONT} fontWeight="600" fontFamily="IBM Plex Mono, monospace" fill="var(--color-ink)">
+                {j.label.length > 8 ? `${j.label.slice(0, 7)}…` : j.label}
               </text>
               <rect x={x(asked)} y={y} width={width(asked, waitEnd)} height="9" rx="2" fill="var(--color-ink-muted)" opacity="0.35" stroke="var(--color-ink-muted)" />
               {started !== null && (
@@ -183,7 +191,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
           )
         })}
         <path d={`M${x(nowMs)} 2V${bottom + 2}`} stroke="var(--color-ink)" strokeWidth="1.5" strokeDasharray="3 3" />
-        <text x={x(nowMs)} y={bottom + 14} textAnchor="middle" fontSize="12" fontWeight="700" fill="var(--color-ink)">
+        <text x={x(nowMs)} y={bottom + 14} textAnchor="middle" fontSize={FONT + 1} fontWeight="700" fill="var(--color-ink)">
           Now
         </text>
       </svg>
