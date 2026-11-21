@@ -182,7 +182,14 @@ Resend (free plan) and `groomersbay.com`, with no domain bought soon; PIN-only s
 
 ### Not done / later
 - **Emails stay off** until `groomersbay.com` is bought and the Resend secrets (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`) are set. Until then Forgot PIN says to ask Tracy or RJ, and no ready emails go out.
-- **No run of the migrations against a real database yet**, only an in-memory trial.
+- ~~No run of the migrations against a real database yet~~: done on a local Supabase stack, see below.
 - **Screens not yet checked by eye on a real phone** (Profile, the sign-in screen, Forgot PIN, dark mode).
 - **Left for the Phase 11 audit:** the Turnstile hostname check, and the direct Supabase password sign-in path (the Auth endpoint still takes a PIN as a password, outside `pin-sign-in`'s limits).
 - **A person with no work email can't sign in** while PIN-only sign-in is closed (after 100 wrong tries in an hour), because only work email and PIN stays open. Tracy and RJ add emails for everyone to avoid it.
+
+### Local Supabase run (22 Nov 2026)
+All 20 migrations applied on a local Supabase stack (CLI 2.122.0, Postgres 17, GoTrue v2.197.0), with the four functions served locally and Cloudflare's test Turnstile keys. Scripts and screenshots stayed outside the repo. 126 API checks and 31 checks driving the real app passed, plus 5 with the always-fail Turnstile key.
+- **Fixed:** Supabase Auth ends every session a person has when the admin API sets their password, so after Change PIN the device that made the change was signed out too (its token stopped working in Auth, then it was signed out when the token refreshed). `change_pin` now ends every session on purpose and hands back a one-time sign-in token, which the app swaps for a fresh session, as after `pin-sign-in`. `end_other_sessions` (never applied anywhere) is gone.
+- **Seen, left as is:** 20 PIN-only wrong tries at once, starting from 95, counted 109 (the unlocked closing check passes 100 by up to the number of tries arriving at the same moment). Two people changing to the same new PIN at the same moment both succeed, and that PIN is then refused at sign-in as shared (the known, accepted outcome).
+- **Logs:** no test PIN appeared in any container or function log. The database logs DDL only (`log_statement = ddl`); on an error it logs the statement with `$1` and not the values (`log_parameter_max_length_on_error = 0`). Turning on `log_statement = all` or `log_min_duration_statement` would log the JSON body, PINs included.
+- **Also seen, for Phase 11:** a signed-in person can still set their own password straight through Supabase Auth (`PUT /auth/v1/user`), skipping the unique-PIN check and the Change PIN limits. Locally, setting it to another person's PIN worked, and that PIN was then refused at PIN-only sign-in as shared. Not checked: how far "Secure password change" (release step 6) closes this.
