@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **Alerts when the app is closed:** the same job alerts now arrive as push notifications when the app is closed or the phone is locked (on iPhone, from the Home Screen app). "Turn on alerts" sets this up for the device, and "Turn off alerts on this device" stops it. When the app is open and on screen, only the banner shows, never a double
+- **Staff page** (`/staff`) for the branch manager and general manager: add someone (first name and role), rename them, change their role, turn a login off or back on (their history stays), and reset a PIN. A new or reset PIN shows once, hidden until tapped, and is never stored or logged. There's always at least one active general manager, nobody can turn off their own login, the groomer can't be changed mid-job, and there's one active groomer for now
+- **Change PIN** for everyone, under their name: the old PIN, then the new one twice
+- **Robot check on sign-in** (Cloudflare Turnstile) and a one-minute wait after 5 wrong PINs: "Too many tries. Wait a minute and try again."
 - **Yard layout editor** for the branch manager and general manager (`/yards/edit`, linked from the map): rename a yard, add, change or remove sections of bays (rows, bays a row, which way cars face, where it sits), and add or remove single bays, with a live preview. A yard saves as one batch, a bay with a car in it can't be removed, and other devices update straight away
 - **Photos on jobs:** the groomer adds up to 3 photos from the camera or gallery when finishing or flagging a job. They're shrunk and stripped of location data in the browser, stored privately, shown as thumbnails on finished and flagged cards and in the reports' flags, and open full size. Demo mode keeps them for the session only
 - **History** (`/history`): finished, cancelled and "sorted it myself" jobs, 50 at a time, filtered by dates, job type, who asked, rego and flagged only, with the filters in the address. Car history from search and the map, and a CSV download for managers
@@ -17,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Ready cars** list on the office board, linking to each car's bay
 - **Job alerts** while the app is open or in a background tab: a banner, a short sound for the groomer, and a system notification when allowed. The groomer hears about new jobs and jobs bumped to the top of his queue; the person who asked hears when their job starts, finishes or is flagged; managers hear about every flag. Nobody hears about their own actions, and a backlog after a phone wakes up becomes one summary
 - **"Turn on alerts"** button in the header (never asks on page load), and a tip on iPhone to add the app to the Home Screen first
-- **Web app manifest and Home Screen icons**, plus a small service worker that only shows notifications (Android Chrome needs one). No caching and no push
+- **Web app manifest and Home Screen icons**, plus a small service worker for notifications and push alerts. No caching
 - **Car status on the yard maps:** Needs groom, Being groomed, Ready, Sold (awaiting pickup) and On hold, each with an icon and a word. The groomer sets any status, the office can mark a car sold, and finishing a Groom job sets the car to Ready. A map key and per-yard counts sit under the map. Changes are logged and show live on every device
 - **Find a rego** in the header: part of a rego finds matching cars across all three yards, with their bay, status and any open job, and opens the map at that bay. Works offline. With no match, the office can send a job for that rego anyway
 - **Reports** for the branch manager and general manager (`/reports`): jobs done, average wait, average job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with bar charts by job type, by who asked and by hour, and a list of recent flags linking to the car on the map
@@ -27,6 +31,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Offline steps in the README: a demo-data build that runs on a laptop with no internet
 
 ### Changed
+- The sign-in screen lists the active staff from the database, so new staff show up without a code change
+- Live updates now come only from the job log: a signed-out listener never sees a rego or job details, even when a car is removed
+- Adding a photo to a job is logged, so other devices show it straight away
 - Finished jobs from earlier days show their date as well as the time
 - Done today and the reports' Today, This week and by-hour chart use New Zealand time, whatever a device's clock is set to
 - Reports read every log entry from the last 7 days, not just the latest 500

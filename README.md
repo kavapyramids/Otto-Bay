@@ -56,12 +56,16 @@ The current task is never interrupted.
 
 **Find a rego.** The search box in the header finds a car from part of its rego, in any yard, with its bay, status and any open job. Tap it to open that yard's map with the car picked. It searches what's already loaded, so it works offline too. No match? The office can send a job for that rego anyway.
 
-**Job alerts.** While the app is open, or in a background tab:
+**Job alerts.** In the app, and as push notifications when the app is closed or the phone is locked:
 - the groomer gets a banner, a short sound and (if allowed) a system notification when a job comes in, or when a manager bumps a job to the top of his queue;
 - the person who asked hears when their job is started, finished or flagged;
 - the branch manager and general manager hear about every flag.
 
-Tap **Turn on alerts** in the header to allow system notifications. On iPhone, add Groomers Bay to the Home Screen first (Share, then Add to Home Screen). Alerts when the app is fully closed need Web Push, which is a later phase.
+Tap **Turn on alerts** in the header to allow notifications on that device, and **Turn off alerts on this device** to stop them. On iPhone, add Groomers Bay to the Home Screen first (Share, then Add to Home Screen) and turn alerts on from there. When the app is open and on screen you get the banner only, never a double.
+
+**Staff and PINs (branch manager and general manager).** The **Staff** page (`/staff`) adds someone (first name and role), renames them, changes their role, turns a login off or back on, and resets a PIN, without a developer. A new or reset PIN shows once on screen, hidden until tapped, to hand over in person; it's never stored or logged. A turned-off login can't sign in, and its history stays. There's always at least one active general manager, nobody can turn off their own login, and the groomer can't be changed while a job is in progress. Everyone can **change their own PIN** from the link under their name.
+
+**Sign-in protection.** Each person signs in with their own 6-digit PIN behind a robot check (Cloudflare Turnstile). After 5 wrong PINs, sign-in waits a minute, and Supabase limits sign-in attempts as well.
 
 ## Status and roadmap
 
@@ -75,8 +79,9 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 3 | Supabase database, PIN sign-in for each person, live updates between devices, Vercel deploy | Done |
 | Phase 4 | Manager reports, editing and reprioritising queued jobs, the groomer's shift status, security fixes | Done |
 | Phase 5 | Job alerts while the app is open, car status on the yard maps, rego search | Done |
-| Phase 6 | Yard layout editor, photos on jobs, job history, review fixes | In progress |
-| Later | Alerts when the app is closed (Web Push), more groomers and branches, iPhone and Android apps | Later |
+| Phase 6 | Yard layout editor, photos on jobs, job history, review fixes | Done |
+| Phase 7 | Alerts when the app is closed (Web Push), staff and PIN management, security for real data | In progress |
+| Later | More groomers and branches, iPhone and Android apps | Later |
 
 The live app is at **https://groomers-bay.vercel.app**: each person taps their name and enters their own PIN, and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
 
@@ -144,9 +149,16 @@ legacy/        the v0.1.0 single-file demo
 
 Groomers Bay uses the Miles Toyota colours (Toyota red and near-black) so it feels at home at the dealership, with its own name, logo and type. The Toyota and Miles logos are never used inside the app's branding. See `docs/brand/brand-guide.md`.
 
+## Using it for real
+
+- **Install it on the phone.** Open https://groomers-bay.vercel.app in Safari (iPhone) or Chrome (Android), then Share, Add to Home Screen (iPhone) or the menu, Install app (Android). Open it from the Home Screen from then on.
+- **Turn on alerts** once on each phone, from the Home Screen app: tap Turn on alerts and allow notifications. Test it by having someone send a job while the phone is locked.
+- **Managing staff.** Tracy or RJ open Staff to add someone, then give them the PIN shown on screen in person. If someone forgets their PIN, reset it there. When someone leaves, turn their login off; their past jobs stay in History and the reports.
+- **Shared phones.** Signing out stops that person's alerts on the phone; the next person turns alerts on for themselves.
+
 ## Data and privacy
 
-The app uses staff first names, made-up regos and no customer details. The live version stores data in New Zealand's nearest region (Sydney) and keeps it to what the job needs: who asked, what, when, and where the car is.
+The app uses staff first names, regos and no customer details. Live updates carry only a job-log number, so nobody signed out ever sees a rego, and the sign-in screen shows only first names and roles. The live version stores data in New Zealand's nearest region (Sydney) and keeps it to what the job needs: who asked, what, when, and where the car is.
 
 ## Who's behind it
 
