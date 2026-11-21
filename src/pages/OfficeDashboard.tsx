@@ -1,16 +1,13 @@
-import { CircleCheck, RotateCcw } from 'lucide-react'
+import { RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
 import GroomersPanel from '../components/GroomersPanel.tsx'
-import TaskCard, { BTN, RegoPlate } from '../components/TaskCard.tsx'
+import TaskCard, { BTN } from '../components/TaskCard.tsx'
 import TaskForm from '../components/TaskForm.tsx'
-import YardMap from '../components/YardMap.tsx'
 import type { TaskDraft } from '../data/store.ts'
-import { readyCars } from '../domain/cars.ts'
 import { can, canCancel, canEdit, canRelease } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, queueOrder, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import type { Priority, Task } from '../domain/types.ts'
-import { carPlace } from '../lib/slots.ts'
 import { anyWaiting, boardRows, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
 
@@ -218,37 +215,7 @@ export default function OfficeDashboard() {
 
       <GroomersPanel />
 
-      <div className="max-w-3xl space-y-8">
-        <ReadyCars />
-        <YardMap />
-      </div>
     </div>
-  )
-}
-
-/** For sales: the cars the groomers have cleaned and that are ready to show or hand over. Each rego opens it on the map. */
-function ReadyCars() {
-  const { state } = useApp()
-  const ready = readyCars(state.cars, state.tasks, state.yards)
-  return (
-    <section aria-labelledby="ready-heading" className="space-y-3">
-      <h2 id="ready-heading" className="flex items-center gap-2 font-display text-xl font-semibold">
-        <CircleCheck className="size-5 text-free" aria-hidden />
-        Ready cars ({ready.length})
-      </h2>
-      {ready.length ? (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {ready.map((c) => (
-            <li key={c.rego} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-3 py-2">
-              <RegoPlate rego={c.rego} />
-              <span className="text-sm text-ink-muted">{carPlace(c, state.yards)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="text-sm text-ink-muted">No cars ready yet.</p>
-      )}
-    </section>
   )
 }
 

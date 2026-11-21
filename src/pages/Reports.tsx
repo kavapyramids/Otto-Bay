@@ -84,7 +84,7 @@ export default function Reports() {
                   <span className="font-display text-lg font-bold">{t.type}</span>
                   {t.rego && (
                     <Link
-                      to={`/office?car=${encodeURIComponent(t.rego)}`}
+                      to={`/yards?car=${encodeURIComponent(t.rego)}`}
                       className="rounded-sm border border-ink px-1.5 font-mono font-semibold uppercase hover:bg-ink hover:text-surface"
                       title="Show on the yard map"
                     >

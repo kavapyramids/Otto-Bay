@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import { switchPerson } from './helpers.ts'
 
 /** Phase 7, task 2: Tracy and RJ manage staff (demo mode, so no PINs). */
 
 async function signInAs(page: Page, name: string) {
-  const switcher = page.getByRole('button', { name: 'Switch person' })
-  if (await switcher.isVisible()) await switcher.click()
+  await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
@@ -27,7 +27,7 @@ test('RJ adds someone, who can then sign in; turning them off takes them off the
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText('Ana is added.')).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Switch person' }).click()
+  await switchPerson(page)
   await expect(page.getByRole('button', { name: /^Ana/ })).toBeVisible()
 
   await signInAs(page, 'RJ')
@@ -37,7 +37,7 @@ test('RJ adds someone, who can then sign in; turning them off takes them off the
   await expect(page.getByText('Sales · Turned off')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Turn Ana back on' })).toBeVisible()
 
-  await page.getByRole('button', { name: 'Switch person' }).click()
+  await switchPerson(page)
   await expect(page.getByRole('button', { name: /^Rosie/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Ana/ })).toHaveCount(0)
 })

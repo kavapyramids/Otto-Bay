@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import { findRego, switchPerson } from './helpers.ts'
 
 /** Phase 8: more than one groomer (demo store: Eyad and Charlie, Charlie has GBB616, Any groomer has GBC838). */
 
 async function signInAs(page: Page, name: string) {
-  const switcher = page.getByRole('button', { name: 'Switch person' })
-  if (await switcher.isVisible()) await switcher.click()
+  await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
@@ -84,7 +84,7 @@ test('a manager hides a groomer: refused mid-job, then their queued jobs move to
   await expect(status(page).getByText('2 jobs waiting for Any groomer')).toBeVisible()
   await expect(board(page).getByRole('article', { name: 'Groom car GBB616' })).toContainText('Any groomer')
 
-  await page.getByRole('button', { name: 'Switch person' }).click()
+  await switchPerson(page)
   await expect(page.getByRole('button', { name: /^Charlie/ })).toHaveCount(0)
 })
 
@@ -110,7 +110,7 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
 test('a note added when a car is moved shows in the car history', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
-  await page.getByRole('searchbox', { name: 'Search the yards' }).fill('GBA202')
+  await findRego(page, 'GBA202')
   await page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: /GBA202/ }).click()
   await page.locator('select[name="place"]').selectOption({ index: 1 })
   await page.getByLabel('Note (optional)').fill('Came back from the panel shop')

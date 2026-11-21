@@ -1,10 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
+import { findRego, switchPerson } from './helpers.ts'
 
 /** Phase 6, task 3: job history with filters in the URL, car history, and the managers' CSV export. */
 
 async function signInAs(page: Page, name: string) {
-  const switcher = page.getByRole('button', { name: 'Switch person' })
-  if (await switcher.isVisible()) await switcher.click()
+  await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
@@ -18,7 +18,7 @@ const pastJobs = (page: Page) => page.getByRole('list', { name: 'Past jobs' }).g
 test('filters narrow the list, live in the URL, and an empty result says so', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
-  await page.getByRole('link', { name: 'History' }).first().click()
+  await page.goto('/history')
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible()
   await expect(pastJobs(page).first()).toBeVisible()
   await expectNoSidewaysScroll(page)
@@ -51,12 +51,12 @@ test("car history opens from search: the rego's jobs, when it was last groomed a
   await page.goto('/')
   await signInAs(page, 'Eyad')
   // A status change to show.
-  await page.getByRole('searchbox', { name: 'Search the yards' }).fill('GBA202')
+  await findRego(page, 'GBA202')
   await page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: /GBA202/ }).click()
   await page.getByRole('group', { name: 'Status of GBA202' }).getByRole('button', { name: 'On hold' }).click()
 
   await signInAs(page, 'Rosie')
-  await page.getByRole('searchbox', { name: 'Search the yards' }).fill('GBA202')
+  await findRego(page, 'GBA202')
   await page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: 'History' }).click()
   await expect(page).toHaveURL(/\/history\?rego=GBA202$/)
   const car = page.getByRole('region', { name: 'History of GBA202' })
