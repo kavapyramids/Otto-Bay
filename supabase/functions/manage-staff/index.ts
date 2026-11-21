@@ -5,7 +5,7 @@
 // (change_pin: robot check, rate limit, old PIN checked, new one unique; see public.pin_change_check).
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { clientIp, envKey, keyedHash, turnstilePassed, UNKNOWN_IP } from '../pin-sign-in/logic.ts'
+import { clientIp, envKey, keyedHash, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { freeLogin, PIN_TAKEN, readRequest, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
 
 const CORS = {

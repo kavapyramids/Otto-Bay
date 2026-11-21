@@ -1,4 +1,4 @@
-import { isNewPin, PIN_LENGTH } from '../../supabase/functions/pin-sign-in/logic.ts'
+import { isNewPin, PIN_LENGTH } from '../../supabase/functions/_shared/guard.ts'
 import type { CarStatus, Role, Staff, Task } from './types.ts'
 
 /**

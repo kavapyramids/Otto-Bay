@@ -3,7 +3,7 @@
  * No Deno globals here, so Vitest tests it alongside the app.
  */
 
-import { isNewPin, isSignInPin, PIN_LENGTH, readToken } from '../pin-sign-in/logic.ts'
+import { isNewPin, isSignInPin, PIN_LENGTH, readToken } from '../_shared/guard.ts'
 
 export type Role = 'groomer' | 'sales' | 'manager' | 'gm'
 const ROLES: readonly string[] = ['groomer', 'sales', 'manager', 'gm']

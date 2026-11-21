@@ -8,17 +8,8 @@
 // Never logged: the PIN, the email, the robot-check token, the token hash, the request body or the caller's IP.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { CAPTCHA_FAILED, clientIp, envKey, keyedHash, readSignIn, readToken, refusalFor, turnstilePassed, UNKNOWN_IP, WRONG, type Outcome } from './logic.ts'
-
-const CORS = {
-  // Any origin: the caller proves nothing but the PIN and the robot check, and gets no cookies.
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-}
-
-const reply = (status: number, body: Record<string, unknown>) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } })
+import { clientIp, CORS, envKey, keyedHash, readToken, reply, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { CAPTCHA_FAILED, readSignIn, refusalFor, WRONG, type Outcome } from './logic.ts'
 
 const NOT_WORKING = { code: 'unexpected_failure' }
 
