@@ -45,6 +45,20 @@ export function rankForRole(role: Role): number {
 }
 
 /**
+ * Only a GM manages managers (Karlos, 21 Nov 2026): a manager acts on sales and groomers only, never on another
+ * manager or a GM, and gives only those roles. A GM acts on everyone. Same as private.outranks in the database.
+ */
+const outranks = (me: Staff, role: Role): boolean => me.role === 'gm' || rankForRole(role) < rankForRole(me.role)
+
+/** Whether the Staff page offers `me` the buttons for `target`: themselves, or someone they outrank. */
+export const canActOn = (me: Staff, target: Staff): boolean => isBoss(me) && (target.id === me.id || outranks(me, target.role))
+
+/** The roles `me` can give, lowest first, plus the role the person already has (keeping it is no change). */
+export function rolesToGive(me: Staff, current?: Role): Role[] {
+  return (['groomer', 'sales', 'manager', 'gm'] as const).filter((r) => outranks(me, r) || r === current)
+}
+
+/**
  * Why a staff change isn't allowed, or null. `target` is null for someone new; `change` is their role and
  * active after the change. Same rules and words as private.check_staff_change in the database.
  */
@@ -58,9 +72,8 @@ export function staffChangeProblem(
   const wasActiveGroomer = target !== null && target.active && target.role === 'groomer'
   const others = state.staff.filter((s) => s.active && s.id !== target?.id)
   if (!isBoss(me)) return 'You are not allowed to do that.'
-  // Tracy can't change RJ, or make anyone a GM: that would let a manager take over the top login.
-  const mine = rankForRole(me.role)
-  if ((target && rankForRole(target.role) > mine) || rankForRole(change.role) > mine) return 'Only a general manager can change or appoint a general manager.'
+  if ((target && !canActOn(me, target)) || (change.role !== target?.role && !outranks(me, change.role)))
+    return 'Only a general manager can change or appoint managers.'
   if (target?.id === me.id && !change.active) return "You can't turn off your own login."
   if (wasActiveGm && (change.role !== 'gm' || !change.active) && !others.some((s) => s.role === 'gm'))
     return 'There must always be at least one active general manager.'
@@ -71,11 +84,11 @@ export function staffChangeProblem(
   return null
 }
 
-/** Same as log_pin_reset in the database: a reset PIN is a way into that login, so never upwards. */
+/** Same as log_pin_reset in the database: a reset PIN is a way into that login, so only for people you outrank. */
 export function pinResetProblem(me: Staff, target: Staff | undefined): string | null {
   if (!isBoss(me)) return 'You are not allowed to do that.'
   if (!target?.active) return 'Only an active login can get a new PIN.'
-  if (rankForRole(target.role) > rankForRole(me.role)) return "Only a general manager can reset a general manager's PIN."
+  if (!canActOn(me, target)) return "Only a general manager can reset a manager's PIN."
   return null
 }
 

@@ -137,5 +137,5 @@ Built on branch `phase-7-push-staff-security`, 21 Nov 2026. The code and tests a
 ### Not done / later
 - An edited High job that was already first still pushes "moved to the top" (the function only sees the queue after the change).
 - A Change PIN or PIN reset can't stop someone who already has that person's session from changing the PIN through the API. A reset by Tracy or RJ ends their sessions, which recovers it.
-- Managers can change other managers (equal rank). Fine while Tracy is the only manager.
+- ~~Managers can change other managers (equal rank).~~ Settled (Karlos, 21 Nov 2026): only a GM manages managers. A manager acts on sales and groomers only and can't make anyone a manager; a GM manages everyone, other GMs too (`20261126000000_gm_manages_managers.sql`, PR #10).
 - No automated test of the SQL in CI yet; the in-memory Postgres harness could become one (it needs `@electric-sql/pglite` as a dev dependency).
