@@ -254,7 +254,8 @@ Built on branch `phase-8-more-groomers`, 21 Nov 2026. The code and tests are don
 5. Run `check-live.mjs` (it resets the board), then the security advisors.
 
 ### Not done / later
-- The migration was checked by reading and by three reviewers, not run against a Postgres: there's none on this PC. Its first run is step 1.
+- The migration was run in an in-memory Postgres (PGlite, with stand-ins for Supabase's auth, storage, vault and pg_net) on top of the 16 earlier migrations and a live-like board: it applies cleanly in one transaction and 60 rule checks pass. That can't test two people acting at the same instant, or the real Supabase pieces; `check-live.mjs` covers those after step 1.
+- Only the groomer a job is for can add photos to it (found by the push security check, fixed in the migration and `photos.ts`).
 - Hiding or turning Off a groomer with many queued jobs sends one push per job to each asker.
 - An Off or on-break groomer can still start or claim a job: status is information only, as before.
 - The groomer isn't shown on Done cards on the office board (it's in History and Reports).
