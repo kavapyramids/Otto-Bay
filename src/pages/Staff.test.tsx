@@ -14,13 +14,15 @@ import Staff from './Staff.tsx'
 afterEach(cleanup)
 
 /** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that hands back a new PIN. */
-function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj'): Backend {
+function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', extra: Partial<DataStore> = {}): Backend {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signOut: async () => {} }
   const store = {
     load: async () => state,
     subscribe: () => () => {},
     resetPin: async () => ({ state, pin: '482913' }),
+    workEmails: async () => ({}),
+    ...extra,
   } as unknown as DataStore
   return { source: 'supabase', store, auth }
 }
@@ -55,6 +57,43 @@ describe('only a GM manages managers', () => {
     expect(screen.queryByRole('button', { name: 'Change RJ' })).toBeNull()
     const roles = [...(screen.getByLabelText('Role') as HTMLSelectElement).options].map((o) => o.value)
     expect(roles).toEqual(['groomer', 'sales'])
+  })
+})
+
+describe('work emails (Phase 10)', () => {
+  it('Tracy sees an email, changes it (tidied) and the rule refuses a bad one before asking the store', async () => {
+    let emails: Record<string, string> = { rosie: 'rosie@example.com' }
+    const setWorkEmail = vi.fn(async (_me: string, id: string, email: string | null) => {
+      emails = { ...emails, [id]: email! }
+      return { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+    })
+    renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => emails, setWorkEmail }))
+    expect(await screen.findByText('rosie@example.com')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change Rosie' }))
+    const input = screen.getByLabelText('Work email')
+    expect((input as HTMLInputElement).value).toBe('rosie@example.com')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'rosie@example')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert').textContent).toBe("That doesn't look like an email address.")
+    expect(setWorkEmail).not.toHaveBeenCalled()
+
+    await userEvent.clear(input)
+    await userEvent.type(input, ' Rosie.B@Example.com ')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(setWorkEmail).toHaveBeenCalledWith('tracy', 'rosie', 'rosie.b@example.com')
+    expect(await screen.findByText('rosie.b@example.com')).toBeTruthy()
+  })
+
+  it('clearing the box clears the email', async () => {
+    const setWorkEmail = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }))
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { workEmails: async () => ({ eyad: 'eyad@example.com' }), setWorkEmail }))
+    await screen.findByText('eyad@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Change Eyad' }))
+    await userEvent.clear(screen.getByLabelText('Work email'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(setWorkEmail).toHaveBeenCalledWith('rj', 'eyad', null)
   })
 })
 

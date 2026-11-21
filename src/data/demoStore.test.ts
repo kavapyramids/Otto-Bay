@@ -553,6 +553,53 @@ describe('staff and PINs (Phase 7)', () => {
   })
 })
 
+describe('work emails and the ready email switch (Phase 10)', () => {
+  it('sample people have no email and the switch off', async () => {
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false })
+    expect(await store.workEmails('rj')).toEqual({})
+  })
+
+  it('Tracy sets an email (trimmed, lower-case, logged without it) and clears it with blank', async () => {
+    const state = await store.setWorkEmail('tracy', 'rosie', ' Rosie@Example.com ')
+    expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'staff_changed', note: null })
+    expect(JSON.stringify(state)).not.toContain('example.com')
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: false })
+    await store.setWorkEmail('tracy', 'rosie', '  ')
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false })
+  })
+
+  it('Tracy and RJ read everyone; anyone else reads only their own', async () => {
+    await store.setWorkEmail('rj', 'rosie', 'rosie@example.com')
+    await store.setWorkEmail('rj', 'tracy', 'tracy@example.com')
+    expect(await store.workEmails('tracy')).toEqual({ rosie: 'rosie@example.com', tracy: 'tracy@example.com' })
+    expect(await store.workEmails('rosie')).toEqual({ rosie: 'rosie@example.com' })
+    expect(await store.workEmails('martin')).toEqual({})
+  })
+
+  it('same rank rules as other staff changes, and an email belongs to one person', async () => {
+    await expect(store.setWorkEmail('rosie', 'martin', 'm@example.com')).rejects.toThrow('You are not allowed to do that.')
+    await expect(store.setWorkEmail('tracy', 'rj', 'rj@example.com')).rejects.toThrow('Only a general manager can change or appoint managers.')
+    await expect(store.setWorkEmail('tracy', 'rosie', 'rosie@example')).rejects.toThrow("That doesn't look like an email address.")
+    await store.setWorkEmail('tracy', 'tracy', 'tracy@example.com')
+    await store.setWorkEmail('tracy', 'rosie', 'rosie@example.com')
+    await expect(store.setWorkEmail('rj', 'martin', 'ROSIE@example.com')).rejects.toThrow('Someone else already has that email.')
+  })
+
+  it('each person switches only their own ready emails, and the email stays', async () => {
+    await store.setWorkEmail('rj', 'rosie', 'rosie@example.com')
+    expect(await store.setEmailReadyAlerts('rosie', true)).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: true })
+    expect(await store.myProfile('martin')).toEqual({ workEmail: null, emailReadyAlerts: false })
+    await store.setWorkEmail('rj', 'rosie', 'rosie2@example.com')
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie2@example.com', emailReadyAlerts: true })
+  })
+
+  it('a reset clears them', async () => {
+    await store.setWorkEmail('rj', 'rosie', 'rosie@example.com')
+    await store.reset('rj')
+    expect(await store.workEmails('rj')).toEqual({})
+  })
+})
+
 describe('more than one groomer (Phase 8)', () => {
   const lastLog = (state: AppState) => state.log[state.log.length - 1]
 
