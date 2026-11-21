@@ -342,10 +342,10 @@ export default function OfficeDashboard() {
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>
           {editing ? (
             // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
-            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} cars={state.cars} editing={editing} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
+            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
           ) : (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} error={error} />
+            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} error={error} />
           )}
         </Drawer>
       ) : null}

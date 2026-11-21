@@ -3,14 +3,18 @@ import { useRef, useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
 import type { LockChoice } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Priority, type Staff, type Task, type TaskType } from '../domain/types.ts'
+import { boardLanes, markerWord, type Lane } from '../lib/lanes.ts'
 import { nextAt } from '../lib/time.ts'
+import { MARKER } from './BoardLane.tsx'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 interface TaskFormProps {
   /** The question to ask before sending to the picked groomer (see lockQuestion), or null to send straight away. */
   askFor: (assignedTo: string | null) => string | null
-  /** Everyone on the board; the "For" picker lists the active groomers. */
+  /** Everyone on the board; the "For" list shows the active groomers. */
   staff: Staff[]
+  /** The jobs on the board, for each groomer's status and how many are waiting for them. */
+  tasks: Task[]
   cars: Car[]
   /** Resolves true when the store took it, so the form can clear. */
   onSubmit: (draft: TaskDraft, choice?: LockChoice) => Promise<boolean>
@@ -53,12 +57,26 @@ function readDraft(form: HTMLFormElement, assignedTo: string | null, editing?: T
 }
 
 /** The office's task form: a new task (asking `ask` first when there is one), or edit mode for a queued task. */
-export default function TaskForm({ askFor, staff, cars, onSubmit, editing, onCancel, defaultRego, assignedTo = null, error }: TaskFormProps) {
+export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing, onCancel, defaultRego, assignedTo = null, error }: TaskFormProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const [asking, setAsking] = useState(false)
   const [forId, setForId] = useState<string | null>(editing ? editing.assignedTo : assignedTo)
   const ask = askFor(forId)
   const forName = staff.find((s) => s.id === forId)?.name ?? 'Any groomer'
+  // Any groomer first, then each active groomer with their status word and how many are waiting for them.
+  const lanes = boardLanes(staff, tasks)
+  const options = [
+    { id: null, name: 'Any groomer', dot: null, status: 'First free groomer takes it' },
+    ...staff
+      .filter((s) => s.role === 'groomer' && s.active)
+      .map((s) => {
+        // A groomer who is Off and holds nothing has no board column.
+        const lane = lanes.find((l) => l.id === s.id)
+        const kind: Exclude<Lane['kind'], 'any'> = lane && lane.kind !== 'any' ? lane.kind : 'off'
+        const waiting = lane?.queued.length ?? 0
+        return { id: s.id, name: s.name, dot: MARKER[kind].dot, status: `${markerWord(kind)}${waiting ? `, ${waiting} waiting` : ''}` }
+      }),
+  ]
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
 
   async function send(choice?: LockChoice) {
@@ -87,19 +105,20 @@ export default function TaskForm({ askFor, staff, cars, onSubmit, editing, onCan
             ))}
           </select>
         </label>
-        <label className="grid gap-1">
-          <span className="label">For</span>
-          <select name="for" value={forId ?? ''} onChange={(e) => setForId(e.target.value || null)}>
-            <option value="">Any groomer</option>
-            {staff
-              .filter((s) => s.role === 'groomer' && s.active)
-              .map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-          </select>
-        </label>
+        <fieldset role="radiogroup" className="grid gap-1.5">
+          <legend className="label mb-1">For</legend>
+          {options.map((o) => (
+            <label
+              key={o.id ?? 'any'}
+              className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm border border-line bg-surface px-3 has-checked:border-2 has-checked:border-ink has-checked:px-[11px] has-focus-visible:outline-2 has-focus-visible:outline-red"
+            >
+              <input type="radio" name="for" value={o.id ?? ''} checked={forId === o.id} onChange={() => setForId(o.id)} className="size-[18px] shrink-0 accent-ink" />
+              {o.dot && <span aria-hidden className={`size-2 shrink-0 rounded-full ${o.dot}`} />}
+              {o.name}
+              <span className="ml-auto text-right text-[13px] text-ink-muted">{o.status}</span>
+            </label>
+          ))}
+        </fieldset>
         <label className="grid gap-1">
           <span className="label">Rego</span>
           <input name="rego" defaultValue={editing?.rego ?? defaultRego ?? ''} autoFocus={editing !== undefined} list={`${headingId}-cars`} placeholder="Pick or type" pattern="[A-Za-z0-9]{1,8}" className="font-mono uppercase placeholder:font-sans placeholder:normal-case" />

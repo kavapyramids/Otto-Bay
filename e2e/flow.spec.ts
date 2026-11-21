@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { lane, openAccountMenu, sendJob, switchPerson, unfold } from './helpers.ts'
+import { lane, openAccountMenu, pickFor, sendJob, switchPerson, unfold } from './helpers.ts'
 
 /** The pitch flow on one device: Rosie sends tasks, Eyad starts and finishes one with a flag, the board updates. */
 
@@ -115,7 +115,7 @@ test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie
   await signInAs(page, 'Rosie')
   await expect(await lane(page, 'Eyad')).toContainText('On a break')
   await page.getByRole('button', { name: 'Send a job' }).click()
-  await page.locator('select[name="for"]').selectOption('Eyad')
+  await pickFor(page.getByRole('form', { name: 'Send a job' }), 'Eyad')
   await page.getByRole('button', { name: 'Send to Eyad' }).click()
   await expect(page.getByText("Eyad is on a break. Add this to Eyad's queue, or sort it yourself?")).toBeVisible()
   await page.getByRole('button', { name: 'Close' }).click()

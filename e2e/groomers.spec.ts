@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, lane, sendJob, switchPerson, unfold } from './helpers.ts'
+import { findRego, lane, pickFor, sendJob, switchPerson, unfold } from './helpers.ts'
 
 /** Phase 8: more than one groomer (demo store: Eyad and Charlie, Charlie has GBB616, Any groomer has GBC838). */
 
@@ -53,7 +53,7 @@ test('the For picker puts a job in that groomer\'s Up next, and editing For move
   await unfold(page, 'Charlie')
   await board(page).getByRole('article', { name: 'Groom car GBX200' }).getByRole('button', { name: 'Edit' }).click()
   const edit = page.getByRole('form', { name: 'Change this job' })
-  await edit.locator('select[name="for"]').selectOption({ label: 'Eyad' })
+  await pickFor(edit, 'Eyad')
   await edit.getByRole('button', { name: 'Save changes' }).click()
   await expect((await lane(page, 'Eyad')).getByRole('article', { name: 'Groom car GBX200' })).not.toContainText('For ')
 

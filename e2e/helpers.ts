@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { Locator, Page } from '@playwright/test'
 
 /** Opens the header's name menu. */
 export async function openAccountMenu(page: Page) {
@@ -36,13 +36,18 @@ export async function lane(page: Page, name: string) {
   return page.getByRole('region', { name, exact: true })
 }
 
+/** Picks who a job is for in the panel's For list (a groomer's name, or Any groomer). */
+export function pickFor(form: Locator, who: string) {
+  return form.getByRole('radio', { name: new RegExp(`^${who}`) }).check()
+}
+
 /** Opens the Send a job panel, fills it in and sends. Rego and the For picker are the parts that vary. */
 export async function sendJob(page: Page, rego: string, to: string, priority = 'low') {
   await page.getByRole('button', { name: 'Send a job' }).click()
   const form = page.getByRole('form', { name: 'Send a job' })
   await form.getByLabel('Rego').fill(rego)
   await form.getByLabel('Priority').selectOption(priority)
-  await form.locator('select[name="for"]').selectOption({ label: to })
+  await pickFor(form, to)
   await form.getByRole('button', { name: `Send to ${to}` }).click()
 }
 
