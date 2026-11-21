@@ -1,8 +1,9 @@
+import type { DataStore, PushDevice } from '../data/store.ts'
+
 /**
- * The browser side of alerts: a short chime, the system notification, and the "Turn on alerts" permission.
+ * The browser side of alerts: a short chime, the system notification, the "Turn on alerts" permission, and this
+ * device's Web Push subscription (alerts when the app is closed, sent by the send-alerts Edge Function).
  * Browsers only allow sound after the person has tapped something, so the chime unlocks on the first tap.
- * ponytail: alerts only reach an open app or a background tab. When the app is closed it needs Web Push
- * (push subscriptions, VAPID keys and a Supabase Edge Function), a later phase.
  */
 
 let audio: AudioContext | null = null
@@ -44,6 +45,7 @@ export const canNotify = (): boolean => typeof Notification !== 'undefined'
 /**
  * A system notification, only when the app isn't on screen (the banner covers that case) and the person allowed it.
  * Android Chrome only shows them through a service worker (public/sw.js); desktop browsers also take the plain constructor.
+ * `tag` is the alert id, the same tag a push for the same change carries, so the two never show twice.
  */
 export async function systemNotify(text: string, tag: string): Promise<void> {
   if (!canNotify() || Notification.permission !== 'granted' || document.visibilityState === 'visible') return
@@ -79,4 +81,67 @@ export function remember(key: string): void {
   } catch {
     // Private mode: it shows again next time.
   }
+}
+
+export function forget(key: string): void {
+  try {
+    localStorage.removeItem(key)
+  } catch {
+    // Private mode: nothing was remembered.
+  }
+}
+
+/** A base64url key (VITE_VAPID_PUBLIC_KEY) as the bytes PushManager.subscribe takes. */
+export function base64UrlToBytes(text: string): Uint8Array<ArrayBuffer> {
+  const base64 = text.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(text.length / 4) * 4, '=')
+  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))
+}
+
+/** A plain label for this device, shown to the person only ("Android phone"). */
+export function deviceLabel(userAgent: string): string {
+  if (/iPhone|iPod/.test(userAgent)) return 'iPhone'
+  if (/iPad/.test(userAgent)) return 'iPad'
+  if (/Android/.test(userAgent)) return /Mobile/.test(userAgent) ? 'Android phone' : 'Android tablet'
+  return 'Computer'
+}
+
+const VAPID_PUBLIC_KEY: string | undefined = import.meta.env.VITE_VAPID_PUBLIC_KEY
+
+/** This device's PushManager, or null: no VAPID key set, no service worker (dev builds), or no Web Push here. */
+async function pushManager(): Promise<PushManager | null> {
+  if (!VAPID_PUBLIC_KEY || typeof PushManager === 'undefined') return null
+  const reg = await navigator.serviceWorker?.getRegistration()
+  return reg?.pushManager ?? null
+}
+
+/** This device's push subscription, if it has one. */
+export async function currentPush(): Promise<PushSubscription | null> {
+  return (await (await pushManager())?.getSubscription()) ?? null
+}
+
+/**
+ * Subscribes this device (or reuses its subscription) and saves it for this person. Needs notification permission
+ * first. False when push isn't available here or it failed: the in-app alerts still work.
+ */
+export async function turnOnPush(store: Pick<DataStore, 'savePushDevice'>, staffId: string): Promise<boolean> {
+  try {
+    const pm = await pushManager()
+    if (!pm) return false
+    const sub = (await pm.getSubscription()) ?? (await pm.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(VAPID_PUBLIC_KEY!) }))
+    const { endpoint, keys } = sub.toJSON()
+    if (!endpoint || !keys?.p256dh || !keys.auth) return false
+    const device: PushDevice = { endpoint, p256dh: keys.p256dh, auth: keys.auth, device: deviceLabel(navigator.userAgent) }
+    await store.savePushDevice(staffId, device)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Stops pushes to this device: removes it for this person, then unsubscribes. Best effort. */
+export async function turnOffPush(store: Pick<DataStore, 'removePushDevice'>, staffId: string): Promise<void> {
+  const sub = await currentPush().catch(() => null)
+  if (!sub) return
+  await store.removePushDevice(staffId, sub.endpoint).catch(() => undefined)
+  await sub.unsubscribe().catch(() => false)
 }

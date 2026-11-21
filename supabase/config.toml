@@ -1,0 +1,6 @@
+# Supabase CLI settings: only what differs from the defaults. project_id is the local name only, not the live project.
+project_id = "groomers-bay"
+
+# The database calls send-alerts (private.push_alert) without a user token. The x-alerts-secret header guards it.
+[functions.send-alerts]
+verify_jwt = false
