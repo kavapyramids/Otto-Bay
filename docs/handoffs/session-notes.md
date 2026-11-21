@@ -41,7 +41,9 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **The map has its own tab** (`/yards`), with the Ready cars list.
 - "Today" on the strip counts every job still open, even one asked yesterday, plus jobs finished since midnight.
 - Three colour tokens were darkened for contrast: form field borders, and the "due soon" yellow and "due very soon" orange text in light mode.
-- The "For" picker in the Send a job panel stays a drop-down for now.
+- The "For" picker in the Send a job panel is a list, as A drew it: Any groomer, then each groomer with their status and jobs waiting.
+- History is grouped by day (Today, Yesterday, then dates).
+- Karlos asked for every open item to be fixed before the PR (22 Nov): the flaky test, the job chart on a phone, keyboard focus after an action, History by day and the For list.
 
 ## Plans for the phases ahead
 ### Phase 10: profile and account (`phase-10.md`)
@@ -67,5 +69,5 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 ## Still open with Karlos
 - Real yard sizes from Miles.
 - "K&P Enterprise" or "KP Enterprise". The app says KP Enterprise.
-- Testing push on a real iPhone (from the Home Screen) and an Android phone.
+- Karlos tested the live site (Phase 8) on an iPhone on 22 Nov: good, no errors. Still to test: push with the app closed from the Home Screen, an Android phone, and the Phase 9 screens on a phone once live (bottom tab bar, name menu, Send a job panel, job chart).
 - Paid Supabase and Vercel plans once Miles uses it daily.
