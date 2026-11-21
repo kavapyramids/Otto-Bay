@@ -443,6 +443,28 @@ exception when others then
   return new;
 end $$;
 
+-- Photos go only on the groomer's own job: before, any groomer could add photos to a job another groomer finished.
+-- Otherwise the same as 20261125000000_realtime_log_only.sql.
+create or replace function public.add_task_photo(p_task uuid, p_path text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me public.staff := private.caller();
+  t public.tasks;
+begin
+  if me.role <> 'groomer' then perform private.deny(); end if;
+  select * into t from public.tasks where id = p_task for update;
+  if not found then raise exception 'Unknown task: %', p_task; end if;
+  if t.assigned_to is distinct from me.id then perform private.deny(); end if;
+  if t.status <> 'done' then raise exception 'Photos go on a finished job.'; end if;
+  if p_path is null or left(p_path, 37) <> p_task::text || '/' then raise exception 'That photo is not valid.'; end if;
+  if (select count(*) from public.task_photos where task_id = p_task) >= 3 then raise exception 'Up to 3 photos a job.'; end if;
+  if not exists (select 1 from storage.objects where bucket_id = 'job-photos' and name = p_path) then
+    raise exception 'That photo is not valid.';
+  end if;
+  insert into public.task_photos (path, task_id, uploaded_by) values (p_path, p_task, me.id);
+  insert into public.task_log (staff_id, action, task_id) values (me.id, 'photo_added', p_task);
+end $$;
+
 -- Job history gains the groomer a job was for, for the History page's Groomer filter (null for "sorted it myself").
 create or replace view public.job_history with (security_invoker = true) as
   select
