@@ -6,7 +6,7 @@ import { urgency, type UrgencyColour } from '../domain/urgency.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { carPlace } from '../lib/slots.ts'
 import { timedLabel } from '../lib/time.ts'
-import { useApp } from '../state.tsx'
+import { useApp, useMe } from '../state.tsx'
 import PhotoThumbs from './PhotoThumbs.tsx'
 
 /** Card colours from the brand guide's time-warning table. The countdown is always written out too. */
@@ -46,10 +46,12 @@ interface TaskCardProps {
 
 export default function TaskCard({ task, big = false, children }: TaskCardProps) {
   const { state, now } = useApp()
+  const me = useMe()
   const { colour, label } = urgency(task, now)
   const style = CARD[colour]
   const asker = state.staff.find((s) => s.id === task.createdBy)?.name ?? task.createdBy
   const car = task.rego ? state.cars.find((c) => c.rego === task.rego) : undefined
+  const forName = task.assignedTo ? state.staff.find((s) => s.id === task.assignedTo)?.name : undefined
   const timed = timedLabel(task, now)
   const finished = task.status === 'done' || task.status === 'cancelled'
 
@@ -72,6 +74,9 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
             <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted" title={`Changed at ${format(new Date(task.editedAt), 'h:mm aaa')}`}>
               Edited
             </span>
+          )}
+          {task.status === 'queued' && task.assignedTo === null && (
+            <span className="rounded-full border border-ink px-2 text-xs font-semibold">Any groomer</span>
           )}
           {!finished && <PriorityChip priority={task.priority} />}
         </span>
@@ -102,6 +107,7 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
           <User className="size-4" aria-hidden />
           {asker}
         </li>
+        {task.status === 'queued' && forName && me.role !== 'groomer' && <li>For {forName}</li>}
         {!finished && timed && <li>{timed}</li>}
         {!finished && (
           <li className={`flex items-center gap-1 font-mono font-medium ${style.text}`}>
