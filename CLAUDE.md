@@ -14,7 +14,7 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 - **Edge Functions** live in `supabase/functions/` (`manage-staff`, `send-alerts`, shared code in `_shared/`). Deploy with Karlos's OK only: `supabase functions deploy <name> --project-ref cfrrgqjdmtpgoapztesl` (add `--use-api` when Docker isn't running). `send-alerts` has `verify_jwt = false` in `supabase/config.toml`; a shared secret guards it instead.
 - **Where each secret lives** (names only, never values; never in the repo, chat or a PR):
   - Vercel environment (public, `VITE_`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_TURNSTILE_SITE_KEY`, `VITE_VAPID_PUBLIC_KEY`.
-  - Supabase Edge Function secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ALERTS_SECRET`. (`SUPABASE_URL` and the service-role key are provided by Supabase.)
+  - Supabase Edge Function secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ALERTS_SECRET`; for emails (Resend) `RESEND_API_KEY`, `EMAIL_FROM` (for example `Groomers Bay <alerts@groomersbay.com>`) and `APP_URL` (the link in emails). Until `RESEND_API_KEY` and `EMAIL_FROM` are set, no emails are sent. (`SUPABASE_URL` and the service-role key are provided by Supabase.)
   - Supabase Vault: `send_alerts_url` (the send-alerts address) and `send_alerts_secret` (same value as `ALERTS_SECRET`). Until both exist, no pushes are sent.
   - Supabase dashboard, Authentication: the Turnstile secret key (Attack Protection), the sign-in rate limit, and sign-ups kept off.
   - `.env.local` only: `SUPABASE_SERVICE_ROLE_KEY`, for the scripts.

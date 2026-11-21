@@ -1,6 +1,15 @@
 import { format } from 'date-fns'
 import { describe, expect, it } from 'vitest'
-import { alertFor, entryId, nzTime, type AlertEntry, type AlertInput } from '../../supabase/functions/_shared/alertRules.ts'
+import {
+  alertFor,
+  entryId,
+  nzTime,
+  readyEmail,
+  readyEmailTo,
+  type AlertEntry,
+  type AlertInput,
+  type ReadyEmailInput,
+} from '../../supabase/functions/_shared/alertRules.ts'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
 import type { Task } from './types.ts'
@@ -170,5 +179,77 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
   it('entryId is the same id the in-app banner and the push tag use', () => {
     expect(entryId(entry('rosie', 'created'))).toBe('2026-11-23T20:00:00.123+00:00|rosie|created|g1')
     expect(entryId({ ...entry('rosie', 'created'), taskId: null })).toBe('2026-11-23T20:00:00.123+00:00|rosie|created|')
+  })
+})
+
+describe('readyEmailTo: who gets the "car is ready" email (Phase 10, task 4)', () => {
+  const done = { ...job, status: 'done' as const }
+  const ready = (over: Partial<ReadyEmailInput> = {}): ReadyEmailInput => ({
+    task: done,
+    staff: STAFF,
+    email: { workEmail: 'rosie@example.com', on: true },
+    carTurnedReady: true,
+    ...over,
+  })
+  const finished = entry('eyad', 'finished')
+
+  it('the person who asked, when they have a work email and the switch is on', () => {
+    expect(readyEmailTo(finished, ready())).toBe('rosie@example.com')
+  })
+
+  it('nobody when the switch is off or there is no work email', () => {
+    expect(readyEmailTo(finished, ready({ email: { workEmail: 'rosie@example.com', on: false } }))).toBeNull()
+    expect(readyEmailTo(finished, ready({ email: { workEmail: null, on: true } }))).toBeNull()
+    expect(readyEmailTo(finished, ready({ email: null }))).toBeNull()
+  })
+
+  it('nobody for a flagged job or a job that is not a groom', () => {
+    expect(readyEmailTo(finished, ready({ task: { ...done, flagged: true } }))).toBeNull()
+    expect(readyEmailTo(finished, ready({ task: { ...done, type: 'Customer pickup prep' } }))).toBeNull()
+    expect(readyEmailTo(finished, ready({ task: { ...done, rego: null } }))).toBeNull()
+  })
+
+  it('nobody when the car was already ready or sold (finish_task logged no car_status)', () => {
+    expect(readyEmailTo(finished, ready({ carTurnedReady: false }))).toBeNull()
+  })
+
+  it('nobody when the asker is turned off, or finished it themselves', () => {
+    const offRosie = STAFF.map((s) => (s.id === 'rosie' ? { ...s, active: false } : s))
+    expect(readyEmailTo(finished, ready({ staff: offRosie }))).toBeNull()
+    expect(readyEmailTo(entry('rosie', 'finished'), ready())).toBeNull()
+  })
+
+  it('only for a finished entry about this task', () => {
+    expect(readyEmailTo(entry('eyad', 'started'), ready())).toBeNull()
+    expect(readyEmailTo(entry('eyad', 'finished', 'other'), ready())).toBeNull()
+    expect(readyEmailTo(finished, ready({ task: undefined }))).toBeNull()
+  })
+})
+
+describe('readyEmail: the email itself', () => {
+  const car = { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yard: 'Main', bay: 'M1-2' }
+
+  it('says the rego is ready, with the car, its yard and bay and a link to it on the map', () => {
+    const email = readyEmail(car, 'https://groomers-bay.vercel.app/')
+    expect(email.subject).toBe('GBA202 is ready')
+    expect(email.text).toBe(
+      'GBA202 is ready.\n\nToyota Corolla, Red\nIn Main, bay M1-2.\n\nSee it on the map: https://groomers-bay.vercel.app/yards?car=GBA202\n',
+    )
+    expect(email.html).toContain('href="https://groomers-bay.vercel.app/yards?car=GBA202"')
+    expect(email.text + email.html).not.toMatch(/—/)
+  })
+
+  it('says so when the car is not parked in a yard', () => {
+    expect(readyEmail({ ...car, yard: null, bay: null }, 'https://x.test').text).toContain('Not parked in a yard.')
+  })
+
+  it('escapes everything put into the HTML', () => {
+    const odd = { ...car, rego: '<b>&"', make: '<script>', colour: "O'Red" }
+    const { html } = readyEmail(odd, 'https://x.test')
+    expect(html).not.toContain('<b>')
+    expect(html).not.toContain('<script>')
+    expect(html).toContain('&lt;b&gt;&amp;&quot;')
+    expect(html).toContain('O&#39;Red')
+    expect(html).toContain('href="https://x.test/yards?car=%3Cb%3E%26%22"')
   })
 })
