@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
-import PageHead from '../components/PageHead.tsx'
-import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import { BTN_MAIN } from '../components/TaskCard.tsx'
 import { newPinProblem } from '../domain/permissions.ts'
 import { captchaOn } from '../lib/captcha.ts'
+import { PIN_LENGTH } from '../lib/pinLength.ts'
 import { useApp } from '../state.tsx'
 
 const PIN_FIELDS = [
@@ -13,15 +12,13 @@ const PIN_FIELDS = [
   { name: 'again', label: 'New PIN again' },
 ] as const
 
-/** Anyone with a real login changes their own PIN (Phase 7): the old one first, then the new one twice. */
+/** The Change PIN form on the Profile page. Anyone with a real login changes their own PIN (Phase 7): the old one first, then the new one twice. */
 export default function ChangePin() {
-  const { authKind, changePin } = useApp()
+  const { changePin } = useApp()
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
-  // The demo has no PINs.
-  if (authKind !== 'pin') return <Navigate to="/" replace />
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -45,9 +42,7 @@ export default function ChangePin() {
   }
 
   return (
-    <div className="mx-auto max-w-sm space-y-6">
-    <PageHead title="Change your PIN" note="Six digits. You use it each time you sign in." />
-    <form onSubmit={submit} className="space-y-4 rounded-md border border-line bg-surface p-4">
+    <form onSubmit={submit} aria-labelledby="change-pin-title" className="space-y-4">
       {PIN_FIELDS.map((f) => (
         <label key={f.name} className="grid gap-1">
           <span className="label">{f.label}</span>
@@ -56,9 +51,9 @@ export default function ChangePin() {
             type="password"
             inputMode="numeric"
             autoComplete={f.name === 'old' ? 'current-password' : 'new-password'}
-            pattern="[0-9]{6}"
-            minLength={6}
-            maxLength={6}
+            pattern={`[0-9]{${PIN_LENGTH}}`}
+            minLength={PIN_LENGTH}
+            maxLength={PIN_LENGTH}
             required
             className="font-mono text-2xl tracking-[0.3em]"
           />
@@ -70,15 +65,9 @@ export default function ChangePin() {
           {message.text}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>
-          Change PIN
-        </button>
-        <Link to="/" className={`${BTN} inline-flex min-h-11 items-center`}>
-          Back
-        </Link>
-      </div>
+      <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>
+        Change PIN
+      </button>
     </form>
-    </div>
   )
 }

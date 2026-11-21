@@ -1,6 +1,6 @@
 @import 'tailwindcss';
 
-/* Brand tokens from docs/brand/tokens.json (light values). Dark values override the same variables below. */
+/* Brand tokens from docs/brand/tokens.json (light values). Dark values are the one override block below. */
 @theme {
   --color-red: #eb0a1e;
   --color-red-deep: #b8000f;
@@ -27,24 +27,33 @@
   --radius-md: 8px;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-red-text: #ff5a66;
-    --color-asphalt: #2a2a27;
-    --color-ink: #f4f4f2;
-    --color-ink-muted: #a8a8a4;
-    --color-surface: #141413;
-    --color-surface-alt: #1d1d1b;
-    --color-line: #3a3a37;
-    --color-field: #8a8a86;
-    --color-free: #3ddc84;
-    --color-soon: #f5c542;
-    --color-soon-tint: #332a07;
-    --color-close: #ff8a3d;
-    --color-close-tint: #3b230f;
-    --color-overdue-tint: #45161a;
-    color-scheme: dark;
-  }
+/* Dark: one override block. index.html (first paint) and lib/appearance.ts always set data-theme on <html> to the resolved light or dark. */
+:root[data-theme='dark'] {
+  --color-red-text: #ff5a66;
+  --color-asphalt: #2a2a27;
+  --color-ink: #f4f4f2;
+  --color-ink-muted: #a8a8a4;
+  --color-surface: #141413;
+  --color-surface-alt: #1d1d1b;
+  --color-line: #3a3a37;
+  --color-field: #8a8a86;
+  --color-free: #3ddc84;
+  --color-soon: #f5c542;
+  --color-soon-tint: #332a07;
+  --color-close: #ff8a3d;
+  --color-close-tint: #3b230f;
+  --color-overdue-tint: #45161a;
+  color-scheme: dark;
+}
+/* The header logo: the reversed one on dark. */
+.logo-dark {
+  display: none;
+}
+:root[data-theme='dark'] .logo-light {
+  display: none;
+}
+:root[data-theme='dark'] .logo-dark {
+  display: inline;
 }
 
 @layer base {

@@ -1,22 +1,24 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
-import { createBrowserRouter } from 'react-router'
+import { createBrowserRouter, Navigate } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import './index.css'
 import App from './App.tsx'
-import ChangePin from './pages/ChangePin.tsx'
 import GroomerDashboard from './pages/GroomerDashboard.tsx'
 import History from './pages/History.tsx'
 import Home from './pages/Home.tsx'
 import OfficeDashboard from './pages/OfficeDashboard.tsx'
+import Profile from './pages/Profile.tsx'
 import Reports from './pages/Reports.tsx'
 import Staff from './pages/Staff.tsx'
 import Yards from './pages/Yards.tsx'
 import YardEditor from './pages/YardEditor.tsx'
+import { followDevice } from './lib/appearance.ts'
 import { unlockSoundOnFirstTap } from './lib/notify.ts'
 import { AppProvider } from './state.tsx'
 
 unlockSoundOnFirstTap()
+followDevice()
 // Shows notifications (Android Chrome needs a service worker for that) and receives Web Push. No caching.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/sw.js')
 
@@ -33,7 +35,8 @@ const router = createBrowserRouter([
       { path: 'yards/edit', Component: YardEditor },
       { path: 'history', Component: History },
       { path: 'staff', Component: Staff },
-      { path: 'pin', Component: ChangePin },
+      { path: 'profile', Component: Profile },
+      { path: 'pin', element: <Navigate to="/profile#change-pin" replace /> },
     ],
   },
 ])
