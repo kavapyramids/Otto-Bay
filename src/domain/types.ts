@@ -11,7 +11,7 @@ export interface Staff {
   role: Role
   /** 3 GM, 2 manager, 1 sales, 0 groomer. Used to break priority ties. */
   rank: number
-  /** Only the groomer changes his; everyone else stays 'on_shift'. */
+  /** Each groomer sets their own; everyone else stays 'on_shift'. */
   shiftStatus: ShiftStatus
   /** Off: they can't sign in, and their history stays (Phase 7). */
   active: boolean
@@ -49,6 +49,8 @@ export interface Task {
   flagged: boolean
   /** Set when someone changed the task after sending it (shows "Edited" on the card). */
   editedAt: string | null
+  /** The groomer it's for (staff id), or null for Any groomer. An In progress task always has one (Phase 8). */
+  assignedTo: string | null
 }
 
 export interface Yard {

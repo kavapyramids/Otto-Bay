@@ -50,7 +50,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await signInAs(page, 'Rosie')
   await expect(page.getByText('Eyad is on: Groom car GBA202')).toBeVisible()
   await sendTask(page, 'GBA414')
-  await expect(page.getByText('Eyad is on a job. Add this to his queue, or sort it yourself?')).toBeVisible()
+  await expect(page.getByText("Eyad is on a job. Add this to Eyad's queue, or sort it yourself?")).toBeVisible()
   await page.getByRole('button', { name: 'Add to queue' }).click()
   await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's next in his queue.")
 
@@ -111,7 +111,7 @@ test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie
   await signInAs(page, 'Rosie')
   await expect(page.getByText('Eyad is on a break', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Send to Eyad' }).click()
-  await expect(page.getByText('Eyad is on a break. Add this to his queue, or sort it yourself?')).toBeVisible()
+  await expect(page.getByText("Eyad is on a break. Add this to Eyad's queue, or sort it yourself?")).toBeVisible()
   await expect(page.getByRole('link', { name: 'Reports' })).toHaveCount(0)
 
   await signInAs(page, 'Tracy')

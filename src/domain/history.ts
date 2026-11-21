@@ -25,6 +25,8 @@ export interface HistoryRow {
   type: TaskType | null
   rego: string | null
   askedBy: string
+  /** The groomer the job was for (Phase 8); null for "sorted it myself" or a job still for Any groomer. */
+  groomer: string | null
   flagged: boolean
   details: string
   note: string | null
@@ -36,6 +38,7 @@ export interface HistoryFilters {
   to: string | null
   type: TaskType | null
   askedBy: string | null
+  groomer: string | null
   rego: string | null
   flagged: boolean
 }
@@ -46,6 +49,7 @@ export interface HistoryQuery {
   before: string | null
   type: TaskType | null
   askedBy: string | null
+  groomer: string | null
   rego: string | null
   flaggedOnly: boolean
 }
@@ -58,12 +62,14 @@ export function readFilters(params: URLSearchParams): HistoryFilters {
   const day = (k: string) => (DAY.test(params.get(k) ?? '') ? params.get(k) : null)
   const type = params.get('type')
   const askedBy = params.get('asked')
+  const groomer = params.get('groomer')
   const rego = cleanRego(params.get('rego'))
   return {
     from: day('from'),
     to: day('to'),
     type: TASK_TYPES.includes(type as TaskType) ? (type as TaskType) : null,
     askedBy: askedBy && ID.test(askedBy) ? askedBy : null,
+    groomer: groomer && ID.test(groomer) ? groomer : null,
     rego: /^[A-Z0-9]{1,8}$/.test(rego) ? rego : null,
     flagged: params.get('flagged') === '1',
   }
@@ -75,6 +81,7 @@ export function writeFilters(f: HistoryFilters): URLSearchParams {
   if (f.to) p.set('to', f.to)
   if (f.type) p.set('type', f.type)
   if (f.askedBy) p.set('asked', f.askedBy)
+  if (f.groomer) p.set('groomer', f.groomer)
   if (f.rego) p.set('rego', f.rego)
   if (f.flagged) p.set('flagged', '1')
   return p
@@ -92,6 +99,7 @@ export function toQuery(f: HistoryFilters): HistoryQuery {
     before: f.to ? nzDay(f.to, 1) : null,
     type: f.type,
     askedBy: f.askedBy,
+    groomer: f.groomer,
     rego: f.rego ? cleanRego(f.rego) : null,
     flaggedOnly: f.flagged,
   }
@@ -104,6 +112,7 @@ export function matchesHistory(row: HistoryRow, q: HistoryQuery): boolean {
     (!q.before || at < Date.parse(q.before)) &&
     (!q.type || row.type === q.type) &&
     (!q.askedBy || row.askedBy === q.askedBy) &&
+    (!q.groomer || row.groomer === q.groomer) &&
     (!q.rego || (row.rego ?? '').includes(q.rego)) &&
     (!q.flaggedOnly || row.flagged)
   )
@@ -123,6 +132,7 @@ export function historyRows(tasks: Task[], log: LogEntry[]): HistoryRow[] {
       type: t.type,
       rego: t.rego,
       askedBy: t.createdBy,
+      groomer: t.assignedTo,
       flagged: t.flagged,
       details: t.details,
       note: t.finishNote,
@@ -136,6 +146,7 @@ export function historyRows(tasks: Task[], log: LogEntry[]): HistoryRow[] {
       type: null,
       rego: e.rego,
       askedBy: e.staffId,
+      groomer: null,
       flagged: false,
       details: '',
       note: null,
@@ -163,7 +174,7 @@ function cell(value: string): string {
 /** The managers' CSV export of the filtered list, made in the browser. */
 export function historyCsv(rows: HistoryRow[], staff: Staff[]): string {
   const name = (id: string) => staff.find((s) => s.id === id)?.name ?? 'Someone'
-  const header = ['Date', 'Outcome', 'Job type', 'Rego', 'Asked by', 'Flagged', 'Details', 'Note']
+  const header = ['Date', 'Outcome', 'Job type', 'Rego', 'Asked by', 'Groomer', 'Flagged', 'Details', 'Note']
   const lines = rows.map((r) =>
     [
       format(new TZDate(r.at, YARD_TZ), 'yyyy-MM-dd HH:mm'),
@@ -171,6 +182,7 @@ export function historyCsv(rows: HistoryRow[], staff: Staff[]): string {
       r.type ?? '',
       r.rego ?? '',
       name(r.askedBy),
+      r.groomer ? name(r.groomer) : '',
       r.flagged ? 'Yes' : 'No',
       r.details,
       r.note ?? '',
