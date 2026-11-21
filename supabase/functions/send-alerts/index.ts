@@ -4,15 +4,29 @@
  * 20261125000200_push_alerts.sql) with { "log_id": <id> } and the shared secret in x-alerts-secret. It works out who
  * to tell with the same rule as the in-app banners (../_shared/alertRules.ts) and sends each of their devices a Web Push.
  *
+ * A finished job that made a car Ready also emails the person who asked (Phase 10, task 4), through ../_shared/email.ts.
+ *
  * Secrets (names only): ALERTS_SECRET (same value as the Vault secret send_alerts_secret), VAPID_PUBLIC_KEY (same as
- * the app's VITE_VAPID_PUBLIC_KEY), VAPID_PRIVATE_KEY. SUPABASE_URL and SUPABASE_SECRET_KEYS or SUPABASE_SERVICE_ROLE_KEY
+ * the app's VITE_VAPID_PUBLIC_KEY), VAPID_PRIVATE_KEY; for the emails RESEND_API_KEY, EMAIL_FROM and APP_URL (the map
+ * link; the production address when unset). SUPABASE_URL and SUPABASE_SECRET_KEYS or SUPABASE_SERVICE_ROLE_KEY
  * are provided by Supabase. Deployed with verify_jwt = false (supabase/config.toml): the secret guards it instead.
- * Never logs endpoints, keys or secrets.
+ * Never logs endpoints, keys, secrets, email addresses or email text.
  */
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.119.2'
 import { decodeBase64Url, encodeBase64Url } from 'jsr:@std/encoding@1.0.11/base64url'
 import * as webpush from 'jsr:@negrel/webpush@0.5.0'
-import { alertFor, entryId, type AlertEntry, type AlertStaff, type AlertTask, type AlertText } from '../_shared/alertRules.ts'
+import {
+  alertFor,
+  entryId,
+  readyEmail,
+  readyEmailTo,
+  type AlertEntry,
+  type AlertInput,
+  type AlertStaff,
+  type AlertTask,
+  type AlertText,
+} from '../_shared/alertRules.ts'
+import { sendEmail } from '../_shared/email.ts'
 
 /** The trigger skips older rows too; this also covers a retry that arrives late. */
 const MAX_AGE_MS = 2 * 60_000
@@ -108,11 +122,11 @@ async function push(db: SupabaseClient, vapid: CryptoKeyPair, sub: Row, payload:
   }
 }
 
-/** Sends the pushes for one log row. Returns how many went. */
-async function sendAlerts(logId: number): Promise<number> {
+/** Sends the pushes and the car-ready email for one log row. Either failing doesn't stop the other. */
+async function sendAlerts(logId: number): Promise<{ sent: number; emailed: boolean }> {
   const db = createClient(need('SUPABASE_URL'), adminKey(), { auth: { persistSession: false, autoRefreshToken: false } })
   const log = check(await db.from('task_log').select('at, staff_id, action, task_id, note').eq('id', logId).maybeSingle()) as Row | null
-  if (!log?.task_id || Date.now() - Date.parse(String(log.at)) > MAX_AGE_MS) return 0
+  if (!log?.task_id || Date.now() - Date.parse(String(log.at)) > MAX_AGE_MS) return { sent: 0, emailed: false }
   const entry: AlertEntry = {
     at: String(log.at),
     staffId: String(log.staff_id),
@@ -131,6 +145,45 @@ async function sendAlerts(logId: number): Promise<number> {
   // now on top of a groomer's Up next always alerts them (Karlos's call). Passing the old queue top in the log row would fix it.
   const input = { tasks: (check(taskRows) as Row[]).map(toTask), staff, topBefore: false, now: new Date() }
 
+  const [pushes, email] = await Promise.allSettled([sendPushes(db, entry, input), sendReadyEmail(db, entry, input)])
+  const failed = [pushes, email].find((r) => r.status === 'rejected')
+  if (failed) throw failed.reason
+  return { sent: pushes.status === 'fulfilled' ? pushes.value : 0, emailed: email.status === 'fulfilled' && email.value }
+}
+
+/**
+ * Phase 10, task 4: "GBA202 is ready" to the person who asked, when this finished job made the car Ready
+ * (rule in ../_shared/alertRules.ts). finish_task logs car_status in the same transaction, so with the same time.
+ */
+async function sendReadyEmail(db: SupabaseClient, entry: AlertEntry, input: AlertInput): Promise<boolean> {
+  const task = input.tasks.find((t) => t.id === entry.taskId)
+  if (entry.action !== 'finished' || !task?.rego) return false
+  const [readied, emailRow] = await Promise.all([
+    db.from('task_log').select('id').eq('action', 'car_status').eq('rego', task.rego).eq('staff_id', entry.staffId).eq('at', entry.at).limit(1),
+    db.from('staff_emails').select('work_email, email_ready_alerts').eq('staff_id', task.createdBy).maybeSingle(),
+  ])
+  const row = check(emailRow) as Row | null
+  const to = readyEmailTo(entry, {
+    task,
+    staff: input.staff,
+    email: row && { workEmail: (row.work_email as string | null) ?? null, on: row.email_ready_alerts === true },
+    carTurnedReady: (check(readied) as Row[]).length > 0,
+  })
+  if (!to) return false
+
+  const car = check(await db.from('cars').select('rego, make, colour, yard_id, slot').eq('rego', task.rego).maybeSingle()) as Row | null
+  if (!car) return false
+  const yard = car.yard_id ? (check(await db.from('yards').select('name').eq('id', car.yard_id).maybeSingle()) as Row | null) : null
+  const content = readyEmail(
+    { rego: String(car.rego), make: String(car.make), colour: String(car.colour), yard: yard ? String(yard.name) : null, bay: (car.slot as string | null) ?? null },
+    Deno.env.get('APP_URL') || VAPID_SUBJECT,
+  )
+  return sendEmail(to, content)
+}
+
+/** Sends the pushes for one log row. Returns how many went. */
+async function sendPushes(db: SupabaseClient, entry: AlertEntry, input: AlertInput): Promise<number> {
+  const { staff } = input
   // alertFor already leaves out the actor and turned-off logins.
   const alerts = new Map<string, { alert: AlertText; role: string }>()
   for (const s of staff) {
@@ -171,7 +224,7 @@ Deno.serve(async (req) => {
   if (!Number.isSafeInteger(logId) || logId <= 0) return json({ error: 'log_id must be a task_log id.' }, 400)
 
   try {
-    return json({ sent: await sendAlerts(logId) })
+    return json(await sendAlerts(logId))
   } catch (e) {
     console.error(`send-alerts: ${e instanceof Error ? e.message : 'failed'}`)
     return json({ error: 'Could not send alerts.' }, 500)
