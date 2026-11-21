@@ -19,7 +19,7 @@ const MAX_AGE_MS = 2 * 60_000
 /** A push still undelivered after an hour (phone off) is dropped: the board shows it anyway. */
 const TTL_SECONDS = 3600
 const VAPID_SUBJECT = 'https://groomers-bay.vercel.app'
-const TASK_COLUMNS = 'id, type, rego, priority, start_by, done_by, created_by, created_at, status, flagged, finish_note'
+const TASK_COLUMNS = 'id, type, rego, priority, start_by, done_by, created_by, assigned_to, created_at, status, flagged, finish_note'
 
 type Row = Record<string, unknown>
 
@@ -71,13 +71,21 @@ const toTask = (r: Row): AlertTask => ({
   startBy: (r.start_by as string | null) ?? null,
   doneBy: (r.done_by as string | null) ?? null,
   createdBy: String(r.created_by),
+  assignedTo: (r.assigned_to as string | null) ?? null,
   createdAt: String(r.created_at),
   status: String(r.status),
   flagged: r.flagged === true,
   finishNote: (r.finish_note as string | null) ?? null,
 })
 
-const toStaff = (r: Row): AlertStaff => ({ id: String(r.id), name: String(r.name), role: String(r.role), rank: Number(r.rank), active: r.active === true })
+const toStaff = (r: Row): AlertStaff => ({
+  id: String(r.id),
+  name: String(r.name),
+  role: String(r.role),
+  rank: Number(r.rank),
+  active: r.active === true,
+  shiftStatus: r.shift_status as AlertStaff['shiftStatus'],
+})
 
 /** Sends one push. False when it didn't go; a device the push service says is gone (404, 410) is removed. */
 async function push(db: SupabaseClient, vapid: CryptoKeyPair, sub: Row, payload: string, urgent: boolean): Promise<boolean> {
@@ -103,14 +111,20 @@ async function push(db: SupabaseClient, vapid: CryptoKeyPair, sub: Row, payload:
 /** Sends the pushes for one log row. Returns how many went. */
 async function sendAlerts(logId: number): Promise<number> {
   const db = createClient(need('SUPABASE_URL'), adminKey(), { auth: { persistSession: false, autoRefreshToken: false } })
-  const log = check(await db.from('task_log').select('at, staff_id, action, task_id').eq('id', logId).maybeSingle()) as Row | null
+  const log = check(await db.from('task_log').select('at, staff_id, action, task_id, note').eq('id', logId).maybeSingle()) as Row | null
   if (!log?.task_id || Date.now() - Date.parse(String(log.at)) > MAX_AGE_MS) return 0
-  const entry: AlertEntry = { at: String(log.at), staffId: String(log.staff_id), action: String(log.action), taskId: String(log.task_id) }
+  const entry: AlertEntry = {
+    at: String(log.at),
+    staffId: String(log.staff_id),
+    action: String(log.action),
+    taskId: String(log.task_id),
+    note: (log.note as string | null) ?? null,
+  }
 
   // The entry's task, plus every queued one for "top of your queue". The task id comes from the database (a uuid).
   const [taskRows, staffRows] = await Promise.all([
     db.from('tasks').select(TASK_COLUMNS).or(`id.eq.${entry.taskId},status.eq.queued`),
-    db.from('staff').select('id, name, role, rank, active'),
+    db.from('staff').select('id, name, role, rank, active, shift_status'),
   ])
   const staff = (check(staffRows) as Row[]).map(toStaff)
   // ponytail: topBefore false. The function only sees the state after the change, so an edited High job that is

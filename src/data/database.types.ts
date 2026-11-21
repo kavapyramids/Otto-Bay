@@ -235,6 +235,7 @@ export type Database = {
           action: Database["public"]["Enums"]["log_action"]
           at: string
           id: number
+          note: string | null
           rego: string | null
           staff_id: string
           target_staff_id: string | null
@@ -244,6 +245,7 @@ export type Database = {
           action: Database["public"]["Enums"]["log_action"]
           at?: string
           id?: never
+          note?: string | null
           rego?: string | null
           staff_id: string
           target_staff_id?: string | null
@@ -253,6 +255,7 @@ export type Database = {
           action?: Database["public"]["Enums"]["log_action"]
           at?: string
           id?: never
+          note?: string | null
           rego?: string | null
           staff_id?: string
           target_staff_id?: string | null
@@ -277,6 +280,7 @@ export type Database = {
       }
       tasks: {
         Row: {
+          assigned_to: string | null
           created_at: string
           created_by: string
           details: string
@@ -294,6 +298,7 @@ export type Database = {
           type: Database["public"]["Enums"]["task_type"]
         }
         Insert: {
+          assigned_to?: string | null
           created_at?: string
           created_by: string
           details?: string
@@ -311,6 +316,7 @@ export type Database = {
           type: Database["public"]["Enums"]["task_type"]
         }
         Update: {
+          assigned_to?: string | null
           created_at?: string
           created_by?: string
           details?: string
@@ -328,6 +334,13 @@ export type Database = {
           type?: Database["public"]["Enums"]["task_type"]
         }
         Relationships: [
+          {
+            foreignKeyName: "tasks_assigned_to_fkey"
+            columns: ["assigned_to"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "tasks_created_by_fkey"
             columns: ["created_by"]
@@ -363,6 +376,7 @@ export type Database = {
           at: string | null
           details: string | null
           flagged: boolean | null
+          groomer: string | null
           id: string | null
           kind: string | null
           note: string | null
@@ -394,8 +408,10 @@ export type Database = {
         Returns: undefined
       }
       cancel_task: { Args: { p_task: string }; Returns: undefined }
+      claim_task: { Args: { p_task: string }; Returns: undefined }
       create_task: {
         Args: {
+          p_assigned_to?: string
           p_choice?: string
           p_details?: string
           p_done_by?: string
@@ -410,7 +426,8 @@ export type Database = {
         Args: { p_flagged?: boolean; p_note?: string; p_task: string }
         Returns: undefined
       }
-      remove_car: { Args: { p_rego: string }; Returns: undefined }
+      release_task: { Args: { p_task: string; p_to: string }; Returns: undefined }
+      remove_car: { Args: { p_note?: string; p_rego: string }; Returns: undefined }
       reset_demo: { Args: never; Returns: undefined }
       set_car_status: {
         Args: { p_rego: string; p_status: Database["public"]["Enums"]["car_status"] }
@@ -433,6 +450,7 @@ export type Database = {
           p_colour: string
           p_is_new?: boolean
           p_make: string
+          p_note?: string
           p_rego: string
           p_slot?: string
           p_yard?: string
@@ -442,6 +460,7 @@ export type Database = {
       start_task: { Args: { p_task: string }; Returns: undefined }
       update_task: {
         Args: {
+          p_assigned_to: string
           p_details: string
           p_done_by: string
           p_expected_edited_at: string
@@ -470,6 +489,9 @@ export type Database = {
         | "staff_added"
         | "staff_changed"
         | "pin_reset"
+        | "claimed"
+        | "reassigned"
+        | "released"
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
       facing: "gate" | "left" | "right"
       shift_status: "on_shift" | "on_break" | "off"
