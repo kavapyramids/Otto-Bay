@@ -13,6 +13,7 @@ import { can } from '../domain/permissions.ts'
 import { doneToday, nowTask, upNext as queue, type FinishDetails } from '../domain/queue.ts'
 import { todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
+import { useFocusJob } from '../lib/focus.ts'
 import { shrinkPhoto } from '../lib/photos.ts'
 import { useStatus } from '../lib/useStatus.ts'
 import { YARD_TZ } from '../lib/time.ts'
@@ -26,6 +27,7 @@ export default function GroomerDashboard() {
   const { state, now, act, error, authKind } = useApp()
   const me = useMe()
   const [said, say] = useStatus()
+  const focusJob = useFocusJob()
   // The id of the task being finished, so the dialog never reopens on a different task.
   const [finishingId, setFinishingId] = useState<string | null>(null)
   const current = nowTask(state.tasks, state.staff, me.id)
@@ -43,7 +45,10 @@ export default function GroomerDashboard() {
   const feed = activityLinesFor(state.log, state.tasks, state.staff, me.id, FEED_LINES)
   // On the Now card only, so the queue order holds: their own queued job is started; an Any-groomer job is claimed (assigned to them and started).
   const start = async (t: Task, write: Parameters<typeof act>[0], message: string) => {
-    if (await act(write)) say(`${message} ${title(t)}.`)
+    if (await act(write)) {
+      say(`${message} ${title(t)}.`)
+      focusJob(t.id)
+    }
   }
   const takeButton = (t: Task, className: string) =>
     isGroomer &&
@@ -75,6 +80,8 @@ export default function GroomerDashboard() {
     if (finished) {
       setFinishingId(null)
       say(`Finished ${title(current)}.`)
+      // The card moves to Done today, which is folded unless they opened it.
+      focusJob(id)
     }
   }
 

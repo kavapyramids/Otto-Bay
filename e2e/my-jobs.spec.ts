@@ -47,3 +47,22 @@ test('Reports lists every groomer, even one with no jobs; Staff says Hide for a 
   await expect(page.getByRole('button', { name: 'Turn off Rosie' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 })
+
+test("after I'm on it and Finish, keyboard focus goes to the job card, then to the page heading once the card is folded away", async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Charlie')
+  const title = page.getByRole('heading', { name: 'My jobs', level: 1 })
+  await expect(title).toBeVisible()
+
+  // I'm on it turns the Now card's button into Finish, so the button the person pressed is gone: focus lands on the card.
+  const now = page.getByRole('region', { name: 'Now' }).getByRole('article')
+  await page.getByRole('button', { name: "I'm on it" }).click()
+  await expect(page.getByRole('status')).toContainText("You're on")
+  await expect(now).toBeFocused()
+
+  // Finish moves the job to Done today, which is folded, so focus goes to the heading.
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('status')).toContainText('Finished')
+  await expect(title).toBeFocused()
+})

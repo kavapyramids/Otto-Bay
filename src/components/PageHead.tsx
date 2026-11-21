@@ -5,7 +5,7 @@ export default function PageHead({ title, note, children }: { title: string; not
   return (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="font-display text-[28px] leading-8 font-bold">{title}</h1>
+        <h1 tabIndex={-1} className="font-display text-[28px] leading-8 font-bold">{title}</h1>
         {note && <p className="text-sm text-ink-muted">{note}</p>}
       </div>
       {children}

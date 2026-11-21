@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, switchPerson, unfold } from './helpers.ts'
+import { findRego, lane, sendJob, switchPerson, unfold } from './helpers.ts'
 
 /** Phase 9: the Office page is calm by default, and its Send a job panel is a proper dialog. */
 
@@ -77,4 +77,20 @@ test('Send a job anyway from the search opens the panel while already on Office,
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Office', level: 1 })).toBeVisible()
   await expect(panel).toHaveCount(0)
+})
+
+test('after an action moves a job, keyboard focus goes to the Office heading once Cancel job has taken the card away', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Tracy')
+  const title = page.getByRole('heading', { name: 'Office', level: 1 })
+  await expect(title).toBeVisible()
+
+  // Cancelling a job takes its card off the board, so focus goes to the page heading.
+  const charlie = await lane(page, 'Charlie')
+  await sendJob(page, 'GBX500', 'Charlie')
+  await expect(page.getByRole('status')).toContainText('Sent to Charlie')
+  await charlie.getByRole('article', { name: 'Groom car GBX500' }).getByRole('button', { name: 'More for Groom car GBX500' }).click()
+  await charlie.getByRole('article', { name: 'Groom car GBX500' }).getByRole('button', { name: 'Cancel job' }).click()
+  await expect(page.getByRole('status')).toContainText('Cancelled Groom car GBX500')
+  await expect(title).toBeFocused()
 })

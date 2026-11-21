@@ -20,6 +20,7 @@ import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
 import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
+import { useFocusJob } from '../lib/focus.ts'
 import { lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
@@ -38,6 +39,7 @@ export default function OfficeDashboard() {
   const { state, now, act, error, clearError } = useApp()
   const me = useMe()
   const [sent, say] = useStatus()
+  const focusJob = useFocusJob()
   // The Send a job panel: 'new', the id of the queued job being changed, or closed.
   const [params, setParams] = useSearchParams()
   const askedRego = params.get('rego')
@@ -144,22 +146,26 @@ export default function OfficeDashboard() {
   const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
   /** Runs a write and, if the store took it, says what happened on the status line. */
-  const doAndSay = async (write: Parameters<typeof act>[0], message: string) => {
-    if (await act(write)) say(message)
+  // `focusId` is the job whose card the person was on: focus follows it, or goes to the page heading when it has left (null).
+  const doAndSay = async (write: Parameters<typeof act>[0], message: string, focusId: string | null) => {
+    if (await act(write)) {
+      say(message)
+      focusJob(focusId)
+    }
   }
 
   // Cancel hides behind "More", away from Edit, so it isn't hit by mistake.
   const cancelMore = (t: Task) =>
     canCancel(me, t) && (
       <More label={jobName(t)}>
-        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() => void doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`)}>
+        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() => void doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null)}>
           Cancel job
         </button>
       </More>
     )
 
   // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer), then Cancel.
-  const release = (t: Task, to: string | null, message: string) => doAndSay((store) => store.releaseTask(me.id, t.id, to), message)
+  const release = (t: Task, to: string | null, message: string) => doAndSay((store) => store.releaseTask(me.id, t.id, to), message, t.id)
   const currentActions = (t: Task) =>
     (canRelease(me) || canCancel(me, t)) && (
       <>
@@ -273,7 +279,7 @@ export default function OfficeDashboard() {
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="font-display text-[28px] leading-8 font-bold">Office</h1>
+            <h1 tabIndex={-1} className="font-display text-[28px] leading-8 font-bold">Office</h1>
             <p className="text-sm text-ink-muted">{format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')}</p>
           </div>
           {canSend && sendButton('hidden sm:inline-flex')}

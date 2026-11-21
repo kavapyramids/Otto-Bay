@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
 import type { Priority, Task } from '../domain/types.ts'
+import { jobCardId } from '../lib/focus.ts'
 import { carPlace } from '../lib/slots.ts'
 import { timedLabel } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -63,6 +64,8 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
 
   return (
     <article
+      id={jobCardId(task.id)}
+      tabIndex={-1}
       className={`rounded-md border border-line ${finished ? 'bg-surface' : style.card} ${big ? `border-l-4 ${style.stripe} p-4` : 'p-3'}`}
       aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`}
     >
