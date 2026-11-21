@@ -84,3 +84,58 @@ By the end of Phase 7, Groomers Bay can be used day to day with real cars:
 ## Still open with Karlos
 - Real yard sizes.
 - "K&P Enterprise" vs "KP Enterprise". The app says KP Enterprise.
+
+## Phase 7 done
+
+Built on branch `phase-7-push-staff-security`, 21 Nov 2026. The code and tests are done. Nothing is live yet: the three migrations, the two Edge Functions, the secrets and the dashboard settings each wait for Karlos's OK after the PR is merged (list below).
+
+### Done
+- **Security for real data (task 3):**
+  - Realtime publishes `task_log` only (`20261125000000`). Every write already logs a row, and adding a photo now does too. Chosen over private channels because it's one small migration and nothing else changes: a DELETE event only ever carries a log row's number, never a rego. `check-live.mjs` listens signed out while a car is removed and the board is reset, and checks it gets no car or task data.
+  - Cloudflare Turnstile on sign-in and Change PIN (`src/components/Captcha.tsx`, `VITE_TURNSTILE_SITE_KEY`), with the CSP allowing `challenges.cloudflare.com`. Without the site key there's no widget, so the demo, dev and e2e are unchanged.
+  - 5 wrong PINs: "Too many tries. Wait a minute and try again." (`src/lib/pinTries.ts`). A Supabase rate-limit reply shows the same words.
+- **Staff and PIN management (task 2):**
+  - The rules are in `permissions.ts` (`staffChangeProblem`, `pinResetProblem`), the database (`20261125000100`) and the demo store.
+  - The rules:
+    - only Tracy and RJ manage staff;
+    - nobody turns off their own login;
+    - there's always one active GM;
+    - the groomer can't be changed mid-job;
+    - there's one active groomer;
+    - nobody changes, resets or appoints above their own rank (added after the helper agent spotted that Tracy could reset RJ's PIN).
+  - `staff.login` and `staff.active`: a turned-off login can't read, write or sign in (banned), and its sessions end.
+  - The sign-in picker reads `sign_in_list()` (active first names and roles only).
+  - `manage-staff` Edge Function: add, reset PIN, turn off or on. It checks the caller in the database first; PINs come from crypto randomness, are shown once, and are never stored or logged.
+  - `/staff` page and `/pin` (Change PIN; it signs out the person's other devices).
+  - `create-logins.mjs` is for a full reset only.
+- **Web Push (task 1):**
+  - `push_subscriptions` and the save and remove functions (`20261125000200`): real push services only, at most 5 devices a person.
+  - A `pg_net` trigger calls `send-alerts` for new created, edited, started and finished rows, with a shared secret from Vault.
+  - The alert rules live once, in `supabase/functions/_shared/alertRules.ts`, used by the app and the function. Alert times are always NZ time.
+  - `sw.js` push and click handlers: no notification when the app is on screen, and the same tag as the in-app notification.
+  - "Turn off alerts on this device". Signing out stops that person's alerts on the device.
+- **Polish and docs:**
+  - The Phase 6 yard editor duplicate-key warning is fixed.
+  - README (with "Using it for real"), CHANGELOG and CLAUDE.md (Edge Function deploys and where each secret lives).
+- **Checks:** 266 unit tests, 31 e2e runs (1 phone-only skip), typecheck, lint (0 errors) and build pass; `deno check` passes on both functions. All 15 migrations were applied to an in-memory Postgres with stand-ins for Supabase's schemas, and the Phase 7 rules were exercised there. A security review found no critical or high issues; its medium and most low findings are fixed.
+
+### After the merge (each with Karlos's OK)
+1. Apply migrations `20261125000000`, `…0100` and `…0200`.
+2. Deploy `manage-staff` and `send-alerts`.
+3. Set secrets:
+   - a VAPID key pair (the public key in Vercel as `VITE_VAPID_PUBLIC_KEY`, both keys as Edge Function secrets);
+   - `ALERTS_SECRET`, plus Vault `send_alerts_url` and `send_alerts_secret`;
+   - Turnstile: the site key in Vercel, the secret in Supabase Auth.
+4. In the Supabase dashboard:
+   - turn CAPTCHA on;
+   - lower the sign-in rate limit;
+   - check sign-ups are off;
+   - check the `net` schema isn't exposed through the API.
+5. Production deploy through the API, then run `check-live.mjs` and the security advisors.
+6. Test push on a real iPhone (from the Home Screen) and an Android phone.
+
+### Not done / later
+- An edited High job that was already first still pushes "moved to the top" (the function only sees the queue after the change).
+- A Change PIN or PIN reset can't stop someone who already has that person's session from changing the PIN through the API. A reset by Tracy or RJ ends their sessions, which recovers it.
+- Managers can change other managers (equal rank). Fine while Tracy is the only manager.
+- No automated test of the SQL in CI yet; the in-memory Postgres harness could become one (it needs `@electric-sql/pglite` as a dev dependency).
