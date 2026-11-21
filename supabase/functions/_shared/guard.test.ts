@@ -55,7 +55,7 @@ describe('turnstilePassed', () => {
       sent = init?.body as URLSearchParams
       return new Response(JSON.stringify({ success: true }))
     }) as unknown as typeof fetch
-    expect(clientIp(new Headers({ 'x-forwarded-for': '2001:db8:0:1::5' }))).toBe('2001:db8:0:1::/64')
+    expect(clientIp(new Headers({ 'cf-connecting-ip': '2001:db8:0:1::5' }))).toBe('2001:db8:0:1::/64')
     expect(await turnstilePassed('secret', 'token', yes)).toBe(true)
     expect([...(sent?.keys() ?? [])].sort()).toEqual(['response', 'secret'])
   })
@@ -75,60 +75,46 @@ describe('turnstilePassed', () => {
 })
 
 describe('clientIp and keyedHash', () => {
-  const ipOf = (xff: string) => clientIp(new Headers({ 'x-forwarded-for': xff }))
+  const ipOf = (cf: string) => clientIp(new Headers({ 'cf-connecting-ip': cf }))
 
-  it('takes the right-most public hop, never an address the caller put first', () => {
+  it('takes a public cf-connecting-ip as the caller', () => {
     expect(ipOf('203.0.113.9')).toBe('203.0.113.9')
-    expect(ipOf('198.51.100.1, 203.0.113.9')).toBe('203.0.113.9')
     expect(ipOf('203.0.113.009')).toBe('203.0.113.9')
-  })
-
-  it('a forged left-most entry is never used while a real caller is to its right', () => {
-    expect(ipOf('8.8.8.8, 203.0.113.9')).toBe('203.0.113.9')
-    expect(ipOf('8.8.8.8, 203.0.113.9, 10.0.0.1, 172.64.1.1')).toBe('203.0.113.9')
-    expect(ipOf('spoofed, 203.0.113.9, 10.0.0.1')).toBe('203.0.113.9')
-  })
-
-  it('skips each kind of hop that is never the caller', () => {
-    const skipped: Record<string, string[]> = {
-      private: ['10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1'],
-      loopback: ['127.0.0.1', '::1'],
-      'link-local': ['169.254.10.10', 'fe80::1', 'febf::1'],
-      'carrier-grade NAT': ['100.64.0.1', '100.127.255.255'],
-      'unique-local IPv6': ['fc00::1', 'fd12:3456::1'],
-      'IPv4-mapped private': ['::ffff:10.0.0.1'],
-      Cloudflare: ['173.245.48.1', '104.16.0.1', '104.27.255.255', '172.64.0.1', '162.159.1.1', '131.0.72.1', '2606:4700::1', '2a06:98c7::1', '2400:cb00:1::1'],
-    }
-    for (const [kind, hops] of Object.entries(skipped))
-      for (const hop of hops) {
-        expect(ipOf(`203.0.113.9, ${hop}`), `${kind} ${hop}`).toBe('203.0.113.9')
-        expect(ipOf(hop), `${kind} ${hop} alone`).toBe(UNKNOWN_IP)
-      }
-  })
-
-  it('keeps public addresses just outside the skipped ranges', () => {
-    for (const hop of ['172.32.0.1', '100.128.0.1', '11.0.0.1', '104.28.0.1', '172.72.0.1', '2606:4701::1', '2a06:98c8::1'])
-      expect(ipOf(`203.0.113.9, ${hop}`), hop).toBe(hop.includes(':') ? `${hop.split('::')[0]}:0:0::/64` : hop)
+    expect(ipOf('::ffff:203.0.113.9')).toBe('203.0.113.9')
+    for (const ip of ['172.32.0.1', '100.128.0.1', '11.0.0.1', '223.255.255.255']) expect(ipOf(ip), ip).toBe(ip)
   })
 
   it('groups IPv6 addresses by their /64, so changing the last half gives no fresh bucket', () => {
-    const net = (ip: string) => clientIp(new Headers({ 'x-forwarded-for': ip }))
-    expect(net('2001:DB8:0:1::1')).toBe('2001:db8:0:1::/64')
-    expect(net('2001:db8:0:1:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:0:1::/64')
-    expect(net('2001:0db8:0000:0001:ffff:0:0:2')).toBe('2001:db8:0:1::/64')
-    expect(net('2001:db8:0:2::1')).toBe('2001:db8:0:2::/64')
-    expect(net('2001:db8::1')).toBe('2001:db8:0:0::/64')
-    expect(net('::ffff:203.0.113.9')).toBe('203.0.113.9')
+    expect(ipOf('2001:DB8:0:1::1')).toBe('2001:db8:0:1::/64')
+    expect(ipOf('2001:db8:0:1:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:0:1::/64')
+    expect(ipOf('2001:0db8:0000:0001:ffff:0:0:2')).toBe('2001:db8:0:1::/64')
+    expect(ipOf('2001:db8:0:2::1')).toBe('2001:db8:0:2::/64')
+    expect(ipOf('2001:db8::1')).toBe('2001:db8:0:0::/64')
   })
 
-  it('puts a missing or unreadable address in one shared bucket', () => {
+  it('ignores X-Forwarded-For and X-Real-IP entirely', () => {
+    const forged = { 'x-forwarded-for': '198.51.100.1, 8.8.8.8', 'x-real-ip': '8.8.8.8' }
+    expect(clientIp(new Headers({ ...forged, 'cf-connecting-ip': '203.0.113.9' }))).toBe('203.0.113.9')
+    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9' }))).toBe(UNKNOWN_IP)
+    expect(clientIp(new Headers({ 'x-real-ip': '203.0.113.9' }))).toBe(UNKNOWN_IP)
+  })
+
+  it('a missing header, or one with no address in it, is the shared bucket', () => {
     expect(clientIp(new Headers())).toBe(UNKNOWN_IP)
-    expect(clientIp(new Headers({ 'x-forwarded-for': '' }))).toBe(UNKNOWN_IP)
-    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9, not-an-ip' }))).toBe(UNKNOWN_IP)
-    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9,' }))).toBe(UNKNOWN_IP)
-    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9, garbage, 10.0.0.1' }))).toBe(UNKNOWN_IP)
-    for (const bad of ['256.1.1.1', '1.2.3', '2001:db8::1::2', '2001:db8:0:1:2:3:4:5:6', '1:2:3:4:5:6:7:8::', 'fe80::1%eth0', 'gggg::1'])
-      expect(clientIp(new Headers({ 'x-forwarded-for': bad })), bad).toBe(UNKNOWN_IP)
+    for (const bad of ['', 'unknown', 'not-an-ip', '203.0.113.9, 198.51.100.1', '203.0.113.9,', '256.1.1.1', '1.2.3', '2001:db8::1::2', '2001:db8:0:1:2:3:4:5:6', '1:2:3:4:5:6:7:8::', 'fe80::1%eth0', 'gggg::1'])
+      expect(ipOf(bad), bad).toBe(UNKNOWN_IP)
+  })
+
+  it('a private, loopback or other non-public address is the shared bucket', () => {
+    const notPublic: Record<string, string[]> = {
+      private: ['10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1', '::ffff:10.0.0.1'],
+      loopback: ['127.0.0.1', '::1', '::ffff:127.0.0.1'],
+      'link-local': ['169.254.10.10', 'fe80::1', 'febf::1'],
+      'carrier-grade NAT': ['100.64.0.1', '100.127.255.255'],
+      'unique-local IPv6': ['fc00::1', 'fd12:3456::1'],
+      'unspecified, multicast and reserved': ['0.0.0.0', '224.0.0.1', '255.255.255.255', '::', 'ff02::1'],
+    }
+    for (const [kind, ips] of Object.entries(notPublic)) for (const ip of ips) expect(ipOf(ip), `${kind} ${ip}`).toBe(UNKNOWN_IP)
   })
 
   it('the unknown bucket never collides with a real address', () => {

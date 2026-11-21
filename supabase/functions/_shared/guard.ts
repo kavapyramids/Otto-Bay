@@ -103,17 +103,12 @@ function readAddress(text: string): Address | null {
 }
 
 /**
- * Hops that are never the caller: private, loopback, link-local, carrier-grade NAT (100.64.0.0/10), IPv6 loopback,
- * unique-local and link-local, and Cloudflare's published ranges (https://www.cloudflare.com/ips-v4 and /ips-v6,
- * checked 22 Nov 2026; Cloudflare changes them rarely, so check again at each security review).
+ * Never a caller's public address: private, loopback, link-local, carrier-grade NAT, "this network", multicast and
+ * reserved (224.0.0.0 and up), and IPv6 unspecified, loopback, unique-local, link-local and multicast.
  */
-const NOT_THE_CALLER = [
-  '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '169.254.0.0/16', '100.64.0.0/10',
-  '::1/128', 'fc00::/7', 'fe80::/10',
-  '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
-  '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
-  '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
-  '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+const NOT_PUBLIC = [
+  '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '169.254.0.0/16', '100.64.0.0/10', '0.0.0.0/8', '224.0.0.0/3',
+  '::/128', '::1/128', 'fc00::/7', 'fe80::/10', 'ff00::/8',
 ].map((cidr) => {
   const [base, bits] = cidr.split('/')
   const address = readAddress(base)!
@@ -121,7 +116,7 @@ const NOT_THE_CALLER = [
   return { v4: address.v4, shift, prefix: address.value >> shift }
 })
 
-const isCaller = (a: Address) => !NOT_THE_CALLER.some((r) => r.v4 === a.v4 && a.value >> r.shift === r.prefix)
+const isPublic = (a: Address) => !NOT_PUBLIC.some((r) => r.v4 === a.v4 && a.value >> r.shift === r.prefix)
 
 /**
  * The rate-limit key for an address: IPv4 as written, IPv6 as its /64 network ("2001:db8:0:1::/64"), since one home or
@@ -130,21 +125,18 @@ const isCaller = (a: Address) => !NOT_THE_CALLER.some((r) => r.v4 === a.v4 && a.
 const bucket = (a: Address) => (a.v4 ? a.parts.join('.') : `${a.parts.slice(0, 4).map((g) => g.toString(16)).join(':')}::/64`)
 
 /**
- * The caller's address, for the per-IP limit. Supabase documents no client-IP header for Edge Functions. A caller can
- * send their own X-Forwarded-For, and each proxy adds the address it got the request from after it ("spoofed,<real ip>",
- * github.com/orgs/supabase/discussions/34647), so only the right-hand end can be trusted. Walking from the right, hops
- * that are never the caller (NOT_THE_CALLER: the platform's own proxies) are skipped, and the first public address is
- * the caller. An unreadable hop before that, or none left, is UNKNOWN_IP (one shared, stricter bucket).
- * Release check: confirm on live that real requests get a readable one.
+ * The caller's address, for the per-IP limit: the `cf-connecting-ip` header and nothing else. Cloudflare sets it itself
+ * and overwrites any copy a caller sends, so it's the one address header a caller can't choose; X-Forwarded-For and
+ * X-Real-IP are never read. Evidence: the live gateway logs, read 22 Nov 2026, showed all 77 Edge Function requests
+ * arriving through Cloudflare with `cf-connecting-ip` (always equal to `x-real-ip`) and no `x-forwarded-for` at all.
+ * Still to confirm on live: that the function itself receives the header the gateway logs.
+ * Missing, unreadable or not public: UNKNOWN_IP (one shared, stricter bucket).
+ * Known case: a caller going through a Cloudflare Worker arrives with Cloudflare's fixed Worker address here, so all
+ * such callers share one bucket, which is the safe direction.
  */
 export function clientIp(headers: Headers): string {
-  const hops = (headers.get('x-forwarded-for') ?? '').split(',').map((h) => h.trim())
-  for (let i = hops.length - 1; i >= 0; i--) {
-    const address = readAddress(hops[i])
-    if (!address) return UNKNOWN_IP
-    if (isCaller(address)) return bucket(address)
-  }
-  return UNKNOWN_IP
+  const address = readAddress(headers.get('cf-connecting-ip') ?? '')
+  return address && isPublic(address) ? bucket(address) : UNKNOWN_IP
 }
 
 /**

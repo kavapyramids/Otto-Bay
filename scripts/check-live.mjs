@@ -78,6 +78,9 @@ else {
   }
   ok('pin-sign-in refuses a sign-in without a real robot-check token')
 }
+// The caller's address comes from cf-connecting-ip only (_shared/guard.ts). The robot check refuses this script before
+// the address is used, so the bucket can't be seen from here.
+console.log('todo by hand: a real request reaches the PIN functions with a readable cf-connecting-ip, and a caller-sent cf-connecting-ip does not change the bucket')
 
 // The rate limits, checked in the database with made-up address and email hashes (no real PIN is tried; 'not-a-pin'
 // can't match one). They add 8 failed PIN-only tries towards the 100 an hour that would close PIN-only sign-in (not
