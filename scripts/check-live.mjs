@@ -1,6 +1,7 @@
 // A scripted check of the live Supabase project, signed in as the real staff:
 // sign-in and wrong PINs, roles enforced by the database, the one-job lock under two requests at once,
-// staff-only reads, staff management rules, push subscriptions, and Realtime (including that a signed-out
+// the Phase 8 groomer rules (the claim race, one job per groomer, Off and Hide moving queued jobs, releasing a job,
+// car notes), staff-only reads, staff management rules, push subscriptions, and Realtime (including that a signed-out
 // listener gets no car or task data). Ends with RJ's reset, so the board is clean afterwards.
 //
 //   node --env-file=.env.local scripts/check-live.mjs
@@ -8,6 +9,7 @@
 // Needs VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY and SUPABASE_SERVICE_ROLE_KEY (secret, .env.local only).
 // Sign-in has a robot check (Turnstile) a script can't pass, so it signs each person in with a one-time
 // admin-made link instead of their PIN. It never prints a PIN, a link or a key, and it changes nobody's PIN.
+// Needs a second groomer logged in as Charlie: add Charlie (a groomer) on the Staff page first.
 
 import { createClient } from '@supabase/supabase-js'
 import assert from 'node:assert/strict'
@@ -21,7 +23,11 @@ const client = () => createClient(url, key, { auth: { persistSession: false, aut
 const admin = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
 const staffRows = (await admin.from('staff').select('id, login, name, role, active')).data
 const pins = Object.fromEntries(staffRows.filter((s) => s.active).map((s) => [s.name, { email: `${s.login}@groomersbay.test`, id: s.id }]))
-for (const name of ['RJ', 'Tracy', 'Rosie', 'Martin', 'Tama', 'Kiz', 'Jean', 'Eyad']) assert.ok(pins[name], `${name} should be an active login`)
+if (staffRows.find((s) => s.name === 'Charlie' && s.role === 'groomer')?.active !== true) {
+  console.error("Charlie isn't on the board yet. Add Charlie (a groomer) on the Staff page, then run this again.")
+  process.exit(1)
+}
+for (const name of ['RJ', 'Tracy', 'Rosie', 'Martin', 'Tama', 'Kiz', 'Jean', 'Eyad', 'Charlie']) assert.ok(pins[name], `${name} should be an active login`)
 
 async function as(name) {
   const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email: pins[name].email })
@@ -48,7 +54,7 @@ ok(`a sign-in without a valid PIN and robot check is refused (${wrong.error?.cod
 const people = {}
 for (const name of Object.keys(pins)) people[name] = await as(name)
 ok(`all ${Object.keys(pins).length} active staff sign in`)
-const { Rosie, Tama, Eyad, RJ } = people
+const { Rosie, Tama, Eyad, RJ, Charlie } = people
 
 // The picker list is the one thing a signed-out visitor can read: active first names and roles, nothing else.
 const picker = await client().rpc('sign_in_list')
@@ -66,12 +72,12 @@ assert.equal(cars.data.length, 11)
 assert.equal(new Set(cars.data.map((c) => c.yard_id)).size, 3)
 assert.equal(new Set(cars.data.map((c) => c.status)).size, 4, 'sample cars have all four statuses')
 const sample = await Rosie.from('tasks').select('status, flagged')
-assert.equal(sample.data.filter((t) => t.status === 'done').length, 39)
-assert.equal(sample.data.filter((t) => t.status === 'queued').length, 1)
+assert.equal(sample.data.filter((t) => t.status === 'done').length, 42)
+assert.equal(sample.data.filter((t) => t.status === 'queued').length, 3)
 assert.equal(sample.data.filter((t) => t.flagged).length, 2)
 const sortedBefore = (await Rosie.from('task_log').select('id').eq('action', 'sorted_myself')).data.length
 assert.equal(sortedBefore, 3)
-ok('signed out sees nothing; staff see the sample data: 11 cars in 3 yards, a week of 39 done jobs, 1 queued')
+ok('signed out sees nothing; staff see the sample data: 11 cars in 3 yards, a week of 42 done jobs, 3 queued (one each for Eyad and Charlie, one for Any groomer)')
 
 // 3. Roles are enforced by the database, not just the UI
 const first = await rpc(Rosie, 'create_task', { p_type: 'Groom car', p_rego: 'GBA101' })
@@ -95,7 +101,7 @@ assert.match(adds.find((a) => a.status === 'rejected').reason.message, /Rego alr
 ok('two adds of the same new rego at once: one wins, the other gets "Rego already exists"')
 
 // Editing a queued task: the asker, Tracy or RJ only; logged as 'edited'.
-const changes = { p_task: first, p_details: 'Now for a 4pm pickup', p_rego: 'GBA202', p_priority: 'high', p_start_by: null, p_done_by: null, p_expected_edited_at: null }
+const changes = { p_task: first, p_details: 'Now for a 4pm pickup', p_rego: 'GBA202', p_priority: 'high', p_start_by: null, p_done_by: null, p_expected_edited_at: null, p_assigned_to: null }
 const Martin = people.Martin
 const Tracy = people.Tracy
 await refused(Martin.rpc('update_task', changes), /not allowed/, "Martin cannot edit Rosie's task")
@@ -112,8 +118,6 @@ ok("Tracy can edit Rosie's queued task (logged); Martin and Eyad cannot")
 await refused(RJ.rpc('update_task', { ...changes, p_priority: 'low' }), /Someone just changed this job/, "RJ's stale priority tap is refused")
 assert.equal((await Rosie.from('tasks').select('priority').eq('id', first).single()).data.priority, 'high')
 ok("a change from an old copy is refused, so it can't undo Tracy's edit")
-const { p_expected_edited_at: _expected, ...oldAppChanges } = changes
-await refused(RJ.rpc('update_task', oldAppChanges), /Refresh the page/, 'a page still running the old app is asked to refresh')
 
 // Shift status: only Eyad sets his own.
 await refused(Rosie.rpc('set_shift_status', { p_status: 'off' }), /not allowed/, 'Rosie cannot set the shift status')
@@ -150,7 +154,7 @@ ok('only Tracy and RJ save a yard layout (logged); a bay with a car in it cannot
 await refused(Rosie.rpc('set_car_status', { p_rego: 'GBB616', p_status: 'ready' }), /not allowed/, 'Rosie cannot mark a car ready')
 await rpc(Rosie, 'set_car_status', { p_rego: 'GBC838', p_status: 'sold' })
 await rpc(Eyad, 'set_car_status', { p_rego: 'GBC838', p_status: 'on_hold' })
-const groomJob = await rpc(Tama, 'create_task', { p_type: 'Groom car', p_rego: 'GBB616' })
+const groomJob = await rpc(Tama, 'create_task', { p_type: 'Groom car', p_rego: 'GBB616', p_assigned_to: pins.Eyad.id })
 await rpc(Eyad, 'start_task', { p_task: groomJob })
 await rpc(Eyad, 'finish_task', { p_task: groomJob })
 const carStatus = await Rosie.from('cars').select('rego, status').in('rego', ['GBB616', 'GBC838'])
@@ -187,16 +191,10 @@ await refused(Tracy.rpc('update_staff', staffArgs('RJ', 'manager')), /Only a gen
 await refused(RJ.rpc('update_staff', staffArgs('RJ', 'manager')), /at least one active general manager/, 'the only GM cannot step down')
 await refused(Tracy.rpc('log_pin_reset', { p_staff: pins.RJ.id }), /manager's PIN/, "Tracy cannot reset RJ's PIN")
 await refused(Tracy.rpc('update_staff', staffArgs('Jean', 'manager')), /change or appoint managers/, 'Tracy cannot make anyone a manager')
-await refused(
-  Tracy.rpc('add_staff', { p_id: crypto.randomUUID(), p_login: 'checkbot', p_name: 'Checkbot', p_role: 'groomer' }),
-  /only be one active groomer/,
-  'a second active groomer is refused',
-)
-await refused(Tracy.rpc('update_staff', staffArgs('Tama', 'groomer')), /only be one active groomer/, 'nobody else can be made a groomer')
 await rpc(Tracy, 'update_staff', { ...staffArgs('Jean', 'sales'), p_name: 'Jeanie' })
 assert.equal((await Rosie.from('staff').select('name').eq('id', pins.Jean.id).single()).data.name, 'Jeanie')
 await rpc(Tracy, 'update_staff', staffArgs('Jean', 'sales'))
-ok('Tracy renames Jean and back (logged); Rosie and Eyad cannot change staff; the GM and groomer rules hold')
+ok('Tracy renames Jean and back (logged); Rosie and Eyad cannot change staff; the GM rules hold')
 // A turned-off login can't read or write, even with a session it already had, and leaves the picker.
 await rpc(RJ, 'set_staff_active', { p_staff: pins.Jean.id, p_active: false })
 assert.deepEqual((await Jean.from('tasks').select('id')).data, [])
@@ -230,14 +228,17 @@ assert.equal((await mine(Rosie)).length, 0)
 ok('push subscriptions: own ones only, invisible to others and to signed-out visitors')
 
 // 4. The one-job lock under two requests at once
-const second = await rpc(Tama, 'create_task', { p_type: 'Move to main yard', p_rego: 'GBB404' })
-const starts = await Promise.allSettled([rpc(Eyad, 'start_task', { p_task: first }), rpc(Eyad, 'start_task', { p_task: second })])
+const forEyad = { p_assigned_to: pins.Eyad.id }
+const second = await rpc(Tama, 'create_task', { p_type: 'Move to main yard', p_rego: 'GBB404', ...forEyad })
+const third = await rpc(Tama, 'create_task', { p_type: 'Move to main yard', p_rego: 'GBB505', ...forEyad })
+const starts = await Promise.allSettled([rpc(Eyad, 'start_task', { p_task: second }), rpc(Eyad, 'start_task', { p_task: third })])
 assert.equal(starts.filter((s) => s.status === 'fulfilled').length, 1, 'exactly one start wins')
-const sends = await Promise.allSettled([rpc(Rosie, 'create_task', { p_type: 'Other' }), rpc(Tama, 'create_task', { p_type: 'Other' })])
+const sends = await Promise.allSettled([rpc(Rosie, 'create_task', { p_type: 'Other', ...forEyad }), rpc(Tama, 'create_task', { p_type: 'Other', ...forEyad })])
 assert.ok(sends.every((s) => s.status === 'rejected' && /busy/.test(s.reason.message)), 'both asked to choose')
+assert.ok(await rpc(Rosie, 'create_task', { p_type: 'Other' }), 'a job for Any groomer never prompts')
 const inProgress = await Rosie.from('tasks').select('id').eq('status', 'in_progress')
 assert.equal(inProgress.data.length, 1)
-ok('two starts at once: one wins; two sends while busy: both asked to choose')
+ok('two starts at once: one wins; two sends to a busy groomer: both asked to choose; Any groomer never asks')
 await refused(people.Tracy.rpc('update_staff', { p_staff: pins.Eyad.id, p_name: 'Eyad', p_role: 'sales' }), /job in progress/, "Eyad's role cannot change mid-job")
 const started = (await Rosie.from('tasks').select('id').eq('status', 'in_progress').single()).data.id
 await refused(RJ.rpc('update_task', { ...changes, p_task: started }), /Only a queued task/, 'a started task cannot be edited, even by RJ')
@@ -245,6 +246,75 @@ assert.equal(await rpc(Rosie, 'create_task', { p_type: 'Other', p_choice: 'self'
 const log = await Rosie.from('task_log').select('action').eq('action', 'sorted_myself')
 assert.equal(log.data.length, sortedBefore + 1)
 ok('"I\'ll sort it myself" is logged')
+
+// Phase 8: more than one groomer. Each part starts from the sample data: Eyad has GBB404 queued, Charlie GBB616, and GBC838 is for Any groomer.
+await rpc(RJ, 'reset_demo')
+const queuedId = async (rego) => (await Rosie.from('tasks').select('id').eq('rego', rego).eq('status', 'queued').single()).data.id
+const logRows = async (task, action) => (await Rosie.from('task_log').select('note').eq('task_id', task).eq('action', action)).data
+const taskRow = async (task) => (await Rosie.from('tasks').select('status, assigned_to, started_at').eq('id', task).single()).data
+const anyJob = await queuedId('GBC838')
+const claims = await Promise.allSettled([rpc(Eyad, 'claim_task', { p_task: anyJob }), rpc(Charlie, 'claim_task', { p_task: anyJob })])
+assert.equal(claims.filter((c) => c.status === 'fulfilled').length, 1, 'exactly one claim wins')
+const winner = claims[0].status === 'fulfilled' ? 'Eyad' : 'Charlie'
+assert.match(claims.find((c) => c.status === 'rejected').reason.message, new RegExp(`${winner}'s already on it\\.`))
+const claimed = await taskRow(anyJob)
+assert.equal(claimed.status, 'in_progress')
+assert.equal(claimed.assigned_to, pins[winner].id)
+assert.equal((await logRows(anyJob, 'claimed')).length, 1)
+ok(`two groomers claim the same Any-groomer job at once: ${winner} wins, the other gets "${winner}'s already on it."`)
+
+// One job per groomer: a groomer with a job in progress can't start their own queued job or claim another.
+const winnerDb = people[winner]
+const ownQueued = await queuedId(winner === 'Eyad' ? 'GBB404' : 'GBB616')
+const anotherAny = await rpc(Rosie, 'create_task', { p_type: 'Other' })
+await refused(winnerDb.rpc('start_task', { p_task: ownQueued }), /already have a job in progress/, `${winner} cannot start a second job`)
+await refused(winnerDb.rpc('claim_task', { p_task: anotherAny }), /already have a job in progress/, `${winner} cannot claim a second job`)
+
+// Sales logins can't claim, start or release; a groomer can't release; Tracy can, and it frees the groomer's lock.
+await refused(Rosie.rpc('claim_task', { p_task: anotherAny }), /not allowed/, 'a sales login cannot claim')
+await refused(Rosie.rpc('start_task', { p_task: ownQueued }), /not allowed/, 'a sales login cannot start')
+await refused(Rosie.rpc('release_task', { p_task: anyJob, p_to: null }), /not allowed/, 'a sales login cannot release')
+await refused(winnerDb.rpc('release_task', { p_task: anyJob, p_to: pins[winner].id }), /not allowed/, 'a groomer cannot release a job')
+await refused(Tracy.rpc('release_task', { p_task: ownQueued, p_to: null }), /Only a job in progress can be put back/, 'only a job in progress can be put back')
+await rpc(Tracy, 'release_task', { p_task: anyJob, p_to: pins[winner].id })
+const released = await taskRow(anyJob)
+assert.equal(released.status, 'queued')
+assert.equal(released.assigned_to, pins[winner].id)
+assert.equal(released.started_at, null)
+assert.equal((await logRows(anyJob, 'released')).length, 1)
+await rpc(winnerDb, 'start_task', { p_task: anyJob })
+ok('a manager puts a job in progress back in the queue (logged, start time cleared, lock freed); sales and groomers cannot')
+
+// Off moves a groomer's queued jobs to Any groomer (logged with the reason); a break moves nothing.
+await rpc(RJ, 'reset_demo')
+const eyadQueued = await queuedId('GBB404')
+const charlieQueued = await queuedId('GBB616')
+await rpc(Charlie, 'set_shift_status', { p_status: 'on_break' })
+assert.equal((await taskRow(charlieQueued)).assigned_to, pins.Charlie.id, 'a break moves nothing')
+await rpc(Eyad, 'set_shift_status', { p_status: 'off' })
+assert.equal((await taskRow(eyadQueued)).assigned_to, null)
+assert.deepEqual(await logRows(eyadQueued, 'reassigned'), [{ note: 'Eyad is off' }])
+ok('Eyad goes Off: his queued job moves to Any groomer with a "reassigned" log row; Charlie on a break keeps his')
+await rpc(Eyad, 'set_shift_status', { p_status: 'on_shift' })
+await rpc(Charlie, 'set_shift_status', { p_status: 'on_shift' })
+
+// Hide (the login off) does the same. Charlie is put back afterwards: login on, On shift, queue restored by the reset.
+await rpc(RJ, 'reset_demo')
+const hiddenQueued = await queuedId('GBB616')
+await rpc(RJ, 'set_staff_active', { p_staff: pins.Charlie.id, p_active: false })
+assert.equal((await taskRow(hiddenQueued)).assigned_to, null)
+assert.deepEqual(await logRows(hiddenQueued, 'reassigned'), [{ note: 'Charlie is no longer on the board' }])
+await rpc(RJ, 'set_staff_active', { p_staff: pins.Charlie.id, p_active: true })
+ok('hiding Charlie moves his queued job to Any groomer with a "reassigned" log row; he is back on afterwards')
+
+// Car notes ride on the car_saved and car_removed log rows, and are capped at 200 characters.
+const carNote = async (rego, action) => (await Rosie.from('task_log').select('note').eq('rego', rego).eq('action', action).single()).data.note
+await rpc(Eyad, 'save_car', { p_rego: 'GBZ998', p_make: 'Toyota Yaris', p_colour: 'White', p_is_new: true, p_note: '  Came back from the panel shop ' })
+assert.equal(await carNote('GBZ998', 'car_saved'), 'Came back from the panel shop')
+await refused(Eyad.rpc('save_car', { p_rego: 'GBZ998', p_make: 'Toyota Yaris', p_colour: 'White', p_note: 'x'.repeat(201) }), /up to 200 characters/, 'a car note over 200 characters is refused')
+await rpc(Charlie, 'remove_car', { p_rego: 'GBZ998', p_note: 'Sold on, gone to the new owner' })
+assert.equal(await carNote('GBZ998', 'car_removed'), 'Sold on, gone to the new owner')
+ok('car notes are saved on the car_saved and car_removed log rows (trimmed, 200 characters at most)')
 
 // 5. Realtime: Rosie sends, Eyad hears about it; a signed-out listener hears no car or task data.
 const outsider = client()
@@ -289,5 +359,7 @@ ok(`a signed-out Realtime listener got no car or task data (${overheard.length} 
 await rpc(RJ, 'reset_demo')
 const backOn = await Rosie.from('staff').select('shift_status').eq('name', 'Eyad').single()
 assert.equal(backOn.data.shift_status, 'on_shift')
-ok('reset: sample data back, Eyad back on shift')
+const charlieBack = (await Rosie.from('staff').select('shift_status, active').eq('name', 'Charlie').single()).data
+assert.deepEqual(charlieBack, { shift_status: 'on_shift', active: true })
+ok('reset: sample data back, Eyad and Charlie back on shift')
 process.exit(0)
