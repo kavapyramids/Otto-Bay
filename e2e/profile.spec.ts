@@ -38,6 +38,9 @@ test('Tracy adds a work email; that person sees it on Profile and switches the c
   await expect(emails).toBeDisabled()
   await expect(page.getByText('This needs a work email. Ask Tracy or RJ to add yours.')).toBeVisible()
 
+  // Off the Profile page first: it has its own Switch person button as well as the name menu's.
+  await page.goto('/office')
+  await expect(page.locator('#account-button')).toBeVisible()
   await signInAs(page, 'Tracy')
   await page.goto('/staff')
   await page.getByRole('button', { name: 'Change Rosie' }).click()

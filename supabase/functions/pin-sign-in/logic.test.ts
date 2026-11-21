@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clientIp, envKey, isNewPin, isSignInPin, keyedHash, PIN_LENGTH, readSignIn, readToken, REPLY, SIGN_IN_PIN_MIN, turnstilePassed } from './logic.ts'
+import { clientIp, envKey, isNewPin, isSignInPin, keyedHash, PIN_LENGTH, readSignIn, readToken, refusalFor, SIGN_IN_PIN_MIN, TOO_MANY, turnstilePassed, UNKNOWN_IP, WRONG } from './logic.ts'
 
 describe('PIN shapes (one place for the app and the functions)', () => {
   it('every new, reset or changed PIN is exactly 8 numbers', () => {
@@ -41,12 +41,20 @@ describe('readSignIn', () => {
   })
 })
 
-describe('replies', () => {
+describe('refusalFor', () => {
   it('every failure the database reports as wrong (unknown email, no email, turned off, wrong PIN) is one reply', () => {
     // The database gives these all the same outcome; this is the one reply for it, the same as a malformed request.
-    expect(REPLY.wrong).toEqual({ status: 400, code: 'invalid_credentials' })
-    expect(REPLY.too_many).toEqual({ status: 429, code: 'over_request_rate_limit' })
-    expect(REPLY.shared.code).not.toBe(REPLY.wrong.code)
+    expect(refusalFor('wrong')).toEqual({ status: 400, code: 'invalid_credentials' })
+    expect(WRONG).toBe(refusalFor('wrong'))
+  })
+
+  it('a PIN two logins share gets exactly the wrong-PIN reply, so a guesser learns nothing', () => {
+    expect(refusalFor('shared')).toEqual(refusalFor('wrong'))
+  })
+
+  it('only the rate limit has its own reply', () => {
+    expect(refusalFor('too_many')).toEqual({ status: 429, code: 'over_request_rate_limit' })
+    expect(TOO_MANY).not.toEqual(WRONG)
   })
 })
 
@@ -88,9 +96,18 @@ describe('turnstilePassed', () => {
 })
 
 describe('clientIp and keyedHash', () => {
-  it('takes the first X-Forwarded-For address', () => {
-    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9, 10.0.0.1' }))).toBe('203.0.113.9')
-    expect(clientIp(new Headers())).toBe('')
+  it("takes the last X-Forwarded-For hop (the gateway's), never an address the caller put first", () => {
+    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9' }))).toBe('203.0.113.9')
+    expect(clientIp(new Headers({ 'x-forwarded-for': '198.51.100.1, 203.0.113.9' }))).toBe('203.0.113.9')
+    expect(clientIp(new Headers({ 'x-forwarded-for': 'spoofed,203.0.113.9' }))).toBe('203.0.113.9')
+    expect(clientIp(new Headers({ 'x-forwarded-for': '2001:DB8::1' }))).toBe('2001:db8::1')
+  })
+
+  it('puts a missing or unreadable address in one shared bucket', () => {
+    expect(clientIp(new Headers())).toBe(UNKNOWN_IP)
+    expect(clientIp(new Headers({ 'x-forwarded-for': '' }))).toBe(UNKNOWN_IP)
+    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9, not-an-ip' }))).toBe(UNKNOWN_IP)
+    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9,' }))).toBe(UNKNOWN_IP)
   })
 
   it('hashes with a key: the same value and key match, another key does not, and the value is not in it', async () => {

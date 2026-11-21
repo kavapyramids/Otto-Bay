@@ -58,7 +58,10 @@ export default function Profile() {
   if (!me) return null
 
   async function switchEmails(on: boolean) {
-    if (!me) return
+    if (!me || !profile) return
+    const before = profile
+    // The box follows the tap straight away, and goes back if saving fails.
+    setProfile({ ...before, emailReadyAlerts: on })
     setBusy(true)
     setProblem(null)
     setSaved(null)
@@ -67,6 +70,7 @@ export default function Profile() {
       setProfile(next)
       setSaved(next.emailReadyAlerts ? 'Car-ready emails are on.' : 'Car-ready emails are off.')
     } catch (e) {
+      setProfile(before)
       setProblem(words(e))
     } finally {
       setBusy(false)

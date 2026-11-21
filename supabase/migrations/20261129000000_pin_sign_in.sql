@@ -35,12 +35,12 @@ language sql stable security definer set search_path = '' as $$
     and extensions.crypt(p_pin, u.encrypted_password) = u.encrypted_password;
 $$;
 
--- True when there have been too many failed tries: 5 from this IP in 15 minutes, 5 on this work email in 15 minutes
--- from anywhere (so one account can't be hammered from many addresses), or 100 from everywhere in an hour (so
--- guessing across all logins at once isn't practical even from many addresses). Also clears rows over an hour old.
+-- True when there have been too many failed tries: 5 from this IP in 15 minutes, or 5 on this work email in 15
+-- minutes from anywhere (so one account can't be hammered from many addresses). Also clears rows over an hour old.
 -- Tries from one IP, and on one email, take turns (advisory locks until the calling transaction ends, always IP
 -- first), so a burst of tries at once can't all slip under the limit.
--- ponytail: the global count isn't locked, so tries from many IPs at the same moment can pass it by a few.
+-- There is deliberately no hard limit across all addresses: anyone could fill it and lock the whole yard out. Every
+-- try already needs a fresh robot check; pin_sign_in raises an alarm (in the function's logs) at 100 an hour instead.
 create function private.pin_tries_over(p_ip_hash text, p_email_hash text) returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -51,19 +51,20 @@ begin
   delete from private.pin_tries where at < now() - interval '1 hour';
   return (select count(*) from private.pin_tries where ip_hash = p_ip_hash and at > now() - interval '15 minutes') >= 5
       or (p_email_hash is not null
-          and (select count(*) from private.pin_tries where email_hash = p_email_hash and at > now() - interval '15 minutes') >= 5)
-      or (select count(*) from private.pin_tries) >= 100;
+          and (select count(*) from private.pin_tries where email_hash = p_email_hash and at > now() - interval '15 minutes') >= 5);
 end $$;
 
 -- Sign-in, with the PIN alone (p_email null) or a work email and PIN. Outcome:
 --   'ok' with the login's Auth email: exactly one active login has this PIN (or the login with this email does);
 --   'wrong': none does, or the email is unknown, belongs to someone turned off, or isn't anyone's;
---   'shared': PIN only, and two or more logins have it (they must ask Tracy or RJ for a reset);
+--   'shared': PIN only, and two or more logins have it, with their logins (never the PIN) in `email` for the
+--     function's log, so Tracy or RJ can reset them. The caller gets the same reply as 'wrong';
 --   'too_many': rate limited (not counted).
--- 'wrong' and 'shared' count as failed tries, against the IP, the email hash (if any) and the global limit.
+-- 'wrong' and 'shared' count as failed tries, against the IP and the email hash (if any).
+-- alarm: 100 or more failed tries in the last hour from everywhere (logged, never a lockout).
 -- An unknown email still costs one bcrypt compare (on a throwaway hash), so it takes as long as a wrong PIN.
 create function public.pin_sign_in(p_pin text, p_ip_hash text, p_email text default null, p_email_hash text default null)
-returns table (outcome text, email text)
+returns table (outcome text, email text, alarm boolean)
 language plpgsql security definer set search_path = '' as $$
 declare
   v_email text := nullif(lower(trim(coalesce(p_email, ''))), '');
@@ -76,7 +77,7 @@ begin
     raise exception 'pin_sign_in needs the email hash with an email.';
   end if;
   if private.pin_tries_over(p_ip_hash, v_email_hash) then
-    return query select 'too_many'::text, null::text;
+    return query select 'too_many'::text, null::text, false;
     return;
   end if;
   if v_email is null then
@@ -97,11 +98,14 @@ begin
     end if;
   end if;
   if cardinality(owners) = 1 then
-    return query select 'ok'::text, u.email::text from auth.users u where u.id = owners[1];
+    return query select 'ok'::text, u.email::text, false from auth.users u where u.id = owners[1];
     return;
   end if;
   insert into private.pin_tries (ip_hash, email_hash) values (p_ip_hash, v_email_hash);
-  return query select (case when cardinality(owners) > 1 then 'shared' else 'wrong' end)::text, null::text;
+  return query select
+    (case when cardinality(owners) > 1 then 'shared' else 'wrong' end)::text,
+    (select string_agg(s.login, ', ' order by s.login) from public.staff s where s.id = any (owners) and cardinality(owners) > 1),
+    (select count(*) from private.pin_tries) >= 100;
 end $$;
 
 -- Change PIN, for the signed-in person (p_staff, from their verified token). Outcome: 'ok', 'wrong' (their PIN now

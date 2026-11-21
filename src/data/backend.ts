@@ -44,7 +44,6 @@ export function signInError(error: { code?: string; status?: number; message: st
   if (error.code === 'over_request_rate_limit' || error.status === 429) return TOO_MANY_TRIES
   if (error.code === 'user_banned') return 'This login is turned off. Ask Tracy or RJ.'
   if (error.code === 'captcha_failed') return "The robot check didn't work. Try again."
-  if (error.code === 'pin_shared') return 'That PIN works for more than one login. Ask Tracy or RJ to reset your PIN.'
   return error.message
 }
 

@@ -79,7 +79,8 @@ else {
 }
 
 // The rate limits, checked in the database with made-up IP and email hashes (no real PIN is tried; 'not-a-pin' can't
-// match one). They add 11 failed tries to the global count of 100 an hour; they clear themselves within the hour.
+// match one). They add 11 failed tries towards the 100-an-hour alarm (a log line, never a lockout); they clear
+// themselves within the hour.
 const tryPin = async (ipHash, email = null, emailHash = null) =>
   (await rpc(admin, 'pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: ipHash, p_email: email, p_email_hash: emailHash }))[0].outcome
 const ipHash = `check-ip-${crypto.randomUUID()}`

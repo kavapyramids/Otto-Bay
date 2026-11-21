@@ -61,7 +61,7 @@ export async function turnstilePassed(secret: string, token: string | null, ip: 
   if (!secret || !token) return false
   try {
     const body = new URLSearchParams({ secret, response: token })
-    if (ip) body.set('remoteip', ip)
+    if (ip && ip !== UNKNOWN_IP) body.set('remoteip', ip)
     const res = await post(SITEVERIFY, { method: 'POST', body })
     if (!res.ok) return false
     const reply = (await res.json()) as { success?: unknown }
@@ -71,13 +71,19 @@ export async function turnstilePassed(secret: string, token: string | null, ip: 
   }
 }
 
+/** Everyone whose address can't be read shares this one bucket (so a missing address is never a free pass). */
+export const UNKNOWN_IP = 'unknown'
+const IP = /^[0-9a-f.:]{2,45}$/i
+
 /**
- * The caller's IP: the first address in X-Forwarded-For, as Supabase's gateway passes it on. Empty when missing.
- * ponytail: a caller can put their own address first, so the per-IP limit alone can be dodged; the global limit and a
- * fresh robot check per try still hold. Use the gateway's own client-IP header if Supabase documents one.
+ * The caller's IP, for the per-IP limit: the LAST X-Forwarded-For hop, the one Supabase's gateway appends. A caller
+ * can send their own X-Forwarded-For, but the gateway adds the real address after it (seen in
+ * github.com/orgs/supabase/discussions/34647: "spoofed,<real ip>"), so the first entry can be forged and the last
+ * can't. Anything missing or not an address is UNKNOWN_IP. Release check: confirm this on the live project.
  */
 export function clientIp(headers: Headers): string {
-  return (headers.get('x-forwarded-for') ?? '').split(',')[0]?.trim() ?? ''
+  const last = (headers.get('x-forwarded-for') ?? '').split(',').pop()?.trim() ?? ''
+  return IP.test(last) ? last.toLowerCase() : UNKNOWN_IP
 }
 
 /**
@@ -108,13 +114,15 @@ export function envKey(get: (name: string) => string | undefined, single: string
 export type Outcome = 'ok' | 'wrong' | 'shared' | 'too_many'
 
 /**
- * The reply for each outcome. The codes match Supabase Auth's own, so the app's signInError() words them.
+ * The reply for each refused outcome. The codes match Supabase Auth's own, so the app's signInError() words them.
  * "wrong" is the one reply for every way a sign-in can fail: no such PIN, an unknown work email, someone with no work
- * email, a turned-off login, a malformed PIN or email.
+ * email, a turned-off login, a malformed PIN or email, and a PIN two logins share ("shared": telling the caller would
+ * confirm a live PIN; the function logs it for Karlos instead).
  */
-export const REPLY: Record<Exclude<Outcome, 'ok'>, { status: number; code: string }> = {
-  wrong: { status: 400, code: 'invalid_credentials' },
-  shared: { status: 400, code: 'pin_shared' },
-  too_many: { status: 429, code: 'over_request_rate_limit' },
-}
+export const WRONG = { status: 400, code: 'invalid_credentials' }
+export const TOO_MANY = { status: 429, code: 'over_request_rate_limit' }
 export const CAPTCHA_FAILED = { status: 400, code: 'captcha_failed' }
+
+export function refusalFor(outcome: Exclude<Outcome, 'ok'>): { status: number; code: string } {
+  return outcome === 'too_many' ? TOO_MANY : WRONG
+}

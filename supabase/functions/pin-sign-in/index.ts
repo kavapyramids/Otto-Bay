@@ -8,7 +8,7 @@
 // Never logged: the PIN, the email, the robot-check token, the token hash, the request body or the caller's IP.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { CAPTCHA_FAILED, clientIp, envKey, keyedHash, readSignIn, readToken, REPLY, turnstilePassed, type Outcome } from './logic.ts'
+import { CAPTCHA_FAILED, clientIp, envKey, keyedHash, readSignIn, readToken, refusalFor, turnstilePassed, WRONG, type Outcome } from './logic.ts'
 
 const CORS = {
   // Any origin: the caller proves nothing but the PIN and the robot check, and gets no cookies.
@@ -45,7 +45,7 @@ Deno.serve(async (req) => {
   const ip = clientIp(req.headers)
   if (!(await turnstilePassed(turnstileSecret, readToken(body?.captchaToken), ip))) return reply(CAPTCHA_FAILED.status, CAPTCHA_FAILED)
   const request = readSignIn(body)
-  if (request === 'wrong') return reply(REPLY.wrong.status, REPLY.wrong)
+  if (request === 'wrong') return reply(WRONG.status, WRONG)
 
   const admin = createClient(url, adminKey, { auth: { persistSession: false, autoRefreshToken: false } })
   try {
@@ -56,9 +56,12 @@ Deno.serve(async (req) => {
       p_email_hash: request.email ? await keyedHash(`email:${request.email}`, adminKey) : null,
     })
     if (error) throw new Error(`check PIN (${error.code ?? 'no code'})`)
-    const row = (data as { outcome: Outcome; email: string | null }[] | null)?.[0]
+    const row = (data as { outcome: Outcome; email: string | null; alarm: boolean }[] | null)?.[0]
     if (!row) throw new Error('check PIN (no row)')
-    if (row.outcome !== 'ok') return reply(REPLY[row.outcome].status, REPLY[row.outcome])
+    // Alarms for Karlos, in the function's logs: no PIN, no IP, and for a shared PIN only the logins to reset.
+    if (row.alarm) console.warn('pin-sign-in: 100 or more failed PIN tries in the last hour, across all addresses')
+    if (row.outcome === 'shared') console.warn(`pin-sign-in: these logins share one PIN; reset them on the Staff page: ${row.email}`)
+    if (row.outcome !== 'ok') return reply(refusalFor(row.outcome).status, refusalFor(row.outcome))
     if (!row.email) throw new Error('check PIN (no login)')
 
     const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: row.email })
