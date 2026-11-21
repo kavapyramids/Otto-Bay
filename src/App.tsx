@@ -49,7 +49,7 @@ export default function App() {
         </div>
         {me && (
           <div className="mx-auto mt-2 flex max-w-6xl flex-wrap items-end gap-x-4">
-            <nav aria-label="Dashboards" className="flex gap-1">
+            <nav aria-label="Dashboards" className="flex flex-wrap gap-1">
               <NavLink to="/office" className={tab}>
                 Office
               </NavLink>
