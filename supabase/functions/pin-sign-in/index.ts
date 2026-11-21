@@ -34,7 +34,7 @@ Deno.serve(async (req) => {
   }
 
   const ip = clientIp(req.headers)
-  if (!(await turnstilePassed(turnstileSecret, readToken(body?.captchaToken), ip))) return reply(CAPTCHA_FAILED.status, CAPTCHA_FAILED)
+  if (!(await turnstilePassed(turnstileSecret, readToken(body?.captchaToken)))) return reply(CAPTCHA_FAILED.status, CAPTCHA_FAILED)
   const request = readSignIn(body)
   if (request === 'wrong') return reply(WRONG.status, WRONG)
 

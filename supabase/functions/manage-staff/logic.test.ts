@@ -1,6 +1,39 @@
 import { describe, expect, it } from 'vitest'
 import { NEW_PIN_SHAPE, PIN_TAKEN } from '../_shared/guard.ts'
-import { freeLogin, newPin, PIN_LIMIT, readRequest, uniquePin, WRONG_OLD_PIN } from './logic.ts'
+import { freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, sessionIdOf, uniquePin, WRONG_OLD_PIN } from './logic.ts'
+
+describe('refusalWords', () => {
+  it("passes on the database's own refusals: a plain raise (P0001) and its three deliberate 42501s", () => {
+    for (const message of ['Only a general manager can change or appoint managers.', "You can't turn off your own login.", 'Unknown staff member.'])
+      expect(refusalWords({ code: 'P0001', message })).toBe(message)
+    for (const message of ['You are not signed in as a staff member.', 'You are not allowed to do that.', 'This login is turned off. Ask Tracy or RJ.'])
+      expect(refusalWords({ code: '42501', message })).toBe(message)
+  })
+
+  it('keeps anything else back: Postgres permission errors, constraints, bugs and missing codes', () => {
+    expect(refusalWords({ code: '42501', message: 'permission denied for function add_staff' })).toBeNull()
+    expect(refusalWords({ code: '23505', message: 'duplicate key value violates unique constraint "staff_login_key"' })).toBeNull()
+    expect(refusalWords({ code: '22023', message: 'pin_change_check needs the address hash.' })).toBeNull()
+    expect(refusalWords({ code: 'PGRST202', message: 'Could not find the function' })).toBeNull()
+    expect(refusalWords({ message: 'fetch failed' })).toBeNull()
+  })
+})
+
+describe('sessionIdOf', () => {
+  const jwt = (claims: unknown) => `h.${btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.s`
+  const id = '0b7f0a52-3c1d-4e8a-9f6b-2d4c6e8a0b1c'
+
+  it('reads the session_id claim of the token', () => {
+    expect(sessionIdOf(jwt({ sub: 'x', session_id: id }))).toBe(id)
+  })
+
+  it('null when there is none or it is not a session id (then every session ends, the caller too)', () => {
+    expect(sessionIdOf(jwt({ sub: 'x' }))).toBeNull()
+    expect(sessionIdOf(jwt({ session_id: "x' or 1=1" }))).toBeNull()
+    expect(sessionIdOf('not a token')).toBeNull()
+    expect(sessionIdOf('a.%%%.c')).toBeNull()
+  })
+})
 
 describe('freeLogin', () => {
   it('is the first name in lowercase letters and digits', () => {

@@ -33,13 +33,16 @@ export function readToken(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 && value.length <= TOKEN_MAX ? value : null
 }
 
-/** Same shape as workEmailProblem (src/domain/permissions.ts) and private.clean_work_email in the database. */
-const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
+/**
+ * The work email shape: the one copy for the app (workEmailProblem in src/domain/permissions.ts) and the functions.
+ * Same as private.clean_work_email in the database.
+ */
+export const WORK_EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/
 
 /** A work email trimmed and lower-case, as staff_emails stores it, or null when it can't be anyone's. */
 export function readWorkEmail(value: unknown): string | null {
   const email = typeof value === 'string' ? value.trim().toLowerCase() : ''
-  return email.length <= 254 && EMAIL.test(email) ? email : null
+  return email.length <= 254 && WORK_EMAIL.test(email) ? email : null
 }
 
 const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
@@ -47,12 +50,12 @@ const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
 /**
  * Asks Cloudflare whether a Turnstile token is real. Each token passes once (a replayed one fails) and expires after
  * 5 minutes. Any problem (no token, Cloudflare down, a strange reply) counts as a failed check, never a pass.
+ * No remoteip (it's optional): our rate-limit key for an IPv6 caller is a /64 range, not an address.
  */
-export async function turnstilePassed(secret: string, token: string | null, ip: string, post: typeof fetch = fetch): Promise<boolean> {
+export async function turnstilePassed(secret: string, token: string | null, post: typeof fetch = fetch): Promise<boolean> {
   if (!secret || !token) return false
   try {
     const body = new URLSearchParams({ secret, response: token })
-    if (ip && ip !== UNKNOWN_IP) body.set('remoteip', ip)
     const res = await post(SITEVERIFY, { method: 'POST', body })
     if (!res.ok) return false
     const reply = (await res.json()) as { success?: unknown }
@@ -68,20 +71,15 @@ export async function turnstilePassed(secret: string, token: string | null, ip: 
  */
 export const UNKNOWN_IP = 'unknown'
 
-/** A dotted IPv4 address, or null. */
-function ipv4(text: string): string | null {
+/** A dotted IPv4 address as its 4 numbers, or null. */
+function ipv4(text: string): number[] | null {
   const parts = text.split('.')
   if (parts.length !== 4 || !parts.every((p) => /^[0-9]{1,3}$/.test(p) && Number(p) <= 255)) return null
-  return parts.map(Number).join('.')
+  return parts.map(Number)
 }
 
-/**
- * The /64 network of an IPv6 address ("2001:db8:0:1::/64"), or null. One home or phone connection usually has a whole
- * /64, so a caller can't get a fresh bucket by changing the last half. IPv4-mapped addresses (::ffff:1.2.3.4) are IPv4.
- */
-function ipv6Network(text: string): string | null {
-  const mapped = /^::ffff:([0-9.]+)$/i.exec(text)
-  if (mapped) return ipv4(mapped[1])
+/** An IPv6 address as its 8 groups, or null. IPv4-mapped addresses (::ffff:1.2.3.4) aren't read here. */
+function ipv6(text: string): number[] | null {
   const halves = text.toLowerCase().split('::')
   if (halves.length > 2) return null
   const head = halves[0] ? halves[0].split(':') : []
@@ -90,20 +88,63 @@ function ipv6Network(text: string): string | null {
   if (halves.length === 1 ? fill !== 0 : fill < 1) return null
   const groups = [...head, ...Array<string>(fill).fill('0'), ...tail]
   if (!groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null
-  const network = groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, ''))
-  return `${network.join(':')}::/64`
+  return groups.map((g) => parseInt(g, 16))
+}
+
+/** An address as one number, with how many bits it has, or null when it isn't an IPv4 or IPv6 address. */
+type Address = { v4: boolean; parts: number[]; value: bigint }
+function readAddress(text: string): Address | null {
+  const mapped = /^::ffff:([0-9.]+)$/i.exec(text)
+  const v4 = mapped ? ipv4(mapped[1]) : text.includes(':') ? null : ipv4(text)
+  const parts = v4 ?? (text.includes(':') && !mapped ? ipv6(text) : null)
+  if (!parts) return null
+  const width = v4 ? 8n : 16n
+  return { v4: !!v4, parts, value: parts.reduce((n, p) => (n << width) | BigInt(p), 0n) }
 }
 
 /**
- * The caller's address, for the per-IP limit: the RIGHT-MOST X-Forwarded-For hop. Supabase documents no client-IP
- * header for Edge Functions. A caller can send their own X-Forwarded-For, and the gateway was seen adding the real
- * address after it ("spoofed,<real ip>", github.com/orgs/supabase/discussions/34647, for requests reaching Postgres),
- * so the first entry can be forged and the last, assumed to be the gateway's, can't. IPv6 is grouped by its /64.
- * Anything missing or unreadable is UNKNOWN_IP. Release check: confirm on live that real requests get a readable one.
+ * Hops that are never the caller: private, loopback, link-local, carrier-grade NAT (100.64.0.0/10), IPv6 loopback,
+ * unique-local and link-local, and Cloudflare's published ranges (https://www.cloudflare.com/ips-v4 and /ips-v6,
+ * checked 22 Nov 2026; Cloudflare changes them rarely, so check again at each security review).
+ */
+const NOT_THE_CALLER = [
+  '10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', '127.0.0.0/8', '169.254.0.0/16', '100.64.0.0/10',
+  '::1/128', 'fc00::/7', 'fe80::/10',
+  '173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18',
+  '190.93.240.0/20', '188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13',
+  '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+  '2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+].map((cidr) => {
+  const [base, bits] = cidr.split('/')
+  const address = readAddress(base)!
+  const shift = BigInt((address.v4 ? 32 : 128) - Number(bits))
+  return { v4: address.v4, shift, prefix: address.value >> shift }
+})
+
+const isCaller = (a: Address) => !NOT_THE_CALLER.some((r) => r.v4 === a.v4 && a.value >> r.shift === r.prefix)
+
+/**
+ * The rate-limit key for an address: IPv4 as written, IPv6 as its /64 network ("2001:db8:0:1::/64"), since one home or
+ * phone connection usually has a whole /64 and a caller can't get a fresh bucket by changing the last half.
+ */
+const bucket = (a: Address) => (a.v4 ? a.parts.join('.') : `${a.parts.slice(0, 4).map((g) => g.toString(16)).join(':')}::/64`)
+
+/**
+ * The caller's address, for the per-IP limit. Supabase documents no client-IP header for Edge Functions. A caller can
+ * send their own X-Forwarded-For, and each proxy adds the address it got the request from after it ("spoofed,<real ip>",
+ * github.com/orgs/supabase/discussions/34647), so only the right-hand end can be trusted. Walking from the right, hops
+ * that are never the caller (NOT_THE_CALLER: the platform's own proxies) are skipped, and the first public address is
+ * the caller. An unreadable hop before that, or none left, is UNKNOWN_IP (one shared, stricter bucket).
+ * Release check: confirm on live that real requests get a readable one.
  */
 export function clientIp(headers: Headers): string {
-  const last = (headers.get('x-forwarded-for') ?? '').split(',').pop()?.trim() ?? ''
-  return (last.includes(':') ? ipv6Network(last) : ipv4(last)) ?? UNKNOWN_IP
+  const hops = (headers.get('x-forwarded-for') ?? '').split(',').map((h) => h.trim())
+  for (let i = hops.length - 1; i >= 0; i--) {
+    const address = readAddress(hops[i])
+    if (!address) return UNKNOWN_IP
+    if (isCaller(address)) return bucket(address)
+  }
+  return UNKNOWN_IP
 }
 
 /**

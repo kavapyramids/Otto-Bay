@@ -2,7 +2,7 @@
 // - request { email, captchaToken }: the robot check (never skipped), then, if the email secrets are set, the limits and
 //   (for a known, active work email) a fresh link token in public.pin_reset_request. Only its SHA-256 is stored; the
 //   token itself goes in the email, in the link's fragment (#), which never reaches a server log or a Referer.
-//   The reply is the same whether or not the email is known or the limits were hit. The one other reply,
+//   The reply is the same whether or not the email is known or the limits (or the shop's 50 emails a day) were hit. The one other reply,
 //   { status: 'not_set_up' }, says only that email isn't set up yet (RESEND_API_KEY or EMAIL_FROM missing).
 // - reset { token, newPin, captchaToken }: the robot check, then public.pin_reset_use checks the limits (per address,
 //   and 3 taken PINs a link), uses up the link and logs the reset, all at once; then the PIN is set with the admin API
@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
   const admin = createClient(url, adminKey, { auth: { persistSession: false, autoRefreshToken: false } })
   try {
     // Both actions: a reset tries a new PIN against everyone's, so it gets the robot check too.
-    if (!(await turnstilePassed(turnstileSecret, request.captchaToken, ip))) return reply(400, { error: "The robot check didn't work. Try again." })
+    if (!(await turnstilePassed(turnstileSecret, request.captchaToken))) return reply(400, { error: "The robot check didn't work. Try again." })
     if (request.action === 'request') {
       if (!emailSetUp()) return reply(200, { status: 'not_set_up' })
       // An email that can't be anyone's gets the same reply as an unknown one, and isn't counted (it tests nobody).
@@ -64,7 +64,10 @@ Deno.serve(async (req) => {
   }
 })
 
-/** Stores a fresh link for a known, active work email and sends it. The caller's reply doesn't depend on any of it. */
+/**
+ * Stores a fresh link for a known, active work email and sends it to the work email as the database stores it (never
+ * the address as typed). The caller's reply doesn't depend on any of it.
+ */
 async function requestLink(admin: SupabaseClient, email: string, ipHash: string, ipUnknown: boolean, adminKey: string): Promise<void> {
   const token = newResetToken()
   const { data, error } = await admin.rpc('pin_reset_request', {
@@ -75,8 +78,12 @@ async function requestLink(admin: SupabaseClient, email: string, ipHash: string,
     p_token_hash: await tokenHash(token),
   })
   if (error) throw new Error(`request link (${error.code ?? 'no code'})`)
-  if (data !== 'send') return
-  const sending = sendEmail(email, resetPinEmail(token, Deno.env.get('APP_URL') || PRODUCTION))
+  const row = (data as { outcome: string; email: string | null; alarm: boolean }[] | null)?.[0]
+  if (!row) throw new Error('request link (no row)')
+  // An alarm for Karlos, in the function's logs: no email, no address.
+  if (row.alarm) console.warn('forgot-pin: 50 reset emails in the last 24 hours; no more go out until that falls')
+  if (row.outcome !== 'send' || !row.email) return
+  const sending = sendEmail(row.email, resetPinEmail(token, Deno.env.get('APP_URL') || PRODUCTION))
   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(sending)
   else await sending
 }
