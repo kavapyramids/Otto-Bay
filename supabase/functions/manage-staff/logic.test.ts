@@ -1,5 +1,23 @@
 import { describe, expect, it } from 'vitest'
-import { freeLogin, newPin, PIN_LIMIT, readRequest } from './logic.ts'
+import { NEW_PIN_SHAPE, PIN_TAKEN } from '../_shared/guard.ts'
+import { freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, uniquePin, WRONG_OLD_PIN } from './logic.ts'
+
+describe('refusalWords', () => {
+  it("passes on the database's own refusals: a plain raise (P0001) and its three deliberate 42501s", () => {
+    for (const message of ['Only a general manager can change or appoint managers.', "You can't turn off your own login.", 'Unknown staff member.'])
+      expect(refusalWords({ code: 'P0001', message })).toBe(message)
+    for (const message of ['You are not signed in as a staff member.', 'You are not allowed to do that.', 'This login is turned off. Ask Tracy or RJ.'])
+      expect(refusalWords({ code: '42501', message })).toBe(message)
+  })
+
+  it('keeps anything else back: Postgres permission errors, constraints, bugs and missing codes', () => {
+    expect(refusalWords({ code: '42501', message: 'permission denied for function add_staff' })).toBeNull()
+    expect(refusalWords({ code: '23505', message: 'duplicate key value violates unique constraint "staff_login_key"' })).toBeNull()
+    expect(refusalWords({ code: '22023', message: 'pin_change_check needs the address hash.' })).toBeNull()
+    expect(refusalWords({ code: 'PGRST202', message: 'Could not find the function' })).toBeNull()
+    expect(refusalWords({ message: 'fetch failed' })).toBeNull()
+  })
+})
 
 describe('freeLogin', () => {
   it('is the first name in lowercase letters and digits', () => {
@@ -32,15 +50,38 @@ describe('freeLogin', () => {
 })
 
 describe('newPin', () => {
-  it('is 6 digits, padded with zeros', () => {
-    expect(newPin((b) => b.fill(42))).toBe('000042')
-    expect(newPin()).toMatch(/^\d{6}$/)
+  it('is 8 digits, padded with zeros', () => {
+    expect(newPin((b) => b.fill(42))).toBe('00000042')
+    expect(newPin()).toMatch(/^\d{8}$/)
   })
 
-  it('throws away values past the last whole million, so every PIN is equally likely', () => {
-    const values = [PIN_LIMIT, 2 ** 32 - 1, 1_234_567]
-    expect(newPin((b) => b.fill(values.shift()!))).toBe('234567')
+  it('throws away values past the last whole hundred million, so every PIN is equally likely', () => {
+    expect(PIN_LIMIT).toBe(4_200_000_000)
+    const values = [PIN_LIMIT, 2 ** 32 - 1, 1_234_567_890]
+    expect(newPin((b) => b.fill(values.shift()!))).toBe('34567890')
     expect(values).toEqual([])
+  })
+})
+
+describe('uniquePin', () => {
+  it('keeps making PINs until one is nobody else\'s', async () => {
+    const made = ['11111111', '22222222', '33333333']
+    const asked: string[] = []
+    const pin = await uniquePin(
+      async (p) => {
+        asked.push(p)
+        return p !== '33333333'
+      },
+      () => made.shift()!,
+    )
+    expect(pin).toBe('33333333')
+    expect(asked).toEqual(['11111111', '22222222', '33333333'])
+  })
+
+  it('gives up rather than hand out a PIN someone already has', async () => {
+    let tries = 0
+    await expect(uniquePin(async () => (tries++, true))).rejects.toThrow('Could not find a free PIN.')
+    expect(tries).toBe(10)
   })
 })
 
@@ -50,6 +91,20 @@ describe('readRequest', () => {
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
     expect(readRequest({ action: 'reset_pin', staffId: id })).toEqual({ action: 'reset_pin', staffId: id })
     expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
+  })
+
+  it('reads a Change PIN: the PIN now may be 6 to 8 numbers, the new one must be 8', () => {
+    expect(readRequest({ action: 'change_pin', oldPin: '123456', newPin: '12345678', captchaToken: 't' })).toEqual({
+      action: 'change_pin',
+      oldPin: '123456',
+      newPin: '12345678',
+      captchaToken: 't',
+    })
+    expect(readRequest({ action: 'change_pin', oldPin: '12345678', newPin: '87654321' })).toMatchObject({ captchaToken: null })
+    expect(readRequest({ action: 'change_pin', oldPin: '12345', newPin: '12345678' })).toBe(WRONG_OLD_PIN)
+    expect(readRequest({ action: 'change_pin', oldPin: '12345678', newPin: '123456' })).toBe(NEW_PIN_SHAPE)
+    expect(NEW_PIN_SHAPE).toBe('A PIN is 8 numbers.')
+    expect(PIN_TAKEN).toBe('Choose a different PIN.')
   })
 
   it('refuses anything else in plain words', () => {

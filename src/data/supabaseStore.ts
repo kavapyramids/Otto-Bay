@@ -3,7 +3,7 @@ import { HISTORY_PAGE } from '../domain/history.ts'
 import { rangeStart } from '../domain/reports.ts'
 import type { Database } from './database.types.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
-import { CAR_ACTIONS, type AppState, type DataStore } from './store.ts'
+import { CAR_ACTIONS, type AppState, type DataStore, type MyProfile } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
 const RELOAD_DELAY_MS = 250
@@ -39,7 +39,7 @@ function check<T>({ data, error }: { data: T | null; error: { message: string } 
 const MANAGE_STAFF = 'manage-staff'
 
 /** The words to show for a refused Edge Function call: its own { error } when it sent one. */
-async function functionError(error: unknown): Promise<string> {
+export async function functionError(error: unknown): Promise<string> {
   if (error instanceof FunctionsHttpError) {
     try {
       const body = (await error.context.json()) as { error?: unknown }
@@ -87,6 +87,12 @@ export function createSupabaseStore(db: Db): DataStore {
       log: log.map(toLog),
       photos: check(photos).map(toPhoto),
     }
+  }
+
+  async function myProfile(staffId: string): Promise<MyProfile> {
+    const { data: row, error } = await db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle()
+    if (error) throw new Error(error.message)
+    return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false }
   }
 
   return {
@@ -212,6 +218,26 @@ export function createSupabaseStore(db: Db): DataStore {
     async carStatusLog(rego) {
       const rows = check(await db.from('task_log').select('*').eq('rego', rego).in('action', CAR_ACTIONS).order('id', { ascending: false }).limit(HISTORY_PAGE))
       return rows.map(toLog)
+    },
+
+    // Work emails live in their own table (staff_emails): row-level security shows your own row, or everyone's to
+    // Tracy and RJ. They are never part of load(), so they don't ride along with every reload.
+    myProfile,
+
+    async workEmails() {
+      const rows = check(await db.from('staff_emails').select('staff_id, work_email').not('work_email', 'is', null))
+      return Object.fromEntries(rows.map((r) => [r.staff_id, r.work_email!]))
+    },
+
+    async setWorkEmail(_staffId, targetId, email) {
+      // Blank clears it, the same as null.
+      check(await db.rpc('set_work_email', { p_staff: targetId, p_email: email ?? '' }))
+      return load()
+    },
+
+    async setEmailReadyAlerts(staffId, on) {
+      check(await db.rpc('set_email_ready_alerts', { p_on: on }))
+      return myProfile(staffId)
     },
 
     // Both act for the signed-in person only (the functions use auth.uid()), so the staff id isn't sent.

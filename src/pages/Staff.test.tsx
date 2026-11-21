@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
@@ -13,14 +13,18 @@ import Staff from './Staff.tsx'
 
 afterEach(cleanup)
 
+const EMPTY: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+
 /** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that hands back a new PIN. */
-function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj'): Backend {
+function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', extra: Partial<DataStore> = {}): Backend {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
   const store = {
     load: async () => state,
     subscribe: () => () => {},
     resetPin: async () => ({ state, pin: '482913' }),
+    workEmails: async () => ({}),
+    ...extra,
   } as unknown as DataStore
   return { source: 'supabase', store, auth }
 }
@@ -58,6 +62,77 @@ describe('only a GM manages managers', () => {
   })
 })
 
+describe('work emails (Phase 10)', () => {
+  it('Tracy sees an email, changes it (tidied) and the rule refuses a bad one before asking the store', async () => {
+    let emails: Record<string, string> = { rosie: 'rosie@example.com' }
+    const setWorkEmail = vi.fn(async (_me: string, id: string, email: string | null) => {
+      emails = { ...emails, [id]: email! }
+      return { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+    })
+    renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => emails, setWorkEmail }))
+    expect(await screen.findByText('rosie@example.com')).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Change Rosie' }))
+    const input = screen.getByLabelText('Work email')
+    expect((input as HTMLInputElement).value).toBe('rosie@example.com')
+    await userEvent.clear(input)
+    await userEvent.type(input, 'rosie@example')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('alert').textContent).toBe("That doesn't look like an email address.")
+    expect(setWorkEmail).not.toHaveBeenCalled()
+
+    await userEvent.clear(input)
+    await userEvent.type(input, ' Rosie.B@Example.com ')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(setWorkEmail).toHaveBeenCalledWith('tracy', 'rosie', 'rosie.b@example.com')
+    expect(await screen.findByText('rosie.b@example.com')).toBeTruthy()
+  })
+
+  it("won't touch an email it couldn't load: the box is off and a rename leaves it alone", async () => {
+    const setWorkEmail = vi.fn()
+    const updateStaff = vi.fn(async () => EMPTY)
+    renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => Promise.reject(new Error('offline')), setWorkEmail, updateStaff }))
+    expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load work emails")
+    await userEvent.click(screen.getByRole('button', { name: 'Change Rosie' }))
+    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(true)
+    const name = screen.getAllByLabelText('First name')[1]
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Rosa')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(updateStaff).toHaveBeenCalled()
+    expect(setWorkEmail).not.toHaveBeenCalled()
+  })
+
+  it('an email that arrives after the form opened fills the box, and a rename alone leaves it alone', async () => {
+    let arrive: (found: Record<string, string>) => void = () => {}
+    const setWorkEmail = vi.fn()
+    const updateStaff = vi.fn(async () => EMPTY)
+    const workEmails = () => new Promise<Record<string, string>>((resolve) => (arrive = resolve))
+    renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails, setWorkEmail, updateStaff }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Change Rosie' }))
+    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(true)
+    act(() => arrive({ rosie: 'rosie@example.com' }))
+    await waitFor(() => expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('rosie@example.com'))
+    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(false)
+    const name = screen.getAllByLabelText('First name')[1]
+    await userEvent.clear(name)
+    await userEvent.type(name, 'Rosa')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(updateStaff).toHaveBeenCalled()
+    expect(setWorkEmail).not.toHaveBeenCalled()
+  })
+
+  it('clearing the box clears the email', async () => {
+    const setWorkEmail = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }))
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { workEmails: async () => ({ eyad: 'eyad@example.com' }), setWorkEmail }))
+    await screen.findByText('eyad@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Change Eyad' }))
+    await userEvent.clear(screen.getByLabelText('Work email'))
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(setWorkEmail).toHaveBeenCalledWith('rj', 'eyad', null)
+  })
+})
+
 describe('Change PIN', () => {
   const fill = async (old: string, next: string, again: string) => {
     for (const [label, value] of [['Your PIN now', old], ['New PIN', next], ['New PIN again', again]]) {
@@ -71,17 +146,17 @@ describe('Change PIN', () => {
   it('checks the new PIN first, then changes it', async () => {
     const changePin = vi.fn(async () => {})
     renderPage(<ChangePin />, pinBackend(changePin))
-    await fill('111111', '222222', '222223')
+    await fill('111111', '22222222', '22222223')
     expect(screen.getByRole('alert').textContent).toBe("The new PINs don't match.")
     expect(changePin).not.toHaveBeenCalled()
-    await fill('111111', '222222', '222222')
-    expect(changePin).toHaveBeenCalledWith('111111', '222222', undefined)
+    await fill('111111', '22222222', '22222222')
+    expect(changePin).toHaveBeenCalledWith('111111', '22222222', undefined)
     expect((await screen.findByRole('status')).textContent).toBe('Your PIN is changed.')
   })
 
-  it("shows sign-in's own words when the old PIN is wrong", async () => {
-    renderPage(<ChangePin />, pinBackend(async () => Promise.reject(new Error("That PIN didn't match. Try again."))))
-    await fill('111111', '222222', '222222')
-    expect((await screen.findByRole('alert')).textContent).toBe("That PIN didn't match. Try again.")
+  it("shows the server's words when the PIN now is wrong (an old 6-number PIN is still accepted)", async () => {
+    renderPage(<ChangePin />, pinBackend(async () => Promise.reject(new Error("Your PIN now didn't match. Try again."))))
+    await fill('111111', '22222222', '22222222')
+    expect((await screen.findByRole('alert')).textContent).toBe("Your PIN now didn't match. Try again.")
   })
 })

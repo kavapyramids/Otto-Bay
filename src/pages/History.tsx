@@ -11,6 +11,7 @@ import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, w
 import { canEditYards } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
+import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
 
 const dayId = (label: string) => `history-day-${label.replace(/\s+/g, '-')}`
@@ -51,7 +52,7 @@ export default function History() {
       },
       (e: unknown) => {
         if (!live) return
-        setFailed(e instanceof Error ? e.message : String(e))
+        setFailed(words(e))
         setLoadedFor(`${key}#${page}`)
       },
     )

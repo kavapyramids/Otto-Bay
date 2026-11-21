@@ -17,7 +17,7 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 
 ## What Groomers Bay does
 
-**Finding your way round.** The tabs depend on who you are: the office sees **Office** and **Map** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel.
+**Finding your way round.** The tabs depend on who you are: the office sees **Office** and **Map** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel. Your name at the top right opens a small menu: a groomer's shift status, **Profile** and **Sign out**.
 
 **For the office (sales and managers)**
 - **Today so far** sits at the top of the Office page: jobs done, on the go and waiting as a row of squares, with the average wait, the average job time and how many finished on time. Tap it to drop down the **job chart**: one line per job, pale for the wait and dark for the job, with a Now line.
@@ -70,11 +70,21 @@ The current task is never interrupted.
 - the person who asked hears when their job is started, claimed, finished, flagged, put back in the queue or moved to Any groomer;
 - the branch manager and general manager hear about every flag.
 
-Tap **Turn on alerts** in the header to allow notifications on that device, and **Turn off alerts on this device** to stop them. On iPhone, add Groomers Bay to the Home Screen first (Share, then Add to Home Screen) and turn alerts on from there. When the app is open and on screen you get the banner only, never a double.
+The **Profile** page also has an email switch: **Email me when a car I asked for is ready**. When a groomer finishes a Groom job and the car becomes Ready, the person who asked for that job gets one email with the car, its yard and bay, and a link to the map, if they have a work email and the switch on. A car made Ready with the Cleaned button has no job behind it, so it sends no email. These emails are built but off until the email service is set up (see Using it for real).
 
-**Staff and PINs (branch manager and general manager).** The **Staff** page (`/staff`) adds someone (first name and role), renames them, changes their role, turns a login off or back on, and resets a PIN, without a developer. A new or reset PIN shows once on screen, hidden until tapped, to hand over in person; it's never stored or logged. A turned-off login can't sign in, and its history stays. There's always at least one active general manager, nobody can turn off their own login, and a groomer can't be hidden or change role while they have a job in progress. Everyone can **change their own PIN** from the link under their name.
+Tap **Turn on alerts** on your Profile page to allow notifications on that device, and **Turn off alerts on this device** to stop them. On iPhone, add Groomers Bay to the Home Screen first (Share, then Add to Home Screen) and turn alerts on from there. When the app is open and on screen you get the banner only, never a double.
 
-**Sign-in protection.** Each person signs in with their own 6-digit PIN behind a robot check (Cloudflare Turnstile). After 5 wrong PINs, sign-in waits a minute, and Supabase limits sign-in attempts as well.
+**Staff and PINs (branch manager and general manager).** The **Staff** page (`/staff`) adds someone (first name and role), renames them, changes their role, turns a login off or back on, and resets a PIN, without a developer. A new or reset PIN shows once on screen, hidden until tapped, to hand over in person; it's never stored or logged. A turned-off login can't sign in, and its history stays. There's always at least one active general manager, nobody can turn off their own login, and a groomer can't be hidden or change role while they have a job in progress. They also add each person's **work email** there (see Profile below). A new or reset PIN is 8 numbers, and nobody else has the same one.
+
+**Profile.** Your name, then **Profile** (`/profile`). It shows your name, role and work email (or "No work email yet. Ask Tracy or RJ."), and holds everything personal in one place:
+- **Change PIN:** the old PIN, then the new one twice (8 numbers). The old link `/pin` goes here.
+- **Phone alerts** on or off for this device, and the **car is ready** email switch.
+- **Appearance:** Light, Dark or **Match my device**. It's saved on that device and applied before the page paints, so there's no flash.
+- **Sign out.**
+
+**Sign-in.** There is no list of names. The screen asks for your staff PIN, and the right PIN takes you to your own dashboard. A PIN is 8 numbers and unique to one person (PINs from before Phase 10, 6 numbers, still work until they're reset). You can also sign in with your **work email and PIN**. The `pin-sign-in` function does the checking on the server, behind a robot check (Cloudflare Turnstile), and limits wrong tries: after 5 wrong PINs from one place, sign-in from there waits 15 minutes, and one work email gets at most 30 wrong tries an hour from anywhere. If 100 wrong PIN-only tries pile up across the shop in an hour, PIN-only sign-in closes until they fall back; work email and PIN stays open. The demo keeps its pick-a-person screen, since it has no PINs.
+
+**Forgot your PIN?** On the sign-in screen, enter your work email. If it's known, you get a single-use link that lasts 30 minutes, where you pick a new PIN; the answer is always the same, so it never shows whether an email is known. It's built but off until the email service is set up. Until then the screen says to ask Tracy or RJ, who can reset a PIN on the Staff page.
 
 ## Status and roadmap
 
@@ -92,9 +102,10 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 7 | Alerts when the app is closed (Web Push), staff and PIN management, security for real data | Done |
 | Phase 8 | More groomers: jobs for a named groomer or Any groomer, "I'm on it", a Groomers panel, car notes | Done |
 | Phase 9 | A clearer layout: the Map tab, tabs by role, the Office board by groomer, Today so far with a job chart, Send a job panel, folded sections, recent activity, My jobs and a phone tab bar | Done |
+| Phase 10 | Profile page with Appearance (light, dark or match the device), work emails, PIN-only sign-in with 8-number PINs, Forgot PIN and "car is ready" emails (emails off until the email service is set up) | In development |
 | Later | More branches, iPhone and Android apps | Later |
 
-The live app is at **https://groomers-bay.vercel.app**: each person taps their name and enters their own PIN, and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
+The live app is at **https://groomers-bay.vercel.app**: each person enters their own PIN (or their work email and PIN), and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
 
 ## Try it locally
 
@@ -146,9 +157,10 @@ src/
   domain/      queue order, one-job lock per groomer, claiming, time warnings, permissions, reports (each with tests)
   data/        the DataStore interface, Supabase and demo stores, sample data
   components/  task cards, board columns, Today so far, folds, activity feed, Send a job panel, task form, yard map
-  pages/       home (sign in), office dashboard, My jobs, Map, history, reports, staff
+  pages/       home (sign in), office dashboard, My jobs, Map, history, reports, staff, profile, reset PIN
 supabase/
   migrations/  tables, role rules and sample data
+  functions/   Edge Functions: manage-staff, pin-sign-in, forgot-pin, send-alerts
 docs/
   plan.md      the build plan
   handoffs/    one brief per build phase
@@ -163,13 +175,15 @@ Groomers Bay uses the Miles Toyota colours (Toyota red and near-black) so it fee
 ## Using it for real
 
 - **Install it on the phone.** Open https://groomers-bay.vercel.app in Safari (iPhone) or Chrome (Android), then Share, Add to Home Screen (iPhone) or the menu, Install app (Android). Open it from the Home Screen from then on.
-- **Turn on alerts** once on each phone, from the Home Screen app: tap Turn on alerts and allow notifications. Test it by having someone send a job while the phone is locked.
-- **Managing staff.** Tracy or RJ open Staff to add someone, then give them the PIN shown on screen in person. If someone forgets their PIN, reset it there. When someone leaves, turn their login off; their past jobs stay in History and the reports. To add a groomer, Tracy or RJ can also use **Add a groomer** on the office board.
+- **Turn on alerts** once on each phone, from the Home Screen app: open Profile, tap Turn on alerts and allow notifications. Test it by having someone send a job while the phone is locked.
+- **Managing staff.** Tracy or RJ open Staff to add someone, then give them the PIN shown on screen in person (8 numbers), and add their work email. If someone forgets their PIN, reset it there. Someone with no work email can't use Forgot PIN, so Tracy and RJ are who they ask. When someone leaves, turn their login off; their past jobs stay in History and the reports. To add a groomer, Tracy or RJ can also use **Add a groomer** on the office board.
 - **Shared phones.** Signing out stops that person's alerts on the phone; the next person turns alerts on for themselves.
 
 ## Data and privacy
 
-The app uses staff first names, regos and no customer details. Live updates carry only a job-log number, so nobody signed out ever sees a rego, and the sign-in screen shows only first names and roles. The live version stores data in New Zealand's nearest region (Sydney) and keeps it to what the job needs: who asked, what, when, and where the car is.
+The app uses staff first names, regos and no customer details. Live updates carry only a job-log number, so nobody signed out ever sees a rego, and the sign-in screen shows no names at all (the demo keeps its list of first names).
+
+**Work emails** are the one new piece of personal data (Phase 10). Tracy and RJ add them on the Staff page; only the person themselves and Tracy and RJ can read them. They are used for two things only: the "car is ready" email (when the person switches it on) and Forgot PIN. Forgot PIN always gives the same answer, so it never shows whether an email is known. Its link is in the email only: the database keeps just a one-way hash of it, the link lasts 30 minutes, works once, and is gone after 3 tries with a PIN someone else has. The limits on Forgot PIN keep only scrambled (keyed hash) versions of email and internet addresses, for an hour. No PIN is ever stored anywhere except as Supabase Auth's one-way hash, and the Staff page shows a new PIN once only. The live version stores data in New Zealand's nearest region (Sydney) and keeps it to what the job needs: who asked, what, when, and where the car is.
 
 ## Who's behind it
 

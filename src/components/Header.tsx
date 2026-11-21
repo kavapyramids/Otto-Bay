@@ -4,7 +4,6 @@ import { Link, NavLink, useLocation } from 'react-router'
 import { can, canManageStaff } from '../domain/permissions.ts'
 import type { ShiftStatus, Staff } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
-import { AlertsSetup } from './Alerts.tsx'
 import RegoSearch from './RegoSearch.tsx'
 
 const SHIFTS: [ShiftStatus, string][] = [
@@ -47,10 +46,8 @@ export default function Header() {
     <header className="border-b border-line bg-surface px-4 md:px-8">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 pt-3 pb-2 sm:pb-0">
         <Link to="/" className="flex items-center gap-3">
-          <picture>
-            <source srcSet="/brand/groomers-bay-logo-reversed.svg" media="(prefers-color-scheme: dark)" />
-            <img src="/brand/groomers-bay-logo.svg" alt="Groomers Bay" width={150} height={29} />
-          </picture>
+          <img src="/brand/groomers-bay-logo.svg" alt="Groomers Bay" width={150} height={29} className="logo-light" />
+          <img src="/brand/groomers-bay-logo-reversed.svg" alt="Groomers Bay" width={150} height={29} className="logo-dark" />
           <span className="hidden text-sm text-ink-muted sm:inline">Miles Toyota CBD</span>
         </Link>
         {me && (
@@ -74,11 +71,6 @@ export default function Header() {
         )}
       </div>
       {me && (
-        <div className="mx-auto max-w-6xl empty:hidden">
-          <AlertsSetup />
-        </div>
-      )}
-      {me && (
         <nav
           aria-label="Dashboards"
           className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:static sm:mx-auto sm:max-w-6xl sm:gap-1 sm:border-t-0 sm:bg-transparent sm:pb-0"
@@ -95,7 +87,7 @@ export default function Header() {
   )
 }
 
-/** The name button (initial, name, a groomer's status) and its small menu: shift status, Change PIN, Switch person. */
+/** The name button (initial, name, a groomer's status) and its small menu: shift status, Profile, Sign out or Switch person. */
 function AccountMenu({ me }: { me: Staff }) {
   const { authKind, signOut, act } = useApp()
   const [open, setOpen] = useState(false)
@@ -154,9 +146,6 @@ function AccountMenu({ me }: { me: Staff }) {
       </button>
       {open && (
         <div id="account-menu" className="absolute top-full right-0 z-40 mt-1 w-64 space-y-1 rounded-md border border-line bg-surface p-2 shadow-lg">
-          <p className="px-3 py-1 text-sm text-ink-muted">
-            Signed in as <span className="font-semibold text-ink">{me.name}</span>
-          </p>
           {isGroomer && (
             <div role="group" aria-label="Your status" className="space-y-1 px-1 pb-1">
               <p className="label px-2">Your status</p>
@@ -173,11 +162,9 @@ function AccountMenu({ me }: { me: Staff }) {
               ))}
             </div>
           )}
-          {authKind === 'pin' && (
-            <Link to="/pin" onClick={close} className={item}>
-              Change PIN
-            </Link>
-          )}
+          <Link to="/profile" onClick={close} className={item}>
+            Profile
+          </Link>
           <button type="button" onClick={() => void signOut()} className={item}>
             {authKind === 'pin' ? 'Sign out' : 'Switch person'}
           </button>

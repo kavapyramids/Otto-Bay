@@ -1,6 +1,9 @@
 // For a full reset only (e.g. after a database reset): creates (or resets) one Supabase Auth login per
 // seed staff member, with a fresh random 6-digit PIN each, and the matching public.staff rows.
 // Day-to-day staff changes (adding people, turning logins off, new PINs) happen on the Staff page.
+// New and reset PINs in the app are 8 numbers (Phase 10). Sign-in still takes these 6-number ones, so after a full
+// reset, Tracy and RJ reset everyone to 8 numbers on the Staff page. This script doesn't make work emails either:
+// add those on the Staff page.
 // Run from the project folder:
 //
 //   node --env-file=.env.local scripts/create-logins.mjs
@@ -54,7 +57,7 @@ writeFileSync(
     '# Groomers Bay demo logins (private: git ignores this file)',
     '',
     `Made ${new Date().toISOString()} by scripts/create-logins.mjs. Running the script again gives everyone new PINs.`,
-    'Sign in by tapping your name, then entering the PIN. The emails are placeholders on the reserved .test domain.',
+    'Sign in by entering the PIN on its own (the sign-in screen shows no names; demo mode still has them). The emails are placeholders on the reserved .test domain.',
     '',
     '| Name | Role | Login | PIN |',
     '|---|---|---|---|',

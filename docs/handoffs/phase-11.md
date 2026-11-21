@@ -86,3 +86,11 @@ Ask Karlos before each step:
 ## Found during Phase 8 (21 Nov 2026)
 - The storage policy "the groomer uploads job photos" lets any groomer upload a file into any job's folder in the `job-photos` bucket. It can't be attached to a job without `add_task_photo` (which now checks the job is theirs), so it would sit unused. Tighten the policy to the groomer's own jobs.
 - Before applying any migration, compare live's migration history (supabase_migrations.schema_migrations) with supabase/migrations/. On 21 Nov 2026, PR #10's migration (20261126000000) had been merged but never applied, and Phase 8's migration broke staff changes on live until the missing helper (private.outranks) and log_pin_reset were applied by hand. Live now has two entries for that work under different version numbers; line them up in this phase.
+
+## Found during Phase 10 (22 Nov 2026)
+- **First item for the audit: direct password sign-in through Supabase Auth.** A browser can still call Auth's password sign-in with a `<login>@groomersbay.test` address and a PIN, and a signed-in person can set their own password through Auth. Both skip `pin-sign-in`'s limits and the unique-PIN check. This path existed before Phase 10 and is guarded only by Auth's robot check and its own sign-in rate limit. Options to weigh: store each Auth password as a keyed hash of the PIN made with a function secret, so a raw PIN sent to Auth never matches (every PIN then has to be reset at the changeover); or an Auth hook that refuses direct password sign-in. Until then keep Auth's robot check on, turn on "Secure password change" with a minimum length of 8, and move everyone off 6-number PINs straight after the Phase 10 release.
+- The robot check's reply hostname is not checked in `_shared/guard.ts`.
+- A person with no work email cannot sign in while PIN-only is closed (100 wrong PIN-only tries in an hour). A burst of simultaneous wrong tries can overshoot the 100 by the size of the burst.
+- Two people choosing the same new PIN at the same instant both succeed; PIN-only sign-in then refuses both until one is reset.
+- If the database is ever set to log statements (`log_statement` of `all` or `mod`, or slow-statement logging), function arguments, PINs included, would be written to the Postgres log. Check live's settings and keep them off.
+- `scripts/create-logins.mjs` still makes 6-number PINs.

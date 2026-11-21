@@ -13,7 +13,7 @@ const stateWith = (staff = [ROSIE]): AppState => ({ staff, yards: [], sections: 
 
 function fakeBackend(signedInAs: string | null, load: DataStore['load']): Backend & { signOut: ReturnType<typeof vi.fn> } {
   const signOut = vi.fn(async () => {})
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(signedInAs), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signOut }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(signedInAs), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, signOut }
   const store = { load, subscribe: () => () => {} } as unknown as DataStore
   return { source: 'supabase', store, auth, signOut }
 }

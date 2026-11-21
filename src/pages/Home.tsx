@@ -1,47 +1,225 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { TOO_MANY_TRIES, WRONG_PIN, type SignInPerson } from '../data/backend.ts'
+import { LINK_SENT, RESET_NOT_SET_UP, USE_EMAIL, type SignInPerson } from '../data/backend.ts'
 import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
+import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
 import { ROLE_NAME } from '../lib/status.ts'
-import { addFail, readFails, waitLeft, writeFails } from '../lib/pinTries.ts'
+import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 
 /**
- * Sign-in: tap your name, then (with real logins) enter your 6-digit PIN. The names are the active staff,
- * read before anyone signs in (sign_in_list: first names and roles only).
+ * Sign-in. Real logins: no names before sign-in (Karlos, 22 Nov 2026), just the staff PIN, or a work email and PIN;
+ * the pin-sign-in Edge Function finds the person. The demo has no PINs, so it keeps its pick-a-person screen.
  */
+export default function Home() {
+  const { me, authKind } = useApp()
+  if (me) return <Navigate to={me.role === 'groomer' ? '/groomer' : '/office'} replace />
+  return authKind === 'pin' ? <PinSignIn /> : <PickPerson />
+}
+
+const LINK_BTN = 'min-h-11 text-sm font-semibold text-ink-muted underline underline-offset-4 hover:text-ink'
+
+function PinSignIn() {
+  const [forgot, setForgot] = useState(false)
+  return forgot ? <ForgotPin onBack={() => setForgot(false)} /> : <SignInForm onForgot={() => setForgot(true)} />
+}
+
+/** Forgot PIN: a work email and the robot check. The forgot-pin Edge Function emails a link if the email is known. */
+function ForgotPin({ onBack }: { onBack: () => void }) {
+  const { forgotPin } = useApp()
+  const [answer, setAnswer] = useState<string | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [token, setToken] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  // The result is read out by the always-there status line, and focus goes to it so it isn't lost when the form goes.
+  useEffect(() => {
+    if (answer) statusRef.current?.focus()
+  }, [answer])
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const email = String(new FormData(e.currentTarget).get('email') ?? '')
+    setBusy(true)
+    setProblem(null)
+    try {
+      setAnswer((await forgotPin(email, token ?? undefined)) === 'not_set_up' ? RESET_NOT_SET_UP : LINK_SENT)
+    } catch (err) {
+      // Only the robot check or a failure: never anything about the email.
+      setProblem(words(err))
+    } finally {
+      setTries((n) => n + 1)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <section className="mx-auto max-w-sm space-y-2">
+      <form onSubmit={submit} aria-labelledby="forgot-title" className="space-y-4 rounded-md border border-line bg-surface p-4">
+        <h1 id="forgot-title" className="font-display text-[28px] leading-8 font-bold">
+          Forgot your PIN?
+        </h1>
+        <p ref={statusRef} role="status" tabIndex={-1} className="font-semibold outline-none empty:hidden">
+          {answer}
+        </p>
+        {!answer && (
+          <>
+            <p className="text-ink-muted">We'll email a link to choose a new PIN.</p>
+            <label className="grid gap-1">
+              <span className="label">Work email</span>
+              <input name="email" type="email" inputMode="email" autoComplete="username" maxLength={254} required autoFocus />
+            </label>
+            <Captcha onToken={setToken} resetKey={tries} />
+            {problem && (
+              <p role="alert" className="font-semibold text-red-text">
+                {problem}
+              </p>
+            )}
+            <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>
+              Send
+            </button>
+          </>
+        )}
+      </form>
+      <button type="button" onClick={onBack} className={LINK_BTN}>
+        Back to sign in
+      </button>
+    </section>
+  )
+}
+
+function SignInForm({ onForgot }: { onForgot: () => void }) {
+  const { signIn } = useApp()
+  // Not remembered between visits: PIN only is where everyone starts.
+  const [withEmail, setWithEmail] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [token, setToken] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const data = new FormData(form)
+    const pin = String(data.get('pin') ?? '')
+    const email = withEmail ? String(data.get('email') ?? '') : null
+    setBusy(true)
+    setMessage(null)
+    try {
+      await signIn(email, pin, token ?? undefined)
+    } catch (err) {
+      const text = words(err)
+      setMessage(text)
+      // PIN-only sign-in is closed for now: switch to work email and PIN, which stays open.
+      if (text === USE_EMAIL) return setWithEmail(true)
+      // Keep the email; clear the PIN for the next try.
+      const pinField = form.elements.namedItem('pin') as HTMLInputElement
+      pinField.value = ''
+      pinField.focus()
+    } finally {
+      // A robot-check token works once: each try gets a fresh check.
+      setTries((n) => n + 1)
+      setBusy(false)
+    }
+  }
+
+  function switchWay() {
+    setWithEmail((w) => !w)
+    setMessage(null)
+  }
+
+  const pinField = (
+    <input
+      id="pin"
+      name="pin"
+      type="password"
+      inputMode="numeric"
+      autoComplete="current-password"
+      pattern={`[0-9]{${SIGN_IN_PIN_MIN},${PIN_LENGTH}}`}
+      minLength={SIGN_IN_PIN_MIN}
+      maxLength={PIN_LENGTH}
+      required
+      autoFocus={!withEmail}
+      aria-labelledby={withEmail ? 'pin-label' : 'sign-in-title'}
+      aria-invalid={message ? true : undefined}
+      aria-describedby={message ? 'sign-in-problem' : undefined}
+      className="font-mono text-2xl tracking-[0.3em]"
+    />
+  )
+
+  return (
+    <section className="mx-auto max-w-sm space-y-2">
+      <form onSubmit={submit} aria-labelledby="sign-in-title" className="space-y-4 rounded-md border border-line bg-surface p-4">
+        <h1 id="sign-in-title" className="font-display text-[28px] leading-8 font-bold">
+          {withEmail ? 'Sign in with your work email' : 'Please enter your staff PIN'}
+        </h1>
+        {withEmail ? (
+          <>
+            <label className="grid gap-1">
+              <span className="label">Work email</span>
+              <input name="email" type="email" inputMode="email" autoComplete="username" maxLength={254} required autoFocus />
+            </label>
+            <div className="grid gap-1">
+              <label id="pin-label" htmlFor="pin" className="label">
+                PIN
+              </label>
+              {pinField}
+            </div>
+          </>
+        ) : (
+          pinField
+        )}
+        <Captcha onToken={setToken} resetKey={tries} />
+        {message && (
+          <p id="sign-in-problem" role="alert" className="font-semibold text-red-text">
+            {message}
+          </p>
+        )}
+        <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>
+          Sign in
+        </button>
+      </form>
+      <div className="flex flex-wrap gap-x-6">
+        <button type="button" onClick={switchWay} className={LINK_BTN}>
+          {withEmail ? 'Sign in with just your PIN' : 'Sign in with your work email instead'}
+        </button>
+        <button type="button" onClick={onForgot} className={LINK_BTN}>
+          Forgot your PIN?
+        </button>
+      </div>
+    </section>
+  )
+}
+
 const GROUPS: { title: string; roles: Role[] }[] = [
   { title: 'Groomer', roles: ['groomer'] },
   { title: 'Office', roles: ['sales'] },
   { title: 'Managers', roles: ['gm', 'manager'] },
 ]
 
-
-export default function Home() {
-  const { me, authKind, signIn, signInList } = useApp()
-  const [person, setPerson] = useState<SignInPerson | null>(null)
+/** The demo's sign-in: tap your name (active staff from the demo store). */
+function PickPerson() {
+  const { signIn, signInList } = useApp()
   const [people, setPeople] = useState<SignInPerson[] | null>(null)
   const [listError, setListError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (me) return
     let gone = false
     signInList().then(
       (list) => !gone && setPeople(list),
-      (e: unknown) => !gone && setListError(e instanceof Error ? e.message : String(e)),
+      (e: unknown) => !gone && setListError(words(e)),
     )
     return () => {
       gone = true
     }
-  }, [me, signInList, attempt])
+  }, [signInList, attempt])
 
-  if (me) return <Navigate to={me.role === 'groomer' ? '/groomer' : '/office'} replace />
-  if (person) return <PinForm person={person} onBack={() => setPerson(null)} />
   if (listError) {
     return (
       <div role="alert" className="mx-auto max-w-sm space-y-3">
@@ -61,17 +239,9 @@ export default function Home() {
   }
   if (!people) return <p className="text-ink-muted">Loading names…</p>
 
-  function pick(p: SignInPerson) {
-    if (authKind === 'pin') setPerson(p)
-    else void signIn(p.id)
-  }
-
   return (
     <section className="mx-auto max-w-xl space-y-6">
-      <PageHead
-        title="Who's using Groomers Bay?"
-        note={authKind === 'pin' ? 'Tap your name, then enter your PIN.' : 'Pick yourself. You can switch person from your name menu at any time.'}
-      />
+      <PageHead title="Who's using Groomers Bay?" note="Pick yourself. You can switch person from your name menu at any time." />
       {GROUPS.map((group) => (
         <div key={group.title} className="space-y-2">
           <h2 className="label">{group.title}</h2>
@@ -80,7 +250,7 @@ export default function Home() {
               <li key={p.id}>
                 <button
                   type="button"
-                  onClick={() => pick(p)}
+                  onClick={() => void signIn(p.id)}
                   className="w-full rounded-md border border-line bg-surface p-4 text-left hover:border-ink"
                 >
                   <span className="block font-display text-xl font-semibold">{p.name}</span>
@@ -92,86 +262,5 @@ export default function Home() {
         </div>
       ))}
     </section>
-  )
-}
-
-function PinForm({ person, onBack }: { person: SignInPerson; onBack: () => void }) {
-  const { signIn } = useApp()
-  const [wrong, setWrong] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [token, setToken] = useState<string | null>(null)
-  const [tries, setTries] = useState(0)
-  const [waiting, setWaiting] = useState(() => waitLeft(readFails(person.id), Date.now()) > 0)
-
-  // After 5 wrong PINs the form waits a minute (lib/pinTries.ts), then opens again by itself.
-  useEffect(() => {
-    if (!waiting) return
-    const left = waitLeft(readFails(person.id), Date.now())
-    const timer = setTimeout(() => setWaiting(false), left)
-    return () => clearTimeout(timer)
-  }, [waiting, person.id])
-
-  async function submit(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const form = e.currentTarget
-    const pin = String(new FormData(form).get('pin') ?? '')
-    setBusy(true)
-    try {
-      await signIn(person.id, pin, token ?? undefined)
-      writeFails(person.id, [])
-    } catch (err) {
-      const text = err instanceof Error ? err.message : String(err)
-      if (text === WRONG_PIN) {
-        const fails = addFail(readFails(person.id), Date.now())
-        writeFails(person.id, fails)
-        if (waitLeft(fails, Date.now()) > 0) setWaiting(true)
-      }
-      if (text === TOO_MANY_TRIES) setWaiting(true)
-      setWrong(text)
-      form.reset()
-      form.querySelector('input')?.focus()
-    } finally {
-      // A robot-check token works once: each try gets a fresh check.
-      setTries((n) => n + 1)
-      setBusy(false)
-    }
-  }
-
-  const message = waiting ? TOO_MANY_TRIES : wrong
-
-  return (
-    <form onSubmit={submit} className="mx-auto max-w-sm space-y-4 rounded-md border border-line bg-surface p-4">
-      <label className="grid gap-2">
-        <span className="font-display text-[28px] leading-8 font-bold">Hi {person.name}. Enter your PIN.</span>
-        <input
-          name="pin"
-          type="password"
-          inputMode="numeric"
-          autoComplete="off"
-          aria-invalid={message ? true : undefined}
-          pattern="[0-9]{6}"
-          minLength={6}
-          maxLength={6}
-          required
-          autoFocus
-          aria-describedby={message ? 'pin-wrong' : undefined}
-          className="font-mono text-2xl tracking-[0.3em]"
-        />
-      </label>
-      <Captcha onToken={setToken} resetKey={tries} />
-      {message && (
-        <p id="pin-wrong" role="alert" className="font-semibold text-red-text">
-          {message}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy || waiting || (captchaOn && !token)} className={BTN_MAIN}>
-          Sign in
-        </button>
-        <button type="button" onClick={onBack} className={BTN}>
-          Not {person.name}?
-        </button>
-      </div>
-    </form>
   )
 }

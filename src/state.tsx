@@ -3,6 +3,7 @@ import { defaultBackend, type Auth, type Backend } from './data/backend.ts'
 import type { AppState, DataStore } from './data/store.ts'
 import type { Staff } from './domain/types.ts'
 import { turnOffPush } from './lib/notify.ts'
+import { words } from './lib/words.ts'
 
 /**
  * The one app-wide hook: who is signed in (demo pick or Supabase PIN login), the AppState from the DataStore
@@ -23,6 +24,8 @@ interface AppContextValue {
   signIn: Auth['signIn']
   signInList: Auth['signInList']
   changePin: Auth['changePin']
+  forgotPin: Auth['forgotPin']
+  resetPin: Auth['resetPin']
   signOut: () => Promise<void>
   now: Date
   /** Runs one store write. Returns the new state, or null (and shows the error) if the store refuses it. */
@@ -35,7 +38,6 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null)
 
-const message = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 export function AppProvider({ children, backend = defaultBackend() }: { children: ReactNode; backend?: Backend }) {
   const { store, auth } = backend
@@ -66,7 +68,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
           setLoadError(null)
         },
         (e: unknown) => {
-          if (seq === latest.current) setLoadError(message(e))
+          if (seq === latest.current) setLoadError(words(e))
         },
       )
     }
@@ -93,7 +95,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
         setError(null)
         return next
       } catch (e) {
-        setError(message(e))
+        setError(words(e))
         return null
       } finally {
         writing.current = false
@@ -109,7 +111,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
       await auth.signOut()
       setError(null)
     } catch (e) {
-      setError(message(e))
+      setError(words(e))
     }
   }, [auth, store, meId])
 
@@ -126,7 +128,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
   return (
     <AppContext
-      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, signOut, now, act, error, clearError: () => setError(null), store }}
+      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, forgotPin: auth.forgotPin, resetPin: auth.resetPin, signOut, now, act, error, clearError: () => setError(null), store }}
     >
       {children}
     </AppContext>

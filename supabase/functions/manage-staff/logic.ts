@@ -3,6 +3,8 @@
  * No Deno globals here, so Vitest tests it alongside the app.
  */
 
+import { isNewPin, isSignInPin, NEW_PIN_SHAPE, PIN_LENGTH, readToken } from '../_shared/guard.ts'
+
 export type Role = 'groomer' | 'sales' | 'manager' | 'gm'
 const ROLES: readonly string[] = ['groomer', 'sales', 'manager', 'gm']
 
@@ -10,14 +12,24 @@ export type StaffRequest =
   | { action: 'add'; name: string; role: Role }
   | { action: 'reset_pin'; staffId: string }
   | { action: 'set_active'; staffId: string; active: boolean }
+  | { action: 'change_pin'; oldPin: string; newPin: string; captchaToken: string | null }
 
 const NONSENSE = "That request didn't make sense."
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** The words for a refused Change PIN when their PIN now is wrong (the others are in ../_shared/guard.ts). */
+export const WRONG_OLD_PIN = "Your PIN now didn't match. Try again."
 
 /** The request, or the plain words to send back when it's wrong. The database checks the rules again. */
 export function readRequest(body: unknown): StaffRequest | string {
   if (typeof body !== 'object' || body === null) return NONSENSE
   const b = body as Record<string, unknown>
+  if (b.action === 'change_pin') {
+    // The PIN they have now may still be one of the old 6-number ones; the new one must be 8 numbers.
+    if (!isSignInPin(b.oldPin)) return WRONG_OLD_PIN
+    if (!isNewPin(b.newPin)) return NEW_PIN_SHAPE
+    return { action: 'change_pin', oldPin: b.oldPin, newPin: b.newPin, captchaToken: readToken(b.captchaToken) }
+  }
   if (b.action === 'add') {
     const name = typeof b.name === 'string' ? b.name.trim() : ''
     if (name.length < 1 || name.length > 30) return 'A name needs 1 to 30 characters.'
@@ -29,6 +41,24 @@ export function readRequest(body: unknown): StaffRequest | string {
   if (b.action === 'reset_pin') return { action: 'reset_pin', staffId: b.staffId }
   if (typeof b.active !== 'boolean') return NONSENSE
   return { action: 'set_active', staffId: b.staffId, active: b.active }
+}
+
+/** The 42501 refusals the database raises on purpose (private.caller, private.deny, pin_change_check). */
+const DELIBERATE_42501 = new Set([
+  'You are not signed in as a staff member.',
+  'You are not allowed to do that.',
+  'This login is turned off. Ask Tracy or RJ.',
+])
+
+/**
+ * The words to show for a database error, or null when it isn't one of the database's own deliberate refusals. Those
+ * are a plain `raise exception` (SQLSTATE P0001) and the three 42501s above; anything else (Postgres's own "permission
+ * denied for ...", a constraint, a bug) is logged by its code and gets the generic reply instead.
+ */
+export function refusalWords(error: { code?: string; message: string }): string | null {
+  if (error.code === 'P0001') return error.message
+  if (error.code === '42501' && DELIBERATE_42501.has(error.message)) return error.message
+  return null
 }
 
 /** Same as the staff_login_format check in the database: a letter, then up to 23 letters or digits. */
@@ -54,15 +84,27 @@ export function freeLogin(name: string, taken: ReadonlySet<string>): string {
   }
 }
 
-const PIN_RANGE = 1_000_000
-/** The last whole million below 2^32: values at or past it are thrown away so no PIN comes up more often. */
+const PIN_RANGE = 10 ** PIN_LENGTH
+/** The last whole PIN_RANGE below 2^32: values at or past it are thrown away so no PIN comes up more often. */
 export const PIN_LIMIT = Math.floor(2 ** 32 / PIN_RANGE) * PIN_RANGE
 
-/** A random 6-digit PIN from the platform's secure random numbers. */
+/** A random PIN_LENGTH-digit PIN from the platform's secure random numbers. */
 export function newPin(random: (buf: Uint32Array) => Uint32Array = (buf) => crypto.getRandomValues(buf)): string {
   const buf = new Uint32Array(1)
   for (;;) {
     const value = random(buf)[0]
-    if (value < PIN_LIMIT) return String(value % PIN_RANGE).padStart(6, '0')
+    if (value < PIN_LIMIT) return String(value % PIN_RANGE).padStart(PIN_LENGTH, '0')
   }
+}
+
+/** With 10^8 PINs and a handful of staff, a clash is about one in ten million: 10 tries never runs out in practice. */
+const PIN_TRIES = 10
+
+/** A new PIN nobody else has (PIN-only sign-in needs each PIN to name one person). `taken` asks the database. */
+export async function uniquePin(taken: (pin: string) => Promise<boolean>, make: () => string = () => newPin()): Promise<string> {
+  for (let i = 0; i < PIN_TRIES; i++) {
+    const pin = make()
+    if (!(await taken(pin))) return pin
+  }
+  throw new Error('Could not find a free PIN.')
 }

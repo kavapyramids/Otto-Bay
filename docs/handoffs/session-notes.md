@@ -1,10 +1,10 @@
 # Groomers Bay: decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 21 Nov 2026, with Phase 9 built and waiting for Karlos's review.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 22 Nov 2026, with Phase 9 live.
 
 ## Where the project stands
-- **Live:** https://groomers-bay.vercel.app, Phases 1 to 8. Phase 8 (more groomers) merged as [PR #11](https://github.com/kavapyramids/Groomers-Bay/pull/11) and went live on 21 Nov 2026.
-- **In progress:** Phase 9 (clearer layout) on branch `phase-9-touch-ups`. Built and in review, not pushed.
+- **Live:** https://groomers-bay.vercel.app, Phases 1 to 9. Phase 9 (clearer layout) merged as [PR #12](https://github.com/kavapyramids/Groomers-Bay/pull/12) and went live on 22 Nov 2026 (deployment `dpl_7x5PxZi1s4hUbw15tsTeU8fRKoLu`, commit `7f957f4`).
+- **In progress:** Phase 10 on branch `phase-10-profile` (started 22 Nov 2026). Built, reviewed, and proven on a real local Supabase stack (22 Nov). Karlos said to push, open the PR and merge once it is clean; the live steps still need his OK one by one. Detail and the release-day steps are in the "Phase 10 done" note in `phase-10.md`.
 - **Next:** Phase 10 (profile and account), then Phase 11 (security audit). Parked: more branches and app store versions.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
@@ -33,7 +33,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - Only a GM manages managers (PR #10). Tracy acts on sales and groomers only.
 - The second sample groomer is Charlie.
 
-### Phase 9: clearer layout (in progress)
+### Phase 9: clearer layout (live)
 - **Direction A, the board by groomer,** with all of A's design choices. Mock-up: `docs/design/phase-9-directions.html`.
 - **From direction B, only these three:** the job chart by number plate (hidden until "Today so far" is clicked, then it drops down), icons on the tabs, and the bottom tab bar on phones with Send a job floating above it.
 - **History** is a recent-activity panel on the right of Office with an "All history" link. It is no longer a tab.
@@ -54,11 +54,26 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **PIN-only sign-in screen** (Karlos's idea, to confirm before building): "Please enter your staff PIN" with no list of names. Still to settle: unique PINs, guessing being easier across every login at once (tighter lockout or 8 numbers), and demo mode keeping the pick-a-person screen.
 - **Easy test PINs** (123456 and so on) never go on the live site, which is public. Use demo mode or a separate test project.
 
+**Decided by Karlos on 22 Nov 2026, at the start of Phase 10:**
+- **Email service: Resend**, free plan (3,000 a month, 100 a day). Karlos signs up.
+- **Domain: `groomersbay.com`**, bought through Vercel (US$12.03 a year). Karlos buys it. Emails send from it, and it can become the app's address later.
+- **Sign-in: PIN only, 8 numbers.** No list of names. Every PIN is unique, everyone gets a new 8-number PIN, and sign-in gains a server step. Demo mode keeps the pick-a-person screen.
+- **Name button: a small menu** with a groomer's status, Profile and Sign out.
+- **Later on 22 Nov:** the domain is **not being bought soon**. Build Forgot PIN and the car-ready emails anyway; they stay switched off (no Resend secrets) until the domain exists. Nothing in the phase waits on it.
+- **Sign in with work email and PIN** as a second way in, next to PIN only (Karlos, 22 Nov). The work email is the one Tracy and RJ set on the Staff page.
+- Lead's calls: sign-in accepts today's 6-number PINs during the changeover, and every new or changed PIN is 8 numbers; a person gets no ready email for a job they finished themselves.
+- Lead's calls after the reviews: a work email gets 5 wrong tries per device and 30 an hour from anywhere (so knowing someone's email can't easily lock them out); Change PIN is limited per person; Forgot PIN sends at most 50 emails a day; `scripts/create-logins.mjs` still makes 6-number PINs and was left alone.
+- Lead's call: appearance is applied with a `data-theme` attribute set before first paint, not CSS `light-dark()`, so older iPhones keep their colours.
+
 ### Phase 11: security audit (`phase-11.md`)
 - Audit the whole app, fix every risk found, line up the migration history and connect Supabase to GitHub.
 - Already noted for it: the storage policy lets any groomer upload a photo file into any job's folder; the signed-out Realtime check reported "CLOSED" in the last live check and needs a proper look.
 
 ## Live setup lessons
+- **The caller's address in an Edge Function is the `cf-connecting-ip` header.** Proven on live on 22 Nov 2026: forged `X-Forwarded-For` is dropped, and a caller-sent `cf-connecting-ip` is refused by Cloudflare. Never use the right-most `X-Forwarded-For` hop.
+- **Setting a password through the Auth admin API ends every session that person has**, including the one making the change. Change PIN therefore hands back a one-time token for a fresh session.
+- **A real local Supabase stack works on this PC:** start Docker Desktop (`C:\Program Files\Docker\Docker\Docker Desktop.exe`), then `supabase start` in the repo. It applies every migration. Never link it to live. Cloudflare's test keys make the robot check pass locally.
+- A leftover function `address-check` on live is an empty stub; Karlos deletes it in the dashboard.
 - **Compare live's migration history with the repo before applying any migration.** PR #10's migration was merged but never applied, and Phase 8's migration broke staff changes on live until the missing pieces were applied by hand. Live's history uses different version numbers from the repo files.
 - Production deploys go through the Vercel API as `kavapyramids`, because Hobby blocks `karlos-h` commits. A red Vercel check on a PR is that block.
 - Migrations and Edge Functions go through the Supabase MCP. `send-alerts` is deployed as `send-alerts/index.ts` plus `_shared/alertRules.ts`, with `verify_jwt` off.
@@ -72,3 +87,6 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - Karlos tested the live site (Phase 8) on an iPhone on 22 Nov: good, no errors. Still to test: push with the app closed from the Home Screen, an Android phone, and the Phase 9 screens on a phone once live (bottom tab bar, name menu, Send a job panel, job chart).
 - Paid Supabase and Vercel plans once Miles uses it daily.
 - Left open from Phase 9 (Karlos's OK to carry them, 22 Nov), detail in `phase-9.md`: the Send a job panel's fields look narrow on a phone and the Any groomer status wraps; the five open-item fixes had no separate review, so the Phase 11 audit should look at them.
+
+## Vercel deploy labels
+Vercel shows a deployment's description from the merge commit message, so the PR title is the label. Extra `meta` tags sent through the API (phase, pr, description) did not come back in the deployment record on 22 Nov, so don't rely on them.

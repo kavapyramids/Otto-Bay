@@ -7,8 +7,6 @@ import { useApp } from '../state.tsx'
 
 /** How long a banner stays before it tidies itself away. */
 const BANNER_MS = 10_000
-const ASKED_KEY = 'groomers-bay-alerts-asked'
-const IOS_TIP_KEY = 'groomers-bay-ios-tip'
 /** Set when someone turned alerts off on this device, so they aren't quietly turned back on. */
 const PUSH_OFF_KEY = 'groomers-bay-push-off'
 
@@ -64,8 +62,8 @@ function Banner({ alert, onDismiss }: { alert: Alert; onDismiss: () => void }) {
 }
 
 /**
- * The header's alerts setup. Never asks on page load: a "Turn on alerts" button the person taps (the browser then
- * remembers the answer per device), or on iPhone the tip to add the app to the Home Screen first.
+ * The Alerts section of the Profile page. Never asks on page load: a "Turn on alerts" button the person taps (the browser
+ * then remembers the answer per device), or on iPhone the tip to add the app to the Home Screen first.
  * With permission, this device also subscribes to Web Push (alerts when the app is closed). That happens quietly
  * whenever permission is already granted (after an update, or someone else signing in on this device), unless
  * someone turned alerts off here.
@@ -74,12 +72,9 @@ export function AlertsSetup() {
   const { me, store } = useApp()
   const meId = me?.id
   const [permission, setPermission] = useState(() => (canNotify() ? Notification.permission : 'denied'))
-  const [hidden, setHidden] = useState(() => remembered(ASKED_KEY))
-  const [tipHidden, setTipHidden] = useState(() => remembered(IOS_TIP_KEY))
   const [wantPush, setWantPush] = useState(() => !remembered(PUSH_OFF_KEY))
   const [pushOn, setPushOn] = useState(false)
-  const link = 'text-sm underline hover:text-ink'
-  const button = 'flex items-center gap-1 rounded-sm border border-line px-2 py-1 font-semibold hover:border-ink'
+  const button = 'flex min-h-11 items-center gap-2 rounded-sm border border-line px-3 font-semibold hover:border-ink'
 
   useEffect(() => {
     if (!meId || permission !== 'granted' || !wantPush) return
@@ -93,27 +88,10 @@ export function AlertsSetup() {
   }, [meId, permission, wantPush, store])
 
   if (needsHomeScreen()) {
-    if (tipHidden) return null
-    return (
-      <p className="flex items-center gap-2 text-sm text-ink-muted">
-        <Bell className="size-4 shrink-0" aria-hidden />
-        For alerts on iPhone, tap Share, then Add to Home Screen.
-        <button
-          type="button"
-          className={link}
-          onClick={() => {
-            remember(IOS_TIP_KEY)
-            setTipHidden(true)
-          }}
-        >
-          Got it
-        </button>
-      </p>
-    )
+    return <p className="text-ink-muted">For alerts on iPhone, tap Share, then Add to Home Screen.</p>
   }
 
   async function turnOn() {
-    remember(ASKED_KEY)
     forget(PUSH_OFF_KEY)
     setWantPush(true)
     setPermission(await Notification.requestPermission())
@@ -126,35 +104,18 @@ export function AlertsSetup() {
     if (meId) await turnOffPush(store, meId)
   }
 
-  if (permission === 'granted' && pushOn) {
-    return (
-      <button type="button" className={`${link} text-ink-muted`} onClick={() => void turnOff()}>
-        Turn off alerts on this device
-      </button>
-    )
+  if (permission === 'denied') {
+    return <p className="text-ink-muted">Alerts are blocked, or this browser can't show them. Allow notifications for this site in your browser settings.</p>
   }
-  // Turned off here earlier: offer it again (permission is still granted, so no browser prompt).
-  const offHere = permission === 'granted' && !wantPush
-  if (!offHere && (permission !== 'default' || hidden)) return null
-
+  // The text is in a live region, so turning alerts on or off is announced.
+  const on = permission === 'granted' && wantPush
   return (
-    <p className="flex items-center gap-3 text-sm">
-      <button type="button" onClick={() => void turnOn()} className={button}>
+    <div className="flex flex-wrap items-center gap-3">
+      <p role="status">{on ? (pushOn ? 'Alerts are on for this device.' : 'Alerts are on in this browser.') : 'Alerts are off on this device.'}</p>
+      <button type="button" onClick={() => void (on ? turnOff() : turnOn())} className={button}>
         <Bell className="size-4" aria-hidden />
-        Turn on alerts
+        {on ? 'Turn off alerts' : 'Turn on alerts'}
       </button>
-      {!offHere && (
-        <button
-          type="button"
-          className={`${link} text-ink-muted`}
-          onClick={() => {
-            remember(ASKED_KEY)
-            setHidden(true)
-          }}
-        >
-          Not now
-        </button>
-      )}
-    </p>
+    </div>
   )
 }
