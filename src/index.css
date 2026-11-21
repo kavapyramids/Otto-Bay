@@ -1,23 +1,23 @@
 @import 'tailwindcss';
 
-/* Brand tokens from docs/brand/tokens.json (light values). Dark values override the same variables below. */
+/* Brand tokens from docs/brand/tokens.json as light-dark(light, dark). */
 @theme {
   --color-red: #eb0a1e;
   --color-red-deep: #b8000f;
-  --color-red-text: #c8081a;
-  --color-asphalt: #1d1d1b;
-  --color-ink: #1d1d1b;
-  --color-ink-muted: #565656;
-  --color-surface: #ffffff;
-  --color-surface-alt: #f9f9f9;
-  --color-line: #dddddd;
-  --color-field: #767676;
-  --color-free: #0f7b3f;
-  --color-soon: #8a5f00;
-  --color-soon-tint: #fff6d6;
-  --color-close: #a84300;
-  --color-close-tint: #ffe8d6;
-  --color-overdue-tint: #fde3e5;
+  --color-red-text: light-dark(#c8081a, #ff5a66);
+  --color-asphalt: light-dark(#1d1d1b, #2a2a27);
+  --color-ink: light-dark(#1d1d1b, #f4f4f2);
+  --color-ink-muted: light-dark(#565656, #a8a8a4);
+  --color-surface: light-dark(#ffffff, #141413);
+  --color-surface-alt: light-dark(#f9f9f9, #1d1d1b);
+  --color-line: light-dark(#dddddd, #3a3a37);
+  --color-field: light-dark(#767676, #8a8a86);
+  --color-free: light-dark(#0f7b3f, #3ddc84);
+  --color-soon: light-dark(#8a5f00, #f5c542);
+  --color-soon-tint: light-dark(#fff6d6, #332a07);
+  --color-close: light-dark(#a84300, #ff8a3d);
+  --color-close-tint: light-dark(#ffe8d6, #3b230f);
+  --color-overdue-tint: light-dark(#fde3e5, #45161a);
 
   --font-display: 'Barlow Semi Condensed', 'Barlow', 'Arial Narrow', system-ui, sans-serif;
   --font-sans: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -27,24 +27,33 @@
   --radius-md: 8px;
 }
 
+/* One definition per token: light-dark() picks by colour-scheme. The device decides unless Profile > Appearance set data-theme. */
+:root {
+  color-scheme: light dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+/* The header logo: the reversed one on dark. */
+.logo-dark {
+  display: none;
+}
 @media (prefers-color-scheme: dark) {
-  :root {
-    --color-red-text: #ff5a66;
-    --color-asphalt: #2a2a27;
-    --color-ink: #f4f4f2;
-    --color-ink-muted: #a8a8a4;
-    --color-surface: #141413;
-    --color-surface-alt: #1d1d1b;
-    --color-line: #3a3a37;
-    --color-field: #8a8a86;
-    --color-free: #3ddc84;
-    --color-soon: #f5c542;
-    --color-soon-tint: #332a07;
-    --color-close: #ff8a3d;
-    --color-close-tint: #3b230f;
-    --color-overdue-tint: #45161a;
-    color-scheme: dark;
+  :root:not([data-theme='light']) .logo-light {
+    display: none;
   }
+  :root:not([data-theme='light']) .logo-dark {
+    display: inline;
+  }
+}
+:root[data-theme='dark'] .logo-light {
+  display: none;
+}
+:root[data-theme='dark'] .logo-dark {
+  display: inline;
 }
 
 @layer base {

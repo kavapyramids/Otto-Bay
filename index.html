@@ -15,6 +15,13 @@
       href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@600;700&family=Barlow:wght@400;600&family=IBM+Plex+Mono:wght@500;600&display=swap"
     />
     <title>Groomers Bay</title>
+    <script>
+      // Applies a saved Light or Dark before first paint (same key as src/lib/appearance.ts), so there is no flash.
+      try {
+        var a = localStorage.getItem('gb-appearance')
+        if (a === 'light' || a === 'dark') document.documentElement.dataset.theme = a
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>
