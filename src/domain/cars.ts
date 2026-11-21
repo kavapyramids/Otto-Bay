@@ -1,4 +1,4 @@
-import type { Car, CarStatus, Task } from './types.ts'
+import type { Car, CarStatus, Task, Yard } from './types.ts'
 
 /**
  * Car status on the yard maps (Phase 5). Four statuses are stored; "Being groomed" is never stored, it's read
@@ -48,4 +48,18 @@ export function statusSummary(counts: Record<ShownStatus, number>): string {
   const order: ShownStatus[] = ['ready', 'needs_groom', 'being_groomed', 'sold', 'on_hold']
   const parts = order.filter((s) => counts[s] > 0).map((s) => COUNT_WORDS[s](counts[s]))
   return parts.length ? parts.join(', ') : 'No cars'
+}
+
+/**
+ * Eyad's "Cleaned" button: a car on hold or needing a groom goes straight to Ready, without a job.
+ * Who may press it is canSetCarStatus(staff, 'ready'): the groomer only.
+ */
+export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom' || car.status === 'on_hold'
+
+/** The office's "Ready cars": yard by yard in map order, then by bay (M1-2 before M1-10), cars not in a yard last. */
+export function readyCars(cars: Car[], tasks: Task[], yards: Yard[]): Car[] {
+  const yardOrder = (c: Car) => (c.yardId === null ? yards.length : yards.findIndex((y) => y.id === c.yardId))
+  return cars
+    .filter((c) => shownStatus(c, tasks) === 'ready')
+    .sort((a, b) => yardOrder(a) - yardOrder(b) || (a.slot ?? '').localeCompare(b.slot ?? '', undefined, { numeric: true }))
 }

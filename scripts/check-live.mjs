@@ -82,7 +82,7 @@ assert.match(adds.find((a) => a.status === 'rejected').reason.message, /Rego alr
 ok('two adds of the same new rego at once: one wins, the other gets "Rego already exists"')
 
 // Editing a queued task: the asker, Tracy or RJ only; logged as 'edited'.
-const changes = { p_task: first, p_details: 'Now for a 4pm pickup', p_rego: 'GBA202', p_priority: 'high', p_start_by: null, p_done_by: null }
+const changes = { p_task: first, p_details: 'Now for a 4pm pickup', p_rego: 'GBA202', p_priority: 'high', p_start_by: null, p_done_by: null, p_expected_edited_at: null }
 const Martin = people.Martin
 const Tracy = people.Tracy
 await refused(Martin.rpc('update_task', changes), /not allowed/, "Martin cannot edit Rosie's task")
@@ -95,6 +95,12 @@ assert.ok(editedRow.data.edited_at)
 const editedLog = await Rosie.from('task_log').select('action').eq('task_id', first).eq('action', 'edited')
 assert.equal(editedLog.data.length, 1)
 ok("Tracy can edit Rosie's queued task (logged); Martin and Eyad cannot")
+// A change from a copy made before Tracy's edit (a stale one-tap priority) is refused and changes nothing.
+await refused(RJ.rpc('update_task', { ...changes, p_priority: 'low' }), /Someone just changed this job/, "RJ's stale priority tap is refused")
+assert.equal((await Rosie.from('tasks').select('priority').eq('id', first).single()).data.priority, 'high')
+ok("a change from an old copy is refused, so it can't undo Tracy's edit")
+const { p_expected_edited_at: _expected, ...oldAppChanges } = changes
+await refused(RJ.rpc('update_task', oldAppChanges), /Refresh the page/, 'a page still running the old app is asked to refresh')
 
 // Shift status: only Eyad sets his own.
 await refused(Rosie.rpc('set_shift_status', { p_status: 'off' }), /not allowed/, 'Rosie cannot set the shift status')
@@ -102,6 +108,30 @@ await rpc(Eyad, 'set_shift_status', { p_status: 'on_break' })
 const onBreak = await Rosie.from('staff').select('shift_status').eq('name', 'Eyad').single()
 assert.equal(onBreak.data.shift_status, 'on_break')
 ok('Eyad goes on a break and the office can read it')
+
+// Yard layouts (Phase 6): only Tracy and RJ save one, and a bay with a car in it can't be removed.
+const yardName = (await Rosie.from('yards').select('name').eq('id', 'main').single()).data.name
+const mainSections = (await Rosie.from('sections').select('*').eq('yard_id', 'main')).data
+const mainSlots = (await Rosie.from('slots').select('*').eq('yard_id', 'main')).data
+const parkedInMain = (await Rosie.from('cars').select('rego, slot').eq('yard_id', 'main').limit(1).single()).data
+const layoutArgs = (slots) => ({
+  p_yard: 'main',
+  p_name: yardName,
+  p_sections: mainSections.map(({ yard_id: _yard, ...section }) => section),
+  p_slots: slots.map(({ yard_id: _yard, ...bay }) => bay),
+})
+await refused(Rosie.rpc('save_yard_layout', layoutArgs(mainSlots)), /not allowed/, 'Rosie cannot save a yard layout')
+await refused(Eyad.rpc('save_yard_layout', layoutArgs(mainSlots)), /not allowed/, 'Eyad cannot save a yard layout')
+await refused(
+  Tracy.rpc('save_yard_layout', layoutArgs(mainSlots.filter((b) => b.code !== parkedInMain.slot))),
+  new RegExp(`Move ${parkedInMain.rego} out of bay ${parkedInMain.slot} first`),
+  'a bay with a car in it cannot be removed',
+)
+await rpc(Tracy, 'save_yard_layout', layoutArgs(mainSlots))
+const yardLog = await Rosie.from('task_log').select('id').eq('action', 'yard_edited')
+assert.equal(yardLog.data.length, 1)
+assert.equal((await Rosie.from('slots').select('code').eq('yard_id', 'main')).data.length, mainSlots.length)
+ok('only Tracy and RJ save a yard layout (logged); a bay with a car in it cannot be removed')
 
 // Car status: Eyad sets any, the office only Sold; a finished Groom job makes the car Ready (all logged).
 await refused(Rosie.rpc('set_car_status', { p_rego: 'GBB616', p_status: 'ready' }), /not allowed/, 'Rosie cannot mark a car ready')
@@ -115,6 +145,22 @@ assert.deepEqual(Object.fromEntries(carStatus.data.map((c) => [c.rego, c.status]
 const statusLog = await Rosie.from('task_log').select('id').eq('action', 'car_status')
 assert.equal(statusLog.data.length, 3)
 ok('Rosie can mark a car sold but not ready; Eyad sets any status; a finished Groom job makes the car Ready')
+
+// Photos (Phase 6): only Eyad uploads, only on a finished job, up to 3; staff and nobody else read them; only Tracy and RJ delete.
+const jpeg = new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' })
+const photoPath = () => `${groomJob}/${crypto.randomUUID()}.jpg`
+const upload = (db, path) => db.storage.from('job-photos').upload(path, jpeg, { contentType: 'image/jpeg' })
+assert.ok((await upload(Rosie, photoPath())).error, 'Rosie cannot upload a photo')
+ok('Rosie cannot upload a photo')
+const photoPaths = [photoPath(), photoPath(), photoPath(), photoPath()]
+for (const path of photoPaths) assert.ifError((await upload(Eyad, path)).error)
+for (const path of photoPaths.slice(0, 3)) await rpc(Eyad, 'add_task_photo', { p_task: groomJob, p_path: path })
+await refused(Eyad.rpc('add_task_photo', { p_task: groomJob, p_path: photoPaths[3] }), /Up to 3 photos a job/, 'a 4th photo on one job is refused')
+assert.ok((await Rosie.storage.from('job-photos').createSignedUrl(photoPaths[0], 60)).data?.signedUrl, 'staff get a signed link')
+assert.ok(!(await client().storage.from('job-photos').createSignedUrl(photoPaths[0], 60)).data?.signedUrl, 'signed out: no link')
+assert.equal((await Eyad.storage.from('job-photos').remove([photoPaths[0]])).data?.length ?? 0, 0, 'Eyad cannot delete a photo')
+assert.equal((await RJ.storage.from('job-photos').remove(photoPaths)).data?.length, 4, 'RJ deletes them (and cleans up)')
+ok('Eyad adds up to 3 photos to a finished job; staff get signed links, signed-out visitors do not; only RJ and Tracy delete')
 
 // 4. The one-job lock under two requests at once
 const second = await rpc(Tama, 'create_task', { p_type: 'Move to main yard', p_rego: 'GBB404' })

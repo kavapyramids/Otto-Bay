@@ -21,9 +21,9 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 - CI (`.github/workflows/ci.yml`) runs typecheck, test and build on pushes to `main` and on pull requests.
 
 ## Layout
-- `src/main.tsx`: router (`/`, `/office`, `/groomer`, `/reports`)
+- `src/main.tsx`: router (`/`, `/office`, `/groomer`, `/reports`, `/history`, `/yards/edit`)
 - `src/pages/`: dashboards
-- `src/domain/`: queue, lock, urgency, permission and report rules, each with a `.test.ts`
+- `src/domain/`: queue, lock, urgency, permission, report, car, yard layout, photo and history rules, each with a `.test.ts`
 - `src/data/`: the `DataStore` interface, the Supabase and localStorage demo versions, and the sample data (`seed.ts`, kept in step with the sample data migration by a test)
 - `src/lib/`: small pure helpers, each with a `.test.ts`
 - `e2e/`: Playwright tests

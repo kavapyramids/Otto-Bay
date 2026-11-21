@@ -1,5 +1,7 @@
 import type { LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, Slot, Staff, Task, Yard } from '../domain/types.ts'
+import type { Car, Section, Slot, Staff, Task, TaskPhoto, Yard } from '../domain/types.ts'
+import type { HistoryKind, HistoryRow } from '../domain/history.ts'
+import type { YardLayout } from '../domain/yards.ts'
 import type { Database } from './database.types.ts'
 import type { LogEntry, TaskDraft } from './store.ts'
 
@@ -13,7 +15,44 @@ export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, ro
 
 export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.id, name: r.name })
 
-export const toSlot = (r: Row<'slots'>): Slot => ({ yardId: r.yard_id, code: r.code, x: r.x, y: r.y, vertical: r.vertical })
+export const toSlot = (r: Row<'slots'>): Slot => ({ yardId: r.yard_id, code: r.code, x: r.x, y: r.y, vertical: r.vertical, sectionId: r.section_id })
+
+export const toPhoto = (r: Row<'task_photos'>): TaskPhoto => ({ taskId: r.task_id, path: r.path, uploadedBy: r.uploaded_by, uploadedAt: r.uploaded_at })
+
+/** The view's columns are all nullable in the generated types; the view never returns nulls for these. */
+export const toHistoryRow = (r: Database['public']['Views']['job_history']['Row']): HistoryRow => ({
+  id: r.id!,
+  kind: r.kind as HistoryKind,
+  at: new Date(r.at!).toISOString(),
+  type: r.type,
+  rego: r.rego,
+  askedBy: r.asked_by!,
+  flagged: r.flagged ?? false,
+  details: r.details ?? '',
+  note: r.note,
+})
+
+export const toSection = (r: Row<'sections'>): Section => ({
+  id: r.id,
+  yardId: r.yard_id,
+  name: r.name,
+  prefix: r.prefix,
+  rows: r.row_count,
+  bays: r.bays_per_row,
+  facing: r.facing,
+  x: r.x,
+  y: r.y,
+})
+
+/** The yard id comes from the layout, never from a row, so a save can only touch that yard (the function checks too). */
+export function saveYardLayoutArgs(layout: YardLayout): Args<'save_yard_layout'> {
+  return {
+    p_yard: layout.yardId,
+    p_name: layout.name,
+    p_sections: layout.sections.map((s) => ({ id: s.id, name: s.name, prefix: s.prefix, row_count: s.rows, bays_per_row: s.bays, facing: s.facing, x: s.x, y: s.y })),
+    p_slots: layout.slots.map((s) => ({ code: s.code, x: s.x, y: s.y, vertical: s.vertical, section_id: s.sectionId })),
+  }
+}
 
 export const toCar = (r: Row<'cars'>): Car => ({ rego: r.rego, make: r.make, colour: r.colour, yardId: r.yard_id, slot: r.slot, status: r.status })
 
@@ -52,9 +91,9 @@ export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'cre
 
 /**
  * Every field is sent, so clearing a time or a rego clears it in the database too. The type generator marks every
- * function argument non-null, but update_task takes null to clear a field, hence the one cast.
+ * function argument non-null, but update_task takes null to clear a field (and null as "never edited"), hence the one cast.
  */
-export function updateTaskArgs(taskId: string, changes: TaskChanges): Args<'update_task'> {
+export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEditedAt: string | null): Args<'update_task'> {
   return {
     p_task: taskId,
     p_details: changes.details,
@@ -62,6 +101,7 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges): Args<'upda
     p_priority: changes.priority,
     p_start_by: changes.startBy,
     p_done_by: changes.doneBy,
+    p_expected_edited_at: expectedEditedAt,
   } as Args<'update_task'>
 }
 

@@ -10,7 +10,7 @@ import type { Staff } from './domain/types.ts'
  */
 
 const TICK_MS = 30_000
-const EMPTY: AppState = { staff: [], yards: [], slots: [], cars: [], tasks: [], log: [] }
+const EMPTY: AppState = { staff: [], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
 
 interface AppContextValue {
   state: AppState
@@ -24,6 +24,8 @@ interface AppContextValue {
   act: (write: (store: DataStore) => Promise<AppState>) => Promise<AppState | null>
   error: string | null
   clearError: () => void
+  /** For read-only queries that aren't part of AppState: history pages, photo links. Writes go through act. */
+  store: DataStore
 }
 
 const AppContext = createContext<AppContextValue | null>(null)
@@ -117,7 +119,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
   return (
     <AppContext
-      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signOut, now, act, error, clearError: () => setError(null) }}
+      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signOut, now, act, error, clearError: () => setError(null), store }}
     >
       {children}
     </AppContext>

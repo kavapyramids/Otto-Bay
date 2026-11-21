@@ -1,18 +1,21 @@
 import { readyAfterFinish } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canSetCarStatus } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
+import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
+import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, editTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
-import { TASK_TYPES, type Car, type Staff, type Task } from '../domain/types.ts'
-import { CARS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
+import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
+import { layoutProblem } from '../domain/yards.ts'
+import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import type { AppState, DataStore, LogEntry } from './store.ts'
 
-/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status), so old browser data is replaced. */
-export const DEMO_KEY = 'groomers-bay-demo-v3'
+/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections), so old browser data is replaced. */
+export const DEMO_KEY = 'groomers-bay-demo-v4'
 const KEY = DEMO_KEY
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
-function seedState(now: Date): AppState {
-  return { staff: STAFF, yards: YARDS, slots: SLOTS, cars: CARS, tasks: sampleTasks(now), log: sampleLog(now) }
+function seedState(now: Date): Omit<AppState, 'photos'> {
+  return { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: sampleTasks(now), log: sampleLog(now) }
 }
 
 /**
@@ -21,22 +24,29 @@ function seedState(now: Date): AppState {
  * ponytail: one device only, tabs update each other through the storage event; Supabase Realtime covers devices.
  */
 export function createDemoStore(storage: StorageLike = localStorage, now: () => Date = () => new Date()): DataStore {
+  // Photos aren't saved in demo mode: their rows and files live in memory for this session only.
+  let photos: TaskPhoto[] = []
+  const files = new Map<string, Blob>()
+  const urls = new Map<string, string>()
+
   function read(): AppState {
     const raw = storage.getItem(KEY)
     if (raw) {
       try {
         const state = JSON.parse(raw) as AppState
-        if (Array.isArray(state.tasks) && Array.isArray(state.staff)) return state
+        if (Array.isArray(state.tasks) && Array.isArray(state.staff)) return { ...state, photos }
       } catch {
         // Deliberate: unreadable demo data falls back to the seed, the same as pressing reset.
       }
     }
     // Stored straight away, so the story's times are fixed at the moment of the reset, not every load.
-    return write(seedState(now()))
+    return write({ ...seedState(now()), photos })
   }
 
   function write(state: AppState): AppState {
-    storage.setItem(KEY, JSON.stringify(state))
+    photos = state.photos
+    // JSON leaves out undefined, so the photos never reach localStorage.
+    storage.setItem(KEY, JSON.stringify({ ...state, photos: undefined }))
     return state
   }
 
@@ -129,12 +139,12 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return write(withLog({ ...state, tasks: cancelTask(state.tasks, taskId) }, staffId, 'cancelled', { taskId }))
     },
 
-    async updateTask(staffId, taskId, changes) {
+    async updateTask(staffId, taskId, changes, expectedEditedAt) {
       const state = read()
       allow(canEdit(actor(state, staffId), findTask(state, taskId)))
       // Tidied the same way as update_task in the database.
       const tidy = { ...changes, details: changes.details.trim(), rego: changes.rego?.trim().toUpperCase() || null }
-      const tasks = editTask(state.tasks, taskId, tidy, now())
+      const tasks = editTask(state.tasks, taskId, tidy, now(), expectedEditedAt)
       return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))
     },
 
@@ -178,8 +188,64 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego }))
     },
 
+    async saveYardLayout(staffId, layout) {
+      const state = read()
+      allow(canEditYards(actor(state, staffId)))
+      if (!state.yards.some((y) => y.id === layout.yardId)) throw new Error(`Unknown yard: ${layout.yardId}`)
+      const problem = layoutProblem(layout, state.cars)
+      if (problem) throw new Error(problem)
+      const others = <T extends { yardId: string }>(rows: T[]) => rows.filter((r) => r.yardId !== layout.yardId)
+      // Every row is stamped with this yard, so a layout can never write into another yard.
+      const next: AppState = {
+        ...state,
+        yards: state.yards.map((y) => (y.id === layout.yardId ? { ...y, name: layout.name.trim() } : y)),
+        sections: [...others(state.sections), ...layout.sections.map((s) => ({ ...s, yardId: layout.yardId }))],
+        slots: [...others(state.slots), ...layout.slots.map((s) => ({ ...s, yardId: layout.yardId }))],
+      }
+      return write(withLog(next, staffId, 'yard_edited', {}))
+    },
+
+    async addTaskPhotos(staffId, taskId, blobs) {
+      const state = read()
+      const existing = state.photos.filter((p) => p.taskId === taskId).length
+      const problem = photoProblem(actor(state, staffId), findTask(state, taskId), existing, blobs.length)
+      if (problem) throw new Error(problem)
+      const added = blobs.map((blob, i): TaskPhoto => {
+        const path = `${taskId}/${now().getTime().toString(36)}-${existing + i}.jpg`
+        files.set(path, blob)
+        return { taskId, path, uploadedBy: staffId, uploadedAt: now().toISOString() }
+      })
+      return write({ ...state, photos: [...state.photos, ...added] })
+    },
+
+    async photoUrls(paths) {
+      const out: Record<string, string> = {}
+      for (const path of paths) {
+        const blob = files.get(path)
+        if (!blob) continue
+        if (!urls.has(path)) urls.set(path, URL.createObjectURL(blob))
+        out[path] = urls.get(path)!
+      }
+      return out
+    },
+
+    async loadHistory(query, page) {
+      const state = read()
+      const rows = historyRows(state.tasks, state.log).filter((r) => matchesHistory(r, query))
+      const start = page * HISTORY_PAGE
+      return { rows: rows.slice(start, start + HISTORY_PAGE), more: rows.length > start + HISTORY_PAGE }
+    },
+
+    async carStatusLog(rego) {
+      return read()
+        .log.filter((e) => e.action === 'car_status' && e.rego === rego)
+        .reverse()
+    },
+
     async reset(staffId) {
       allow(actor(read(), staffId).role === 'gm')
+      photos = []
+      files.clear()
       storage.removeItem(KEY)
       return read()
     },

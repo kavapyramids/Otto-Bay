@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest'
+import { STAFF } from '../data/seed.ts'
+import type { LogEntry } from '../data/store.ts'
+import { makeTask } from './fixtures.ts'
+import { carSummary, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters } from './history.ts'
+
+const NONE: HistoryFilters = { from: null, to: null, type: null, askedBy: null, rego: null, flagged: false }
+
+const done = makeTask({ id: 'done', status: 'done', type: 'Groom car', rego: 'GBA202', createdBy: 'rosie', finishedAt: '2026-11-24T10:00:00+13:00', finishNote: 'All good' })
+const flagged = makeTask({ id: 'flag', status: 'done', type: 'Airport pickup', rego: 'GBB404', createdBy: 'tracy', flagged: true, finishedAt: '2026-11-23T09:00:00+13:00' })
+const cancelled = makeTask({ id: 'gone', status: 'cancelled', type: 'Other', createdBy: 'martin', createdAt: '2026-11-22T08:00:00+13:00' })
+const queued = makeTask({ id: 'q' })
+const log: LogEntry[] = [
+  { at: '2026-11-22T09:30:00+13:00', staffId: 'martin', action: 'cancelled', taskId: 'gone', rego: null },
+  { at: '2026-11-24T11:00:00+13:00', staffId: 'tama', action: 'sorted_myself', taskId: null, rego: 'GBC727' },
+  { at: '2026-11-24T11:05:00+13:00', staffId: 'eyad', action: 'car_status', taskId: null, rego: 'GBA202' },
+]
+const rows = historyRows([queued, cancelled, done, flagged], log)
+
+describe('history rows (Phase 6, task 3)', () => {
+  it('every finished, cancelled and "sorted it myself" job, newest first; nothing still waiting', () => {
+    expect(rows.map((r) => [r.kind, r.id])).toEqual([
+      ['sorted_myself', 'log-2026-11-23T22:00:00.000Z-tama'],
+      ['done', 'done'],
+      ['done', 'flag'],
+      ['cancelled', 'gone'],
+    ])
+  })
+
+  it('a cancelled job is dated when it was cancelled; a sorted-myself one keeps who and which rego', () => {
+    expect(rows.find((r) => r.id === 'gone')?.at).toBe(new Date('2026-11-22T09:30:00+13:00').toISOString())
+    expect(rows[0]).toMatchObject({ kind: 'sorted_myself', askedBy: 'tama', rego: 'GBC727', type: null, flagged: false })
+  })
+})
+
+describe('history filters', () => {
+  const pick = (f: Partial<HistoryFilters>) => rows.filter((r) => matchesHistory(r, toQuery({ ...NONE, ...f }))).map((r) => r.id)
+
+  it('date range in NZ days, both ends included', () => {
+    expect(pick({ from: '2026-11-23', to: '2026-11-23' })).toEqual(['flag'])
+    expect(pick({ from: '2026-11-24' })).toEqual(['log-2026-11-23T22:00:00.000Z-tama', 'done'])
+    expect(pick({ to: '2026-11-22' })).toEqual(['gone'])
+  })
+
+  it('job type, who asked, part of a rego, flagged only', () => {
+    expect(pick({ type: 'Groom car' })).toEqual(['done'])
+    expect(pick({ askedBy: 'tama' })).toEqual(['log-2026-11-23T22:00:00.000Z-tama'])
+    expect(pick({ rego: 'gbb' })).toEqual(['flag'])
+    expect(pick({ flagged: true })).toEqual(['flag'])
+    expect(pick({ type: 'Groom car', flagged: true })).toEqual([])
+  })
+
+  it('the range starts at NZ midnight and ends at the next NZ midnight', () => {
+    expect(toQuery({ ...NONE, from: '2026-11-24', to: '2026-11-24' })).toMatchObject({
+      since: new Date('2026-11-24T00:00:00+13:00').toISOString(),
+      before: new Date('2026-11-25T00:00:00+13:00').toISOString(),
+    })
+  })
+
+  it('filters live in the URL: read back what was written, and ignore anything that is not valid', () => {
+    const f: HistoryFilters = { from: '2026-11-01', to: '2026-11-24', type: 'Airport pickup', askedBy: 'tracy', rego: 'GBA2', flagged: true }
+    expect(readFilters(writeFilters(f))).toEqual(f)
+    expect(writeFilters(NONE).toString()).toBe('')
+    expect(readFilters(new URLSearchParams('from=yesterday&type=Wash&rego=<b>&flagged=yes'))).toEqual(NONE)
+    expect(readFilters(new URLSearchParams('rego=gba 202'))).toMatchObject({ rego: 'GBA202' })
+  })
+})
+
+describe('car history summary', () => {
+  it('when it was last groomed, and how many times this month (NZ)', () => {
+    const groom = (id: string, finishedAt: string, over = {}) => makeTask({ id, status: 'done', type: 'Groom car', rego: 'GBA202', finishedAt, ...over })
+    const tasks = [
+      groom('oct', '2026-10-31T23:30:00+13:00'),
+      groom('nov1', '2026-11-01T00:30:00+13:00'),
+      groom('nov2', '2026-11-20T09:00:00+13:00'),
+      groom('move', '2026-11-21T09:00:00+13:00', { type: 'Move to main yard' }),
+      groom('other-car', '2026-11-22T09:00:00+13:00', { rego: 'GBB404' }),
+      groom('waiting', '2026-11-23T09:00:00+13:00', { status: 'queued' }),
+    ]
+    expect(carSummary(tasks, 'GBA202', new Date('2026-11-24T12:00:00+13:00'))).toEqual({
+      lastGroomed: new Date('2026-11-20T09:00:00+13:00').toISOString(),
+      groomsThisMonth: 2,
+    })
+    expect(carSummary([], 'GBA202', new Date())).toEqual({ lastGroomed: null, groomsThisMonth: 0 })
+  })
+})
+
+describe('CSV export', () => {
+  it('one line per job in NZ time, with names, and quotes where needed', () => {
+    const csv = historyCsv(rows.slice(1, 2), STAFF)
+    expect(csv).toBe('Date,Outcome,Job type,Rego,Asked by,Flagged,Details,Note\r\n2026-11-24 10:00,Done,Groom car,GBA202,Rosie,No,,All good\r\n')
+  })
+
+  it('quotes commas, quotes and new lines, and stops a cell being read as a formula', () => {
+    const tricky = { ...rows[1], details: 'Front, then "back"\nside', note: '=SUM(A1)' }
+    const line = historyCsv([tricky], STAFF).split('\r\n')[1]
+    expect(line).toBe(`2026-11-24 10:00,Done,Groom car,GBA202,Rosie,No,"Front, then ""back""\nside",'=SUM(A1)`)
+  })
+})

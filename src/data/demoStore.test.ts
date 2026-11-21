@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import sampleSql from '../../supabase/migrations/20261122000100_demo_story.sql?raw'
-import carSql from '../../supabase/migrations/20261123000000_car_status.sql?raw'
+import carSql from '../../supabase/migrations/20261124000100_yard_layouts.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
+import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
+import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
 import { CARS, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import type { AppState, DataStore, TaskDraft } from './store.ts'
@@ -205,7 +207,7 @@ describe('editing a queued task', () => {
 
   it('the asker can change it; it is marked edited, logged, and re-sorted', async () => {
     const { taskId } = await store.createTask('rosie', draft)
-    const state = await store.updateTask('rosie', taskId!, changes)
+    const state = await store.updateTask('rosie', taskId!, changes, null)
     expect(byId(state, taskId!)).toMatchObject({ ...changes, editedAt: NOW.toISOString() })
     expect(state.log.at(-1)).toMatchObject({ action: 'edited', staffId: 'rosie', taskId })
     expect(queueOrder(state.tasks, state.staff)[0].id).toBe(taskId)
@@ -213,21 +215,31 @@ describe('editing a queued task', () => {
 
   it("Tracy can change anyone's; another salesperson and Eyad cannot", async () => {
     const { taskId } = await store.createTask('rosie', draft)
-    await expect(store.updateTask('martin', taskId!, changes)).rejects.toThrow(/not allowed/)
-    await expect(store.updateTask('eyad', taskId!, changes)).rejects.toThrow(/not allowed/)
-    expect(byId(await store.updateTask('tracy', taskId!, changes), taskId!).priority).toBe('high')
+    await expect(store.updateTask('martin', taskId!, changes, null)).rejects.toThrow(/not allowed/)
+    await expect(store.updateTask('eyad', taskId!, changes, null)).rejects.toThrow(/not allowed/)
+    expect(byId(await store.updateTask('tracy', taskId!, changes, null), taskId!).priority).toBe('high')
   })
 
   it('tidies the rego and details the same way the database does', async () => {
     const { taskId } = await store.createTask('rosie', draft)
-    const state = await store.updateTask('rosie', taskId!, { ...changes, rego: ' gba202 ', details: '  Spaces  ' })
+    const state = await store.updateTask('rosie', taskId!, { ...changes, rego: ' gba202 ', details: '  Spaces  ' }, null)
     expect(byId(state, taskId!)).toMatchObject({ rego: 'GBA202', details: 'Spaces' })
   })
 
   it('a started task cannot be changed', async () => {
     const { taskId } = await store.createTask('rosie', { ...draft, priority: 'high' })
     await store.startTask('eyad', taskId!)
-    await expect(store.updateTask('rj', taskId!, changes)).rejects.toThrow(/not allowed/)
+    await expect(store.updateTask('rj', taskId!, changes, null)).rejects.toThrow(/not allowed/)
+  })
+
+  it("Tracy's priority tap from an old copy is refused after Rosie's edit, and nothing changes", async () => {
+    const { taskId } = await store.createTask('rosie', draft)
+    await store.updateTask('rosie', taskId!, changes, null)
+    // Tracy's board still shows the version from before Rosie's edit (editedAt null).
+    await expect(store.updateTask('tracy', taskId!, { ...changes, priority: 'low' }, null)).rejects.toThrow(
+      'Someone just changed this job. Check it and try again.',
+    )
+    expect(byId(await store.load(), taskId!).priority).toBe('high')
   })
 })
 
@@ -336,11 +348,130 @@ describe('car status through the store', () => {
     expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBB616')).toBe('needs_groom')
   })
 
+  it('"Cleaned": Eyad clears an on-hold car to Ready without a job (logged); the office cannot', async () => {
+    await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+    await expect(store.setCarStatus('tracy', 'GBA202', 'ready')).rejects.toThrow(/not allowed/)
+    const cleaned = await store.setCarStatus('eyad', 'GBA202', 'ready')
+    expect(statusOf(cleaned, 'GBA202')).toBe('ready')
+    expect(cleaned.log.at(-1)).toMatchObject({ staffId: 'eyad', action: 'car_status', rego: 'GBA202' })
+    expect(cleaned.tasks.filter((t) => t.rego === 'GBA202' && t.status !== 'done')).toHaveLength(0)
+  })
+
+  it('finishing a Groom job turns an On hold car Ready', async () => {
+    await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+    const { taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA202' })
+    await store.startTask('eyad', taskId!)
+    expect(statusOf(await store.finishTask('eyad', taskId!), 'GBA202')).toBe('ready')
+  })
+
   it('editing or moving a car keeps its status', async () => {
     const { cars } = await store.load()
     const sold = cars.find((c) => c.status === 'sold')!
     const moved = await store.saveCar('eyad', { ...sold, yardId: null, slot: null, status: 'ready' })
     expect(statusOf(moved, sold.rego)).toBe('sold')
+  })
+})
+
+describe('yard layouts (Phase 6)', () => {
+  const mainLayout = (state: AppState) => layoutOf(state, 'main')
+
+  it('Tracy saves a renamed yard with one more bay as one batch, logged as yard_edited', async () => {
+    const before = await store.load()
+    const fence = before.sections.find((s) => s.yardId === 'main' && s.prefix === 'L')!
+    const next = { ...addBay(mainLayout(before), fence.id), name: 'Main display yard' }
+    const state = await store.saveYardLayout('tracy', next)
+    expect(state.yards.find((y) => y.id === 'main')?.name).toBe('Main display yard')
+    expect(state.slots.filter((s) => s.yardId === 'main')).toHaveLength(before.slots.filter((s) => s.yardId === 'main').length + 1)
+    expect(state.slots.some((s) => s.yardId === 'main' && s.code === 'L-7')).toBe(true)
+    // Other yards are untouched.
+    expect(state.slots.filter((s) => s.yardId !== 'main')).toEqual(before.slots.filter((s) => s.yardId !== 'main'))
+    expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'yard_edited', taskId: null, rego: null })
+  })
+
+  it('only Tracy and RJ; Eyad and sales are refused', async () => {
+    const layout = mainLayout(await store.load())
+    await expect(store.saveYardLayout('eyad', layout)).rejects.toThrow(/not allowed/)
+    await expect(store.saveYardLayout('rosie', layout)).rejects.toThrow(/not allowed/)
+    await expect(store.saveYardLayout('rj', layout)).resolves.toBeTruthy()
+  })
+
+  it('refuses to remove a bay with a car in it, and saves nothing', async () => {
+    const before = await store.load()
+    await expect(store.saveYardLayout('rj', removeBay(mainLayout(before), 'M1-2'))).rejects.toThrow('Move GBA202 out of bay M1-2 first.')
+    expect((await store.load()).slots).toEqual(before.slots)
+  })
+
+  it('a removed empty bay is gone from the map, and a car can no longer be parked there', async () => {
+    const state = await store.saveYardLayout('rj', removeBay(mainLayout(await store.load()), 'M3-4'))
+    expect(state.slots.some((s) => s.yardId === 'main' && s.code === 'M3-4')).toBe(false)
+    const car = state.cars.find((c) => c.rego === 'GBA202')!
+    await expect(store.saveCar('eyad', { ...car, slot: 'M3-4' })).rejects.toThrow(/No slot M3-4/)
+  })
+})
+
+describe('photos on jobs (Phase 6)', () => {
+  const photo = () => new Blob(['jpeg bytes'], { type: 'image/jpeg' })
+
+  async function finishedJob() {
+    const { taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA202' })
+    await store.startTask('eyad', taskId!)
+    await store.finishTask('eyad', taskId!, { flagged: true, note: 'Scratch on the bumper' })
+    return taskId!
+  }
+
+  it('Eyad adds photos to a finished job; staff get a link to each one', async () => {
+    const taskId = await finishedJob()
+    const state = await store.addTaskPhotos('eyad', taskId, [photo(), photo()])
+    const mine = state.photos.filter((p) => p.taskId === taskId)
+    expect(mine).toHaveLength(2)
+    expect(mine[0]).toMatchObject({ uploadedBy: 'eyad', uploadedAt: NOW.toISOString() })
+    expect(mine[0].path.startsWith(`${taskId}/`)).toBe(true)
+    const urls = await store.photoUrls(mine.map((p) => p.path))
+    expect(Object.keys(urls)).toEqual(mine.map((p) => p.path))
+  })
+
+  it('up to 3 a job; only Eyad; only on a finished job', async () => {
+    const taskId = await finishedJob()
+    await store.addTaskPhotos('eyad', taskId, [photo(), photo()])
+    await expect(store.addTaskPhotos('eyad', taskId, [photo(), photo()])).rejects.toThrow('Up to 3 photos a job.')
+    await expect(store.addTaskPhotos('rosie', taskId, [photo()])).rejects.toThrow(/not allowed/)
+    const { taskId: queued } = await store.createTask('rosie', draft)
+    await expect(store.addTaskPhotos('eyad', queued!, [photo()])).rejects.toThrow('Photos go on a finished job.')
+  })
+
+  it("photos stay in memory for this session only: they aren't written to the browser's storage", async () => {
+    const taskId = await finishedJob()
+    await store.addTaskPhotos('eyad', taskId, [photo()])
+    expect(storage.getItem(DEMO_KEY)).not.toContain('photos')
+    expect((await createDemoStore(storage, () => NOW).load()).photos).toEqual([])
+  })
+})
+
+describe('job history (Phase 6)', () => {
+  const all = { since: null, before: null, type: null, askedBy: null, rego: null, flaggedOnly: false }
+
+  it('pages of 50, newest first, with "more" until the end', async () => {
+    const first = await store.loadHistory(all, 0)
+    expect(first.rows.length).toBeLessThanOrEqual(HISTORY_PAGE)
+    const times = first.rows.map((r) => Date.parse(r.at))
+    expect(times).toEqual([...times].sort((a, b) => b - a))
+    const everything = historyRows((await store.load()).tasks, (await store.load()).log)
+    expect(first.more).toBe(everything.length > HISTORY_PAGE)
+    expect(first.rows).toEqual(everything.slice(0, HISTORY_PAGE))
+  })
+
+  it('applies the filters', async () => {
+    const { rows } = await store.loadHistory({ ...all, flaggedOnly: true }, 0)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(rows.every((r) => r.flagged)).toBe(true)
+  })
+
+  it("lists a car's status changes, newest first", async () => {
+    await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+    await store.setCarStatus('eyad', 'GBA202', 'ready')
+    const changes = await store.carStatusLog('GBA202')
+    expect(changes.slice(0, 2).map((e) => e.action)).toEqual(['car_status', 'car_status'])
+    expect(changes.every((e) => e.rego === 'GBA202' && e.action === 'car_status')).toBe(true)
   })
 })
 

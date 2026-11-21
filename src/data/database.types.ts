@@ -51,9 +51,90 @@ export type Database = {
           },
         ]
       }
+      sections: {
+        Row: {
+          bays_per_row: number
+          facing: Database["public"]["Enums"]["facing"]
+          id: string
+          name: string
+          prefix: string
+          row_count: number
+          x: number
+          y: number
+          yard_id: string
+        }
+        Insert: {
+          bays_per_row: number
+          facing: Database["public"]["Enums"]["facing"]
+          id?: string
+          name: string
+          prefix: string
+          row_count: number
+          x: number
+          y: number
+          yard_id: string
+        }
+        Update: {
+          bays_per_row?: number
+          facing?: Database["public"]["Enums"]["facing"]
+          id?: string
+          name?: string
+          prefix?: string
+          row_count?: number
+          x?: number
+          y?: number
+          yard_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "sections_yard_id_fkey"
+            columns: ["yard_id"]
+            isOneToOne: false
+            referencedRelation: "yards"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      task_photos: {
+        Row: {
+          path: string
+          task_id: string
+          uploaded_at: string
+          uploaded_by: string
+        }
+        Insert: {
+          path: string
+          task_id: string
+          uploaded_at?: string
+          uploaded_by: string
+        }
+        Update: {
+          path?: string
+          task_id?: string
+          uploaded_at?: string
+          uploaded_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "task_photos_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "tasks"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "task_photos_uploaded_by_fkey"
+            columns: ["uploaded_by"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       slots: {
         Row: {
           code: string
+          section_id: string | null
           vertical: boolean
           x: number
           y: number
@@ -61,6 +142,7 @@ export type Database = {
         }
         Insert: {
           code: string
+          section_id?: string | null
           vertical: boolean
           x: number
           y: number
@@ -68,12 +150,20 @@ export type Database = {
         }
         Update: {
           code?: string
+          section_id?: string | null
           vertical?: boolean
           x?: number
           y?: number
           yard_id?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "slots_section_id_fkey"
+            columns: ["section_id"]
+            isOneToOne: false
+            referencedRelation: "sections"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "slots_yard_id_fkey"
             columns: ["yard_id"]
@@ -231,7 +321,20 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      job_history: {
+        Row: {
+          asked_by: string | null
+          at: string | null
+          details: string | null
+          flagged: boolean | null
+          id: string | null
+          kind: string | null
+          note: string | null
+          rego: string | null
+          type: Database["public"]["Enums"]["task_type"] | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
       cancel_task: { Args: { p_task: string }; Returns: undefined }
@@ -257,6 +360,14 @@ export type Database = {
         Args: { p_rego: string; p_status: Database["public"]["Enums"]["car_status"] }
         Returns: undefined
       }
+      add_task_photo: {
+        Args: { p_path: string; p_task: string }
+        Returns: undefined
+      }
+      save_yard_layout: {
+        Args: { p_name: string; p_sections: Json; p_slots: Json; p_yard: string }
+        Returns: undefined
+      }
       set_shift_status: {
         Args: { p_status: Database["public"]["Enums"]["shift_status"] }
         Returns: undefined
@@ -277,6 +388,7 @@ export type Database = {
         Args: {
           p_details: string
           p_done_by: string
+          p_expected_edited_at: string
           p_priority: Database["public"]["Enums"]["task_priority"]
           p_rego: string
           p_start_by: string
@@ -297,7 +409,9 @@ export type Database = {
         | "edited"
         | "shift_changed"
         | "car_status"
+        | "yard_edited"
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
+      facing: "gate" | "left" | "right"
       shift_status: "on_shift" | "on_break" | "off"
       staff_role: "groomer" | "sales" | "manager" | "gm"
       task_priority: "low" | "medium" | "high"

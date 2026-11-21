@@ -1,5 +1,17 @@
-import { addDays, format, isSameDay } from 'date-fns'
+import { TZDate, tz } from '@date-fns/tz'
+import { addDays, format, isSameDay, startOfDay } from 'date-fns'
 import type { Task } from '../domain/types.ts'
+
+/** The yard's clock. Day and week boundaries (Done today, reports, history) use it, whatever the device is set to. */
+export const YARD_TZ = 'Pacific/Auckland'
+/** date-fns `in` option: do the date maths in yard time. */
+export const inYard = { in: tz(YARD_TZ) }
+
+/** Midnight at the yard on the day of `date`, as a plain Date. */
+export const yardMidnight = (date: Date): Date => new Date(startOfDay(date, inYard).getTime())
+
+/** The hour (0 to 23) at the yard when `iso` happened. */
+export const yardHour = (iso: string): number => new TZDate(iso, YARD_TZ).getHours()
 
 const MINUTE_MS = 60_000
 

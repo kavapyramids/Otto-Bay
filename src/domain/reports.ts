@@ -1,5 +1,6 @@
-import { startOfDay, startOfWeek, subDays } from 'date-fns'
+import { startOfWeek, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
+import { inYard, yardHour, yardMidnight } from '../lib/time.ts'
 import type { Staff, Task } from './types.ts'
 
 /** The managers' report (Phase 4). Pure, so demo and live data give the same numbers. */
@@ -25,17 +26,17 @@ export interface Report {
   sortedMyself: number
   byType: Bar[]
   byAsker: Bar[]
-  /** Jobs by the local hour they were asked for, from the first busy hour to the last (quiet hours in between show 0). */
+  /** Jobs by the NZ hour they were asked for, from the first busy hour to the last (quiet hours in between show 0). */
   byHour: { hour: number; count: number }[]
   /** Flagged jobs in the range, newest first. */
   flags: Task[]
 }
 
-/** Today from local midnight, this week from Monday, last 7 days from six days before today. */
+/** In NZ time: today from midnight, this week from Monday, last 7 days from six days before today. */
 export function rangeStart(range: ReportRange, now: Date): Date {
-  if (range === 'today') return startOfDay(now)
-  if (range === 'week') return startOfWeek(now, { weekStartsOn: 1 })
-  return startOfDay(subDays(now, 6))
+  if (range === 'today') return yardMidnight(now)
+  if (range === 'week') return new Date(startOfWeek(now, { weekStartsOn: 1, ...inYard }).getTime())
+  return yardMidnight(subDays(now, 6, inYard))
 }
 
 const minutes = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 60_000
@@ -59,7 +60,7 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
     .filter((t) => t.status === 'done' && inRange(t.finishedAt) && t.startedAt)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
   const name = (id: string) => staff.find((s) => s.id === id)?.name ?? 'Someone'
-  const hours = done.map((t) => new Date(t.createdAt).getHours())
+  const hours = done.map((t) => yardHour(t.createdAt))
   const first = Math.min(...hours)
   const byHour = hours.length
     ? Array.from({ length: Math.max(...hours) - first + 1 }, (_, i) => ({ hour: first + i, count: hours.filter((h) => h === first + i).length }))

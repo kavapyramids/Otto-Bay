@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
 import { cancelTask, doneToday, editTask, finishTask, isBusy, nowTask, placeRequest, queueOrder, startTask } from './queue.ts'
@@ -176,6 +176,20 @@ describe('doneToday', () => {
     ]
     expect(ids(doneToday(tasks, NOW))).toEqual(['later', 'early'])
   })
+
+  it('resets at NZ midnight, even on a device set to another timezone', () => {
+    vi.stubEnv('TZ', 'UTC')
+    try {
+      const nzNow = new Date('2026-11-24T09:00:00+13:00')
+      const tasks = [
+        makeTask({ id: 'nz-yesterday', status: 'done', finishedAt: '2026-11-23T23:30:00+13:00' }),
+        makeTask({ id: 'nz-today', status: 'done', finishedAt: '2026-11-24T00:30:00+13:00' }),
+      ]
+      expect(ids(doneToday(tasks, nzNow))).toEqual(['nz-today'])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
 })
 
 describe('editTask', () => {
@@ -183,18 +197,25 @@ describe('editTask', () => {
   const changes = { details: 'Pickup moved to 4pm', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: '2026-11-24T16:00:00.000Z' }
 
   it('changes a queued task, keeps its type and marks it edited', () => {
-    const [t] = editTask([makeTask({ id: 'a', type: 'Airport pickup' })], 'a', changes, now)
+    const [t] = editTask([makeTask({ id: 'a', type: 'Airport pickup' })], 'a', changes, now, null)
     expect(t).toMatchObject({ ...changes, type: 'Airport pickup', status: 'queued', editedAt: now.toISOString() })
   })
 
   it('re-sorts the queue straight away when the priority goes up', () => {
     const tasks = [makeTask({ id: 'first', createdAt: '2026-11-24T08:00:00' }), makeTask({ id: 'second', createdAt: '2026-11-24T09:00:00' })]
-    const edited = editTask(tasks, 'second', { ...changes, doneBy: null }, now)
+    const edited = editTask(tasks, 'second', { ...changes, doneBy: null }, now, null)
     expect(queueOrder(edited, STAFF).map((t) => t.id)).toEqual(['second', 'first'])
   })
 
   it('refuses a task that has started or is over', () => {
     for (const status of ['in_progress', 'done', 'cancelled'] as const)
-      expect(() => editTask([makeTask({ id: 'a', status })], 'a', changes, now)).toThrow(/Only a queued task/)
+      expect(() => editTask([makeTask({ id: 'a', status })], 'a', changes, now, null)).toThrow(/Only a queued task/)
+  })
+
+  it('refuses a change made from an old copy, so a priority tap never undoes someone else’s edit', () => {
+    const edited = makeTask({ id: 'a', editedAt: '2026-11-24T09:30:00.000Z' })
+    expect(() => editTask([edited], 'a', changes, now, null)).toThrow('Someone just changed this job. Check it and try again.')
+    expect(() => editTask([edited], 'a', changes, now, '2026-11-24T09:00:00.000Z')).toThrow(/Someone just changed/)
+    expect(editTask([edited], 'a', changes, now, '2026-11-24T09:30:00.000Z')[0].editedAt).toBe(now.toISOString())
   })
 })

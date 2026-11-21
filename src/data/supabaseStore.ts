@@ -1,16 +1,32 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { HISTORY_PAGE } from '../domain/history.ts'
+import { rangeStart } from '../domain/reports.ts'
 import type { Database } from './database.types.ts'
-import { createTaskArgs, saveCarArgs, updateTaskArgs, toCar, toLog, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import type { AppState, DataStore } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
 const RELOAD_DELAY_MS = 250
-/** ponytail: the board only shows recent history; raise this or page it once there's a log viewer. */
-const LOG_LIMIT = 500
+/** Supabase returns at most 1000 rows per request (the project's max rows setting). */
+const PAGE_SIZE = 1000
+/** Private bucket for job photos (Phase 6). */
+const PHOTO_BUCKET = 'job-photos'
+/** Signed photo links last an hour; a reload makes new ones. */
+const PHOTO_LINK_SECONDS = 3600
 
 type Db = SupabaseClient<Database>
 
 let channelCount = 0
+
+/** Reads page after page (rows from..to, inclusive) until one comes back short. */
+export async function readAllPages<T>(page: (from: number, to: number) => Promise<T[]>, size = PAGE_SIZE): Promise<T[]> {
+  const all: T[] = []
+  for (let from = 0; ; from += size) {
+    const rows = await page(from, from + size - 1)
+    all.push(...rows)
+    if (rows.length < size) return all
+  }
+}
 
 /** Throws the database's own message ("You are not allowed to do that.", "Rego already exists") so the UI can show it. */
 function check<T>({ data, error }: { data: T | null; error: { message: string } | null }): T {
@@ -24,22 +40,29 @@ function check<T>({ data, error }: { data: T | null; error: { message: string } 
  */
 export function createSupabaseStore(db: Db): DataStore {
   async function load(): Promise<AppState> {
-    const [staff, yards, slots, cars, tasks, log] = await Promise.all([
+    // The log from the start of the longest report range (last 7 days, NZ time), every row of it, oldest first.
+    // Older entries are read by the history page, a page at a time.
+    const since = rangeStart('last7', new Date()).toISOString()
+    const [staff, yards, sections, slots, cars, tasks, photos, log] = await Promise.all([
       db.from('staff').select('*'),
       db.from('yards').select('id, name').order('sort'),
+      db.from('sections').select('*').order('prefix'),
       db.from('slots').select('*'),
       db.from('cars').select('*'),
       // ponytail: every task, finished ones too; filter to recent ones if the table grows past a demo's worth.
       db.from('tasks').select('*').order('created_at'),
-      db.from('task_log').select('*').order('id', { ascending: false }).limit(LOG_LIMIT),
+      db.from('task_photos').select('*').order('uploaded_at'),
+      readAllPages(async (from, to) => check(await db.from('task_log').select('*').gte('at', since).order('id').range(from, to))),
     ])
     return {
       staff: check(staff).map(toStaff),
       yards: check(yards).map(toYard),
+      sections: check(sections).map(toSection),
       slots: check(slots).map(toSlot),
       cars: check(cars).map(toCar),
       tasks: check(tasks).map(toTask),
-      log: check(log).map(toLog).reverse(),
+      log: log.map(toLog),
+      photos: check(photos).map(toPhoto),
     }
   }
 
@@ -66,8 +89,8 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
-    async updateTask(_staffId, taskId, changes) {
-      check(await db.rpc('update_task', updateTaskArgs(taskId, changes)))
+    async updateTask(_staffId, taskId, changes, expectedEditedAt) {
+      check(await db.rpc('update_task', updateTaskArgs(taskId, changes, expectedEditedAt)))
       return load()
     },
 
@@ -91,6 +114,49 @@ export function createSupabaseStore(db: Db): DataStore {
       return load()
     },
 
+    async saveYardLayout(_staffId, layout) {
+      check(await db.rpc('save_yard_layout', saveYardLayoutArgs(layout)))
+      return load()
+    },
+
+    async addTaskPhotos(_staffId, taskId, photos) {
+      // ponytail: one at a time; a refused row after an upload leaves an unlisted file, which only Tracy and RJ can delete.
+      for (const photo of photos) {
+        const path = `${taskId}/${crypto.randomUUID()}.jpg`
+        check(await db.storage.from(PHOTO_BUCKET).upload(path, photo, { contentType: 'image/jpeg' }))
+        check(await db.rpc('add_task_photo', { p_task: taskId, p_path: path }))
+      }
+      return load()
+    },
+
+    async photoUrls(paths) {
+      if (!paths.length) return {}
+      const signed = check(await db.storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_LINK_SECONDS))
+      const out: Record<string, string> = {}
+      for (const s of signed) if (s.path && s.signedUrl) out[s.path] = s.signedUrl
+      return out
+    },
+
+    async loadHistory(query, page) {
+      let q = db.from('job_history').select('*')
+      if (query.since) q = q.gte('at', query.since)
+      if (query.before) q = q.lt('at', query.before)
+      if (query.type) q = q.eq('type', query.type)
+      if (query.askedBy) q = q.eq('asked_by', query.askedBy)
+      // The rego is letters and digits only (readFilters), so it is safe inside the pattern.
+      if (query.rego) q = q.ilike('rego', `%${query.rego}%`)
+      if (query.flaggedOnly) q = q.eq('flagged', true)
+      // One row past the page says whether there is more.
+      const from = page * HISTORY_PAGE
+      const rows = check(await q.order('at', { ascending: false }).order('id').range(from, from + HISTORY_PAGE))
+      return { rows: rows.slice(0, HISTORY_PAGE).map(toHistoryRow), more: rows.length > HISTORY_PAGE }
+    },
+
+    async carStatusLog(rego) {
+      const rows = check(await db.from('task_log').select('*').eq('rego', rego).eq('action', 'car_status').order('id', { ascending: false }).limit(HISTORY_PAGE))
+      return rows.map(toLog)
+    },
+
     async reset() {
       check(await db.rpc('reset_demo'))
       return load()
@@ -110,6 +176,11 @@ export function createSupabaseStore(db: Db): DataStore {
         .on('postgres_changes', { event: '*', schema: 'public', table: 'cars' }, soon)
         .on('postgres_changes', { event: '*', schema: 'public', table: 'task_log' }, soon)
         .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'staff' }, soon)
+        // A saved yard layout redraws the map on every device.
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'slots' }, soon)
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'sections' }, soon)
+        .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'yards' }, soon)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_photos' }, soon)
         // Catch up on anything missed while the connection was down (e.g. a phone that went to sleep).
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') soon()

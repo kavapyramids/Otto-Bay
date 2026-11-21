@@ -1,0 +1,78 @@
+import { expect, test, type Page } from '@playwright/test'
+
+/** Phase 6, task 1: Tracy and RJ change a yard's layout; everyone else sees the maps read-only. */
+
+async function signInAs(page: Page, name: string) {
+  const switcher = page.getByRole('button', { name: 'Switch person' })
+  if (await switcher.isVisible()) await switcher.click()
+  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+}
+
+async function expectNoSidewaysScroll(page: Page) {
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+  expect(fits, 'page scrolls sideways').toBe(true)
+}
+
+test('Tracy adds a bay and renames the yard; a bay with a car in it cannot be removed', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Tracy')
+  await page.getByRole('link', { name: 'Edit yard layouts' }).click()
+  await expect(page.getByRole('heading', { name: 'Yard layouts' })).toBeVisible()
+  await expectNoSidewaysScroll(page)
+
+  const preview = page.getByRole('group', { name: 'Preview of Main' })
+  await preview.getByRole('button', { name: /^GBA202, middle row 1, bay 2/ }).click()
+  await page.getByRole('button', { name: 'Remove this bay' }).click()
+  await expect(page.getByRole('status')).toHaveText('Move GBA202 out of bay M1-2 first.')
+
+  await page.getByLabel('Yard name').fill('Main display yard')
+  await page.getByRole('button', { name: 'Add a bay to Left fence' }).click()
+  await expect(page.getByRole('group', { name: 'Preview of Main display yard' }).getByRole('button', { name: 'Empty, fence, bay 7' })).toBeVisible()
+  await page.getByRole('button', { name: 'Save layout' }).click()
+  await expect(page.getByRole('status')).toHaveText('Saved. The map is updated for everyone.')
+
+  // The real map shows the new bay and name.
+  await page.getByRole('link', { name: 'Back to the yards' }).click()
+  await expect(page.getByRole('button', { name: 'Main display yard', exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Main display yard yard map' }).getByRole('button', { name: 'Empty, fence, bay 7' })).toBeVisible()
+})
+
+test('a layout that breaks the rules cannot be saved', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'RJ')
+  await page.goto('/yards/edit?yard=moorhouse')
+  const middle = page.getByRole('group', { name: 'Middle rows' })
+  await middle.getByLabel('Letter').fill('L')
+  await expect(page.getByRole('alert')).toHaveText('The fence (L) is a single line of bays.')
+  await expect(page.getByRole('button', { name: 'Save layout' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Undo changes' }).click()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
+
+test('sales and Eyad see the maps read-only, and the editor sends them back', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  await expect(page.getByRole('heading', { name: 'Yards' })).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Edit yard layouts' })).toHaveCount(0)
+  await page.goto('/yards/edit')
+  await expect(page).toHaveURL(/\/office$/)
+
+  await signInAs(page, 'Eyad')
+  await page.goto('/yards/edit')
+  await expect(page).not.toHaveURL(/yards\/edit/)
+})
+
+test('on a phone, map bays are at least 40px and a big yard scrolls inside its box, not the page', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone only')
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  const bay = page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA202/ })
+  await bay.scrollIntoViewIfNeeded()
+  const box = await bay.locator('rect').boundingBox()
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(40)
+  await expectNoSidewaysScroll(page)
+
+  // A car far to the right (from a search or a card) is scrolled into view inside the box.
+  await page.goto('/office?yard=main&car=GBA303')
+  await expect(page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA303/ })).toBeInViewport()
+})

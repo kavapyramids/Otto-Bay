@@ -1,5 +1,6 @@
 import { startOfDay } from 'date-fns'
-import type { Car, Priority, Slot, Staff, Task, TaskType, Yard } from '../domain/types.ts'
+import type { Car, Priority, Section, Slot, Staff, Task, TaskType, Yard } from '../domain/types.ts'
+import { sectionBays } from '../domain/yards.ts'
 import type { LogEntry } from './store.ts'
 
 /** Miles Toyota CBD staff (plan section 1). First names only. */
@@ -22,26 +23,26 @@ export const YARDS: Yard[] = [
 
 /**
  * Stand-in layout using the v0.1.0 demo's scheme: a left fence (L-n, side-on), middle rows (Mr-n, nose-in)
- * and right rows (Rr-n, side-on). Positions are in the demo's pixel grid.
- * ponytail: stand-in sizes until Karlos measures the real yards; real counts are a data change only.
+ * and right rows (Rr-n, side-on). Positions are in the demo's pixel grid. The same sections are made in the
+ * Phase 6 yard layout migration from the live slots.
+ * ponytail: stand-in sizes until the real yards are measured; Tracy or RJ enter those in the yard editor.
  */
-function standInSlots(yardId: string, fence: number, middle: [rows: number, cols: number], right: [rows: number, cols: number]): Slot[] {
-  const slots: Slot[] = []
-  for (let i = 0; i < fence; i++) slots.push({ yardId, code: `L-${i + 1}`, x: 14, y: 30 + i * 62, vertical: false })
-  for (let r = 0; r < middle[0]; r++)
-    for (let c = 0; c < middle[1]; c++)
-      slots.push({ yardId, code: `M${r + 1}-${c + 1}`, x: 110 + c * 40, y: 60 + r * 150, vertical: true })
-  for (let r = 0; r < right[0]; r++)
-    for (let c = 0; c < right[1]; c++)
-      slots.push({ yardId, code: `R${r + 1}-${c + 1}`, x: 310 + r * 80, y: 30 + c * 62, vertical: false })
-  return slots
+function standIn(yardId: string, fence: number, middle: [rows: number, bays: number], right: [rows: number, bays: number]): Section[] {
+  const at = (prefix: string) => `${yardId}-${prefix}`
+  return [
+    ...(fence ? [{ id: at('L'), yardId, name: 'Left fence', prefix: 'L', rows: 1, bays: fence, facing: 'left' as const, x: 14, y: 30 }] : []),
+    { id: at('M'), yardId, name: 'Middle rows', prefix: 'M', rows: middle[0], bays: middle[1], facing: 'gate', x: 110, y: 60 },
+    { id: at('R'), yardId, name: 'Right rows', prefix: 'R', rows: right[0], bays: right[1], facing: 'right', x: 310, y: 30 },
+  ]
 }
 
-export const SLOTS: Slot[] = [
-  ...standInSlots('main', 6, [3, 4], [3, 6]),
-  ...standInSlots('moorhouse', 4, [2, 4], [2, 5]),
-  ...standInSlots('st-david', 0, [2, 3], [1, 6]),
+export const SECTIONS: Section[] = [
+  ...standIn('main', 6, [3, 4], [3, 6]),
+  ...standIn('moorhouse', 4, [2, 4], [2, 5]),
+  ...standIn('st-david', 0, [2, 3], [1, 6]),
 ]
+
+export const SLOTS: Slot[] = SECTIONS.flatMap(sectionBays)
 
 /**
  * Made-up regos only, with a mix of statuses. Kept in step with private.seed_cars() in

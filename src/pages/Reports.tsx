@@ -2,6 +2,7 @@ import { format } from 'date-fns'
 import { Flag } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
+import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { can } from '../domain/permissions.ts'
 import { buildReport, RANGE_LABELS, type Bar, type ReportRange } from '../domain/reports.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -93,6 +94,7 @@ export default function Reports() {
                   <span className="text-sm text-ink-muted">{format(new Date(t.finishedAt!), 'EEE d MMM, h:mm aaa')}</span>
                 </p>
                 {t.finishNote && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{t.finishNote}”</p>}
+                <PhotoThumbs task={t} />
               </li>
             ))}
           </ul>

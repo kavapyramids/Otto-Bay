@@ -15,7 +15,7 @@ describe('FinishDialog', () => {
     await user.type(screen.getByLabelText('Done. Anything to add? (optional)'), 'Car was in L-2')
     await user.click(screen.getByLabelText(/Flag a problem/))
     await user.click(screen.getByRole('button', { name: 'Done' }))
-    expect(onDone).toHaveBeenCalledWith({ note: 'Car was in L-2', flagged: true })
+    expect(onDone).toHaveBeenCalledWith({ note: 'Car was in L-2', flagged: true }, [])
   })
 
   it('finishes with nothing added when the groomer just taps Done', async () => {
@@ -23,6 +23,26 @@ describe('FinishDialog', () => {
     const user = userEvent.setup()
     render(<FinishDialog title="Groom car" onDone={onDone} onClose={() => {}} />)
     await user.click(screen.getByRole('button', { name: 'Done' }))
-    expect(onDone).toHaveBeenCalledWith({ note: '', flagged: false })
+    expect(onDone).toHaveBeenCalledWith({ note: '', flagged: false }, [])
+  })
+
+  it('adds up to 3 photos from the camera or the gallery', async () => {
+    const onDone = vi.fn()
+    const user = userEvent.setup()
+    const jpeg = (name: string) => new File(['x'], name, { type: 'image/jpeg' })
+    render(<FinishDialog title="Groom car GBA202" onDone={onDone} onClose={() => {}} />)
+    const camera = screen.getByLabelText('Take a photo')
+    expect(camera.getAttribute('capture')).toBe('environment')
+    expect(camera.getAttribute('accept')).toBe('image/*')
+    await user.upload(camera, jpeg('a.jpg'))
+    await user.upload(screen.getByLabelText('Choose from gallery'), [jpeg('b.jpg'), jpeg('c.jpg'), jpeg('d.jpg')])
+    expect(screen.getByRole('status').textContent).toBe('3 photos added. Up to 3 photos a job.')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(onDone.mock.calls[0][1].map((f: File) => f.name)).toEqual(['a.jpg', 'b.jpg', 'c.jpg'])
+  })
+
+  it("says photos aren't saved in demo mode", () => {
+    render(<FinishDialog title="Groom car" onDone={() => {}} onClose={() => {}} demo />)
+    expect(screen.getByText("Photos aren't saved in demo mode.")).toBeTruthy()
   })
 })

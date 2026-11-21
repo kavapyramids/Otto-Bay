@@ -1,5 +1,7 @@
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, CarStatus, ShiftStatus, Slot, Staff, Task, Yard } from '../domain/types.ts'
+import type { Car, CarStatus, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Yard } from '../domain/types.ts'
+import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
+import type { YardLayout } from '../domain/yards.ts'
 
 /**
  * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
@@ -9,16 +11,19 @@ import type { Car, CarStatus, ShiftStatus, Slot, Staff, Task, Yard } from '../do
 export interface AppState {
   staff: Staff[]
   yards: Yard[]
+  sections: Section[]
   slots: Slot[]
   cars: Car[]
   tasks: Task[]
   log: LogEntry[]
+  /** Photos on finished jobs (Phase 6). In demo mode they live in memory for the session only. */
+  photos: TaskPhoto[]
 }
 
 export interface LogEntry {
   at: string
   staffId: string
-  action: 'created' | 'sorted_myself' | 'started' | 'finished' | 'cancelled' | 'car_saved' | 'car_removed' | 'edited' | 'shift_changed' | 'car_status'
+  action: 'created' | 'sorted_myself' | 'started' | 'finished' | 'cancelled' | 'car_saved' | 'car_removed' | 'edited' | 'shift_changed' | 'car_status' | 'yard_edited'
   taskId: string | null
   rego: string | null
 }
@@ -38,8 +43,11 @@ export interface DataStore {
   startTask(staffId: string, taskId: string): Promise<AppState>
   finishTask(staffId: string, taskId: string, details?: FinishDetails): Promise<AppState>
   cancelTask(staffId: string, taskId: string): Promise<AppState>
-  /** Change a queued task (canEdit decides who). The queue re-sorts from the new priority and times. */
-  updateTask(staffId: string, taskId: string, changes: TaskChanges): Promise<AppState>
+  /**
+   * Change a queued task (canEdit decides who). The queue re-sorts from the new priority and times.
+   * `expectedEditedAt` is the task's editedAt as the person saw it; a newer edit refuses the change (STALE_EDIT).
+   */
+  updateTask(staffId: string, taskId: string, changes: TaskChanges, expectedEditedAt: string | null): Promise<AppState>
   /** The groomer sets On shift, On break or Off. Information only: tasks can still be queued. */
   setShiftStatus(staffId: string, status: ShiftStatus): Promise<AppState>
   /** Add a car (isNew: refuses a rego that already exists), or edit or move one. Null yard and slot means not parked. */
@@ -47,6 +55,19 @@ export interface DataStore {
   removeCar(staffId: string, rego: string): Promise<AppState>
   /** Eyad sets any status; office staff can only mark a car sold (canSetCarStatus). Logged as car_status. */
   setCarStatus(staffId: string, rego: string, status: CarStatus): Promise<AppState>
+  /**
+   * Tracy or RJ save one yard's name, sections and bays as one batch (canEditYards, layoutProblem).
+   * Refuses to remove a bay with a car in it. Logged as yard_edited.
+   */
+  saveYardLayout(staffId: string, layout: YardLayout): Promise<AppState>
+  /** Eyad adds photos (already shrunk, JPEG) to a job he finished or flagged; photoProblem decides. */
+  addTaskPhotos(staffId: string, taskId: string, photos: Blob[]): Promise<AppState>
+  /** Links to show photos to signed-in staff (signed and short-lived in Supabase), by path. */
+  photoUrls(paths: string[]): Promise<Record<string, string>>
+  /** One page (HISTORY_PAGE rows, newest first) of finished, cancelled and sorted-myself jobs. */
+  loadHistory(query: HistoryQuery, page: number): Promise<{ rows: HistoryRow[]; more: boolean }>
+  /** A car's status changes (car_status log entries), newest first. */
+  carStatusLog(rego: string): Promise<LogEntry[]>
   /** Restores the starting demo data. */
   reset(staffId: string): Promise<AppState>
   /** Calls onChange when the data changes somewhere else (another tab or device). Returns the unsubscribe. */

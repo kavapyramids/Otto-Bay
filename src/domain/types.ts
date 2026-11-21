@@ -61,6 +61,30 @@ export interface Slot {
   x: number
   y: number
   vertical: boolean
+  /** The section that made this bay (domain/yards.ts). */
+  sectionId: string | null
+}
+
+/** Which way the cars in a section face: nose-in towards the gate, or side-on to the left or right. */
+export type Facing = 'gate' | 'left' | 'right'
+
+/**
+ * A group of bays on a yard map, e.g. "Left fence" or "Middle rows" (Phase 6). The bays are made from it
+ * (sectionBays); slots stay the table the map and cars read.
+ */
+export interface Section {
+  id: string
+  yardId: string
+  name: string
+  /** One capital letter that starts every bay code: L for the fence (L-1), else M1-2, R2-4. */
+  prefix: string
+  rows: number
+  /** Bays in each row. */
+  bays: number
+  facing: Facing
+  /** Top-left corner on the map, in the map's grid units. */
+  x: number
+  y: number
 }
 
 /** What a car on the yard maps needs. "Being groomed" isn't stored: it comes from the job in progress (domain/cars.ts). */
@@ -75,4 +99,12 @@ export interface Car {
   slot: string | null
   /** A new car starts as needs_groom. Saving or moving a car leaves its status alone. */
   status: CarStatus
+}
+
+/** A photo Eyad added when finishing or flagging a job (Phase 6). The file lives in private storage at `path`. */
+export interface TaskPhoto {
+  taskId: string
+  path: string
+  uploadedBy: string
+  uploadedAt: string
 }

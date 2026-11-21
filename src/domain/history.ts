@@ -1,0 +1,180 @@
+import { TZDate } from '@date-fns/tz'
+import { format, startOfMonth } from 'date-fns'
+import type { LogEntry } from '../data/store.ts'
+import { inYard, YARD_TZ } from '../lib/time.ts'
+import { TASK_TYPES, type Staff, type Task, type TaskType } from './types.ts'
+
+/**
+ * Job history (Phase 6): every finished, cancelled and "sorted it myself" job, newest first. The filtering rules
+ * live here once: the demo store matches rows with matchesHistory, and the Supabase store sends the same
+ * toQuery() bounds to the job_history view, 50 rows at a time.
+ */
+
+export const HISTORY_PAGE = 50
+
+export type HistoryKind = 'done' | 'cancelled' | 'sorted_myself'
+
+export const KIND_LABEL: Record<HistoryKind, string> = { done: 'Done', cancelled: 'Cancelled', sorted_myself: 'Sorted it myself' }
+
+export interface HistoryRow {
+  id: string
+  kind: HistoryKind
+  /** Finished, cancelled, or when the asker chose to sort it themselves. */
+  at: string
+  /** Not known for "sorted it myself" (no job was made). */
+  type: TaskType | null
+  rego: string | null
+  askedBy: string
+  flagged: boolean
+  details: string
+  note: string | null
+}
+
+/** What the filter form holds, and the URL keeps. Dates are NZ days (yyyy-mm-dd). */
+export interface HistoryFilters {
+  from: string | null
+  to: string | null
+  type: TaskType | null
+  askedBy: string | null
+  rego: string | null
+  flagged: boolean
+}
+
+/** The filters as data queries need them: ISO bounds for NZ days (since included, before excluded). */
+export interface HistoryQuery {
+  since: string | null
+  before: string | null
+  type: TaskType | null
+  askedBy: string | null
+  rego: string | null
+  flaggedOnly: boolean
+}
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/
+const ID = /^[\w-]{1,64}$/
+const cleanRego = (v: string | null) => v?.toUpperCase().replace(/\s+/g, '') ?? ''
+
+export function readFilters(params: URLSearchParams): HistoryFilters {
+  const day = (k: string) => (DAY.test(params.get(k) ?? '') ? params.get(k) : null)
+  const type = params.get('type')
+  const askedBy = params.get('asked')
+  const rego = cleanRego(params.get('rego'))
+  return {
+    from: day('from'),
+    to: day('to'),
+    type: TASK_TYPES.includes(type as TaskType) ? (type as TaskType) : null,
+    askedBy: askedBy && ID.test(askedBy) ? askedBy : null,
+    rego: /^[A-Z0-9]{1,8}$/.test(rego) ? rego : null,
+    flagged: params.get('flagged') === '1',
+  }
+}
+
+export function writeFilters(f: HistoryFilters): URLSearchParams {
+  const p = new URLSearchParams()
+  if (f.from) p.set('from', f.from)
+  if (f.to) p.set('to', f.to)
+  if (f.type) p.set('type', f.type)
+  if (f.askedBy) p.set('asked', f.askedBy)
+  if (f.rego) p.set('rego', f.rego)
+  if (f.flagged) p.set('flagged', '1')
+  return p
+}
+
+/** Midnight at the yard at the start of an NZ day, `days` after it. */
+function nzDay(day: string, days = 0): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(new TZDate(y, m - 1, d + days, YARD_TZ).getTime()).toISOString()
+}
+
+export function toQuery(f: HistoryFilters): HistoryQuery {
+  return {
+    since: f.from ? nzDay(f.from) : null,
+    before: f.to ? nzDay(f.to, 1) : null,
+    type: f.type,
+    askedBy: f.askedBy,
+    rego: f.rego ? cleanRego(f.rego) : null,
+    flaggedOnly: f.flagged,
+  }
+}
+
+export function matchesHistory(row: HistoryRow, q: HistoryQuery): boolean {
+  const at = Date.parse(row.at)
+  return (
+    (!q.since || at >= Date.parse(q.since)) &&
+    (!q.before || at < Date.parse(q.before)) &&
+    (!q.type || row.type === q.type) &&
+    (!q.askedBy || row.askedBy === q.askedBy) &&
+    (!q.rego || (row.rego ?? '').includes(q.rego)) &&
+    (!q.flaggedOnly || row.flagged)
+  )
+}
+
+const iso = (at: string) => new Date(at).toISOString()
+
+/** History rows from the tasks and log the demo store holds (the job_history view does the same in Postgres). */
+export function historyRows(tasks: Task[], log: LogEntry[]): HistoryRow[] {
+  const cancelledAt = new Map(log.filter((e) => e.action === 'cancelled' && e.taskId).map((e) => [e.taskId!, e.at]))
+  const jobs = tasks
+    .filter((t) => t.status === 'done' || t.status === 'cancelled')
+    .map((t): HistoryRow => ({
+      id: t.id,
+      kind: t.status === 'done' ? 'done' : 'cancelled',
+      at: iso(t.status === 'done' ? t.finishedAt! : (cancelledAt.get(t.id) ?? t.createdAt)),
+      type: t.type,
+      rego: t.rego,
+      askedBy: t.createdBy,
+      flagged: t.flagged,
+      details: t.details,
+      note: t.finishNote,
+    }))
+  const selfSorted = log
+    .filter((e) => e.action === 'sorted_myself')
+    .map((e): HistoryRow => ({
+      id: `log-${iso(e.at)}-${e.staffId}`,
+      kind: 'sorted_myself',
+      at: iso(e.at),
+      type: null,
+      rego: e.rego,
+      askedBy: e.staffId,
+      flagged: false,
+      details: '',
+      note: null,
+    }))
+  return [...jobs, ...selfSorted].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+}
+
+/** For a car's history: when its last Groom job finished, and how many finished this month (NZ). */
+export function carSummary(tasks: Task[], rego: string, now: Date): { lastGroomed: string | null; groomsThisMonth: number } {
+  const grooms = tasks.filter((t) => t.rego === rego && t.type === 'Groom car' && t.status === 'done' && t.finishedAt)
+  const monthStart = startOfMonth(now, inYard).getTime()
+  const last = grooms.reduce<string | null>((latest, t) => (latest && Date.parse(latest) >= Date.parse(t.finishedAt!) ? latest : t.finishedAt), null)
+  return {
+    lastGroomed: last && iso(last),
+    groomsThisMonth: grooms.filter((t) => Date.parse(t.finishedAt!) >= monthStart).length,
+  }
+}
+
+/** A cell made safe for a spreadsheet: quoted when needed, and never read as a formula. */
+function cell(value: string): string {
+  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value
+  return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
+}
+
+/** The managers' CSV export of the filtered list, made in the browser. */
+export function historyCsv(rows: HistoryRow[], staff: Staff[]): string {
+  const name = (id: string) => staff.find((s) => s.id === id)?.name ?? 'Someone'
+  const header = ['Date', 'Outcome', 'Job type', 'Rego', 'Asked by', 'Flagged', 'Details', 'Note']
+  const lines = rows.map((r) =>
+    [
+      format(new TZDate(r.at, YARD_TZ), 'yyyy-MM-dd HH:mm'),
+      KIND_LABEL[r.kind],
+      r.type ?? '',
+      r.rego ?? '',
+      name(r.askedBy),
+      r.flagged ? 'Yes' : 'No',
+      r.details,
+      r.note ?? '',
+    ].map(cell),
+  )
+  return [header, ...lines].map((l) => l.join(',') + '\r\n').join('')
+}

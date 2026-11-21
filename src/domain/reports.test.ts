@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
 import { makeTask } from './fixtures.ts'
@@ -28,6 +28,36 @@ describe('report date ranges', () => {
     expect(rangeStart('today', NOW)).toEqual(new Date('2026-11-25T00:00:00'))
     expect(rangeStart('week', NOW)).toEqual(new Date('2026-11-23T00:00:00'))
     expect(rangeStart('last7', NOW)).toEqual(new Date('2026-11-19T00:00:00'))
+  })
+})
+
+/** Runs `fn` as if the device were set to `zone`, then puts the test timezone back. */
+function inZone(zone: string, fn: () => void) {
+  vi.stubEnv('TZ', zone)
+  try {
+    fn()
+  } finally {
+    vi.unstubAllEnvs()
+  }
+}
+
+describe('reports use New Zealand time, whatever the device is set to', () => {
+  // 2pm Wednesday 25 Nov in Christchurch (NZDT, UTC+13) is 1am Wednesday in London.
+  const nzNow = new Date('2026-11-25T14:00:00+13:00')
+
+  it('today and this week start at NZ midnight on a London laptop', () => {
+    inZone('Europe/London', () => {
+      expect(rangeStart('today', nzNow).toISOString()).toBe(new Date('2026-11-25T00:00:00+13:00').toISOString())
+      expect(rangeStart('week', nzNow).toISOString()).toBe(new Date('2026-11-23T00:00:00+13:00').toISOString())
+      expect(rangeStart('last7', nzNow).toISOString()).toBe(new Date('2026-11-19T00:00:00+13:00').toISOString())
+    })
+  })
+
+  it('the by-hour chart uses the NZ hour the job was asked for', () => {
+    inZone('America/New_York', () => {
+      const job = done('2026-11-25T08:10:00+13:00', 10, 30)
+      expect(buildReport([job], [], STAFF, 'today', nzNow).byHour).toEqual([{ hour: 8, count: 1 }])
+    })
   })
 })
 

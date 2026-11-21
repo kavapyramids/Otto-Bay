@@ -1,16 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { createTaskArgs, saveCarArgs, toCar, toLog, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
+import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, toCar, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
 
 describe('update_task arguments', () => {
   it('sends every field, so a cleared time or rego is cleared in the database', () => {
-    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null })).toEqual({
+    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null }, null)).toEqual({
       p_task: 't1',
       p_details: '',
       p_rego: null,
       p_priority: null,
       p_start_by: null,
       p_done_by: null,
+      p_expected_edited_at: null,
     })
+  })
+
+  it('sends the version the person was looking at, so the database can refuse a stale change', () => {
+    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null }
+    expect(updateTaskArgs('t1', changes, '2026-11-24T09:30:00.123456+00:00').p_expected_edited_at).toBe('2026-11-24T09:30:00.123456+00:00')
   })
 })
 
@@ -69,7 +75,14 @@ describe('database rows to app shapes', () => {
       slot: 'L-1',
       status: 'sold',
     })
-    expect(toSlot({ yard_id: 'main', code: 'L-1', x: 14, y: 30, vertical: false })).toEqual({ yardId: 'main', code: 'L-1', x: 14, y: 30, vertical: false })
+    expect(toSlot({ yard_id: 'main', code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' })).toEqual({
+      yardId: 'main',
+      code: 'L-1',
+      x: 14,
+      y: 30,
+      vertical: false,
+      sectionId: 's1',
+    })
     expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, rego: 'GBA101' })).toEqual({
       at: '2026-11-24T01:00:00+00:00',
       staffId: 'u1',
@@ -110,6 +123,24 @@ describe('app shapes to function arguments', () => {
       p_make: 'Toyota RAV4',
       p_colour: 'White',
       p_is_new: false,
+    })
+  })
+})
+
+describe('yard layouts', () => {
+  const section = { id: 's1', yardId: 'main', name: 'Left fence', prefix: 'L', rows: 1, bays: 2, facing: 'left' as const, x: 14, y: 30 }
+
+  it('maps a section row', () => {
+    expect(toSection({ id: 's1', yard_id: 'main', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 })).toEqual(section)
+  })
+
+  it('sends the whole yard: name, sections and bays, in the shape save_yard_layout reads', () => {
+    const slot = { yardId: 'main', code: 'L-1', x: 14, y: 30, vertical: false, sectionId: 's1' }
+    expect(saveYardLayoutArgs({ yardId: 'main', name: ' Main ', sections: [section], slots: [slot] })).toEqual({
+      p_yard: 'main',
+      p_name: ' Main ',
+      p_sections: [{ id: 's1', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 }],
+      p_slots: [{ code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' }],
     })
   })
 })

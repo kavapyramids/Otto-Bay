@@ -1,13 +1,15 @@
-import { RotateCcw } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { CircleCheck, RotateCcw } from 'lucide-react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import TaskCard, { BTN } from '../components/TaskCard.tsx'
+import TaskCard, { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import TaskForm from '../components/TaskForm.tsx'
 import YardMap from '../components/YardMap.tsx'
 import type { TaskDraft } from '../data/store.ts'
+import { readyCars } from '../domain/cars.ts'
 import { can, canCancel, canEdit } from '../domain/permissions.ts'
 import { doneToday, queueOrder, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import type { Priority, Task } from '../domain/types.ts'
+import { carPlace } from '../lib/slots.ts'
 import { groomerStatus, lockQuestion, updatedMessage } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
 
@@ -17,6 +19,17 @@ export default function OfficeDashboard() {
   const me = useMe()
   const [sent, setSent] = useState<string | null>(null)
   const [editingId, setEditingId] = useState<string | null>(null)
+  // After Save or Back the form goes away; focus goes back to that card's Edit button instead of the page top.
+  const refocusEdit = useRef<string | null>(null)
+  useEffect(() => {
+    if (editingId !== null || !refocusEdit.current) return
+    document.getElementById(`edit-${refocusEdit.current}`)?.focus()
+    refocusEdit.current = null
+  })
+  const closeEdit = (id: string) => {
+    refocusEdit.current = id
+    setEditingId(null)
+  }
   // Search's "Send a job for GBX123 anyway" lands here with ?rego=. Only a valid rego is used.
   const [params, setParams] = useSearchParams()
   const askedRego = params.get('rego')
@@ -62,10 +75,10 @@ export default function OfficeDashboard() {
   }
 
   async function save(task: Task, changes: TaskChanges) {
-    const next = await act((store) => store.updateTask(me.id, task.id, changes))
+    const next = await act((store) => store.updateTask(me.id, task.id, changes, task.editedAt))
     if (!next) return false
     // A priority tap on another card leaves an open edit form alone.
-    if (task.id === editingId) setEditingId(null)
+    if (task.id === editingId) closeEdit(task.id)
     const place = queueOrder(next.tasks, next.staff).findIndex((t) => t.id === task.id)
     setSent(updatedMessage(groomer, place, next.tasks.some((t) => t.status === 'in_progress')))
     return true
@@ -97,7 +110,7 @@ export default function OfficeDashboard() {
         />
       )}
       {canEdit(me, t) && (
-        <button type="button" className={BTN} onClick={() => setEditingId(t.id)}>
+        <button type="button" id={`edit-${t.id}`} className={BTN} onClick={() => setEditingId(t.id)}>
           Edit
         </button>
       )}
@@ -108,7 +121,7 @@ export default function OfficeDashboard() {
   const queuedItem = (t: Task) =>
     t.id === editingId ? (
       // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
-      <TaskForm key={t.editedAt ?? 'new'} ask={null} cars={state.cars} editing={t} onCancel={() => setEditingId(null)} onSubmit={(draft) => save(t, draft)} />
+      <TaskForm key={t.editedAt ?? 'new'} ask={null} cars={state.cars} editing={t} onCancel={() => closeEdit(t.id)} onSubmit={(draft) => save(t, draft)} />
     ) : (
       <TaskCard task={t}>{queuedActions(t)}</TaskCard>
     )
@@ -159,10 +172,37 @@ export default function OfficeDashboard() {
         </section>
       </div>
 
-      <div className="max-w-3xl">
+      <div className="max-w-3xl space-y-8">
+        <ReadyCars />
         <YardMap />
       </div>
     </div>
+  )
+}
+
+/** For sales: the cars Eyad has cleaned and that are ready to show or hand over. Each rego opens it on the map. */
+function ReadyCars() {
+  const { state } = useApp()
+  const ready = readyCars(state.cars, state.tasks, state.yards)
+  return (
+    <section aria-labelledby="ready-heading" className="space-y-3">
+      <h2 id="ready-heading" className="flex items-center gap-2 font-display text-xl font-semibold">
+        <CircleCheck className="size-5 text-free" aria-hidden />
+        Ready cars ({ready.length})
+      </h2>
+      {ready.length ? (
+        <ul className="grid gap-2 sm:grid-cols-2">
+          {ready.map((c) => (
+            <li key={c.rego} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-3 py-2">
+              <RegoPlate rego={c.rego} />
+              <span className="text-sm text-ink-muted">{carPlace(c, state.yards)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-ink-muted">No cars ready yet.</p>
+      )}
+    </section>
   )
 }
 
