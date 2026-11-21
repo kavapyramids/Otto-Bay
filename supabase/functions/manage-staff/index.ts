@@ -6,7 +6,7 @@
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { clientIp, envKey, keyedHash, PIN_TAKEN, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { freeLogin, readRequest, refusalWords, sessionIdOf, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
+import { freeLogin, readRequest, refusalWords, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
 
 const CORS = {
   // Any origin is fine: the caller proves who they are with a bearer token, not cookies.
@@ -112,10 +112,11 @@ const CHANGE_REFUSED: Record<string, string> = {
 /**
  * The signed-in person changes their own PIN. The database checks the rate limits, their PIN now, and that the new
  * one is nobody else's; a wrong PIN now and a taken new PIN both count as failed tries (a "taken" confirms a PIN
- * someone uses). Then every other session they have is ended here, keeping the one they changed it from (the
- * session_id of their verified token; without one, all of them). The app also asks to sign out the others.
+ * someone uses). Supabase Auth ends every session the person has when the admin API sets a password (seen on a local
+ * stack, GoTrue v2.197), the one they changed it from too, so every session is ended here on purpose, and this device
+ * gets a fresh one: a one-time sign-in token hash, swapped for a session by the app, as after pin-sign-in.
  */
-async function changePin(admin: SupabaseClient, req: Request, staffId: string, jwt: string, oldPin: string, newPin: string, token: string | null, adminKey: string) {
+async function changePin(admin: SupabaseClient, req: Request, staffId: string, authEmail: string, oldPin: string, newPin: string, token: string | null, adminKey: string): Promise<{ token_hash: string }> {
   const secret = Deno.env.get('TURNSTILE_SECRET_KEY')
   if (!secret) throw new Error('change PIN: not set up')
   const ip = clientIp(req.headers)
@@ -126,9 +127,11 @@ async function changePin(admin: SupabaseClient, req: Request, staffId: string, j
   if (data !== 'ok') throw new Refused(CHANGE_REFUSED[String(data)] ?? CHANGE_REFUSED.wrong)
   const { error: setError } = await admin.auth.admin.updateUserById(staffId, { password: newPin })
   adminOk(setError, 'set PIN')
-  // Best effort, like endSessions: the PIN is already changed.
-  const { error: endError } = await admin.rpc('end_other_sessions', { p_user: staffId, p_keep: sessionIdOf(jwt) })
-  if (endError) console.error('manage-staff: could not end other sessions:', endError.code ?? 'no code')
+  await endSessions(admin, staffId)
+  const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: authEmail })
+  const tokenHash = link.data?.properties?.hashed_token
+  if (link.error || !tokenHash) throw new Error(`sign-in link (${link.error?.code ?? 'no token'})`)
+  return { token_hash: tokenHash }
 }
 
 Deno.serve(async (req) => {
@@ -162,8 +165,8 @@ Deno.serve(async (req) => {
     if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role))
 
     if (request.action === 'change_pin') {
-      await changePin(admin, req, who.user.id, authorization.slice('Bearer '.length), request.oldPin, request.newPin, request.captchaToken, adminKey)
-      return reply(200, {})
+      if (!who.user.email) throw new Error('change PIN: login has no Auth email')
+      return reply(200, await changePin(admin, req, who.user.id, who.user.email, request.oldPin, request.newPin, request.captchaToken, adminKey))
     }
 
     if (request.action === 'reset_pin') {

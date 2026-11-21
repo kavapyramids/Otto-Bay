@@ -327,7 +327,6 @@ const fakeDevice = { p_endpoint: `https://fcm.googleapis.com/fcm/send/check-${cr
 const mine = async (db) => (await db.from('push_subscriptions').select('endpoint').eq('endpoint', fakeDevice.p_endpoint)).data ?? []
 await refused(Rosie.rpc('save_push_subscription', { ...fakeDevice, p_endpoint: 'https://evil.example/x' }), /push_subscriptions_endpoint_check/, 'only real push services')
 await refused(Rosie.rpc('end_sessions', { p_user: pins.Tama.id }), /permission denied/, 'nobody but the Edge Function ends sessions')
-await refused(Rosie.rpc('end_other_sessions', { p_user: pins.Tama.id, p_keep: null }), /permission denied/, 'nobody but the Edge Function ends the other sessions after a Change PIN')
 await rpc(Rosie, 'save_push_subscription', fakeDevice)
 assert.equal((await mine(Rosie)).length, 1)
 assert.equal((await mine(Tama)).length, 0)

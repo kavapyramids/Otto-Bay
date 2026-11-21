@@ -39,6 +39,8 @@ export const TOO_MANY_TRIES = 'Too many tries. Wait 15 minutes, then try again.'
 /** PIN-only sign-in is closed for now (too many failed PIN-only tries everywhere); work email and PIN still works. */
 export const USE_EMAIL = 'Sign in with your work email and PIN for now.'
 const NOT_WORKING = "Sign-in isn't working right now. Try again soon."
+/** Change PIN worked, but this device couldn't get its fresh session: the old one has ended. */
+export const PIN_CHANGED_SIGN_IN = 'Your PIN is changed. Sign in again with your new PIN.'
 
 /** The words to show for a refused sign-in (the pin-sign-in function and Supabase Auth use the same codes). */
 export function signInError(error: { code?: string; status?: number; message: string }): string {
@@ -169,11 +171,13 @@ function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
       if (signedIn.error) throw new Error(signInError(signedIn.error))
     },
     async changePin(oldPin, newPin, captchaToken) {
-      // manage-staff checks the robot check, the rate limit, the PIN now, and that the new one is nobody else's.
-      const { error } = await db.functions.invoke('manage-staff', { body: { action: 'change_pin', oldPin, newPin, captchaToken } })
+      // manage-staff checks the robot check, the rate limit, the PIN now, and that the new one is nobody else's. It
+      // ends every session the person has (this one too), then hands back a one-time token hash for a fresh one here.
+      const body = { action: 'change_pin', oldPin, newPin, captchaToken }
+      const { data, error } = await db.functions.invoke<{ token_hash?: string }>('manage-staff', { body })
       if (error) throw new Error(await functionError(error))
-      // Anyone else signed in as them (an old phone, a borrowed tablet) is signed out. Best effort.
-      await db.auth.signOut({ scope: 'others' }).catch(() => undefined)
+      const signedIn = data?.token_hash ? await db.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' }) : null
+      if (!signedIn || signedIn.error) throw new Error(PIN_CHANGED_SIGN_IN)
     },
     async forgotPin(email, captchaToken) {
       const { data, error } = await db.functions.invoke<{ status?: string }>('forgot-pin', { body: { action: 'request', email, captchaToken } })

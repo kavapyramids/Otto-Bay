@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NEW_PIN_SHAPE, PIN_TAKEN } from '../_shared/guard.ts'
-import { freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, sessionIdOf, uniquePin, WRONG_OLD_PIN } from './logic.ts'
+import { freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, uniquePin, WRONG_OLD_PIN } from './logic.ts'
 
 describe('refusalWords', () => {
   it("passes on the database's own refusals: a plain raise (P0001) and its three deliberate 42501s", () => {
@@ -16,22 +16,6 @@ describe('refusalWords', () => {
     expect(refusalWords({ code: '22023', message: 'pin_change_check needs the address hash.' })).toBeNull()
     expect(refusalWords({ code: 'PGRST202', message: 'Could not find the function' })).toBeNull()
     expect(refusalWords({ message: 'fetch failed' })).toBeNull()
-  })
-})
-
-describe('sessionIdOf', () => {
-  const jwt = (claims: unknown) => `h.${btoa(JSON.stringify(claims)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.s`
-  const id = '0b7f0a52-3c1d-4e8a-9f6b-2d4c6e8a0b1c'
-
-  it('reads the session_id claim of the token', () => {
-    expect(sessionIdOf(jwt({ sub: 'x', session_id: id }))).toBe(id)
-  })
-
-  it('null when there is none or it is not a session id (then every session ends, the caller too)', () => {
-    expect(sessionIdOf(jwt({ sub: 'x' }))).toBeNull()
-    expect(sessionIdOf(jwt({ session_id: "x' or 1=1" }))).toBeNull()
-    expect(sessionIdOf('not a token')).toBeNull()
-    expect(sessionIdOf('a.%%%.c')).toBeNull()
   })
 })
 

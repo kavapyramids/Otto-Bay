@@ -183,13 +183,6 @@ language sql stable security definer set search_path = '' as $$
   select cardinality(private.pin_owners(p_pin, false)) > 0;
 $$;
 
--- After a Change PIN: ends every session the person has except p_keep (the one they changed it from, the session_id
--- of their verified token). With p_keep null it ends them all, the caller's too: safer than leaving any.
-create function public.end_other_sessions(p_user uuid, p_keep uuid) returns void
-language sql security definer set search_path = '' as $$
-  delete from auth.sessions where user_id = p_user and id is distinct from p_keep;
-$$;
-
 -- The old sign-in picker's list of names. Nothing uses it now, and staff names are no longer readable signed out.
 drop function if exists public.sign_in_list();
 
@@ -199,8 +192,6 @@ revoke execute on function private.pin_only_failures() from public, anon, authen
 revoke execute on function public.pin_sign_in(text, text, boolean, text, text) from public, anon, authenticated;
 revoke execute on function public.pin_change_check(uuid, text, text, text, boolean) from public, anon, authenticated;
 revoke execute on function public.pin_in_use(text) from public, anon, authenticated;
-revoke execute on function public.end_other_sessions(uuid, uuid) from public, anon, authenticated;
 grant execute on function public.pin_sign_in(text, text, boolean, text, text) to service_role;
 grant execute on function public.pin_change_check(uuid, text, text, text, boolean) to service_role;
 grant execute on function public.pin_in_use(text) to service_role;
-grant execute on function public.end_other_sessions(uuid, uuid) to service_role;

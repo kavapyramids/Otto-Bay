@@ -61,21 +61,6 @@ export function refusalWords(error: { code?: string; message: string }): string 
   return null
 }
 
-/**
- * The session_id claim of an access token that Auth has already verified (getUser), or null when it has none. Only
- * read, never trusted on its own: the token was checked by Auth first.
- */
-export function sessionIdOf(jwt: string): string | null {
-  try {
-    const part = jwt.split('.')[1] ?? ''
-    const claims: unknown = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')))
-    const id = (claims as { session_id?: unknown } | null)?.session_id
-    return typeof id === 'string' && UUID.test(id) ? id : null
-  } catch {
-    return null
-  }
-}
-
 /** Same as the staff_login_format check in the database: a letter, then up to 23 letters or digits. */
 const LOGIN_MAX = 24
 
