@@ -517,9 +517,11 @@ describe('staff and PINs (Phase 7)', () => {
     state = await store.setStaffActive('rj', 'martin', true)
     expect(state.staff.find((s) => s.id === 'martin')!.active).toBe(true)
     await expect(store.setStaffActive('rj', 'rj', false)).rejects.toThrow("You can't turn off your own login.")
-    await expect(store.updateStaff('tracy', 'rj', { name: 'RJ', role: 'manager' })).rejects.toThrow(
+    await expect(store.updateStaff('rj', 'rj', { name: 'RJ', role: 'manager' })).rejects.toThrow(
       'There must always be at least one active general manager.',
     )
+    await expect(store.updateStaff('tracy', 'rj', { name: 'RJ', role: 'manager' })).rejects.toThrow('Only a general manager can change')
+    await expect(store.resetPin('tracy', 'rj')).rejects.toThrow("Only a general manager can reset a general manager's PIN.")
   })
 
   it("the groomer can't be turned off while a job is in progress", async () => {

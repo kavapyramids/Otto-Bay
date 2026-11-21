@@ -54,7 +54,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick }: Ba
   return (
     <div ref={box} className="overflow-auto rounded-md max-sm:max-h-[70vh] border border-line bg-surface-alt">
       <svg viewBox={`${left} ${top} ${width} ${height}`} style={minWidth} className="block w-full max-sm:min-w-(--map-min)" role="group" aria-label={label}>
-        {slots.map((s) => {
+        {slots.map((s, i) => {
           const car = cars.find((c) => c.yardId === s.yardId && c.slot === s.code)
           const { w, h } = size(s)
           const isPicked = s.code === picked
@@ -62,7 +62,8 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick }: Ba
           const select = () => onPick(s, car)
           return (
             <g
-              key={`${s.sectionId ?? ''}:${s.code}`}
+              // Position too: a layout being edited can repeat a code until it is fixed (saving refuses it).
+              key={`${s.code}:${i}`}
               role="button"
               tabIndex={0}
               aria-label={car ? `${car.rego}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, tasks)]}` : `Empty, ${slotLabel(s.code)}`}

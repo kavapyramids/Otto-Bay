@@ -183,7 +183,9 @@ const staffArgs = (name, p_role) => ({ p_staff: pins[name].id, p_name: name, p_r
 await refused(Rosie.rpc('update_staff', staffArgs('Tama', 'manager')), /not allowed/, 'Rosie cannot change staff')
 await refused(Eyad.rpc('set_staff_active', { p_staff: pins.Jean.id, p_active: false }), /not allowed/, 'Eyad cannot turn a login off')
 await refused(RJ.rpc('set_staff_active', { p_staff: pins.RJ.id, p_active: false }), /your own login/, 'RJ cannot turn off his own login')
-await refused(Tracy.rpc('update_staff', staffArgs('RJ', 'manager')), /at least one active general manager/, 'the only GM cannot be demoted')
+await refused(Tracy.rpc('update_staff', staffArgs('RJ', 'manager')), /Only a general manager/, 'Tracy cannot change RJ')
+await refused(RJ.rpc('update_staff', staffArgs('RJ', 'manager')), /at least one active general manager/, 'the only GM cannot step down')
+await refused(Tracy.rpc('log_pin_reset', { p_staff: pins.RJ.id }), /general manager's PIN/, "Tracy cannot reset RJ's PIN")
 await refused(
   Tracy.rpc('add_staff', { p_id: crypto.randomUUID(), p_login: 'checkbot', p_name: 'Checkbot', p_role: 'groomer' }),
   /only be one active groomer/,

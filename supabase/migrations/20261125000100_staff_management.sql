@@ -70,6 +70,10 @@ declare
   was_active_groomer boolean := t.id is not null and t.active and t.role = 'groomer';
 begin
   if me.role not in ('manager', 'gm') then perform private.deny(); end if;
+  -- Tracy can't change RJ, or make anyone a GM: that would let a manager take over the top login.
+  if (t.id is not null and t.rank > me.rank) or private.rank_for(p_role) > me.rank then
+    raise exception 'Only a general manager can change or appoint a general manager.';
+  end if;
   if t.id = me.id and not p_active then
     raise exception 'You can''t turn off your own login.';
   end if;
@@ -145,14 +149,20 @@ begin
 end $$;
 
 -- Checks a manager may reset this person's PIN, and logs it. The Edge Function then sets the new PIN.
+-- Nobody resets the PIN of someone ranked above them (a reset PIN is a way into that login).
 create function public.log_pin_reset(p_staff uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me public.staff := private.caller();
+  t public.staff;
 begin
   if me.role not in ('manager', 'gm') then perform private.deny(); end if;
-  if not exists (select 1 from public.staff where id = p_staff and active) then
+  select * into t from public.staff where id = p_staff;
+  if not found or not t.active then
     raise exception 'Only an active login can get a new PIN.';
+  end if;
+  if t.rank > me.rank then
+    raise exception 'Only a general manager can reset a general manager''s PIN.';
   end if;
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'pin_reset', p_staff);
 end $$;

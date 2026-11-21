@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { can, canCancel, canEdit, canManageStaff, newPinProblem, rankForRole, staffChangeProblem, staffNameProblem } from './permissions.ts'
+import { can, canCancel, canEdit, canManageStaff, newPinProblem, pinResetProblem, rankForRole, staffChangeProblem, staffNameProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -101,13 +101,14 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
   })
 
   it('there is always at least one active GM', () => {
-    expect(staffChangeProblem(tracy, rj, change('gm', false), state())).toBe('There must always be at least one active general manager.')
+    expect(staffChangeProblem(rj, rj, change('sales'), state())).toBe('There must always be at least one active general manager.')
     expect(staffChangeProblem(rj, rj, change('manager'), state())).toBe('There must always be at least one active general manager.')
-    const twoGms = { staff: [...STAFF, { ...rj, id: 'gm2', name: 'Sam' }], tasks: [] }
-    expect(staffChangeProblem(tracy, rj, change('gm', false), twoGms)).toBeNull()
+    const sam = { ...rj, id: 'gm2', name: 'Sam' }
+    const twoGms = { staff: [...STAFF, sam], tasks: [] }
+    expect(staffChangeProblem(sam, rj, change('gm', false), twoGms)).toBeNull()
     // A turned-off GM doesn't count.
     const offGm = { staff: [...STAFF, { ...rj, id: 'gm2', name: 'Sam', active: false }], tasks: [] }
-    expect(staffChangeProblem(tracy, rj, change('sales'), offGm)).toBe('There must always be at least one active general manager.')
+    expect(staffChangeProblem(rj, rj, change('sales'), offGm)).toBe('There must always be at least one active general manager.')
   })
 
   it("the groomer can't lose the role or be turned off while a job is in progress", () => {
@@ -132,7 +133,8 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
 
   it('adding sales or a manager is fine', () => {
     expect(staffChangeProblem(rj, null, change('sales'), state())).toBeNull()
-    expect(staffChangeProblem(tracy, null, change('gm'), state())).toBeNull()
+    expect(staffChangeProblem(tracy, null, change('manager'), state())).toBeNull()
+    expect(staffChangeProblem(rj, null, change('gm'), state())).toBeNull()
   })
 
   it('a name needs 1 to 30 characters once trimmed', () => {
@@ -148,5 +150,26 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(newPinProblem('123456', '123465', '000000')).toBe("The new PINs don't match.")
     expect(newPinProblem('123456', '123456', '123456')).toBe("That's your PIN now. Choose a different one.")
     expect(newPinProblem('123456', '123456', '000000')).toBeNull()
+  })
+})
+
+describe('nobody acts on someone ranked above them', () => {
+  const state = { staff: STAFF, tasks: [] }
+  const OUTRANKED = 'Only a general manager can change or appoint a general manager.'
+
+  it('Tracy cannot change RJ or make anyone a GM; RJ can', () => {
+    expect(staffChangeProblem(who('tracy'), who('rj'), { role: 'gm', active: true }, state)).toBe(OUTRANKED)
+    expect(staffChangeProblem(who('tracy'), who('rosie'), { role: 'gm', active: true }, state)).toBe(OUTRANKED)
+    expect(staffChangeProblem(who('tracy'), null, { role: 'gm', active: true }, state)).toBe(OUTRANKED)
+    expect(staffChangeProblem(who('rj'), who('rosie'), { role: 'gm', active: true }, state)).toBeNull()
+    expect(staffChangeProblem(who('tracy'), who('rosie'), { role: 'manager', active: true }, state)).toBeNull()
+  })
+
+  it("Tracy cannot reset RJ's PIN; RJ can reset Tracy's; nobody resets a turned-off login", () => {
+    expect(pinResetProblem(who('tracy'), who('rj'))).toMatch(/general manager's PIN/)
+    expect(pinResetProblem(who('rj'), who('tracy'))).toBeNull()
+    expect(pinResetProblem(who('tracy'), who('rosie'))).toBeNull()
+    expect(pinResetProblem(who('rosie'), who('tama'))).toBe('You are not allowed to do that.')
+    expect(pinResetProblem(who('rj'), { ...who('jean'), active: false })).toMatch(/active login/)
   })
 })

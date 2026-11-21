@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { canManageStaff, staffChangeProblem, staffNameProblem } from '../domain/permissions.ts'
+import { canManageStaff, pinResetProblem, rankForRole, staffChangeProblem, staffNameProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -112,7 +112,7 @@ function AddPerson({ onPin }: { onPin: (shown: ShownPin) => void }) {
         <label className="grid basis-40 gap-1">
           <span className="label">Role</span>
           <select name="role" defaultValue="sales" onChange={() => setProblem(null)}>
-            {ROLES.map((r) => (
+            {ROLES.filter((r) => rankForRole(r) <= me.rank).map((r) => (
               <option key={r} value={r}>
                 {ROLE_NAME[r]}
               </option>
@@ -169,6 +169,8 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
   }
 
   async function resetPin() {
+    const rule = pinResetProblem(me, person)
+    if (rule) return setProblem(rule)
     setProblem(null)
     await act(async (store) => {
       const { state: after, pin } = await store.resetPin(me.id, person.id)
@@ -194,7 +196,7 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
             {!person.active && ' · Turned off'}
           </p>
         </div>
-        {mode === 'view' && (
+        {mode === 'view' && person.rank <= me.rank && (
           <div className="flex flex-wrap gap-2">
             <button type="button" className={ROW_BTN} onClick={() => go('edit')} aria-label={`Change ${person.name}`}>
               Change
@@ -226,7 +228,7 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
           <label className="grid basis-40 gap-1">
             <span className="label">Role</span>
             <select name="role" defaultValue={person.role}>
-              {ROLES.map((r) => (
+              {ROLES.filter((r) => rankForRole(r) <= me.rank).map((r) => (
                 <option key={r} value={r}>
                   {ROLE_NAME[r]}
                 </option>

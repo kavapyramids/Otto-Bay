@@ -1,5 +1,5 @@
 import { readyAfterFinish } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canEditYards, canManageStaff, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, editTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
@@ -272,8 +272,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     // The demo has no PINs: this only checks and logs, like log_pin_reset in the database.
     async resetPin(staffId, targetId) {
       const state = read()
-      allow(canManageStaff(actor(state, staffId)))
-      if (!state.staff.some((s) => s.id === targetId && s.active)) throw new Error('Only an active login can get a new PIN.')
+      const problem = pinResetProblem(actor(state, staffId), state.staff.find((s) => s.id === targetId))
+      if (problem) throw new Error(problem)
       return { state: write(withLog(state, staffId, 'pin_reset', {})), pin: null }
     },
 
