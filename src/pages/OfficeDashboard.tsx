@@ -1,6 +1,7 @@
 import { CircleCheck, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
+import GroomersPanel from '../components/GroomersPanel.tsx'
 import TaskCard, { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import TaskForm from '../components/TaskForm.tsx'
 import YardMap from '../components/YardMap.tsx'
@@ -193,6 +194,8 @@ export default function OfficeDashboard() {
           )}
         </p>
       </section>
+
+      <GroomersPanel />
 
       <div className="grid gap-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
         <div className="space-y-3">
