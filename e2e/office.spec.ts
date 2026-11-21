@@ -25,6 +25,8 @@ test('the Office page opens folded, and a person\'s choice is remembered after a
 
   await unfold(page, 'Groomers')
   await expect(page.getByRole('button', { name: 'Hide Eyad' })).toBeVisible()
+  // The choice is saved on the fold's toggle event, a moment after it opens: wait for it, or the reload can beat it.
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('gb-folds') ?? '')).toContain('office-groomers')
 
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Office' })).toBeVisible()
