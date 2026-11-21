@@ -13,10 +13,10 @@ import Staff from './Staff.tsx'
 
 afterEach(cleanup)
 
-/** Real logins (authKind 'pin'), signed in as RJ, with a store that hands back a new PIN. */
-function pinBackend(changePin: Auth['changePin'] = async () => {}): Backend {
+/** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that hands back a new PIN. */
+function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj'): Backend {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb('rj'), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signOut: async () => {} }
   const store = {
     load: async () => state,
     subscribe: () => () => {},
@@ -43,6 +43,18 @@ describe('Staff page PIN hand-over', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByText('482913')).toBeNull()
     expect(screen.queryByText('Give Rosie this PIN:')).toBeNull()
+  })
+})
+
+describe('only a GM manages managers', () => {
+  it('Tracy gets buttons for sales and the groomer, not for RJ, and can only add sales or a groomer', async () => {
+    renderPage(<Staff />, pinBackend(undefined, 'tracy'))
+    expect(await screen.findByRole('button', { name: 'Change Rosie' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Change Eyad' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Change Tracy' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Change RJ' })).toBeNull()
+    const roles = [...(screen.getByLabelText('Role') as HTMLSelectElement).options].map((o) => o.value)
+    expect(roles).toEqual(['groomer', 'sales'])
   })
 })
 

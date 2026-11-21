@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { can, canCancel, canEdit, canManageStaff, newPinProblem, pinResetProblem, rankForRole, staffChangeProblem, staffNameProblem } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canManageStaff, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -131,9 +131,9 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(staffChangeProblem(tracy, twoGroomers.staff[8], change('groomer'), twoGroomers)).toBe(msg)
   })
 
-  it('adding sales or a manager is fine', () => {
-    expect(staffChangeProblem(rj, null, change('sales'), state())).toBeNull()
-    expect(staffChangeProblem(tracy, null, change('manager'), state())).toBeNull()
+  it('Tracy adds sales; RJ adds anyone', () => {
+    expect(staffChangeProblem(tracy, null, change('sales'), state())).toBeNull()
+    expect(staffChangeProblem(rj, null, change('manager'), state())).toBeNull()
     expect(staffChangeProblem(rj, null, change('gm'), state())).toBeNull()
   })
 
@@ -153,23 +153,58 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
   })
 })
 
-describe('nobody acts on someone ranked above them', () => {
+describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
   const state = { staff: STAFF, tasks: [] }
-  const OUTRANKED = 'Only a general manager can change or appoint a general manager.'
+  const NOT_YOURS = 'Only a general manager can change or appoint managers.'
+  const tracy = who('tracy')
+  const rj = who('rj')
+  const kim = { ...tracy, id: 'kim', name: 'Kim' }
+  const sam = { ...rj, id: 'sam', name: 'Sam' }
+  const withKim = { staff: [...STAFF, kim], tasks: [] }
 
-  it('Tracy cannot change RJ or make anyone a GM; RJ can', () => {
-    expect(staffChangeProblem(who('tracy'), who('rj'), { role: 'gm', active: true }, state)).toBe(OUTRANKED)
-    expect(staffChangeProblem(who('tracy'), who('rosie'), { role: 'gm', active: true }, state)).toBe(OUTRANKED)
-    expect(staffChangeProblem(who('tracy'), null, { role: 'gm', active: true }, state)).toBe(OUTRANKED)
-    expect(staffChangeProblem(who('rj'), who('rosie'), { role: 'gm', active: true }, state)).toBeNull()
-    expect(staffChangeProblem(who('tracy'), who('rosie'), { role: 'manager', active: true }, state)).toBeNull()
+  it('a manager changes sales and groomers, never another manager or a GM', () => {
+    expect(staffChangeProblem(tracy, who('rosie'), { role: 'groomer', active: false }, state)).toBeNull()
+    expect(staffChangeProblem(tracy, kim, { role: 'manager', active: false }, withKim)).toBe(NOT_YOURS)
+    expect(staffChangeProblem(tracy, kim, { role: 'sales', active: true }, withKim)).toBe(NOT_YOURS)
+    expect(staffChangeProblem(tracy, rj, { role: 'gm', active: true }, state)).toBe(NOT_YOURS)
   })
 
-  it("Tracy cannot reset RJ's PIN; RJ can reset Tracy's; nobody resets a turned-off login", () => {
-    expect(pinResetProblem(who('tracy'), who('rj'))).toMatch(/general manager's PIN/)
-    expect(pinResetProblem(who('rj'), who('tracy'))).toBeNull()
-    expect(pinResetProblem(who('tracy'), who('rosie'))).toBeNull()
+  it('a manager cannot make anyone a manager or a GM', () => {
+    expect(staffChangeProblem(tracy, who('rosie'), { role: 'manager', active: true }, state)).toBe(NOT_YOURS)
+    expect(staffChangeProblem(tracy, null, { role: 'manager', active: true }, state)).toBe(NOT_YOURS)
+    expect(staffChangeProblem(tracy, who('rosie'), { role: 'gm', active: true }, state)).toBe(NOT_YOURS)
+    expect(staffChangeProblem(tracy, null, { role: 'gm', active: true }, state)).toBe(NOT_YOURS)
+  })
+
+  it('a manager can still rename themselves', () => {
+    expect(staffChangeProblem(tracy, tracy, { role: 'manager', active: true }, state)).toBeNull()
+  })
+
+  it('a GM manages everyone, other GMs too', () => {
+    expect(staffChangeProblem(rj, tracy, { role: 'sales', active: true }, state)).toBeNull()
+    expect(staffChangeProblem(rj, who('rosie'), { role: 'manager', active: true }, state)).toBeNull()
+    expect(staffChangeProblem(rj, null, { role: 'gm', active: true }, state)).toBeNull()
+    expect(staffChangeProblem(rj, sam, { role: 'gm', active: false }, { staff: [...STAFF, sam], tasks: [] })).toBeNull()
+  })
+
+  it("only a GM resets a manager's PIN; nobody resets a turned-off login", () => {
+    const MANAGER_PIN = "Only a general manager can reset a manager's PIN."
+    expect(pinResetProblem(tracy, rj)).toBe(MANAGER_PIN)
+    expect(pinResetProblem(tracy, kim)).toBe(MANAGER_PIN)
+    expect(pinResetProblem(tracy, tracy)).toBeNull()
+    expect(pinResetProblem(tracy, who('rosie'))).toBeNull()
+    expect(pinResetProblem(rj, tracy)).toBeNull()
+    expect(pinResetProblem(rj, sam)).toBeNull()
     expect(pinResetProblem(who('rosie'), who('tama'))).toBe('You are not allowed to do that.')
-    expect(pinResetProblem(who('rj'), { ...who('jean'), active: false })).toMatch(/active login/)
+    expect(pinResetProblem(rj, { ...who('jean'), active: false })).toMatch(/active login/)
+  })
+
+  it('who the Staff page offers to change, and which roles', () => {
+    expect([canActOn(tracy, who('rosie')), canActOn(tracy, eyad), canActOn(tracy, tracy)]).toEqual([true, true, true])
+    expect([canActOn(tracy, kim), canActOn(tracy, rj), canActOn(who('rosie'), who('tama'))]).toEqual([false, false, false])
+    expect(canActOn(rj, sam)).toBe(true)
+    expect(rolesToGive(tracy)).toEqual(['groomer', 'sales'])
+    expect(rolesToGive(tracy, 'manager')).toEqual(['groomer', 'sales', 'manager'])
+    expect(rolesToGive(rj)).toEqual(['groomer', 'sales', 'manager', 'gm'])
   })
 })

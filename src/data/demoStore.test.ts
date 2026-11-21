@@ -505,10 +505,15 @@ describe('staff and PINs (Phase 7)', () => {
     await expect(store.addStaff('rosie', { name: 'Ana', role: 'sales' })).rejects.toThrow('You are not allowed to do that.')
   })
 
-  it('Tracy renames someone and changes their role; rank follows', async () => {
-    const state = await store.updateStaff('tracy', 'rosie', { name: 'Rosie B', role: 'manager' })
-    expect(state.staff.find((s) => s.id === 'rosie')).toMatchObject({ name: 'Rosie B', role: 'manager', rank: 2 })
+  it('Tracy renames someone; RJ changes their role; rank follows; Tracy cannot make a manager', async () => {
+    let state = await store.updateStaff('tracy', 'rosie', { name: 'Rosie B', role: 'sales' })
+    expect(state.staff.find((s) => s.id === 'rosie')).toMatchObject({ name: 'Rosie B', role: 'sales', rank: 1 })
     expect(lastLog(state)).toMatchObject({ staffId: 'tracy', action: 'staff_changed' })
+    await expect(store.updateStaff('tracy', 'rosie', { name: 'Rosie B', role: 'manager' })).rejects.toThrow(
+      'Only a general manager can change or appoint managers.',
+    )
+    state = await store.updateStaff('rj', 'rosie', { name: 'Rosie B', role: 'manager' })
+    expect(state.staff.find((s) => s.id === 'rosie')).toMatchObject({ role: 'manager', rank: 2 })
   })
 
   it('turns a login off and back on; nobody can turn themselves off or remove the last GM', async () => {
@@ -521,7 +526,7 @@ describe('staff and PINs (Phase 7)', () => {
       'There must always be at least one active general manager.',
     )
     await expect(store.updateStaff('tracy', 'rj', { name: 'RJ', role: 'manager' })).rejects.toThrow('Only a general manager can change')
-    await expect(store.resetPin('tracy', 'rj')).rejects.toThrow("Only a general manager can reset a general manager's PIN.")
+    await expect(store.resetPin('tracy', 'rj')).rejects.toThrow("Only a general manager can reset a manager's PIN.")
   })
 
   it("the groomer can't be turned off while a job is in progress", async () => {

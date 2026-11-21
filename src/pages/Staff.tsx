@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { canManageStaff, pinResetProblem, rankForRole, staffChangeProblem, staffNameProblem } from '../domain/permissions.ts'
+import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -13,7 +13,6 @@ interface ShownPin {
   added: boolean
 }
 
-const ROLES: Role[] = ['sales', 'groomer', 'manager', 'gm']
 const ROW_BTN = 'rounded-sm border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-ink disabled:opacity-50'
 
 /** Active people first (most senior first), then turned-off logins. */
@@ -112,7 +111,7 @@ function AddPerson({ onPin }: { onPin: (shown: ShownPin) => void }) {
         <label className="grid basis-40 gap-1">
           <span className="label">Role</span>
           <select name="role" defaultValue="sales" onChange={() => setProblem(null)}>
-            {ROLES.filter((r) => rankForRole(r) <= me.rank).map((r) => (
+            {rolesToGive(me).map((r) => (
               <option key={r} value={r}>
                 {ROLE_NAME[r]}
               </option>
@@ -196,7 +195,7 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
             {!person.active && ' · Turned off'}
           </p>
         </div>
-        {mode === 'view' && person.rank <= me.rank && (
+        {mode === 'view' && canActOn(me, person) && (
           <div className="flex flex-wrap gap-2">
             <button type="button" className={ROW_BTN} onClick={() => go('edit')} aria-label={`Change ${person.name}`}>
               Change
@@ -228,7 +227,7 @@ function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) 
           <label className="grid basis-40 gap-1">
             <span className="label">Role</span>
             <select name="role" defaultValue={person.role}>
-              {ROLES.filter((r) => rankForRole(r) <= me.rank).map((r) => (
+              {rolesToGive(me, person.role).map((r) => (
                 <option key={r} value={r}>
                   {ROLE_NAME[r]}
                 </option>
