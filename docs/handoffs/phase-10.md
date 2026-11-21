@@ -1,8 +1,16 @@
 # Handoff: Phase 10 (profile and account)
 
-**Status: draft.** Written 21 Nov 2026, before Phases 8 and 9 were built. At the start of Phase 10:
-- refresh this file with Karlos's latest notes;
-- refresh it with the layout Phase 9 settled on.
+**Status: in progress.** Written 21 Nov 2026, refreshed 22 Nov 2026 at the start of Phase 10, after Phase 9 went live.
+
+## What Phase 9 changed for this phase
+- The header already has a **name menu** (`AccountMenu` in `src/components/Header.tsx`): the person's initial and name, a groomer's shift status, Change PIN and Sign out (Switch person in demo mode). The profile icon builds on it.
+- The alerts prompt (`AlertsSetup`) sits in a row under the header. It moves into Profile.
+- Phones have a bottom tab bar. Profile is not a tab: it opens from the name menu.
+- Dark mode follows the device through `prefers-color-scheme` in `src/index.css`, and the header logo swaps with a `<picture>` media query. Appearance has to drive both.
+
+## Options checked on 22 Nov 2026 (Karlos decides)
+- **Email service:** Resend free plan (3,000 emails a month, 100 a day, US$0) covers this app. Postmark's free plan is 100 a month (US$15 a month above that). Cloudflare Email Service needs the paid Workers plan.
+- **Domain:** `groomersbay.com` is free to register (US$12.03 a year through Vercel), `groomersbay.app` US$9.99 then US$15 a year, `groomersbay.co.nz` is free to register (price to check at an NZ registrar). `groomersbay.nz` is taken.
 
 Read these first:
 - `CLAUDE.md`;
