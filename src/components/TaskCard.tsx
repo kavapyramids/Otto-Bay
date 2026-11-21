@@ -111,6 +111,7 @@ export default function TaskCard({ task, big = false, children }: TaskCardProps)
         </li>
         {task.status === 'queued' && forName && me.role !== 'groomer' && <li>For {forName}</li>}
         {task.status === 'in_progress' && forName && forName !== me.name && <li>{forName}'s on it</li>}
+        {task.status === 'done' && forName && me.role !== 'groomer' && <li>Done by {forName}</li>}
         {!finished && timed && <li>{timed}</li>}
         {!finished && (
           <li className={`flex items-center gap-1 font-mono font-medium ${style.text}`}>

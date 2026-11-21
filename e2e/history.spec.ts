@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, switchPerson } from './helpers.ts'
+import { findRego, openHistory, switchPerson } from './helpers.ts'
 
 /** Phase 6, task 3: job history with filters in the URL, car history, and the managers' CSV export. */
 
@@ -18,7 +18,7 @@ const pastJobs = (page: Page) => page.getByRole('list', { name: 'Past jobs' }).g
 test('filters narrow the list, live in the URL, and an empty result says so', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
-  await page.goto('/history')
+  await openHistory(page)
   await expect(page.getByRole('heading', { name: 'History' })).toBeVisible()
   await expect(pastJobs(page).first()).toBeVisible()
   await expectNoSidewaysScroll(page)
@@ -68,8 +68,10 @@ test("car history opens from search: the rego's jobs, when it was last groomed a
 test('Tracy downloads the filtered list as CSV', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Tracy')
-  await page.goto('/history?flagged=1')
-  await expect(pastJobs(page).first()).toBeVisible()
+  await openHistory(page)
+  await page.getByRole('search', { name: 'Filter the history' }).getByLabel('Flagged only').check()
+  await expect(page).toHaveURL(/flagged=1/)
+  await expect(pastJobs(page).first()).toContainText('Flagged')
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download CSV' }).click()
   const file = await download

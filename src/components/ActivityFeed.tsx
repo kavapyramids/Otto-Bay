@@ -7,10 +7,9 @@ import { YARD_TZ } from '../lib/time.ts'
 import { BTN, PLATE } from './TaskCard.tsx'
 
 /** The recent-activity panel on the office page: plain lines from domain/activity.ts, newest first, then a link to all history. */
-export default function ActivityFeed({ lines, bare = false }: { lines: ActivityLine[]; bare?: boolean }) {
+export default function ActivityFeed({ lines, bare = false }: { lines: ActivityLine[]; /** Inside a Fold that already has the title and the box. */ bare?: boolean }) {
   return (
-    <section aria-labelledby={bare ? undefined : 'activity-heading'} aria-label={bare ? 'Recent activity' : undefined} className={bare ? '-mx-4' : 'rounded-md border border-line bg-surface'}>
-      {/* bare: inside a Fold, which already has the heading and the border. */}
+    <section aria-labelledby={bare ? undefined : 'activity-heading'} aria-label={bare ? 'Recent activity' : undefined} className={bare ? '' : 'rounded-md border border-line bg-surface'}>
       {!bare && (
         <div className="flex items-center gap-2 border-b border-line px-4 py-3">
           <History aria-hidden className="size-5" />

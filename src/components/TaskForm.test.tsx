@@ -51,7 +51,7 @@ describe('TaskForm edit mode', () => {
     render(<TaskForm askFor={() => LOCK} {...common} onSubmit={onSubmit} editing={task} onCancel={() => {}} />)
     const user = userEvent.setup()
     expect(screen.getByRole('heading', { name: 'Change this job' })).toBeTruthy()
-    expect((screen.getByLabelText('Type') as HTMLSelectElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Job') as HTMLSelectElement).disabled).toBe(true)
     expect((screen.getByLabelText('Rego') as HTMLInputElement).value).toBe('GBA202')
     expect((screen.getByLabelText('Time') as HTMLInputElement).value).toBe('15:30')
     await user.selectOptions(screen.getByLabelText('Priority'), 'high')
