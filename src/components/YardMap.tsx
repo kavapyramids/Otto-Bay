@@ -92,13 +92,17 @@ export default function YardMap() {
           isNew
         />
       ) : (
-        <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only Eyad can change the yards.'}</p>
+        <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only groomers can change the yards.'}</p>
       )}
     </section>
   )
 }
 
 /** The statuses Eyad sets by hand ("Being groomed" comes from the job in progress). */
+/** Car notes (Phase 8) are up to 200 characters; the store and database check it too. */
+const NOTE_MAX = 200
+const noteOf = (f: FormData) => String(f.get('note') ?? '').trim() || undefined
+
 const SETTABLE: CarStatus[] = ['needs_groom', 'ready', 'sold', 'on_hold']
 
 /** Under the map: what each badge means, and each yard's counts ("Moorhouse: 1 ready, 2 need a groom"). */
@@ -203,13 +207,13 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
       // Saving never changes the status (the store and save_car keep it); this just fills the shape.
       status: car.status,
     }
-    if (await act((store) => store.saveCar(me!.id, next, isNew))) onMoved(next)
+    if (await act((store) => store.saveCar(me!.id, next, isNew, noteOf(f)))) onMoved(next)
   }
 
-  async function remove() {
+  async function remove(note?: string) {
     const onJob = state.tasks.some((t) => t.rego === car.rego && (t.status === 'queued' || t.status === 'in_progress'))
     if (onJob && !window.confirm(`${car.rego} is on a job that isn't finished. Remove it anyway?`)) return
-    if (await act((store) => store.removeCar(me!.id, car.rego))) {
+    if (await act((store) => store.removeCar(me!.id, car.rego, note))) {
       const rest = new URLSearchParams(params)
       rest.delete('car')
       setParams(rest, { replace: true, preventScrollReset: true })
@@ -260,12 +264,16 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
           </select>
         </label>
       </div>
+      <label className="grid gap-1">
+        <span className="label">Note (optional)</span>
+        <input name="note" maxLength={NOTE_MAX} autoComplete="off" placeholder="Came back from the panel shop" />
+      </label>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className={BTN_MAIN}>
           {isNew ? 'Add car' : 'Save'}
         </button>
         {!isNew && (
-          <button type="button" onClick={remove} className={BTN}>
+          <button type="button" onClick={(e) => void remove(noteOf(new FormData(e.currentTarget.form!)))} className={BTN}>
             Remove car
           </button>
         )}

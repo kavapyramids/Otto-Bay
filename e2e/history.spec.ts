@@ -59,7 +59,7 @@ test("car history opens from search: the rego's jobs, when it was last groomed a
   await expect(page).toHaveURL(/\/history\?rego=GBA202$/)
   const car = page.getByRole('region', { name: 'History of GBA202' })
   await expect(car).toContainText(/Groomed \d+ times? this month\./)
-  await expect(car.getByRole('list', { name: 'Status changes' })).toContainText('Status changed by Eyad')
+  await expect(car.getByRole('list', { name: 'Car changes' })).toContainText('Status changed by Eyad')
   for (const job of await pastJobs(page).all()) await expect(job).toContainText('GBA202')
 })
 

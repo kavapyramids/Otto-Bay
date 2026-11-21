@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { can } from '../domain/permissions.ts'
-import { buildReport, RANGE_LABELS, type Bar, type ReportRange } from '../domain/reports.ts'
+import { buildReport, RANGE_LABELS, type Bar, type GroomerStat, type ReportRange } from '../domain/reports.ts'
 import { useApp, useMe } from '../state.tsx'
 
 const minLabel = (min: number | null) => (min === null ? 'No jobs yet' : `${min} min`)
@@ -68,6 +68,7 @@ export default function Reports() {
           <BarList title="Jobs by type" bars={r.byType} />
           <BarList title="Jobs by who asked" bars={r.byAsker} />
           <HourChart hours={r.byHour} />
+          <GroomerTable rows={r.byGroomer} />
         </div>
       )}
 
@@ -125,6 +126,41 @@ function BarList({ title, bars }: { title: string; bars: Bar[] }) {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+/** Phase 8: jobs done and average job time for each groomer (Any groomer for jobs nobody was named on). */
+function GroomerTable({ rows }: { rows: GroomerStat[] }) {
+  return (
+    <section aria-label="By groomer" className="space-y-3 rounded-md border border-line bg-surface p-4 lg:col-span-3">
+      <h2 className="label">By groomer</h2>
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="text-ink-muted">
+            <th scope="col" className="py-1 font-semibold">
+              Groomer
+            </th>
+            <th scope="col" className="py-1 text-right font-semibold">
+              Jobs done
+            </th>
+            <th scope="col" className="py-1 text-right font-semibold">
+              Average job
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((g) => (
+            <tr key={g.label} className="border-t border-line">
+              <th scope="row" className="py-1 font-normal">
+                {g.label}
+              </th>
+              <td className="py-1 text-right font-mono">{g.jobsDone}</td>
+              <td className="py-1 text-right font-mono">{minLabel(g.avgJobMin)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   )
 }

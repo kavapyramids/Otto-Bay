@@ -7,7 +7,7 @@ import { ROLE_NAME } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
 
 /** A new or reset PIN, shown once. Null `pin` in the demo, which has no PINs. */
-interface ShownPin {
+export interface ShownPin {
   name: string
   pin: string | null
   added: boolean
@@ -43,7 +43,7 @@ export default function Staff() {
 }
 
 /** "Give Rosie this PIN": hidden until tapped, gone from memory on Done. Never stored anywhere. */
-function PinCard({ shown, onDone }: { shown: ShownPin; onDone: () => void }) {
+export function PinCard({ shown, onDone }: { shown: ShownPin; onDone: () => void }) {
   const { authKind } = useApp()
   const [visible, setVisible] = useState(false)
   const done = (
@@ -79,7 +79,8 @@ function PinCard({ shown, onDone }: { shown: ShownPin; onDone: () => void }) {
   )
 }
 
-function AddPerson({ onPin }: { onPin: (shown: ShownPin) => void }) {
+/** The add form. With `role` set (the Groomers panel passes 'groomer') the role picker goes and the role is fixed. */
+export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin) => void; role?: Role }) {
   const { state, act } = useApp()
   const me = useMe()
   const [problem, setProblem] = useState<string | null>(null)
@@ -88,7 +89,7 @@ function AddPerson({ onPin }: { onPin: (shown: ShownPin) => void }) {
     e.preventDefault()
     const form = e.currentTarget
     const data = new FormData(form)
-    const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role }
+    const draft = { name: String(data.get('name') ?? '').trim(), role: fixedRole ?? (String(data.get('role')) as Role) }
     const rule = staffNameProblem(draft.name) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state)
     setProblem(rule)
     if (rule) return
@@ -102,22 +103,24 @@ function AddPerson({ onPin }: { onPin: (shown: ShownPin) => void }) {
 
   return (
     <form onSubmit={add} className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <h2 className="font-display text-xl font-semibold">Add someone</h2>
+      <h2 className="font-display text-xl font-semibold">{fixedRole ? `Add a ${ROLE_NAME[fixedRole].toLowerCase()}` : 'Add someone'}</h2>
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid flex-1 basis-40 gap-1">
           <span className="label">First name</span>
           <input name="name" required maxLength={30} autoComplete="off" onChange={() => setProblem(null)} />
         </label>
-        <label className="grid basis-40 gap-1">
-          <span className="label">Role</span>
-          <select name="role" defaultValue="sales" onChange={() => setProblem(null)}>
-            {rolesToGive(me).map((r) => (
-              <option key={r} value={r}>
-                {ROLE_NAME[r]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {!fixedRole && (
+          <label className="grid basis-40 gap-1">
+            <span className="label">Role</span>
+            <select name="role" defaultValue="sales" onChange={() => setProblem(null)}>
+              {rolesToGive(me).map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_NAME[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <button type="submit" className={BTN_MAIN}>
           Add
         </button>
