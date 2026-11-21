@@ -169,7 +169,9 @@ Groomers Bay uses the Miles Toyota colours (Toyota red and near-black) so it fee
 
 ## Data and privacy
 
-The app uses staff first names, regos and no customer details. Live updates carry only a job-log number, so nobody signed out ever sees a rego, and the sign-in screen shows only first names and roles. The live version stores data in New Zealand's nearest region (Sydney) and keeps it to what the job needs: who asked, what, when, and where the car is.
+The app uses staff first names, regos and no customer details. Live updates carry only a job-log number, so nobody signed out ever sees a rego, and the sign-in screen shows no names at all (the demo keeps its list of first names).
+
+**Work emails** are the one new piece of personal data (Phase 10). Tracy and RJ add them on the Staff page; only the person themselves and Tracy and RJ can read them. They are used for two things only: the "car is ready" email (when the person switches it on) and Forgot PIN. Forgot PIN always gives the same answer, so it never shows whether an email is known. Its link is in the email only: the database keeps just a one-way hash of it, the link lasts 30 minutes, works once, and is gone after 3 tries with a PIN someone else has. The limits on Forgot PIN keep only scrambled (keyed hash) versions of email and internet addresses, for an hour. The live version stores data in New Zealand's nearest region (Sydney) and keeps it to what the job needs: who asked, what, when, and where the car is.
 
 ## Who's behind it
 
