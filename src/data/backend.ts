@@ -36,11 +36,14 @@ export interface SignInPerson {
 
 export const WRONG_PIN = "That PIN didn't match. Try again."
 export const TOO_MANY_TRIES = 'Too many tries. Wait 15 minutes, then try again.'
+/** PIN-only sign-in is closed for now (too many failed PIN-only tries everywhere); work email and PIN still works. */
+export const USE_EMAIL = 'Sign in with your work email and PIN for now.'
 const NOT_WORKING = "Sign-in isn't working right now. Try again soon."
 
 /** The words to show for a refused sign-in (the pin-sign-in function and Supabase Auth use the same codes). */
 export function signInError(error: { code?: string; status?: number; message: string }): string {
   if (error.code === 'invalid_credentials') return WRONG_PIN
+  if (error.code === 'pin_only_closed') return USE_EMAIL
   if (error.code === 'over_request_rate_limit' || error.status === 429) return TOO_MANY_TRIES
   if (error.code === 'user_banned') return 'This login is turned off. Ask Tracy or RJ.'
   if (error.code === 'captcha_failed') return "The robot check didn't work. Try again."

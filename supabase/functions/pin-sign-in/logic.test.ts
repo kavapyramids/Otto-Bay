@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { clientIp, envKey, isNewPin, isSignInPin, keyedHash, PIN_LENGTH, readSignIn, readToken, refusalFor, SIGN_IN_PIN_MIN, TOO_MANY, turnstilePassed, UNKNOWN_IP, WRONG } from './logic.ts'
+import { clientIp, envKey, isNewPin, isSignInPin, keyedHash, PIN_LENGTH, PIN_ONLY_CLOSED, readSignIn, readToken, refusalFor, SIGN_IN_PIN_MIN, TOO_MANY, turnstilePassed, UNKNOWN_IP, WRONG } from './logic.ts'
 
 describe('PIN shapes (one place for the app and the functions)', () => {
   it('every new, reset or changed PIN is exactly 8 numbers', () => {
@@ -52,9 +52,16 @@ describe('refusalFor', () => {
     expect(refusalFor('shared')).toEqual(refusalFor('wrong'))
   })
 
-  it('only the rate limit has its own reply', () => {
+  it('only the hard limits and the PIN-only switch have replies of their own', () => {
     expect(refusalFor('too_many')).toEqual({ status: 429, code: 'over_request_rate_limit' })
     expect(TOO_MANY).not.toEqual(WRONG)
+  })
+
+  it('when PIN-only sign-in is closed, the reply has its own code (the screen switches to work email and PIN)', () => {
+    expect(refusalFor('pin_only_closed')).toEqual({ status: 403, code: 'pin_only_closed' })
+    expect(PIN_ONLY_CLOSED).not.toEqual(WRONG)
+    // Not a 429: the app reads 429 as "too many tries", which would hide the way round.
+    expect(PIN_ONLY_CLOSED.status).not.toBe(429)
   })
 })
 
@@ -100,7 +107,18 @@ describe('clientIp and keyedHash', () => {
     expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9' }))).toBe('203.0.113.9')
     expect(clientIp(new Headers({ 'x-forwarded-for': '198.51.100.1, 203.0.113.9' }))).toBe('203.0.113.9')
     expect(clientIp(new Headers({ 'x-forwarded-for': 'spoofed,203.0.113.9' }))).toBe('203.0.113.9')
-    expect(clientIp(new Headers({ 'x-forwarded-for': '2001:DB8::1' }))).toBe('2001:db8::1')
+    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.009' }))).toBe('203.0.113.9')
+  })
+
+  it('groups IPv6 addresses by their /64, so changing the last half gives no fresh bucket', () => {
+    const net = (ip: string) => clientIp(new Headers({ 'x-forwarded-for': ip }))
+    expect(net('2001:DB8:0:1::1')).toBe('2001:db8:0:1::/64')
+    expect(net('2001:db8:0:1:aaaa:bbbb:cccc:dddd')).toBe('2001:db8:0:1::/64')
+    expect(net('2001:0db8:0000:0001:ffff:0:0:2')).toBe('2001:db8:0:1::/64')
+    expect(net('2001:db8:0:2::1')).toBe('2001:db8:0:2::/64')
+    expect(net('2001:db8::1')).toBe('2001:db8:0:0::/64')
+    expect(net('::1')).toBe('0:0:0:0::/64')
+    expect(net('::ffff:203.0.113.9')).toBe('203.0.113.9')
   })
 
   it('puts a missing or unreadable address in one shared bucket', () => {
@@ -108,6 +126,12 @@ describe('clientIp and keyedHash', () => {
     expect(clientIp(new Headers({ 'x-forwarded-for': '' }))).toBe(UNKNOWN_IP)
     expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9, not-an-ip' }))).toBe(UNKNOWN_IP)
     expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9,' }))).toBe(UNKNOWN_IP)
+    for (const bad of ['256.1.1.1', '1.2.3', '2001:db8::1::2', '2001:db8:0:1:2:3:4:5:6', '1:2:3:4:5:6:7:8::', 'fe80::1%eth0', 'gggg::1'])
+      expect(clientIp(new Headers({ 'x-forwarded-for': bad })), bad).toBe(UNKNOWN_IP)
+  })
+
+  it('the unknown bucket never collides with a real address', () => {
+    expect(UNKNOWN_IP).not.toMatch(/^[0-9a-f.:]+$/i)
   })
 
   it('hashes with a key: the same value and key match, another key does not, and the value is not in it', async () => {

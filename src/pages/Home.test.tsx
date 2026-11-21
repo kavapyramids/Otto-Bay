@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { WRONG_PIN, type Auth, type Backend } from '../data/backend.ts'
+import { USE_EMAIL, WRONG_PIN, type Auth, type Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
@@ -50,6 +50,19 @@ describe('PIN sign-in screen', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
     expect(signIn).toHaveBeenCalledWith(null, '12345678', undefined)
     expect((await screen.findByRole('alert')).textContent).toBe(WRONG_PIN)
+  })
+
+  it('when PIN-only sign-in is closed, says so and switches to the work email form', async () => {
+    const signIn = vi.fn<Auth['signIn']>(async () => {
+      throw new Error(USE_EMAIL)
+    })
+    renderHome(signedOut(signIn))
+    await userEvent.type(screen.getByLabelText('Please enter your staff PIN', { selector: 'input' }), '12345678')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Sign in with your work email and PIN for now.')
+    expect(screen.getByLabelText('Work email')).toBeTruthy()
+    expect(screen.getByLabelText('PIN')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Sign in with just your PIN' })).toBeTruthy()
   })
 
   it('switches to a work email and PIN, and back, with the same button and words', async () => {

@@ -3,7 +3,7 @@ import { Navigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import type { SignInPerson } from '../data/backend.ts'
+import { USE_EMAIL, type SignInPerson } from '../data/backend.ts'
 import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
@@ -41,7 +41,10 @@ function PinSignIn() {
     try {
       await signIn(email, pin, token ?? undefined)
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : String(err))
+      const text = err instanceof Error ? err.message : String(err)
+      setMessage(text)
+      // PIN-only sign-in is closed for now: switch to work email and PIN, which stays open.
+      if (text === USE_EMAIL) return setWithEmail(true)
       // Keep the email; clear the PIN for the next try.
       const pinField = form.elements.namedItem('pin') as HTMLInputElement
       pinField.value = ''

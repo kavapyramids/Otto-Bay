@@ -5,7 +5,7 @@
 // (change_pin: robot check, rate limit, old PIN checked, new one unique; see public.pin_change_check).
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { clientIp, envKey, keyedHash, turnstilePassed } from '../pin-sign-in/logic.ts'
+import { clientIp, envKey, keyedHash, turnstilePassed, UNKNOWN_IP } from '../pin-sign-in/logic.ts'
 import { freeLogin, PIN_TAKEN, readRequest, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
 
 const CORS = {
@@ -109,7 +109,7 @@ async function changePin(admin: SupabaseClient, req: Request, staffId: string, o
   if (!secret) throw new Error('change PIN: not set up')
   const ip = clientIp(req.headers)
   if (!(await turnstilePassed(secret, token, ip))) throw new Refused("The robot check didn't work. Try again.")
-  const { data, error } = await admin.rpc('pin_change_check', { p_staff: staffId, p_old: oldPin, p_new: newPin, p_ip_hash: await keyedHash(`ip:${ip}`, adminKey) })
+  const { data, error } = await admin.rpc('pin_change_check', { p_staff: staffId, p_old: oldPin, p_new: newPin, p_ip_hash: await keyedHash(`ip:${ip}`, adminKey), p_ip_unknown: ip === UNKNOWN_IP })
   // The database's own refusal ("This login is turned off") is safe to show; nothing else in it holds a PIN.
   if (error) throw new Refused(error.message)
   if (data !== 'ok') throw new Refused(CHANGE_REFUSED[String(data)] ?? CHANGE_REFUSED.wrong)

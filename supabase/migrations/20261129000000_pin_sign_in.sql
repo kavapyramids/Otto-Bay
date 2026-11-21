@@ -6,16 +6,18 @@
 -- Every function here is for the Edge Functions (service role) only.
 
 -- Failed PIN tries, for the rate limits (Edge Functions keep no memory between calls). Only keyed hashes (HMACs made
--- by the Edge Function) of the caller's IP and of the work email tried, if any, and the time: no PIN, no IP, no email,
--- no login. Rows go after an hour.
+-- by the Edge Function) of the caller's address and of the work email tried, if any, whether it was a PIN-only try,
+-- and the time: no PIN, no IP, no email, no login. Rows go after an hour.
 create table private.pin_tries (
   id bigint generated always as identity primary key,
   ip_hash text not null,
   email_hash text,
+  pin_only boolean not null default false,
   at timestamptz not null default now()
 );
 create index pin_tries_ip_hash_at on private.pin_tries (ip_hash, at);
 create index pin_tries_email_hash_at on private.pin_tries (email_hash, at) where email_hash is not null;
+create index pin_tries_pin_only_at on private.pin_tries (at) where pin_only;
 create index pin_tries_at on private.pin_tries (at);
 alter table private.pin_tries enable row level security;
 revoke all on private.pin_tries from public, anon, authenticated;
@@ -35,13 +37,12 @@ language sql stable security definer set search_path = '' as $$
     and extensions.crypt(p_pin, u.encrypted_password) = u.encrypted_password;
 $$;
 
--- True when there have been too many failed tries: 5 from this IP in 15 minutes, or 5 on this work email in 15
--- minutes from anywhere (so one account can't be hammered from many addresses). Also clears rows over an hour old.
--- Tries from one IP, and on one email, take turns (advisory locks until the calling transaction ends, always IP
+-- The hard limits: true when there have been too many failed tries from this address (5 in 15 minutes; 3 for the one
+-- shared bucket of callers whose address couldn't be read, p_ip_unknown) or on this work email from anywhere (5 in 15
+-- minutes, so one account can't be hammered from many addresses). Also clears rows over an hour old. Tries from one
+-- address, and on one email, take turns (advisory locks until the calling transaction ends, always the address
 -- first), so a burst of tries at once can't all slip under the limit.
--- There is deliberately no hard limit across all addresses: anyone could fill it and lock the whole yard out. Every
--- try already needs a fresh robot check; pin_sign_in raises an alarm (in the function's logs) at 100 an hour instead.
-create function private.pin_tries_over(p_ip_hash text, p_email_hash text) returns boolean
+create function private.pin_tries_over(p_ip_hash text, p_ip_unknown boolean, p_email_hash text) returns boolean
 language plpgsql security definer set search_path = '' as $$
 begin
   perform pg_advisory_xact_lock(hashtextextended('pin_tries:ip:' || coalesce(p_ip_hash, ''), 0));
@@ -49,21 +50,32 @@ begin
     perform pg_advisory_xact_lock(hashtextextended('pin_tries:email:' || p_email_hash, 0));
   end if;
   delete from private.pin_tries where at < now() - interval '1 hour';
-  return (select count(*) from private.pin_tries where ip_hash = p_ip_hash and at > now() - interval '15 minutes') >= 5
+  return (select count(*) from private.pin_tries where ip_hash = p_ip_hash and at > now() - interval '15 minutes')
+           >= case when p_ip_unknown then 3 else 5 end
       or (p_email_hash is not null
           and (select count(*) from private.pin_tries where email_hash = p_email_hash and at > now() - interval '15 minutes') >= 5);
 end $$;
+
+-- Failed PIN-only tries in the last hour from every address. At 100, PIN-only sign-in closes until the count falls
+-- back (an outsider can fill it, so it closes only the PIN-only way in: work email and PIN stays open, guarded by its
+-- own limits). Email tries don't count towards it.
+-- ponytail: not locked, so tries from many addresses at the same moment can pass 100 by a few.
+create function private.pin_only_failures() returns bigint
+language sql stable security definer set search_path = '' as $$
+  select count(*) from private.pin_tries where pin_only and at > now() - interval '1 hour';
+$$;
 
 -- Sign-in, with the PIN alone (p_email null) or a work email and PIN. Outcome:
 --   'ok' with the login's Auth email: exactly one active login has this PIN (or the login with this email does);
 --   'wrong': none does, or the email is unknown, belongs to someone turned off, or isn't anyone's;
 --   'shared': PIN only, and two or more logins have it, with their logins (never the PIN) in `email` for the
 --     function's log, so Tracy or RJ can reset them. The caller gets the same reply as 'wrong';
---   'too_many': rate limited (not counted).
--- 'wrong' and 'shared' count as failed tries, against the IP and the email hash (if any).
--- alarm: 100 or more failed tries in the last hour from everywhere (logged, never a lockout).
+--   'too_many': a hard limit (address or email) is reached (not counted);
+--   'pin_only_closed': PIN only, and 100 PIN-only tries have failed in the last hour (not counted).
+-- 'wrong' and 'shared' count as failed tries, against the address, the email hash (if any) and, for PIN only, the
+-- PIN-only total. alarm: true on the failed try that brings the PIN-only total to 100 (logged once by the function).
 -- An unknown email still costs one bcrypt compare (on a throwaway hash), so it takes as long as a wrong PIN.
-create function public.pin_sign_in(p_pin text, p_ip_hash text, p_email text default null, p_email_hash text default null)
+create function public.pin_sign_in(p_pin text, p_ip_hash text, p_ip_unknown boolean, p_email text default null, p_email_hash text default null)
 returns table (outcome text, email text, alarm boolean)
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -76,11 +88,15 @@ begin
   if v_email is not null and v_email_hash is null then
     raise exception 'pin_sign_in needs the email hash with an email.';
   end if;
-  if private.pin_tries_over(p_ip_hash, v_email_hash) then
+  if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), v_email_hash) then
     return query select 'too_many'::text, null::text, false;
     return;
   end if;
   if v_email is null then
+    if private.pin_only_failures() >= 100 then
+      return query select 'pin_only_closed'::text, null::text, false;
+      return;
+    end if;
     owners := private.pin_owners(p_pin, true);
   else
     select s.id, u.encrypted_password into v_id, v_hash
@@ -101,23 +117,23 @@ begin
     return query select 'ok'::text, u.email::text, false from auth.users u where u.id = owners[1];
     return;
   end if;
-  insert into private.pin_tries (ip_hash, email_hash) values (p_ip_hash, v_email_hash);
+  insert into private.pin_tries (ip_hash, email_hash, pin_only) values (p_ip_hash, v_email_hash, v_email is null);
   return query select
     (case when cardinality(owners) > 1 then 'shared' else 'wrong' end)::text,
     (select string_agg(s.login, ', ' order by s.login) from public.staff s where s.id = any (owners) and cardinality(owners) > 1),
-    (select count(*) from private.pin_tries) >= 100;
+    v_email is null and private.pin_only_failures() = 100;
 end $$;
 
 -- Change PIN, for the signed-in person (p_staff, from their verified token). Outcome: 'ok', 'wrong' (their PIN now
 -- doesn't match), 'taken' (another login has the new PIN) or 'too_many'. 'wrong' and 'taken' count as failed
--- tries: each "taken" confirms a PIN somebody uses. manage-staff sets the new PIN in Auth after 'ok'.
-create function public.pin_change_check(p_staff uuid, p_old text, p_new text, p_ip_hash text) returns text
+-- tries against the address: each "taken" confirms a PIN somebody uses. manage-staff sets the new PIN in Auth after 'ok'.
+create function public.pin_change_check(p_staff uuid, p_old text, p_new text, p_ip_hash text, p_ip_unknown boolean) returns text
 language plpgsql security definer set search_path = '' as $$
 begin
   if not exists (select 1 from public.staff where id = p_staff and active) then
     raise exception 'This login is turned off. Ask Tracy or RJ.' using errcode = '42501';
   end if;
-  if private.pin_tries_over(p_ip_hash, null) then return 'too_many'; end if;
+  if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), null) then return 'too_many'; end if;
   if not exists (
     select 1 from auth.users u
     where u.id = p_staff and u.encrypted_password like '$2%' and extensions.crypt(p_old, u.encrypted_password) = u.encrypted_password
@@ -131,7 +147,6 @@ begin
   end if;
   return 'ok';
 end $$;
-
 -- For a new or reset PIN made by manage-staff: does any staff login already have it?
 create function public.pin_in_use(p_pin text) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -142,10 +157,11 @@ $$;
 drop function public.sign_in_list();
 
 revoke execute on function private.pin_owners(text, boolean) from public, anon, authenticated;
-revoke execute on function private.pin_tries_over(text, text) from public, anon, authenticated;
-revoke execute on function public.pin_sign_in(text, text, text, text) from public, anon, authenticated;
-revoke execute on function public.pin_change_check(uuid, text, text, text) from public, anon, authenticated;
+revoke execute on function private.pin_tries_over(text, boolean, text) from public, anon, authenticated;
+revoke execute on function private.pin_only_failures() from public, anon, authenticated;
+revoke execute on function public.pin_sign_in(text, text, boolean, text, text) from public, anon, authenticated;
+revoke execute on function public.pin_change_check(uuid, text, text, text, boolean) from public, anon, authenticated;
 revoke execute on function public.pin_in_use(text) from public, anon, authenticated;
-grant execute on function public.pin_sign_in(text, text, text, text) to service_role;
-grant execute on function public.pin_change_check(uuid, text, text, text) to service_role;
+grant execute on function public.pin_sign_in(text, text, boolean, text, text) to service_role;
+grant execute on function public.pin_change_check(uuid, text, text, text, boolean) to service_role;
 grant execute on function public.pin_in_use(text) to service_role;

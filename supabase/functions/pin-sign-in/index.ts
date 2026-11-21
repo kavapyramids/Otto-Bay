@@ -8,7 +8,7 @@
 // Never logged: the PIN, the email, the robot-check token, the token hash, the request body or the caller's IP.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { CAPTCHA_FAILED, clientIp, envKey, keyedHash, readSignIn, readToken, refusalFor, turnstilePassed, WRONG, type Outcome } from './logic.ts'
+import { CAPTCHA_FAILED, clientIp, envKey, keyedHash, readSignIn, readToken, refusalFor, turnstilePassed, UNKNOWN_IP, WRONG, type Outcome } from './logic.ts'
 
 const CORS = {
   // Any origin: the caller proves nothing but the PIN and the robot check, and gets no cookies.
@@ -52,6 +52,7 @@ Deno.serve(async (req) => {
     const { data, error } = await admin.rpc('pin_sign_in', {
       p_pin: request.pin,
       p_ip_hash: await keyedHash(`ip:${ip}`, adminKey),
+      p_ip_unknown: ip === UNKNOWN_IP,
       p_email: request.email,
       p_email_hash: request.email ? await keyedHash(`email:${request.email}`, adminKey) : null,
     })
@@ -59,7 +60,7 @@ Deno.serve(async (req) => {
     const row = (data as { outcome: Outcome; email: string | null; alarm: boolean }[] | null)?.[0]
     if (!row) throw new Error('check PIN (no row)')
     // Alarms for Karlos, in the function's logs: no PIN, no IP, and for a shared PIN only the logins to reset.
-    if (row.alarm) console.warn('pin-sign-in: 100 or more failed PIN tries in the last hour, across all addresses')
+    if (row.alarm) console.warn('pin-sign-in: 100 failed PIN-only tries in the last hour; PIN-only sign-in is closed until that falls (work email and PIN still works)')
     if (row.outcome === 'shared') console.warn(`pin-sign-in: these logins share one PIN; reset them on the Staff page: ${row.email}`)
     if (row.outcome !== 'ok') return reply(refusalFor(row.outcome).status, refusalFor(row.outcome))
     if (!row.email) throw new Error('check PIN (no login)')

@@ -71,19 +71,48 @@ export async function turnstilePassed(secret: string, token: string | null, ip: 
   }
 }
 
-/** Everyone whose address can't be read shares this one bucket (so a missing address is never a free pass). */
+/**
+ * Callers whose address can't be read share this one bucket, with a stricter limit of its own (3 failed tries in 15
+ * minutes, private.pin_tries_over), so a missing address is never a way round the limit or into anyone else's bucket.
+ */
 export const UNKNOWN_IP = 'unknown'
-const IP = /^[0-9a-f.:]{2,45}$/i
+
+/** A dotted IPv4 address, or null. */
+function ipv4(text: string): string | null {
+  const parts = text.split('.')
+  if (parts.length !== 4 || !parts.every((p) => /^[0-9]{1,3}$/.test(p) && Number(p) <= 255)) return null
+  return parts.map(Number).join('.')
+}
 
 /**
- * The caller's IP, for the per-IP limit: the LAST X-Forwarded-For hop, the one Supabase's gateway appends. A caller
- * can send their own X-Forwarded-For, but the gateway adds the real address after it (seen in
- * github.com/orgs/supabase/discussions/34647: "spoofed,<real ip>"), so the first entry can be forged and the last
- * can't. Anything missing or not an address is UNKNOWN_IP. Release check: confirm this on the live project.
+ * The /64 network of an IPv6 address ("2001:db8:0:1::/64"), or null. One home or phone connection usually has a whole
+ * /64, so a caller can't get a fresh bucket by changing the last half. IPv4-mapped addresses (::ffff:1.2.3.4) are IPv4.
+ */
+function ipv6Network(text: string): string | null {
+  const mapped = /^::ffff:([0-9.]+)$/i.exec(text)
+  if (mapped) return ipv4(mapped[1])
+  const halves = text.toLowerCase().split('::')
+  if (halves.length > 2) return null
+  const head = halves[0] ? halves[0].split(':') : []
+  const tail = halves.length === 2 && halves[1] ? halves[1].split(':') : []
+  const fill = 8 - head.length - tail.length
+  if (halves.length === 1 ? fill !== 0 : fill < 1) return null
+  const groups = [...head, ...Array<string>(fill).fill('0'), ...tail]
+  if (!groups.every((g) => /^[0-9a-f]{1,4}$/.test(g))) return null
+  const network = groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, ''))
+  return `${network.join(':')}::/64`
+}
+
+/**
+ * The caller's address, for the per-IP limit: the RIGHT-MOST X-Forwarded-For hop. Supabase documents no client-IP
+ * header for Edge Functions. A caller can send their own X-Forwarded-For, and the gateway was seen adding the real
+ * address after it ("spoofed,<real ip>", github.com/orgs/supabase/discussions/34647, for requests reaching Postgres),
+ * so the first entry can be forged and the last, assumed to be the gateway's, can't. IPv6 is grouped by its /64.
+ * Anything missing or unreadable is UNKNOWN_IP. Release check: confirm on live that real requests get a readable one.
  */
 export function clientIp(headers: Headers): string {
   const last = (headers.get('x-forwarded-for') ?? '').split(',').pop()?.trim() ?? ''
-  return IP.test(last) ? last.toLowerCase() : UNKNOWN_IP
+  return (last.includes(':') ? ipv6Network(last) : ipv4(last)) ?? UNKNOWN_IP
 }
 
 /**
@@ -111,7 +140,7 @@ export function envKey(get: (name: string) => string | undefined, single: string
 }
 
 /** What the database said about a PIN (public.pin_sign_in). */
-export type Outcome = 'ok' | 'wrong' | 'shared' | 'too_many'
+export type Outcome = 'ok' | 'wrong' | 'shared' | 'too_many' | 'pin_only_closed'
 
 /**
  * The reply for each refused outcome. The codes match Supabase Auth's own, so the app's signInError() words them.
@@ -122,7 +151,14 @@ export type Outcome = 'ok' | 'wrong' | 'shared' | 'too_many'
 export const WRONG = { status: 400, code: 'invalid_credentials' }
 export const TOO_MANY = { status: 429, code: 'over_request_rate_limit' }
 export const CAPTCHA_FAILED = { status: 400, code: 'captcha_failed' }
+/**
+ * Too many failed PIN-only tries across all addresses in the last hour: PIN-only sign-in is closed until the count
+ * falls back, and the screen switches to work email and PIN, which stays open (its own limits guard it).
+ */
+export const PIN_ONLY_CLOSED = { status: 403, code: 'pin_only_closed' }
 
 export function refusalFor(outcome: Exclude<Outcome, 'ok'>): { status: number; code: string } {
-  return outcome === 'too_many' ? TOO_MANY : WRONG
+  if (outcome === 'too_many') return TOO_MANY
+  if (outcome === 'pin_only_closed') return PIN_ONLY_CLOSED
+  return WRONG
 }

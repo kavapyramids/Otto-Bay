@@ -60,9 +60,9 @@ const { Rosie, Tama, Eyad, RJ, Charlie } = people
 assert.ok((await client().rpc('sign_in_list')).error, 'the old sign-in list is gone')
 ok('signed out, no list of staff names can be read')
 for (const db of [client(), Rosie]) {
-  assert.ok((await db.rpc('pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: 'x' })).error, 'pin_sign_in is service role only')
+  assert.ok((await db.rpc('pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: 'x', p_ip_unknown: false })).error, 'pin_sign_in is service role only')
   assert.ok((await db.rpc('pin_in_use', { p_pin: 'not-a-pin' })).error, 'pin_in_use is service role only')
-  assert.ok((await db.rpc('pin_change_check', { p_staff: pins.Rosie.id, p_old: 'x', p_new: 'y', p_ip_hash: 'x' })).error, 'pin_change_check is service role only')
+  assert.ok((await db.rpc('pin_change_check', { p_staff: pins.Rosie.id, p_old: 'x', p_new: 'y', p_ip_hash: 'x', p_ip_unknown: false })).error, 'pin_change_check is service role only')
 }
 ok('signed out and signed in, nobody but the Edge Functions can check a PIN')
 
@@ -78,22 +78,26 @@ else {
   ok('pin-sign-in refuses a sign-in without a real robot-check token')
 }
 
-// The rate limits, checked in the database with made-up IP and email hashes (no real PIN is tried; 'not-a-pin' can't
-// match one). They add 11 failed tries towards the 100-an-hour alarm (a log line, never a lockout); they clear
-// themselves within the hour.
-const tryPin = async (ipHash, email = null, emailHash = null) =>
-  (await rpc(admin, 'pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: ipHash, p_email: email, p_email_hash: emailHash }))[0].outcome
+// The rate limits, checked in the database with made-up address and email hashes (no real PIN is tried; 'not-a-pin'
+// can't match one). They add 8 failed PIN-only tries towards the 100 an hour that would close PIN-only sign-in (not
+// tried here: it would close it for real staff for up to an hour), and 5 email tries; all clear within the hour.
+const tryPin = async (ipHash, email = null, emailHash = null, unknown = false) =>
+  (await rpc(admin, 'pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: ipHash, p_ip_unknown: unknown, p_email: email, p_email_hash: emailHash }))[0].outcome
 const ipHash = `check-ip-${crypto.randomUUID()}`
 for (let i = 0; i < 5; i++) assert.equal(await tryPin(ipHash), 'wrong')
 assert.equal(await tryPin(ipHash), 'too_many')
-ok('PIN sign-in: 5 wrong PINs from one IP, then "too many tries"')
+ok('PIN sign-in: 5 wrong PINs from one address, then "too many tries"')
+const unknownHash = `check-unknown-${crypto.randomUUID()}`
+for (let i = 0; i < 3; i++) assert.equal(await tryPin(unknownHash, null, null, true), 'wrong')
+assert.equal(await tryPin(unknownHash, null, null, true), 'too_many')
+ok('callers with no readable address share a stricter bucket: 3 wrong PINs, then "too many tries"')
 const nobody = `nobody-${crypto.randomUUID()}@example.invalid`
 const emailHash = `check-email-${crypto.randomUUID()}`
 for (let i = 0; i < 5; i++) assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'wrong')
 assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'too_many')
 ok('email sign-in: an unknown email gets "wrong" like a wrong PIN; 5 tries on one email from 5 IPs, then "too many tries"')
 assert.equal(await rpc(admin, 'pin_in_use', { p_pin: 'not-a-pin' }), false)
-assert.equal(await rpc(admin, 'pin_change_check', { p_staff: pins.Rosie.id, p_old: 'not-a-pin', p_new: '00000000', p_ip_hash: `check-ip-${crypto.randomUUID()}` }), 'wrong')
+assert.equal(await rpc(admin, 'pin_change_check', { p_staff: pins.Rosie.id, p_old: 'not-a-pin', p_new: '00000000', p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }), 'wrong')
 ok("Change PIN: a wrong PIN now is refused (and nobody's PIN changes here)")
 
 // 2. Staff-only reads, and the sample data RJ's reset sets up

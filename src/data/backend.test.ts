@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TOO_MANY_TRIES, WRONG_PIN, loginEmail, pickDataSource, signInError } from './backend.ts'
+import { TOO_MANY_TRIES, USE_EMAIL, WRONG_PIN, loginEmail, pickDataSource, signInError } from './backend.ts'
 
 const keys = { VITE_SUPABASE_URL: 'https://x.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }
 
@@ -35,6 +35,7 @@ describe('signInError', () => {
     expect(signInError({ status: 429, message: 'Too many requests' })).toBe(TOO_MANY_TRIES)
     expect(signInError({ code: 'user_banned', message: 'User is banned' })).toMatch(/turned off/)
     expect(signInError({ code: 'captcha_failed', message: 'captcha protection: request disallowed' })).toMatch(/robot check/)
+    expect(signInError({ code: 'pin_only_closed', status: 403, message: 'x' })).toBe(USE_EMAIL)
   })
 
   it('passes anything else through', () => {
