@@ -122,3 +122,33 @@ Do these in task 0. Items b and e were decided by Karlos on 21 Nov:
 ## Still open with Karlos
 - Real yard sizes (enter them through the new editor).
 - "K&P Enterprise" vs "KP Enterprise". The app says KP Enterprise.
+
+## Phase 6 done
+
+Built on branch `phase-6-yards-photos-history`, 21 Nov 2026. With Karlos's OK, the yard layout, photos and history migrations (`20261124000100`, `…0200`, `…0300`) are applied to the live project. `check-live.mjs` passes against them, apart from its stale-edit checks. The stale-edit migration (`20261124000000`) goes in at the production deploy, so job edits keep working on production until then; run the full `check-live.mjs` after it.
+
+### Done
+- **Task 0, review fixes (test-first):**
+  - a: `editTask` and `update_task` refuse a change from an old copy ("Someone just changed this job. Check it and try again."), in the demo store too. The old 6-argument `update_task` stays and asks old pages to refresh;
+  - b: Phase 4 done-when reworded (reports are managers-only; job data is shared on the board);
+  - c: Done today, report ranges and the by-hour chart use `Pacific/Auckland` (`@date-fns/tz`); unit tests and Playwright run in NZ time;
+  - d: the log loads every row from the last 7 days (NZ), page by page;
+  - e: "Cleaned" for Eyad (On hold or Needs groom to Ready, logged) and a Ready cars list on the office board;
+  - focus goes back to the job's Edit button after Save or Back.
+- **Yard layout editor:** `src/domain/yards.ts` with tests, `/yards/edit` for Tracy and RJ, `save_yard_layout`, a `sections` table backfilled from the live slots, live updates on sections, slots and yards. `BayMap` draws both the map and the preview; bays are at least 40px on a phone and a big yard scrolls inside its box.
+- **Photos on jobs:** `src/domain/photos.ts` and `src/lib/photos.ts` with tests; camera and gallery buttons in the finish dialog; private `job-photos` bucket with storage policies; `task_photos` and `add_task_photo`; thumbnails on finished and flagged cards and report flags; CSP `img-src` allows `blob:` and the Supabase project.
+- **History:** `src/domain/history.ts` with tests; `/history` with URL filters, 50 at a time from the `job_history` view; car history from search and the map; CSV export for managers.
+- **Checks:** 210 unit tests; e2e `yard-editor.spec.ts`, `history.spec.ts` and a photo step in `flow.spec.ts` (25 runs, desktop and phone); `check-live.mjs` covers yard and photo role rules and the stale-edit guard.
+- **Review:** a database review of the four migrations found no security holes. Its fixes are in: reset keeps layouts, the old-app shim, the photo path rule, the cross-yard guard, indexes and revoked table writes.
+
+### Decisions made
+- Real yard sizes aren't in yet; Tracy or RJ enter them in the editor. The name stays "KP Enterprise".
+- A `sections` table holds what the editor changes; `slots` stays the table the map and cars read. The fence letter L keeps L-1 codes; other letters number rows (M1-2).
+- RJ's live reset keeps the yard layout; a sample car whose bay is gone comes back "Not in a yard". The demo store's reset restores the stand-in layout.
+- Two photo buttons ("Take a photo", "Choose from gallery"), because `capture` alone skips the gallery on Android.
+- History reads a `security_invoker` view, so staff-only reads still apply.
+
+### Not done / later
+- Deleting a photo inside the app (storage already lets only Tracy and RJ delete files).
+- Car history says who changed a car's status and when, not the new value (the log doesn't store it).
+- Reset leaves photo files in storage after their jobs are cleared.
