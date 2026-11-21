@@ -1,0 +1,268 @@
+import { useState, type FormEvent } from 'react'
+import { Navigate } from 'react-router'
+import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import { canManageStaff, staffChangeProblem, staffNameProblem } from '../domain/permissions.ts'
+import type { Role, Staff as Person } from '../domain/types.ts'
+import { ROLE_NAME } from '../lib/status.ts'
+import { useApp, useMe } from '../state.tsx'
+
+/** A new or reset PIN, shown once. Null `pin` in the demo, which has no PINs. */
+interface ShownPin {
+  name: string
+  pin: string | null
+  added: boolean
+}
+
+const ROLES: Role[] = ['sales', 'groomer', 'manager', 'gm']
+const ROW_BTN = 'rounded-sm border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-ink disabled:opacity-50'
+
+/** Active people first (most senior first), then turned-off logins. */
+const order = (a: Person, b: Person) => Number(b.active) - Number(a.active) || b.rank - a.rank || a.name.localeCompare(b.name)
+
+/** Tracy and RJ's staff page (Phase 7): add people, rename them, change roles, turn logins off or on, reset PINs. */
+export default function Staff() {
+  const { state } = useApp()
+  const me = useMe()
+  const [shown, setShown] = useState<ShownPin | null>(null)
+  if (!canManageStaff(me)) return <Navigate to="/office" replace />
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <h1 className="font-display text-[28px] leading-8 font-bold">Staff</h1>
+      {shown && <PinCard shown={shown} onDone={() => setShown(null)} />}
+      <AddPerson onPin={setShown} />
+      <section className="space-y-2">
+        <h2 className="label">Everyone</h2>
+        <ul className="divide-y divide-line rounded-md border border-line bg-surface">
+          {[...state.staff].sort(order).map((person) => (
+            <StaffRow key={person.id} person={person} onPin={setShown} />
+          ))}
+        </ul>
+      </section>
+    </div>
+  )
+}
+
+/** "Give Rosie this PIN": hidden until tapped, gone from memory on Done. Never stored anywhere. */
+function PinCard({ shown, onDone }: { shown: ShownPin; onDone: () => void }) {
+  const { authKind } = useApp()
+  const [visible, setVisible] = useState(false)
+  const done = (
+    <button type="button" onClick={onDone} className={BTN_MAIN}>
+      Done
+    </button>
+  )
+  if (authKind === 'pick' || !shown.pin) {
+    return (
+      <div role="status" className="space-y-3 rounded-md border border-line bg-surface p-4">
+        <p className="font-semibold">
+          {shown.added ? `${shown.name} is added.` : 'Nothing to reset.'} The demo has no PINs: people sign in by tapping their name. With real logins,
+          you'd see {shown.name}'s new PIN here once.
+        </p>
+        {done}
+      </div>
+    )
+  }
+  return (
+    <div role="status" className="space-y-3 rounded-md border-2 border-red bg-surface p-4">
+      <p className="font-display text-xl font-semibold">Give {shown.name} this PIN:</p>
+      <button
+        type="button"
+        onClick={() => setVisible((v) => !v)}
+        aria-label={visible ? `PIN ${shown.pin.split('').join(' ')}. Tap to hide it.` : 'PIN hidden. Tap to show it.'}
+        className="rounded-sm border border-line bg-surface-alt px-4 py-2 font-mono text-3xl tracking-[0.3em]"
+      >
+        {visible ? shown.pin : '••••••'}
+      </button>
+      <p className="text-sm text-ink-muted">It shows only now. {shown.name} can change it from Change PIN once signed in.</p>
+      {done}
+    </div>
+  )
+}
+
+function AddPerson({ onPin }: { onPin: (shown: ShownPin) => void }) {
+  const { state, act } = useApp()
+  const me = useMe()
+  const [problem, setProblem] = useState<string | null>(null)
+
+  async function add(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = e.currentTarget
+    const data = new FormData(form)
+    const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role }
+    const rule = staffNameProblem(draft.name) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state)
+    setProblem(rule)
+    if (rule) return
+    const next = await act(async (store) => {
+      const { state: after, pin } = await store.addStaff(me.id, draft)
+      onPin({ name: draft.name, pin, added: true })
+      return after
+    })
+    if (next) form.reset()
+  }
+
+  return (
+    <form onSubmit={add} className="space-y-3 rounded-md border border-line bg-surface p-4">
+      <h2 className="font-display text-xl font-semibold">Add someone</h2>
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="grid flex-1 basis-40 gap-1">
+          <span className="label">First name</span>
+          <input name="name" required maxLength={30} autoComplete="off" onChange={() => setProblem(null)} />
+        </label>
+        <label className="grid basis-40 gap-1">
+          <span className="label">Role</span>
+          <select name="role" defaultValue="sales" onChange={() => setProblem(null)}>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_NAME[r]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="submit" className={BTN_MAIN}>
+          Add
+        </button>
+      </div>
+      {problem && (
+        <p role="alert" className="font-semibold text-red-text">
+          {problem}
+        </p>
+      )}
+    </form>
+  )
+}
+
+type Mode = 'view' | 'edit' | 'confirm-off'
+
+function StaffRow({ person, onPin }: { person: Person; onPin: (shown: ShownPin) => void }) {
+  const { state, act } = useApp()
+  const me = useMe()
+  const [mode, setMode] = useState<Mode>('view')
+  const [problem, setProblem] = useState<string | null>(null)
+  const isMe = person.id === me.id
+
+  const go = (next: Mode) => {
+    setMode(next)
+    setProblem(null)
+  }
+
+  /** Shows the rule's words instead of asking the store, when the rules can tell already. */
+  const blocked = (role: Role, active: boolean) => {
+    const rule = staffChangeProblem(me, person, { role, active }, state)
+    setProblem(rule)
+    return rule !== null
+  }
+
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const data = new FormData(e.currentTarget)
+    const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role }
+    const nameRule = staffNameProblem(draft.name)
+    if (nameRule) return setProblem(nameRule)
+    if (blocked(draft.role, person.active)) return
+    if (await act((store) => store.updateStaff(me.id, person.id, draft))) go('view')
+  }
+
+  async function setActive(active: boolean) {
+    if (blocked(person.role, active)) return
+    if (await act((store) => store.setStaffActive(me.id, person.id, active))) go('view')
+  }
+
+  async function resetPin() {
+    setProblem(null)
+    await act(async (store) => {
+      const { state: after, pin } = await store.resetPin(me.id, person.id)
+      onPin({ name: person.name, pin, added: false })
+      return after
+    })
+  }
+
+  function askOff() {
+    if (!blocked(person.role, false)) setMode('confirm-off')
+  }
+
+  return (
+    <li className={`space-y-3 p-4 ${person.active ? '' : 'bg-surface-alt'}`}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className={`font-display text-xl font-semibold ${person.active ? '' : 'text-ink-muted'}`}>
+            {person.name}
+            {isMe && <span className="ml-2 text-sm font-normal text-ink-muted">(you)</span>}
+          </p>
+          <p className="text-sm text-ink-muted">
+            {ROLE_NAME[person.role]}
+            {!person.active && ' · Turned off'}
+          </p>
+        </div>
+        {mode === 'view' && (
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={ROW_BTN} onClick={() => go('edit')} aria-label={`Change ${person.name}`}>
+              Change
+            </button>
+            {person.active ? (
+              <>
+                <button type="button" className={ROW_BTN} onClick={() => void resetPin()} aria-label={`Reset ${person.name}'s PIN`}>
+                  Reset PIN
+                </button>
+                <button type="button" className={ROW_BTN} onClick={askOff} aria-label={`Turn off ${person.name}`}>
+                  Turn off
+                </button>
+              </>
+            ) : (
+              <button type="button" className={ROW_BTN} onClick={() => void setActive(true)} aria-label={`Turn ${person.name} back on`}>
+                Turn back on
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {mode === 'edit' && (
+        <form onSubmit={save} className="flex flex-wrap items-end gap-3">
+          <label className="grid flex-1 basis-40 gap-1">
+            <span className="label">First name</span>
+            <input name="name" required maxLength={30} defaultValue={person.name} autoComplete="off" />
+          </label>
+          <label className="grid basis-40 gap-1">
+            <span className="label">Role</span>
+            <select name="role" defaultValue={person.role}>
+              {ROLES.map((r) => (
+                <option key={r} value={r}>
+                  {ROLE_NAME[r]}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div className="flex gap-2">
+            <button type="submit" className={BTN_MAIN}>
+              Save
+            </button>
+            <button type="button" className={BTN} onClick={() => go('view')}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {mode === 'confirm-off' && (
+        <div className="space-y-2 rounded-sm bg-overdue-tint p-3">
+          <p className="font-semibold">Turn off {person.name}'s login? They can't sign in until it's turned back on. Their history stays.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BTN_MAIN} onClick={() => void setActive(false)}>
+              Turn off
+            </button>
+            <button type="button" className={BTN} onClick={() => go('view')}>
+              Keep it on
+            </button>
+          </div>
+        </div>
+      )}
+
+      {problem && (
+        <p role="alert" className="font-semibold text-red-text">
+          {problem}
+        </p>
+      )}
+    </li>
+  )
+}

@@ -4,11 +4,13 @@ import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import './index.css'
 import App from './App.tsx'
+import ChangePin from './pages/ChangePin.tsx'
 import GroomerDashboard from './pages/GroomerDashboard.tsx'
 import History from './pages/History.tsx'
 import Home from './pages/Home.tsx'
 import OfficeDashboard from './pages/OfficeDashboard.tsx'
 import Reports from './pages/Reports.tsx'
+import Staff from './pages/Staff.tsx'
 import YardEditor from './pages/YardEditor.tsx'
 import { unlockSoundOnFirstTap } from './lib/notify.ts'
 import { AppProvider } from './state.tsx'
@@ -28,6 +30,8 @@ const router = createBrowserRouter([
       { path: 'reports', Component: Reports },
       { path: 'yards/edit', Component: YardEditor },
       { path: 'history', Component: History },
+      { path: 'staff', Component: Staff },
+      { path: 'pin', Component: ChangePin },
     ],
   },
 ])

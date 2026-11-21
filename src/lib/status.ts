@@ -1,5 +1,8 @@
 import { isBusy } from '../domain/queue.ts'
-import type { ShiftStatus, Task } from '../domain/types.ts'
+import type { Role, ShiftStatus, Task } from '../domain/types.ts'
+
+/** What each role is called on screen (sign-in picker, Staff page). */
+export const ROLE_NAME: Record<Role, string> = { groomer: 'Groomer', sales: 'Sales', manager: 'Branch manager', gm: 'General manager' }
 
 export type GroomerStatus =
   | { kind: 'busy'; text: string; task: Task }
