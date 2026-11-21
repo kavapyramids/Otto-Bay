@@ -166,3 +166,30 @@ Make Groomers Bay easy to understand for someone opening it for the first time. 
 - New rules or database changes, unless the chosen design needs a small one. Ask first.
 - Profile and account (Phase 10).
 - Security audit (Phase 11).
+
+## Phase 9 done
+
+Built on branch `phase-9-touch-ups`, 21 Nov 2026. A layout and navigation rebuild: no rule, database or Edge Function changes, so after the merge there is only the production deploy.
+
+### Done
+- **Critique and directions (tasks 1 and 2):** `docs/handoffs/phase-9-critique.md`, and two directions in `docs/design/phase-9-directions.html`. Karlos chose A, with B's job chart, tab icons and phone tab bar ("Karlos's choices" above).
+- **Navigation (task 3):** a Map tab (`/yards`) with the yard maps and Ready cars; tabs by role with icons; a name menu in the header (Switch person, Change PIN, and a groomer's shift status); a bottom tab bar on phones. History is reached from "All history".
+- **Office (task 4):** a Send a job button that opens the job form in a slide-in panel; one column per groomer plus Any groomer; Done today, Flagged and Groomers as folded sections that remember each person's choice; Recent activity on the right; Cancel behind a "more" button.
+- **Progress (task 5):** "Today so far" (jobs done, on the go and waiting, average wait and job time, on time), with the job chart by number plate as a drop-down. The maths is in `src/domain/reports.ts`, tested.
+- **The rest (task 6):** My jobs for groomers (Now, Your day, Up next, Done today folded), Reports in neutral ink with every groomer listed, one page head across pages, "job" not "task", and "Hide" for groomers on the Staff page.
+- **Accessibility:** one focus ring, 44px tap targets on phones, heading order, status messages announced, errors shown inside the panel, a name menu that works on iOS Safari, and three tokens darkened for contrast (form field borders, and the soon and close text in light mode).
+- **Checks:** 358 unit tests, 53 e2e runs (1 phone-only skip), typecheck, lint (0 errors) and build pass. A code review and an accessibility review by agents that didn't write the code found no critical issues; one high (code) and six high (accessibility) findings are fixed, with the medium and low ones.
+- **Carried over from Phase 8:** the `check-live.mjs` test-car fix and the flaky History e2e wait.
+
+### After the merge (with Karlos's OK)
+1. Production deploy through the Vercel API; check `/`, `/office`, `/groomer`, `/yards` and `/staff`.
+2. No migration and no Edge Function deploy. `check-live.mjs` only if wanted (it resets the board).
+3. Update the overview page and `session-notes.md`, then Karlos runs `/compact`.
+
+### Not done / later
+- The "For" picker in the Send a job panel is a drop-down, not the mock-up's list with each groomer's status.
+- On a phone the job chart scrolls sideways inside its box, and "Now" is at the right-hand end.
+- Nothing moves keyboard focus after Cancel, Start or Finish; the result is announced.
+- History is still one long list.
+- The phone e2e run of "search finds a car" in `cars-and-alerts.spec.ts` failed once for two different workers and passed on re-run: a flake to track down.
+- Not tested on a real iPhone or Android phone.
