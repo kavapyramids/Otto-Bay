@@ -5,6 +5,7 @@ import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { TOO_MANY_TRIES, WRONG_PIN, type SignInPerson } from '../data/backend.ts'
 import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
+import { ROLE_NAME } from '../lib/status.ts'
 import { addFail, readFails, waitLeft, writeFails } from '../lib/pinTries.ts'
 import { useApp } from '../state.tsx'
 
@@ -18,7 +19,6 @@ const GROUPS: { title: string; roles: Role[] }[] = [
   { title: 'Managers', roles: ['gm', 'manager'] },
 ]
 
-const ROLE_NAME: Record<Role, string> = { groomer: 'Groomer', sales: 'Sales', manager: 'Branch manager', gm: 'General manager' }
 
 export default function Home() {
   const { me, authKind, signIn, signInList } = useApp()

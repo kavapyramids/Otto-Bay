@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { can, canCancel, canEdit } from './permissions.ts'
+import { can, canCancel, canEdit, canManageStaff, newPinProblem, rankForRole, staffChangeProblem, staffNameProblem } from './permissions.ts'
+import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
 const office = ['rj', 'tracy', 'rosie', 'martin', 'tama', 'kiz', 'jean'].map(who)
@@ -70,5 +71,82 @@ describe('who can do what (plan section 4, role rules)', () => {
   it('only the groomer sets his shift status', () => {
     expect(can(eyad, 'setShift')).toBe(true)
     for (const person of office) expect(can(person, 'setShift')).toBe(false)
+  })
+})
+
+describe('staff and PIN rules (Phase 7, same as private.check_staff_change in the database)', () => {
+  const state = (tasks = [makeTask()]) => ({ staff: STAFF, tasks })
+  const change = (role: Role, active = true) => ({ role, active })
+  const rj = who('rj')
+  const tracy = who('tracy')
+
+  it('only Tracy and RJ manage staff', () => {
+    expect(canManageStaff(rj)).toBe(true)
+    expect(canManageStaff(tracy)).toBe(true)
+    for (const id of ['rosie', 'eyad']) expect(canManageStaff(who(id))).toBe(false)
+  })
+
+  it('rank follows the role', () => {
+    expect([rankForRole('gm'), rankForRole('manager'), rankForRole('sales'), rankForRole('groomer')]).toEqual([3, 2, 1, 0])
+  })
+
+  it('refuses anyone but Tracy and RJ', () => {
+    expect(staffChangeProblem(who('rosie'), who('martin'), change('sales', false), state())).toBe('You are not allowed to do that.')
+    expect(staffChangeProblem(eyad, null, change('sales'), state())).toBe('You are not allowed to do that.')
+  })
+
+  it('nobody can turn off their own login, but they can rename themselves', () => {
+    expect(staffChangeProblem(tracy, tracy, change('manager', false), state())).toBe("You can't turn off your own login.")
+    expect(staffChangeProblem(tracy, tracy, change('manager'), state())).toBeNull()
+  })
+
+  it('there is always at least one active GM', () => {
+    expect(staffChangeProblem(tracy, rj, change('gm', false), state())).toBe('There must always be at least one active general manager.')
+    expect(staffChangeProblem(rj, rj, change('manager'), state())).toBe('There must always be at least one active general manager.')
+    const twoGms = { staff: [...STAFF, { ...rj, id: 'gm2', name: 'Sam' }], tasks: [] }
+    expect(staffChangeProblem(tracy, rj, change('gm', false), twoGms)).toBeNull()
+    // A turned-off GM doesn't count.
+    const offGm = { staff: [...STAFF, { ...rj, id: 'gm2', name: 'Sam', active: false }], tasks: [] }
+    expect(staffChangeProblem(tracy, rj, change('sales'), offGm)).toBe('There must always be at least one active general manager.')
+  })
+
+  it("the groomer can't lose the role or be turned off while a job is in progress", () => {
+    const busy = state([makeTask({ status: 'in_progress' })])
+    const msg = "Eyad has a job in progress. Try again once it's finished."
+    expect(staffChangeProblem(tracy, eyad, change('sales'), busy)).toBe(msg)
+    expect(staffChangeProblem(tracy, eyad, change('groomer', false), busy)).toBe(msg)
+    expect(staffChangeProblem(tracy, eyad, change('groomer'), busy)).toBeNull()
+    expect(staffChangeProblem(tracy, eyad, change('groomer', false), state())).toBeNull()
+  })
+
+  it('only one active groomer for now', () => {
+    const msg = 'There can only be one active groomer for now.'
+    expect(staffChangeProblem(tracy, null, change('groomer'), state())).toBe(msg)
+    expect(staffChangeProblem(tracy, who('rosie'), change('groomer'), state())).toBe(msg)
+    const offEyad = { staff: STAFF.map((s) => (s.id === 'eyad' ? { ...s, active: false } : s)), tasks: [] }
+    expect(staffChangeProblem(tracy, null, change('groomer'), offEyad)).toBeNull()
+    // Turning a groomer back on while another groomer is active.
+    const twoGroomers = { staff: [...STAFF, { ...eyad, id: 'g2', name: 'Ana', active: false }], tasks: [] }
+    expect(staffChangeProblem(tracy, twoGroomers.staff[8], change('groomer'), twoGroomers)).toBe(msg)
+  })
+
+  it('adding sales or a manager is fine', () => {
+    expect(staffChangeProblem(rj, null, change('sales'), state())).toBeNull()
+    expect(staffChangeProblem(tracy, null, change('gm'), state())).toBeNull()
+  })
+
+  it('a name needs 1 to 30 characters once trimmed', () => {
+    expect(staffNameProblem('  ')).toBe('A name needs 1 to 30 characters.')
+    expect(staffNameProblem('x'.repeat(31))).toBe('A name needs 1 to 30 characters.')
+    expect(staffNameProblem(' Rosie ')).toBeNull()
+    expect(staffNameProblem(`  ${'x'.repeat(30)}  `)).toBeNull()
+  })
+
+  it('a new PIN is 6 digits, typed the same twice, and not the old one', () => {
+    expect(newPinProblem('12345', '12345', '000000')).toBe('A PIN is 6 numbers.')
+    expect(newPinProblem('12345a', '12345a', '000000')).toBe('A PIN is 6 numbers.')
+    expect(newPinProblem('123456', '123465', '000000')).toBe("The new PINs don't match.")
+    expect(newPinProblem('123456', '123456', '123456')).toBe("That's your PIN now. Choose a different one.")
+    expect(newPinProblem('123456', '123456', '000000')).toBeNull()
   })
 })

@@ -1,5 +1,7 @@
-// Creates (or resets) one Supabase Auth login per staff member, with a fresh random 6-digit PIN each,
-// and the matching public.staff rows. Run from the project folder:
+// For a full reset only (e.g. after a database reset): creates (or resets) one Supabase Auth login per
+// seed staff member, with a fresh random 6-digit PIN each, and the matching public.staff rows.
+// Day-to-day staff changes (adding people, turning logins off, new PINs) happen on the Staff page.
+// Run from the project folder:
 //
 //   node --env-file=.env.local scripts/create-logins.mjs
 //
@@ -33,13 +35,13 @@ for (const person of STAFF) {
   const pin = newPin()
   const found = existing.get(email(person.id))
   const { data, error } = found
-    ? await db.auth.admin.updateUserById(found.id, { password: pin, email_confirm: true })
+    ? await db.auth.admin.updateUserById(found.id, { password: pin, email_confirm: true, ban_duration: 'none' })
     : await db.auth.admin.createUser({ email: email(person.id), password: pin, email_confirm: true, user_metadata: { name: person.name } })
   if (error) throw new Error(`${person.name}: ${error.message}`)
 
   const { error: staffError } = await db
     .from('staff')
-    .upsert({ id: data.user.id, name: person.name, role: person.role, rank: person.rank })
+    .upsert({ id: data.user.id, login: person.id, name: person.name, role: person.role, rank: person.rank, active: true })
   if (staffError) throw new Error(`${person.name} staff row: ${staffError.message}`)
 
   rows.push(`| ${person.name} | ${person.role} | ${email(person.id)} | ${pin} |`)

@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest'
+import { freeLogin, newPin, PIN_LIMIT, readRequest } from './logic.ts'
+
+describe('freeLogin', () => {
+  it('is the first name in lowercase letters and digits', () => {
+    expect(freeLogin('Rosie', new Set())).toBe('rosie')
+    expect(freeLogin('  Tāne Smith ', new Set())).toBe('tane')
+    expect(freeLogin("D'Arcy-Lee", new Set())).toBe('darcylee')
+    expect(freeLogin('Zoë', new Set())).toBe('zoe')
+  })
+
+  it('adds 2, 3 and so on when the login is taken', () => {
+    expect(freeLogin('Rosie', new Set(['rosie']))).toBe('rosie2')
+    expect(freeLogin('Rosie', new Set(['rosie', 'rosie2']))).toBe('rosie3')
+  })
+
+  it('starts with a letter and keeps to 24 characters, number included', () => {
+    expect(freeLogin('7Kiz', new Set())).toBe('kiz')
+    const long = 'a'.repeat(30)
+    expect(freeLogin(long, new Set())).toBe('a'.repeat(24))
+    expect(freeLogin(long, new Set(['a'.repeat(24)]))).toBe(`${'a'.repeat(23)}2`)
+  })
+
+  it('falls back to staff and a number when the name has no usable letters', () => {
+    expect(freeLogin('李', new Set())).toBe('staff1')
+    expect(freeLogin('123', new Set(['staff1']))).toBe('staff2')
+  })
+
+  it('always matches the database login format', () => {
+    for (const name of ['Rosie', 'Tāne', '李', '9', 'x'.repeat(40)]) expect(freeLogin(name, new Set())).toMatch(/^[a-z][a-z0-9]{0,23}$/)
+  })
+})
+
+describe('newPin', () => {
+  it('is 6 digits, padded with zeros', () => {
+    expect(newPin((b) => b.fill(42))).toBe('000042')
+    expect(newPin()).toMatch(/^\d{6}$/)
+  })
+
+  it('throws away values past the last whole million, so every PIN is equally likely', () => {
+    const values = [PIN_LIMIT, 2 ** 32 - 1, 1_234_567]
+    expect(newPin((b) => b.fill(values.shift()!))).toBe('234567')
+    expect(values).toEqual([])
+  })
+})
+
+describe('readRequest', () => {
+  it('reads the three actions', () => {
+    expect(readRequest({ action: 'add', name: ' Ana ', role: 'sales' })).toEqual({ action: 'add', name: 'Ana', role: 'sales' })
+    const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+    expect(readRequest({ action: 'reset_pin', staffId: id })).toEqual({ action: 'reset_pin', staffId: id })
+    expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
+  })
+
+  it('refuses anything else in plain words', () => {
+    expect(readRequest(null)).toBe("That request didn't make sense.")
+    expect(readRequest({ action: 'delete' })).toBe("That request didn't make sense.")
+    expect(readRequest({ action: 'add', name: '', role: 'sales' })).toBe('A name needs 1 to 30 characters.')
+    expect(readRequest({ action: 'add', name: 'Ana', role: 'boss' })).toBe('Pick a role.')
+    expect(readRequest({ action: 'reset_pin', staffId: 'rosie' })).toBe('Unknown staff member.')
+    expect(readRequest({ action: 'set_active', staffId: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f', active: 'no' })).toBe("That request didn't make sense.")
+  })
+})
