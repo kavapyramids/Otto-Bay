@@ -33,7 +33,7 @@ test('Tracy adds a bay and renames the yard; a bay with a car in it cannot be re
   await expect(page.getByRole('status')).toHaveText('Saved. The map is updated for everyone.')
 
   // The real map shows the new bay and name.
-  await page.getByRole('link', { name: 'Back to the yards' }).click()
+  await page.getByRole('link', { name: 'Back to the map' }).click()
   await expect(page.getByRole('button', { name: 'Main display yard', exact: true })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Main display yard yard map' }).getByRole('button', { name: 'Empty, fence, bay 7' })).toBeVisible()
 })
@@ -64,7 +64,7 @@ test('sales and Eyad see the maps read-only, and the editor sends them back', as
   await expect(page).not.toHaveURL(/yards\/edit/)
 })
 
-test('on a phone, map bays are at least 40px and a big yard scrolls inside its box, not the page', async ({ page, isMobile }) => {
+test('on a phone, map bays are at least 44px, a big yard scrolls inside its box, and a hint says so', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone only')
   await page.goto('/')
   await signInAs(page, 'Rosie')
@@ -72,7 +72,8 @@ test('on a phone, map bays are at least 40px and a big yard scrolls inside its b
   const bay = page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA202/ })
   await bay.scrollIntoViewIfNeeded()
   const box = await bay.locator('rect').boundingBox()
-  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(40)
+  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(43.5)
+  await expect(page.getByText('Swipe it sideways')).toBeVisible()
   await expectNoSidewaysScroll(page)
 
   // A car far to the right (from a search or a card) is scrolled into view inside the box.

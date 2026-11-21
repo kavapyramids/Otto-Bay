@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { STATUS_LABEL, shownStatus } from '../domain/cars.ts'
 import type { Car, Slot, Task } from '../domain/types.ts'
 import { paint } from '../lib/paint.ts'
@@ -9,8 +9,8 @@ import { StatusBadge } from './CarStatus.tsx'
 const BAY_LONG = 44
 const BAY_SHORT = 26
 const PAD = 10
-/** On a phone a bay is never narrower than this, so it stays easy to tap; a big yard scrolls inside its box. */
-const MIN_BAY_PX = 40
+/** On a phone a bay is never narrower than this (a full 44px tap target), so it stays easy to tap; a big yard scrolls inside its box. */
+const MIN_BAY_PX = 44
 
 
 const size = (s: Slot) => (s.vertical ? { w: BAY_SHORT, h: BAY_LONG } : { w: BAY_LONG, h: BAY_SHORT })
@@ -37,6 +37,14 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick }: Ba
   const width = Math.max(...slots.map((s) => s.x + size(s).w)) + PAD - left
   const height = Math.max(...slots.map((s) => s.y + size(s).h)) + PAD - top
   const box = useRef<HTMLDivElement>(null)
+  // Whether the map is wider than its box (phones), so a hint can say it scrolls sideways.
+  const [scrolls, setScrolls] = useState(false)
+  useEffect(() => {
+    const check = () => setScrolls(!!box.current && box.current.scrollWidth > box.current.clientWidth + 1)
+    check()
+    window.addEventListener('resize', check)
+    return () => window.removeEventListener('resize', check)
+  }, [slots])
 
   // On a phone the picked bay (e.g. a search result) may be outside the box: scroll the box, not the page, to it.
   useEffect(() => {
@@ -52,6 +60,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick }: Ba
   const minWidth = { '--map-min': `${Math.ceil((width * MIN_BAY_PX) / BAY_SHORT)}px` } as CSSProperties
 
   return (
+    <div className="space-y-2">
     <div ref={box} className="overflow-auto rounded-md max-sm:max-h-[70vh] border border-line bg-surface-alt">
       <svg viewBox={`${left} ${top} ${width} ${height}`} style={minWidth} className="block w-full max-sm:min-w-(--map-min)" role="group" aria-label={label}>
         {slots.map((s, i) => {
@@ -105,6 +114,8 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick }: Ba
           )
         })}
       </svg>
+    </div>
+    {scrolls && <p className="text-sm text-ink-muted">The map is wider than your screen. Swipe it sideways to see the rest.</p>}
     </div>
   )
 }

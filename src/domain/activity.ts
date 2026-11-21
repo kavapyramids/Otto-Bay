@@ -77,3 +77,13 @@ export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], me
       return { id: `${e.at}-${e.staffId}-${e.action}-${e.taskId ?? e.rego ?? ''}-${i}`, at: e.at, ...parts, late, note }
     })
 }
+
+/** A groomer's feed: lines about their own jobs (and jobs for Any groomer) first, then the rest, newest first within each. */
+export function activityLinesFor(log: LogEntry[], tasks: Task[], staff: Staff[], meId: string, limit: number): ActivityLine[] {
+  const mine = (e: LogEntry) => {
+    const task = tasks.find((t) => t.id === e.taskId)
+    return e.staffId === meId || (!!task && (task.assignedTo === meId || task.assignedTo === null))
+  }
+  const first = activityLines(log.filter(mine), tasks, staff, meId, limit)
+  return [...first, ...activityLines(log.filter((e) => !mine(e)), tasks, staff, meId, limit - first.length)]
+}

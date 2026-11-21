@@ -61,6 +61,20 @@
   dialog::backdrop {
     background: rgb(0 0 0 / 0.5);
   }
+  /* One visible focus ring for every control, in both themes (red text colour is tuned for contrast on each surface). */
+  :focus-visible {
+    outline: 2px solid var(--color-red-text);
+    outline-offset: 2px;
+  }
+  /* Tap targets: 44px on phones. */
+  @media (max-width: 639px) {
+    button:not([role='switch']),
+    select,
+    input:not([type='checkbox'], [type='radio']),
+    summary {
+      min-height: 44px;
+    }
+  }
 }
 
 @utility label {

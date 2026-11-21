@@ -2,6 +2,7 @@ import { format } from 'date-fns'
 import { Flag } from 'lucide-react'
 import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
+import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { can } from '../domain/permissions.ts'
 import { buildReport, RANGE_LABELS, type Bar, type GroomerStat, type ReportRange } from '../domain/reports.ts'
@@ -30,9 +31,8 @@ export default function Reports() {
   ]
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-[28px] leading-8 font-bold">Reports</h1>
+    <div className="mx-auto max-w-6xl space-y-6">
+      <PageHead title="Reports" note="How the groomers' day and week are going.">
         <div role="group" aria-label="Date range" className="flex gap-1 border-b border-line">
           {(Object.keys(RANGE_LABELS) as ReportRange[]).map((key) => (
             <button
@@ -40,13 +40,13 @@ export default function Reports() {
               type="button"
               aria-pressed={key === range}
               onClick={() => setRange(key)}
-              className={`-mb-px border-b-2 px-3 py-2 font-semibold ${key === range ? 'border-red text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
+              className={`-mb-px min-h-11 border-b-2 px-3 py-2 font-semibold ${key === range ? 'border-red text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
             >
               {RANGE_LABELS[key]}
             </button>
           ))}
         </div>
-      </div>
+      </PageHead>
 
       <section aria-label="Headline numbers">
         <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
@@ -63,13 +63,13 @@ export default function Reports() {
       {r.jobsDone === 0 ? (
         <p className="rounded-md border border-line bg-surface p-4 text-ink-muted">No jobs finished {range === 'today' ? 'yet today' : 'in this range'}.</p>
       ) : (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <BarList title="Jobs by type" bars={r.byType} />
           <BarList title="Jobs by who asked" bars={r.byAsker} />
           <HourChart hours={r.byHour} />
-          <GroomerTable rows={r.byGroomer} />
         </div>
       )}
+      <GroomerTable rows={r.byGroomer} />
 
       <section aria-labelledby="flags-heading" className="space-y-3">
         <h2 id="flags-heading" className="label">
@@ -119,7 +119,7 @@ function BarList({ title, bars }: { title: string; bars: Bar[] }) {
               {b.label}
             </span>
             <span className="h-3 rounded-sm bg-surface-alt">
-              <span className="block h-full rounded-sm bg-red" style={{ width: `${(b.count / max) * 100}%` }} />
+              <span className="block h-full rounded-sm bg-ink" style={{ width: `${(b.count / max) * 100}%` }} />
             </span>
             <span className="text-right font-mono">{b.count}</span>
           </li>
@@ -132,7 +132,7 @@ function BarList({ title, bars }: { title: string; bars: Bar[] }) {
 /** Phase 8: jobs done and average job time for each groomer (a done job always has one). */
 function GroomerTable({ rows }: { rows: GroomerStat[] }) {
   return (
-    <section aria-label="By groomer" className="space-y-3 rounded-md border border-line bg-surface p-4 lg:col-span-3">
+    <section aria-label="By groomer" className="space-y-3 rounded-md border border-line bg-surface p-4">
       <h2 className="label">By groomer</h2>
       <table className="w-full text-left text-sm">
         <thead>
@@ -174,7 +174,7 @@ function HourChart({ hours }: { hours: { hour: number; count: number }[] }) {
         {hours.map((h) => (
           <li key={h.hour} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" aria-label={`${hourLabel(h.hour)}: ${h.count}`}>
             <span className="font-mono text-xs">{h.count || ''}</span>
-            <span className="w-full rounded-sm bg-red" style={{ height: `${(h.count / max) * 75}%` }} />
+            <span className="w-full max-w-12 rounded-sm bg-ink" style={{ height: `${(h.count / max) * 75}%` }} />
             {/* Crowded charts label every third hour; every column still has its hour in its accessible name. */}
             <span className="text-xs text-ink-muted" aria-hidden>
               {hours.length <= LABEL_EVERY_HOUR_UP_TO || h.hour % 3 === 0 ? hourLabel(h.hour) : ' '}

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
+import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { newPinProblem } from '../domain/permissions.ts'
 import { captchaOn } from '../lib/captcha.ts'
@@ -44,8 +45,9 @@ export default function ChangePin() {
   }
 
   return (
-    <form onSubmit={submit} className="mx-auto max-w-sm space-y-4 rounded-md border border-line bg-surface p-4">
-      <h1 className="font-display text-[28px] leading-8 font-bold">Change your PIN</h1>
+    <div className="mx-auto max-w-sm space-y-6">
+    <PageHead title="Change your PIN" note="Six digits. You use it each time you sign in." />
+    <form onSubmit={submit} className="space-y-4 rounded-md border border-line bg-surface p-4">
       {PIN_FIELDS.map((f) => (
         <label key={f.name} className="grid gap-1">
           <span className="label">{f.label}</span>
@@ -72,10 +74,11 @@ export default function ChangePin() {
         <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>
           Change PIN
         </button>
-        <Link to="/" className={BTN}>
+        <Link to="/" className={`${BTN} inline-flex min-h-11 items-center`}>
           Back
         </Link>
       </div>
     </form>
+    </div>
   )
 }

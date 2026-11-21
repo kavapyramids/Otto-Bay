@@ -1,8 +1,9 @@
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
-import { Download, Flag } from 'lucide-react'
+import { ArrowLeft, Download, Flag } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
+import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
@@ -92,15 +93,20 @@ export default function History() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-[28px] leading-8 font-bold">History</h1>
-        {canEditYards(me) && (
-          <button type="button" className={`${BTN} flex items-center gap-2`} onClick={() => void exportCsv().catch((e: unknown) => setFailed(String(e)))}>
-            <Download className="size-4" aria-hidden />
-            Download CSV
-          </button>
-        )}
-      </div>
+      <PageHead title="History" note="Every job, newest first.">
+        <div className="flex flex-wrap gap-2">
+          <Link to={me.role === 'groomer' ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
+            <ArrowLeft className="size-4" aria-hidden />
+            {me.role === 'groomer' ? 'Back to My jobs' : 'Back to Office'}
+          </Link>
+          {canEditYards(me) && (
+            <button type="button" className={`${BTN} flex items-center gap-2`} onClick={() => void exportCsv().catch((e: unknown) => setFailed(String(e)))}>
+              <Download className="size-4" aria-hidden />
+              Download CSV
+            </button>
+          )}
+        </div>
+      </PageHead>
 
       <form role="search" aria-label="Filter the history" className="grid grid-cols-2 gap-3 rounded-md border border-line bg-surface p-4 sm:grid-cols-3" onSubmit={(e) => e.preventDefault()}>
         <label className="grid gap-1">
@@ -151,12 +157,12 @@ export default function History() {
             onChange={(e) => set({ rego: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') || null })}
           />
         </label>
-        <label className="flex items-center gap-2 self-end pb-2">
+        <label className="flex min-h-11 items-center gap-2 self-end">
           <input type="checkbox" checked={draft.flagged} className="size-5 accent-red" onChange={(e) => set({ flagged: e.target.checked })} />
           Flagged only
         </label>
         {key && (
-          <button type="button" className="col-span-full justify-self-start text-sm underline" onClick={() => setParams({}, { replace: true })}>
+          <button type="button" className="col-span-full inline-flex min-h-11 items-center justify-self-start text-sm underline" onClick={() => setParams({}, { replace: true })}>
             Clear filters
           </button>
         )}

@@ -91,11 +91,15 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
     byHour,
     flags: done.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!)),
     // By id, not name, so two groomers who share a name stay apart.
-    byGroomer: tally(done.map((t) => t.assignedTo ?? '')).map(({ label: id, count }) => ({
-      label: name(id),
-      jobsDone: count,
-      avgJobMin: average(done.filter((t) => (t.assignedTo ?? '') === id).map(jobMin)),
-    })),
+    byGroomer: [
+      ...tally(done.map((t) => t.assignedTo ?? '')).map(({ label: id, count }) => ({
+        label: name(id),
+        jobsDone: count,
+        avgJobMin: average(done.filter((t) => (t.assignedTo ?? '') === id).map(jobMin)),
+      })),
+      // Every active groomer is listed, even with no jobs in the range.
+      ...staff.filter((s) => s.role === 'groomer' && s.active && !done.some((t) => t.assignedTo === s.id)).map((s) => ({ label: s.name, jobsDone: 0, avgJobMin: null })),
+    ],
   }
 }
 

@@ -86,7 +86,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await dialog.getByRole('button', { name: 'Done' }).click()
   // Martin's Any-groomer job is now top of Up next, ahead of Jean's own.
   await expect(page.getByRole('article', { name: 'Move to main yard GBC838' }).getByRole('button', { name: "I'm on it" })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Done today (3)' })).toBeVisible()
+  await expect(page.locator('summary').filter({ hasText: 'Done today' })).toContainText('3')
   await expectNoSidewaysScroll(page)
 
   // 6. The office board shows it done and flagged, with the note.

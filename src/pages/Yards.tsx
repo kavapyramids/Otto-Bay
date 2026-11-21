@@ -1,4 +1,5 @@
 import { CircleCheck } from 'lucide-react'
+import PageHead from '../components/PageHead.tsx'
 import { RegoPlate } from '../components/TaskCard.tsx'
 import YardMap from '../components/YardMap.tsx'
 import { readyCars } from '../domain/cars.ts'
@@ -8,8 +9,8 @@ import { useApp } from '../state.tsx'
 /** The Map tab: the yard maps and the Ready cars. Every rego link in the app opens here (`/yards?car=GBA101`). */
 export default function Yards() {
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
-      <h1 className="font-display text-[28px] leading-8 font-bold">Map</h1>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <PageHead title="Map" note="Where every car is parked, and which are ready." />
       <YardMap />
       <ReadyCars />
     </div>

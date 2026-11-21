@@ -118,7 +118,9 @@ describe('buildReport', () => {
 
   it('an empty range gives zeros and no averages', () => {
     const r = buildReport([], [], STAFF, 'today', NOW)
-    expect(r).toMatchObject({ jobsDone: 0, avgWaitMin: null, avgJobMin: null, late: 0, flagged: 0, sortedMyself: 0, byType: [], byAsker: [], byHour: [], flags: [], byGroomer: [] })
+    expect(r).toMatchObject({ jobsDone: 0, avgWaitMin: null, avgJobMin: null, late: 0, flagged: 0, sortedMyself: 0, byType: [], byAsker: [], byHour: [], flags: [] })
+    // Every active groomer is still listed, with 0.
+    expect(r.byGroomer.map((g) => g.jobsDone)).toEqual(STAFF.filter((s) => s.role === 'groomer' && s.active).map(() => 0))
   })
 })
 

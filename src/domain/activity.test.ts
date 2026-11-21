@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
-import { activityLines, lineText } from './activity.ts'
+import { activityLines, activityLinesFor, lineText } from './activity.ts'
 import { makeTask } from './fixtures.ts'
 
 const entry = (over: Partial<LogEntry>): LogEntry => ({ at: '2026-11-25T10:00:00', staffId: 'kiz', action: 'created', taskId: 't1', rego: 'GBA202', note: null, ...over })
@@ -70,5 +70,15 @@ describe('activityLines', () => {
 
   it('copes with a job that has gone from the list', () => {
     expect(text([entry({ taskId: 'gone', rego: null })], [])).toEqual(['Kiz sent a job to Any groomer'])
+  })
+})
+
+describe('activityLinesFor', () => {
+  it("puts the groomer's own jobs first, then the rest, and keeps to the limit", () => {
+    const mine = task({ id: 'm', rego: 'GBA202', assignedTo: 'charlie' })
+    const theirs = task({ id: 'x', rego: 'GBB404', assignedTo: 'eyad' })
+    const log = [entry({ taskId: 'm', rego: 'GBA202', at: '2026-11-25T09:00:00' }), entry({ taskId: 'x', rego: 'GBB404', at: '2026-11-25T10:00:00' })]
+    expect(activityLinesFor(log, [mine, theirs], STAFF, 'charlie', 5).map(lineText)).toEqual(['Kiz sent GBA202 Groom car to you', 'Kiz sent GBB404 Groom car to Eyad'])
+    expect(activityLinesFor(log, [mine, theirs], STAFF, 'charlie', 1)).toHaveLength(1)
   })
 })

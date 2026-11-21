@@ -1,15 +1,26 @@
+import { TZDate } from '@date-fns/tz'
+import { format } from 'date-fns'
 import { useState } from 'react'
+import { Link } from 'react-router'
+import ActivityFeed from '../components/ActivityFeed.tsx'
 import FinishDialog from '../components/FinishDialog.tsx'
-import TaskCard, { BTN_MAIN } from '../components/TaskCard.tsx'
+import Fold from '../components/Fold.tsx'
+import PageHead from '../components/PageHead.tsx'
+import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import YourDay from '../components/YourDay.tsx'
+import { activityLinesFor } from '../domain/activity.ts'
 import { can } from '../domain/permissions.ts'
 import { doneToday, nowTask, upNext as queue, type FinishDetails } from '../domain/queue.ts'
+import { todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { shrinkPhoto } from '../lib/photos.ts'
+import { YARD_TZ } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
 
 const title = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
+const FEED_LINES = 6
 
-/** A groomer's dashboard, phone-first: Now, Up next, Done today and the yards. */
+/** A groomer's page (My jobs), phone-first: Now, Up next, Done today folded, and on a laptop a right rail with Your day and Recent activity. */
 export default function GroomerDashboard() {
   const { state, now, act, error, authKind } = useApp()
   const me = useMe()
@@ -19,6 +30,15 @@ export default function GroomerDashboard() {
   const upNext = queue(state.tasks, state.staff, me.id).filter((t) => t.id !== current?.id)
   const done = doneToday(state.tasks, now, me.id)
   const isGroomer = can(me, 'startTask')
+  const mine = todaySummary(state.tasks, state.staff, now).groomers.find((g) => g.id === me.id)
+  const day = {
+    done: done.length,
+    onTheGo: current?.status === 'in_progress' ? 1 : 0,
+    // Everything queued for them or for Any groomer, the Now card included.
+    waiting: upNext.length + (current?.status === 'queued' ? 1 : 0),
+    avgJobMin: mine?.avgJobMin ?? null,
+  }
+  const feed = activityLinesFor(state.log, state.tasks, state.staff, me.id, FEED_LINES)
   // On the Now card only, so the queue order holds: their own queued job is started; an Any-groomer job is claimed (assigned to them and started).
   const takeButton = (t: Task, className: string) =>
     isGroomer &&
@@ -51,62 +71,98 @@ export default function GroomerDashboard() {
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-8">
-      {!isGroomer && (
-        <p className="rounded-md border border-line bg-surface p-3 text-sm text-ink-muted">You're seeing the groomers' screen. Only a groomer can start and finish jobs.</p>
-      )}
-
-      <section aria-labelledby="now-heading" className="space-y-3">
-        <h2 id="now-heading" className="label">
-          Now
-        </h2>
-        {current ? (
-          <TaskCard task={current} big>
-            {takeButton(current, `${BTN_MAIN} w-full text-lg`)}
-            {isGroomer && current.status === 'in_progress' && (
-              <button type="button" className={`${BTN_MAIN} w-full text-lg`} onClick={() => setFinishingId(current.id)}>
-                Finish
-              </button>
-            )}
-          </TaskCard>
-        ) : (
-          <p className="rounded-md border border-line bg-surface p-4 font-display text-xl">Nothing waiting. Nice.</p>
+    <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,40rem)_minmax(0,18.75rem)] lg:justify-between">
+      <div className="min-w-0 space-y-6">
+        <PageHead title={isGroomer ? 'My jobs' : "Groomers' jobs"} note={format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')} />
+        {!isGroomer && (
+          <p className="flex flex-wrap items-center gap-3 rounded-md border border-line bg-surface p-3 text-sm text-ink-muted">
+            You're seeing the groomers' screen. Only a groomer can start and finish jobs.
+            <Link to="/office" className={`${BTN} inline-flex min-h-11 items-center`}>
+              Back to Office
+            </Link>
+          </p>
         )}
-      </section>
 
-      <section aria-labelledby="next-heading" className="space-y-3">
-        <h2 id="next-heading" className="label">
-          Up next ({upNext.length})
-        </h2>
-        {upNext.length ? (
-          <ol className="space-y-3">
-            {upNext.map((t) => (
-              <li key={t.id}>
-                <TaskCard task={t} />
-              </li>
-            ))}
-          </ol>
-        ) : (
-          <p className="text-ink-muted">Nothing else in the queue.</p>
-        )}
-      </section>
+        <section aria-labelledby="now-heading" className="space-y-3">
+          <h2 id="now-heading" className="label">
+            Now
+          </h2>
+          {current ? (
+            <TaskCard task={current} big>
+              {takeButton(current, `${BTN_MAIN} min-h-12 w-full text-lg`)}
+              {isGroomer && current.status === 'in_progress' && (
+                <button type="button" className={`${BTN_MAIN} min-h-12 w-full text-lg`} onClick={() => setFinishingId(current.id)}>
+                  Finish
+                </button>
+              )}
+            </TaskCard>
+          ) : (
+            <p className="rounded-md border border-line bg-surface p-4 font-display text-xl">Nothing waiting. Nice.</p>
+          )}
+        </section>
 
-      <section aria-labelledby="done-heading" className="space-y-3">
-        <h2 id="done-heading" className="label">
-          Done today ({done.length})
-        </h2>
-        {done.length ? (
-          <ul className="space-y-3">
-            {done.map((t) => (
-              <li key={t.id}>
-                <TaskCard task={t} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-ink-muted">Nothing finished yet today.</p>
+        {/* Phones: Your day is one compact block under Now. Laptops have it in the right rail. */}
+        {isGroomer && (
+          <section aria-label="Your day" className="rounded-md border border-line bg-surface p-3 lg:hidden">
+            <YourDay {...day} />
+          </section>
         )}
-      </section>
+
+        <section aria-labelledby="next-heading" className="space-y-3">
+          <h2 id="next-heading" className="label">
+            Up next ({upNext.length})
+          </h2>
+          {upNext.length ? (
+            <ol className="space-y-3">
+              {upNext.map((t) => (
+                <li key={t.id}>
+                  <TaskCard task={t} />
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="text-ink-muted">Nothing else in the queue.</p>
+          )}
+        </section>
+
+        <Fold
+          id="groomer-done"
+          person={me.id}
+          title="Done today"
+          count={done.length}
+          summary={day.avgJobMin === null ? done.map((t) => t.rego ?? t.type).join(', ') : `Average ${day.avgJobMin} min`}
+        >
+          {done.length ? (
+            <ul className="space-y-3">
+              {done.map((t) => (
+                <li key={t.id}>
+                  <TaskCard task={t} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-ink-muted">Nothing finished yet today.</p>
+          )}
+        </Fold>
+
+        <div className="lg:hidden">
+          <Fold id="groomer-activity" person={me.id} title="Recent activity">
+            <ActivityFeed lines={feed} bare />
+          </Fold>
+        </div>
+      </div>
+
+      <aside aria-label="Your day and recent activity" className="hidden space-y-4 lg:block">
+        {isGroomer && (
+          <section aria-label="Your day" className="rounded-md border border-line bg-surface">
+            <h2 className="border-b border-line px-4 py-3 font-display text-xl font-semibold">Your day</h2>
+            <div className="p-4">
+              <YourDay {...day} />
+            </div>
+          </section>
+        )}
+        <ActivityFeed lines={feed} />
+      </aside>
 
       {/* Closes by itself if the task is cancelled or finished from another tab meanwhile. */}
       {current?.id === finishingId && current.status === 'in_progress' && (
