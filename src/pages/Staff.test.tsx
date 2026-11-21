@@ -1,0 +1,75 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
+import { MemoryRouter } from 'react-router'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Auth, Backend } from '../data/backend.ts'
+import { STAFF } from '../data/seed.ts'
+import type { AppState, DataStore } from '../data/store.ts'
+import { AppProvider } from '../state.tsx'
+import ChangePin from './ChangePin.tsx'
+import Staff from './Staff.tsx'
+
+afterEach(cleanup)
+
+/** Real logins (authKind 'pin'), signed in as RJ, with a store that hands back a new PIN. */
+function pinBackend(changePin: Auth['changePin'] = async () => {}): Backend {
+  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb('rj'), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signOut: async () => {} }
+  const store = {
+    load: async () => state,
+    subscribe: () => () => {},
+    resetPin: async () => ({ state, pin: '482913' }),
+  } as unknown as DataStore
+  return { source: 'supabase', store, auth }
+}
+
+const renderPage = (page: ReactNode, backend: Backend) =>
+  render(
+    <AppProvider backend={backend}>
+      <MemoryRouter>{page}</MemoryRouter>
+    </AppProvider>,
+  )
+
+describe('Staff page PIN hand-over', () => {
+  it('shows a new PIN hidden, reveals it on tap, and forgets it on Done', async () => {
+    renderPage(<Staff />, pinBackend())
+    await userEvent.click(await screen.findByRole('button', { name: "Reset Rosie's PIN" }))
+    expect(await screen.findByText('Give Rosie this PIN:')).toBeTruthy()
+    expect(screen.queryByText('482913')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'PIN hidden. Tap to show it.' }))
+    expect(screen.getByText('482913')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    expect(screen.queryByText('482913')).toBeNull()
+    expect(screen.queryByText('Give Rosie this PIN:')).toBeNull()
+  })
+})
+
+describe('Change PIN', () => {
+  const fill = async (old: string, next: string, again: string) => {
+    for (const [label, value] of [['Your PIN now', old], ['New PIN', next], ['New PIN again', again]]) {
+      const input = await screen.findByLabelText(label)
+      await userEvent.clear(input)
+      await userEvent.type(input, value)
+    }
+    await userEvent.click(screen.getByRole('button', { name: 'Change PIN' }))
+  }
+
+  it('checks the new PIN first, then changes it', async () => {
+    const changePin = vi.fn(async () => {})
+    renderPage(<ChangePin />, pinBackend(changePin))
+    await fill('111111', '222222', '222223')
+    expect(screen.getByRole('alert').textContent).toBe("The new PINs don't match.")
+    expect(changePin).not.toHaveBeenCalled()
+    await fill('111111', '222222', '222222')
+    expect(changePin).toHaveBeenCalledWith('111111', '222222', undefined)
+    expect((await screen.findByRole('status')).textContent).toBe('Your PIN is changed.')
+  })
+
+  it("shows sign-in's own words when the old PIN is wrong", async () => {
+    renderPage(<ChangePin />, pinBackend(async () => Promise.reject(new Error("That PIN didn't match. Try again."))))
+    await fill('111111', '222222', '222222')
+    expect((await screen.findByRole('alert')).textContent).toBe("That PIN didn't match. Try again.")
+  })
+})

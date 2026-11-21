@@ -31,3 +31,6 @@ logs/
 # Playwright
 test-results/
 playwright-report/
+
+# Supabase CLI local state (project ref, pooler URL)
+supabase/.temp/

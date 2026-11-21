@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { FunctionsHttpError } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { createSupabaseStore, readAllPages } from './supabaseStore.ts'
 
@@ -50,5 +51,42 @@ describe('readAllPages', () => {
     let calls = 0
     expect(await readAllPages(async () => (calls++, [1, 2]), 1000)).toEqual([1, 2])
     expect(calls).toBe(1)
+  })
+})
+
+describe('supabaseStore staff writes (Phase 7)', () => {
+  /** Every select resolves to no rows, so load() works; rpc and functions.invoke are recorded. */
+  function staffDb(invoke: (name: string, opts: { body: unknown }) => Promise<{ data: unknown; error: unknown }>) {
+    const calls: unknown[] = []
+    const rows: object = new Proxy({}, { get: (_, key) => (key === 'then' ? (done: (r: unknown) => void) => done({ data: [], error: null }) : () => rows) })
+    const db = {
+      from: () => rows,
+      rpc: async (name: string, args: unknown) => (calls.push([name, args]), { data: null, error: null }),
+      functions: { invoke: async (name: string, opts: { body: unknown }) => (calls.push([name, opts.body]), invoke(name, opts)) },
+    }
+    return { store: createSupabaseStore(db as never), calls }
+  }
+
+  it('adds someone through the manage-staff function and hands back the PIN once', async () => {
+    const { store, calls } = staffDb(async () => ({ data: { pin: '123456' }, error: null }))
+    const { pin } = await store.addStaff('rj', { name: 'Ana', role: 'sales' })
+    expect(pin).toBe('123456')
+    expect(calls).toEqual([['manage-staff', { action: 'add', name: 'Ana', role: 'sales' }]])
+  })
+
+  it("shows the function's own words when it refuses", async () => {
+    const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: 'You are not allowed to do that.' }), { status: 400 }))
+    const { store } = staffDb(async () => ({ data: null, error: refused }))
+    await expect(store.resetPin('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
+  })
+
+  it('renames with update_staff, and turns logins off through the function', async () => {
+    const { store, calls } = staffDb(async () => ({ data: {}, error: null }))
+    await store.updateStaff('tracy', 'id-1', { name: 'Rosie', role: 'sales' })
+    await store.setStaffActive('tracy', 'id-1', false)
+    expect(calls).toEqual([
+      ['update_staff', { p_staff: 'id-1', p_name: 'Rosie', p_role: 'sales' }],
+      ['manage-staff', { action: 'set_active', staffId: 'id-1', active: false }],
+    ])
   })
 })

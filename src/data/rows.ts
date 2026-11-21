@@ -11,7 +11,7 @@ type Tables = Database['public']['Tables']
 type Row<T extends keyof Tables> = Tables[T]['Row']
 type Args<F extends keyof Database['public']['Functions']> = Database['public']['Functions'][F]['Args']
 
-export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank, shiftStatus: r.shift_status })
+export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank, shiftStatus: r.shift_status, active: r.active })
 
 export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.id, name: r.name })
 

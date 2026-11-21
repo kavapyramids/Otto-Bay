@@ -9,8 +9,15 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 - Production: https://groomers-bay.vercel.app (Vercel project `groomers-bay`, team KP Enterprise, Hobby plan). Public; preview links need a Vercel login.
 - **Production deploys go through the Vercel API, not git.** On Hobby, Vercel blocks deploys of commits authored by `karlos-h` (not on the team), so a merge into `main` shows a BLOCKED deploy. After each merge, ask Karlos, then create a production deployment of `main` through the Vercel connector or CLI signed in as `kavapyramids` (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, target `production`). Then check `/`, `/office` and `/groomer` load. A red Vercel check on a PR is this block, not a build failure. Revisit with Vercel Pro once a paid trial starts.
 - **Supabase migrations** (`supabase/migrations/`) are applied through the Supabase CLI or MCP only, with Karlos's OK. They aren't written to be run twice, so never paste one into the SQL editor again.
-- **After a database reset,** re-run `node --env-file=.env.local scripts/create-logins.mjs` to recreate the 8 logins. It writes new PINs to a git-ignored local file only.
-- Check the live project with `node --env-file=.env.local scripts/check-live.mjs`. The free Supabase project pauses after a week without use, so open the app the day before any demo.
+- **Staff and PINs are managed on the Staff page** (`/staff`, Tracy and RJ) through the `manage-staff` Edge Function. `scripts/create-logins.mjs` is only for a full database reset: it recreates the 8 sample logins and writes new PINs to a git-ignored local file only.
+- Check the live project with `node --env-file=.env.local scripts/check-live.mjs` (needs `SUPABASE_SERVICE_ROLE_KEY` in `.env.local`; it signs people in with one-time admin links because sign-in has a robot check, and changes nobody's PIN). It ends with a reset of the board. The free Supabase project pauses after a week without use, so open the app the day before any demo.
+- **Edge Functions** live in `supabase/functions/` (`manage-staff`, `send-alerts`, shared code in `_shared/`). Deploy with Karlos's OK only: `supabase functions deploy <name> --project-ref cfrrgqjdmtpgoapztesl` (add `--use-api` when Docker isn't running). `send-alerts` has `verify_jwt = false` in `supabase/config.toml`; a shared secret guards it instead.
+- **Where each secret lives** (names only, never values; never in the repo, chat or a PR):
+  - Vercel environment (public, `VITE_`): `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `VITE_TURNSTILE_SITE_KEY`, `VITE_VAPID_PUBLIC_KEY`.
+  - Supabase Edge Function secrets: `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `ALERTS_SECRET`. (`SUPABASE_URL` and the service-role key are provided by Supabase.)
+  - Supabase Vault: `send_alerts_url` (the send-alerts address) and `send_alerts_secret` (same value as `ALERTS_SECRET`). Until both exist, no pushes are sent.
+  - Supabase dashboard, Authentication: the Turnstile secret key (Attack Protection), the sign-in rate limit, and sign-ups kept off.
+  - `.env.local` only: `SUPABASE_SERVICE_ROLE_KEY`, for the scripts.
 
 ## Commands
 - `npm run dev`: local dev server (http://localhost:5173)
@@ -21,12 +28,13 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 - CI (`.github/workflows/ci.yml`) runs typecheck, test and build on pushes to `main` and on pull requests.
 
 ## Layout
-- `src/main.tsx`: router (`/`, `/office`, `/groomer`, `/reports`, `/history`, `/yards/edit`)
+- `src/main.tsx`: router (`/`, `/office`, `/groomer`, `/reports`, `/history`, `/yards/edit`, `/staff`, `/pin`)
 - `src/pages/`: dashboards
 - `src/domain/`: queue, lock, urgency, permission, report, car, yard layout, photo and history rules, each with a `.test.ts`
 - `src/data/`: the `DataStore` interface, the Supabase and localStorage demo versions, and the sample data (`seed.ts`, kept in step with the sample data migration by a test)
 - `src/lib/`: small pure helpers, each with a `.test.ts`
 - `e2e/`: Playwright tests
+- `supabase/migrations/`: the database (tables, row-level security, the write functions that enforce the rules); `supabase/functions/`: Edge Functions, with the alert rules shared by the app and `send-alerts` in `_shared/alertRules.ts`
 - `legacy/index.html`: the v0.1.0 single-file demo, kept for reference only
 - `docs/brand/`: brand guide (colours, type, logo rules, voice) and tokens; logos in `public/brand/`. All UI follows `docs/brand/brand-guide.md`.
 

@@ -5,14 +5,14 @@ import type { LogEntry } from './store.ts'
 
 /** Miles Toyota CBD staff (plan section 1). First names only. */
 export const STAFF: Staff[] = [
-  { id: 'rj', name: 'RJ', role: 'gm', rank: 3, shiftStatus: 'on_shift' },
-  { id: 'tracy', name: 'Tracy', role: 'manager', rank: 2, shiftStatus: 'on_shift' },
-  { id: 'rosie', name: 'Rosie', role: 'sales', rank: 1, shiftStatus: 'on_shift' },
-  { id: 'martin', name: 'Martin', role: 'sales', rank: 1, shiftStatus: 'on_shift' },
-  { id: 'tama', name: 'Tama', role: 'sales', rank: 1, shiftStatus: 'on_shift' },
-  { id: 'kiz', name: 'Kiz', role: 'sales', rank: 1, shiftStatus: 'on_shift' },
-  { id: 'jean', name: 'Jean', role: 'sales', rank: 1, shiftStatus: 'on_shift' },
-  { id: 'eyad', name: 'Eyad', role: 'groomer', rank: 0, shiftStatus: 'on_shift' },
+  { id: 'rj', name: 'RJ', role: 'gm', rank: 3, shiftStatus: 'on_shift', active: true },
+  { id: 'tracy', name: 'Tracy', role: 'manager', rank: 2, shiftStatus: 'on_shift', active: true },
+  { id: 'rosie', name: 'Rosie', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
+  { id: 'martin', name: 'Martin', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
+  { id: 'tama', name: 'Tama', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
+  { id: 'kiz', name: 'Kiz', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
+  { id: 'jean', name: 'Jean', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
+  { id: 'eyad', name: 'Eyad', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true },
 ]
 
 export const YARDS: Yard[] = [

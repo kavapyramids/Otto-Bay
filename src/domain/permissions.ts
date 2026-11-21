@@ -1,4 +1,4 @@
-import type { CarStatus, Staff, Task } from './types.ts'
+import type { CarStatus, Role, Staff, Task } from './types.ts'
 
 /**
  * Who can do what (plan section 4). The demo store checks these; the Supabase version (Phase 3)
@@ -34,4 +34,61 @@ export function canSetCarStatus(staff: Staff, status: CarStatus): boolean {
 export function canCancel(staff: Staff, task: Task): boolean {
   if (isBoss(staff)) return task.status === 'queued' || task.status === 'in_progress'
   return task.createdBy === staff.id && task.status === 'queued'
+}
+
+/** Only Tracy (manager) and RJ (GM) manage staff and PINs (Phase 7). */
+export const canManageStaff = (staff: Staff): boolean => isBoss(staff)
+
+/** 3 GM, 2 manager, 1 sales, 0 groomer. Same as private.rank_for in the database. */
+export function rankForRole(role: Role): number {
+  return { gm: 3, manager: 2, sales: 1, groomer: 0 }[role]
+}
+
+/**
+ * Why a staff change isn't allowed, or null. `target` is null for someone new; `change` is their role and
+ * active after the change. Same rules and words as private.check_staff_change in the database.
+ */
+export function staffChangeProblem(
+  me: Staff,
+  target: Staff | null,
+  change: { role: Role; active: boolean },
+  state: { staff: Staff[]; tasks: Task[] },
+): string | null {
+  const wasActiveGm = target !== null && target.active && target.role === 'gm'
+  const wasActiveGroomer = target !== null && target.active && target.role === 'groomer'
+  const others = state.staff.filter((s) => s.active && s.id !== target?.id)
+  if (!isBoss(me)) return 'You are not allowed to do that.'
+  // Tracy can't change RJ, or make anyone a GM: that would let a manager take over the top login.
+  const mine = rankForRole(me.role)
+  if ((target && rankForRole(target.role) > mine) || rankForRole(change.role) > mine) return 'Only a general manager can change or appoint a general manager.'
+  if (target?.id === me.id && !change.active) return "You can't turn off your own login."
+  if (wasActiveGm && (change.role !== 'gm' || !change.active) && !others.some((s) => s.role === 'gm'))
+    return 'There must always be at least one active general manager.'
+  if (wasActiveGroomer && (change.role !== 'groomer' || !change.active) && state.tasks.some((t) => t.status === 'in_progress'))
+    return `${target.name} has a job in progress. Try again once it's finished.`
+  if (change.role === 'groomer' && change.active && !wasActiveGroomer && others.some((s) => s.role === 'groomer'))
+    return 'There can only be one active groomer for now.'
+  return null
+}
+
+/** Same as log_pin_reset in the database: a reset PIN is a way into that login, so never upwards. */
+export function pinResetProblem(me: Staff, target: Staff | undefined): string | null {
+  if (!isBoss(me)) return 'You are not allowed to do that.'
+  if (!target?.active) return 'Only an active login can get a new PIN.'
+  if (rankForRole(target.role) > rankForRole(me.role)) return "Only a general manager can reset a general manager's PIN."
+  return null
+}
+
+/** Same as private.clean_name in the database. */
+export function staffNameProblem(name: string): string | null {
+  const length = name.trim().length
+  return length >= 1 && length <= 30 ? null : 'A name needs 1 to 30 characters.'
+}
+
+/** Change PIN: exactly 6 digits, typed the same twice, and not the PIN they have now. */
+export function newPinProblem(newPin: string, again: string, oldPin: string): string | null {
+  if (!/^\d{6}$/.test(newPin)) return 'A PIN is 6 numbers.'
+  if (newPin !== again) return "The new PINs don't match."
+  if (newPin === oldPin) return "That's your PIN now. Choose a different one."
+  return null
 }

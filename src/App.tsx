@@ -2,7 +2,7 @@ import { X } from 'lucide-react'
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router'
 import { AlertBanners, AlertsSetup } from './components/Alerts.tsx'
 import RegoSearch from './components/RegoSearch.tsx'
-import { can } from './domain/permissions.ts'
+import { can, canManageStaff } from './domain/permissions.ts'
 import { useApp } from './state.tsx'
 
 const tab = ({ isActive }: { isActive: boolean }) =>
@@ -31,6 +31,14 @@ export default function App() {
               <AlertsSetup />
               <p className="text-sm text-ink-muted">
                 Signed in as <span className="font-semibold text-ink">{me.name}</span>
+                {authKind === 'pin' && (
+                  <>
+                    {' · '}
+                    <Link to="/pin" className="underline hover:text-ink">
+                      Change PIN
+                    </Link>
+                  </>
+                )}
                 {' · '}
                 <button type="button" onClick={() => void signOut()} className="underline hover:text-ink">
                   {authKind === 'pin' ? 'Sign out' : 'Switch person'}
@@ -41,7 +49,7 @@ export default function App() {
         </div>
         {me && (
           <div className="mx-auto mt-2 flex max-w-6xl flex-wrap items-end gap-x-4">
-            <nav aria-label="Dashboards" className="flex gap-1">
+            <nav aria-label="Dashboards" className="flex flex-wrap gap-1">
               <NavLink to="/office" className={tab}>
                 Office
               </NavLink>
@@ -54,6 +62,11 @@ export default function App() {
               {can(me, 'viewReports') && (
                 <NavLink to="/reports" className={tab}>
                   Reports
+                </NavLink>
+              )}
+              {canManageStaff(me) && (
+                <NavLink to="/staff" className={tab}>
+                  Staff
                 </NavLink>
               )}
             </nav>

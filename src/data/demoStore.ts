@@ -1,15 +1,15 @@
 import { readyAfterFinish } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, editTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
-import type { AppState, DataStore, LogEntry } from './store.ts'
+import type { AppState, DataStore, LogEntry, StaffDraft } from './store.ts'
 
-/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections), so old browser data is replaced. */
-export const DEMO_KEY = 'groomers-bay-demo-v4'
+/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections; v5: staff active), so old browser data is replaced. */
+export const DEMO_KEY = 'groomers-bay-demo-v5'
 const KEY = DEMO_KEY
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -53,8 +53,31 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
   function actor(state: AppState, staffId: string): Staff {
     const staff = state.staff.find((s) => s.id === staffId)
     if (!staff) throw new Error(`Unknown staff member: ${staffId}`)
+    // Same as caller() in the database: a turned-off login can't write anything.
+    if (!staff.active) throw new Error('This login is turned off. Ask Tracy or RJ.')
     return staff
   }
+
+  function findStaff(state: AppState, staffId: string): Staff {
+    const staff = state.staff.find((s) => s.id === staffId)
+    if (!staff) throw new Error('Unknown staff member.')
+    return staff
+  }
+
+  /** Throws the rule's own words (staffChangeProblem, staffNameProblem), like the database does. */
+  function refuse(problem: string | null): void {
+    if (problem) throw new Error(problem)
+  }
+
+  /** Checks and makes one staff change, logged as `action` (no target in the demo log). */
+  function changeStaff(staffId: string, target: Staff | null, next: Staff, action: LogEntry['action']): AppState {
+    const state = read()
+    refuse(staffChangeProblem(actor(state, staffId), target, next, state))
+    const staff = target ? state.staff.map((s) => (s.id === target.id ? next : s)) : [...state.staff, next]
+    return write(withLog({ ...state, staff }, staffId, action, {}))
+  }
+
+  const withRole = (draft: StaffDraft) => ({ name: draft.name.trim(), role: draft.role, rank: rankForRole(draft.role) })
 
   function allow(ok: boolean): void {
     if (!ok) throw new Error('You are not allowed to do that.')
@@ -229,6 +252,31 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return out
     },
 
+    async addStaff(staffId, draft) {
+      refuse(staffNameProblem(draft.name))
+      const person: Staff = { id: crypto.randomUUID(), ...withRole(draft), shiftStatus: 'on_shift', active: true }
+      return { state: changeStaff(staffId, null, person, 'staff_added'), pin: null }
+    },
+
+    async updateStaff(staffId, targetId, draft) {
+      refuse(staffNameProblem(draft.name))
+      const target = findStaff(read(), targetId)
+      return changeStaff(staffId, target, { ...target, ...withRole(draft) }, 'staff_changed')
+    },
+
+    async setStaffActive(staffId, targetId, active) {
+      const target = findStaff(read(), targetId)
+      return changeStaff(staffId, target, { ...target, active }, 'staff_changed')
+    },
+
+    // The demo has no PINs: this only checks and logs, like log_pin_reset in the database.
+    async resetPin(staffId, targetId) {
+      const state = read()
+      const problem = pinResetProblem(actor(state, staffId), state.staff.find((s) => s.id === targetId))
+      if (problem) throw new Error(problem)
+      return { state: write(withLog(state, staffId, 'pin_reset', {})), pin: null }
+    },
+
     async loadHistory(query, page) {
       const state = read()
       const rows = historyRows(state.tasks, state.log).filter((r) => matchesHistory(r, query))
@@ -241,6 +289,10 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         .log.filter((e) => e.action === 'car_status' && e.rego === rego)
         .reverse()
     },
+
+    // Demo mode has no push service: alerts reach an open app or a background tab only.
+    async savePushDevice() {},
+    async removePushDevice() {},
 
     async reset(staffId) {
       allow(actor(read(), staffId).role === 'gm')

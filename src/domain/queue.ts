@@ -1,4 +1,5 @@
 import { yardMidnight } from '../lib/time.ts'
+import { dueTime, queueOrder } from '../../supabase/functions/_shared/alertRules.ts'
 import type { Staff, Task } from './types.ts'
 
 /**
@@ -6,35 +7,9 @@ import type { Staff, Task } from './types.ts'
  * All functions are pure: they return new arrays and never change their input.
  */
 
-const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 } as const
-
-/** The earlier of Start by and Done by, or null when the task has no time. Shared with urgency.ts. */
-export function dueTime(task: Task): string | null {
-  const times = [task.startBy, task.doneBy].filter((t): t is string => t !== null)
-  return times.length ? times.reduce((a, b) => (Date.parse(a) <= Date.parse(b) ? a : b)) : null
-}
-
-/**
- * Queued tasks in the order the groomer works them. Each rule only breaks ties left by the one before:
- * 1. priority (blank counts as Medium), 2. asker's rank, 3. timed tasks first, earliest first, 4. oldest first.
- */
-export function queueOrder(tasks: Task[], staff: Staff[]): Task[] {
-  const rank = (task: Task) => staff.find((s) => s.id === task.createdBy)?.rank ?? 0
-  const time = (task: Task) => {
-    const due = dueTime(task)
-    return due === null ? Infinity : Date.parse(due)
-  }
-  return tasks
-    .filter((t) => t.status === 'queued')
-    .sort(
-      (a, b) =>
-        PRIORITY_ORDER[a.priority ?? 'medium'] - PRIORITY_ORDER[b.priority ?? 'medium'] ||
-        rank(b) - rank(a) ||
-        // Infinity - Infinity is NaN, so two untimed tasks fall through to the next rule.
-        time(a) - time(b) ||
-        Date.parse(a.createdAt) - Date.parse(b.createdAt),
-    )
-}
+// The queue order lives with the alert rules so the send-alerts Edge Function uses the same one. Re-exported here
+// so every existing import keeps working.
+export { dueTime, queueOrder }
 
 export function isBusy(tasks: Task[]): boolean {
   return tasks.some((t) => t.status === 'in_progress')

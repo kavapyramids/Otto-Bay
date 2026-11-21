@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { defaultBackend, type Auth, type Backend } from './data/backend.ts'
 import type { AppState, DataStore } from './data/store.ts'
 import type { Staff } from './domain/types.ts'
+import { turnOffPush } from './lib/notify.ts'
 
 /**
  * The one app-wide hook: who is signed in (demo pick or Supabase PIN login), the AppState from the DataStore
@@ -10,6 +11,8 @@ import type { Staff } from './domain/types.ts'
  */
 
 const TICK_MS = 30_000
+/** Signing out waits at most this long to stop pushes to this device, then signs out anyway. */
+const PUSH_OFF_WAIT_MS = 3000
 const EMPTY: AppState = { staff: [], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
 
 interface AppContextValue {
@@ -18,6 +21,8 @@ interface AppContextValue {
   /** "pick" (demo: tap a name) or "pin" (real logins). */
   authKind: Auth['kind']
   signIn: Auth['signIn']
+  signInList: Auth['signInList']
+  changePin: Auth['changePin']
   signOut: () => Promise<void>
   now: Date
   /** Runs one store write. Returns the new state, or null (and shows the error) if the store refuses it. */
@@ -99,12 +104,14 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
 
   const signOut = useCallback(async () => {
     try {
+      // Best effort: this device stops getting the person's alerts. Never blocks signing out.
+      if (meId) await Promise.race([turnOffPush(store, meId), new Promise((done) => setTimeout(done, PUSH_OFF_WAIT_MS))])
       await auth.signOut()
       setError(null)
     } catch (e) {
       setError(message(e))
     }
-  }, [auth])
+  }, [auth, store, meId])
 
   const current = state ?? EMPTY
   const me = current.staff.find((s) => s.id === meId) ?? null
@@ -119,7 +126,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
   return (
     <AppContext
-      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signOut, now, act, error, clearError: () => setError(null), store }}
+      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, signOut, now, act, error, clearError: () => setError(null), store }}
     >
       {children}
     </AppContext>

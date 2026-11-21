@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { loginEmail, pickDataSource } from './backend.ts'
+import { TOO_MANY_TRIES, WRONG_PIN, loginEmail, pickDataSource, signInError } from './backend.ts'
 
 const keys = { VITE_SUPABASE_URL: 'https://x.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }
 
@@ -25,5 +25,19 @@ describe('pickDataSource (VITE_DATA_SOURCE)', () => {
 describe('loginEmail', () => {
   it('uses the reserved .test domain so no real email is ever sent', () => {
     expect(loginEmail('rosie')).toBe('rosie@groomersbay.test')
+  })
+})
+
+describe('signInError', () => {
+  it('turns Supabase refusals into plain words', () => {
+    expect(signInError({ code: 'invalid_credentials', message: 'Invalid login credentials' })).toBe(WRONG_PIN)
+    expect(signInError({ code: 'over_request_rate_limit', message: 'Request rate limit reached' })).toBe(TOO_MANY_TRIES)
+    expect(signInError({ status: 429, message: 'Too many requests' })).toBe(TOO_MANY_TRIES)
+    expect(signInError({ code: 'user_banned', message: 'User is banned' })).toMatch(/turned off/)
+    expect(signInError({ code: 'captcha_failed', message: 'captcha protection: request disallowed' })).toMatch(/robot check/)
+  })
+
+  it('passes anything else through', () => {
+    expect(signInError({ message: 'Network down' })).toBe('Network down')
   })
 })
