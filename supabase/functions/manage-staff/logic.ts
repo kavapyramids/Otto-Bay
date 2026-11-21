@@ -43,6 +43,39 @@ export function readRequest(body: unknown): StaffRequest | string {
   return { action: 'set_active', staffId: b.staffId, active: b.active }
 }
 
+/** The 42501 refusals the database raises on purpose (private.caller, private.deny, pin_change_check). */
+const DELIBERATE_42501 = new Set([
+  'You are not signed in as a staff member.',
+  'You are not allowed to do that.',
+  'This login is turned off. Ask Tracy or RJ.',
+])
+
+/**
+ * The words to show for a database error, or null when it isn't one of the database's own deliberate refusals. Those
+ * are a plain `raise exception` (SQLSTATE P0001) and the three 42501s above; anything else (Postgres's own "permission
+ * denied for ...", a constraint, a bug) is logged by its code and gets the generic reply instead.
+ */
+export function refusalWords(error: { code?: string; message: string }): string | null {
+  if (error.code === 'P0001') return error.message
+  if (error.code === '42501' && DELIBERATE_42501.has(error.message)) return error.message
+  return null
+}
+
+/**
+ * The session_id claim of an access token that Auth has already verified (getUser), or null when it has none. Only
+ * read, never trusted on its own: the token was checked by Auth first.
+ */
+export function sessionIdOf(jwt: string): string | null {
+  try {
+    const part = jwt.split('.')[1] ?? ''
+    const claims: unknown = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')))
+    const id = (claims as { session_id?: unknown } | null)?.session_id
+    return typeof id === 'string' && UUID.test(id) ? id : null
+  } catch {
+    return null
+  }
+}
+
 /** Same as the staff_login_format check in the database: a letter, then up to 23 letters or digits. */
 const LOGIN_MAX = 24
 

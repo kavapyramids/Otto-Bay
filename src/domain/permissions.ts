@@ -1,4 +1,4 @@
-import { isNewPin, PIN_LENGTH } from '../../supabase/functions/_shared/guard.ts'
+import { isNewPin, PIN_LENGTH, WORK_EMAIL } from '../../supabase/functions/_shared/guard.ts'
 import type { CarStatus, Role, Staff, Task } from './types.ts'
 
 /**
@@ -103,11 +103,12 @@ export function staffNameProblem(name: string): string | null {
 
 /**
  * A work email (Phase 10): blank clears it, otherwise a basic "name@place.nz" shape, at most 254 characters.
- * Same check as private.clean_work_email in the database, which also stores it trimmed and lower-case.
+ * Same check as private.clean_work_email in the database, which also stores it trimmed and lower-case. The shape is the
+ * functions' own WORK_EMAIL, so the app and the Edge Functions can't drift apart.
  */
 export function workEmailProblem(email: string): string | null {
   const v = email.trim()
-  return v === '' || (v.length <= 254 && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) ? null : "That doesn't look like an email address."
+  return v === '' || (v.length <= 254 && WORK_EMAIL.test(v)) ? null : "That doesn't look like an email address."
 }
 
 /** Change PIN: exactly PIN_LENGTH (8) digits, typed the same twice, and not the PIN they have now. manage-staff checks it again. */

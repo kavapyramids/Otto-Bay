@@ -81,7 +81,9 @@ else {
 
 // The rate limits, checked in the database with made-up address and email hashes (no real PIN is tried; 'not-a-pin'
 // can't match one). They add 8 failed PIN-only tries towards the 100 an hour that would close PIN-only sign-in (not
-// tried here: it would close it for real staff for up to an hour), and 5 email tries; all clear within the hour.
+// tried here: it would close it for real staff for up to an hour), and 30 tries on a made-up email; all clear within
+// the hour. The Change PIN check below adds 1 failed try to Rosie's own Change PIN count (5 in 15 minutes close it for
+// her), so don't run this more than 4 times in 15 minutes; that limit itself is proved in the in-memory database check.
 const tryPin = async (ipHash, email = null, emailHash = null, unknown = false) =>
   (await rpc(admin, 'pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: ipHash, p_ip_unknown: unknown, p_email: email, p_email_hash: emailHash }))[0].outcome
 const ipHash = `check-ip-${crypto.randomUUID()}`
@@ -94,9 +96,17 @@ assert.equal(await tryPin(unknownHash, null, null, true), 'too_many')
 ok('callers with no readable address share a stricter bucket: 3 wrong PINs, then "too many tries"')
 const nobody = `nobody-${crypto.randomUUID()}@example.invalid`
 const emailHash = `check-email-${crypto.randomUUID()}`
-for (let i = 0; i < 5; i++) assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'wrong')
+const emailIp = `check-ip-${crypto.randomUUID()}`
+for (let i = 0; i < 5; i++) assert.equal(await tryPin(emailIp, nobody, emailHash), 'wrong')
+assert.equal(await tryPin(emailIp, nobody, emailHash), 'too_many')
+assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'wrong')
+ok('email sign-in: an unknown email gets "wrong" like a wrong PIN; 5 tries on one email from one IP, then "too many tries" there but not from another IP')
+for (let i = 6; i < 30; i++) assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'wrong')
 assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'too_many')
-ok('email sign-in: an unknown email gets "wrong" like a wrong PIN; 5 tries on one email from 5 IPs, then "too many tries"')
+ok('email sign-in: 30 tries on one email in an hour from anywhere, then "too many tries" from any IP')
+const noAddress = await admin.rpc('pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: null, p_ip_unknown: true })
+assert.equal(noAddress.error?.code, '22023', 'pin_sign_in without an address hash is an error, not a try')
+ok('PIN sign-in: a call without an address hash raises an error')
 assert.equal(await rpc(admin, 'pin_in_use', { p_pin: 'not-a-pin' }), false)
 assert.equal(await rpc(admin, 'pin_change_check', { p_staff: pins.Rosie.id, p_old: 'not-a-pin', p_new: '00000000', p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }), 'wrong')
 ok("Change PIN: a wrong PIN now is refused (and nobody's PIN changes here)")
@@ -122,9 +132,12 @@ for (const db of [client(), Rosie]) {
 }
 ok('signed out and signed in, nobody but the Edge Function can ask for or use a reset link')
 
-// The limits, with made-up hashes: 3 requests an hour per work email (known or not, same answers), 5 per address in 15 minutes.
-const askLink = async (email, emailHash, ip = `check-ip-${crypto.randomUUID()}`, tokenHash = `check-token-${crypto.randomUUID()}`) =>
-  rpc(admin, 'pin_reset_request', { p_email: email, p_email_hash: emailHash, p_ip_hash: ip, p_ip_unknown: false, p_token_hash: tokenHash })
+// The limits, with made-up hashes: 3 requests an hour per work email (known or not, same answers), 5 per address in 15
+// minutes. The shop-wide cap of 50 reset emails a day isn't tried here (it would stop real resets for a day); the
+// in-memory database check proves it.
+const askLinkRow = async (email, emailHash, ip = `check-ip-${crypto.randomUUID()}`, tokenHash = `check-token-${crypto.randomUUID()}`) =>
+  (await rpc(admin, 'pin_reset_request', { p_email: email, p_email_hash: emailHash, p_ip_hash: ip, p_ip_unknown: false, p_token_hash: tokenHash }))[0]
+const askLink = async (...args) => (await askLinkRow(...args)).outcome
 const forgotHash = `check-email-${crypto.randomUUID()}`
 for (let i = 0; i < 3; i++) assert.equal(await askLink(nobody, forgotHash), 'none')
 assert.equal(await askLink(nobody, forgotHash), 'too_many')
@@ -142,7 +155,9 @@ const throwaway = `check-${crypto.randomUUID()}@example.invalid`
 await rpc(RJ, 'set_work_email', { p_staff: pins.Charlie.id, p_email: throwaway })
 try {
   const linkHash = `check-token-${crypto.randomUUID()}`
-  assert.equal(await askLink(throwaway, `check-email-${crypto.randomUUID()}`, undefined, linkHash), 'send')
+  const sent = await askLinkRow(`  ${throwaway.toUpperCase()} `, `check-email-${crypto.randomUUID()}`, undefined, linkHash)
+  assert.equal(sent.outcome, 'send')
+  assert.equal(sent.email, throwaway, 'the link goes to the work email as stored, not as typed')
   const spendLink = async () =>
     (await rpc(admin, 'pin_reset_use', { p_token_hash: linkHash, p_new_pin: String(10_000_000 + Math.floor(Math.random() * 89_999_999)), p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }))[0]
   const first = await spendLink()
@@ -309,6 +324,7 @@ const fakeDevice = { p_endpoint: `https://fcm.googleapis.com/fcm/send/check-${cr
 const mine = async (db) => (await db.from('push_subscriptions').select('endpoint').eq('endpoint', fakeDevice.p_endpoint)).data ?? []
 await refused(Rosie.rpc('save_push_subscription', { ...fakeDevice, p_endpoint: 'https://evil.example/x' }), /push_subscriptions_endpoint_check/, 'only real push services')
 await refused(Rosie.rpc('end_sessions', { p_user: pins.Tama.id }), /permission denied/, 'nobody but the Edge Function ends sessions')
+await refused(Rosie.rpc('end_other_sessions', { p_user: pins.Tama.id, p_keep: null }), /permission denied/, 'nobody but the Edge Function ends the other sessions after a Change PIN')
 await rpc(Rosie, 'save_push_subscription', fakeDevice)
 assert.equal((await mine(Rosie)).length, 1)
 assert.equal((await mine(Tama)).length, 0)

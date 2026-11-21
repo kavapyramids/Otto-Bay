@@ -45,31 +45,70 @@ describe('turnstilePassed', () => {
       sent = init?.body as URLSearchParams
       return new Response(JSON.stringify({ success: true }))
     }) as unknown as typeof fetch
-    expect(await turnstilePassed('secret', 'token', '203.0.113.9', yes)).toBe(true)
+    expect(await turnstilePassed('secret', 'token', yes)).toBe(true)
     expect(sent?.get('response')).toBe('token')
-    expect(sent?.get('remoteip')).toBe('203.0.113.9')
+  })
+
+  it('never sends remoteip: an IPv6 caller is keyed by a /64 range, which is not an address', async () => {
+    let sent: URLSearchParams | undefined
+    const yes = (async (_url: unknown, init?: RequestInit) => {
+      sent = init?.body as URLSearchParams
+      return new Response(JSON.stringify({ success: true }))
+    }) as unknown as typeof fetch
+    expect(clientIp(new Headers({ 'x-forwarded-for': '2001:db8:0:1::5' }))).toBe('2001:db8:0:1::/64')
+    expect(await turnstilePassed('secret', 'token', yes)).toBe(true)
+    expect([...(sent?.keys() ?? [])].sort()).toEqual(['response', 'secret'])
   })
 
   it('fails without a secret or token, on a no, a replayed token, an error or a strange reply', async () => {
     const yes = answer(200, { success: true })
-    expect(await turnstilePassed('', 'token', '', yes)).toBe(false)
-    expect(await turnstilePassed('secret', null, '', yes)).toBe(false)
-    expect(await turnstilePassed('secret', 'token', '', answer(200, { success: false, 'error-codes': ['timeout-or-duplicate'] }))).toBe(false)
-    expect(await turnstilePassed('secret', 'token', '', answer(500, { success: true }))).toBe(false)
-    expect(await turnstilePassed('secret', 'token', '', answer(200, { success: 'true' }))).toBe(false)
+    expect(await turnstilePassed('', 'token', yes)).toBe(false)
+    expect(await turnstilePassed('secret', null, yes)).toBe(false)
+    expect(await turnstilePassed('secret', 'token', answer(200, { success: false, 'error-codes': ['timeout-or-duplicate'] }))).toBe(false)
+    expect(await turnstilePassed('secret', 'token', answer(500, { success: true }))).toBe(false)
+    expect(await turnstilePassed('secret', 'token', answer(200, { success: 'true' }))).toBe(false)
     const down = (async () => {
       throw new Error('network down')
     }) as unknown as typeof fetch
-    expect(await turnstilePassed('secret', 'token', '', down)).toBe(false)
+    expect(await turnstilePassed('secret', 'token', down)).toBe(false)
   })
 })
 
 describe('clientIp and keyedHash', () => {
-  it("takes the last X-Forwarded-For hop (the gateway's), never an address the caller put first", () => {
-    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9' }))).toBe('203.0.113.9')
-    expect(clientIp(new Headers({ 'x-forwarded-for': '198.51.100.1, 203.0.113.9' }))).toBe('203.0.113.9')
-    expect(clientIp(new Headers({ 'x-forwarded-for': 'spoofed,203.0.113.9' }))).toBe('203.0.113.9')
-    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.009' }))).toBe('203.0.113.9')
+  const ipOf = (xff: string) => clientIp(new Headers({ 'x-forwarded-for': xff }))
+
+  it('takes the right-most public hop, never an address the caller put first', () => {
+    expect(ipOf('203.0.113.9')).toBe('203.0.113.9')
+    expect(ipOf('198.51.100.1, 203.0.113.9')).toBe('203.0.113.9')
+    expect(ipOf('203.0.113.009')).toBe('203.0.113.9')
+  })
+
+  it('a forged left-most entry is never used while a real caller is to its right', () => {
+    expect(ipOf('8.8.8.8, 203.0.113.9')).toBe('203.0.113.9')
+    expect(ipOf('8.8.8.8, 203.0.113.9, 10.0.0.1, 172.64.1.1')).toBe('203.0.113.9')
+    expect(ipOf('spoofed, 203.0.113.9, 10.0.0.1')).toBe('203.0.113.9')
+  })
+
+  it('skips each kind of hop that is never the caller', () => {
+    const skipped: Record<string, string[]> = {
+      private: ['10.1.2.3', '172.16.0.1', '172.31.255.255', '192.168.1.1'],
+      loopback: ['127.0.0.1', '::1'],
+      'link-local': ['169.254.10.10', 'fe80::1', 'febf::1'],
+      'carrier-grade NAT': ['100.64.0.1', '100.127.255.255'],
+      'unique-local IPv6': ['fc00::1', 'fd12:3456::1'],
+      'IPv4-mapped private': ['::ffff:10.0.0.1'],
+      Cloudflare: ['173.245.48.1', '104.16.0.1', '104.27.255.255', '172.64.0.1', '162.159.1.1', '131.0.72.1', '2606:4700::1', '2a06:98c7::1', '2400:cb00:1::1'],
+    }
+    for (const [kind, hops] of Object.entries(skipped))
+      for (const hop of hops) {
+        expect(ipOf(`203.0.113.9, ${hop}`), `${kind} ${hop}`).toBe('203.0.113.9')
+        expect(ipOf(hop), `${kind} ${hop} alone`).toBe(UNKNOWN_IP)
+      }
+  })
+
+  it('keeps public addresses just outside the skipped ranges', () => {
+    for (const hop of ['172.32.0.1', '100.128.0.1', '11.0.0.1', '104.28.0.1', '172.72.0.1', '2606:4701::1', '2a06:98c8::1'])
+      expect(ipOf(`203.0.113.9, ${hop}`), hop).toBe(hop.includes(':') ? `${hop.split('::')[0]}:0:0::/64` : hop)
   })
 
   it('groups IPv6 addresses by their /64, so changing the last half gives no fresh bucket', () => {
@@ -79,7 +118,6 @@ describe('clientIp and keyedHash', () => {
     expect(net('2001:0db8:0000:0001:ffff:0:0:2')).toBe('2001:db8:0:1::/64')
     expect(net('2001:db8:0:2::1')).toBe('2001:db8:0:2::/64')
     expect(net('2001:db8::1')).toBe('2001:db8:0:0::/64')
-    expect(net('::1')).toBe('0:0:0:0::/64')
     expect(net('::ffff:203.0.113.9')).toBe('203.0.113.9')
   })
 
@@ -88,6 +126,7 @@ describe('clientIp and keyedHash', () => {
     expect(clientIp(new Headers({ 'x-forwarded-for': '' }))).toBe(UNKNOWN_IP)
     expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9, not-an-ip' }))).toBe(UNKNOWN_IP)
     expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9,' }))).toBe(UNKNOWN_IP)
+    expect(clientIp(new Headers({ 'x-forwarded-for': '203.0.113.9, garbage, 10.0.0.1' }))).toBe(UNKNOWN_IP)
     for (const bad of ['256.1.1.1', '1.2.3', '2001:db8::1::2', '2001:db8:0:1:2:3:4:5:6', '1:2:3:4:5:6:7:8::', 'fe80::1%eth0', 'gggg::1'])
       expect(clientIp(new Headers({ 'x-forwarded-for': bad })), bad).toBe(UNKNOWN_IP)
   })
