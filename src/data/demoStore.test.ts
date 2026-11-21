@@ -523,8 +523,8 @@ describe('staff and PINs (Phase 7)', () => {
   })
 
   it("the groomer can't be turned off while a job is in progress", async () => {
-    const queued = (await store.load()).tasks.filter((t) => t.status === 'queued')
-    if (!(await store.load()).tasks.some((t) => t.status === 'in_progress')) await store.startTask('eyad', queueOrder(queued)[0].id)
+    const { tasks, staff } = await store.load()
+    if (!tasks.some((t) => t.status === 'in_progress')) await store.startTask('eyad', queueOrder(tasks, staff)[0].id)
     await expect(store.setStaffActive('rj', 'eyad', false)).rejects.toThrow("Eyad has a job in progress. Try again once it's finished.")
   })
 
