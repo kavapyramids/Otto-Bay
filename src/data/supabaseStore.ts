@@ -1,4 +1,4 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
 import { HISTORY_PAGE } from '../domain/history.ts'
 import { rangeStart } from '../domain/reports.ts'
 import type { Database } from './database.types.ts'
@@ -34,11 +34,33 @@ function check<T>({ data, error }: { data: T | null; error: { message: string } 
   return data as T
 }
 
+/** Edge Function that makes logins and sets PINs with the service-role key (supabase/functions/manage-staff). */
+const MANAGE_STAFF = 'manage-staff'
+
+/** The words to show for a refused Edge Function call: its own { error } when it sent one. */
+async function functionError(error: unknown): Promise<string> {
+  if (error instanceof FunctionsHttpError) {
+    try {
+      const body = (await error.context.json()) as { error?: unknown }
+      if (typeof body.error === 'string') return body.error
+    } catch {
+      // Not JSON (e.g. a gateway error page): fall back to the general message below.
+    }
+  }
+  return error instanceof Error ? error.message : String(error)
+}
+
 /**
  * The Supabase version of the data layer. Writes go through the Postgres functions in
  * supabase/migrations (they check roles and the one-job lock); reads are plain selects under row-level security.
  */
 export function createSupabaseStore(db: Db): DataStore {
+  async function manageStaff(body: Record<string, unknown>): Promise<{ pin?: string }> {
+    const { data, error } = await db.functions.invoke<{ pin?: string }>(MANAGE_STAFF, { body })
+    if (error) throw new Error(await functionError(error))
+    return data ?? {}
+  }
+
   async function load(): Promise<AppState> {
     // The log from the start of the longest report range (last 7 days, NZ time), every row of it, oldest first.
     // Older entries are read by the history page, a page at a time.
@@ -137,18 +159,26 @@ export function createSupabaseStore(db: Db): DataStore {
       return out
     },
 
-    // STAFF-STUBS (Phase 7 staff work replaces these)
-    async addStaff() {
-      throw new Error('Not built yet.')
+    // Adding someone, turning a login off or on, and new PINs need the Auth admin API, so they go through
+    // the manage-staff Edge Function; it has the database check the rules as the signed-in manager first.
+    async addStaff(_staffId, draft) {
+      const { pin } = await manageStaff({ action: 'add', name: draft.name, role: draft.role })
+      return { state: await load(), pin: pin ?? null }
     },
-    async updateStaff() {
-      throw new Error('Not built yet.')
+
+    async updateStaff(_staffId, targetId, draft) {
+      check(await db.rpc('update_staff', { p_staff: targetId, p_name: draft.name, p_role: draft.role }))
+      return load()
     },
-    async setStaffActive() {
-      throw new Error('Not built yet.')
+
+    async setStaffActive(_staffId, targetId, active) {
+      await manageStaff({ action: 'set_active', staffId: targetId, active })
+      return load()
     },
-    async resetPin() {
-      throw new Error('Not built yet.')
+
+    async resetPin(_staffId, targetId) {
+      const { pin } = await manageStaff({ action: 'reset_pin', staffId: targetId })
+      return { state: await load(), pin: pin ?? null }
     },
 
     async loadHistory(query, page) {
