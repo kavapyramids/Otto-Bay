@@ -2,13 +2,15 @@ import { format } from 'date-fns'
 import { useRef, useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
 import type { LockChoice } from '../domain/queue.ts'
-import { TASK_TYPES, type Car, type Priority, type Task, type TaskType } from '../domain/types.ts'
+import { TASK_TYPES, type Car, type Priority, type Staff, type Task, type TaskType } from '../domain/types.ts'
 import { nextAt } from '../lib/time.ts'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 interface TaskFormProps {
-  /** The question to ask before sending (Eyad on a job, on a break or off; see lockQuestion), or null to send straight away. */
-  ask: string | null
+  /** The question to ask before sending to the picked groomer (see lockQuestion), or null to send straight away. */
+  askFor: (assignedTo: string | null) => string | null
+  /** Everyone on the board; the "For" picker lists the active groomers. */
+  staff: Staff[]
   cars: Car[]
   /** Resolves true when the store took it, so the form can clear. */
   onSubmit: (draft: TaskDraft, choice?: LockChoice) => Promise<boolean>
@@ -17,14 +19,14 @@ interface TaskFormProps {
   onCancel?: () => void
   /** A new task's rego filled in already (from search's "Send a job for this rego"). */
   defaultRego?: string
-  /** Who a new task is for (a groomer's id, or null for Any groomer; see defaultFor). Edit mode keeps the task's own. */
+  /** Who a new task is for to begin with (a groomer's id, or null for Any groomer; see defaultFor). Edit mode starts with the task's own. */
   assignedTo?: string | null
 }
 
 /** "HH:mm" for the time input from a task's Start by or Done by. */
 const timeOf = (iso: string | null) => (iso ? format(new Date(iso), 'HH:mm') : '')
 
-function readDraft(form: HTMLFormElement, editing?: Task, assignedTo: string | null = null): TaskDraft {
+function readDraft(form: HTMLFormElement, assignedTo: string | null, editing?: Task): TaskDraft {
   const f = new FormData(form)
   const rego = String(f.get('rego') ?? '').trim().toUpperCase()
   const time = String(f.get('time') ?? '')
@@ -44,19 +46,22 @@ function readDraft(form: HTMLFormElement, editing?: Task, assignedTo: string | n
     priority: (String(f.get('priority')) || null) as Priority | null,
     startBy: byDone ? null : when,
     doneBy: byDone ? when : hiddenDoneBy,
-    assignedTo: editing ? editing.assignedTo : assignedTo,
+    assignedTo,
   }
 }
 
 /** The office's task form: a new task (asking `ask` first when there is one), or edit mode for a queued task. */
-export default function TaskForm({ ask, cars, onSubmit, editing, onCancel, defaultRego, assignedTo }: TaskFormProps) {
+export default function TaskForm({ askFor, staff, cars, onSubmit, editing, onCancel, defaultRego, assignedTo = null }: TaskFormProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const [asking, setAsking] = useState(false)
+  const [forId, setForId] = useState<string | null>(editing ? editing.assignedTo : assignedTo)
+  const ask = askFor(forId)
+  const forName = staff.find((s) => s.id === forId)?.name ?? 'Any groomer'
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
 
   async function send(choice?: LockChoice) {
     const form = formRef.current!
-    if ((await onSubmit(readDraft(form, editing, assignedTo), choice)) && !editing) form.reset()
+    if ((await onSubmit(readDraft(form, forId, editing), choice)) && !editing) form.reset()
     setAsking(false)
   }
 
@@ -78,6 +83,19 @@ export default function TaskForm({ ask, cars, onSubmit, editing, onCancel, defau
             {TASK_TYPES.map((t) => (
               <option key={t}>{t}</option>
             ))}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          <span className="label">For</span>
+          <select name="for" value={forId ?? ''} onChange={(e) => setForId(e.target.value || null)}>
+            <option value="">Any groomer</option>
+            {staff
+              .filter((s) => s.role === 'groomer' && s.active)
+              .map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
           </select>
         </label>
         <label className="grid gap-1">
@@ -144,7 +162,7 @@ export default function TaskForm({ ask, cars, onSubmit, editing, onCancel, defau
         </div>
       ) : (
         <button type="submit" className={BTN_MAIN}>
-          Send to Eyad
+          Send to {forName}
         </button>
       )}
     </form>

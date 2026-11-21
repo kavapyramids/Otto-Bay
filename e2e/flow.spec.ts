@@ -16,29 +16,30 @@ async function expectNoSidewaysScroll(page: Page) {
   expect(fits, 'page scrolls sideways').toBe(true)
 }
 
-async function sendTask(page: Page, rego: string) {
+async function sendTask(page: Page, rego: string, to = 'Eyad') {
   await page.getByLabel('Rego').fill(rego)
   await page.getByLabel('Priority').selectOption('high')
-  await page.getByRole('button', { name: 'Send to Eyad' }).click()
+  await page.locator('select[name="for"]').selectOption({ label: to })
+  await page.getByRole('button', { name: `Send to ${to}` }).click()
 }
 
 test('office sends a job, edits another, Eyad finishes one with a flag, the board shows it', async ({ page }) => {
   await page.goto('/')
 
-  // 1. Rosie sends a task. The sample data has Jean's low job waiting, so Eyad isn't "free".
+  // 1. Rosie sends a task to Any groomer. Eyad and Charlie are both free to take it.
   await signInAs(page, 'Rosie')
   await expect(page).toHaveURL(/\/office$/)
-  await expect(page.getByText('Eyad has 1 job waiting to start')).toBeVisible()
-  await sendTask(page, 'gba202')
-  await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's up now.")
+  await expect(page.getByText('Eyad: free')).toBeVisible()
+  await sendTask(page, 'gba202', 'Any groomer')
+  await expect(page.getByRole('status')).toHaveText('Sent to Any groomer. Any groomer can take it.')
   await expectNoSidewaysScroll(page)
 
-  // 2. Eyad starts it (High goes above Jean's Low).
+  // 2. Eyad takes it: Any-groomer jobs come first in Up next, and High goes above Martin's Medium one.
   await signInAs(page, 'Eyad')
   await expect(page).toHaveURL(/\/groomer$/)
   const now = page.getByRole('article', { name: 'Groom car GBA202' })
   await expect(now).toContainText('Waiting 0 min')
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('button', { name: "I'm on it" }).click()
   await expectNoSidewaysScroll(page)
 
   // The rego's location links to its bay on the yard map.
@@ -48,11 +49,11 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
 
   // 3. Rosie sends another while Eyad is busy: the one-job lock asks first.
   await signInAs(page, 'Rosie')
-  await expect(page.getByText('Eyad is on: Groom car GBA202')).toBeVisible()
+  await expect(page.getByText('Eyad: on GBA202')).toBeVisible()
   await sendTask(page, 'GBA414')
   await expect(page.getByText("Eyad is on a job. Add this to Eyad's queue, or sort it yourself?")).toBeVisible()
   await page.getByRole('button', { name: 'Add to queue' }).click()
-  await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's next in his queue.")
+  await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's next in Eyad's queue.")
 
   // 4. Rosie edits that job down to Low: it drops behind Jean's older Low job and shows "Edited".
   const board = page.getByRole('region', { name: 'Task board' })
@@ -82,7 +83,8 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await expect(dialog.getByRole('status')).toHaveText('1 photo added.')
   await expect(dialog.getByText("Photos aren't saved in demo mode.")).toBeVisible()
   await dialog.getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByRole('article', { name: 'Groom car GBB404' }).getByRole('button', { name: 'Start' })).toBeVisible()
+  // Martin's Any-groomer job is now top of Up next, ahead of Jean's own.
+  await expect(page.getByRole('article', { name: 'Move to main yard GBC838' }).getByRole('button', { name: "I'm on it" })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Done today (3)' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
@@ -98,7 +100,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await expect(photo.getByRole('img')).toBeVisible()
   await photo.getByRole('button', { name: 'Close' }).click()
   await expect(photo).toHaveCount(0)
-  await expect(page.getByText('Eyad has 2 jobs waiting to start')).toBeVisible()
+  await expect(page.getByText('Eyad: free')).toBeVisible()
 })
 
 test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie does not', async ({ page }) => {
@@ -109,7 +111,8 @@ test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie
   await expect(page.getByRole('button', { name: 'On break' })).toHaveAttribute('aria-pressed', 'true')
 
   await signInAs(page, 'Rosie')
-  await expect(page.getByText('Eyad is on a break', { exact: true })).toBeVisible()
+  await expect(page.getByText('Eyad: on a break', { exact: true })).toBeVisible()
+  await page.locator('select[name="for"]').selectOption('Eyad')
   await page.getByRole('button', { name: 'Send to Eyad' }).click()
   await expect(page.getByText("Eyad is on a break. Add this to Eyad's queue, or sort it yourself?")).toBeVisible()
   await expect(page.getByRole('link', { name: 'Reports' })).toHaveCount(0)
@@ -118,7 +121,7 @@ test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie
   await page.getByRole('link', { name: 'Reports' }).click()
   await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible()
   await page.getByRole('button', { name: 'Last 7 days' }).click()
-  await expect(page.getByRole('region', { name: 'Headline numbers' })).toContainText('39')
+  await expect(page.getByRole('region', { name: 'Headline numbers' })).toContainText('42')
   await expect(page.getByRole('region', { name: 'Flags' })).toContainText('Car not where the map says')
   await expectNoSidewaysScroll(page)
 })

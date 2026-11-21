@@ -70,13 +70,14 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
 
   await office.getByLabel('Rego').fill('GBB616')
   await office.getByLabel('Priority').selectOption('high')
-  await office.getByRole('button', { name: 'Send to Eyad' }).click()
+  await office.locator('select[name="for"]').selectOption({ label: 'Any groomer' })
+  await office.getByRole('button', { name: 'Send to Any groomer' }).click()
   await expect(groomer.getByText('Urgent job from Rosie: Groom car GBB616')).toBeVisible()
   // Nobody hears about their own actions.
   await expect(office.getByText(/Urgent job from Rosie/)).toHaveCount(0)
 
-  await groomer.getByRole('article', { name: 'Groom car GBB616' }).getByRole('button', { name: 'Start' }).click()
-  await expect(office.getByText('Eyad started Groom car GBB616')).toBeVisible()
+  await groomer.getByRole('article', { name: 'Groom car GBB616' }).getByRole('button', { name: "I'm on it" }).click()
+  await expect(office.getByText("Eyad's on GBB616")).toBeVisible()
   await groomer.getByRole('button', { name: 'Finish' }).click()
   await groomer.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(office.getByText('Eyad finished Groom car GBB616')).toBeVisible()
