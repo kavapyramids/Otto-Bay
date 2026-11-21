@@ -14,7 +14,7 @@ const base: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars:
 /** The state after `staffId` did `action` to `task` (the task as it is afterwards). */
 function after(before: AppState, task: Task, staffId: string, action: LogEntry['action'], min = 1): AppState {
   const tasks = before.tasks.some((t) => t.id === task.id) ? before.tasks.map((t) => (t.id === task.id ? task : t)) : [...before.tasks, task]
-  const entry: LogEntry = { at: at(min), staffId, action, taskId: task.id, rego: task.rego }
+  const entry: LogEntry = { at: at(min), staffId, action, taskId: task.id, rego: task.rego, note: null }
   return { ...before, tasks, log: [...before.log, entry] }
 }
 

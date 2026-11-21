@@ -18,6 +18,8 @@ export interface QueueTask {
   createdAt: string
   startBy: string | null
   doneBy: string | null
+  /** The groomer it's for (staff id), or null for Any groomer. */
+  assignedTo: string | null
 }
 
 /** What the alert text reads from a task. */
@@ -36,6 +38,8 @@ export interface AlertStaff {
   rank: number
   /** Turned-off logins never get alerts. */
   active: boolean
+  /** 'on_shift', 'on_break' or 'off'. Only groomers On shift hear about Any-groomer jobs. */
+  shiftStatus: string
 }
 
 /** One task_log row. */
@@ -44,6 +48,8 @@ export interface AlertEntry {
   staffId: string
   action: string
   taskId: string | null
+  /** Why a job moved to Any groomer ("Eyad is off"), or a car note. */
+  note: string | null
 }
 
 export const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 } as const
@@ -74,6 +80,12 @@ export function queueOrder<T extends QueueTask>(tasks: readonly T[], staff: read
         time(a) - time(b) ||
         Date.parse(a.createdAt) - Date.parse(b.createdAt),
     )
+}
+
+/** One groomer's "Up next" (Phase 8): the Any-groomer jobs (the shared list) first, then their own, each in queueOrder. */
+export function upNext<T extends QueueTask>(tasks: readonly T[], staff: readonly Pick<AlertStaff, 'id' | 'rank'>[], groomerId: string): T[] {
+  const queueFor = (id: string | null) => queueOrder(tasks.filter((t) => t.assignedTo === id), staff)
+  return [...queueFor(null), ...queueFor(groomerId)]
 }
 
 const NZ_CLOCK = new Intl.DateTimeFormat('en-US', {
@@ -111,7 +123,7 @@ export interface AlertInput {
   tasks: readonly AlertTask[]
   staff: readonly AlertStaff[]
   /**
-   * Was the entry's task first in the queue before this change? The app compares before and after. The Edge Function
+   * Was the entry's task first in this person's Up next before this change? The app compares before and after. The Edge Function
    * only sees after, so it passes false: an edited High job that is now on top always alerts (Karlos's call).
    */
   topBefore: boolean
@@ -125,12 +137,15 @@ export interface AlertText {
 }
 
 const title = (t: AlertTask) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
+/** "GBA202's job", or "Your Groom car job" when the job has no rego (Phase 8 lead's notes). */
+const jobName = (t: AlertTask) => (t.rego ? `${t.rego}'s job` : `Your ${t.type} job`)
 const isBoss = (s: AlertStaff) => s.role === 'manager' || s.role === 'gm'
 
 /**
- * What `me` hears about one log entry, or null (Phase 5 handoff, task 1):
- * - the groomer: a new job, or an edited High job that is now at the top of the queue;
- * - the person who asked: their job started, finished or flagged;
+ * What `me` hears about one log entry, or null (Phase 5 handoff, task 1; Phase 8 for more than one groomer):
+ * - a groomer: a new job for them, or for Any groomer while they're On shift; an edited High job that is now
+ *   first in their own Up next;
+ * - the person who asked: their job started, claimed, moved to Any groomer, put back in the queue, finished or flagged;
  * - Tracy and RJ (manager, GM): any job flagged.
  * Nobody hears about their own actions, and turned-off logins hear nothing.
  */
@@ -138,21 +153,28 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   if (!me.active || e.staffId === me.id) return null
   const task = input.tasks.find((t) => t.id === e.taskId)
   if (!task) return null
-  const actor = input.staff.find((s) => s.id === e.staffId)?.name ?? 'Someone'
+  const name = (id: string | null) => input.staff.find((s) => s.id === id)?.name ?? 'Someone'
+  const actor = name(e.staffId)
   const groomer = me.role === 'groomer'
+  const forMe = task.assignedTo === me.id || (task.assignedTo === null && me.shiftStatus === 'on_shift')
   const mine = task.createdBy === me.id
   const say = (text: string): AlertText => ({ text, sound: groomer })
 
-  if (e.action === 'created' && groomer) {
+  if (e.action === 'created' && groomer && forMe) {
     const [kind, when] = task.startBy ? ['start by', task.startBy] : task.doneBy ? ['done by', task.doneBy] : [null, null]
     const timed = kind && when ? `, ${kind} ${nzTime(when, input.now)}` : ''
     return say(`${task.priority === 'high' ? 'Urgent job' : 'New job'} from ${actor}: ${title(task)}${timed}`)
   }
   if (e.action === 'edited' && groomer && task.priority === 'high') {
-    const topNow = queueOrder(input.tasks, input.staff)[0]?.id === task.id
+    const topNow = upNext(input.tasks, input.staff, me.id)[0]?.id === task.id
     return topNow && !input.topBefore ? say(`${actor} moved ${title(task)} to the top of your queue`) : null
   }
   if (e.action === 'started' && mine) return say(`${actor} started ${title(task)}`)
+  if (e.action === 'claimed' && mine) return say(`${actor}'s on ${task.rego ?? task.type}`)
+  if (e.action === 'reassigned' && mine) return say(`${jobName(task)} moved to Any groomer${e.note ? `: ${e.note}` : ''}.`)
+  if (e.action === 'released' && mine) {
+    return say(`${jobName(task)} is back in the queue for ${task.assignedTo === null ? 'Any groomer' : name(task.assignedTo)}.`)
+  }
   if (e.action === 'finished' && task.flagged && (mine || isBoss(me))) {
     return say(`${actor} flagged ${task.rego ?? task.type}${task.finishNote ? `: ${task.finishNote}` : ''}`)
   }

@@ -1,14 +1,14 @@
 import type { Staff, Task, TaskPhoto } from './types.ts'
 
 /**
- * Photos on jobs (Phase 6): Eyad adds up to 3 when he finishes or flags a job. Same rules as add_task_photo and
+ * Photos on jobs (Phase 6): a groomer adds up to 3 when they finish or flag their own job. Same rules as add_task_photo and
  * the job-photos storage policies in the database. Staff read them through signed URLs; only Tracy and RJ delete.
  */
 export const MAX_PHOTOS = 3
 
 /** Why these photos can't be added, or null when they can. `existing` is how many the job already has. */
 export function photoProblem(staff: Staff, task: Task, existing: number, adding: number): string | null {
-  if (staff.role !== 'groomer') return 'You are not allowed to do that.'
+  if (staff.role !== 'groomer' || task.assignedTo !== staff.id) return 'You are not allowed to do that.'
   if (task.status !== 'done') return 'Photos go on a finished job.'
   if (existing + adding > MAX_PHOTOS) return `Up to ${MAX_PHOTOS} photos a job.`
   return null

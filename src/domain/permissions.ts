@@ -4,7 +4,7 @@ import type { CarStatus, Role, Staff, Task } from './types.ts'
  * Who can do what (plan section 4). The demo store checks these; the Supabase version (Phase 3)
  * enforces the same rules again in the database.
  */
-export type Action = 'createTask' | 'startTask' | 'finishTask' | 'editCars' | 'viewReports' | 'reprioritise' | 'setShift'
+export type Action = 'createTask' | 'startTask' | 'claimTask' | 'finishTask' | 'editCars' | 'viewReports' | 'reprioritise' | 'setShift'
 
 const isBoss = (staff: Staff) => staff.role === 'manager' || staff.role === 'gm'
 
@@ -13,6 +13,9 @@ export function can(staff: Staff, action: Action): boolean {
   if (action === 'viewReports' || action === 'reprioritise') return isBoss(staff)
   return action === 'createTask' ? !isGroomer : isGroomer
 }
+
+/** Tracy and RJ put an In progress job back in the queue or give it to another groomer (Phase 8). Same rule as release_task. */
+export const canRelease = (staff: Staff): boolean => isBoss(staff)
 
 /** Only Tracy (branch manager) and RJ (GM) change yard layouts (Karlos, 21 Nov). Same rule as save_yard_layout. */
 export const canEditYards = (staff: Staff): boolean => isBoss(staff)
@@ -23,8 +26,8 @@ export function canEdit(staff: Staff, task: Task): boolean {
 }
 
 /**
- * Eyad sets any car status. Office staff can only mark a car "Sold, awaiting pickup" (they know when it sells);
- * Eyad changes it from there. Same rule as set_car_status in the database.
+ * A groomer sets any car status. Office staff can only mark a car "Sold, awaiting pickup" (they know when it sells);
+ * A groomer changes it from there. Same rule as set_car_status in the database.
  */
 export function canSetCarStatus(staff: Staff, status: CarStatus): boolean {
   return staff.role === 'groomer' || status === 'sold'
@@ -77,10 +80,9 @@ export function staffChangeProblem(
   if (target?.id === me.id && !change.active) return "You can't turn off your own login."
   if (wasActiveGm && (change.role !== 'gm' || !change.active) && !others.some((s) => s.role === 'gm'))
     return 'There must always be at least one active general manager.'
-  if (wasActiveGroomer && (change.role !== 'groomer' || !change.active) && state.tasks.some((t) => t.status === 'in_progress'))
+  const busy = state.tasks.some((t) => t.status === 'in_progress' && t.assignedTo === target?.id)
+  if (wasActiveGroomer && (change.role !== 'groomer' || !change.active) && busy)
     return `${target.name} has a job in progress. Try again once it's finished.`
-  if (change.role === 'groomer' && change.active && !wasActiveGroomer && others.some((s) => s.role === 'groomer'))
-    return 'There can only be one active groomer for now.'
   return null
 }
 

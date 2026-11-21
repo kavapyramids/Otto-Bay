@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { can, canActOn, canCancel, canEdit, canManageStaff, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canManageStaff, canRelease, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -19,6 +19,17 @@ describe('who can do what (plan section 4, role rules)', () => {
       expect(can(eyad, action)).toBe(true)
       for (const person of office) expect(can(person, action)).toBe(false)
     }
+  })
+
+  it('only groomers claim an Any-groomer job', () => {
+    expect(can(eyad, 'claimTask')).toBe(true)
+    for (const person of office) expect(can(person, 'claimTask')).toBe(false)
+  })
+
+  it('only Tracy and RJ put a job in progress back in the queue', () => {
+    expect(canRelease(who('tracy'))).toBe(true)
+    expect(canRelease(who('rj'))).toBe(true)
+    for (const id of ['rosie', 'martin', 'tama', 'kiz', 'jean', 'eyad']) expect(canRelease(who(id))).toBe(false)
   })
 
   it('only Tracy and RJ can see the reports', () => {
@@ -111,7 +122,7 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(staffChangeProblem(rj, rj, change('sales'), offGm)).toBe('There must always be at least one active general manager.')
   })
 
-  it("the groomer can't lose the role or be turned off while a job is in progress", () => {
+  it("a groomer can't be hidden or change role while they have a job in progress", () => {
     const busy = state([makeTask({ status: 'in_progress' })])
     const msg = "Eyad has a job in progress. Try again once it's finished."
     expect(staffChangeProblem(tracy, eyad, change('sales'), busy)).toBe(msg)
@@ -120,15 +131,17 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(staffChangeProblem(tracy, eyad, change('groomer', false), state())).toBeNull()
   })
 
-  it('only one active groomer for now', () => {
-    const msg = 'There can only be one active groomer for now.'
-    expect(staffChangeProblem(tracy, null, change('groomer'), state())).toBe(msg)
-    expect(staffChangeProblem(tracy, who('rosie'), change('groomer'), state())).toBe(msg)
-    const offEyad = { staff: STAFF.map((s) => (s.id === 'eyad' ? { ...s, active: false } : s)), tasks: [] }
-    expect(staffChangeProblem(tracy, null, change('groomer'), offEyad)).toBeNull()
-    // Turning a groomer back on while another groomer is active.
-    const twoGroomers = { staff: [...STAFF, { ...eyad, id: 'g2', name: 'Ana', active: false }], tasks: [] }
-    expect(staffChangeProblem(tracy, twoGroomers.staff[8], change('groomer'), twoGroomers)).toBe(msg)
+  it("only that groomer's own job in progress counts, not another groomer's", () => {
+    const charlieBusy = { staff: STAFF, tasks: [makeTask({ status: 'in_progress', assignedTo: 'charlie' })] }
+    expect(staffChangeProblem(tracy, eyad, change('groomer', false), charlieBusy)).toBeNull()
+    expect(staffChangeProblem(tracy, STAFF.find((s) => s.id === 'charlie')!, change('groomer', false), charlieBusy)).toBe("Charlie has a job in progress. Try again once it's finished.")
+  })
+
+  it('more than one active groomer is fine now (Phase 8)', () => {
+    expect(staffChangeProblem(tracy, null, change('groomer'), state())).toBeNull()
+    expect(staffChangeProblem(tracy, who('rosie'), change('groomer'), state())).toBeNull()
+    const hiddenAna = { staff: [...STAFF, { ...eyad, id: 'g2', name: 'Ana', active: false }], tasks: [] }
+    expect(staffChangeProblem(tracy, hiddenAna.staff[8], change('groomer'), hiddenAna)).toBeNull()
   })
 
   it('Tracy adds sales; RJ adds anyone', () => {

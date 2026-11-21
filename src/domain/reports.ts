@@ -30,6 +30,14 @@ export interface Report {
   byHour: { hour: number; count: number }[]
   /** Flagged jobs in the range, newest first. */
   flags: Task[]
+  /** Done jobs per groomer (Phase 8), most first: how many, and the average minutes from Start to Finish. */
+  byGroomer: GroomerStat[]
+}
+
+export interface GroomerStat {
+  label: string
+  jobsDone: number
+  avgJobMin: number | null
 }
 
 /** In NZ time: today from midnight, this week from Monday, last 7 days from six days before today. */
@@ -59,7 +67,8 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
   const done = tasks
     .filter((t) => t.status === 'done' && inRange(t.finishedAt) && t.startedAt)
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
-  const name = (id: string) => staff.find((s) => s.id === id)?.name ?? 'Someone'
+  const name = (id: string | null) => staff.find((s) => s.id === id)?.name ?? 'Someone'
+  const jobMin = (t: Task) => minutes(t.startedAt!, t.finishedAt!)
   const hours = done.map((t) => yardHour(t.createdAt))
   const first = Math.min(...hours)
   const byHour = hours.length
@@ -69,7 +78,7 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
   return {
     jobsDone: done.length,
     avgWaitMin: average(done.map((t) => minutes(t.createdAt, t.startedAt!))),
-    avgJobMin: average(done.map((t) => minutes(t.startedAt!, t.finishedAt!))),
+    avgJobMin: average(done.map(jobMin)),
     late: done.filter((t) => t.doneBy !== null && Date.parse(t.finishedAt!) > Date.parse(t.doneBy)).length,
     flagged: done.filter((t) => t.flagged).length,
     sortedMyself: log.filter((e) => e.action === 'sorted_myself' && inRange(e.at)).length,
@@ -77,5 +86,11 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
     byAsker: tally(done.map((t) => name(t.createdBy))),
     byHour,
     flags: done.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!)),
+    // By id, not name, so two groomers who share a name stay apart.
+    byGroomer: tally(done.map((t) => t.assignedTo ?? '')).map(({ label: id, count }) => ({
+      label: name(id),
+      jobsDone: count,
+      avgJobMin: average(done.filter((t) => (t.assignedTo ?? '') === id).map(jobMin)),
+    })),
   }
 }

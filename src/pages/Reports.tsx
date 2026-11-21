@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Link, Navigate } from 'react-router'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { can } from '../domain/permissions.ts'
-import { buildReport, RANGE_LABELS, type Bar, type ReportRange } from '../domain/reports.ts'
+import { buildReport, RANGE_LABELS, type Bar, type GroomerStat, type ReportRange } from '../domain/reports.ts'
 import { useApp, useMe } from '../state.tsx'
 
 const minLabel = (min: number | null) => (min === null ? 'No jobs yet' : `${min} min`)
@@ -12,7 +12,7 @@ const minLabel = (min: number | null) => (min === null ? 'No jobs yet' : `${min}
 const LABEL_EVERY_HOUR_UP_TO = 9
 const hourLabel = (hour: number) => format(new Date(2026, 0, 1, hour), 'haaa')
 
-/** Tracy and RJ's reports: how the groomer's day and week are going. All the maths is in src/domain/reports.ts. */
+/** Tracy and RJ's reports: how the groomers' day and week are going. All the maths is in src/domain/reports.ts. */
 export default function Reports() {
   const { state, now } = useApp()
   const me = useMe()
@@ -20,14 +20,13 @@ export default function Reports() {
   if (!can(me, 'viewReports')) return <Navigate to="/office" replace />
 
   const r = buildReport(state.tasks, state.log, state.staff, range, now)
-  const groomer = state.staff.find((s) => s.role === 'groomer')?.name ?? 'The groomer'
   const stats = [
     { label: 'Jobs done', value: String(r.jobsDone) },
     { label: 'Average wait', value: minLabel(r.avgWaitMin), note: 'From asking to Start' },
     { label: 'Average job', value: minLabel(r.avgJobMin), note: 'From Start to Finish' },
     { label: 'Finished late', value: String(r.late), note: 'After the Done by time', alert: r.late > 0 },
     { label: 'Flagged', value: String(r.flagged), alert: r.flagged > 0 },
-    { label: 'Sorted it myself', value: String(r.sortedMyself), note: `When ${groomer} was busy` },
+    { label: 'Sorted it myself', value: String(r.sortedMyself), note: "When the groomer was busy" },
   ]
 
   return (
@@ -68,6 +67,7 @@ export default function Reports() {
           <BarList title="Jobs by type" bars={r.byType} />
           <BarList title="Jobs by who asked" bars={r.byAsker} />
           <HourChart hours={r.byHour} />
+          <GroomerTable rows={r.byGroomer} />
         </div>
       )}
 
@@ -125,6 +125,41 @@ function BarList({ title, bars }: { title: string; bars: Bar[] }) {
           </li>
         ))}
       </ul>
+    </section>
+  )
+}
+
+/** Phase 8: jobs done and average job time for each groomer (a done job always has one). */
+function GroomerTable({ rows }: { rows: GroomerStat[] }) {
+  return (
+    <section aria-label="By groomer" className="space-y-3 rounded-md border border-line bg-surface p-4 lg:col-span-3">
+      <h2 className="label">By groomer</h2>
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="text-ink-muted">
+            <th scope="col" className="py-1 font-semibold">
+              Groomer
+            </th>
+            <th scope="col" className="py-1 text-right font-semibold">
+              Jobs done
+            </th>
+            <th scope="col" className="py-1 text-right font-semibold">
+              Average job
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((g) => (
+            <tr key={g.label} className="border-t border-line">
+              <th scope="row" className="py-1 font-normal">
+                {g.label}
+              </th>
+              <td className="py-1 text-right font-mono">{g.jobsDone}</td>
+              <td className="py-1 text-right font-mono">{minLabel(g.avgJobMin)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   )
 }

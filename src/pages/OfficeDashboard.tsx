@@ -1,19 +1,20 @@
 import { CircleCheck, RotateCcw } from 'lucide-react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
+import GroomersPanel from '../components/GroomersPanel.tsx'
 import TaskCard, { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import TaskForm from '../components/TaskForm.tsx'
 import YardMap from '../components/YardMap.tsx'
 import type { TaskDraft } from '../data/store.ts'
 import { readyCars } from '../domain/cars.ts'
-import { can, canCancel, canEdit } from '../domain/permissions.ts'
-import { doneToday, queueOrder, type LockChoice, type TaskChanges } from '../domain/queue.ts'
+import { can, canCancel, canEdit, canRelease } from '../domain/permissions.ts'
+import { defaultFor, doneToday, isBusy, queueOrder, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { carPlace } from '../lib/slots.ts'
-import { groomerStatus, lockQuestion, updatedMessage } from '../lib/status.ts'
+import { anyWaiting, boardRows, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
 
-/** The office dashboard, desktop-first: Eyad's status, the new task form, the task board and view-only yards. */
+/** The office dashboard, desktop-first: each groomer's status, the new task form, the task board and view-only yards. */
 export default function OfficeDashboard() {
   const { state, now, act } = useApp()
   const me = useMe()
@@ -34,16 +35,22 @@ export default function OfficeDashboard() {
   const [params, setParams] = useSearchParams()
   const askedRego = params.get('rego')
   const prefill = askedRego && /^[A-Z0-9]{1,8}$/.test(askedRego) ? askedRego : undefined
-  const groomerStaff = state.staff.find((s) => s.role === 'groomer')
-  const groomer = groomerStaff?.name ?? 'The groomer'
-  const shift = groomerStaff?.shiftStatus ?? 'on_shift'
   const inProgress = state.tasks.filter((t) => t.status === 'in_progress')
   const queued = queueOrder(state.tasks, state.staff)
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
-  const status = groomerStatus(groomer, state.tasks, shift)
-  const busy = status.kind === 'busy' ? status.task : undefined
-  const dot = { busy: 'bg-red', waiting: 'bg-soon', free: 'bg-free', break: 'bg-soon', off: 'bg-ink-muted' }[status.kind]
+  const rows = boardRows(state.staff, state.tasks)
+  const waiting = anyWaiting(state.tasks)
+  const groomers = state.staff.filter((s) => s.role === 'groomer' && s.active)
+  const dot = { busy: 'bg-red', free: 'bg-free', break: 'bg-soon' }
+  const nameOf = (id: string | null) => state.staff.find((s) => s.id === id)?.name ?? 'Any groomer'
+
+  /** "Sent to Eyad. It's number 2 in Eyad's queue." Any groomer has no queue of its own, so no place is given. */
+  function placeMessage(tasks: Task[], taskId: string, id: string | null, sentence: (name: string, place: number, busy: boolean) => string) {
+    if (id === null) return null
+    const place = placeInUpNext(tasks, state.staff, id, taskId)
+    return sentence(nameOf(id), place, isBusy(tasks, id))
+  }
 
   async function create(draft: TaskDraft, choice?: LockChoice) {
     let taskId: string | null = null
@@ -61,15 +68,11 @@ export default function OfficeDashboard() {
     if (!taskId) {
       setSent("Logged: you're sorting it yourself.")
     } else {
-      const place = queueOrder(next.tasks, next.staff).findIndex((t) => t.id === taskId)
-      const busyNow = next.tasks.some((t) => t.status === 'in_progress')
-      setSent(
-        place === 0 && !busyNow
-          ? `Sent to ${groomer}. It's up now.`
-          : place === 0
-            ? `Sent to ${groomer}. It's next in his queue.`
-            : `Sent to ${groomer}. It's number ${place + 1} in his queue.`,
-      )
+      const msg = placeMessage(next.tasks, taskId, draft.assignedTo, (name, place, busy) => {
+        const first = place === 0 ? (busy ? `It's next in ${name}'s queue.` : "It's up now.") : `It's number ${place + 1} in ${name}'s queue.`
+        return `Sent to ${name}. ${first}`
+      })
+      setSent(msg ?? 'Sent to Any groomer. Any groomer can take it.')
     }
     return true
   }
@@ -79,12 +82,19 @@ export default function OfficeDashboard() {
     if (!next) return false
     // A priority tap on another card leaves an open edit form alone.
     if (task.id === editingId) closeEdit(task.id)
-    const place = queueOrder(next.tasks, next.staff).findIndex((t) => t.id === task.id)
-    setSent(updatedMessage(groomer, place, next.tasks.some((t) => t.status === 'in_progress')))
+    setSent(placeMessage(next.tasks, task.id, changes.assignedTo, (name, place, busy) => updatedMessage(name, place, busy)) ?? "Updated. It's for Any groomer.")
     return true
   }
 
-  const changesOf = (t: Task): TaskChanges => ({ details: t.details, rego: t.rego, priority: t.priority, startBy: t.startBy, doneBy: t.doneBy })
+  const changesOf = (t: Task): TaskChanges => ({
+    details: t.details,
+    rego: t.rego,
+    priority: t.priority,
+    startBy: t.startBy,
+    doneBy: t.doneBy,
+    assignedTo: t.assignedTo,
+  })
+  const forId = defaultFor(state.staff)
 
   async function reset() {
     if (window.confirm('Reset the demo? This clears every task and puts the cars back.')) {
@@ -98,6 +108,39 @@ export default function OfficeDashboard() {
         Cancel
       </button>
     )
+
+  // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer), then Cancel.
+  const release = (t: Task, to: string | null) => act((store) => store.releaseTask(me.id, t.id, to))
+  const inProgressActions = (t: Task) => (
+    <>
+      {canRelease(me) && (
+        <>
+          <button type="button" className={BTN} onClick={() => release(t, t.assignedTo)}>
+            Put back in queue
+          </button>
+          <select
+            aria-label={`Give ${t.type}${t.rego ? ` ${t.rego}` : ''} to another groomer`}
+            value=""
+            onChange={(e) => release(t, e.target.value === 'any' ? null : e.target.value)}
+            className="w-auto"
+          >
+            <option value="" disabled>
+              Give to another groomer
+            </option>
+            {groomers
+              .filter((g) => g.id !== t.assignedTo)
+              .map((g) => (
+                <option key={g.id} value={g.id}>
+                  {g.name}
+                </option>
+              ))}
+            <option value="any">Any groomer</option>
+          </select>
+        </>
+      )}
+      {cancelButton(t)}
+    </>
+  )
 
   // Queued cards: Tracy and RJ get the one-tap priority; whoever may edit gets Edit; then Cancel.
   const queuedActions = (t: Task) => (
@@ -121,25 +164,26 @@ export default function OfficeDashboard() {
   const queuedItem = (t: Task) =>
     t.id === editingId ? (
       // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
-      <TaskForm key={t.editedAt ?? 'new'} ask={null} cars={state.cars} editing={t} onCancel={() => closeEdit(t.id)} onSubmit={(draft) => save(t, draft)} />
+      <TaskForm key={t.editedAt ?? 'new'} askFor={() => null} staff={state.staff} cars={state.cars} editing={t} onCancel={() => closeEdit(t.id)} onSubmit={(draft) => save(t, draft)} />
     ) : (
       <TaskCard task={t}>{queuedActions(t)}</TaskCard>
     )
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">
-      <section aria-label="Groomer status" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-line bg-surface p-4">
-        <p className="flex items-center gap-3 font-display text-2xl font-bold">
-          <span className={`size-3 rounded-full ${dot}`} aria-hidden />
-          {busy ? (
-            <span>
-              {status.text}
-              {busy.rego && <span className="font-mono"> {busy.rego}</span>}
-            </span>
-          ) : (
-            <span className={status.kind === 'free' ? 'text-free' : undefined}>{status.text}</span>
-          )}
-        </p>
+      <section aria-label="Groomer status" className="flex flex-wrap items-start justify-between gap-3 rounded-md border border-line bg-surface p-4">
+        <div className="space-y-1 font-display text-2xl font-bold">
+          <ul className="space-y-1">
+            {rows.map((r) => (
+              <li key={r.id} className="flex items-center gap-3">
+                <span className={`size-3 shrink-0 rounded-full ${dot[r.kind]}`} aria-hidden />
+                <span className={r.kind === 'free' ? 'text-free' : undefined}>{r.text}</span>
+              </li>
+            ))}
+          </ul>
+          {!rows.length && <p>No groomer on shift</p>}
+          {waiting && <p className="text-lg font-semibold text-ink-muted">{waiting}</p>}
+        </div>
         <p className="flex items-center gap-4 text-ink-muted">
           <span>{queued.length} queued</span>
           {me.role === 'gm' && (
@@ -155,7 +199,7 @@ export default function OfficeDashboard() {
         <div className="space-y-3">
           {can(me, 'createTask') ? (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} ask={lockQuestion(groomer, state.tasks, shift)} cars={state.cars} onSubmit={create} defaultRego={prefill} />
+            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={forId} />
           ) : (
             <p className="rounded-md border border-line bg-surface p-4 text-ink-muted">The office sends tasks from here. You're signed in as {me.name}.</p>
           )}
@@ -165,12 +209,14 @@ export default function OfficeDashboard() {
         </div>
 
         <section aria-label="Task board" className="grid content-start gap-6 sm:grid-cols-2">
-          <Column title="In progress" tasks={inProgress} empty="Nothing on the go." action={cancelButton} />
+          <Column title="In progress" tasks={inProgress} empty="Nothing on the go." action={inProgressActions} />
           <Column title="Queued" tasks={queued} empty="Nothing waiting. Nice." item={queuedItem} ordered />
           <Column title="Done today" tasks={done} empty="Nothing finished yet today." />
           <Column title="Flagged" tasks={flagged} empty="No problems flagged." />
         </section>
       </div>
+
+      <GroomersPanel />
 
       <div className="max-w-3xl space-y-8">
         <ReadyCars />
@@ -180,7 +226,7 @@ export default function OfficeDashboard() {
   )
 }
 
-/** For sales: the cars Eyad has cleaned and that are ready to show or hand over. Each rego opens it on the map. */
+/** For sales: the cars the groomers have cleaned and that are ready to show or hand over. Each rego opens it on the map. */
 function ReadyCars() {
   const { state } = useApp()
   const ready = readyCars(state.cars, state.tasks, state.yards)

@@ -24,7 +24,7 @@ export function shownStatus(car: Car, tasks: Task[]): ShownStatus {
   return grooming ? 'being_groomed' : car.status
 }
 
-/** Finishing a Groom job makes the car Ready, unless Eyad flagged a problem or the car is sold (that matters more). */
+/** Finishing a Groom job makes the car Ready, unless the groomer flagged a problem or the car is sold (that matters more). */
 export function readyAfterFinish(task: Task, car: Car | undefined): boolean {
   return isGroom(task) && !task.flagged && car !== undefined && car.status !== 'sold' && car.status !== 'ready'
 }
@@ -51,7 +51,7 @@ export function statusSummary(counts: Record<ShownStatus, number>): string {
 }
 
 /**
- * Eyad's "Cleaned" button: a car on hold or needing a groom goes straight to Ready, without a job.
+ * A groomer's "Cleaned" button: a car on hold or needing a groom goes straight to Ready, without a job.
  * Who may press it is canSetCarStatus(staff, 'ready'): the groomer only.
  */
 export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom' || car.status === 'on_hold'
@@ -62,4 +62,16 @@ export function readyCars(cars: Car[], tasks: Task[], yards: Yard[]): Car[] {
   return cars
     .filter((c) => shownStatus(c, tasks) === 'ready')
     .sort((a, b) => yardOrder(a) - yardOrder(b) || (a.slot ?? '').localeCompare(b.slot ?? '', undefined, { numeric: true }))
+}
+
+export const NOTE_MAX = 200
+
+/**
+ * A note on a car change: control characters (newlines too) become spaces, trimmed, blank is none, at most 200
+ * characters. Same as private.clean_note in the database.
+ */
+export function cleanNote(note: string | undefined): string | null {
+  const v = note?.replace(/\p{Cc}/gu, ' ').trim() || null
+  if (v && v.length > NOTE_MAX) throw new Error(`A note can be up to ${NOTE_MAX} characters.`)
+  return v
 }

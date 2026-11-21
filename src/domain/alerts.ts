@@ -1,4 +1,4 @@
-import { alertFor, entryId, queueOrder } from '../../supabase/functions/_shared/alertRules.ts'
+import { alertFor, entryId, upNext } from '../../supabase/functions/_shared/alertRules.ts'
 import type { AppState } from '../data/store.ts'
 import type { Staff } from './types.ts'
 
@@ -12,7 +12,7 @@ export interface Alert {
   /** Stable for the same change, so a banner is never shown twice. Also the notification tag, same as the push's. */
   id: string
   text: string
-  /** Only Eyad's alerts make a sound. */
+  /** Only a groomer's alerts make a sound. */
   sound: boolean
 }
 
@@ -23,7 +23,7 @@ export const MAX_ALERTS = 3
 export function alertsFor(me: Staff, before: AppState | null, after: AppState, now: Date): Alert[] {
   if (!before) return []
   const seen = new Set(before.log.map(entryId))
-  const topBefore = queueOrder(before.tasks, before.staff)[0]?.id
+  const topBefore = upNext(before.tasks, before.staff, me.id)[0]?.id
   const alerts: Alert[] = []
   for (const e of after.log) {
     if (seen.has(entryId(e))) continue

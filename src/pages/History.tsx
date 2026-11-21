@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
-import type { LogEntry } from '../data/store.ts'
+import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
 import { carSummary, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
 import { canEditYards } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
@@ -73,6 +73,7 @@ export default function History() {
   }
   const name = (id: string) => state.staff.find((s) => s.id === id)?.name ?? 'Someone'
   const askers = state.staff.filter((s) => s.role !== 'groomer')
+  const groomers = state.staff.filter((s) => s.role === 'groomer')
 
   async function exportCsv() {
     // Every page of the filtered list, not just the ones on screen.
@@ -131,6 +132,17 @@ export default function History() {
           </select>
         </label>
         <label className="grid gap-1">
+          <span className="label">Groomer</span>
+          <select value={draft.groomer ?? ''} onChange={(e) => set({ groomer: e.target.value || null })}>
+            <option value="">All groomers</option>
+            {groomers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1">
           <span className="label">Rego</span>
           <input
             value={draft.rego ?? ''}
@@ -178,6 +190,7 @@ export default function History() {
                 </p>
                 <p className="mt-1 text-sm text-ink-muted">
                   {r.kind === 'sorted_myself' ? `${name(r.askedBy)} sorted it themselves` : `Asked by ${name(r.askedBy)}`}
+                  {r.groomer && ` · Groomer ${name(r.groomer)}`}
                   {r.details && ` · ${r.details}`}
                 </p>
                 {r.note && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{r.note}”</p>}
@@ -199,6 +212,8 @@ export default function History() {
   )
 }
 
+const CAR_CHANGE: Partial<Record<LogEntry['action'], string>> = { car_status: 'Status changed', car_saved: 'Added or moved', car_removed: 'Removed' }
+
 /** A car's history: when it was last groomed, how often this month, and its status changes. */
 function CarHistory({ rego }: { rego: string }) {
   const { state, store, now } = useApp()
@@ -209,7 +224,7 @@ function CarHistory({ rego }: { rego: string }) {
   useEffect(() => {
     let live = true
     store.carStatusLog(rego).then(
-      (c) => live && setChanges(c),
+      (c) => live && setChanges(c.filter((e) => CAR_ACTIONS.includes(e.action))),
       () => live && setChanges([]),
     )
     return () => {
@@ -227,10 +242,11 @@ function CarHistory({ rego }: { rego: string }) {
         </span>
       </p>
       {changes && changes.length > 0 && (
-        <ul aria-label="Status changes" className="space-y-0.5 text-sm text-ink-muted">
+        <ul aria-label="Car changes" className="space-y-0.5 text-sm text-ink-muted">
           {changes.map((e) => (
-            <li key={`${e.at}-${e.staffId}`}>
-              Status changed by {name(e.staffId)}, {when(e.at)}
+            <li key={`${e.at}-${e.staffId}-${e.action}`}>
+              {CAR_CHANGE[e.action]} by {name(e.staffId)}, {when(e.at)}
+              {e.note && `: ${e.note}`}
             </li>
           ))}
         </ul>

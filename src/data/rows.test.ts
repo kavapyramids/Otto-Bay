@@ -3,7 +3,7 @@ import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, toCar, toLog, toSectio
 
 describe('update_task arguments', () => {
   it('sends every field, so a cleared time or rego is cleared in the database', () => {
-    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null }, null)).toEqual({
+    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null }, null)).toEqual({
       p_task: 't1',
       p_details: '',
       p_rego: null,
@@ -11,11 +11,12 @@ describe('update_task arguments', () => {
       p_start_by: null,
       p_done_by: null,
       p_expected_edited_at: null,
+      p_assigned_to: null,
     })
   })
 
   it('sends the version the person was looking at, so the database can refuse a stale change', () => {
-    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null }
+    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null, assignedTo: null }
     expect(updateTaskArgs('t1', changes, '2026-11-24T09:30:00.123456+00:00').p_expected_edited_at).toBe('2026-11-24T09:30:00.123456+00:00')
   })
 })
@@ -39,6 +40,7 @@ describe('database rows to app shapes', () => {
         finish_note: null,
         flagged: false,
         edited_at: '2026-11-24T01:30:00+00:00',
+        assigned_to: 'u-eyad',
       }),
     ).toEqual({
       id: 'a1',
@@ -56,6 +58,7 @@ describe('database rows to app shapes', () => {
       finishNote: null,
       flagged: false,
       editedAt: '2026-11-24T01:30:00+00:00',
+      assignedTo: 'u-eyad',
     })
   })
 
@@ -84,19 +87,20 @@ describe('database rows to app shapes', () => {
       vertical: false,
       sectionId: 's1',
     })
-    expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, target_staff_id: null, rego: 'GBA101' })).toEqual({
+    expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, target_staff_id: null, rego: 'GBA101', note: 'Moved to Moorhouse for the weekend' })).toEqual({
       at: '2026-11-24T01:00:00+00:00',
       staffId: 'u1',
       action: 'sorted_myself',
       taskId: null,
       rego: 'GBA101',
+      note: 'Moved to Moorhouse for the weekend',
     })
   })
 })
 
 describe('app shapes to function arguments', () => {
   it('leaves out blank fields so the database defaults apply', () => {
-    expect(createTaskArgs({ type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null })).toEqual({
+    expect(createTaskArgs({ type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null })).toEqual({
       p_type: 'Other',
       p_details: '',
     })
@@ -104,10 +108,18 @@ describe('app shapes to function arguments', () => {
 
   it('passes every field that is set, plus the lock choice', () => {
     const args = createTaskArgs(
-      { type: 'Groom car', details: 'x', rego: 'GBA101', priority: 'high', startBy: null, doneBy: '2026-11-24T02:00:00.000Z' },
+      { type: 'Groom car', details: 'x', rego: 'GBA101', priority: 'high', startBy: null, doneBy: '2026-11-24T02:00:00.000Z', assignedTo: null },
       'queue',
     )
     expect(args).toEqual({ p_type: 'Groom car', p_details: 'x', p_rego: 'GBA101', p_priority: 'high', p_done_by: '2026-11-24T02:00:00.000Z', p_choice: 'queue' })
+  })
+
+  it('sends who the job is for, and a car note, only when set', () => {
+    const draft = { type: 'Other' as const, details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'u-eyad' }
+    expect(createTaskArgs(draft).p_assigned_to).toBe('u-eyad')
+    const car = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' as const }
+    expect(saveCarArgs(car, false, 'Moved for the weekend').p_note).toBe('Moved for the weekend')
+    expect(saveCarArgs(car, false)).not.toHaveProperty('p_note')
   })
 
   it('saves a parked car with its bay, and an unparked one without', () => {

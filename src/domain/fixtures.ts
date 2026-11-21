@@ -1,6 +1,6 @@
 import type { Task } from './types.ts'
 
-/** Test helper: a queued Medium-blank task from Rosie, with any field overridden. */
+/** Test helper: a queued Medium-blank task from Rosie for Eyad, with any field overridden. */
 export function makeTask(over: Partial<Task> = {}): Task {
   return {
     id: 't1',
@@ -18,6 +18,7 @@ export function makeTask(over: Partial<Task> = {}): Task {
     finishNote: null,
     flagged: false,
     editedAt: null,
+    assignedTo: 'eyad',
     ...over,
   }
 }

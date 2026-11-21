@@ -30,6 +30,7 @@ export const toHistoryRow = (r: Database['public']['Views']['job_history']['Row'
   flagged: r.flagged ?? false,
   details: r.details ?? '',
   note: r.note,
+  groomer: r.assigned_to,
 })
 
 export const toSection = (r: Row<'sections'>): Section => ({
@@ -72,9 +73,17 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   finishNote: r.finish_note,
   flagged: r.flagged,
   editedAt: r.edited_at,
+  assignedTo: r.assigned_to,
 })
 
-export const toLog = (r: Row<'task_log'>): LogEntry => ({ at: r.at, staffId: r.staff_id, action: r.action, taskId: r.task_id, rego: r.rego })
+export const toLog = (r: Row<'task_log'>): LogEntry => ({
+  at: r.at,
+  staffId: r.staff_id,
+  action: r.action,
+  taskId: r.task_id,
+  rego: r.rego,
+  note: r.note,
+})
 
 /** Blank fields are left out, so the function's defaults (null) apply. */
 export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'create_task'> {
@@ -86,6 +95,7 @@ export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'cre
     ...(draft.startBy && { p_start_by: draft.startBy }),
     ...(draft.doneBy && { p_done_by: draft.doneBy }),
     ...(choice && { p_choice: choice }),
+    ...(draft.assignedTo && { p_assigned_to: draft.assignedTo }),
   }
 }
 
@@ -102,15 +112,17 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEdi
     p_start_by: changes.startBy,
     p_done_by: changes.doneBy,
     p_expected_edited_at: expectedEditedAt,
+    p_assigned_to: changes.assignedTo,
   } as Args<'update_task'>
 }
 
-export function saveCarArgs(car: Car, isNew: boolean): Args<'save_car'> {
+export function saveCarArgs(car: Car, isNew: boolean, note?: string): Args<'save_car'> {
   return {
     p_rego: car.rego,
     p_make: car.make,
     p_colour: car.colour,
     ...(car.yardId && car.slot && { p_yard: car.yardId, p_slot: car.slot }),
     p_is_new: isNew,
+    ...(note && { p_note: note }),
   }
 }

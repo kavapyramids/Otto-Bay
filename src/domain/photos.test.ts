@@ -24,6 +24,12 @@ describe('photos on jobs (Phase 6, task 2)', () => {
     expect(photoProblem(who('eyad'), { ...done, status: 'in_progress' }, 0, 1)).toBe('Photos go on a finished job.')
   })
 
+  it("only on the groomer's own job, never another groomer's or an Any-groomer one", () => {
+    expect(photoProblem(who('charlie'), done, 0, 1)).toBe('You are not allowed to do that.')
+    expect(photoProblem(who('eyad'), { ...done, assignedTo: null }, 0, 1)).toBe('You are not allowed to do that.')
+    expect(photoProblem(who('charlie'), { ...done, assignedTo: 'charlie' }, 0, 1)).toBeNull()
+  })
+
   it("photosOf lists one job's photos, oldest first", () => {
     const photos = [
       { taskId: 'a', path: 'a/2.jpg', uploadedBy: 'eyad', uploadedAt: '2026-11-24T10:02:00Z' },

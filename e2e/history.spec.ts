@@ -59,7 +59,7 @@ test("car history opens from search: the rego's jobs, when it was last groomed a
   await expect(page).toHaveURL(/\/history\?rego=GBA202$/)
   const car = page.getByRole('region', { name: 'History of GBA202' })
   await expect(car).toContainText(/Groomed \d+ times? this month\./)
-  await expect(car.getByRole('list', { name: 'Status changes' })).toContainText('Status changed by Eyad')
+  await expect(car.getByRole('list', { name: 'Car changes' })).toContainText('Status changed by Eyad')
   for (const job of await pastJobs(page).all()) await expect(job).toContainText('GBA202')
 })
 
@@ -74,7 +74,7 @@ test('Tracy downloads the filtered list as CSV', async ({ page }) => {
   expect(file.suggestedFilename()).toMatch(/^groomers-bay-history-\d{4}-\d{2}-\d{2}\.csv$/)
   const csv = await (await file.createReadStream()).toArray()
   const lines = Buffer.concat(csv).toString('utf8').trim().split('\r\n')
-  expect(lines[0]).toBe('Date,Outcome,Job type,Rego,Asked by,Flagged,Details,Note')
+  expect(lines[0]).toBe('Date,Outcome,Job type,Rego,Asked by,Groomer,Flagged,Details,Note')
   expect(lines.length - 1).toBe(await pastJobs(page).count())
   expect(lines.slice(1).every((l) => l.includes(',Yes,'))).toBe(true)
 })

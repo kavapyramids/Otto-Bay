@@ -1,33 +1,54 @@
 import { yardMidnight } from '../lib/time.ts'
-import { dueTime, queueOrder } from '../../supabase/functions/_shared/alertRules.ts'
+import { dueTime, queueOrder, upNext } from '../../supabase/functions/_shared/alertRules.ts'
 import type { Staff, Task } from './types.ts'
 
 /**
- * The queue, the one-job lock, start and finish (plan section 2).
+ * The queues, the one-job lock, start, claim, release and finish (plan section 2, Phase 8 lead's notes).
+ * Each groomer has their own queue and lock; a job for Any groomer (assignedTo null) waits on the shared list.
  * All functions are pure: they return new arrays and never change their input.
  */
 
-// The queue order lives with the alert rules so the send-alerts Edge Function uses the same one. Re-exported here
-// so every existing import keeps working.
-export { dueTime, queueOrder }
+// The queue order and Up next live with the alert rules so the send-alerts Edge Function uses the same ones.
+// Re-exported here so every existing import keeps working.
+export { dueTime, queueOrder, upNext }
 
-export function isBusy(tasks: Task[]): boolean {
-  return tasks.some((t) => t.status === 'in_progress')
+export const BUSY = 'You already have a job in progress. Finish it first.'
+export const NOT_ON_BOARD = "Pick a groomer who's on the board, or Any groomer."
+
+const nameOf = (staff: Staff[], id: string | null) => staff.find((s) => s.id === id)?.name ?? 'Someone'
+const isActiveGroomer = (staff: Staff[], id: string) => staff.some((s) => s.id === id && s.role === 'groomer' && s.active)
+
+/** "For" must be an active groomer, or null for Any groomer. */
+function checkFor(staff: Staff[], assignedTo: string | null): void {
+  if (assignedTo !== null && !isActiveGroomer(staff, assignedTo)) throw new Error(NOT_ON_BOARD)
 }
 
-/** The groomer's "Now" card: the task in progress, or else the top of the queue waiting for Start. */
-export function nowTask(tasks: Task[], staff: Staff[]): Task | undefined {
-  return tasks.find((t) => t.status === 'in_progress') ?? queueOrder(tasks, staff)[0]
+export function isBusy(tasks: Task[], groomerId: string): boolean {
+  return tasks.some((t) => t.status === 'in_progress' && t.assignedTo === groomerId)
+}
+
+/** A groomer's "Now" card: their job in progress, or else the top of their Up next (Any-groomer jobs first). */
+export function nowTask(tasks: Task[], staff: Staff[], groomerId: string): Task | undefined {
+  return tasks.find((t) => t.status === 'in_progress' && t.assignedTo === groomerId) ?? upNext(tasks, staff, groomerId)[0]
+}
+
+/** The "For" picker's default: that groomer when exactly one active groomer isn't Off, else Any groomer (null). */
+export function defaultFor(staff: Staff[]): string | null {
+  const around = staff.filter((s) => s.role === 'groomer' && s.active && s.shiftStatus !== 'off')
+  return around.length === 1 ? around[0].id : null
 }
 
 export type LockChoice = 'queue' | 'self'
 
 /**
- * The one-job lock. A free groomer gets the task queued straight away. A busy groomer means the asker
- * must choose "Add to queue" or "I'll sort it myself" (which adds nothing; the caller logs it).
+ * The one-job lock, per groomer. A job for a free groomer, or for Any groomer, is queued straight away. When the
+ * named groomer has a job in progress the asker must choose "Add to queue" or "I'll sort it myself" (which adds
+ * nothing; the caller logs it).
  */
-export function placeRequest(tasks: Task[], task: Task, choice?: LockChoice): { tasks: Task[]; outcome: LockChoice | 'queued' } {
-  if (isBusy(tasks) && !choice) throw new Error('The groomer is busy: choose "Add to queue" or "I\'ll sort it myself".')
+export function placeRequest(tasks: Task[], staff: Staff[], task: Task, choice?: LockChoice): { tasks: Task[]; outcome: LockChoice | 'queued' } {
+  checkFor(staff, task.assignedTo)
+  if (task.assignedTo !== null && isBusy(tasks, task.assignedTo) && !choice)
+    throw new Error(`${nameOf(staff, task.assignedTo)} is busy: choose "Add to queue" or "I'll sort it myself".`)
   if (choice === 'self') return { tasks, outcome: 'self' }
   return { tasks: [...tasks, { ...task, status: 'queued' }], outcome: 'queued' }
 }
@@ -39,16 +60,61 @@ function update(tasks: Task[], id: string, check: (t: Task) => void, change: Par
   return tasks.map((t) => (t.id === id ? { ...t, ...change } : t))
 }
 
-export function startTask(tasks: Task[], id: string, now: Date): Task[] {
-  if (isBusy(tasks)) throw new Error('The groomer is busy: finish the current task first.')
+/** Start is for the groomer's own queued job; an Any-groomer job is taken with claimTask. */
+export function startTask(tasks: Task[], groomerId: string, id: string, now: Date): Task[] {
+  if (isBusy(tasks, groomerId)) throw new Error(BUSY)
   return update(
     tasks,
     id,
     (t) => {
       if (t.status !== 'queued') throw new Error('Only a queued task can be started.')
+      if (t.assignedTo !== groomerId) throw new Error("That job isn't in your queue.")
     },
     { status: 'in_progress', startedAt: now.toISOString() },
   )
+}
+
+/**
+ * "I'm on it": a groomer with nothing in progress takes an Any-groomer job, assigned and started in one step
+ * (claim_task in the database, so two taps at once can't both win). The loser hears who got it.
+ */
+export function claimTask(tasks: Task[], staff: Staff[], groomerId: string, id: string, now: Date): Task[] {
+  if (isBusy(tasks, groomerId)) throw new Error(BUSY)
+  return update(
+    tasks,
+    id,
+    (t) => {
+      if (t.status === 'in_progress') throw new Error(`${nameOf(staff, t.assignedTo)}'s already on it.`)
+      if (t.status !== 'queued') throw new Error('This task is already over.')
+      if (t.assignedTo !== null) throw new Error(`That job is for ${nameOf(staff, t.assignedTo)}.`)
+    },
+    { status: 'in_progress', assignedTo: groomerId, startedAt: now.toISOString() },
+  )
+}
+
+/**
+ * Put an In progress job back in the queue (who may is canRelease's call): queued again, start time cleared, for
+ * `to` (the same groomer, another active groomer) or null for Any groomer. Frees that groomer's one-job lock.
+ */
+export function releaseTask(tasks: Task[], staff: Staff[], id: string, to: string | null): Task[] {
+  checkFor(staff, to)
+  return update(
+    tasks,
+    id,
+    (t) => {
+      if (t.status !== 'in_progress') throw new Error('Only a job in progress can be put back.')
+    },
+    { status: 'queued', startedAt: null, assignedTo: to },
+  )
+}
+
+/** Off and Hide: that groomer's queued jobs move to Any groomer. Jobs in progress stay. `moved` is for the log. */
+export function moveQueuedToAny(tasks: Task[], groomerId: string): { tasks: Task[]; moved: string[] } {
+  const moves = (t: Task) => t.status === 'queued' && t.assignedTo === groomerId
+  return {
+    tasks: tasks.map((t) => (moves(t) ? { ...t, assignedTo: null } : t)),
+    moved: tasks.filter(moves).map((t) => t.id),
+  }
 }
 
 export interface FinishDetails {
@@ -56,13 +122,13 @@ export interface FinishDetails {
   flagged?: boolean
 }
 
-/** Finish with an optional note and "flag a problem" tick. The next task is then nowTask(). */
-export function finishTask(tasks: Task[], id: string, now: Date, details: FinishDetails = {}): Task[] {
+/** A groomer finishes their own job in progress, with an optional note and "flag a problem" tick. The next task is then nowTask(). */
+export function finishTask(tasks: Task[], groomerId: string, id: string, now: Date, details: FinishDetails = {}): Task[] {
   return update(
     tasks,
     id,
     (t) => {
-      if (t.status !== 'in_progress') throw new Error('Only the task in progress can be finished.')
+      if (t.status !== 'in_progress' || t.assignedTo !== groomerId) throw new Error('Only your job in progress can be finished.')
     },
     {
       status: 'done',
@@ -73,16 +139,18 @@ export function finishTask(tasks: Task[], id: string, now: Date, details: Finish
   )
 }
 
-/** What the office can change on a queued task. The type stays: a different job is a new task. */
-export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy'>
+/** What the office can change on a queued task, "For" included. The type stays: a different job is a new task. */
+export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'>
 
 export const STALE_EDIT = 'Someone just changed this job. Check it and try again.'
 
 /**
- * Who may edit is permissions.ts's call; this only refuses tasks that have started or are over, and changes made
- * from an old copy: `expectedEditedAt` is the editedAt the person was looking at. The queue re-sorts itself.
+ * Who may edit is permissions.ts's call; this only refuses tasks that have started or are over, a "For" that isn't
+ * an active groomer, and changes made from an old copy: `expectedEditedAt` is the editedAt the person was looking at.
+ * The queues re-sort themselves; editing "For" never asks the lock question.
  */
-export function editTask(tasks: Task[], id: string, changes: TaskChanges, now: Date, expectedEditedAt: string | null): Task[] {
+export function editTask(tasks: Task[], staff: Staff[], id: string, changes: TaskChanges, now: Date, expectedEditedAt: string | null): Task[] {
+  checkFor(staff, changes.assignedTo)
   return update(
     tasks,
     id,
@@ -106,10 +174,11 @@ export function cancelTask(tasks: Task[], id: string): Task[] {
   )
 }
 
-/** The groomer's "Done today": tasks finished since midnight at the yard (NZ), newest first. */
-export function doneToday(tasks: Task[], now: Date): Task[] {
+/** A groomer's "Done today": tasks finished since midnight at the yard (NZ), newest first. All groomers' without an id. */
+export function doneToday(tasks: Task[], now: Date, groomerId?: string): Task[] {
   const midnight = yardMidnight(now)
   return tasks
     .filter((t) => t.status === 'done' && t.finishedAt !== null && Date.parse(t.finishedAt) >= midnight.getTime())
+    .filter((t) => groomerId === undefined || t.assignedTo === groomerId)
     .sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
 }

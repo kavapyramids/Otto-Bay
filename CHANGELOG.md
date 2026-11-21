@@ -10,8 +10,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Added
+- **More than one groomer:** a job is for a named groomer or for **Any groomer**. The For picker defaults to Any groomer when two or more groomers aren't Off, and to that groomer when only one is. Each groomer has their own queue and their own one-job lock. The person who asked, or a manager, can change who a queued job is for
+- **"I'm on it":** a groomer takes an Any-groomer job and starts it in one tap. Two groomers tapping at once can't both get it; the second is told "Tama's already on it." A groomer's Up next shows Any-groomer jobs first, then their own queue
+- **Groomers panel** on the office board for the branch manager and general manager: each active groomer with their status and current job, **Add a groomer** and **Hide**. Hiding keeps their history. A groomer can't be hidden or change role while they have a job in progress
+- **Queued jobs move to Any groomer** when their groomer goes Off or is hidden, each logged, with an alert to the person who asked. On a break moves nothing
+- **Put a job back:** the branch manager and general manager can put a job left In progress back in the queue, or give it to another groomer or Any groomer. It's logged, the start time clears, and the person who asked is told
+- **Car notes:** adding, moving or removing a car takes an optional note (up to 200 characters), shown on the car's History
+- **By groomer** in the reports (jobs done and average job time), and a **Groomer** filter in History
+- **Alerts for several groomers:** a new job alerts the groomer it's for, or every groomer on shift when it's for Any groomer; "moved to the top" follows each groomer's own queue; claimed, moved and put-back jobs alert the person who asked, in the app and by push
+- **Sample data:** a second sample groomer, Charlie, with a few finished jobs, a queued job and an Any-groomer job
 - **Alerts when the app is closed:** the same job alerts now arrive as push notifications when the app is closed or the phone is locked (on iPhone, from the Home Screen app). "Turn on alerts" sets this up for the device, and "Turn off alerts on this device" stops it. When the app is open and on screen, only the banner shows, never a double
-- **Staff page** (`/staff`) for the branch manager and general manager: add someone (first name and role), rename them, change their role, turn a login off or back on (their history stays), and reset a PIN. A new or reset PIN shows once, hidden until tapped, and is never stored or logged. Only the general manager manages managers: the branch manager changes, resets and turns off sales and groomers only, and can't make anyone a manager. There's always at least one active general manager, nobody can turn off their own login, the groomer can't be changed mid-job, and there's one active groomer for now
+- **Staff page** (`/staff`) for the branch manager and general manager: add someone (first name and role), rename them, change their role, turn a login off or back on (their history stays), and reset a PIN. A new or reset PIN shows once, hidden until tapped, and is never stored or logged. Only the general manager manages managers: the branch manager changes, resets and turns off sales and groomers only, and can't make anyone a manager. There's always at least one active general manager, nobody can turn off their own login, and a groomer can't be changed mid-job
 - **Change PIN** for everyone, under their name: the old PIN, then the new one twice
 - **Robot check on sign-in** (Cloudflare Turnstile) and a one-minute wait after 5 wrong PINs: "Too many tries. Wait a minute and try again."
 - **Yard layout editor** for the branch manager and general manager (`/yards/edit`, linked from the map): rename a yard, add, change or remove sections of bays (rows, bays a row, which way cars face, where it sits), and add or remove single bays, with a live preview. A yard saves as one batch, a bay with a car in it can't be removed, and other devices update straight away
@@ -31,6 +40,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Offline steps in the README: a demo-data build that runs on a laptop with no internet
 
 ### Changed
+- The office board shows one row per groomer on shift ("Eyad: on GBA202", "Charlie: free") and how many jobs are waiting for Any groomer
+- Every existing job stays with the one groomer it was for, so Eyad's queue and history don't change
+- The rule "there can only be one active groomer" is gone
 - The sign-in screen lists the active staff from the database, so new staff show up without a code change
 - Live updates now come only from the job log: a signed-out listener never sees a rego or job details, even when a car is removed
 - Adding a photo to a job is logged, so other devices show it straight away

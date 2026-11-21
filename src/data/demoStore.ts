@@ -1,15 +1,15 @@
-import { readyAfterFinish } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem } from '../domain/permissions.ts'
+import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
+import { can, canCancel, canEdit, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
-import { cancelTask, editTask, finishTask, placeRequest, startTask } from '../domain/queue.ts'
+import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
-import type { AppState, DataStore, LogEntry, StaffDraft } from './store.ts'
+import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type StaffDraft } from './store.ts'
 
-/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections; v5: staff active), so old browser data is replaced. */
-export const DEMO_KEY = 'groomers-bay-demo-v5'
+/** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections; v5: staff active; v6: more groomers), so old browser data is replaced. */
+export const DEMO_KEY = 'groomers-bay-demo-v6'
 const KEY = DEMO_KEY
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -74,7 +74,10 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     const state = read()
     refuse(staffChangeProblem(actor(state, staffId), target, next, state))
     const staff = target ? state.staff.map((s) => (s.id === target.id ? next : s)) : [...state.staff, next]
-    return write(withLog({ ...state, staff }, staffId, action, {}))
+    const changed = withLog({ ...state, staff }, staffId, action, {})
+    // Hiding a groomer, or changing their role, sends their queued jobs to Any groomer (same as the database).
+    const leaves = target?.role === 'groomer' && target.active && (next.role !== 'groomer' || !next.active)
+    return write(leaves ? sendToAny(changed, staffId, target.id, `${target.name} is no longer on the board`) : changed)
   }
 
   const withRole = (draft: StaffDraft) => ({ name: draft.name.trim(), role: draft.role, rank: rankForRole(draft.role) })
@@ -83,9 +86,20 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     if (!ok) throw new Error('You are not allowed to do that.')
   }
 
-  function withLog(state: AppState, staffId: string, action: LogEntry['action'], ids: { taskId?: string | null; rego?: string | null }): AppState {
-    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null }
+  function withLog(
+    state: AppState,
+    staffId: string,
+    action: LogEntry['action'],
+    ids: { taskId?: string | null; rego?: string | null; note?: string | null },
+  ): AppState {
+    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null }
     return { ...state, log: [...state.log, entry] }
+  }
+
+  /** Queued jobs of one groomer go to Any groomer, one `reassigned` log row each with the reason (private.move_to_any). */
+  function sendToAny(state: AppState, byId: string, groomerId: string, reason: string): AppState {
+    const { tasks, moved } = moveQueuedToAny(state.tasks, groomerId)
+    return moved.reduce((s, id) => withLog(s, byId, 'reassigned', { taskId: id, rego: findTask(s, id).rego, note: reason }), { ...state, tasks })
   }
 
   function findTask(state: AppState, taskId: string): Task {
@@ -128,8 +142,9 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         finishNote: null,
         flagged: false,
         editedAt: null,
+        assignedTo: draft.assignedTo,
       }
-      const placed = placeRequest(state.tasks, task, choice)
+      const placed = placeRequest(state.tasks, state.staff, task, choice)
       const taskId = placed.outcome === 'self' ? null : task.id
       const next = write(
         withLog({ ...state, tasks: placed.tasks }, staffId, taskId ? 'created' : 'sorted_myself', { taskId, rego: draft.rego }),
@@ -140,13 +155,27 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     async startTask(staffId, taskId) {
       const state = read()
       allow(can(actor(state, staffId), 'startTask'))
-      return write(withLog({ ...state, tasks: startTask(state.tasks, taskId, now()) }, staffId, 'started', { taskId }))
+      return write(withLog({ ...state, tasks: startTask(state.tasks, staffId, taskId, now()) }, staffId, 'started', { taskId }))
+    },
+
+    async claimTask(staffId, taskId) {
+      const state = read()
+      allow(can(actor(state, staffId), 'claimTask'))
+      const tasks = claimTask(state.tasks, state.staff, staffId, taskId, now())
+      return write(withLog({ ...state, tasks }, staffId, 'claimed', { taskId, rego: findTask(state, taskId).rego }))
+    },
+
+    async releaseTask(staffId, taskId, to) {
+      const state = read()
+      allow(canRelease(actor(state, staffId)))
+      const tasks = releaseTask(state.tasks, state.staff, taskId, to)
+      return write(withLog({ ...state, tasks }, staffId, 'released', { taskId, rego: findTask(state, taskId).rego }))
     },
 
     async finishTask(staffId, taskId, details) {
       const state = read()
       allow(can(actor(state, staffId), 'finishTask'))
-      const tasks = finishTask(state.tasks, taskId, now(), details)
+      const tasks = finishTask(state.tasks, staffId, taskId, now(), details)
       const finished = withLog({ ...state, tasks }, staffId, 'finished', { taskId })
       // A finished Groom job makes the car Ready (same as finish_task in the database).
       const task = findTask(finished, taskId)
@@ -167,7 +196,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       allow(canEdit(actor(state, staffId), findTask(state, taskId)))
       // Tidied the same way as update_task in the database.
       const tidy = { ...changes, details: changes.details.trim(), rego: changes.rego?.trim().toUpperCase() || null }
-      const tasks = editTask(state.tasks, taskId, tidy, now(), expectedEditedAt)
+      const tasks = editTask(state.tasks, state.staff, taskId, tidy, now(), expectedEditedAt)
       return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))
     },
 
@@ -177,12 +206,14 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       allow(can(me, 'setShift'))
       if (me.shiftStatus === status) return state
       const staff = state.staff.map((s) => (s.id === staffId ? { ...s, shiftStatus: status } : s))
-      return write(withLog({ ...state, staff }, staffId, 'shift_changed', {}))
+      const changed = withLog({ ...state, staff }, staffId, 'shift_changed', {})
+      return write(status === 'off' ? sendToAny(changed, staffId, staffId, `${me.name} is off`) : changed)
     },
 
-    async saveCar(staffId, car, isNew = false) {
+    async saveCar(staffId, car, isNew = false, note) {
       const state = read()
       allow(can(actor(state, staffId), 'editCars'))
+      const kept = cleanNote(note)
       const exists = state.cars.some((c) => c.rego === car.rego)
       if (isNew && exists) throw new Error('Rego already exists')
       checkParking(state, car)
@@ -190,7 +221,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const cars = exists
         ? state.cars.map((c) => (c.rego === car.rego ? { ...car, status: c.status } : c))
         : [...state.cars, { ...car, status: 'needs_groom' as const }]
-      return write(withLog({ ...state, cars }, staffId, 'car_saved', { rego: car.rego }))
+      return write(withLog({ ...state, cars }, staffId, 'car_saved', { rego: car.rego, note: kept }))
     },
 
     async setCarStatus(staffId, rego, status) {
@@ -203,12 +234,13 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return write(withLog({ ...state, cars }, staffId, 'car_status', { rego }))
     },
 
-    async removeCar(staffId, rego) {
+    async removeCar(staffId, rego, note) {
       const state = read()
       allow(can(actor(state, staffId), 'editCars'))
+      const kept = cleanNote(note)
       if (!state.cars.some((c) => c.rego === rego)) throw new Error(`Unknown car: ${rego}`)
       const cars = state.cars.filter((c) => c.rego !== rego)
-      return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego }))
+      return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego, note: kept }))
     },
 
     async saveYardLayout(staffId, layout) {
@@ -286,7 +318,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
 
     async carStatusLog(rego) {
       return read()
-        .log.filter((e) => e.action === 'car_status' && e.rego === rego)
+        .log.filter((e) => CAR_ACTIONS.includes(e.action) && e.rego === rego)
         .reverse()
     },
 
