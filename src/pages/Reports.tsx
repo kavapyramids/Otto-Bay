@@ -20,14 +20,13 @@ export default function Reports() {
   if (!can(me, 'viewReports')) return <Navigate to="/office" replace />
 
   const r = buildReport(state.tasks, state.log, state.staff, range, now)
-  const groomer = state.staff.find((s) => s.role === 'groomer')?.name ?? 'The groomer'
   const stats = [
     { label: 'Jobs done', value: String(r.jobsDone) },
     { label: 'Average wait', value: minLabel(r.avgWaitMin), note: 'From asking to Start' },
     { label: 'Average job', value: minLabel(r.avgJobMin), note: 'From Start to Finish' },
     { label: 'Finished late', value: String(r.late), note: 'After the Done by time', alert: r.late > 0 },
     { label: 'Flagged', value: String(r.flagged), alert: r.flagged > 0 },
-    { label: 'Sorted it myself', value: String(r.sortedMyself), note: `When ${groomer} was busy` },
+    { label: 'Sorted it myself', value: String(r.sortedMyself), note: "When the groomer was busy" },
   ]
 
   return (

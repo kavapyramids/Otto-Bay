@@ -223,3 +223,38 @@ Use these exactly, in the app, the demo store and the database. In messages, `<j
   - phone alerts, and "car is ready" emails to the person who asked, with an on/off switch.
 - Phase 11: security audit, plus connecting Supabase to GitHub after the migration history is lined up.
 - More branches and app store versions (parked).
+
+## Phase 8 done
+
+Built on branch `phase-8-more-groomers`, 21 Nov 2026. The code and tests are done. Nothing is live yet: the migration, the `send-alerts` redeploy and the production deploy each wait for Karlos's OK after the PR is merged.
+
+### Done
+- **Jobs for a groomer or Any groomer (tasks 1, 3, 8):** `tasks.assigned_to`, the "For" picker on new and edited jobs, a one-job lock per groomer, "I'm on it" (`claim_task`), "Put back in queue" and "Give to another groomer" for Tracy and RJ (`release_task`), and Off, Hide or a role change moving queued jobs to Any groomer. The rules are in `src/domain/queue.ts` and `permissions.ts`, and again in migration `20261127000000_more_groomers.sql` and the demo store.
+- **Groomers panel (task 2):** on the office board for Tracy and RJ, below the task board. Add reuses the Staff page's form and PIN card; Hide turns the login off.
+- **Alerts (task 4):** `_shared/alertRules.ts` sends a new job to the groomer it's for, or to every On shift groomer for Any groomer; claimed, moved and put-back jobs alert the person who asked. The push trigger fires for the three new actions.
+- **Car notes (task 5):** an optional note on add, move and remove, shown in the car's history.
+- **Board, reports and history (task 6):** one status row per groomer, the groomer's Now, Up next (Any groomer first) and Done today, a By groomer report, and a Groomer filter on History.
+- **Sample data, checks and docs (task 7):** Charlie with three finished jobs and one queued, one Any-groomer job (45 jobs in all); `check-live.mjs` covers the new rules; five new e2e flows in `e2e/groomers.spec.ts`; README, CHANGELOG and CLAUDE.md.
+- **Checks:** 321 unit tests, 41 e2e runs (1 phone-only skip), typecheck, lint (0 errors), build and `deno check` on `send-alerts` pass. Code, security and database reviews found no critical issues and one high (a deadlock between the staff row lock and foreign-key checks, fixed with `for no key update`); the medium and low findings are fixed.
+
+### Decisions made along the way
+- A groomer finishes only their own job in progress.
+- A groomer changed to another role loses their queue to Any groomer, the same as a Hide.
+- Start and "I'm on it" are on the Now card only, so the queue order can't be skipped.
+- Messages use the groomer's name, never "his" or "her".
+- Car history says "Added or moved by", because the log can't tell an add from a move.
+- The migration refuses to run unless there is exactly one active groomer, so old jobs can't be given to the wrong person.
+- A tab still running the old app is asked to refresh when it edits a job.
+
+### After the merge (each with Karlos's OK, in this order)
+1. Apply migration `20261127000000` through the Supabase MCP, **before** Charlie's login exists.
+2. Redeploy `send-alerts` (`send-alerts/index.ts` and `_shared/alertRules.ts`).
+3. Production deploy through the Vercel API, straight after the migration; check `/`, `/office`, `/groomer` and `/staff`.
+4. Karlos adds Charlie (a groomer) on the Staff page.
+5. Run `check-live.mjs` (it resets the board), then the security advisors.
+
+### Not done / later
+- The migration was checked by reading and by three reviewers, not run against a Postgres: there's none on this PC. Its first run is step 1.
+- Hiding or turning Off a groomer with many queued jobs sends one push per job to each asker.
+- An Off or on-break groomer can still start or claim a job: status is information only, as before.
+- The groomer isn't shown on Done cards on the office board (it's in History and Reports).
