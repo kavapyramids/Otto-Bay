@@ -108,3 +108,80 @@ Ask Karlos before each step:
   2. **Sections as a list on phones.** Each section ("Left fence", "Front row") is a card with its bays in a wrapped grid at full tap size, and the drawn map stays for tablets and laptops.
   3. **Both:** a small fitted overview at the top to tap, then the chosen section at full size below.
 - Keep bays at least 44px to tap when zoomed in, keep `/yards?car=REGO` jumping to the right bay, and check the yard editor still works.
+- **What the audit found about the map (22 Nov):** `BayMap.tsx` forces the drawing to at least 1.69 times its natural width on phones so each bay is 44px to tap. The sample Main yard becomes about 880px wide in a 343px box, so about 40% shows. Fitted to the width, bays would be about 17 by 29px with 7px rego text: an overview only, too small to tap. The list option reuses `shownStatus`, `slotLabel`, `StatusTag` and `onPick` (about 35 lines) and also fixes findings H7 and M19 below.
+
+## Audit findings (22 Nov 2026)
+
+**How it was done.** Five workers that wrote none of the code, each read-only: database (all 20 migrations, final state), Edge Functions and sign-in, browser security, code quality and tests, accessibility with click paths and performance. The lead ran the live checks, all read-only: the Supabase security and performance advisors, grants, policies and function definitions on live, a signed-out probe of every table, function and the bucket, production response headers, the Cloudflare widget, the Vercel project, and `npm audit`. `claude-security:scan` only starts from its own menu (`/claude-security`), so it was not run; Karlos can run it if he wants a second pass. `check-live.mjs` was not run in the audit because it resets the board (see H3).
+
+**Result: no critical findings. 8 high, 19 medium, the rest low.** Nothing lets a signed-out visitor read or change data today.
+
+### Checked and sound
+- **Live matches the repo.** All 49 functions, every table grant and every policy on live are identical to a fresh local database built from the 20 migrations (compared by hash). The migration-history repair is bookkeeping only.
+- **Signed-out visitors get nothing:** every table returns no rows or "permission denied", the bucket lists nothing, the PIN functions and `reset_demo` refuse, and sign-ups are off.
+- **Row-level security** is on for every table; every read needs an active staff login; there are no write policies, so every write goes through a function that checks the caller. A turned-off login's token can do nothing.
+- **Every SECURITY DEFINER function** has an empty `search_path`; the PIN functions are service-role only; rank rules hold (manager over sales and groomers only, GM over everyone, the last GM can't be removed).
+- **Client rules match the SQL rules** (queue, lock, claim, release, finish, permissions). No disagreement found.
+- **Sign-in functions:** the robot check fails closed; no log line prints a PIN, derived password, token, email or the pepper; replies don't reveal whether an email or PIN exists; Forgot PIN tokens are random, hashed, single use and short-lived; `send-alerts` compares its secret in constant time and can only post to the four real push services.
+- **The caller's address reaches the functions on live** (60 different address hashes in 80 recorded tries), so people are not sharing one lockout bucket. A worker raised this as a risk; it is ruled out.
+- **Browser:** CSP, HSTS, no-frame, nosniff, Referrer-Policy and Permissions-Policy are all on production; no inline scripts; no `innerHTML` anywhere; URL parameters are never rendered as HTML; the reset token is cleared from the address bar; the service worker caches nothing and only opens three fixed pages; no secrets in the bundle or in git history; `npm audit` is 0 for production and dev.
+- **Database log:** `log_statement` is `ddl` and parameter logging on errors is 0, so PINs do not reach the log. `auto_explain` would log parameters of a query slower than 10 seconds; API calls are cut at 8.
+- **Realtime:** only `task_log` is published, and inserts are checked against the staff-only policy.
+- **Cloudflare:** one widget, hostname `groomers-bay.vercel.app`, managed mode. **Vercel:** previews need a login, production is public as intended.
+- **Supabase advisors:** no errors. Warnings: 23 functions callable by signed-in users (intended; each checks the caller), leaked-password protection off (not useful here: Auth passwords are derived values), 3 private tables with RLS and no policy (intended), 6 unused indexes (too little traffic to judge).
+
+### High
+- **H1. A 6-number PIN can be guessed through PIN-only sign-in.** One guess is checked against every active login. The limits allow 2,400 wrong tries a day shop-wide (100 an hour, 5 addresses needed). With 9 logins on 6 numbers that is about a 2% chance a day of signing in as somebody, about 50% in a month. With every PIN at 8 numbers it is about 0.02% a day. *Show it:* `pin_sign_in.sql:137-143`, `guard.ts:16`; five addresses each sending 5 wrong PINs every 15 minutes are never stopped. *Fix:* reset everyone to 8 numbers, then raise `SIGN_IN_PIN_MIN` to 8; add a daily PIN-only budget (for example 30 an hour and 150 a day).
+- **H2. A login still on its old raw PIN can be guessed straight through Supabase Auth's own password sign-in,** which has no per-person lockout. Six logins on live today. Turning `LEGACY_RAW_PINS` off does not close it; only a sign-in or a reset of each login does. *Show it:* `POST /auth/v1/token?grant_type=password` with a login's email and a 6-number guess. *Fix:* reset the six logins now; add an Auth hook that refuses every password sign-in (the app never uses one), proved on the local stack first.
+- **H3. "Reset demo data" wipes the real board.** A GM's button (`OfficeDashboard.tsx:325`) and `reset_demo` delete every job, car and job-history row and leave the photo files behind. `check-live.mjs` calls it six times, and also turns Jean off and on and hides Charlie. Fine while the board holds sample data; data loss once Miles uses it. *Fix:* a database switch (demo mode on or off) that `reset_demo` checks; hide the button when it is off; `check-live.mjs` refuses to reset unless told to, and signs its nine sessions out at the end.
+- **H4. A save that worked can be reported as failed.** Every write is "call the function, then reload everything" (`supabaseStore.ts:101-160`); if the reload fails, the person sees an error and the old screen. Send a job again and it is created twice; Start again and the groomer is told they already have a job. *Show it:* block `rest/v1/tasks` in devtools after pressing Send. *Fix:* tell a failed reload apart from a failed save, and reload again when a write throws.
+- **H5. Finishing a job with photos can lose the photos.** If the upload fails after the finish worked (`GroomerDashboard.tsx:66-86`), the job is done, the dialog closes on the next reload, and there is nowhere to add photos later. *Fix:* keep the dialog on a "Retry photos" step.
+- **H6. When the robot check can't load, Sign in is greyed out with no reason given** (`Captcha.tsx:66` drops the error). Likely on workshop wifi. *Fix:* show a message and a Try again button.
+- **H7. On a phone, tapping a bay shows nothing.** The car panel opens below the map and its key, off screen, and focus doesn't move (`YardMap.tsx:32, 85-96`). *Fix:* scroll to and focus the panel; solved for free by the phone list (map section above).
+- **H8. Reset PIN on the Staff page is one tap with no "are you sure",** and resetting a second person replaces the first person's new PIN on screen before it has been passed on (`Staff.tsx:212-221, 53`). *Fix:* confirm like Turn off does, and lock the other Reset buttons while a PIN is showing.
+
+### Medium
+Security:
+- **M1. After a PIN reset or change, a stolen device keeps working for up to an hour** (until its access token expires). Only turning the login off stops it at once. *Fix:* `private.is_staff()` and `private.caller()` also check the session still exists.
+- **M2. A person can set their own Auth password to a number (`PUT /auth/v1/user`) and sign-in accepts it as their PIN,** skipping the unique-PIN and 8-number rules; set to someone else's PIN it locks both out of PIN-only sign-in. *Fix:* skip the raw-PIN compare for logins marked `pin_hmac`; H2's hook covers the rest. Changing their own Auth email the same way is unproven and depends on Auth settings (checklist below).
+- **M3. A manager or GM can reset their own PIN, or set their own work email and use Forgot PIN, without knowing the old PIN** (an unlocked office tablet is enough). *Fix:* refuse self in `log_pin_reset` and `set_work_email`; Change PIN stays the only way.
+- **M4. Any groomer can upload a 5 MB file into any job's folder, without limit** (Phase 8 item, confirmed). It can't be attached to a job, but it can fill the free 1 GB. *Fix:* the policy checks the job is the uploader's own, is done, and has fewer than 3 photos.
+- **M5. Outsiders can lock people out.** 30 wrong tries an hour on a known work email locks its owner out for an hour; three Forgot PIN requests an hour on one email use up the shop's 50 emails a day in about 17 hours; each request cancels the person's live link; 100 wrong PIN-only tries an hour closes PIN-only for everyone (known). *Fix:* cap reset emails per person (3 a day), don't cancel a live link from a different address, take the lock before the 100 check.
+- **M6. Five wrong PINs in 15 minutes from the yard's shared internet address lock every sign-in at the yard for 15 minutes.** *Fix:* a higher limit for an address that has had a successful sign-in recently.
+- **M7. Table grants are wider than needed.** Signed-out and signed-in roles hold insert, update and delete (and truncate on `sections` and `task_photos`) on the tables. Row-level security blocks every write today; one careless future policy would open them. *Fix:* revoke them, and change the defaults for new tables and functions.
+- **M8. `create-logins.mjs` run against live turns every turned-off sample login back on, resets roles and names, and gives everyone a 6-number raw PIN,** with no prompt. *Fix:* make it ask for the project ref, skip turned-off logins, and make 8-number PINs.
+- **M9. A push subscription can outlive sign-out** when the sign-out happens offline, so a shared device keeps getting that person's alerts (`state.tsx:107-116`). *Fix:* always unsubscribe locally.
+- **M10. Unexpected database and Auth error text is shown to the user as is** (constraint and function names). *Fix:* known messages pass, everything else becomes "Something went wrong. Try again."
+- **M11. Fonts load from Google on every page view** (each device's address goes to Google; a third-party stylesheet). *Fix:* self-host the three families and drop Google from the CSP.
+
+App behaviour:
+- **M12. The car form goes stale:** if someone else moves the car while the form is open, Save writes the old bay back (`YardMap.tsx:85`). *Fix:* key the form on the car's bay, colour and make.
+- **M13. Cancel job, Put back in queue and Give to another groomer happen at once** with no confirm; the give-to dropdown fires on change, easy to hit by accident on a phone.
+- **M14. An unknown address or a crash shows React Router's developer error page** (`main.tsx` has no catch-all or error screen).
+- **M15. A second tap while a save is in flight is dropped silently** and Done and Send show no "Sending" state (`state.tsx:88`).
+- **M16. Photo links expire after an hour,** so an Office screen left open shows broken thumbnails; every thumbnail downloads the full 1600px photo.
+- **M17. The finish note has no length limit on screen but the database stops at 500,** and the groomer gets a raw database message.
+- **M18. "Show older jobs" can repeat a row** when a job finishes between pages (offset paging). Suspected, not reproduced.
+- **M19. Accessibility:** placeholder text is 3.28:1 in light mode (needs 4.5); empty bay outlines are 1.36:1 (needs 3); white on a Grey car is 4.31:1; the map is about 40 tab stops with no arrow keys; result messages in Change PIN and Reset PIN are often not announced; the alert banner disappears after 10 seconds and its close button is 20px wide; a failed form drops focus; refusals appear at the top of the page, out of sight after scrolling; no skip link and every page is titled "Groomers Bay".
+- **Rego search results probably can't be tapped on an iPhone** (`RegoSearch.tsx:30-32` closes the list on blur; the name menu already guards against this). Suspected: Karlos to try it on his iPhone, or test in WebKit.
+
+Tests, performance and docs:
+- The Supabase data path has almost no tests (6, none for the job writes), e2e runs on the demo store only, the SQL rules have no CI test, CI doesn't run lint, the sample-data test passes by accident for today's jobs, and one Staff test is flaky under load.
+- The app is one 731 kB file (212 kB zipped); every realtime event and every save reloads every table, twice for your own save. Fine at today's size.
+- `docs/plan.md` section 2 still describes one groomer and says a High job goes to the top; since Phase 8 Any-groomer jobs come first.
+
+### Low
+Robot-check hostname and action not checked; `manage-staff` sends a new PIN without `no-store`; `set_staff_active` callable directly (skips the ban step); rate-limit hashes keyed with the service-role key (rotating it resets the limits); sign-in token lasts as long as Auth's email OTP setting; a failed Forgot PIN password write uses up the link; a changed work email leaves an old reset link working for 30 minutes; two people choosing the same PIN at the same instant (known); the upgrade race (known, goes with the raw-PIN path); yard layout saves at the same instant could cross sections (suspected); `task_log` has no index on `at` and orphan photo files are never removed; two log lines print a login name; migrations can't be replayed (known); missing `worker-src`, `manifest-src` and COOP headers; CI actions pinned by tag not hash; a production build with missing settings falls back to demo mode instead of failing; fold choices left in `localStorage` after sign-out; times shown in device time but alerts in NZ time; failed car-history and CSV loads show the wrong message; CSV export gated by the yards permission; a failed push registration still says alerts are on; a stale "For" choice in Send a job; drawer closes on a drag that ends outside; smooth scroll ignores reduced motion; unused exports and 5 lint warnings; both logos download; `docs/plan.md` header and the Phase 9 mock-up file are stale.
+
+### For Karlos to read off the dashboards (the tools can't)
+- Supabase, Authentication: JWT expiry (M1), "Secure email change" and "Confirm email" (M2), Email OTP expiry (set to 300 seconds), the sign-in rate limit, and that the Turnstile check is on.
+- Supabase, Data API: exposed schemas are `public` and `graphql_public` only.
+- Vercel: team members and who can deploy; environment variable names.
+
+### Proposed fix order (waiting on Karlos)
+1. **Today, no code:** Tracy or RJ resets the six raw-PIN logins and Martin to 8 numbers, and adds work emails (closes most of H1 and H2).
+2. **Sign-in and database hardening** (one migration, three function redeploys): H1 budget, H2 hook, M1 to M7, and the low items that fit.
+3. **Demo switch and scripts:** H3, M8.
+4. **App fixes:** H4 to H8, M9 to M18.
+5. **Phone map** (Karlos picks the option), with M19's accessibility fixes.
+6. **Tests and CI, performance, docs, then the migration-history repair and the GitHub integration.**

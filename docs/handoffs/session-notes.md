@@ -4,7 +4,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 
 ## Where the project stands
 - **Live:** https://groomers-bay.vercel.app, Phases 1 to 10. Phase 10 (profile, sign-in with no names, work emails) merged as [PR #13](https://github.com/kavapyramids/Groomers-Bay/pull/13) and [PR #14](https://github.com/kavapyramids/Groomers-Bay/pull/14) and went live on 22 Nov 2026 (deployment `dpl_AnVK8qwzVFngQqmtHxhbeTbCZDE8`, commit `9a030b1`; migrations `work_emails`, `pin_sign_in`, `forgot_pin`; functions `pin-sign-in` v1, `forgot-pin` v1, `manage-staff` v7, `send-alerts` v8).
-- **In progress:** nothing. Phase 11 (security audit) starts after Karlos runs `/compact`.
+- **In progress:** Phase 11 on branch `phase-11-security-audit`. The audit is done (22 Nov): no critical findings, 8 high, 19 medium, written up in `phase-11.md` under "Audit findings". Waiting on Karlos for the fix plan, the demo-reset decision and the phone map option. The local Supabase stack is running for fix testing.
 - **Next:** Phase 11 (security audit, then database deploys from GitHub). Parked: more branches and app store versions.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
