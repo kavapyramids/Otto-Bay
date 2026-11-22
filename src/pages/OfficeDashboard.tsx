@@ -36,7 +36,7 @@ const noSlot = () => null
 
 /** The office page (Phase 9, Direction A): today's numbers, the board by groomer, folded extras, recent activity. */
 export default function OfficeDashboard() {
-  const { state, now, act, error, clearError } = useApp()
+  const { state, now, act, busy, error, clearError } = useApp()
   const me = useMe()
   const [sent, say] = useStatus()
   const focusJob = useFocusJob()
@@ -146,7 +146,7 @@ export default function OfficeDashboard() {
   const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
   // Cancel, Put back and Give to another groomer each ask first (the same inline question as Turn off on the Staff page).
-  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; go: () => void } | null>(null)
+  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; go: () => Promise<unknown> } | null>(null)
   const askBox = (t: Task) =>
     asking?.id === t.id && (
       <div role="group" aria-label="Are you sure?" className="basis-full space-y-2 rounded-sm bg-overdue-tint p-3">
@@ -155,12 +155,10 @@ export default function OfficeDashboard() {
           <button
             type="button"
             className={BTN_MAIN}
-            onClick={() => {
-              setAsking(null)
-              asking.go()
-            }}
+            disabled={busy}
+            onClick={() => void asking.go().finally(() => setAsking(null))}
           >
-            {asking.yes}
+            {busy ? 'Saving…' : asking.yes}
           </button>
           <button type="button" className={BTN_44} onClick={() => setAsking(null)}>
             Keep it as it is
@@ -183,7 +181,7 @@ export default function OfficeDashboard() {
     canCancel(me, t) && (
       <More label={jobName(t)}>
         <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() =>
-            setAsking({ id: t.id, text: `Cancel ${jobName(t)}? It leaves the queue and can't be brought back.`, yes: 'Cancel job', go: () => void doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
+            setAsking({ id: t.id, text: `Cancel ${jobName(t)}? It leaves the queue and can't be brought back.`, yes: 'Cancel job', go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
           }
         >
           Cancel job
@@ -202,7 +200,7 @@ export default function OfficeDashboard() {
             <button
               type="button"
               className={BTN_44}
-              onClick={() => setAsking({ id: t.id, text: `Put ${jobName(t)} back in ${nameOf(t.assignedTo)}'s queue?`, yes: 'Put back in queue', go: () => void release(t, t.assignedTo, `Put ${jobName(t)} back in the queue.`) })}
+              onClick={() => setAsking({ id: t.id, text: `Put ${jobName(t)} back in ${nameOf(t.assignedTo)}'s queue?`, yes: 'Put back in queue', go: () => release(t, t.assignedTo, `Put ${jobName(t)} back in the queue.`) })}
             >
               Put back in queue
             </button>
@@ -211,7 +209,7 @@ export default function OfficeDashboard() {
               value=""
               onChange={(e) => {
                 const to = e.target.value === 'any' ? null : e.target.value
-                setAsking({ id: t.id, text: `Give ${jobName(t)} to ${nameOf(to)}?`, yes: `Give to ${nameOf(to)}`, go: () => void release(t, to, `Gave ${jobName(t)} to ${nameOf(to)}.`) })
+                setAsking({ id: t.id, text: `Give ${jobName(t)} to ${nameOf(to)}?`, yes: `Give to ${nameOf(to)}`, go: () => release(t, to, `Gave ${jobName(t)} to ${nameOf(to)}.`) })
               }}
               className="min-h-11 w-auto max-w-full"
             >
@@ -378,10 +376,10 @@ export default function OfficeDashboard() {
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>
           {editing ? (
             // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
-            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
+            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} busy={busy} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
           ) : (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} error={error} />
+            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
           )}
         </Drawer>
       ) : null}

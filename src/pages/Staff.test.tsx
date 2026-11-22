@@ -191,3 +191,19 @@ describe('Change PIN', () => {
     expect(document.activeElement).toBe(line)
   })
 })
+
+describe('own row and busy buttons (Phase 11)', () => {
+  it('your own row has a Change PIN link to your profile instead of Reset PIN; others keep Reset PIN', async () => {
+    renderPage(<Staff />, pinBackend())
+    expect(await screen.findByRole('button', { name: "Reset Rosie's PIN" })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: "Reset RJ's PIN" })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Change PIN' }).getAttribute('href')).toBe('/profile#change-pin')
+  })
+
+  it('Add says Saving… and is off while the new person is being saved', async () => {
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { addStaff: () => new Promise(() => {}) }))
+    await userEvent.type(await screen.findByLabelText('First name'), 'Sam')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect((await screen.findByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})

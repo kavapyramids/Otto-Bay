@@ -152,7 +152,7 @@ interface CarPanelProps {
 
 /** Details of the tapped car; for the groomer, a form to add, edit, move (to any yard) or remove it. */
 function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
-  const { state, me, act } = useApp()
+  const { state, me, act, busy } = useApp()
   const [params, setParams] = useSearchParams()
 
   const shown = shownStatus(car, state.tasks)
@@ -284,12 +284,12 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
         <input name="note" maxLength={NOTE_MAX} autoComplete="off" placeholder="Came back from the panel shop" />
       </label>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className={BTN_MAIN}>
-          {isNew ? 'Add car' : 'Save'}
+        <button type="submit" className={BTN_MAIN} disabled={busy}>
+          {busy ? 'Saving…' : isNew ? 'Add car' : 'Save'}
         </button>
         {!isNew && (
-          <button type="button" onClick={(e) => void remove(noteOf(new FormData(e.currentTarget.form!)))} className={BTN}>
-            Remove car
+          <button type="button" onClick={(e) => void remove(noteOf(new FormData(e.currentTarget.form!)))} className={BTN} disabled={busy}>
+            {busy ? 'Saving…' : 'Remove car'}
           </button>
         )}
       </div>

@@ -15,7 +15,7 @@ export interface Bar {
   count: number
 }
 
-export interface Report {
+interface Report {
   jobsDone: number
   /** Whole minutes from asking to Start, or null with no jobs. */
   avgWaitMin: number | null
@@ -105,7 +105,7 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
 }
 
 /** Today at the yard (Phase 9): the strip on the office page and its job chart. Both come from tasks and staff alone. */
-export type JobStatus = 'waiting' | 'on_the_go' | 'done'
+type JobStatus = 'waiting' | 'on_the_go' | 'done'
 
 export interface JobRow {
   id: string

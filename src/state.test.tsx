@@ -121,3 +121,14 @@ describe('act (Phase 11)', () => {
     expect(await screen.findByRole('button', { name: 'Go' })).toBeTruthy()
   })
 })
+
+describe('Loading screen', () => {
+  it('is a status message so it is announced', async () => {
+    render(
+      <AppProvider backend={fakeBackend('u-rosie', () => new Promise(() => {}))}>
+        <Who />
+      </AppProvider>,
+    )
+    expect((await screen.findByRole('status')).textContent).toBe('Loading…')
+  })
+})

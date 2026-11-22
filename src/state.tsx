@@ -138,7 +138,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
     }
     return <Stuck text={`Couldn't load Groomers Bay. ${loadError}`} retry={retry} signOut={signOut} />
   }
-  if (meId === undefined || (meId && !state)) return <p className="p-4 text-ink-muted">Loading…</p>
+  if (meId === undefined || (meId && !state)) return <p role="status" className="p-4 text-ink-muted">Loading…</p>
   if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
   return (
     <AppContext

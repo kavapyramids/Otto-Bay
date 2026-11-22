@@ -74,4 +74,9 @@ describe('History (Phase 11)', () => {
     setup('rj', { loadHistory, carStatusLog: async () => Promise.reject(new Error('x')) } as never, true, `/history?rego=${rego}`)
     expect(await screen.findByText("This car's changes couldn't load. Try again in a moment.")).toBeTruthy()
   })
+
+  it('the Loading… line is a status message so it is announced', async () => {
+    setup('rj', { loadHistory: () => new Promise(() => {}) } as never)
+    expect((await screen.findByRole('status')).textContent).toBe('Loading…')
+  })
 })

@@ -168,3 +168,13 @@ describe('TaskForm "For" list', () => {
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ assignedTo: null }), undefined)
   })
 })
+
+describe('TaskForm while a write is in flight', () => {
+  it('shows Sending… (disabled) on a new job and Saving… on an edit', () => {
+    const { unmount } = render(<TaskForm askFor={() => null} {...common} assignedTo="eyad" onSubmit={async () => true} busy />)
+    expect((screen.getByRole('button', { name: 'Sending…' }) as HTMLButtonElement).disabled).toBe(true)
+    unmount()
+    render(<TaskForm askFor={() => null} {...common} editing={makeTask({ rego: 'GBA202' })} onSubmit={async () => true} busy />)
+    expect((screen.getByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})

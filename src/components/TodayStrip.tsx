@@ -2,17 +2,13 @@ import { TZDate } from '@date-fns/tz'
 import { ChevronDown } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import type { JobRow, TodaySummary } from '../domain/reports.ts'
+import { SQUARE } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
 
 /** The "Today so far" strip on the office page. Squares are told apart by fill, not colour: solid done, hatched on the go, outlined waiting. */
-export const SQUARE: Record<JobRow['status'], string> = {
-  done: 'bg-ink',
-  on_the_go: 'border-2 border-ink [background:repeating-linear-gradient(135deg,var(--color-ink)_0_2px,transparent_2px_6px)]',
-  waiting: 'border-2 border-ink-muted bg-surface',
-}
 const ORDER: JobRow['status'][] = ['done', 'on_the_go', 'waiting']
-export const STATUS_WORD: Record<JobRow['status'], string> = { done: 'Done', on_the_go: 'On the go', waiting: 'Waiting' }
+const STATUS_WORD: Record<JobRow['status'], string> = { done: 'Done', on_the_go: 'On the go', waiting: 'Waiting' }
 
 const min = (m: number | null) => (m === null ? 'none yet' : `${m} min`)
 

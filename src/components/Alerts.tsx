@@ -2,7 +2,7 @@ import { Bell, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { AppState } from '../data/store.ts'
 import { alertsFor, MAX_ALERTS, type Alert } from '../domain/alerts.ts'
-import { canNotify, chime, forget, needsHomeScreen, remember, remembered, systemNotify, turnOffPush, turnOnPush } from '../lib/notify.ts'
+import { canNotify, chime, forget, needsHomeScreen, remember, remembered, systemNotify, tryTurnOnPush, turnOffPush } from '../lib/notify.ts'
 import { useApp } from '../state.tsx'
 
 /** How long a banner stays before it tidies itself away. */
@@ -83,13 +83,16 @@ export function AlertsSetup() {
   const [permission, setPermission] = useState(() => (canNotify() ? Notification.permission : 'denied'))
   const [wantPush, setWantPush] = useState(() => !remembered(PUSH_OFF_KEY))
   const [pushOn, setPushOn] = useState(false)
+  const [pushFailed, setPushFailed] = useState(false)
   const button = 'flex min-h-11 items-center gap-2 rounded-sm border border-line px-3 font-semibold hover:border-ink'
 
   useEffect(() => {
     if (!meId || permission !== 'granted' || !wantPush) return
     let live = true
-    void turnOnPush(store, meId).then((on) => {
-      if (live) setPushOn(on)
+    void tryTurnOnPush(store, meId).then((result) => {
+      if (!live) return
+      setPushOn(result === 'on')
+      setPushFailed(result === 'failed')
     })
     return () => {
       live = false
@@ -110,6 +113,7 @@ export function AlertsSetup() {
     remember(PUSH_OFF_KEY)
     setWantPush(false)
     setPushOn(false)
+    setPushFailed(false)
     if (meId) await turnOffPush(store, meId)
   }
 
@@ -120,7 +124,15 @@ export function AlertsSetup() {
   const on = permission === 'granted' && wantPush
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <p role="status">{on ? (pushOn ? 'Alerts are on for this device.' : 'Alerts are on in this browser.') : 'Alerts are off on this device.'}</p>
+      <p role="status">
+        {!on
+          ? 'Alerts are off on this device.'
+          : pushOn
+            ? 'Alerts are on for this device.'
+            : pushFailed
+              ? "Phone alerts couldn't be turned on here. Alerts still show while the app is open."
+              : 'Alerts are on in this browser.'}
+      </p>
       <button type="button" onClick={() => void (on ? turnOff() : turnOn())} className={button}>
         <Bell className="size-4" aria-hidden />
         {on ? 'Turn off alerts' : 'Turn on alerts'}

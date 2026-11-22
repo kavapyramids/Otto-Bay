@@ -12,8 +12,8 @@ import type { Staff, Task } from './types.ts'
 // Re-exported here so every existing import keeps working.
 export { dueTime, queueOrder, upNext }
 
-export const BUSY = 'You already have a job in progress. Finish it first.'
-export const NOT_ON_BOARD = "Pick a groomer who's on the board, or Any groomer."
+const BUSY = 'You already have a job in progress. Finish it first.'
+const NOT_ON_BOARD = "Pick a groomer who's on the board, or Any groomer."
 
 const nameOf = (staff: Staff[], id: string | null) => staff.find((s) => s.id === id)?.name ?? 'Someone'
 const isActiveGroomer = (staff: Staff[], id: string) => staff.some((s) => s.id === id && s.role === 'groomer' && s.active)

@@ -232,7 +232,7 @@ export default function History() {
       ) : (
         !loading && !failed && <p className="text-ink-muted">{key ? 'No jobs match these filters.' : 'No past jobs yet.'}</p>
       )}
-      {loading && <p className="text-sm text-ink-muted">Loading…</p>}
+      {loading && <p role="status" className="text-sm text-ink-muted">Loading…</p>}
       {more && !loading && (
         <button type="button" className={BTN} onClick={() => setPage((p) => p + 1)}>
           Show older jobs

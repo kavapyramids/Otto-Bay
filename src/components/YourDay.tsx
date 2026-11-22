@@ -1,5 +1,5 @@
 import { dayLine, type DayCounts } from '../lib/dayLine.ts'
-import { SQUARE } from './TodayStrip.tsx'
+import { SQUARE } from '../lib/status.ts'
 
 /** A square per job: solid done, hatched on the go, outlined waiting (the same marks as Today so far on the office page). */
 export default function YourDay(counts: DayCounts) {

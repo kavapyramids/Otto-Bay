@@ -5,7 +5,7 @@ import type { Role } from '../domain/types.ts'
 import type { DataStore } from './store.ts'
 import { createSupabaseStore, functionError } from './supabaseStore.ts'
 
-export type DataSource = 'supabase' | 'demo'
+type DataSource = 'supabase' | 'demo'
 
 interface Env {
   VITE_DATA_SOURCE?: string
@@ -44,7 +44,7 @@ export const TOO_MANY_TRIES = 'Too many tries. Wait 15 minutes, then try again.'
 export const USE_EMAIL = 'Sign in with your work email and PIN for now.'
 const NOT_WORKING = "Sign-in isn't working right now. Try again soon."
 /** Change PIN worked, but this device couldn't get its fresh session: the old one has ended. */
-export const PIN_CHANGED_SIGN_IN = 'Your PIN is changed. Sign in again with your new PIN.'
+const PIN_CHANGED_SIGN_IN = 'Your PIN is changed. Sign in again with your new PIN.'
 
 /** The words to show for a refused sign-in (the pin-sign-in function and Supabase Auth use the same codes). */
 export function signInError(error: { code?: string; status?: number; message: string }): string {

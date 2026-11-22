@@ -31,7 +31,7 @@ export default function GroomersPanel() {
 }
 
 function GroomerRow({ groomer, status }: { groomer: Staff; status: string }) {
-  const { state, act } = useApp()
+  const { state, act, busy } = useApp()
   const me = useMe()
   const [asking, setAsking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -63,8 +63,8 @@ function GroomerRow({ groomer, status }: { groomer: Staff; status: string }) {
             Any groomer.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void hide()}>
-              Hide
+            <button type="button" className={BTN_MAIN} onClick={() => void hide()} disabled={busy}>
+              {busy ? 'Saving…' : 'Hide'}
             </button>
             <button type="button" className={BTN} onClick={() => setAsking(false)}>
               Keep on the board

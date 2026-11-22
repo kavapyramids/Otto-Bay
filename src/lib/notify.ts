@@ -115,11 +115,11 @@ async function pushManager(): Promise<PushManager | null> {
 }
 
 /** This device's push subscription, if it has one. */
-export async function currentPush(): Promise<PushSubscription | null> {
+async function currentPush(): Promise<PushSubscription | null> {
   return (await (await pushManager())?.getSubscription()) ?? null
 }
 
-export type PushResult = 'on' | 'unavailable' | 'failed'
+type PushResult = 'on' | 'unavailable' | 'failed'
 
 /**
  * Subscribes this device (or reuses its subscription) and saves it for this person. Needs notification permission
@@ -139,11 +139,6 @@ export async function tryTurnOnPush(store: Pick<DataStore, 'savePushDevice'>, st
   } catch {
     return 'failed'
   }
-}
-
-/** True only when this device is subscribed and saved. For callers that don't tell failures apart. */
-export async function turnOnPush(store: Pick<DataStore, 'savePushDevice'>, staffId: string): Promise<boolean> {
-  return (await tryTurnOnPush(store, staffId)) === 'on'
 }
 
 /**

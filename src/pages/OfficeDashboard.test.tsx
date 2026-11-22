@@ -103,3 +103,14 @@ describe('the page frame', () => {
     expect(document.title).toBe('Office - Groomers Bay')
   })
 })
+
+describe('Office confirm buttons while saving', () => {
+  it('Cancel job confirm says Saving… and is off until the write ends', async () => {
+    open({ cancelTask: () => new Promise(() => {}) })
+    await userEvent.click(await screen.findByRole('button', { name: 'More for Groom car GBA202' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel job' }))
+    const ask = screen.getByRole('group', { name: 'Are you sure?' })
+    await userEvent.click(within(ask).getByRole('button', { name: 'Cancel job' }))
+    expect((await within(ask).findByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})

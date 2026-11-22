@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router'
+import { Link, Navigate } from 'react-router'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from '../domain/permissions.ts'
@@ -108,7 +108,7 @@ export function PinCard({ shown, onDone }: { shown: ShownPin; onDone: () => void
 
 /** The add form. With `role` set (the Groomers panel passes 'groomer') the role picker goes and the role is fixed. */
 export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin) => void; role?: Role }) {
-  const { state, act } = useApp()
+  const { state, act, busy } = useApp()
   const me = useMe()
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -148,8 +148,8 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
             </select>
           </label>
         )}
-        <button type="submit" className={BTN_MAIN}>
-          Add
+        <button type="submit" className={BTN_MAIN} disabled={busy}>
+          {busy ? 'Saving…' : 'Add'}
         </button>
       </div>
       {problem && (
@@ -164,7 +164,7 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
 type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-reset'
 
 function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Person; email: string | null; emailsReady: boolean; pinShown: boolean; onPin: (shown: ShownPin) => void }) {
-  const { state, act } = useApp()
+  const { state, act, busy } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
   const [problem, setProblem] = useState<string | null>(null)
@@ -249,9 +249,15 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
             </button>
             {person.active ? (
               <>
-                <button type="button" className={ROW_BTN} disabled={pinShown} onClick={askReset} aria-label={`Reset ${person.name}'s PIN`}>
-                  Reset PIN
-                </button>
+                {isMe ? (
+                  <Link to="/profile#change-pin" className={ROW_BTN}>
+                    Change PIN
+                  </Link>
+                ) : (
+                  <button type="button" className={ROW_BTN} disabled={pinShown} onClick={askReset} aria-label={`Reset ${person.name}'s PIN`}>
+                    Reset PIN
+                  </button>
+                )}
                 <button type="button" className={ROW_BTN} onClick={askOff} aria-label={`${off} ${person.name}`}>
                   {off}
                 </button>
@@ -296,8 +302,8 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
             </select>
           </label>
           <div className="flex gap-2">
-            <button type="submit" className={BTN_MAIN}>
-              Save
+            <button type="submit" className={BTN_MAIN} disabled={busy}>
+              {busy ? 'Saving…' : 'Save'}
             </button>
             <button type="button" className={BTN} onClick={() => go('view')}>
               Cancel
@@ -315,8 +321,8 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
               : "They can't sign in until they're turned back on. Their history stays."}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void setActive(false)}>
-              {off}
+            <button type="button" className={BTN_MAIN} onClick={() => void setActive(false)} disabled={busy}>
+              {busy ? 'Saving…' : off}
             </button>
             <button type="button" className={BTN} onClick={() => go('view')}>
               {person.role === 'groomer' ? 'Keep on the board' : 'Keep it on'}
@@ -329,8 +335,8 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
         <div className="space-y-2 rounded-sm bg-overdue-tint p-3">
           <p className="font-semibold">Reset {person.name}'s PIN? Their old PIN stops working straight away, and you'll see the new one once.</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void resetPin()}>
-              Reset PIN
+            <button type="button" className={BTN_MAIN} onClick={() => void resetPin()} disabled={busy}>
+              {busy ? 'Saving…' : 'Reset PIN'}
             </button>
             <button type="button" className={BTN} onClick={() => go('view')}>
               Keep their PIN

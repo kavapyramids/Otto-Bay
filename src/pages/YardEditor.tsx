@@ -48,7 +48,7 @@ export default function YardEditor() {
 }
 
 function LayoutForm({ yardId }: { yardId: string }) {
-  const { state, act } = useApp()
+  const { state, act, busy } = useApp()
   const me = useMe()
   // ponytail: the draft is taken once; a save from another device while editing is overwritten by this one.
   const [draft, setDraft] = useState<YardLayout>(() => layoutOf(state, yardId))
@@ -112,8 +112,8 @@ function LayoutForm({ yardId }: { yardId: string }) {
             {notice}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} disabled={!changed || problem !== null} onClick={() => void save()}>
-              Save layout
+            <button type="button" className={BTN_MAIN} disabled={busy || !changed || problem !== null} onClick={() => void save()}>
+              {busy ? 'Saving…' : 'Save layout'}
             </button>
             <button type="button" className={BTN} disabled={!changed} onClick={() => change(saved)}>
               Undo changes

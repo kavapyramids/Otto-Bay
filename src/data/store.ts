@@ -54,7 +54,7 @@ export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'ca
 /** `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor). */
 export type TaskDraft = Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'>
 
-export interface CreateResult {
+interface CreateResult {
   state: AppState
   /** The new task's id, or null when the asker chose "I'll sort it myself". */
   taskId: string | null
@@ -67,7 +67,7 @@ export interface StaffDraft {
 }
 
 /** A new or reset PIN to show the manager once. Null in demo mode, which has no PINs. */
-export interface PinResult {
+interface PinResult {
   state: AppState
   pin: string | null
 }

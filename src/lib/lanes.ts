@@ -43,3 +43,11 @@ export function boardLanes(staff: Staff[], tasks: Task[]): Lane[] {
     })
   return [...people, { id: null, name: 'Any groomer', kind: 'any', current: current(null), queued: queued.filter((t) => t.assignedTo === null) }]
 }
+
+/** The marker beside a groomer's name: a colour, and always the word too (markerWord). */
+export const MARKER: Record<Exclude<Lane['kind'], 'any'>, { dot: string; text: string }> = {
+  busy: { dot: 'bg-red', text: 'text-red-text' },
+  free: { dot: 'bg-free', text: 'text-free' },
+  break: { dot: 'bg-soon', text: 'text-soon' },
+  off: { dot: 'bg-ink-muted', text: 'text-ink-muted' },
+}
