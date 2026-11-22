@@ -69,8 +69,12 @@ const signOutAll = async () => {
     if (error) throw new Error(`sign out: ${error.message}`)
   }
 }
-process.once('uncaughtException', async (e) => {
+// `on`, not `once`: one failure can reject more than one promise (a second would crash before the sign-out ends).
+let failing = false
+process.on('uncaughtException', async (e) => {
   console.error(e)
+  if (failing) return
+  failing = true
   await signOutAll().catch((err) => console.error(`and could not sign every session out: ${err.message}`))
   process.exit(1)
 })

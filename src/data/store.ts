@@ -152,6 +152,8 @@ export interface DataStore {
   savePushDevice(staffId: string, device: PushDevice): Promise<void>
   /** Stop push alerts to this device. No-op in demo mode. */
   removePushDevice(staffId: string, endpoint: string): Promise<void>
+  /** Whether this board still holds sample data, so the GM may reset it (public.demo_mode; always true in demo mode). */
+  demoMode(staffId: string): Promise<boolean>
   /** Restores the starting demo data. */
   reset(staffId: string): Promise<AppState>
   /** Calls onChange when the data changes somewhere else (another tab or device). Returns the unsubscribe. */

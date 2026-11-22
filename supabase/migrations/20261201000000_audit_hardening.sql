@@ -220,10 +220,19 @@ end $$;
 -- M5. Forgot PIN: each link remembers the address it was asked from (null for links made before this).
 alter table private.pin_reset_tokens add column ip_hash text;
 
--- M5. Changes from 20261130000000_forgot_pin.sql:
---   'too_many' also when 3 reset emails have gone to this work email in the last day (as well as the shop's 50);
+-- M3. When a person last changed their own work email (null: set by someone else, or before this). For 24 hours after
+-- that, Forgot PIN treats the email as nobody's (pin_reset_request), so an unlocked office screen can't be used to
+-- point a manager's email at another inbox and take a new PIN without the old one. Only set_work_email writes it (no
+-- table grants for writes; the read policy shows it only to the person and to Tracy and RJ).
+alter table public.staff_emails add column self_set_at timestamptz;
+
+-- M5 and M3. Changes from 20261130000000_forgot_pin.sql:
+--   'too_many' also when 3 reset emails have gone to this work email in the last day (as well as the shop's 50),
+--     except from an address that signed someone in within 30 days (private.pin_ok), so an outsider who knows the
+--     email can't use up the owner's three; the hourly limit and the shop's 50 still apply there;
 --   'none' (counted, nothing sent) when the person has a link under 5 minutes old asked from another address, so an
---     outsider can't keep cancelling the link the owner is about to use. From the same address a new link replaces it.
+--     outsider can't keep cancelling the link the owner is about to use. From the same address a new link replaces it;
+--   'none' too, the same as an unknown email, for 24 hours after the person changed their own work email (M3).
 create or replace function public.pin_reset_request(p_email text, p_email_hash text, p_ip_hash text, p_ip_unknown boolean, p_token_hash text)
 returns table (outcome text, email text, alarm boolean)
 language plpgsql security definer set search_path = '' as $$
@@ -239,7 +248,9 @@ begin
   delete from private.pin_reset_requests where at < now() - interval '1 day';
   delete from private.pin_reset_tokens where expires_at < now() - interval '1 day';
   if (select count(*) from private.pin_reset_requests r where r.email_hash = p_email_hash and r.at > now() - interval '1 hour') >= 3
-     or (select count(*) from private.pin_reset_requests r where r.email_hash = p_email_hash and r.outcome = 'send') >= 3
+     or ((select count(*) from private.pin_reset_requests r where r.email_hash = p_email_hash and r.outcome = 'send') >= 3
+         and not (not coalesce(p_ip_unknown, true)
+                  and exists (select 1 from private.pin_ok o where o.ip_hash = p_ip_hash and o.at > now() - interval '30 days')))
      or (select count(*) from private.pin_reset_requests r where r.ip_hash = p_ip_hash and r.at > now() - interval '15 minutes')
         >= (case when coalesce(p_ip_unknown, true) then 3 else 5 end) then
     return query select 'too_many'::text, null::text, false;
@@ -251,6 +262,7 @@ begin
   join public.staff s on s.id = e.staff_id
   join auth.users u on u.id = s.id
   where e.work_email = lower(trim(p_email))
+    and (e.self_set_at is null or e.self_set_at <= now() - interval '24 hours')
     and s.active and u.deleted_at is null and (u.banned_until is null or u.banned_until <= now());
   if v_id is null or exists (
     select 1 from private.pin_reset_tokens t
@@ -276,14 +288,16 @@ begin
 end $$;
 
 -- Low (and M3). A changed work email voids that person's outstanding reset links, so a link sent to the old address
--- stops working. Tracy and RJ still set their own work email here (the Staff page is where they do it, and their
--- Profile says to ask them), so self stays allowed; see the Phase 11 notes.
+-- stops working. Tracy and RJ still set their own work email here (the Staff page is where they do it, their Profile
+-- says to ask them, and RJ has nobody else to do it), so self stays allowed, but a changed own email is marked
+-- (self_set_at) and Forgot PIN won't use it for 24 hours. Set by someone else, the mark is cleared.
 create or replace function public.set_work_email(p_staff uuid, p_email text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me public.staff := private.caller();
   t public.staff;
   v_email text := private.clean_work_email(p_email);
+  v_old public.staff_emails;
 begin
   if me.role not in ('manager', 'gm') then perform private.deny(); end if;
   perform private.lock_staff();
@@ -291,9 +305,14 @@ begin
   select * into t from public.staff where id = p_staff;
   if not found then raise exception 'Unknown staff member.'; end if;
   perform private.check_staff_change(me, t, t.role, t.active);
+  select * into v_old from public.staff_emails where staff_id = p_staff;
   begin
-    insert into public.staff_emails (staff_id, work_email) values (p_staff, v_email)
-    on conflict (staff_id) do update set work_email = excluded.work_email;
+    insert into public.staff_emails (staff_id, work_email, self_set_at)
+    values (p_staff, v_email, case
+      when p_staff <> me.id then null
+      when v_old.work_email is distinct from v_email then now()
+      else v_old.self_set_at end)
+    on conflict (staff_id) do update set work_email = excluded.work_email, self_set_at = excluded.self_set_at;
   exception when unique_violation then
     raise exception 'Someone else already has that email.';
   end;

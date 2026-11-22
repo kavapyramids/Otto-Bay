@@ -36,8 +36,23 @@ const noSlot = () => null
 
 /** The office page (Phase 9, Direction A): today's numbers, the board by groomer, folded extras, recent activity. */
 export default function OfficeDashboard() {
-  const { state, now, act, busy, error, clearError } = useApp()
+  const { state, now, act, busy, error, clearError, store } = useApp()
   const me = useMe()
+  // "Reset demo data" shows only while the board holds sample data (the database's demo switch). Off until known, and
+  // off if it can't be read: the button wipes the board.
+  const [demo, setDemo] = useState(false)
+  const isGm = me.role === 'gm'
+  useEffect(() => {
+    if (!isGm) return
+    let live = true
+    store.demoMode(me.id).then(
+      (on) => live && setDemo(on),
+      () => live && setDemo(false),
+    )
+    return () => {
+      live = false
+    }
+  }, [store, me.id, isGm])
   const [sent, say] = useStatus()
   const focusJob = useFocusJob()
   // The Send a job panel: 'new', the id of the queued job being changed, or closed.
@@ -356,7 +371,7 @@ export default function OfficeDashboard() {
             <ActivityFeed now={now} lines={activity} bare />
           </Fold>
         )}
-        {me.role === 'gm' && (
+        {isGm && demo && (
           <button type="button" onClick={reset} className="flex min-h-11 items-center gap-1 justify-self-start text-sm text-ink-muted underline hover:text-ink">
             <RotateCcw className="size-4" aria-hidden />
             Reset demo data

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -41,7 +41,7 @@ const tasks = [job({ id: 'q1', rego: 'GBA202' }), job({ id: 'p1', rego: 'GBX999'
 function open(extra: Partial<DataStore> = {}) {
   const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [] }
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb('rj'), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
-  const store = { load: async () => state, subscribe: () => () => {}, ...extra } as unknown as DataStore
+  const store = { load: async () => state, subscribe: () => () => {}, demoMode: async () => true, ...extra } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
     <AppProvider backend={backend}>
@@ -92,6 +92,15 @@ describe('Reset demo data on a live board', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Reset demo data' }))
     const banner = await screen.findByText('Demo reset is off on this board.')
     expect(banner.closest('[role="alert"]')).toBeTruthy()
+  })
+
+  it('hides the button when the database says demo mode is off', async () => {
+    const demoMode = vi.fn(async () => false)
+    open({ demoMode })
+    await screen.findByRole('button', { name: 'More for Groom car GBA202' })
+    await waitFor(() => expect(demoMode).toHaveBeenCalledWith('rj'))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(screen.queryByRole('button', { name: 'Reset demo data' })).toBeNull()
   })
 })
 

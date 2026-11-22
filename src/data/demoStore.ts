@@ -376,6 +376,10 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     async savePushDevice() {},
     async removePushDevice() {},
 
+    async demoMode() {
+      return true
+    },
+
     async reset(staffId) {
       allow(actor(read(), staffId).role === 'gm')
       photos = []

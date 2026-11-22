@@ -267,6 +267,10 @@ export function createSupabaseStore(db: Db): DataStore {
       check(await db.rpc('remove_push_subscription', { p_endpoint: endpoint }))
     },
 
+    async demoMode() {
+      return check(await db.rpc('demo_mode')) === true
+    },
+
     async reset() {
       check(await db.rpc('reset_demo'))
       return refreshed()
