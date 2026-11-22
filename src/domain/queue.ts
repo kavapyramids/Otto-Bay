@@ -122,6 +122,16 @@ export interface FinishDetails {
   flagged?: boolean
 }
 
+/** The finish note's cap: the tasks.finish_note check in the database, the textarea, and the demo all use it. */
+export const FINISH_NOTE_MAX = 500
+
+/** The trimmed note (null when blank), or throws when it is over the cap. Demo and live both call this. */
+export function cleanFinishNote(note: string | undefined): string | null {
+  const v = note?.trim() ?? ''
+  if (v.length > FINISH_NOTE_MAX) throw new Error(`A note can be up to ${FINISH_NOTE_MAX} characters.`)
+  return v || null
+}
+
 /** A groomer finishes their own job in progress, with an optional note and "flag a problem" tick. The next task is then nowTask(). */
 export function finishTask(tasks: Task[], groomerId: string, id: string, now: Date, details: FinishDetails = {}): Task[] {
   return update(
@@ -133,7 +143,7 @@ export function finishTask(tasks: Task[], groomerId: string, id: string, now: Da
     {
       status: 'done',
       finishedAt: now.toISOString(),
-      finishNote: details.note?.trim() || null,
+      finishNote: cleanFinishNote(details.note),
       flagged: details.flagged ?? false,
     },
   )

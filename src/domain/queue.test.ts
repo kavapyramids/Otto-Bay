@@ -298,6 +298,12 @@ describe('finish', () => {
     expect(() => finishTask([makeTask({ id: 'q' })], 'eyad', 'q', NOW)).toThrow('Only your job in progress can be finished.')
   })
 
+  it('refuses a note over 500 characters, the same cap as the database and the textarea', () => {
+    const working = [makeTask({ id: 'c', status: 'in_progress' })]
+    expect(() => finishTask(working, 'eyad', 'c', NOW, { note: 'x'.repeat(501) })).toThrow('A note can be up to 500 characters.')
+    expect(finishTask(working, 'eyad', 'c', NOW, { note: 'x'.repeat(500) })[0].finishNote).toHaveLength(500)
+  })
+
   it("a groomer can't finish another groomer's job", () => {
     const theirs = makeTask({ id: 'w', status: 'in_progress', assignedTo: 'charlie' })
     expect(() => finishTask([theirs], 'eyad', 'w', NOW)).toThrow('Only your job in progress can be finished.')

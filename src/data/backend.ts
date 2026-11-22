@@ -11,6 +11,8 @@ interface Env {
   VITE_DATA_SOURCE?: string
   VITE_SUPABASE_URL?: string
   VITE_SUPABASE_PUBLISHABLE_KEY?: string
+  /** Vite sets this in production builds. */
+  PROD?: boolean
 }
 
 /** VITE_DATA_SOURCE=supabase|demo. Without it: Supabase when its settings exist, else the offline demo store. */
@@ -21,6 +23,8 @@ export function pickDataSource(env: Env): DataSource {
   if (asked && asked !== 'supabase') throw new Error(`Unknown VITE_DATA_SOURCE: ${asked}`)
   if (asked === 'supabase' && !hasKeys)
     throw new Error('VITE_DATA_SOURCE=supabase needs VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.')
+  // A real build never quietly becomes the demo: a missing setting must stop the app, not show made-up data.
+  if (!hasKeys && env.PROD) throw new Error('Groomers Bay is missing its Supabase settings, so it will not start.')
   return hasKeys ? 'supabase' : 'demo'
 }
 

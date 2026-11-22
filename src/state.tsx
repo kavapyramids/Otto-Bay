@@ -14,6 +14,8 @@ import { words } from './lib/words.ts'
 const TICK_MS = 30_000
 /** Signing out waits at most this long to stop pushes to this device, then signs out anyway. */
 const PUSH_OFF_WAIT_MS = 3000
+/** Shown when a second change is tapped before the first one has finished. */
+export const BUSY_WORDS = 'Still saving the last change.'
 const EMPTY: AppState = { staff: [], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
 
 interface AppContextValue {
@@ -30,6 +32,8 @@ interface AppContextValue {
   now: Date
   /** Runs one store write. Returns the new state, or null (and shows the error) if the store refuses it. */
   act: (write: (store: DataStore) => Promise<AppState>) => Promise<AppState | null>
+  /** True while a write is in flight: submit buttons disable and say "Saving…". A second write meanwhile is refused with BUSY_WORDS. */
+  busy: boolean
   error: string | null
   clearError: () => void
   /** For read-only queries that aren't part of AppState: history pages, photo links. Writes go through act. */
@@ -52,6 +56,8 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   const [loadError, setLoadError] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const writing = useRef(false)
+  const [busy, setBusy] = useState(false)
+  const reloadRef = useRef<() => void>(() => {})
   // Each load or write takes a number; only the newest result is applied, so a slow older reload can't undo a newer one.
   const latest = useRef(0)
 
@@ -72,6 +78,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
         },
       )
     }
+    reloadRef.current = reload
     reload()
     // Someone else changed the data (another tab, or another device through Supabase Realtime): reload it.
     return store.subscribe(reload)
@@ -85,8 +92,12 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   const act = useCallback(
     async (write: (store: DataStore) => Promise<AppState>) => {
       // A double tap sends one write, not two (the second would fail and show a false error).
-      if (writing.current) return null
+      if (writing.current) {
+        setError(BUSY_WORDS)
+        return null
+      }
       writing.current = true
+      setBusy(true)
       const seq = ++latest.current
       try {
         const next = await write(store)
@@ -96,9 +107,12 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
         return next
       } catch (e) {
         setError(words(e))
+        // The write may have gone through even though we are reporting a problem: catch the screen up.
+        reloadRef.current()
         return null
       } finally {
         writing.current = false
+        setBusy(false)
       }
     },
     [store, meId],
@@ -128,7 +142,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
   return (
     <AppContext
-      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, forgotPin: auth.forgotPin, resetPin: auth.resetPin, signOut, now, act, error, clearError: () => setError(null), store }}
+      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, forgotPin: auth.forgotPin, resetPin: auth.resetPin, signOut, now, act, busy, error, clearError: () => setError(null), store }}
     >
       {children}
     </AppContext>

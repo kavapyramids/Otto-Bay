@@ -1,6 +1,8 @@
 import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
 import { HISTORY_PAGE } from '../domain/history.ts'
+import { cleanFinishNote } from '../domain/queue.ts'
 import { rangeStart } from '../domain/reports.ts'
+import { dbErrorWords, SOMETHING_WENT_WRONG } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type MyProfile } from './store.ts'
@@ -29,9 +31,16 @@ export async function readAllPages<T>(page: (from: number, to: number) => Promis
   }
 }
 
-/** Throws the database's own message ("You are not allowed to do that.", "Rego already exists") so the UI can show it. */
-function check<T>({ data, error }: { data: T | null; error: { message: string } | null }): T {
-  if (error) throw new Error(error.message)
+/** The write worked, but loading the screen afterwards didn't. Not a failed write: don't offer to do it again. */
+export class SavedNotRefreshed extends Error {
+  constructor() {
+    super("Saved, but the screen didn't refresh. Pull down or wait a moment.")
+  }
+}
+
+/** Throws the database's own message ("You are not allowed to do that.", "Rego already exists") when it was written for people; anything else becomes the plain fallback. */
+function check<T>({ data, error }: { data: T | null; error: { code?: string; message: string } | null }): T {
+  if (error) throw new Error(dbErrorWords(error))
   return data as T
 }
 
@@ -48,7 +57,7 @@ export async function functionError(error: unknown): Promise<string> {
       // Not JSON (e.g. a gateway error page): fall back to the general message below.
     }
   }
-  return error instanceof Error ? error.message : String(error)
+  return SOMETHING_WENT_WRONG
 }
 
 /**
@@ -89,9 +98,18 @@ export function createSupabaseStore(db: Db): DataStore {
     }
   }
 
+  /** The reload after a write that went through: if only this fails, say the save worked. */
+  async function refreshed(): Promise<AppState> {
+    try {
+      return await load()
+    } catch {
+      throw new SavedNotRefreshed()
+    }
+  }
+
   async function myProfile(staffId: string): Promise<MyProfile> {
     const { data: row, error } = await db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle()
-    if (error) throw new Error(error.message)
+    if (error) throw new Error(dbErrorWords(error))
     return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false }
   }
 
@@ -100,63 +118,64 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async createTask(_staffId, draft, choice) {
       const taskId = check(await db.rpc('create_task', createTaskArgs(draft, choice)))
-      return { state: await load(), taskId: taskId ?? null }
+      return { state: await refreshed(), taskId: taskId ?? null }
     },
 
     async startTask(_staffId, taskId) {
       check(await db.rpc('start_task', { p_task: taskId }))
-      return load()
+      return refreshed()
     },
 
     async claimTask(_staffId, taskId) {
       check(await db.rpc('claim_task', { p_task: taskId }))
-      return load()
+      return refreshed()
     },
 
     async releaseTask(_staffId, taskId, to) {
       // The type generator marks every argument non-null; release_task takes null for Any groomer.
       check(await db.rpc('release_task', { p_task: taskId, p_to: to } as Args<'release_task'>))
-      return load()
+      return refreshed()
     },
 
     async finishTask(_staffId, taskId, details = {}) {
+      cleanFinishNote(details.note) // only checks the cap (throws when over); the database trims the note itself
       check(await db.rpc('finish_task', { p_task: taskId, p_flagged: details.flagged ?? false, ...(details.note && { p_note: details.note }) }))
-      return load()
+      return refreshed()
     },
 
     async cancelTask(_staffId, taskId) {
       check(await db.rpc('cancel_task', { p_task: taskId }))
-      return load()
+      return refreshed()
     },
 
     async updateTask(_staffId, taskId, changes, expectedEditedAt) {
       check(await db.rpc('update_task', updateTaskArgs(taskId, changes, expectedEditedAt)))
-      return load()
+      return refreshed()
     },
 
     async setShiftStatus(_staffId, status) {
       check(await db.rpc('set_shift_status', { p_status: status }))
-      return load()
+      return refreshed()
     },
 
     async saveCar(_staffId, car, isNew = false, note) {
       check(await db.rpc('save_car', saveCarArgs(car, isNew, note)))
-      return load()
+      return refreshed()
     },
 
     async removeCar(_staffId, rego, note) {
       check(await db.rpc('remove_car', { p_rego: rego, ...(note && { p_note: note }) }))
-      return load()
+      return refreshed()
     },
 
     async setCarStatus(_staffId, rego, status) {
       check(await db.rpc('set_car_status', { p_rego: rego, p_status: status }))
-      return load()
+      return refreshed()
     },
 
     async saveYardLayout(_staffId, layout) {
       check(await db.rpc('save_yard_layout', saveYardLayoutArgs(layout)))
-      return load()
+      return refreshed()
     },
 
     async addTaskPhotos(_staffId, taskId, photos) {
@@ -166,7 +185,7 @@ export function createSupabaseStore(db: Db): DataStore {
         check(await db.storage.from(PHOTO_BUCKET).upload(path, photo, { contentType: 'image/jpeg' }))
         check(await db.rpc('add_task_photo', { p_task: taskId, p_path: path }))
       }
-      return load()
+      return refreshed()
     },
 
     async photoUrls(paths) {
@@ -181,22 +200,22 @@ export function createSupabaseStore(db: Db): DataStore {
     // the manage-staff Edge Function; it has the database check the rules as the signed-in manager first.
     async addStaff(_staffId, draft) {
       const { pin } = await manageStaff({ action: 'add', name: draft.name, role: draft.role })
-      return { state: await load(), pin: pin ?? null }
+      return { state: await refreshed(), pin: pin ?? null }
     },
 
     async updateStaff(_staffId, targetId, draft) {
       check(await db.rpc('update_staff', { p_staff: targetId, p_name: draft.name, p_role: draft.role }))
-      return load()
+      return refreshed()
     },
 
     async setStaffActive(_staffId, targetId, active) {
       await manageStaff({ action: 'set_active', staffId: targetId, active })
-      return load()
+      return refreshed()
     },
 
     async resetPin(_staffId, targetId) {
       const { pin } = await manageStaff({ action: 'reset_pin', staffId: targetId })
-      return { state: await load(), pin: pin ?? null }
+      return { state: await refreshed(), pin: pin ?? null }
     },
 
     async loadHistory(query, page) {
@@ -232,7 +251,7 @@ export function createSupabaseStore(db: Db): DataStore {
     async setWorkEmail(_staffId, targetId, email) {
       // Blank clears it, the same as null.
       check(await db.rpc('set_work_email', { p_staff: targetId, p_email: email ?? '' }))
-      return load()
+      return refreshed()
     },
 
     async setEmailReadyAlerts(staffId, on) {
@@ -250,7 +269,7 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async reset() {
       check(await db.rpc('reset_demo'))
-      return load()
+      return refreshed()
     },
 
     subscribe(onChange) {

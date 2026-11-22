@@ -41,6 +41,25 @@ describe('FinishDialog', () => {
     expect(onDone.mock.calls[0][1].map((f: File) => f.name)).toEqual(['a.jpg', 'b.jpg', 'c.jpg'])
   })
 
+  it('caps the note at 500 characters and shows Saving… (disabled) while a write is in flight', () => {
+    render(<FinishDialog title="Groom car" busy onDone={() => {}} onClose={() => {}} />)
+    expect(screen.getByLabelText('Done. Anything to add? (optional)').getAttribute('maxlength')).toBe('500')
+    const button = screen.getByRole('button', { name: 'Saving…' }) as HTMLButtonElement
+    expect(button.disabled).toBe(true)
+  })
+
+  it('after a finish whose photos did not upload, offers Retry photos or Skip photos', async () => {
+    const onRetry = vi.fn()
+    const onSkip = vi.fn()
+    const user = userEvent.setup()
+    render(<FinishDialog title="Groom car GBA101" retryPhotos={{ count: 2, onRetry, onSkip }} onDone={() => {}} onClose={() => {}} />)
+    expect(screen.getByText("The job is finished, but 2 photos didn't upload.")).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Retry photos' }))
+    await user.click(screen.getByRole('button', { name: 'Skip photos' }))
+    expect(onRetry).toHaveBeenCalledOnce()
+    expect(onSkip).toHaveBeenCalledOnce()
+  })
+
   it("says photos aren't saved in demo mode", () => {
     render(<FinishDialog title="Groom car" onDone={() => {}} onClose={() => {}} demo />)
     expect(screen.getByText("Photos aren't saved in demo mode.")).toBeTruthy()

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { can, canActOn, canCancel, canEdit, canManageStaff, canRelease, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canExportHistory, canManageStaff, canRelease, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -30,6 +30,9 @@ describe('who can do what (plan section 4, role rules)', () => {
     expect(canRelease(who('tracy'))).toBe(true)
     expect(canRelease(who('rj'))).toBe(true)
     for (const id of ['rosie', 'martin', 'tama', 'kiz', 'jean', 'eyad']) expect(canRelease(who(id))).toBe(false)
+    // The History CSV goes to the same two people.
+    expect(canExportHistory(who('tracy')) && canExportHistory(who('rj'))).toBe(true)
+    for (const id of ['rosie', 'martin', 'tama', 'kiz', 'jean', 'eyad']) expect(canExportHistory(who(id))).toBe(false)
   })
 
   it('only Tracy and RJ can see the reports', () => {

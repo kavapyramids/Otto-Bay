@@ -21,6 +21,9 @@ export const canRelease = (staff: Staff): boolean => isBoss(staff)
 /** Only Tracy (branch manager) and RJ (GM) change yard layouts (Karlos, 21 Nov). Same rule as save_yard_layout. */
 export const canEditYards = (staff: Staff): boolean => isBoss(staff)
 
+/** Only Tracy and RJ download the History CSV (same people who edit yards today). */
+export const canExportHistory = (staff: Staff): boolean => isBoss(staff)
+
 /** The person who asked, Tracy or RJ can change a task while it's still queued. Same rule as update_task in the database. */
 export function canEdit(staff: Staff, task: Task): boolean {
   return task.status === 'queued' && (task.createdBy === staff.id || isBoss(staff))
