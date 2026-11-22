@@ -181,7 +181,7 @@ describe('Change PIN', () => {
     await fill('111111', '22222222', '22222222')
     expect(changePin).toHaveBeenCalledWith('111111', '22222222', undefined)
     expect((await screen.findByText('Your PIN is changed.')).getAttribute('role')).toBe('status')
-  })
+  }, 15_000) // types two forms slowly: the default 5 s is too tight when every test file runs at once
 
   it("shows the server's words when the PIN now is wrong (an old 6-number PIN is still accepted)", async () => {
     renderPage(<ChangePin />, pinBackend(async () => Promise.reject(new Error("Your PIN now didn't match. Try again."))))
