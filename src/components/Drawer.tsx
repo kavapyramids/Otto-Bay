@@ -16,6 +16,8 @@ interface DrawerProps {
  */
 export default function Drawer({ labelledBy, onClose, children }: DrawerProps) {
   const ref = useRef<HTMLDialogElement>(null)
+  // Whether the press that ended in a click started on the dimmed page too (a drag that began inside the panel doesn't close it).
+  const pressedBackdrop = useRef(false)
   useEffect(() => {
     if (!ref.current?.open) ref.current?.showModal()
   }, [])
@@ -26,7 +28,8 @@ export default function Drawer({ labelledBy, onClose, children }: DrawerProps) {
       aria-labelledby={labelledBy}
       onClose={onClose}
       // A tap on the dimmed page behind (the dialog's own box, outside the panel's content) closes it.
-      onClick={(e) => e.target === e.currentTarget && ref.current?.close()}
+      onMouseDown={(e) => (pressedBackdrop.current = e.target === e.currentTarget)}
+      onClick={(e) => e.target === e.currentTarget && pressedBackdrop.current && ref.current?.close()}
       className="drawer"
     >
       <div className="relative p-4 pr-16 sm:p-5 sm:pr-16">

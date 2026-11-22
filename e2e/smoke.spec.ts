@@ -17,3 +17,10 @@ test('the demo sign-in is unchanged by Forgot PIN: still pick a person, no PIN o
   await expect(page.getByText("PIN resets aren't available in the demo.")).toBeVisible()
   await expect(page.getByLabel('New PIN', { exact: true })).toHaveCount(0)
 })
+
+test('an address that does not exist goes to the start, with a skip link and a title', async ({ page }) => {
+  await page.goto('/no/such/page')
+  await expect(page).toHaveURL(/\/$/)
+  await expect(page.getByRole('link', { name: 'Skip to content' })).toBeAttached()
+  await expect(page).toHaveTitle('Groomers Bay')
+})

@@ -93,6 +93,8 @@ test('after an action moves a job, keyboard focus goes to the Office heading onc
   await expect(page.getByRole('status')).toContainText('Sent to Charlie')
   await charlie.getByRole('article', { name: 'Groom car GBX500' }).getByRole('button', { name: 'More for Groom car GBX500' }).click()
   await charlie.getByRole('article', { name: 'Groom car GBX500' }).getByRole('button', { name: 'Cancel job' }).click()
+  // It asks first.
+  await charlie.getByRole('article', { name: 'Groom car GBX500' }).getByRole('button', { name: 'Cancel job' }).click()
   await expect(page.getByRole('status')).toContainText('Cancelled Groom car GBX500')
   await expect(title).toBeFocused()
 })

@@ -4,6 +4,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import './index.css'
 import App from './App.tsx'
+import ErrorScreen from './components/ErrorScreen.tsx'
 import GroomerDashboard from './pages/GroomerDashboard.tsx'
 import History from './pages/History.tsx'
 import Home from './pages/Home.tsx'
@@ -29,6 +30,7 @@ const router = createBrowserRouter([
   {
     path: '/',
     Component: App,
+    ErrorBoundary: ErrorScreen,
     children: [
       { index: true, Component: Home },
       { path: 'office', Component: OfficeDashboard },
@@ -41,6 +43,8 @@ const router = createBrowserRouter([
       { path: 'profile', Component: Profile },
       { path: 'reset-pin', Component: ResetPin },
       { path: 'pin', element: <Navigate to="/profile#change-pin" replace /> },
+      // Any other address goes to the start (which sends a signed-in person to their dashboard).
+      { path: '*', element: <Navigate to="/" replace /> },
     ],
   },
 ])

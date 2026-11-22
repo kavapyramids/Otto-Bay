@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { TURNSTILE_SITE_KEY as SITE_KEY } from '../lib/captcha.ts'
 
 /**
@@ -25,7 +25,10 @@ function loadTurnstile(): Promise<Turnstile> {
     script.onload = () => {
       const t = (window as { turnstile?: Turnstile }).turnstile
       if (t) resolve(t)
-      else reject(new Error('The robot check did not load.'))
+      else {
+        loading = undefined
+        reject(new Error('The robot check did not load.'))
+      }
     }
     script.onerror = () => {
       loading = undefined
@@ -44,6 +47,9 @@ export function Captcha({ onToken, resetKey }: { onToken: (token: string | null)
   const box = useRef<HTMLDivElement>(null)
   const widget = useRef<{ t: Turnstile; id: string } | null>(null)
   const latest = useRef(onToken)
+  // The script or the widget failed: say so, and let the person load it again.
+  const [failed, setFailed] = useState(false)
+  const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     latest.current = onToken
   }, [onToken])
@@ -59,18 +65,24 @@ export function Captcha({ onToken, resetKey }: { onToken: (token: string | null)
           size: 'flexible',
           callback: (token: string) => latest.current(token),
           'expired-callback': () => latest.current(null),
-          'error-callback': () => latest.current(null),
+          'error-callback': () => {
+            latest.current(null)
+            setFailed(true)
+          },
         })
         widget.current = { t, id }
       },
-      () => latest.current(null),
+      () => {
+        latest.current(null)
+        if (!gone) setFailed(true)
+      },
     )
     return () => {
       gone = true
       if (widget.current) widget.current.t.remove(widget.current.id)
       widget.current = null
     }
-  }, [])
+  }, [attempt])
 
   useEffect(() => {
     if (resetKey === 0 || !widget.current) return
@@ -79,5 +91,22 @@ export function Captcha({ onToken, resetKey }: { onToken: (token: string | null)
   }, [resetKey])
 
   if (!SITE_KEY) return null
+  if (failed) {
+    return (
+      <div role="alert" className="space-y-2">
+        <p className="font-semibold text-red-text">The robot check didn't load. Check your connection, then try again.</p>
+        <button
+          type="button"
+          onClick={() => {
+            setFailed(false)
+            setAttempt((n) => n + 1)
+          }}
+          className="min-h-11 rounded-sm border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-ink"
+        >
+          Try again
+        </button>
+      </div>
+    )
+  }
   return <div ref={box} className="min-h-[65px]" />
 }

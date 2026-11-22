@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
 import { BTN_MAIN } from '../components/TaskCard.tsx'
@@ -26,6 +26,11 @@ export default function ResetPin() {
   const [busy, setBusy] = useState(false)
   const [captcha, setCaptcha] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
+  const problemRef = useRef<HTMLParagraphElement>(null)
+  // The problem line is always on the page, so a screen reader hears what lands in it; a failed try also puts focus on it.
+  useEffect(() => {
+    if (problem) problemRef.current?.focus()
+  }, [problem])
 
   useEffect(() => {
     // Out of the address bar and this history entry, so the link isn't left on screen or in the back button.
@@ -109,11 +114,9 @@ export default function ResetPin() {
       ))}
       <p className="text-sm text-ink-muted">{PIN_LENGTH} numbers that nobody else uses.</p>
       <Captcha onToken={setCaptcha} resetKey={tries} />
-      {problem && (
-        <p role="alert" className="font-semibold text-red-text">
-          {problem}
-        </p>
-      )}
+      <p ref={problemRef} role="status" tabIndex={-1} className="font-semibold text-red-text outline-none empty:hidden">
+        {problem}
+      </p>
       <button type="submit" disabled={busy || (captchaOn && !captcha)} className={BTN_MAIN}>
         Change PIN
       </button>
