@@ -82,9 +82,9 @@ Tap **Turn on alerts** on your Profile page to allow notifications on that devic
 - **Appearance:** Light, Dark or **Match my device**. It's saved on that device and applied before the page paints, so there's no flash.
 - **Sign out.**
 
-**Sign-in.** There is no list of names. The screen asks for your staff PIN, and the right PIN takes you to your own dashboard. A PIN is 8 numbers and unique to one person (PINs from before Phase 10, 6 numbers, still work until they're reset). You can also sign in with your **work email and PIN**. The `pin-sign-in` function does the checking on the server, behind a robot check (Cloudflare Turnstile), and limits wrong tries: after 5 wrong PINs from one place, sign-in from there waits 15 minutes, and one work email gets at most 30 wrong tries an hour from anywhere. If 100 wrong PIN-only tries pile up across the shop in an hour, PIN-only sign-in closes until they fall back; work email and PIN stays open. The demo keeps its pick-a-person screen, since it has no PINs.
+**Sign-in.** There is no list of names. The screen asks for your staff PIN, and the right PIN takes you to your own dashboard. A PIN is 8 numbers and unique to one person (PINs from before Phase 10, 6 numbers, still work until they're reset). You can also sign in with your **work email and PIN**. The `pin-sign-in` function does the checking on the server, behind a robot check (Cloudflare Turnstile), and limits wrong tries: after 5 wrong PINs from one place, sign-in from there waits 15 minutes (20 for a place that has signed someone in lately, such as the yard's shared internet), and one work email gets at most 30 wrong tries an hour from anywhere. If 30 wrong PIN-only tries pile up across the shop in an hour, or 150 in a day, PIN-only sign-in closes until they fall back; work email and PIN stays open. Supabase's own password sign-in is refused, so a PIN can't be guessed round the back. An ended session (a PIN change or reset, a sign-out) stops working at once. The demo keeps its pick-a-person screen, since it has no PINs.
 
-**Forgot your PIN?** On the sign-in screen, enter your work email. If it's known, you get a single-use link that lasts 30 minutes, where you pick a new PIN; the answer is always the same, so it never shows whether an email is known. It's built but off until the email service is set up. Until then the screen says to ask Tracy or RJ, who can reset a PIN on the Staff page.
+**Forgot your PIN?** On the sign-in screen, enter your work email. If it's known, you get a single-use link that lasts 30 minutes, where you pick a new PIN; the answer is always the same, so it never shows whether an email is known. It's built but off until the email service is set up. Until then the screen says to ask Tracy or RJ, who can reset a PIN on the Staff page. Nobody can reset their own PIN there: use Change PIN on your Profile. A manager who changes their own work email can't use Forgot PIN for 24 hours.
 
 ## Status and roadmap
 
@@ -102,7 +102,8 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 7 | Alerts when the app is closed (Web Push), staff and PIN management, security for real data | Done |
 | Phase 8 | More groomers: jobs for a named groomer or Any groomer, "I'm on it", a Groomers panel, car notes | Done |
 | Phase 9 | A clearer layout: the Map tab, tabs by role, the Office board by groomer, Today so far with a job chart, Send a job panel, folded sections, recent activity, My jobs and a phone tab bar | Done |
-| Phase 10 | Profile page with Appearance (light, dark or match the device), work emails, PIN-only sign-in with 8-number PINs, Forgot PIN and "car is ready" emails (emails off until the email service is set up) | In development |
+| Phase 10 | Profile page with Appearance (light, dark or match the device), work emails, PIN-only sign-in with 8-number PINs, Forgot PIN and "car is ready" emails (emails off until the email service is set up) | Done |
+| Phase 11 | Security audit and fixes: tighter sign-in limits, a demo switch for "Reset demo data", safer scripts, saves and photos that don't get lost, confirmations, an error screen, accessibility fixes (a phone-friendly map and database deploys from GitHub still to come) | In development |
 | Later | More branches, iPhone and Android apps | Later |
 
 The live app is at **https://groomers-bay.vercel.app**: each person enters their own PIN (or their work email and PIN), and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
@@ -139,7 +140,7 @@ Open the address it prints (http://localhost:4173). Everything works from the la
 | `npm run lint` | Lint (oxlint) |
 | `npm run build` | Production build into `dist/` |
 
-GitHub Actions runs the typecheck, tests, build and end-to-end tests on every pull request.
+GitHub Actions runs the typecheck, lint, tests, build and end-to-end tests on every pull request.
 
 ## How it's built
 
@@ -177,11 +178,12 @@ Groomers Bay uses the Miles Toyota colours (Toyota red and near-black) so it fee
 - **Install it on the phone.** Open https://groomers-bay.vercel.app in Safari (iPhone) or Chrome (Android), then Share, Add to Home Screen (iPhone) or the menu, Install app (Android). Open it from the Home Screen from then on.
 - **Turn on alerts** once on each phone, from the Home Screen app: open Profile, tap Turn on alerts and allow notifications. Test it by having someone send a job while the phone is locked.
 - **Managing staff.** Tracy or RJ open Staff to add someone, then give them the PIN shown on screen in person (8 numbers), and add their work email. If someone forgets their PIN, reset it there. Someone with no work email can't use Forgot PIN, so Tracy and RJ are who they ask. When someone leaves, turn their login off; their past jobs stay in History and the reports. To add a groomer, Tracy or RJ can also use **Add a groomer** on the office board.
+- **Before Miles uses the board for real,** Karlos turns the demo switch off (one statement in the database). That hides RJ's "Reset demo data" button and stops anyone wiping the board. The helper scripts (`scripts/check-live.mjs`, `scripts/create-logins.mjs`) need a flag or the project name before they run, so they can't hit the live project by accident.
 - **Shared phones.** Signing out stops that person's alerts on the phone; the next person turns alerts on for themselves.
 
 ## Data and privacy
 
-The app uses staff first names, regos and no customer details. Live updates carry only a job-log number, so nobody signed out ever sees a rego, and the sign-in screen shows no names at all (the demo keeps its list of first names).
+The app uses staff first names, regos and no customer details. Live updates carry only a job-log number, so nobody signed out ever sees a rego, and the sign-in screen shows no names at all (the demo keeps its list of first names). People see plain messages only: anything the app didn't write itself shows as "Something went wrong. Try again."
 
 **Work emails** are the one new piece of personal data (Phase 10). Tracy and RJ add them on the Staff page; only the person themselves and Tracy and RJ can read them. They are used for two things only: the "car is ready" email (when the person switches it on) and Forgot PIN. Forgot PIN always gives the same answer, so it never shows whether an email is known. Its link is in the email only: the database keeps just a one-way hash of it, the link lasts 30 minutes, works once, and is gone after 3 tries with a PIN someone else has. The limits on Forgot PIN keep only scrambled (keyed hash) versions of email and internet addresses, for an hour. No PIN is ever stored anywhere. Supabase Auth's password for each login is not the PIN itself but a scrambled version made with a secret key (`PIN_PEPPER`) only the server functions hold, and Auth keeps only a one-way hash of that, so a PIN typed straight into Supabase's own sign-in doesn't work: it has to go through the robot check and limits above (logins from before this change are switched over at their first sign-in), and the Staff page shows a new PIN once only. The live version stores data in New Zealand's nearest region (Sydney) and keeps it to what the job needs: who asked, what, when, and where the car is.
 
