@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, openTab, sendJob, switchPerson } from './helpers.ts'
+import { findRego, openTab, preferDrawnMap, sendJob, switchPerson } from './helpers.ts'
 
 /** Phase 5: rego search, car status on the yard maps, and live alerts between two people. */
 
@@ -19,6 +19,7 @@ async function expectNoSidewaysScroll(page: Page) {
 const results = (page: Page) => page.getByRole('list', { name: 'Matching cars' })
 
 test('search finds a car by part of its rego and opens its bay; no match offers a job', async ({ page }) => {
+  await preferDrawnMap(page)
   await page.goto('/')
   await signInAs(page, 'Rosie')
 
@@ -39,6 +40,7 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
 })
 
 test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow', async ({ page }) => {
+  await preferDrawnMap(page)
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
@@ -66,6 +68,7 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
 test('Eyad hears about a new job from another tab; Rosie hears when it starts and finishes, and the car turns Ready', async ({ context }) => {
   const office = await context.newPage()
   const groomer = await context.newPage()
+  await preferDrawnMap(office)
   await office.goto('/')
   await signInAs(office, 'Rosie')
   await groomer.goto('/')

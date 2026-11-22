@@ -1,18 +1,33 @@
-import { useEffect, useRef, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { NOTE_MAX, SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
 import { can, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
-import type { Car, CarStatus } from '../domain/types.ts'
+import type { Car, CarStatus, Slot } from '../domain/types.ts'
 import { PAINT } from '../lib/paint.ts'
 import { carPlace, slotLabel } from '../lib/slots.ts'
+import { useMedia } from '../lib/useMedia.ts'
 import { useApp } from '../state.tsx'
+import BayList from './BayList.tsx'
 import BayMap from './BayMap.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
 
+/** List or Map on a phone, per device (a wide screen always draws the map). */
+const VIEW_KEY = 'gb-yard-view'
+type View = 'list' | 'map'
+
+function readView(): View {
+  try {
+    return localStorage.getItem(VIEW_KEY) === 'map' ? 'map' : 'list'
+  } catch {
+    return 'list'
+  }
+}
+
 /**
  * The yard maps: one tab per yard, bays drawn from the slots and filled with the car's paint colour.
- * The page never scrolls sideways at 375px; a big yard scrolls inside its own box (BayMap).
+ * On a phone the bays are a list by default (List / Map toggle); on a wider screen the drawn map shows.
+ * The page never scrolls sideways at 375px; a big yard on the drawn map scrolls inside its own box (BayMap).
  * Which yard and bay are picked lives in the URL (?yard, ?car, ?slot), so any rego link can open it.
  */
 export default function YardMap() {
@@ -28,9 +43,24 @@ export default function YardMap() {
   const editable = me !== null && can(me, 'editCars')
   const unparked = state.cars.filter((c) => c.yardId === null)
 
+  const phone = !useMedia('(min-width: 640px)')
+  const [view, setView] = useState<View>(readView)
+  const asList = phone && view === 'list'
+  const chooseView = (next: View) => {
+    setView(next)
+    try {
+      localStorage.setItem(VIEW_KEY, next)
+    } catch {
+      // The choice still works for now, it is just forgotten next time.
+    }
+  }
+
+  // A link from search lands on the car: its row in the list, else the top of the section.
   useEffect(() => {
-    if (focusRego) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
-  }, [focusRego])
+    if (!focusRego) return
+    const row = asList ? ref.current?.querySelector('[aria-pressed="true"][data-bay]') : null
+    ;(row ?? ref.current)?.scrollIntoView({ block: row ? 'center' : 'start', behavior: 'smooth' })
+  }, [focusRego, asList])
 
   // After a bay or car is picked on the map, the panel scrolls into view and takes focus (the first render is left alone:
   // a link from search scrolls to the whole section above).
@@ -47,6 +77,7 @@ export default function YardMap() {
   }, [focusRego, focusSlot])
 
   const pick = (next: Record<string, string>) => setParams(next, { replace: true, preventScrollReset: true })
+  const onPick = (s: Slot, car: Car | undefined) => pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code })
 
   return (
     <section ref={ref} aria-labelledby="yards-heading" className="space-y-3">
@@ -77,14 +108,28 @@ export default function YardMap() {
       {slots.length === 0 ? (
         <p className="rounded-md border border-line bg-surface-alt p-4 text-ink-muted">No bays in this yard yet.</p>
       ) : (
-        <BayMap
-          slots={slots}
-          cars={state.cars}
-          tasks={state.tasks}
-          label={`${yardName} yard map`}
-          picked={focusSlot}
-          onPick={(s, car) => pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code })}
-        />
+        <>
+          {phone && (
+            <div role="group" aria-label="Show the yard as" className="grid grid-cols-2 overflow-hidden rounded-sm border border-line">
+              {(['list', 'map'] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  aria-pressed={view === v}
+                  onClick={() => chooseView(v)}
+                  className={`min-h-11 px-3 py-2 font-semibold focus-visible:-outline-offset-2 ${view === v ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+                >
+                  {v === 'list' ? 'List' : 'Map'}
+                </button>
+              ))}
+            </div>
+          )}
+          {asList ? (
+            <BayList slots={slots} sections={state.sections.filter((s) => s.yardId === yardId)} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
+          ) : (
+            <BayMap slots={slots} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
+          )}
+        </>
       )}
 
       <MapKey />

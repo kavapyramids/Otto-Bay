@@ -63,3 +63,8 @@ export async function switchPerson(page: Page) {
   await openAccountMenu(page)
   await page.getByRole('button', { name: 'Switch person' }).click()
 }
+
+/** Makes this page show the drawn yard map on a phone (which defaults to the bay list). Call before the first goto. */
+export function preferDrawnMap(page: Page) {
+  return page.addInitScript(() => localStorage.setItem('gb-yard-view', 'map'))
+}
