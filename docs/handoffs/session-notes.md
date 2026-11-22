@@ -1,10 +1,10 @@
 # Groomers Bay: decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 22 Nov 2026, with Phase 10 live.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 22 Nov 2026, with Phase 10 live and Phase 11 fixes built.
 
 ## Where the project stands
 - **Live:** https://groomers-bay.vercel.app, Phases 1 to 10. Phase 10 (profile, sign-in with no names, work emails) merged as [PR #13](https://github.com/kavapyramids/Groomers-Bay/pull/13) and [PR #14](https://github.com/kavapyramids/Groomers-Bay/pull/14) and went live on 22 Nov 2026 (deployment `dpl_AnVK8qwzVFngQqmtHxhbeTbCZDE8`, commit `9a030b1`; migrations `work_emails`, `pin_sign_in`, `forgot_pin`; functions `pin-sign-in` v1, `forgot-pin` v1, `manage-staff` v7, `send-alerts` v8).
-- **In progress:** Phase 11 on branch `phase-11-security-audit`. The audit is done (22 Nov): no critical findings, 8 high, 19 medium, written up in `phase-11.md` under "Audit findings". Waiting on Karlos for the fix plan, the demo-reset decision and the phone map option. The local Supabase stack is running for fix testing.
+- **In progress:** Phase 11 on branch `phase-11-security-audit` (not pushed). The audit is done (22 Nov): no critical findings, 8 high, 19 medium, in `phase-11.md`. Fixes went ahead on Karlos's OK and are built and tested on the branch (the database and sign-in hardening, the demo switch, safer scripts, app fixes, tests, CI lint, docs; 253 of 253 local-stack checks). Still to do: the phone map (waiting on Karlos), then the release steps in `phase-11.md` (each live step needs his OK), then the migration-history repair and the GitHub integration.
 - **Next:** Phase 11 (security audit, then database deploys from GitHub). Parked: more branches and app store versions.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
@@ -44,6 +44,16 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - The "For" picker in the Send a job panel is a list, as A drew it: Any groomer, then each groomer with their status and jobs waiting.
 - History is grouped by day (Today, Yesterday, then dates).
 - Karlos asked for every open item to be fixed before the PR (22 Nov): the flaky test, the job chart on a phone, keyboard focus after an action, History by day and the For list.
+
+**Decided in Phase 11 (22 Nov 2026), by Karlos or the lead:**
+- Fixes went ahead on Karlos's OK (22 Nov), in the order in `phase-11.md`.
+- The **demo switch** is built and left **on** until Karlos says. He turns it off with one SQL statement (`update private.settings set demo_mode = false;`) through the Supabase MCP, with his OK; then "Reset demo data" stops and its button is hidden.
+- **Nobody can reset their own PIN** on the Staff page; Change PIN (which needs the old PIN) is the only way. The `PIN_PEPPER` recovery changed because of this (see `CLAUDE.md`).
+- **A manager or GM who changes their own work email can't use Forgot PIN for 24 hours.**
+- **The PIN-only budget is 30 wrong tries an hour and 150 a day** shop-wide. A trusted address (one that signed someone in within 30 days) gets 20 tries per 15 minutes; others 5; the unknown-address bucket 3.
+- **Error text is filtered by database error code:** only `P0001`, `22023` and `42501` with a written message are shown; anything else says "Something went wrong. Try again."
+- `claude-security:scan` was **not run**: it only starts from its own menu (`/claude-security`). Karlos can run it for a second pass.
+- **Phone map: still waiting on Karlos.** The lead recommends a list of sections on phones with a List / Map toggle, because a map fitted to the width makes bays about 17 by 29px, too small to tap.
 
 ## Plans for the phases ahead
 ### Phase 10: profile and account (`phase-10.md`)

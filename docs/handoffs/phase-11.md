@@ -185,3 +185,68 @@ Robot-check hostname and action not checked; `manage-staff` sends a new PIN with
 4. **App fixes:** H4 to H8, M9 to M18.
 5. **Phone map** (Karlos picks the option), with M19's accessibility fixes.
 6. **Tests and CI, performance, docs, then the migration-history repair and the GitHub integration.**
+
+## Fixes made (22 Nov 2026)
+
+Worked out from the git log and diff on `phase-11-security-audit` (`9a030b1..HEAD`). "Proved" means a test that fails without the fix: unit (Vitest), e2e (Playwright), or the local Supabase stack harness (253 of 253 checks, run by the lead against a fresh local database with every migration applied). Where the diff shows the change but I could not see its test or run it, it says "to confirm".
+
+### High
+| ID | Status | What was done and how it was proved |
+|---|---|---|
+| H1 | Partly | The PIN-only budget is now 30 wrong tries an hour or 150 a day (`private.pin_only_closed`); the lock is taken before the final check so a burst can't all pass; a trusted address gets 20 tries per 15 minutes, otherwise 5. Local stack harness. **Not done in code:** raising the minimum PIN length at sign-in to 8 (`SIGN_IN_PIN_MIN`) waits until everyone has been reset to 8 numbers. |
+| H2 | Partly | Hook `public.refuse_password_sign_in` built and enabled in `supabase/config.toml` for the local stack; local stack harness. **Not done:** it must be switched on in the live dashboard (Authentication, Hooks), and the six raw-PIN logins still wait for their resets. Once the hook is on it closes the route even for them. |
+| H3 | Fixed | `private.settings.demo_mode` (on for now); `reset_demo` refuses when off; the GM's button shows only while it is on (test in `OfficeDashboard.test.tsx`); `check-live.mjs` needs `CHECK_LIVE_RESETS_BOARD=yes` and signs its sessions out. Harness plus unit test. |
+| H4 | Fixed | A reload failing after a write that worked no longer reports failure, and a throwing write reloads anyway (`state.tsx`, `supabaseStore.ts`). Unit tests (`state.test.tsx`, `supabaseStore.test.ts`). |
+| H5 | Fixed | A finished job whose photos failed keeps a "Retry photos" step. Unit test (`GroomerDashboard.test.tsx`). |
+| H6 | Fixed | The robot check shows a message and Try again when it can't load. Unit test (`Captcha.test.tsx`). |
+| H7 | Fixed on phones, differently | Tapping a bay scrolls to the car panel and focuses it. Unit test (`YardMap.test.tsx`). The phone list or fitted map is still waiting on Karlos (below). |
+| H8 | Fixed | Reset PIN asks first and the other Reset buttons are off while a new PIN is showing. Unit test (`Staff.test.tsx`). |
+
+### Medium
+| ID | Status | Note |
+|---|---|---|
+| M1 | Fixed | `private.session_live()` checked by `is_staff`, `caller` and `my_role`. Harness. |
+| M2 | Fixed | Marked logins (`pin_hmac`) never match on the raw form; the hook covers the rest. Harness. Changing one's own Auth email through Auth is still unproven (dashboard checklist). |
+| M3 | Fixed | `log_pin_reset` refuses self (and the app does too, `Staff.test.tsx`); a changed own work email delays Forgot PIN 24 hours (`self_set_at`). Harness. |
+| M4 | Fixed | The photo upload policy needs the groomer's own finished job, under 3 files, exact name. Harness. Two uploads at the same instant can still make 4 (noted in the migration; the job lists at most 3). |
+| M5 | Fixed | 3 reset emails a day per work email (not counted from a trusted address), no replacing a live link from another address, lock taken before the check. Harness. |
+| M6 | Fixed | 20 tries per 15 minutes for a trusted address (`private.pin_ok`, 30 days); the unknown-address bucket stays at 3. Harness. |
+| M7 | Fixed | Write and similar rights revoked from `anon` and `authenticated` on every table; defaults changed for new tables and functions. Harness. |
+| M8 | Fixed | `create-logins.mjs` needs `--project <ref>`, skips turned-off logins, makes 8-number PINs. Script header; no automated test (to confirm). |
+| M9 | Fixed | Sign-out always unsubscribes locally. Unit test (`notify.test.ts`). |
+| M10 | Fixed | Only SQLSTATE `P0001`, `22023` and `42501` with a written message are shown; anything else is "Something went wrong. Try again." Unit tests (`words.test.ts`, `supabaseStore.test.ts`). |
+| M11 | Not fixed | Fonts still load from Google. Self-hosting the three families and dropping Google from the CSP is still to do. |
+| M12 | Fixed | The car form is keyed on the car's bay, colour and make. Unit test (`YardMap.test.tsx`). |
+| M13 | Fixed | Cancel job, Put back in queue and Give to another groomer ask first. Unit tests (`OfficeDashboard.test.tsx`). |
+| M14 | Fixed | `ErrorScreen.tsx` error boundary and a catch-all route. Unit test (`Frame.test.tsx`, to confirm it covers the boundary). |
+| M15 | Fixed | A second tap says "Still saving the last change"; submit buttons show "Saving…". Unit tests (`state.test.tsx`). |
+| M16 | Partly | Photo links are signed again when a tab comes back to the front after 50 minutes (`PhotoThumbs.test.tsx`). **Not fixed:** thumbnails still download the full 1600px photo. |
+| M17 | Fixed | The finish note is capped at 500 characters on screen and in the demo store (`cleanFinishNote`). Unit test (`queue.test.ts`). |
+| M18 | Fixed (suspected bug) | "Show older jobs" drops rows it already has. Unit test (`History.test.tsx`); the original repeat was never reproduced. |
+| M19 | Partly | Fixed: placeholder contrast, empty bay outline colour, Grey car colour, alert banner (pauses on hover or focus, 44px close button), result messages announced and focus to a failed form, skip link, a title per page. **To confirm:** arrow-key movement on the map (the bays have an `onKeyDown` but I did not check it moves between bays), whether the Grey car now passes 4.5:1 for white text, and the rego search tap on a real iPhone (the code now closes on an outside tap; Karlos to try it). |
+
+### Notable low items
+- **Fixed:** robot-check hostname (optional `TURNSTILE_HOSTNAMES`, `guard.test.ts`; the action is still not checked); missing `worker-src`, `manifest-src` and COOP headers (`vercel.json`, `e2e/csp.spec.ts`); a changed work email voids old reset links; a failed CSV or car history load shows the right message; a failed push registration no longer says alerts are on; some unused exports and lint warnings (2 warnings remain, both in `state.tsx`).
+- **Not fixed (to confirm item by item):** every low item not named above, in particular `manage-staff` sending a new PIN without `no-store`, `set_staff_active` callable directly, rate-limit hashes keyed with the service-role key, the Forgot PIN password write using up a link on failure, the first-sign-in upgrade race, two people choosing the same PIN at the same instant, `task_log` without an index on `at`, orphan photo files, a production build falling back to demo mode, CI actions pinned by tag, and the stale Phase 9 mock-up file. Performance items (one 731 kB file, every event reloading every table) are not touched.
+- **Phone map:** still waiting on Karlos (see session-notes).
+
+### Not fixed in code, and why
+- H1's last step: waits for every person to be on an 8-number PIN.
+- H2's raw logins: wait for the six resets; the hook closes the route once it is switched on.
+- M11 fonts, M16 full-size thumbnails, performance items, and low items not listed above: left for after the phone map, or judged not worth the risk this close to release.
+
+## Release steps for Phase 11
+
+Each live step waits for Karlos's OK, in this order:
+1. **Compare live's migration history with the repo** (`supabase migration list` or the MCP). Do not apply anything until they are understood (see "Found during Phase 8").
+2. **Apply the migration** `20261201000000_audit_hardening.sql`.
+3. **Deploy `pin-sign-in`, `forgot-pin` and `manage-staff`** (all three import `_shared/guard.ts`; `forgot-pin` also needs `email.ts` and `alertRules.ts`).
+4. **Switch on the hook** in the Supabase dashboard: Authentication, Hooks, Custom Access Token, `public.refuse_password_sign_in`. Then check one real sign-in still works (it uses one-time links, so it should).
+5. **Optional: set the `TURNSTILE_HOSTNAMES` secret** to `groomers-bay.vercel.app`, then redeploy the three functions again so they read it.
+6. **Production deploy** of `main` through the Vercel API (see `CLAUDE.md`).
+7. **Run `CHECK_LIVE_RESETS_BOARD=yes node --env-file=.env.local scripts/check-live.mjs`** while demo mode is still on.
+8. **Karlos's dashboard checklist** (the "For Karlos to read off the dashboards" list above).
+
+Later, each with its own OK:
+- **Demo mode off** (`update private.settings set demo_mode = false;`) before Miles uses the board for real.
+- **The migration-history repair**, then **the GitHub integration** (tasks 3.1 and 3.2 above).
