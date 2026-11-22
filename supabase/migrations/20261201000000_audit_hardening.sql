@@ -44,21 +44,27 @@ language sql stable security definer set search_path = '' as $$
   select role from public.staff where id = (select auth.uid()) and active and private.session_live();
 $$;
 
--- H1 and M6: the per-address limit is 20 wrong tries in 15 minutes (not 5) for an address that has signed someone in
--- within 30 days (the yard's shared internet), so a few wrong PINs there don't lock the whole yard out. The shared
--- bucket for unreadable addresses stays at 3. Only the keyed address hash and the time of its last sign-in.
+-- H1 and M6: successful sign-ins by address: the keyed address hash, who signed in from it, and when last. A row goes
+-- when that login is turned off (set_staff_active) or 30 days after its last sign-in.
 create table private.pin_ok (
-  ip_hash text primary key,
-  at timestamptz not null default now()
+  ip_hash text not null,
+  staff_id uuid not null references public.staff (id) on delete cascade,
+  at timestamptz not null default now(),
+  primary key (ip_hash, staff_id)
 );
+create index pin_ok_staff_id on private.pin_ok (staff_id);
 alter table private.pin_ok enable row level security;
 revoke all on private.pin_ok from public, anon, authenticated;
 
--- A trusted address: one that signed someone in within 30 days. The shared bucket for unreadable addresses never is.
+-- A trusted address (the yard's shared internet): at least 2 different active logins have signed in from it in the
+-- last 30 days, so one person (or one known PIN) can't make an address trusted. A trusted address gets 20 wrong tries
+-- in 15 minutes (not 5), its own PIN-only budget, and Forgot PIN requests from it skip the per-email daily cap. The
+-- shared bucket for unreadable addresses never is.
 create function private.ip_trusted(p_ip_hash text, p_ip_unknown boolean) returns boolean
 language sql stable security definer set search_path = '' as $$
   select not coalesce(p_ip_unknown, true)
-     and exists (select 1 from private.pin_ok o where o.ip_hash = p_ip_hash and o.at > now() - interval '30 days');
+     and (select count(distinct o.staff_id) from private.pin_ok o join public.staff s on s.id = o.staff_id
+          where o.ip_hash = p_ip_hash and s.active and o.at > now() - interval '30 days') >= 2;
 $$;
 revoke execute on function private.ip_trusted(text, boolean) from public, anon, authenticated;
 
@@ -69,7 +75,8 @@ alter table private.pin_tries add column trusted boolean not null default false;
 -- (a refused try costs no compares) and again after taking private.pin_tries_lock, and decides and counts the try
 -- under that lock, so a burst can't pass a limit and a group of people at one address don't take turns through the
 -- compares. Same limits as before, plus the trusted-address 20. PIN-only rows are kept a day (for the daily PIN-only
--- budget); every other row still goes after an hour. The clean-up skips rows another sign-in is deleting.
+-- budget); every other row still goes after an hour. The clean-up skips rows another sign-in is deleting, so it never
+-- waits.
 create or replace function private.pin_tries_over(p_ip_hash text, p_ip_unknown boolean, p_email_hash text, p_staff uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -79,8 +86,6 @@ begin
     select id from private.pin_tries
     where at < now() - interval '1 day' or (not pin_only and at < now() - interval '1 hour')
     for update skip locked);
-  delete from private.pin_ok where ip_hash in (
-    select ip_hash from private.pin_ok where at < now() - interval '30 days' for update skip locked);
   return (select count(*) from private.pin_tries where ip_hash = p_ip_hash and at > now() - interval '15 minutes')
            >= (case when p_ip_unknown then 3
                     when private.ip_trusted(p_ip_hash, p_ip_unknown) then 20
@@ -148,10 +153,11 @@ $$;
 --     burst can't pass a limit, a try that was under way when a limit filled is refused even with a right PIN, and
 --     people at one address (the yard) don't take turns through the compares. (Holding a lock through the compares
 --     made sign-ins queue: 5 at once hit the API's 8-second cut-off on a local stack.)
---   PIN only: the budget is per trust group (private.pin_only_closed): an address that signed someone in within 30
---     days uses the trusted budget, every other address (and the unknown-address bucket) the untrusted one.
+--   PIN only: the budget is per trust group (private.pin_only_closed): a trusted address (private.ip_trusted: 2 or
+--     more active logins signed in from it within 30 days) uses the trusted budget, every other address (and the
+--     unknown-address bucket) the untrusted one.
 --   Work email: the raw form doesn't match a marked login (M2).
---   'ok' records the address as trusted for 30 days (M6, private.pin_ok).
+--   'ok' records who signed in from the address (M6, private.pin_ok).
 --   alarm: true on the failed try that closes PIN-only sign-in for its group.
 create or replace function public.pin_sign_in(p_password text, p_legacy_pin text, p_ip_hash text, p_ip_unknown boolean, p_email text default null, p_email_hash text default null)
 returns table (outcome text, email text, alarm boolean, legacy boolean, staff_id uuid)
@@ -222,7 +228,13 @@ begin
     end if;
   end if;
   if cardinality(owners) = 1 then
-    insert into private.pin_ok (ip_hash) values (p_ip_hash) on conflict (ip_hash) do update set at = now();
+    -- (The constraint by name: staff_id is also this function's output column.)
+    insert into private.pin_ok as o (ip_hash, staff_id) values (p_ip_hash, owners[1])
+    on conflict on constraint pin_ok_pkey do update set at = now();
+    -- Then the clean-up of rows past 30 days, skipping any another sign-in holds, so it never waits (and the upsert
+    -- above only ever waits on a sign-in that is past its own upsert, so they can't wait on each other).
+    delete from private.pin_ok o where (o.ip_hash, o.staff_id) in (
+      select p.ip_hash, p.staff_id from private.pin_ok p where p.at < now() - interval '30 days' for update skip locked);
     return query select 'ok'::text, u.email::text, false, v_legacy, u.id from auth.users u where u.id = owners[1];
     return;
   end if;
@@ -322,7 +334,9 @@ begin
     return;
   end if;
   delete from private.pin_reset_tokens where pin_reset_tokens.staff_id = v_staff;
-  delete from private.pin_tries where account_key = v_email_hash;
+  -- Skips rows another sign-in's clean-up holds, so it never waits while this holds the address lock.
+  delete from private.pin_tries where id in (
+    select id from private.pin_tries where account_key = v_email_hash for update skip locked);
   -- Their own reset, like a manager's (log_pin_reset): the person and the login are the same.
   insert into public.task_log (staff_id, action, target_staff_id) values (v_staff, 'pin_reset', v_staff);
   return query select 'ok'::text, v_staff;
@@ -411,6 +425,10 @@ declare
   v_old public.staff_emails;
 begin
   if me.role not in ('manager', 'gm') then perform private.deny(); end if;
+  -- The person's reset links go first, before every staff row is locked: a link being used at this moment holds its
+  -- token row and then needs a share lock on the staff row (its task_log row), so taking them the other way round could
+  -- deadlock. A refusal below rolls this back.
+  delete from private.pin_reset_tokens where staff_id = p_staff;
   perform private.lock_staff();
   me := private.caller();
   select * into t from public.staff where id = p_staff;
@@ -430,8 +448,31 @@ begin
   exception when unique_violation then
     raise exception 'Someone else already has that email.';
   end;
-  delete from private.pin_reset_tokens where staff_id = p_staff;
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'staff_changed', p_staff);
+end $$;
+
+-- M6. Turning a login off also forgets the addresses it signed in from, so they stop counting towards an address's
+-- trust (private.ip_trusted). Otherwise the same as 20261127000000_more_groomers.sql.
+create or replace function public.set_staff_active(p_staff uuid, p_active boolean) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me public.staff := private.caller();
+  t public.staff;
+begin
+  if me.role not in ('manager', 'gm') then perform private.deny(); end if;
+  perform private.lock_staff();
+  me := private.caller();
+  select * into t from public.staff where id = p_staff;
+  if not found then raise exception 'Unknown staff member.'; end if;
+  perform private.check_staff_change(me, t, t.role, p_active);
+  update public.staff set active = p_active where id = p_staff;
+  insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'staff_changed', p_staff);
+  if not p_active then
+    delete from private.pin_ok where staff_id = p_staff;
+  end if;
+  if t.role = 'groomer' and t.active and not p_active then
+    perform private.move_to_any(t.id, me.id, t.name || ' is no longer on the board');
+  end if;
 end $$;
 
 -- M3. Nobody resets their own PIN on the Staff page: an unlocked office tablet would be enough to take over a
@@ -459,7 +500,8 @@ begin
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'pin_reset', p_staff);
 end $$;
 
--- M4. A groomer uploads only into the folder of their own finished job, while it has fewer than 3 listed photos
+-- M4. A groomer uploads only into the folder of their own job finished in the last day (so old jobs can't be used to
+-- fill storage; Retry photos comes straight after the finish), while it has fewer than 3 listed photos
 -- (task_photos) and fewer than 6 files (so a file left by a failed attach doesn't block "Retry photos" for good, and
 -- the folder can't grow without limit), with the exact <task id>/<random id>.jpg name the app makes. Was: any
 -- groomer, any folder, no limit.
@@ -474,7 +516,8 @@ begin
   end if;
   v_task := split_part(p_name, '/', 1)::uuid;
   return private.my_role() is not distinct from 'groomer'
-    and exists (select 1 from public.tasks t where t.id = v_task and t.assigned_to = (select auth.uid()) and t.status = 'done')
+    and exists (select 1 from public.tasks t where t.id = v_task and t.assigned_to = (select auth.uid()) and t.status = 'done'
+                and t.finished_at > now() - interval '1 day')
     and (select count(*) from public.task_photos p where p.task_id = v_task) < 3
     and (select count(*) from storage.objects o where o.bucket_id = 'job-photos' and o.name like v_task::text || '/%') < 6;
 end $$;
