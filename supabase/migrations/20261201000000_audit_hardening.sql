@@ -2,14 +2,20 @@
 -- IDs are in the comments. Every function here replaces one from an earlier migration with the same arguments, so its
 -- grants stay; only what changed is described.
 
+-- Applied while people use the board: wait at most 5 seconds for a table lock, then fail (and apply again) rather
+-- than queue every sign-in and write behind this migration.
+set local lock_timeout = '5s';
+
 -- M1. A token keeps working for up to an hour after its session is ended (a PIN reset, Change PIN, Forgot PIN, a
 -- sign-out). Now every read policy (is_staff), every write (caller) and the photo policies (my_role) also need the
 -- token's session to still exist. Tokens with no session_id claim (the service role, or a token made with the JWT
--- secret by hand) are judged as before: Supabase Auth puts session_id in every token it issues.
+-- secret by hand) are judged as before: Supabase Auth puts session_id in every token it issues. A session past its
+-- not_after (Auth's session time limit, if one is set) counts as ended too.
 create function private.session_live() returns boolean
 language sql stable security definer set search_path = '' as $$
   select (select auth.jwt() ->> 'session_id') is null
-      or exists (select 1 from auth.sessions where id = (select auth.jwt() ->> 'session_id')::uuid);
+      or exists (select 1 from auth.sessions
+                 where id = (select auth.jwt() ->> 'session_id')::uuid and (not_after is null or not_after > now()));
 $$;
 revoke execute on function private.session_live() from public, anon, authenticated;
 
@@ -48,22 +54,36 @@ create table private.pin_ok (
 alter table private.pin_ok enable row level security;
 revoke all on private.pin_ok from public, anon, authenticated;
 
--- Same limits as before, plus the trusted-address 20. PIN-only rows are now kept a day (for the daily PIN-only budget
--- below); every other row still goes after an hour.
+-- A trusted address: one that signed someone in within 30 days. The shared bucket for unreadable addresses never is.
+create function private.ip_trusted(p_ip_hash text, p_ip_unknown boolean) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not coalesce(p_ip_unknown, true)
+     and exists (select 1 from private.pin_ok o where o.ip_hash = p_ip_hash and o.at > now() - interval '30 days');
+$$;
+revoke execute on function private.ip_trusted(text, boolean) from public, anon, authenticated;
+
+-- H1: whether a failed try came from a trusted address, so the PIN-only budget is kept per group (below).
+alter table private.pin_tries add column trusted boolean not null default false;
+
+-- The limits on failed tries, counted only: no lock. Each PIN function checks them once before its bcrypt compares
+-- (a refused try costs no compares) and again after taking private.pin_tries_lock, and decides and counts the try
+-- under that lock, so a burst can't pass a limit and a group of people at one address don't take turns through the
+-- compares. Same limits as before, plus the trusted-address 20. PIN-only rows are kept a day (for the daily PIN-only
+-- budget); every other row still goes after an hour. The clean-up skips rows another sign-in is deleting.
 create or replace function private.pin_tries_over(p_ip_hash text, p_ip_unknown boolean, p_email_hash text, p_staff uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
   v_key text := coalesce(p_email_hash, 'staff:' || p_staff);
 begin
-  perform pg_advisory_xact_lock(hashtextextended('pin_tries:ip:' || coalesce(p_ip_hash, ''), 0));
-  if v_key is not null then
-    perform pg_advisory_xact_lock(hashtextextended('pin_tries:account:' || v_key, 0));
-  end if;
-  delete from private.pin_tries where at < now() - interval '1 day' or (not pin_only and at < now() - interval '1 hour');
-  delete from private.pin_ok where at < now() - interval '30 days';
+  delete from private.pin_tries where id in (
+    select id from private.pin_tries
+    where at < now() - interval '1 day' or (not pin_only and at < now() - interval '1 hour')
+    for update skip locked);
+  delete from private.pin_ok where ip_hash in (
+    select ip_hash from private.pin_ok where at < now() - interval '30 days' for update skip locked);
   return (select count(*) from private.pin_tries where ip_hash = p_ip_hash and at > now() - interval '15 minutes')
            >= (case when p_ip_unknown then 3
-                    when exists (select 1 from private.pin_ok o where o.ip_hash = p_ip_hash) then 20
+                    when private.ip_trusted(p_ip_hash, p_ip_unknown) then 20
                     else 5 end)
       or (p_email_hash is not null and (
             (select count(*) from private.pin_tries
@@ -73,14 +93,30 @@ begin
           and (select count(*) from private.pin_tries where account_key = v_key and at > now() - interval '15 minutes') >= 5);
 end $$;
 
--- H1. The PIN-only budget, shop-wide: closed at 30 failed PIN-only tries in the last hour or 150 in the last day (was
--- 100 an hour, about 2,400 guesses a day). Replaces private.pin_only_failures.
-create function private.pin_only_closed() returns boolean
+-- Tries from one address, and on one account, take turns from here to the end of the calling transaction (always
+-- the address first, then the account, then the PIN-only group), only for the recount, the decision and the insert.
+create function private.pin_tries_lock(p_ip_hash text, p_email_hash text, p_staff uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_key text := coalesce(p_email_hash, 'staff:' || p_staff);
+begin
+  perform pg_advisory_xact_lock(hashtextextended('pin_tries:ip:' || coalesce(p_ip_hash, ''), 0));
+  if v_key is not null then
+    perform pg_advisory_xact_lock(hashtextextended('pin_tries:account:' || v_key, 0));
+  end if;
+end $$;
+revoke execute on function private.pin_tries_lock(text, text, uuid) from public, anon, authenticated;
+
+-- H1. The PIN-only budget, kept separately for trusted addresses and for all others: each group closes at 30 failed
+-- PIN-only tries in the last hour or 150 in the last day (was 100 an hour shop-wide), and only for itself. An outsider
+-- can close PIN-only sign-in for untrusted addresses only; the yard (a trusted address) keeps signing in. Replaces
+-- private.pin_only_failures.
+create function private.pin_only_closed(p_trusted boolean) returns boolean
 language sql stable security definer set search_path = '' as $$
-  select (select count(*) from private.pin_tries where pin_only and at > now() - interval '1 hour') >= 30
-      or (select count(*) from private.pin_tries where pin_only and at > now() - interval '1 day') >= 150;
+  select (select count(*) from private.pin_tries where pin_only and trusted = p_trusted and at > now() - interval '1 hour') >= 30
+      or (select count(*) from private.pin_tries where pin_only and trusted = p_trusted and at > now() - interval '1 day') >= 150;
 $$;
-revoke execute on function private.pin_only_closed() from public, anon, authenticated;
+revoke execute on function private.pin_only_closed(boolean) from public, anon, authenticated;
 
 -- M2. A login whose password the PIN functions set (app_metadata.pin_hmac) never matches on the raw form: a person who
 -- sets their own Auth password to a number through Auth itself doesn't get a PIN that skips the unique-PIN and
@@ -106,20 +142,25 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 -- H1, M2, M5, M6. Changes from 20261129000000_pin_sign_in.sql:
---   PIN only: the budget is private.pin_only_closed, and the shop-wide lock is now taken before the final budget check
---     (it was taken only to count a failure), so a burst of tries from many addresses can't all pass the check at
---     once. The lock is taken after the bcrypt compares, not before: holding it through them made PIN-only sign-ins
---     take turns shop-wide (one to two seconds each), and 5 people signing in at once hit the API's 8-second cut-off
---     (proved on a local stack). A cheap unlocked check first skips the compares when it's already closed.
+--   Every limit is checked twice: once without a lock (a refused try costs no bcrypt work), then the compares run
+--     with no lock held, then the address and account locks (private.pin_tries_lock) and, for PIN only, the lock of
+--     its trust group are taken, the limits are counted again, and the try is decided and counted under them. So a
+--     burst can't pass a limit, a try that was under way when a limit filled is refused even with a right PIN, and
+--     people at one address (the yard) don't take turns through the compares. (Holding a lock through the compares
+--     made sign-ins queue: 5 at once hit the API's 8-second cut-off on a local stack.)
+--   PIN only: the budget is per trust group (private.pin_only_closed): an address that signed someone in within 30
+--     days uses the trusted budget, every other address (and the unknown-address bucket) the untrusted one.
 --   Work email: the raw form doesn't match a marked login (M2).
 --   'ok' records the address as trusted for 30 days (M6, private.pin_ok).
---   alarm: true on the failed try that closes PIN-only sign-in.
+--   alarm: true on the failed try that closes PIN-only sign-in for its group.
 create or replace function public.pin_sign_in(p_password text, p_legacy_pin text, p_ip_hash text, p_ip_unknown boolean, p_email text default null, p_email_hash text default null)
 returns table (outcome text, email text, alarm boolean, legacy boolean, staff_id uuid)
 language plpgsql security definer set search_path = '' as $$
 declare
   v_email text := nullif(lower(trim(coalesce(p_email, ''))), '');
   v_email_hash text := case when v_email is null then null else p_email_hash end;
+  v_unknown boolean := coalesce(p_ip_unknown, true);
+  v_trusted boolean;
   v_id uuid;
   v_hash text;
   v_marked boolean := false;
@@ -134,26 +175,19 @@ begin
   if v_email is not null and v_email_hash is null then
     raise exception 'pin_sign_in needs the email hash with an email.' using errcode = '22023';
   end if;
-  if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), v_email_hash, null) then
+  v_trusted := private.ip_trusted(p_ip_hash, v_unknown);
+  -- Refused already: answer at once, no bcrypt work.
+  if private.pin_tries_over(p_ip_hash, v_unknown, v_email_hash, null) then
     return query select 'too_many'::text, null::text, false, false, null::uuid;
     return;
   end if;
+  if v_email is null and private.pin_only_closed(v_trusted) then
+    return query select 'pin_only_closed'::text, null::text, false, false, null::uuid;
+    return;
+  end if;
   if v_email is null then
-    -- Closed already: answer at once, no bcrypt work.
-    if private.pin_only_closed() then
-      return query select 'pin_only_closed'::text, null::text, false, false, null::uuid;
-      return;
-    end if;
     select coalesce(array_agg(o.id), '{}'), coalesce(bool_or(o.legacy), false) into owners, v_legacy
     from private.pin_owners(p_password, p_legacy_pin, true) o;
-    -- Then the outcome is decided under the shop-wide lock, held until this transaction ends: tries that were in
-    -- flight when the budget filled get 'pin_only_closed' even on a right PIN, so no guess past the budget is ever
-    -- answered or counted.
-    perform pg_advisory_xact_lock(hashtextextended('pin_tries:pin_only', 0));
-    if private.pin_only_closed() then
-      return query select 'pin_only_closed'::text, null::text, false, false, null::uuid;
-      return;
-    end if;
   else
     select s.id, u.encrypted_password, coalesce(u.raw_app_meta_data ->> 'pin_hmac' = 'true', false) into v_id, v_hash, v_marked
     from public.staff_emails e
@@ -174,24 +208,41 @@ begin
       v_legacy := not v_derived;
     end if;
   end if;
+  -- Decided under the locks, held until this transaction ends.
+  perform private.pin_tries_lock(p_ip_hash, v_email_hash, null);
+  if private.pin_tries_over(p_ip_hash, v_unknown, v_email_hash, null) then
+    return query select 'too_many'::text, null::text, false, false, null::uuid;
+    return;
+  end if;
+  if v_email is null then
+    perform pg_advisory_xact_lock(hashtextextended('pin_tries:pin_only:' || v_trusted::text, 0));
+    if private.pin_only_closed(v_trusted) then
+      return query select 'pin_only_closed'::text, null::text, false, false, null::uuid;
+      return;
+    end if;
+  end if;
   if cardinality(owners) = 1 then
     insert into private.pin_ok (ip_hash) values (p_ip_hash) on conflict (ip_hash) do update set at = now();
     return query select 'ok'::text, u.email::text, false, v_legacy, u.id from auth.users u where u.id = owners[1];
     return;
   end if;
-  insert into private.pin_tries (ip_hash, account_key, pin_only) values (p_ip_hash, v_email_hash, v_email is null);
+  insert into private.pin_tries (ip_hash, account_key, pin_only, trusted) values (p_ip_hash, v_email_hash, v_email is null, v_trusted);
   return query select
     (case when cardinality(owners) > 1 then 'shared' else 'wrong' end)::text,
     (select string_agg(s.login, ', ' order by s.login) from public.staff s where s.id = any (owners) and cardinality(owners) > 1),
-    v_email is null and private.pin_only_closed(),
+    v_email is null and private.pin_only_closed(v_trusted),
     false,
     null::uuid;
 end $$;
 drop function private.pin_only_failures();
 
--- M2. Change PIN: their PIN now matches on the raw form only if the PIN functions haven't marked the login.
+-- M2. Change PIN: their PIN now matches on the raw form only if the PIN functions haven't marked the login. The limits
+-- are checked before and again after the compares, under the locks, like pin_sign_in.
 create or replace function public.pin_change_check(p_staff uuid, p_old text, p_old_pin text, p_new text, p_new_pin text, p_ip_hash text, p_ip_unknown boolean) returns text
 language plpgsql security definer set search_path = '' as $$
+declare
+  v_old_ok boolean;
+  v_taken boolean := false;
 begin
   if p_ip_hash is null or p_old is null or p_new is null then
     raise exception 'pin_change_check needs the address hash and both passwords.' using errcode = '22023';
@@ -200,21 +251,81 @@ begin
     raise exception 'This login is turned off. Ask Tracy or RJ.' using errcode = '42501';
   end if;
   if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), null, p_staff) then return 'too_many'; end if;
-  if not exists (
+  v_old_ok := exists (
     select 1 from auth.users u
     where u.id = p_staff and u.encrypted_password like '$2%'
       and (extensions.crypt(p_old, u.encrypted_password) = u.encrypted_password
         or (p_old_pin is not null and not coalesce(u.raw_app_meta_data ->> 'pin_hmac' = 'true', false)
-            and extensions.crypt(p_old_pin, u.encrypted_password) = u.encrypted_password))
-  ) then
-    insert into private.pin_tries (ip_hash, account_key) values (p_ip_hash, 'staff:' || p_staff);
-    return 'wrong';
+            and extensions.crypt(p_old_pin, u.encrypted_password) = u.encrypted_password)));
+  if v_old_ok then
+    v_taken := exists (select 1 from private.pin_owners(p_new, p_new_pin, false) o where o.id <> p_staff);
   end if;
-  if exists (select 1 from private.pin_owners(p_new, p_new_pin, false) o where o.id <> p_staff) then
+  perform private.pin_tries_lock(p_ip_hash, null, p_staff);
+  if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), null, p_staff) then return 'too_many'; end if;
+  if not v_old_ok or v_taken then
     insert into private.pin_tries (ip_hash, account_key) values (p_ip_hash, 'staff:' || p_staff);
-    return 'taken';
+    return case when v_old_ok then 'taken' else 'wrong' end;
   end if;
   return 'ok';
+end $$;
+
+-- Forgot PIN, using the link: the limits are checked before and again after the compare, under the address lock,
+-- like pin_sign_in (pin_tries_over no longer takes the locks itself). Otherwise the same as
+-- 20261130000000_forgot_pin.sql.
+create or replace function public.pin_reset_use(p_token_hash text, p_new_password text, p_new_pin text, p_ip_hash text, p_ip_unknown boolean)
+returns table (outcome text, staff_id uuid)
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_staff uuid;
+  v_email_hash text;
+  v_taken boolean := false;
+  v_count integer;
+begin
+  if p_ip_hash is null or p_new_password is null then
+    raise exception 'pin_reset_use needs the address hash and the password.' using errcode = '22023';
+  end if;
+  if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), null, null) then
+    return query select 'too_many'::text, null::uuid;
+    return;
+  end if;
+  select t.staff_id, t.email_hash into v_staff, v_email_hash
+  from private.pin_reset_tokens t
+  join public.staff s on s.id = t.staff_id
+  join auth.users u on u.id = s.id
+  where t.token_hash = p_token_hash and t.expires_at > now()
+    and s.active and u.deleted_at is null and (u.banned_until is null or u.banned_until <= now())
+  for update of t;
+  if v_staff is not null then
+    v_taken := exists (select 1 from private.pin_owners(p_new_password, p_new_pin, false) o where o.id <> v_staff);
+  end if;
+  perform private.pin_tries_lock(p_ip_hash, null, null);
+  if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), null, null) then
+    return query select 'too_many'::text, null::uuid;
+    return;
+  end if;
+  if v_staff is null then
+    insert into private.pin_tries (ip_hash) values (p_ip_hash);
+    return query select 'expired'::text, null::uuid;
+    return;
+  end if;
+  if v_taken then
+    insert into private.pin_tries (ip_hash) values (p_ip_hash);
+    update private.pin_reset_tokens t set taken_count = t.taken_count + 1
+    where t.token_hash = p_token_hash
+    returning t.taken_count into v_count;
+    if v_count >= 3 then
+      delete from private.pin_reset_tokens t where t.token_hash = p_token_hash;
+      return query select 'used_up'::text, null::uuid;
+      return;
+    end if;
+    return query select 'taken'::text, null::uuid;
+    return;
+  end if;
+  delete from private.pin_reset_tokens where pin_reset_tokens.staff_id = v_staff;
+  delete from private.pin_tries where account_key = v_email_hash;
+  -- Their own reset, like a manager's (log_pin_reset): the person and the login are the same.
+  insert into public.task_log (staff_id, action, target_staff_id) values (v_staff, 'pin_reset', v_staff);
+  return query select 'ok'::text, v_staff;
 end $$;
 
 -- M5. Forgot PIN: each link remembers the address it was asked from (null for links made before this).
@@ -230,8 +341,9 @@ alter table public.staff_emails add column self_set_at timestamptz;
 --   'too_many' also when 3 reset emails have gone to this work email in the last day (as well as the shop's 50),
 --     except from an address that signed someone in within 30 days (private.pin_ok), so an outsider who knows the
 --     email can't use up the owner's three; the hourly limit and the shop's 50 still apply there;
---   'none' (counted, nothing sent) when the person has a link under 5 minutes old asked from another address, so an
---     outsider can't keep cancelling the link the owner is about to use. From the same address a new link replaces it;
+--   'none' (nothing sent; counted for the hourly limit, not as a sent email for the daily 3) when the person has a
+--     live link asked from another address, for the whole 30 minutes it lasts, so an outsider can't keep cancelling
+--     the link the owner is about to use. From the same address a new link replaces it;
 --   'none' too, the same as an unknown email, for 24 hours after the person changed their own work email (M3).
 create or replace function public.pin_reset_request(p_email text, p_email_hash text, p_ip_hash text, p_ip_unknown boolean, p_token_hash text)
 returns table (outcome text, email text, alarm boolean)
@@ -249,8 +361,7 @@ begin
   delete from private.pin_reset_tokens where expires_at < now() - interval '1 day';
   if (select count(*) from private.pin_reset_requests r where r.email_hash = p_email_hash and r.at > now() - interval '1 hour') >= 3
      or ((select count(*) from private.pin_reset_requests r where r.email_hash = p_email_hash and r.outcome = 'send') >= 3
-         and not (not coalesce(p_ip_unknown, true)
-                  and exists (select 1 from private.pin_ok o where o.ip_hash = p_ip_hash and o.at > now() - interval '30 days')))
+         and not private.ip_trusted(p_ip_hash, p_ip_unknown))
      or (select count(*) from private.pin_reset_requests r where r.ip_hash = p_ip_hash and r.at > now() - interval '15 minutes')
         >= (case when coalesce(p_ip_unknown, true) then 3 else 5 end) then
     return query select 'too_many'::text, null::text, false;
@@ -266,7 +377,7 @@ begin
     and s.active and u.deleted_at is null and (u.banned_until is null or u.banned_until <= now());
   if v_id is null or exists (
     select 1 from private.pin_reset_tokens t
-    where t.staff_id = v_id and t.expires_at > now() + interval '25 minutes' and t.ip_hash is distinct from p_ip_hash
+    where t.staff_id = v_id and t.expires_at > now() and t.ip_hash is distinct from p_ip_hash
   ) then
     insert into private.pin_reset_requests (ip_hash, email_hash, outcome) values (p_ip_hash, p_email_hash, 'none');
     return query select 'none'::text, null::text, false;
@@ -288,9 +399,9 @@ begin
 end $$;
 
 -- Low (and M3). A changed work email voids that person's outstanding reset links, so a link sent to the old address
--- stops working. Tracy and RJ still set their own work email here (the Staff page is where they do it, their Profile
--- says to ask them, and RJ has nobody else to do it), so self stays allowed, but a changed own email is marked
--- (self_set_at) and Forgot PIN won't use it for 24 hours. Set by someone else, the mark is cleared.
+-- stops working. M3: a manager can't set their own work email (a general manager sets it for them); a general manager
+-- can, since nobody outranks them, but a changed own email is marked (self_set_at) and Forgot PIN won't use it for 24
+-- hours. Set by someone else, the mark is cleared.
 create or replace function public.set_work_email(p_staff uuid, p_email text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -304,6 +415,9 @@ begin
   me := private.caller();
   select * into t from public.staff where id = p_staff;
   if not found then raise exception 'Unknown staff member.'; end if;
+  if t.id = me.id and me.role <> 'gm' then
+    raise exception 'Ask RJ to change your own work email.';
+  end if;
   perform private.check_staff_change(me, t, t.role, t.active);
   select * into v_old from public.staff_emails where staff_id = p_staff;
   begin
@@ -345,9 +459,11 @@ begin
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'pin_reset', p_staff);
 end $$;
 
--- M4. A groomer uploads only into the folder of their own finished job, fewer than 3 files there, with the exact
--- <task id>/<random id>.jpg name the app makes. Was: any groomer, any folder, no limit.
--- ponytail: two uploads at the same instant can both see 2 files and make 4; add_task_photo still lists at most 3.
+-- M4. A groomer uploads only into the folder of their own finished job, while it has fewer than 3 listed photos
+-- (task_photos) and fewer than 6 files (so a file left by a failed attach doesn't block "Retry photos" for good, and
+-- the folder can't grow without limit), with the exact <task id>/<random id>.jpg name the app makes. Was: any
+-- groomer, any folder, no limit.
+-- ponytail: uploads at the same instant can both pass a count by one; add_task_photo still lists at most 3.
 create function private.photo_upload_ok(p_name text) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -359,7 +475,8 @@ begin
   v_task := split_part(p_name, '/', 1)::uuid;
   return private.my_role() is not distinct from 'groomer'
     and exists (select 1 from public.tasks t where t.id = v_task and t.assigned_to = (select auth.uid()) and t.status = 'done')
-    and (select count(*) from storage.objects o where o.bucket_id = 'job-photos' and o.name like v_task::text || '/%') < 3;
+    and (select count(*) from public.task_photos p where p.task_id = v_task) < 3
+    and (select count(*) from storage.objects o where o.bucket_id = 'job-photos' and o.name like v_task::text || '/%') < 6;
 end $$;
 revoke execute on function private.photo_upload_ok(text) from public, anon;
 grant execute on function private.photo_upload_ok(text) to authenticated;
@@ -374,6 +491,9 @@ create policy "the groomer uploads job photos" on storage.objects for insert to 
 -- (MAINTAIN is Postgres 17's VACUUM, ANALYZE, REINDEX and LOCK TABLE right: not needed by the API roles either.)
 revoke all on all tables in schema public from anon;
 revoke insert, update, delete, truncate, references, trigger, maintain on all tables in schema public from authenticated;
+-- Sequences too (task_log_id_seq): rows are only added inside the definer functions, which run as their owner.
+revoke all on all sequences in schema public from anon;
+alter default privileges for role postgres in schema public revoke all on sequences from anon;
 alter default privileges for role postgres in schema public revoke all on tables from anon;
 alter default privileges for role postgres in schema public revoke insert, update, delete, truncate, references, trigger, maintain on tables from authenticated;
 alter default privileges for role postgres in schema public revoke execute on functions from anon;
@@ -407,7 +527,7 @@ declare
   me public.staff := private.caller();
 begin
   if me.role <> 'gm' then perform private.deny(); end if;
-  if not (select s.demo_mode from private.settings s) then
+  if not coalesce((select s.demo_mode from private.settings s), false) then
     raise exception 'Demo reset is off on this board.';
   end if;
   perform private.lock_staff();
