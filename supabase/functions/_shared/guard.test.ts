@@ -1,5 +1,52 @@
-import { describe, expect, it } from 'vitest'
-import { clientIp, envKey, isNewPin, isSignInPin, keyedHash, PIN_LENGTH, readToken, readWorkEmail, reply, SIGN_IN_PIN_MIN, turnstilePassed, UNKNOWN_IP } from './guard.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { clientIp, envKey, isNewPin, isSignInPin, keyedHash, LEGACY_RAW_PINS, legacyPin, PEPPER_MIN, PIN_HMAC_MARK, PIN_LENGTH, pinPassword, readPepper, readToken, readWorkEmail, reply, SIGN_IN_PIN_MIN, turnstilePassed, UNKNOWN_IP } from './guard.ts'
+
+describe('pinPassword (the Auth password made from a PIN)', () => {
+  it('is base64url HMAC-SHA-256: RFC 4231 test case 2', async () => {
+    // RFC 4231 4.3: key "Jefe", hex 5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843.
+    expect(await pinPassword('what do ya want for nothing?', 'Jefe')).toBe('W9zBRr9gdU5qBCQmCJV1x1oAPwidJzmDnexYuWTsOEM')
+  })
+
+  it('known answers for made-up PINs (Node: createHmac(sha256, pepper).update(pin).digest(base64url))', async () => {
+    const pepper = 'made-up-test-pepper-0123456789abcdef'
+    expect(await pinPassword('12345678', pepper)).toBe('P1I8f7r9R-29ZDiH3_fMhTe4CTg9Xotjk3nM7rdB4oM')
+    expect(await pinPassword('123456', pepper)).toBe('0IX1VnJ1A_VBdhSOER63R0XFPlBDWCzpfwieZDgdsRU')
+  })
+
+  it('is 43 URL-safe characters, never the PIN, and changes with the pepper', async () => {
+    const a = await pinPassword('12345678', 'x'.repeat(PEPPER_MIN))
+    expect(a).toMatch(/^[A-Za-z0-9_-]{43}$/)
+    expect(a).not.toContain('12345678')
+    expect(await pinPassword('12345678', 'y'.repeat(PEPPER_MIN))).not.toBe(a)
+  })
+
+  it('marks the login as derived in app_metadata', () => {
+    expect(PIN_HMAC_MARK).toEqual({ pin_hmac: true })
+  })
+})
+
+describe('readPepper (fail closed)', () => {
+  it('returns a long enough secret', () => {
+    expect(readPepper('p'.repeat(PEPPER_MIN), 'test')).toBe('p'.repeat(PEPPER_MIN))
+  })
+
+  it('null and one log line naming the secret (never its value) when missing or short', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    for (const bad of [undefined, '', 'short-secret-value']) expect(readPepper(bad, 'pin-sign-in')).toBeNull()
+    expect(log).toHaveBeenCalledTimes(3)
+    for (const [line] of log.mock.calls) {
+      expect(line).toMatch(/^pin-sign-in: the PIN_PEPPER secret is missing/)
+      expect(line).not.toContain('short-secret-value')
+    }
+    log.mockRestore()
+  })
+})
+
+describe('legacyPin (the raw-PIN changeover)', () => {
+  it('sends the raw PIN only while LEGACY_RAW_PINS is on', () => {
+    expect(legacyPin('123456')).toBe(LEGACY_RAW_PINS ? '123456' : null)
+  })
+})
 
 describe('PIN shapes (one place for the app and the functions)', () => {
   it('every new, reset or changed PIN is exactly 8 numbers', () => {

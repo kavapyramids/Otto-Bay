@@ -13,6 +13,50 @@ export const PIN_LENGTH = 8
  */
 export const SIGN_IN_PIN_MIN = 6
 
+/**
+ * Logins set up before the PIN_PEPPER change have the raw PIN as their Auth password. While this is true, the PIN
+ * checks also accept that raw form (the SQL functions' p_*_pin arguments), a sign-in that matches it sets the login to
+ * the derived password straight away (pin-sign-in), and a new PIN must not match anyone's raw one either.
+ * Like the 6-number allowance above, delete it (set it to false) once every login has signed in or had its PIN reset
+ * since the release; scripts/check-live.mjs counts the logins still waiting.
+ */
+export const LEGACY_RAW_PINS = true
+
+/** The raw PIN to send as the legacy argument, or null once LEGACY_RAW_PINS is off. */
+export const legacyPin = (pin: string): string | null => (LEGACY_RAW_PINS ? pin : null)
+
+/** PIN_PEPPER must be at least this long (a random 32+ character secret). */
+export const PEPPER_MIN = 32
+
+/**
+ * The PIN_PEPPER secret, or null (with one log line naming it, never a value) when it is missing or too short. Every
+ * function that checks or sets a PIN refuses without it: no PIN is ever checked or stored in the raw form again.
+ */
+export function readPepper(value: string | undefined, where: string): string | null {
+  if (value && value.length >= PEPPER_MIN) return value
+  console.error(`${where}: the PIN_PEPPER secret is missing or under ${PEPPER_MIN} characters`)
+  return null
+}
+
+/**
+ * The Supabase Auth password for a PIN: base64url(HMAC-SHA-256(PIN_PEPPER, pin)), 43 characters. Auth stores its bcrypt
+ * hash. A raw PIN sent straight to Auth's own password sign-in never matches it, and without the secret nobody can make
+ * the value that does, so only the PIN functions (with their robot check and limits) can turn a PIN into a sign-in.
+ */
+export async function pinPassword(pin: string, pepper: string): Promise<string> {
+  const enc = new TextEncoder()
+  const hmac = await crypto.subtle.importKey('raw', enc.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, enc.encode(pin)))
+  return btoa(String.fromCharCode(...sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/**
+ * Set with every derived password (app_metadata, which only the service role can change), so scripts/check-live.mjs can
+ * count the logins still on a raw PIN. A bcrypt hash can't tell the two forms apart. It's a record, not a check: a
+ * password set some other way (a person through Auth itself) keeps the mark.
+ */
+export const PIN_HMAC_MARK = { pin_hmac: true }
+
 /** A PIN that sign-in will check: 6 to 8 numbers during the changeover. */
 export const isSignInPin = (pin: unknown): pin is string =>
   typeof pin === 'string' && new RegExp(`^[0-9]{${SIGN_IN_PIN_MIN},${PIN_LENGTH}}$`).test(pin)

@@ -3,9 +3,11 @@
 // only then does this use the service-role key for the Auth part. PINs, request bodies and keys are never logged.
 // Phase 10: every new or reset PIN is 8 numbers and nobody else's (pin_in_use), and anyone changes their own PIN here
 // (change_pin: robot check, rate limit, old PIN checked, new one unique; see public.pin_change_check).
+// A PIN is never an Auth password: every PIN set here becomes pinPassword(PIN, PIN_PEPPER) (see _shared/guard.ts), and
+// without PIN_PEPPER adding staff, resetting and changing PINs are refused. Changeover: the checks also take the raw PIN.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { clientIp, envKey, keyedHash, PIN_TAKEN, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { clientIp, envKey, keyedHash, legacyPin, PIN_HMAC_MARK, PIN_TAKEN, pinPassword, readPepper, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { freeLogin, readRequest, refusalWords, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
 
 const CORS = {
@@ -24,15 +26,20 @@ const LOGIN_TRIES = 5
 const reply = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
+const NOT_FINISHED = "Something went wrong and it didn't finish. Try again."
+
 /** A refusal with words for the manager (the database's own message). Sent back as a 400. */
 class Refused extends Error {}
 
 const key = (single: string, list: string) => envKey((n) => Deno.env.get(n), single, list)
 
-/** A new PIN that matches no other login (asked of the database, which compares it with every Auth hash). */
-function freePin(admin: SupabaseClient): Promise<string> {
+/** The Auth password and its mark for a PIN: what every PIN set here is stored as. */
+const authPin = async (pin: string, pepper: string) => ({ password: await pinPassword(pin, pepper), app_metadata: PIN_HMAC_MARK })
+
+/** A new PIN that matches no other login, in either form (asked of the database, which compares with every Auth hash). */
+function freePin(admin: SupabaseClient, pepper: string): Promise<string> {
   return uniquePin(async (pin) => {
-    const { data, error } = await admin.rpc('pin_in_use', { p_pin: pin })
+    const { data, error } = await admin.rpc('pin_in_use', { p_password: await pinPassword(pin, pepper), p_pin: legacyPin(pin) })
     adminOk(error, 'check PIN is free')
     return data === true
   })
@@ -59,7 +66,7 @@ function adminOk(error: { message: string } | null, what: string): void {
   if (error) throw new Error(`${what}: ${error.message}`)
 }
 
-async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: string, name: string, role: Role) {
+async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: string, name: string, role: Role, pepper: string) {
   const { data: staff, error } = await admin.from('staff').select('id, login, role, active')
   adminOk(error, 'read staff')
   const rows = (staff ?? []) as { id: string; login: string; role: string; active: boolean }[]
@@ -68,10 +75,11 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
   if (!me?.active || (me.role !== 'manager' && me.role !== 'gm')) throw new Refused('You are not allowed to do that.')
 
   const taken = new Set(rows.map((s) => s.login))
-  const pin = await freePin(admin)
+  const pin = await freePin(admin, pepper)
+  const stored = await authPin(pin, pepper)
   for (let i = 0; i < LOGIN_TRIES; i++) {
     const login = freeLogin(name, taken)
-    const made = await admin.auth.admin.createUser({ email: email(login), password: pin, email_confirm: true, user_metadata: { name } })
+    const made = await admin.auth.admin.createUser({ email: email(login), ...stored, email_confirm: true, user_metadata: { name } })
     if (made.error?.code === 'email_exists') {
       // An Auth login with no staff row (left from a full reset): try the next name.
       taken.add(login)
@@ -116,16 +124,24 @@ const CHANGE_REFUSED: Record<string, string> = {
  * stack, GoTrue v2.197), the one they changed it from too, so every session is ended here on purpose, and this device
  * gets a fresh one: a one-time sign-in token hash, swapped for a session by the app, as after pin-sign-in.
  */
-async function changePin(admin: SupabaseClient, req: Request, staffId: string, authEmail: string, oldPin: string, newPin: string, token: string | null, adminKey: string): Promise<{ token_hash: string }> {
+async function changePin(admin: SupabaseClient, req: Request, staffId: string, authEmail: string, oldPin: string, newPin: string, token: string | null, adminKey: string, pepper: string): Promise<{ token_hash: string }> {
   const secret = Deno.env.get('TURNSTILE_SECRET_KEY')
   if (!secret) throw new Error('change PIN: not set up')
   const ip = clientIp(req.headers)
   if (!(await turnstilePassed(secret, token))) throw new Refused("The robot check didn't work. Try again.")
-  const { data, error } = await admin.rpc('pin_change_check', { p_staff: staffId, p_old: oldPin, p_new: newPin, p_ip_hash: await keyedHash(`ip:${ip}`, adminKey), p_ip_unknown: ip === UNKNOWN_IP })
+  const { data, error } = await admin.rpc('pin_change_check', {
+    p_staff: staffId,
+    p_old: await pinPassword(oldPin, pepper),
+    p_old_pin: legacyPin(oldPin),
+    p_new: await pinPassword(newPin, pepper),
+    p_new_pin: legacyPin(newPin),
+    p_ip_hash: await keyedHash(`ip:${ip}`, adminKey),
+    p_ip_unknown: ip === UNKNOWN_IP,
+  })
   // The database's own refusal ("This login is turned off") is safe to show; anything else gets the generic reply.
   if (error) refuseOrFail('pin_change_check', error)
   if (data !== 'ok') throw new Refused(CHANGE_REFUSED[String(data)] ?? CHANGE_REFUSED.wrong)
-  const { error: setError } = await admin.auth.admin.updateUserById(staffId, { password: newPin })
+  const { error: setError } = await admin.auth.admin.updateUserById(staffId, await authPin(newPin, pepper))
   adminOk(setError, 'set PIN')
   await endSessions(admin, staffId)
   const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: authEmail })
@@ -153,6 +169,9 @@ Deno.serve(async (req) => {
   }
   const request = readRequest(body)
   if (typeof request === 'string') return reply(400, { error: request })
+  // Every action but turning a login off or on sets or checks a PIN: without PIN_PEPPER they're refused before any change.
+  const pepper = request.action === 'set_active' ? '' : readPepper(Deno.env.get('PIN_PEPPER'), 'manage-staff')
+  if (pepper === null) return reply(500, { error: NOT_FINISHED })
 
   const session = { persistSession: false, autoRefreshToken: false }
   const user = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: session })
@@ -162,17 +181,17 @@ Deno.serve(async (req) => {
     const { data: who, error: whoError } = await user.auth.getUser(authorization.slice('Bearer '.length))
     if (whoError || !who.user) return reply(401, { error: 'Sign in again, then try again.' })
 
-    if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role))
+    if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role, pepper))
 
     if (request.action === 'change_pin') {
       if (!who.user.email) throw new Error('change PIN: login has no Auth email')
-      return reply(200, await changePin(admin, req, who.user.id, who.user.email, request.oldPin, request.newPin, request.captchaToken, adminKey))
+      return reply(200, await changePin(admin, req, who.user.id, who.user.email, request.oldPin, request.newPin, request.captchaToken, adminKey, pepper))
     }
 
     if (request.action === 'reset_pin') {
       await asManager(user, 'log_pin_reset', { p_staff: request.staffId })
-      const pin = await freePin(admin)
-      const { error } = await admin.auth.admin.updateUserById(request.staffId, { password: pin })
+      const pin = await freePin(admin, pepper)
+      const { error } = await admin.auth.admin.updateUserById(request.staffId, await authPin(pin, pepper))
       adminOk(error, 'set PIN')
       await endSessions(admin, request.staffId)
       return reply(200, { pin })
@@ -187,6 +206,6 @@ Deno.serve(async (req) => {
   } catch (e) {
     if (e instanceof Refused) return reply(400, { error: e.message })
     console.error(`manage-staff ${request.action} failed:`, e instanceof Error ? e.message : 'unknown error')
-    return reply(500, { error: "Something went wrong and it didn't finish. Try again." })
+    return reply(500, { error: NOT_FINISHED })
   }
 })

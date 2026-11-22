@@ -4,6 +4,11 @@
 // New and reset PINs in the app are 8 numbers (Phase 10). Sign-in still takes these 6-number ones, so after a full
 // reset, Tracy and RJ reset everyone to 8 numbers on the Staff page. This script doesn't make work emails either:
 // add those on the Staff page.
+// It sets each Auth password to the raw PIN: the old form, from before PIN_PEPPER. Those sign in only while
+// LEGACY_RAW_PINS is on in supabase/functions/_shared/guard.ts (pin-sign-in then switches each login to the derived
+// password at its first sign-in), and until then Auth's own password sign-in also takes the raw PIN, so the Staff page
+// resets above should follow straight away. Once LEGACY_RAW_PINS is off, logins made here can't sign in at all: sign a
+// general manager in with a one-time admin link (as check-live.mjs does) and reset PINs from the Staff page instead.
 // Run from the project folder:
 //
 //   node --env-file=.env.local scripts/create-logins.mjs
