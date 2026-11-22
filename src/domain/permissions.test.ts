@@ -220,7 +220,7 @@ describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
     const MANAGER_PIN = "Only a general manager can reset a manager's PIN."
     expect(pinResetProblem(tracy, rj)).toBe(MANAGER_PIN)
     expect(pinResetProblem(tracy, kim)).toBe(MANAGER_PIN)
-    expect(pinResetProblem(tracy, tracy)).toBeNull()
+    expect(pinResetProblem(tracy, tracy)).toBe('Use Change PIN on your Profile.')
     expect(pinResetProblem(tracy, who('rosie'))).toBeNull()
     expect(pinResetProblem(rj, tracy)).toBeNull()
     expect(pinResetProblem(rj, sam)).toBeNull()
