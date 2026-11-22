@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
-import { createSupabaseStore, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
+import { createSupabaseStore, functionError, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
 
 /** Just enough of the Supabase client to watch channels being opened and closed. */
 function fakeDb() {
@@ -56,7 +56,7 @@ describe('readAllPages', () => {
 
 describe('supabaseStore writes and the reload after them (Phase 11, H4)', () => {
   /** rpc answers per name (default: ok); every select answers no rows, or an error while `reloadFails`. */
-  function writeDb(opts: { rpc?: Record<string, { message: string }>; reloadFails?: boolean; uploadFails?: number } = {}) {
+  function writeDb(opts: { rpc?: Record<string, { code?: string; message: string }>; reloadFails?: boolean; uploadFails?: number } = {}) {
     const calls: unknown[] = []
     let uploads = 0
     const reply = () => (opts.reloadFails ? { data: null, error: { message: 'relation "tasks" does not exist' } } : { data: [], error: null })
@@ -85,12 +85,12 @@ describe('supabaseStore writes and the reload after them (Phase 11, H4)', () => 
   })
 
   it.each(writes.slice(1, 5))('%s: a refusal the database wrote for people is shown as it is', async (_, run) => {
-    const rpc = Object.fromEntries(['start_task', 'claim_task', 'release_task', 'finish_task'].map((n) => [n, { message: 'That job is for Rosie.' }]))
+    const rpc = Object.fromEntries(['start_task', 'claim_task', 'release_task', 'finish_task'].map((n) => [n, { code: 'P0001', message: 'That job is for Rosie.' }]))
     await expect(run(writeDb({ rpc }).store)).rejects.toThrow('That job is for Rosie.')
   })
 
   it('an unknown server error (a constraint, a table name) never reaches the screen', async () => {
-    const { store } = writeDb({ rpc: { start_task: { message: 'new row for relation "tasks" violates check constraint "tasks_x"' } } })
+    const { store } = writeDb({ rpc: { start_task: { code: '23514', message: 'new row for relation "tasks" violates check constraint "tasks_x"' } } })
     await expect(store.startTask('rj', 't1')).rejects.toThrow('Something went wrong. Try again.')
   })
 
@@ -103,6 +103,28 @@ describe('supabaseStore writes and the reload after them (Phase 11, H4)', () => 
   it('a photo that fails to upload is a plain failure, not a saved one', async () => {
     const { store } = writeDb({ uploadFails: 1 })
     await expect(store.addTaskPhotos('rj', 't1', [new Blob(['x'])])).rejects.toThrow('Something went wrong. Try again.')
+  })
+})
+
+describe('functionError: an Edge Function\'s own words pass, everything else falls back', () => {
+  it("passes the function's { error } text through", async () => {
+    const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: 'That PIN is taken.' }), { status: 400 }))
+    expect(await functionError(refused)).toBe('That PIN is taken.')
+  })
+
+  it('falls back for a gateway page, a body without text, and any other error', async () => {
+    expect(await functionError(new FunctionsHttpError(new Response('<html>Bad gateway</html>', { status: 502 })))).toBe('Something went wrong. Try again.')
+    expect(await functionError(new FunctionsHttpError(new Response(JSON.stringify({ error: 42 }), { status: 500 })))).toBe('Something went wrong. Try again.')
+    expect(await functionError(new Error('Failed to send a request to the Edge Function'))).toBe('Something went wrong. Try again.')
+  })
+})
+
+describe('supabaseStore reads use the same rule', () => {
+  it('myProfile shows only a deliberate refusal, never raw database text', async () => {
+    const select = (error: object) => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error }) }) }) }) })
+    const profile = (error: object) => createSupabaseStore(select(error) as never).myProfile('rj')
+    await expect(profile({ code: '42501', message: 'permission denied for table staff_emails' })).rejects.toThrow('Something went wrong. Try again.')
+    await expect(profile({ code: 'P0001', message: 'You are not allowed to do that.' })).rejects.toThrow('You are not allowed to do that.')
   })
 })
 

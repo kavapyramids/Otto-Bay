@@ -2,7 +2,7 @@ import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
 import { HISTORY_PAGE } from '../domain/history.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
 import { rangeStart } from '../domain/reports.ts'
-import { serverWords, SOMETHING_WENT_WRONG } from '../lib/words.ts'
+import { dbErrorWords, SOMETHING_WENT_WRONG } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type MyProfile } from './store.ts'
@@ -39,8 +39,8 @@ export class SavedNotRefreshed extends Error {
 }
 
 /** Throws the database's own message ("You are not allowed to do that.", "Rego already exists") when it was written for people; anything else becomes the plain fallback. */
-function check<T>({ data, error }: { data: T | null; error: { message: string } | null }): T {
-  if (error) throw new Error(serverWords(error.message))
+function check<T>({ data, error }: { data: T | null; error: { code?: string; message: string } | null }): T {
+  if (error) throw new Error(dbErrorWords(error))
   return data as T
 }
 
@@ -109,7 +109,7 @@ export function createSupabaseStore(db: Db): DataStore {
 
   async function myProfile(staffId: string): Promise<MyProfile> {
     const { data: row, error } = await db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle()
-    if (error) throw new Error(error.message)
+    if (error) throw new Error(dbErrorWords(error))
     return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false }
   }
 
@@ -138,7 +138,7 @@ export function createSupabaseStore(db: Db): DataStore {
     },
 
     async finishTask(_staffId, taskId, details = {}) {
-      cleanFinishNote(details.note)
+      cleanFinishNote(details.note) // only checks the cap (throws when over); the database trims the note itself
       check(await db.rpc('finish_task', { p_task: taskId, p_flagged: details.flagged ?? false, ...(details.note && { p_note: details.note }) }))
       return refreshed()
     },
