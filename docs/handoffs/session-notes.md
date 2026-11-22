@@ -4,7 +4,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 
 ## Where the project stands
 - **Live:** https://groomers-bay.vercel.app, Phases 1 to 9. Phase 9 (clearer layout) merged as [PR #12](https://github.com/kavapyramids/Groomers-Bay/pull/12) and went live on 22 Nov 2026 (deployment `dpl_7x5PxZi1s4hUbw15tsTeU8fRKoLu`, commit `7f957f4`).
-- **In progress:** Phase 10 on branch `phase-10-profile` (started 22 Nov 2026). Built, reviewed, and proven on a real local Supabase stack (22 Nov). Karlos said to push, open the PR and merge once it is clean; the live steps still need his OK one by one. Detail and the release-day steps are in the "Phase 10 done" note in `phase-10.md`.
+- **In progress:** Phase 10 merged as [PR #13](https://github.com/kavapyramids/Groomers-Bay/pull/13) on 22 Nov 2026 but NOT released. A follow-up on branch `phase-10-pin-pepper` closes direct password sign-in (PINs stored as a keyed hash, secret `PIN_PEPPER`). Karlos decided: one release after all fixes are merged, one round of deploys. Earlier note: Phase 10 on branch `phase-10-profile` (started 22 Nov 2026). Built, reviewed, and proven on a real local Supabase stack (22 Nov). Karlos said to push, open the PR and merge once it is clean; the live steps still need his OK one by one. Detail and the release-day steps are in the "Phase 10 done" note in `phase-10.md`.
 - **Next:** Phase 10 (profile and account), then Phase 11 (security audit). Parked: more branches and app store versions.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
