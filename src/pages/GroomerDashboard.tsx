@@ -8,6 +8,8 @@ import Fold from '../components/Fold.tsx'
 import PageHead from '../components/PageHead.tsx'
 import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import YourDay from '../components/YourDay.tsx'
+import { SavedNotRefreshed } from '../data/supabaseStore.ts'
+import type { AppState, DataStore } from '../data/store.ts'
 import { activityLinesFor } from '../domain/activity.ts'
 import { can } from '../domain/permissions.ts'
 import { doneToday, nowTask, upNext as queue, type FinishDetails } from '../domain/queue.ts'
@@ -19,17 +21,25 @@ import { useStatus } from '../lib/useStatus.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
 
+interface PendingPhotos {
+  id: string
+  name: string
+  files: Blob[]
+}
+
 const title = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 const FEED_LINES = 6
 
 /** A groomer's page (My jobs), phone-first: Now, Up next, Done today folded, and on a laptop a right rail with Your day and Recent activity. */
 export default function GroomerDashboard() {
-  const { state, now, act, error, authKind } = useApp()
+  const { state, now, act, busy, error, authKind } = useApp()
   const me = useMe()
   const [said, say] = useStatus()
   const focusJob = useFocusJob()
   // The id of the task being finished, so the dialog never reopens on a different task.
   const [finishingId, setFinishingId] = useState<string | null>(null)
+  // A finished job whose photos haven't all gone up: the dialog stays on "Retry photos" so none are lost silently.
+  const [pending, setPending] = useState<PendingPhotos | null>(null)
   const current = nowTask(state.tasks, state.staff, me.id)
   const upNext = queue(state.tasks, state.staff, me.id).filter((t) => t.id !== current?.id)
   const done = doneToday(state.tasks, now, me.id)
@@ -63,26 +73,62 @@ export default function GroomerDashboard() {
       </button>
     ) : null)
 
+  /** Runs a write; true when it went through. A save whose refresh failed (SavedNotRefreshed) counts: it must not be done twice. */
+  async function wrote(write: (store: DataStore) => Promise<AppState>): Promise<boolean> {
+    let saved = false
+    const next = await act(async (store) => {
+      try {
+        return await write(store)
+      } catch (e) {
+        saved = e instanceof SavedNotRefreshed
+        throw e
+      }
+    })
+    return next !== null || saved
+  }
+
+  /** Uploads one photo at a time. What is left to send (none when all went) stays in `pending` for Retry photos. */
+  async function uploadPhotos(job: PendingPhotos) {
+    let files = job.files
+    while (files.length && (await wrote((store) => store.addTaskPhotos(me.id, job.id, [files[0]])))) files = files.slice(1)
+    if (files.length) return setPending({ ...job, files })
+    say(`Finished ${job.name}.`)
+    setPending(null)
+    setFinishingId(null)
+  }
+
   async function finish(details: FinishDetails, photos: File[]) {
     if (!current) return
     const id = current.id
-    const finished = await act(async (store) => {
+    const name = title(current)
+    let shrunk: Blob[]
+    try {
       // Shrunk (and location data dropped) before anything is sent, so a bad photo stops the finish.
-      const shrunk = await Promise.all(photos.map(shrinkPhoto))
-      const state = await store.finishTask(me.id, id, details)
-      if (!shrunk.length) return state
-      try {
-        return await store.addTaskPhotos(me.id, id, shrunk)
-      } catch (e) {
-        throw new Error(`Finished, but the photos didn't upload. ${e instanceof Error ? e.message : ''}`.trim())
-      }
-    })
-    if (finished) {
-      setFinishingId(null)
-      say(`Finished ${title(current)}.`)
-      // The card moves to Done today, which is folded unless they opened it.
-      focusJob(id)
+      shrunk = await Promise.all(photos.map(shrinkPhoto))
+    } catch (e) {
+      await act(() => Promise.reject(e))
+      return
     }
+    if (!(await wrote((store) => store.finishTask(me.id, id, details)))) return
+    // The card moves to Done today, which is folded unless they opened it.
+    focusJob(id)
+    if (!shrunk.length) {
+      setFinishingId(null)
+      say(`Finished ${name}.`)
+      return
+    }
+    // Finished: the dialog stays, holding the photos, until they are all up or the groomer skips them.
+    const job = { id, name, files: shrunk }
+    setPending(job)
+    await uploadPhotos(job)
+  }
+
+  function skipPhotos() {
+    if (!pending) return
+    const n = pending.files.length
+    say(`Finished ${pending.name}. ${n === 1 ? 'A photo was' : `${n} photos were`} not added.`)
+    setPending(null)
+    setFinishingId(null)
   }
 
   return (
@@ -183,8 +229,16 @@ export default function GroomerDashboard() {
       </aside>
 
       {/* Closes by itself if the task is cancelled or finished from another tab meanwhile. */}
-      {current?.id === finishingId && current.status === 'in_progress' && (
-        <FinishDialog title={title(current)} error={error} demo={authKind === 'pick'} onDone={finish} onClose={() => setFinishingId(null)} />
+      {(pending || (current?.id === finishingId && current.status === 'in_progress')) && (
+        <FinishDialog
+          title={pending?.name ?? title(current!)}
+          error={error}
+          demo={authKind === 'pick'}
+          busy={busy}
+          retryPhotos={pending ? { count: pending.files.length, onRetry: () => void uploadPhotos(pending), onSkip: skipPhotos } : undefined}
+          onDone={finish}
+          onClose={() => (pending ? skipPhotos() : setFinishingId(null))}
+        />
       )}
     </div>
   )
