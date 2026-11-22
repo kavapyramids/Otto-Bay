@@ -189,7 +189,7 @@ Robot-check hostname and action not checked; `manage-staff` sends a new PIN with
 
 ## Fixes made (22 Nov 2026)
 
-Worked out from the git log and diff on `phase-11-security-audit` (`9a030b1..HEAD`). "Proved" means a test that fails without the fix: unit (Vitest), e2e (Playwright), or the local Supabase stack harness (272 of 272 checks, run by the lead against a fresh local database with every migration applied; 544 unit tests in 52 files). Where something is not proved by a test, it says so.
+Worked out from the git log and diff on `phase-11-security-audit` (`9a030b1..HEAD`). "Proved" means a test that fails without the fix: unit (Vitest), e2e (Playwright), or the local Supabase stack harness (272 of 272 checks, run by the lead against a fresh local database with every migration applied; 544 unit tests in 53 files). Where something is not proved by a test, it says so.
 
 ### High
 | ID | Status | What was done and how it was proved |
