@@ -57,7 +57,7 @@ Deno.serve(async (req) => {
     const row = (data as { outcome: Outcome; email: string | null; alarm: boolean; legacy: boolean; staff_id: string | null }[] | null)?.[0]
     if (!row) throw new Error('check PIN (no row)')
     // Alarms for Karlos, in the function's logs: no PIN, no IP, and for a shared PIN only the logins to reset.
-    if (row.alarm) console.warn('pin-sign-in: 30 failed PIN-only tries in the last hour (or 150 in a day); PIN-only sign-in is closed until that falls (work email and PIN still works)')
+    if (row.alarm) console.warn('pin-sign-in: 30 failed PIN-only tries in the last hour (or 150 in a day) from one group of addresses (trusted: signed someone in within 30 days; or all others); PIN-only sign-in is closed for that group until that falls (work email and PIN still works)')
     if (row.outcome === 'shared') console.warn(`pin-sign-in: these logins share one PIN; reset them on the Staff page: ${row.email}`)
     if (row.outcome !== 'ok') return reply(refusalFor(row.outcome).status, refusalFor(row.outcome))
     if (!row.email || !row.staff_id) throw new Error('check PIN (no login)')

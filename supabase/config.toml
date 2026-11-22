@@ -13,8 +13,12 @@ verify_jwt = false
 [functions.forgot-pin]
 verify_jwt = false
 
-# Refuses Supabase Auth's own password sign-in (public.refuse_password_sign_in, audit H2). This file sets it up for
-# the local stack only; on live it is switched on in the dashboard (Authentication, Hooks).
+# ---------------------------------------------------------------------------------------------------------------
+# THIS FILE CONFIGURES THE LOCAL STACK ONLY. Never push it to the live project (no `supabase config push`, and keep
+# config sync off in any GitHub integration): its [auth] defaults would turn sign-ups on and the robot check off
+# there. On live, the hook below is switched on in the dashboard (Authentication, Hooks).
+# ---------------------------------------------------------------------------------------------------------------
+# Refuses Supabase Auth's own password sign-in (public.refuse_password_sign_in, audit H2).
 [auth.hook.custom_access_token]
 enabled = true
 uri = "pg-functions://postgres/public/refuse_password_sign_in"
