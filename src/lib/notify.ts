@@ -115,33 +115,40 @@ async function pushManager(): Promise<PushManager | null> {
 }
 
 /** This device's push subscription, if it has one. */
-export async function currentPush(): Promise<PushSubscription | null> {
+async function currentPush(): Promise<PushSubscription | null> {
   return (await (await pushManager())?.getSubscription()) ?? null
 }
 
+type PushResult = 'on' | 'unavailable' | 'failed'
+
 /**
  * Subscribes this device (or reuses its subscription) and saves it for this person. Needs notification permission
- * first. False when push isn't available here or it failed: the in-app alerts still work.
+ * first. 'unavailable' when push isn't possible here (nothing for the person to fix), 'failed' when it should have
+ * worked and didn't: say so, don't claim alerts are on. The in-app alerts work either way.
  */
-export async function turnOnPush(store: Pick<DataStore, 'savePushDevice'>, staffId: string): Promise<boolean> {
+export async function tryTurnOnPush(store: Pick<DataStore, 'savePushDevice'>, staffId: string): Promise<PushResult> {
   try {
     const pm = await pushManager()
-    if (!pm) return false
+    if (!pm) return 'unavailable'
     const sub = (await pm.getSubscription()) ?? (await pm.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(VAPID_PUBLIC_KEY!) }))
     const { endpoint, keys } = sub.toJSON()
-    if (!endpoint || !keys?.p256dh || !keys.auth) return false
+    if (!endpoint || !keys?.p256dh || !keys.auth) return 'failed'
     const device: PushDevice = { endpoint, p256dh: keys.p256dh, auth: keys.auth, device: deviceLabel(navigator.userAgent) }
     await store.savePushDevice(staffId, device)
-    return true
+    return 'on'
   } catch {
-    return false
+    return 'failed'
   }
 }
 
-/** Stops pushes to this device: removes it for this person, then unsubscribes. Best effort. */
+/**
+ * Stops pushes to this device: unsubscribes it here (always, even if the server never answers), and removes it for
+ * this person. Best effort.
+ */
 export async function turnOffPush(store: Pick<DataStore, 'removePushDevice'>, staffId: string): Promise<void> {
   const sub = await currentPush().catch(() => null)
   if (!sub) return
+  const local = sub.unsubscribe().catch(() => false)
   await store.removePushDevice(staffId, sub.endpoint).catch(() => undefined)
-  await sub.unsubscribe().catch(() => false)
+  await local
 }

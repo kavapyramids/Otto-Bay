@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, switchPerson } from './helpers.ts'
+import { openTab, preferDrawnMap, switchPerson } from './helpers.ts'
 
 /** Phase 6, task 1: Tracy and RJ change a yard's layout; everyone else sees the maps read-only. */
 
@@ -14,6 +14,7 @@ async function expectNoSidewaysScroll(page: Page) {
 }
 
 test('Tracy adds a bay and renames the yard; a bay with a car in it cannot be removed', async ({ page }) => {
+  await preferDrawnMap(page)
   await page.goto('/')
   await signInAs(page, 'Tracy')
   await openTab(page, 'Map')
@@ -69,6 +70,8 @@ test('on a phone, map bays are at least 44px, a big yard scrolls inside its box,
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await openTab(page, 'Map')
+  // The phone shows the bays as a list; the drawn map is one tap away.
+  await page.getByRole('button', { name: 'Map', exact: true }).click()
   const bay = page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA202/ })
   await bay.scrollIntoViewIfNeeded()
   const box = await bay.locator('rect').boundingBox()
@@ -76,7 +79,7 @@ test('on a phone, map bays are at least 44px, a big yard scrolls inside its box,
   await expect(page.getByText('Swipe it sideways')).toBeVisible()
   await expectNoSidewaysScroll(page)
 
-  // A car far to the right (from a search or a card) is scrolled into view inside the box.
+  // A car far to the right (from a search or a card) is scrolled into view inside the box (the Map choice is remembered).
   await page.goto('/yards?yard=main&car=GBA303')
   await expect(page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA303/ })).toBeInViewport()
 })

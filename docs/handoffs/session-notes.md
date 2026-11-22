@@ -1,11 +1,11 @@
 # Groomers Bay: decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 22 Nov 2026, with Phase 9 live.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 22 Nov 2026, with Phase 10 live and Phase 11 fixes built.
 
 ## Where the project stands
-- **Live:** https://groomers-bay.vercel.app, Phases 1 to 9. Phase 9 (clearer layout) merged as [PR #12](https://github.com/kavapyramids/Groomers-Bay/pull/12) and went live on 22 Nov 2026 (deployment `dpl_7x5PxZi1s4hUbw15tsTeU8fRKoLu`, commit `7f957f4`).
-- **In progress:** Phase 10 merged as [PR #13](https://github.com/kavapyramids/Groomers-Bay/pull/13) on 22 Nov 2026 but NOT released. A follow-up on branch `phase-10-pin-pepper` closes direct password sign-in (PINs stored as a keyed hash, secret `PIN_PEPPER`). Karlos decided: one release after all fixes are merged, one round of deploys. Earlier note: Phase 10 on branch `phase-10-profile` (started 22 Nov 2026). Built, reviewed, and proven on a real local Supabase stack (22 Nov). Karlos said to push, open the PR and merge once it is clean; the live steps still need his OK one by one. Detail and the release-day steps are in the "Phase 10 done" note in `phase-10.md`.
-- **Next:** Phase 10 (profile and account), then Phase 11 (security audit). Parked: more branches and app store versions.
+- **Live:** https://groomers-bay.vercel.app, Phases 1 to 10. Phase 10 (profile, sign-in with no names, work emails) merged as [PR #13](https://github.com/kavapyramids/Groomers-Bay/pull/13) and [PR #14](https://github.com/kavapyramids/Groomers-Bay/pull/14) and went live on 22 Nov 2026 (deployment `dpl_AnVK8qwzVFngQqmtHxhbeTbCZDE8`, commit `9a030b1`; migrations `work_emails`, `pin_sign_in`, `forgot_pin`; functions `pin-sign-in` v1, `forgot-pin` v1, `manage-staff` v7, `send-alerts` v8).
+- **In progress:** Phase 11 on branch `phase-11-security-audit` (not pushed). Audit done (no critical, 8 high, 19 medium), fixes built and reviewed, and the phone map built as a list with a List / Map toggle (Karlos's pick, 22 Nov). Checks: 549 unit tests, 80 e2e, 280 of 280 on the local Supabase stack. Waiting on Karlos's OK to push and open the PR. Before release: the six old-form logins and Martin must be reset to 8 numbers and every active login given a work email; then the release steps in `phase-11.md`.
+- **Next:** Phase 11 (security audit, then database deploys from GitHub). Parked: more branches and app store versions.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
 ## How Karlos wants the work done
@@ -45,6 +45,19 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - History is grouped by day (Today, Yesterday, then dates).
 - Karlos asked for every open item to be fixed before the PR (22 Nov): the flaky test, the job chart on a phone, keyboard focus after an action, History by day and the For list.
 
+**Decided in Phase 11 (22 Nov 2026), by Karlos or the lead:**
+- Fixes went ahead on Karlos's OK (22 Nov), in the order in `phase-11.md`.
+- The **demo switch** is built and left **on** until Karlos says. He turns it off with one SQL statement (`update private.settings set demo_mode = false;`) through the Supabase MCP, with his OK; then "Reset demo data" stops and its button is hidden.
+- **Nobody can reset their own PIN** on the Staff page; Change PIN (which needs the old PIN) is the only way. The `PIN_PEPPER` recovery changed because of this (see `CLAUDE.md`).
+- **A branch manager can't set their own work email** ("Ask RJ to change your own work email."); a GM can, and Forgot PIN then ignores that email for 24 hours.
+- **Recovery uses `scripts/recover-gm.mjs`** (prints the new PIN once in the terminal; proved on the local stack, 15 of 15), not hand-made steps.
+- **H2 needs the resets before release:** the Auth hook only refuses the session; Auth still tells a wrong guess from a right one, so an old-form login closes only when its person signs in once or is reset. Tracy or RJ resets the six old-form logins and Martin to 8 numbers and adds a work email for every active login before the release.
+- **`supabase/config.toml` is never pushed to live** (no `supabase config push`, config sync off in the GitHub integration).
+- **The PIN-only budget is split:** 30 wrong tries an hour or 150 a day for trusted addresses (at least two different active logins signed in from it in the last 30 days, such as the yard) and the same for all others, each closing only its own group. Right after a release nothing is trusted, so two different people sign in at the yard straight away. A trusted address gets 20 tries per 15 minutes; others 5; the unknown-address bucket 3. Sign-ins no longer queue behind each other at one address.
+- **Error text is filtered by database error code:** only `P0001`, `22023` and `42501` with a written message are shown; anything else says "Something went wrong. Try again."
+- `claude-security:scan` was **not run**: it only starts from its own menu (`/claude-security`). Karlos can run it for a second pass.
+- **Phone map: still waiting on Karlos.** The lead recommends a list of sections on phones with a List / Map toggle, because a map fitted to the width makes bays about 17 by 29px, too small to tap.
+
 ## Plans for the phases ahead
 ### Phase 10: profile and account (`phase-10.md`)
 - A profile icon next to the search opens name, role, work email, Change PIN, alert switches and Sign out.
@@ -82,11 +95,22 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - For a quick look at every role, use demo mode locally: pick anyone, no PIN.
 
 ## Still open with Karlos
+- **State of live on 22 Nov, after Karlos's own testing:** sign-in works on an iPhone for a manager, a groomer and a sales login (8 real sign-ins, no errors in the function logs). `address-check` is deleted. Karlos says the two Auth settings are set (not readable with the tools). Read from the database: 3 of 9 logins switched to the keyed-hash password, 6 still on a raw PIN (charlie, jean, kiz, rosie, tama, tracy), martin switched but still on a short PIN, and only 1 work email is set. So the work emails and the reset of every PIN to 8 numbers are still to do.
+- **New idea, filed in `phase-11.md`:** make the yard map fit a phone's width (Karlos, 22 Nov). Three options to show him before building.
+- **After the Phase 10 release (22 Nov):** a real sign-in on live has not been confirmed (Karlos tested on localhost only). Karlos still has to: turn on "Secure password change" and set minimum password length 8 in Supabase Auth; delete the emptied `address-check` Edge Function; get Tracy and RJ to add work emails and reset every PIN to 8 numbers. All 9 logins were still on a raw-PIN password at release; `check-live.mjs` prints the count. When it is 0, turn `LEGACY_RAW_PINS` off; when nobody has a short PIN, raise `SIGN_IN_PIN_MIN` to 8; redeploy the three PIN functions.
+- **`PIN_PEPPER`:** Karlos set it and must keep a copy outside Supabase. Losing it locks out every switched-over login; recovery is in CLAUDE.md.
+- **Emails are off** until Karlos buys `groomersbay.com` and sets `RESEND_API_KEY` and `EMAIL_FROM`. Forgot PIN shows "ask Tracy or RJ" until then.
 - Real yard sizes from Miles.
 - "K&P Enterprise" or "KP Enterprise". The app says KP Enterprise.
 - Karlos tested the live site (Phase 8) on an iPhone on 22 Nov: good, no errors. Still to test: push with the app closed from the Home Screen, an Android phone, and the Phase 9 screens on a phone once live (bottom tab bar, name menu, Send a job panel, job chart).
 - Paid Supabase and Vercel plans once Miles uses it daily.
 - Left open from Phase 9 (Karlos's OK to carry them, 22 Nov), detail in `phase-9.md`: the Send a job panel's fields look narrow on a phone and the Any groomer status wraps; the five open-item fixes had no separate review, so the Phase 11 audit should look at them.
+
+## Phase 11 audit plan (agreed with Karlos, 22 Nov 2026)
+- **Scope:** the app, Supabase, Cloudflare (the Turnstile widget only; no domain there) and Vercel (headers, environment variables, who can deploy).
+- **Tools Karlos approved:** `claude-security:scan`, `security-review`, `security-audit`, `agent-skills:security-and-hardening`, `ponytail:ponytail-audit` and `ponytail-debt`, `code-review:code-review`, `pr-review-toolkit` (silent failures, weak tests), `supabase:supabase`, `postgres-best-practices`, `production-audit`, `click-path-audit`, `design:accessibility-review`, `agent-skills:webperf`, the Supabase advisors, `check-live.mjs`, the local Supabase stack, `npm audit`. Not useful: `security-scan` (Claude's own config) and NVIDIA SkillSpector (AI skills, not web apps).
+- **Connectors:** Cloudflare works (account of kavapyramids; one widget, "Groomers Bay", hostname `groomers-bay.vercel.app`, managed mode). Supabase works for the database, functions, logs and advisors, but cannot read Auth settings: Karlos reads those off the dashboard from a checklist.
+- **Starting list:** "Found during Phase 10" in `phase-11.md`.
 
 ## Vercel deploy labels
 Vercel shows a deployment's description from the merge commit message, so the PR title is the label. Extra `meta` tags sent through the API (phase, pr, description) did not come back in the deployment record on 22 Nov, so don't rely on them.

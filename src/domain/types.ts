@@ -29,7 +29,7 @@ export const TASK_TYPES = [
 export type TaskType = (typeof TASK_TYPES)[number]
 
 export type Priority = 'low' | 'medium' | 'high'
-export type TaskStatus = 'queued' | 'in_progress' | 'done' | 'cancelled'
+type TaskStatus = 'queued' | 'in_progress' | 'done' | 'cancelled'
 
 export interface Task {
   id: string

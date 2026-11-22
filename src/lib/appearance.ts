@@ -1,7 +1,7 @@
 export type Appearance = 'system' | 'light' | 'dark'
 
 /** Where the choice is kept on this device. public/theme-init.js reads the same key before first paint. */
-export const APPEARANCE_KEY = 'gb-appearance'
+const APPEARANCE_KEY = 'gb-appearance'
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 /** The browser bar colour: the page surface in each mode (public/theme-init.js sets the same two values before first paint). */

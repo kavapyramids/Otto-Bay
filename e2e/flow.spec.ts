@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { lane, openAccountMenu, pickFor, sendJob, switchPerson, unfold } from './helpers.ts'
+import { lane, openAccountMenu, pickFor, preferDrawnMap, sendJob, switchPerson, unfold } from './helpers.ts'
 
 /** The pitch flow on one device: Rosie sends tasks, Eyad starts and finishes one with a flag, the board updates. */
 
@@ -19,6 +19,7 @@ async function expectNoSidewaysScroll(page: Page) {
 const sendTask = (page: Page, rego: string, to = 'Eyad') => sendJob(page, rego, to, 'high')
 
 test('office sends a job, edits another, Eyad finishes one with a flag, the board shows it', async ({ page }) => {
+  await preferDrawnMap(page)
   await page.goto('/')
 
   // 1. Rosie sends a task to Any groomer. Eyad and Charlie are both free to take it.

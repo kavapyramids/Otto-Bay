@@ -3,9 +3,8 @@ import { useRef, useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
 import type { LockChoice } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Priority, type Staff, type Task, type TaskType } from '../domain/types.ts'
-import { boardLanes, markerWord, type Lane } from '../lib/lanes.ts'
+import { boardLanes, MARKER, markerWord, type Lane } from '../lib/lanes.ts'
 import { nextAt } from '../lib/time.ts'
-import { MARKER } from './BoardLane.tsx'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 interface TaskFormProps {
@@ -27,6 +26,8 @@ interface TaskFormProps {
   assignedTo?: string | null
   /** A refused send or save, shown here because the page banner sits behind the open panel. */
   error?: string | null
+  /** A write is in flight: the buttons are off and say so. */
+  busy?: boolean
 }
 
 /** "HH:mm" for the time input from a task's Start by or Done by. */
@@ -57,7 +58,7 @@ function readDraft(form: HTMLFormElement, assignedTo: string | null, editing?: T
 }
 
 /** The office's task form: a new task (asking `ask` first when there is one), or edit mode for a queued task. */
-export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing, onCancel, defaultRego, assignedTo = null, error }: TaskFormProps) {
+export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing, onCancel, defaultRego, assignedTo = null, error, busy = false }: TaskFormProps) {
   const formRef = useRef<HTMLFormElement>(null)
   const [asking, setAsking] = useState(false)
   const [forId, setForId] = useState<string | null>(editing ? editing.assignedTo : assignedTo)
@@ -166,10 +167,10 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
             {ask}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" autoFocus className={BTN_MAIN} onClick={() => send('queue')}>
-              Add to queue
+            <button type="button" autoFocus className={BTN_MAIN} onClick={() => send('queue')} disabled={busy}>
+              {busy ? 'Sending…' : 'Add to queue'}
             </button>
-            <button type="button" className={BTN} onClick={() => send('self')}>
+            <button type="button" className={BTN} onClick={() => send('self')} disabled={busy}>
               I'll sort it myself
             </button>
             <button type="button" className="px-2 text-sm text-ink-muted underline" onClick={() => setAsking(false)}>
@@ -179,16 +180,16 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
         </div>
       ) : editing ? (
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className={`${BTN_MAIN} min-h-11`}>
-            Save changes
+          <button type="submit" className={`${BTN_MAIN} min-h-11`} disabled={busy}>
+            {busy ? 'Saving…' : 'Save changes'}
           </button>
           <button type="button" className={`${BTN} min-h-11`} onClick={onCancel}>
             Back
           </button>
         </div>
       ) : (
-        <button type="submit" className={`${BTN_MAIN} min-h-11 w-full`}>
-          Send to {forName}
+        <button type="submit" className={`${BTN_MAIN} min-h-11 w-full`} disabled={busy}>
+          {busy ? 'Sending…' : `Send to ${forName}`}
         </button>
       )}
     </form>

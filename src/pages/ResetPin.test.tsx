@@ -68,7 +68,7 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
     const resetPin = vi.fn<Auth['resetPin']>(async () => {})
     open(`/reset-pin#${TOKEN}`, resetPin)
     await choose('12345678', '12345679')
-    expect((await screen.findByRole('alert')).textContent).toBe("The new PINs don't match.")
+    expect((await screen.findByText("The new PINs don't match.")).getAttribute('role')).toBe('status')
     expect(resetPin).not.toHaveBeenCalled()
   })
 
@@ -77,7 +77,10 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
       throw new Error('Choose a different PIN.')
     })
     await choose('12345678')
-    expect((await screen.findByRole('alert')).textContent).toBe('Choose a different PIN.')
+    const line = await screen.findByText('Choose a different PIN.')
+    // The line was on the page before the words arrived, and a failed try puts focus on it.
+    expect(line.getAttribute('role')).toBe('status')
+    expect(document.activeElement).toBe(line)
     expect((screen.getByLabelText('New PIN') as HTMLInputElement).value).toBe('')
   })
 

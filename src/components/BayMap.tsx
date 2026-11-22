@@ -93,7 +93,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick }: Ba
                 height={h}
                 rx={3}
                 fill={fill?.fill ?? 'var(--color-surface)'}
-                stroke={isPicked ? 'var(--color-red)' : car ? 'var(--color-ink)' : 'var(--color-line)'}
+                stroke={isPicked ? 'var(--color-red)' : car ? 'var(--color-ink)' : 'var(--color-field)'}
                 strokeWidth={isPicked ? 3 : 1.5}
                 strokeDasharray={car ? undefined : '3 2'}
               />

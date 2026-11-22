@@ -1,7 +1,7 @@
 import { Camera, Images } from 'lucide-react'
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type SyntheticEvent } from 'react'
 import { MAX_PHOTOS } from '../domain/photos.ts'
-import type { FinishDetails } from '../domain/queue.ts'
+import { FINISH_NOTE_MAX, type FinishDetails } from '../domain/queue.ts'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 interface FinishDialogProps {
@@ -11,6 +11,10 @@ interface FinishDialogProps {
   error?: string | null
   /** Demo mode: photos are kept for this session only. */
   demo?: boolean
+  /** A write is in flight: Done is disabled and says "Saving…". */
+  busy?: boolean
+  /** Set after the job was finished but some photos didn't upload: the dialog offers to try just those again, or skip them. */
+  retryPhotos?: { count: number; onRetry: () => void; onSkip: () => void }
   onDone: (details: FinishDetails, photos: File[]) => void
   onClose: () => void
 }
@@ -18,7 +22,7 @@ interface FinishDialogProps {
 const LABEL_BTN = 'inline-flex cursor-pointer items-center gap-2 rounded-sm border border-line bg-surface px-3 py-2 text-sm font-semibold hover:border-ink has-focus-visible:outline-2 has-focus-visible:outline-red'
 
 /** Finishing a task: an optional note, a "Flag a problem" tick and up to 3 photos. Mount it to open it. */
-export default function FinishDialog({ title, error, demo = false, onDone, onClose }: FinishDialogProps) {
+export default function FinishDialog({ title, error, demo = false, busy = false, retryPhotos, onDone, onClose }: FinishDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const [photos, setPhotos] = useState<File[]>([])
   const [photoNote, setPhotoNote] = useState<string | null>(null)
@@ -43,8 +47,42 @@ export default function FinishDialog({ title, error, demo = false, onDone, onClo
     onDone({ note: String(f.get('note') ?? ''), flagged: f.get('flagged') === 'on' }, photos)
   }
 
+  // Esc during a save would close the box while the upload loop carries on behind it: wait until the save ends.
+  const keepOpenWhileBusy = (e: SyntheticEvent) => busy && e.preventDefault()
+
+  if (retryPhotos) {
+    const { count, onRetry, onSkip } = retryPhotos
+    return (
+      <dialog ref={ref} onClose={onClose} onCancel={keepOpenWhileBusy} aria-labelledby="finish-title">
+        <div className="space-y-4">
+          <h2 id="finish-title" className="font-display text-xl font-semibold">
+            Finished: {title}
+          </h2>
+          <p role="status">
+            {busy
+              ? `Saving ${count} ${count === 1 ? 'photo' : 'photos'}…`
+              : `The job is finished, but ${count} ${count === 1 ? 'photo' : 'photos'} didn't upload.`}
+          </p>
+          {error && (
+            <p role="alert" className="text-sm text-red-text">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={onSkip} className={BTN} disabled={busy}>
+              Skip photos
+            </button>
+            <button type="button" onClick={onRetry} className={BTN_MAIN} disabled={busy}>
+              {busy ? 'Saving…' : 'Retry photos'}
+            </button>
+          </div>
+        </div>
+      </dialog>
+    )
+  }
+
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="finish-title">
+    <dialog ref={ref} onClose={onClose} onCancel={keepOpenWhileBusy} aria-labelledby="finish-title">
       <form onSubmit={done} className="space-y-4">
         <div>
           <h2 id="finish-title" className="font-display text-xl font-semibold">
@@ -53,7 +91,7 @@ export default function FinishDialog({ title, error, demo = false, onDone, onClo
         </div>
         <label className="grid gap-1">
           <span>Done. Anything to add? (optional)</span>
-          <textarea name="note" rows={3} />
+          <textarea name="note" rows={3} maxLength={FINISH_NOTE_MAX} />
         </label>
         <label className="flex items-start gap-2">
           <input type="checkbox" name="flagged" className="mt-1 size-5 accent-red" />
@@ -96,8 +134,8 @@ export default function FinishDialog({ title, error, demo = false, onDone, onClo
           <button type="button" onClick={() => ref.current?.close()} className={BTN}>
             Back
           </button>
-          <button type="submit" className={BTN_MAIN}>
-            Done
+          <button type="submit" className={BTN_MAIN} disabled={busy}>
+            {busy ? 'Saving…' : 'Done'}
           </button>
         </div>
       </form>

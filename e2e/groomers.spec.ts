@@ -75,7 +75,10 @@ test('a manager hides a groomer: refused mid-job, then their queued jobs move to
   await expect(page.getByRole('alert')).toContainText("Charlie has a job in progress. Try again once it's finished.")
 
   // Put the job back, and the hide goes through.
-  await board(page).getByRole('article', { name: 'Move to main yard GBC838' }).getByRole('button', { name: 'Put back in queue' }).click()
+  const putBack = board(page).getByRole('article', { name: 'Move to main yard GBC838' }).getByRole('button', { name: 'Put back in queue' })
+  await putBack.click()
+  // It asks first.
+  await putBack.click()
   await page.getByRole('button', { name: 'Hide Charlie' }).click()
   await page.getByRole('button', { name: 'Hide', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Hide Charlie' })).toHaveCount(0)
@@ -96,6 +99,9 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
   await signInAs(page, 'Tracy')
   const job = (name = 'Move to main yard GBC838') => board(page).getByRole('article', { name })
   await job().getByRole('button', { name: 'Put back in queue' }).click()
+  // It asks first, and nothing has moved until the answer.
+  await expect(job().getByRole('group', { name: 'Are you sure?' })).toBeVisible()
+  await job().getByRole('button', { name: 'Put back in queue' }).click()
   // The card sits in Eyad's column, which already says who it's for, so it has no "For" line.
   await expect((await lane(page, 'Eyad')).getByRole('article', { name: 'Move to main yard GBC838' })).toBeVisible()
   await expect(job().getByRole('button', { name: 'Put back in queue' })).toHaveCount(0)
@@ -104,6 +110,7 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
   await page.getByRole('button', { name: 'Start' }).click()
   await signInAs(page, 'Tracy')
   await board(page).getByLabel('Give Move to main yard GBC838 to another groomer').selectOption({ label: 'Charlie' })
+  await job().getByRole('button', { name: 'Give to Charlie' }).click()
   await expect((await lane(page, 'Charlie')).getByRole('article', { name: 'Move to main yard GBC838' })).toBeVisible()
   await expect(await lane(page, 'Eyad')).toContainText('Free')
 })

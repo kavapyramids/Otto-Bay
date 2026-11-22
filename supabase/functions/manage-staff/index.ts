@@ -7,24 +7,17 @@
 // without PIN_PEPPER adding staff, resetting and changing PINs are refused. Changeover: the checks also take the raw PIN.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { clientIp, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+// The shared CORS (any origin: the caller proves who they are with a bearer token, not cookies) and reply, which tells
+// no browser or proxy to keep a copy (a new PIN is in it).
+import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { freeLogin, readRequest, refusalWords, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
 
-const CORS = {
-  // Any origin is fine: the caller proves who they are with a bearer token, not cookies.
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-}
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
 const BAN_FOREVER = '876000h'
 /** Same as loginEmail() in src/data/backend.ts. */
 const email = (login: string) => `${login}@groomersbay.test`
 /** How many logins to try when the first ones turn out to be taken in Auth. */
 const LOGIN_TRIES = 5
-
-const reply = (status: number, body: Record<string, unknown>) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 
 const NOT_FINISHED = "Something went wrong and it didn't finish. Try again."
 
@@ -102,7 +95,7 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
 
 /**
  * Signs the person out on every device, so a reset PIN or a turned-off login can't stay signed in elsewhere.
- * Their access token still works until it expires (up to an hour); the database already refuses a turned-off one.
+ * The database refuses an access token whose session is gone (private.session_live), so their tokens stop at once.
  * Best effort: the PIN or ban is already in place, so a failure here is logged, not shown.
  */
 async function endSessions(admin: SupabaseClient, staffId: string): Promise<void> {
@@ -128,7 +121,7 @@ async function changePin(admin: SupabaseClient, req: Request, staffId: string, a
   const secret = Deno.env.get('TURNSTILE_SECRET_KEY')
   if (!secret) throw new Error('change PIN: not set up')
   const ip = clientIp(req.headers)
-  if (!(await turnstilePassed(secret, token))) throw new Refused("The robot check didn't work. Try again.")
+  if (!(await turnstilePassed(secret, token, fetch, Deno.env.get('TURNSTILE_HOSTNAMES')))) throw new Refused("The robot check didn't work. Try again.")
   const { data, error } = await admin.rpc('pin_change_check', {
     p_staff: staffId,
     p_old: await pinPassword(oldPin, pepper),

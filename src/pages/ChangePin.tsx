@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Captcha } from '../components/Captcha.tsx'
 import { BTN_MAIN } from '../components/TaskCard.tsx'
 import { newPinProblem } from '../domain/permissions.ts'
@@ -20,6 +20,11 @@ export default function ChangePin() {
   const [busy, setBusy] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
+  const messageRef = useRef<HTMLParagraphElement>(null)
+  // The status line is always on the page, so a screen reader hears what lands in it; a failed try also puts focus on it.
+  useEffect(() => {
+    if (message && !message.ok) messageRef.current?.focus()
+  }, [message])
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -65,11 +70,9 @@ export default function ChangePin() {
         )
       })}
       <Captcha onToken={setToken} resetKey={tries} />
-      {message && (
-        <p role={message.ok ? 'status' : 'alert'} className={`font-semibold ${message.ok ? 'text-free' : 'text-red-text'}`}>
-          {message.text}
-        </p>
-      )}
+      <p ref={messageRef} role="status" tabIndex={-1} className={`font-semibold outline-none empty:hidden ${message?.ok ? 'text-free' : 'text-red-text'}`}>
+        {message?.text}
+      </p>
       <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>
         Change PIN
       </button>

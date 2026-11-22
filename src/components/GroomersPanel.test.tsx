@@ -47,3 +47,15 @@ describe('GroomersPanel', () => {
     expect(container.textContent).toBe('')
   })
 })
+
+describe('GroomersPanel while hiding', () => {
+  it('the confirm button says Saving… and is off until the write ends', async () => {
+    renderAs('tracy', { setStaffActive: () => new Promise(() => {}) })
+    await userEvent.click(await screen.findByRole('button', { name: 'Hide Eyad' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    const saving = await screen.findAllByRole('button', { name: 'Saving…' })
+    expect(saving.length).toBeGreaterThan(0)
+    expect(saving.every((b) => (b as HTMLButtonElement).disabled)).toBe(true)
+    expect(screen.queryByRole('button', { name: 'Hide' })).toBeNull()
+  })
+})

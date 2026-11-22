@@ -21,6 +21,9 @@ export const canRelease = (staff: Staff): boolean => isBoss(staff)
 /** Only Tracy (branch manager) and RJ (GM) change yard layouts (Karlos, 21 Nov). Same rule as save_yard_layout. */
 export const canEditYards = (staff: Staff): boolean => isBoss(staff)
 
+/** Only Tracy and RJ download the History CSV (same people who edit yards today). */
+export const canExportHistory = (staff: Staff): boolean => isBoss(staff)
+
 /** The person who asked, Tracy or RJ can change a task while it's still queued. Same rule as update_task in the database. */
 export function canEdit(staff: Staff, task: Task): boolean {
   return task.status === 'queued' && (task.createdBy === staff.id || isBoss(staff))
@@ -91,6 +94,8 @@ export function staffChangeProblem(
 export function pinResetProblem(me: Staff, target: Staff | undefined): string | null {
   if (!isBoss(me)) return 'You are not allowed to do that.'
   if (!target?.active) return 'Only an active login can get a new PIN.'
+  // Your own PIN changes with Change PIN, which asks for the old one: an unlocked screen isn't enough.
+  if (target.id === me.id) return 'Use Change PIN on your Profile.'
   if (!canActOn(me, target)) return "Only a general manager can reset a manager's PIN."
   return null
 }
@@ -110,6 +115,11 @@ export function workEmailProblem(email: string): string | null {
   const v = email.trim()
   return v === '' || (v.length <= 254 && WORK_EMAIL.test(v)) ? null : "That doesn't look like an email address."
 }
+
+/** Same as the database: only a general manager may set their own work email; others ask RJ. */
+export const OWN_EMAIL_PROBLEM = 'Ask RJ to change your own work email.'
+export const ownWorkEmailProblem = (me: Staff, targetId: string): string | null =>
+  me.id === targetId && me.role !== 'gm' ? OWN_EMAIL_PROBLEM : null
 
 /** Change PIN: exactly PIN_LENGTH (8) digits, typed the same twice, and not the PIN they have now. manage-staff checks it again. */
 export function newPinProblem(newPin: string, again: string, oldPin: string): string | null {

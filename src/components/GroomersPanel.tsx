@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { canManageStaff, staffChangeProblem } from '../domain/permissions.ts'
 import type { Staff } from '../domain/types.ts'
 import { boardRows } from '../lib/status.ts'
@@ -31,7 +31,7 @@ export default function GroomersPanel() {
 }
 
 function GroomerRow({ groomer, status }: { groomer: Staff; status: string }) {
-  const { state, act } = useApp()
+  const { state, act, busy } = useApp()
   const me = useMe()
   const [asking, setAsking] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
@@ -42,6 +42,13 @@ function GroomerRow({ groomer, status }: { groomer: Staff; status: string }) {
     setAsking(rule === null)
   }
 
+  // The question replaced the Hide button, so on Keep focus goes to the groomer's line rather than to the page body.
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  const keep = () => {
+    setAsking(false)
+    statusRef.current?.focus()
+  }
+
   async function hide() {
     if (await act((store) => store.setStaffActive(me.id, groomer.id, false))) setAsking(false)
   }
@@ -49,7 +56,9 @@ function GroomerRow({ groomer, status }: { groomer: Staff; status: string }) {
   return (
     <li className="space-y-2 p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p>{status}</p>
+        <p ref={statusRef} tabIndex={-1}>
+          {status}
+        </p>
         {!asking && (
           <button type="button" className={BTN} onClick={askHide} aria-label={`Hide ${groomer.name}`}>
             Hide
@@ -63,10 +72,10 @@ function GroomerRow({ groomer, status }: { groomer: Staff; status: string }) {
             Any groomer.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void hide()}>
-              Hide
+            <button type="button" className={BTN_MAIN} onClick={() => void hide()} disabled={busy} autoFocus>
+              {busy ? 'Saving…' : 'Hide'}
             </button>
-            <button type="button" className={BTN} onClick={() => setAsking(false)}>
+            <button type="button" className={BTN} onClick={keep}>
               Keep on the board
             </button>
           </div>

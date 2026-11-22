@@ -1,3 +1,4 @@
+import type { JobRow } from '../domain/reports.ts'
 import { isBusy, upNext } from '../domain/queue.ts'
 import type { Role, Staff, Task } from '../domain/types.ts'
 
@@ -17,7 +18,7 @@ export function lockQuestion(staff: Staff[], tasks: Task[], assignedTo: string |
   return why && `${groomer.name} ${why}. Add this to ${groomer.name}'s queue, or sort it yourself?`
 }
 
-export interface BoardRow {
+interface BoardRow {
   /** The groomer's staff id. */
   id: string
   kind: 'busy' | 'free' | 'break'
@@ -50,4 +51,11 @@ export const placeInUpNext = (tasks: Task[], staff: Staff[], groomerId: string, 
 export function updatedMessage(name: string, place: number, busy: boolean): string {
   if (place === 0) return busy ? `Updated. It's next in ${name}'s queue.` : "Updated. It's up now."
   return `Updated. It's now ${ordinal(place + 1)} in ${name}'s queue.`
+}
+
+/** Squares are told apart by fill, not colour: solid done, hatched on the go, outlined waiting. */
+export const SQUARE: Record<JobRow['status'], string> = {
+  done: 'bg-ink',
+  on_the_go: 'border-2 border-ink [background:repeating-linear-gradient(135deg,var(--color-ink)_0_2px,transparent_2px_6px)]',
+  waiting: 'border-2 border-ink-muted bg-surface',
 }

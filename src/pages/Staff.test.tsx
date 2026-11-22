@@ -40,6 +40,7 @@ describe('Staff page PIN hand-over', () => {
   it('shows a new PIN hidden, reveals it on tap, and forgets it on Done', async () => {
     renderPage(<Staff />, pinBackend())
     await userEvent.click(await screen.findByRole('button', { name: "Reset Rosie's PIN" }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reset PIN' }))
     expect(await screen.findByText('Give Rosie this PIN:')).toBeTruthy()
     expect(screen.queryByText('482913')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'PIN hidden. Tap to show it.' }))
@@ -47,6 +48,34 @@ describe('Staff page PIN hand-over', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByText('482913')).toBeNull()
     expect(screen.queryByText('Give Rosie this PIN:')).toBeNull()
+  })
+})
+
+describe('Reset PIN is confirmed first and one at a time', () => {
+  it('asks before resetting, and nothing is reset on Keep', async () => {
+    const resetPin = vi.fn(async () => ({ state: EMPTY, pin: '482913' }))
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { resetPin }))
+    await userEvent.click(await screen.findByRole('button', { name: "Reset Rosie's PIN" }))
+    expect(resetPin).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Keep their PIN' }))
+    expect(resetPin).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: "Reset Rosie's PIN" }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reset PIN' }))
+    expect(resetPin).toHaveBeenCalledOnce()
+  })
+
+  it('turns the other Reset buttons off while a PIN is showing, and a shown PIN starts hidden for the next person', async () => {
+    renderPage(<Staff />, pinBackend())
+    await userEvent.click(await screen.findByRole('button', { name: "Reset Rosie's PIN" }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reset PIN' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'PIN hidden. Tap to show it.' }))
+    expect(screen.getByText('482913')).toBeTruthy()
+    expect((screen.getByRole('button', { name: "Reset Eyad's PIN" }) as HTMLButtonElement).disabled).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: 'Done' }))
+    await userEvent.click(screen.getByRole('button', { name: "Reset Eyad's PIN" }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reset PIN' }))
+    expect(await screen.findByText('Give Eyad this PIN:')).toBeTruthy()
+    expect(screen.queryByText('482913')).toBeNull()
   })
 })
 
@@ -88,13 +117,34 @@ describe('work emails (Phase 10)', () => {
     expect(await screen.findByText('rosie.b@example.com')).toBeTruthy()
   })
 
+  it("a manager's own row shows the email read-only with the reason; a rename sends no email change", async () => {
+    const setWorkEmail = vi.fn()
+    const updateStaff = vi.fn(async () => EMPTY)
+    renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => ({ tracy: 'tracy@example.com' }), setWorkEmail, updateStaff }))
+    await screen.findByText('tracy@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Change Tracy' }))
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByText('Ask RJ to change your own work email.')).toBeTruthy()
+    await userEvent.type(screen.getAllByLabelText('First name').at(-1)!, 'y')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(updateStaff).toHaveBeenCalled()
+    expect(setWorkEmail).not.toHaveBeenCalled()
+  })
+
+  it('a general manager sees the 24-hour note on their own row', async () => {
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { workEmails: async () => ({}) }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Change RJ' }))
+    expect(screen.getByText("Forgot PIN won't use a newly changed email for 24 hours.")).toBeTruthy()
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(false)
+  })
+
   it("won't touch an email it couldn't load: the box is off and a rename leaves it alone", async () => {
     const setWorkEmail = vi.fn()
     const updateStaff = vi.fn(async () => EMPTY)
     renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => Promise.reject(new Error('offline')), setWorkEmail, updateStaff }))
     expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load work emails")
     await userEvent.click(screen.getByRole('button', { name: 'Change Rosie' }))
-    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
     const name = screen.getAllByLabelText('First name')[1]
     await userEvent.clear(name)
     await userEvent.type(name, 'Rosa')
@@ -110,10 +160,10 @@ describe('work emails (Phase 10)', () => {
     const workEmails = () => new Promise<Record<string, string>>((resolve) => (arrive = resolve))
     renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails, setWorkEmail, updateStaff }))
     await userEvent.click(await screen.findByRole('button', { name: 'Change Rosie' }))
-    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
     act(() => arrive({ rosie: 'rosie@example.com' }))
     await waitFor(() => expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('rosie@example.com'))
-    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(false)
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(false)
     const name = screen.getAllByLabelText('First name')[1]
     await userEvent.clear(name)
     await userEvent.type(name, 'Rosa')
@@ -147,16 +197,34 @@ describe('Change PIN', () => {
     const changePin = vi.fn(async () => {})
     renderPage(<ChangePin />, pinBackend(changePin))
     await fill('111111', '22222222', '22222223')
-    expect(screen.getByRole('alert').textContent).toBe("The new PINs don't match.")
+    expect(screen.getByText("The new PINs don't match.").getAttribute('role')).toBe('status')
     expect(changePin).not.toHaveBeenCalled()
     await fill('111111', '22222222', '22222222')
     expect(changePin).toHaveBeenCalledWith('111111', '22222222', undefined)
-    expect((await screen.findByRole('status')).textContent).toBe('Your PIN is changed.')
-  })
+    expect((await screen.findByText('Your PIN is changed.')).getAttribute('role')).toBe('status')
+  }, 15_000) // types two forms slowly: the default 5 s is too tight when every test file runs at once
 
   it("shows the server's words when the PIN now is wrong (an old 6-number PIN is still accepted)", async () => {
     renderPage(<ChangePin />, pinBackend(async () => Promise.reject(new Error("Your PIN now didn't match. Try again."))))
     await fill('111111', '22222222', '22222222')
-    expect((await screen.findByRole('alert')).textContent).toBe("Your PIN now didn't match. Try again.")
+    const line = await screen.findByText("Your PIN now didn't match. Try again.")
+    expect(line.getAttribute('role')).toBe('status')
+    expect(document.activeElement).toBe(line)
+  })
+})
+
+describe('own row and busy buttons (Phase 11)', () => {
+  it('your own row has a Change PIN link to your profile instead of Reset PIN; others keep Reset PIN', async () => {
+    renderPage(<Staff />, pinBackend())
+    expect(await screen.findByRole('button', { name: "Reset Rosie's PIN" })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: "Reset RJ's PIN" })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Change PIN' }).getAttribute('href')).toBe('/profile#change-pin')
+  })
+
+  it('Add says Saving… and is off while the new person is being saved', async () => {
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { addStaff: () => new Promise(() => {}) }))
+    await userEvent.type(await screen.findByLabelText('First name'), 'Sam')
+    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    expect((await screen.findByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })

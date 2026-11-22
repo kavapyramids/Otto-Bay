@@ -237,7 +237,7 @@ function PickPerson() {
       </div>
     )
   }
-  if (!people) return <p className="text-ink-muted">Loading names…</p>
+  if (!people) return <p role="status" className="text-ink-muted">Loading names…</p>
 
   return (
     <section className="mx-auto max-w-xl space-y-6">

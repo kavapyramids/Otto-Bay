@@ -8,7 +8,7 @@ import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
 import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
-import { canEditYards } from '../domain/permissions.ts'
+import { canExportHistory } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { words } from '../lib/words.ts'
@@ -30,6 +30,7 @@ export default function History() {
   // Which page of which filters is on screen; anything else is still loading.
   const [loadedFor, setLoadedFor] = useState<string | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
+  const [downloadFailed, setDownloadFailed] = useState<string | null>(null)
   // A new filter starts again at the first page.
   const [shownKey, setShownKey] = useState(key)
   if (shownKey !== key) {
@@ -45,7 +46,8 @@ export default function History() {
     store.loadHistory(toQuery(readFilters(new URLSearchParams(key))), page).then(
       (r) => {
         if (!live) return
-        setRows((before) => (page === 0 ? r.rows : [...before, ...r.rows]))
+        // A job logged while they were reading shifts the pages along, so the next page can repeat a row.
+        setRows((before) => (page === 0 ? r.rows : [...before, ...r.rows.filter((n) => !before.some((b) => b.id === n.id))]))
         setMore(r.more)
         setFailed(null)
         setLoadedFor(`${key}#${page}`)
@@ -101,8 +103,12 @@ export default function History() {
             <ArrowLeft className="size-4" aria-hidden />
             {me.role === 'groomer' ? 'Back to My jobs' : 'Back to Office'}
           </Link>
-          {canEditYards(me) && (
-            <button type="button" className={`${BTN} flex items-center gap-2`} onClick={() => void exportCsv().catch((e: unknown) => setFailed(String(e)))}>
+          {canExportHistory(me) && (
+            <button
+              type="button"
+              className={`${BTN} flex items-center gap-2`}
+              onClick={() => void exportCsv().then(() => setDownloadFailed(null), (e: unknown) => setDownloadFailed(words(e)))}
+            >
               <Download className="size-4" aria-hidden />
               Download CSV
             </button>
@@ -177,6 +183,11 @@ export default function History() {
           The history couldn't load. {failed}
         </p>
       )}
+      {downloadFailed && (
+        <p role="alert" className="font-semibold text-red-text">
+          The CSV couldn't download. {downloadFailed}
+        </p>
+      )}
       {rows.length ? (
         <ol aria-label="Past jobs" className="space-y-6">
           {groupByDay(rows, now).map((day) => (
@@ -221,7 +232,7 @@ export default function History() {
       ) : (
         !loading && !failed && <p className="text-ink-muted">{key ? 'No jobs match these filters.' : 'No past jobs yet.'}</p>
       )}
-      {loading && <p className="text-sm text-ink-muted">Loading…</p>}
+      {loading && <p role="status" className="text-sm text-ink-muted">Loading…</p>}
       {more && !loading && (
         <button type="button" className={BTN} onClick={() => setPage((p) => p + 1)}>
           Show older jobs
@@ -237,14 +248,15 @@ const CAR_CHANGE: Partial<Record<LogEntry['action'], string>> = { car_status: 'S
 function CarHistory({ rego }: { rego: string }) {
   const { state, store, now } = useApp()
   const [changes, setChanges] = useState<LogEntry[] | null>(null)
+  const [changesFailed, setChangesFailed] = useState(false)
   const summary = carSummary(state.tasks, rego, now)
   const name = (id: string) => state.staff.find((s) => s.id === id)?.name ?? 'Someone'
 
   useEffect(() => {
     let live = true
     store.carStatusLog(rego).then(
-      (c) => live && setChanges(c.filter((e) => CAR_ACTIONS.includes(e.action))),
-      () => live && setChanges([]),
+      (c) => live && (setChanges(c.filter((e) => CAR_ACTIONS.includes(e.action))), setChangesFailed(false)),
+      () => live && setChangesFailed(true),
     )
     return () => {
       live = false
@@ -260,6 +272,7 @@ function CarHistory({ rego }: { rego: string }) {
           {summary.groomsThisMonth === 1 ? 'time' : 'times'} this month.
         </span>
       </p>
+      {changesFailed && <p role="alert" className="text-sm text-red-text">This car's changes couldn't load. Try again in a moment.</p>}
       {changes && changes.length > 0 && (
         <ul aria-label="Car changes" className="space-y-0.5 text-sm text-ink-muted">
           {changes.map((e) => (

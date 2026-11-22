@@ -1,11 +1,11 @@
-# Groomers Bay: Pitch Build Plan
+# Groomers Bay: Build Plan (original)
+
+> **Note (22 Nov 2026):** this is the original plan, kept for the rules in section 2. The product has grown since (more than one groomer, Phases 1 to 10 live, Phase 11 in progress): the handoffs in `docs/handoffs/` are the current record, and `docs/handoffs/session-notes.md` holds the decisions.
 
 Last updated: 20 November 2026 (**v4, final, ready to build**)
 Owner: **KP Enterprise**, a partnership (not a company) between Karlos (developer) and Eyad (marketing, sales and voice of the app)
 Code: GitHub `kavapyramids/Groomers-Bay`, KP Enterprise's GitHub account. It stays there.
-Target: **Tuesday 24 November 2026** (hoped for, not locked in)
-Audience: Toyota management. They want to see **a working concept**.
-Complexity: **Medium**, about 2 to 2.5 days of build.
+Original target (passed): a working concept for Toyota management on 24 November 2026.
 
 ---
 
@@ -59,15 +59,15 @@ Complexity: **Medium**, about 2 to 2.5 days of build.
 
 ## 2. Queue sorting rules
 
-The groomer's **current task is never interrupted**. The one-job lock stays. Sorting only decides **what comes next**.
+Each groomer has their own queue and their own one-job lock. A groomer's **current task is never interrupted**. Sorting only decides **what comes next**.
 
-The queue sorts by these rules in order. Each rule only breaks ties left by the one before it.
+Jobs for **Any groomer** (the shared list) come before a groomer's own queue in their Up next (since Phase 8). Within each list, the queue sorts by these rules in order. Each rule only breaks ties left by the one before it.
 1. **Priority:** High, then Medium (or blank), then Low.
 2. **Rank of the person who asked:** at the same priority, RJ (GM) beats Tracy (manager), who beats sales.
 3. **Time:** tasks with a Start by or Done by time come before tasks without one, earliest time first.
 4. **First in, first out:** otherwise, the oldest request goes first.
 
-An **urgent task from RJ goes to the top of Eyad's queue** through the rules above (High priority plus top rank). It never interrupts the task he's already on.
+An **urgent task from RJ goes to the top of the groomer's queue** through the rules above (High priority plus top rank), though an Any-groomer job still shows first in Up next. It never interrupts the task they're already on.
 
 ### Time warning (colour and countdown)
 Time **never changes the order**. Instead, each task card warms up as its time gets close, and shows a small **countdown clock** ("due in 25 min", "8 min overdue").

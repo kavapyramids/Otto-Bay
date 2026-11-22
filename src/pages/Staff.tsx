@@ -1,8 +1,10 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, Navigate } from 'react-router'
 import PageHead from '../components/PageHead.tsx'
+import type { AppState } from '../data/store.ts'
+import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from '../domain/permissions.ts'
+import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { words } from '../lib/words.ts'
@@ -50,7 +52,7 @@ export default function Staff() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHead title="Staff" note="Add people, change roles and reset PINs." />
-      {shown && <PinCard shown={shown} onDone={() => setShown(null)} />}
+      {shown && <PinCard key={`${shown.name}-${shown.added}`} shown={shown} onDone={() => setShown(null)} />}
       <AddPerson onPin={setShown} />
       <section className="space-y-2">
         <h2 className="label">Everyone</h2>
@@ -61,7 +63,7 @@ export default function Staff() {
         )}
         <ul className="divide-y divide-line rounded-md border border-line bg-surface">
           {[...state.staff].sort(order).map((person) => (
-            <StaffRow key={person.id} person={person} email={emails?.[person.id] ?? null} emailsReady={emails !== null && !emailsProblem} onPin={setShown} />
+            <StaffRow key={person.id} person={person} email={emails?.[person.id] ?? null} emailsReady={emails !== null && !emailsProblem} pinShown={shown !== null} onPin={setShown} />
           ))}
         </ul>
       </section>
@@ -106,9 +108,24 @@ export function PinCard({ shown, onDone }: { shown: ShownPin; onDone: () => void
   )
 }
 
+/**
+ * Shows the one-time PIN the server made, then hands back the new state. If only the reload after it failed, the PIN is
+ * shown all the same (the old one is already dead, and nothing else will ever show the new one).
+ */
+async function showPin(write: Promise<{ state: AppState; pin: string | null }>, onPin: (shown: ShownPin) => void, name: string, added: boolean): Promise<AppState> {
+  try {
+    const { state, pin } = await write
+    onPin({ name, pin, added })
+    return state
+  } catch (e) {
+    if (e instanceof SavedNotRefreshed && e.saved.pin !== undefined) onPin({ name, pin: e.saved.pin, added })
+    throw e
+  }
+}
+
 /** The add form. With `role` set (the Groomers panel passes 'groomer') the role picker goes and the role is fixed. */
 export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin) => void; role?: Role }) {
-  const { state, act } = useApp()
+  const { state, act, busy } = useApp()
   const me = useMe()
   const [problem, setProblem] = useState<string | null>(null)
 
@@ -120,11 +137,7 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
     const rule = staffNameProblem(draft.name) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state)
     setProblem(rule)
     if (rule) return
-    const next = await act(async (store) => {
-      const { state: after, pin } = await store.addStaff(me.id, draft)
-      onPin({ name: draft.name, pin, added: true })
-      return after
-    })
+    const next = await act((store) => showPin(store.addStaff(me.id, draft), onPin, draft.name, true))
     if (next) form.reset()
   }
 
@@ -148,8 +161,8 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
             </select>
           </label>
         )}
-        <button type="submit" className={BTN_MAIN}>
-          Add
+        <button type="submit" className={BTN_MAIN} disabled={busy}>
+          {busy ? 'Saving…' : 'Add'}
         </button>
       </div>
       {problem && (
@@ -161,20 +174,29 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
   )
 }
 
-type Mode = 'view' | 'edit' | 'confirm-off'
+type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-reset'
 
-function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email: string | null; emailsReady: boolean; onPin: (shown: ShownPin) => void }) {
-  const { state, act } = useApp()
+function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Person; email: string | null; emailsReady: boolean; pinShown: boolean; onPin: (shown: ShownPin) => void }) {
+  const { state, act, busy } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
   const [problem, setProblem] = useState<string | null>(null)
   const isMe = person.id === me.id
+  // A manager can't set their own work email (RJ does); a general manager can, and Forgot PIN then waits 24 hours.
+  const ownEmailRule = ownWorkEmailProblem(me, person.id)
   // A groomer is "hidden" (the Groomers panel says Hide too); anyone else is "turned off". Both do the same thing.
   const off = person.role === 'groomer' ? 'Hide' : 'Turn off'
 
   const go = (next: Mode) => {
     setMode(next)
     setProblem(null)
+  }
+
+  // The question replaced the row's buttons, so on Keep focus goes to the person's name rather than to the page body.
+  const nameRef = useRef<HTMLParagraphElement>(null)
+  const keep = () => {
+    go('view')
+    nameRef.current?.focus()
   }
 
   /** Shows the rule's words instead of asking the store, when the rules can tell already. */
@@ -190,11 +212,11 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
     const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role }
     // The email box is off until the emails have loaded, and an off box sends nothing: then the email is left alone.
     const nextEmail = String(data.get('email') ?? '').trim().toLowerCase() || null
-    const rule = staffNameProblem(draft.name) ?? (emailsReady ? workEmailProblem(nextEmail ?? '') : null)
+    const rule = staffNameProblem(draft.name) ?? (emailsReady && !ownEmailRule ? workEmailProblem(nextEmail ?? '') : null)
     if (rule) return setProblem(rule)
     if (blocked(draft.role, person.active)) return
     const renamed = draft.name !== person.name || draft.role !== person.role
-    const emailChanged = emailsReady && nextEmail !== email
+    const emailChanged = emailsReady && !ownEmailRule && nextEmail !== email
     if (!renamed && !emailChanged) return go('view')
     // One write, or the rename then the email: the first refusal stops it and its words show in the banner.
     const saved = await act(async (store) => {
@@ -209,15 +231,15 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
     if (await act((store) => store.setStaffActive(me.id, person.id, active))) go('view')
   }
 
-  async function resetPin() {
+  function askReset() {
     const rule = pinResetProblem(me, person)
-    if (rule) return setProblem(rule)
-    setProblem(null)
-    await act(async (store) => {
-      const { state: after, pin } = await store.resetPin(me.id, person.id)
-      onPin({ name: person.name, pin, added: false })
-      return after
-    })
+    setProblem(rule)
+    if (!rule) setMode('confirm-reset')
+  }
+
+  async function resetPin() {
+    setMode('view')
+    await act((store) => showPin(store.resetPin(me.id, person.id), onPin, person.name, false))
   }
 
   function askOff() {
@@ -228,7 +250,7 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
     <li className={`space-y-3 p-4 ${person.active ? '' : 'bg-surface-alt'}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className={`font-display text-xl font-semibold ${person.active ? '' : 'text-ink-muted'}`}>
+          <p ref={nameRef} tabIndex={-1} className={`font-display text-xl font-semibold ${person.active ? '' : 'text-ink-muted'}`}>
             {person.name}
             {isMe && <span className="ml-2 text-sm font-normal text-ink-muted">(you)</span>}
           </p>
@@ -245,9 +267,15 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
             </button>
             {person.active ? (
               <>
-                <button type="button" className={ROW_BTN} onClick={() => void resetPin()} aria-label={`Reset ${person.name}'s PIN`}>
-                  Reset PIN
-                </button>
+                {isMe ? (
+                  <Link to="/profile#change-pin" className={ROW_BTN}>
+                    Change PIN
+                  </Link>
+                ) : (
+                  <button type="button" className={ROW_BTN} disabled={pinShown} onClick={askReset} aria-label={`Reset ${person.name}'s PIN`}>
+                    Reset PIN
+                  </button>
+                )}
                 <button type="button" className={ROW_BTN} onClick={askOff} aria-label={`${off} ${person.name}`}>
                   {off}
                 </button>
@@ -276,10 +304,12 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
               inputMode="email"
               maxLength={254}
               defaultValue={email ?? ''}
-              disabled={!emailsReady}
+              disabled={!emailsReady || !!ownEmailRule}
               autoComplete="off"
               placeholder={emailsReady ? 'Leave blank for none' : "Work emails aren't loaded"}
             />
+            {ownEmailRule && <span className="text-sm text-ink-muted">{ownEmailRule}</span>}
+            {isMe && !ownEmailRule && <span className="text-sm text-ink-muted">Forgot PIN won't use a newly changed email for 24 hours.</span>}
           </label>
           <label className="grid basis-40 gap-1">
             <span className="label">Role</span>
@@ -292,8 +322,8 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
             </select>
           </label>
           <div className="flex gap-2">
-            <button type="submit" className={BTN_MAIN}>
-              Save
+            <button type="submit" className={BTN_MAIN} disabled={busy}>
+              {busy ? 'Saving…' : 'Save'}
             </button>
             <button type="button" className={BTN} onClick={() => go('view')}>
               Cancel
@@ -311,11 +341,25 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
               : "They can't sign in until they're turned back on. Their history stays."}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void setActive(false)}>
-              {off}
+            <button type="button" className={BTN_MAIN} onClick={() => void setActive(false)} disabled={busy} autoFocus>
+              {busy ? 'Saving…' : off}
             </button>
-            <button type="button" className={BTN} onClick={() => go('view')}>
+            <button type="button" className={BTN} onClick={keep}>
               {person.role === 'groomer' ? 'Keep on the board' : 'Keep it on'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === 'confirm-reset' && (
+        <div className="space-y-2 rounded-sm bg-overdue-tint p-3">
+          <p className="font-semibold">Reset {person.name}'s PIN? Their old PIN stops working straight away, and you'll see the new one once.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BTN_MAIN} onClick={() => void resetPin()} disabled={busy} autoFocus>
+              {busy ? 'Saving…' : 'Reset PIN'}
+            </button>
+            <button type="button" className={BTN} onClick={keep}>
+              Keep their PIN
             </button>
           </div>
         </div>

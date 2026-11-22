@@ -66,6 +66,11 @@
   textarea {
     @apply min-w-0 rounded-sm border border-field bg-surface px-3 py-2 text-ink;
   }
+  /* Placeholder text at full strength: the tuned muted colour already passes contrast on both surfaces. */
+  ::placeholder {
+    color: var(--color-ink-muted);
+    opacity: 1;
+  }
   dialog {
     @apply m-auto w-[min(24rem,calc(100vw-2rem))] rounded-md border border-line bg-surface p-4 text-ink;
   }

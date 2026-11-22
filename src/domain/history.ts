@@ -154,7 +154,7 @@ export function historyRows(tasks: Task[], log: LogEntry[]): HistoryRow[] {
   return [...jobs, ...selfSorted].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
 
-export interface HistoryDay {
+interface HistoryDay {
   /** "Today", "Yesterday", or "Wed 18 Nov" (the year too when it isn't this year). */
   label: string
   rows: HistoryRow[]

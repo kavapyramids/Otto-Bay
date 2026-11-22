@@ -13,6 +13,7 @@ import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import TaskForm from '../components/TaskForm.tsx'
 import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
+import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
 import { can, canCancel, canEdit, canManageStaff, canRelease } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
@@ -20,7 +21,7 @@ import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
 import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
-import { useFocusJob } from '../lib/focus.ts'
+import { focusJob as focusCard, useFocusJob } from '../lib/focus.ts'
 import { lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
@@ -36,8 +37,23 @@ const noSlot = () => null
 
 /** The office page (Phase 9, Direction A): today's numbers, the board by groomer, folded extras, recent activity. */
 export default function OfficeDashboard() {
-  const { state, now, act, error, clearError } = useApp()
+  const { state, now, act, busy, error, clearError, store } = useApp()
   const me = useMe()
+  // "Reset demo data" shows only while the board holds sample data (the database's demo switch). Off until known, and
+  // off if it can't be read: the button wipes the board.
+  const [demo, setDemo] = useState(false)
+  const isGm = me.role === 'gm'
+  useEffect(() => {
+    if (!isGm) return
+    let live = true
+    store.demoMode(me.id).then(
+      (on) => live && setDemo(on),
+      () => live && setDemo(false),
+    )
+    return () => {
+      live = false
+    }
+  }, [store, me.id, isGm])
   const [sent, say] = useStatus()
   const focusJob = useFocusJob()
   // The Send a job panel: 'new', the id of the queued job being changed, or closed.
@@ -99,14 +115,23 @@ export default function OfficeDashboard() {
 
   async function create(draft: TaskDraft, choice?: LockChoice) {
     let taskId: string | null = null
+    // The job was made but the board couldn't reload: act carries on as for success, so the form closes (no second tap, no duplicate).
+    let stale = false
     const next = await act(async (store) => {
-      const created = await store.createTask(me.id, draft, choice)
-      taskId = created.taskId
-      return created.state
+      try {
+        const created = await store.createTask(me.id, draft, choice)
+        taskId = created.taskId
+        return created.state
+      } catch (e) {
+        stale = e instanceof SavedNotRefreshed
+        throw e
+      }
     })
     if (!next) return false
     if (askedRego) setParams((p) => (p.delete('rego'), p), { replace: true, preventScrollReset: true })
-    if (!taskId) {
+    if (stale) {
+      say('Sent. The board will catch up in a moment.')
+    } else if (!taskId) {
       say("Logged: you're sorting it yourself.")
     } else {
       const msg = placeMessage(next.tasks, taskId, draft.assignedTo, (name, place, busy) => {
@@ -145,6 +170,37 @@ export default function OfficeDashboard() {
 
   const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
+  // Cancel, Put back and Give to another groomer each ask first (the same inline question as Turn off on the Staff page).
+  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; go: () => Promise<unknown> } | null>(null)
+  const askBox = (t: Task) =>
+    asking?.id === t.id && (
+      <div role="group" aria-label="Are you sure?" className="basis-full space-y-2 rounded-sm bg-overdue-tint p-3">
+        <p className="font-semibold">{asking.text}</p>
+        <div className="flex flex-wrap gap-2">
+          {/* The buttons that were here are gone, so focus starts on the first button of the question and returns to the card on Keep. */}
+          <button
+            type="button"
+            className={BTN_MAIN}
+            disabled={busy}
+            autoFocus
+            onClick={() => void asking.go().finally(() => setAsking(null))}
+          >
+            {busy ? 'Saving…' : asking.yes}
+          </button>
+          <button
+            type="button"
+            className={BTN_44}
+            onClick={() => {
+              setAsking(null)
+              focusCard(t.id)
+            }}
+          >
+            Keep it as it is
+          </button>
+        </div>
+      </div>
+    )
+
   /** Runs a write and, if the store took it, says what happened on the status line. */
   // `focusId` is the job whose card the person was on: focus follows it, or goes to the page heading when it has left (null).
   const doAndSay = async (write: Parameters<typeof act>[0], message: string, focusId: string | null) => {
@@ -158,7 +214,10 @@ export default function OfficeDashboard() {
   const cancelMore = (t: Task) =>
     canCancel(me, t) && (
       <More label={jobName(t)}>
-        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() => void doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null)}>
+        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() =>
+            setAsking({ id: t.id, text: `Cancel ${jobName(t)}? It leaves the queue and can't be brought back.`, yes: 'Cancel job', go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
+          }
+        >
           Cancel job
         </button>
       </More>
@@ -167,17 +226,25 @@ export default function OfficeDashboard() {
   // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer), then Cancel.
   const release = (t: Task, to: string | null, message: string) => doAndSay((store) => store.releaseTask(me.id, t.id, to), message, t.id)
   const currentActions = (t: Task) =>
-    (canRelease(me) || canCancel(me, t)) && (
+    (canRelease(me) || canCancel(me, t)) &&
+    (askBox(t) || (
       <>
         {canRelease(me) && (
           <>
-            <button type="button" className={BTN_44} onClick={() => void release(t, t.assignedTo, `Put ${jobName(t)} back in the queue.`)}>
+            <button
+              type="button"
+              className={BTN_44}
+              onClick={() => setAsking({ id: t.id, text: `Put ${jobName(t)} back in ${nameOf(t.assignedTo)}'s queue?`, yes: 'Put back in queue', go: () => release(t, t.assignedTo, `Put ${jobName(t)} back in the queue.`) })}
+            >
               Put back in queue
             </button>
             <select
               aria-label={`Give ${jobName(t)} to another groomer`}
               value=""
-              onChange={(e) => void release(t, e.target.value === 'any' ? null : e.target.value, `Gave ${jobName(t)} to ${nameOf(e.target.value === 'any' ? null : e.target.value)}.`)}
+              onChange={(e) => {
+                const to = e.target.value === 'any' ? null : e.target.value
+                setAsking({ id: t.id, text: `Give ${jobName(t)} to ${nameOf(to)}?`, yes: `Give to ${nameOf(to)}`, go: () => release(t, to, `Gave ${jobName(t)} to ${nameOf(to)}.`) })
+              }}
               className="min-h-11 w-auto max-w-full"
             >
               <option value="" disabled>
@@ -196,11 +263,12 @@ export default function OfficeDashboard() {
         )}
         {cancelMore(t)}
       </>
-    )
+    ))
 
   // Queued cards: Tracy and RJ get the one-tap priority; whoever may edit gets Edit; Cancel is under More.
   const queuedActions = (t: Task) =>
-    (can(me, 'reprioritise') || canEdit(me, t) || canCancel(me, t)) && (
+    (can(me, 'reprioritise') || canEdit(me, t) || canCancel(me, t)) &&
+    (askBox(t) || (
       <>
         {can(me, 'reprioritise') && <PriorityButtons label={`Set priority for ${jobName(t)}`} value={t.priority ?? 'medium'} onPick={(priority) => void save(t, { ...changesOf(t), priority })} />}
         {canEdit(me, t) && (
@@ -210,7 +278,7 @@ export default function OfficeDashboard() {
         )}
         {cancelMore(t)}
       </>
-    )
+    ))
 
   const lane = (l: (typeof lanes)[number]) => {
     // From the lane's own done jobs, so a hidden or Off groomer who still holds a job isn't "0 done today".
@@ -322,7 +390,7 @@ export default function OfficeDashboard() {
             <ActivityFeed now={now} lines={activity} bare />
           </Fold>
         )}
-        {me.role === 'gm' && (
+        {isGm && demo && (
           <button type="button" onClick={reset} className="flex min-h-11 items-center gap-1 justify-self-start text-sm text-ink-muted underline hover:text-ink">
             <RotateCcw className="size-4" aria-hidden />
             Reset demo data
@@ -342,10 +410,10 @@ export default function OfficeDashboard() {
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>
           {editing ? (
             // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
-            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
+            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} busy={busy} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
           ) : (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} error={error} />
+            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
           )}
         </Drawer>
       ) : null}

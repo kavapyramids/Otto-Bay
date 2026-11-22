@@ -233,16 +233,19 @@ export type Database = {
       staff_emails: {
         Row: {
           email_ready_alerts: boolean
+          self_set_at: string | null
           staff_id: string
           work_email: string | null
         }
         Insert: {
           email_ready_alerts?: boolean
+          self_set_at?: string | null
           staff_id: string
           work_email?: string | null
         }
         Update: {
           email_ready_alerts?: boolean
+          self_set_at?: string | null
           staff_id?: string
           work_email?: string | null
         }
@@ -453,6 +456,7 @@ export type Database = {
       release_task: { Args: { p_task: string; p_to: string }; Returns: undefined }
       remove_car: { Args: { p_note?: string; p_rego: string }; Returns: undefined }
       reset_demo: { Args: never; Returns: undefined }
+      demo_mode: { Args: never; Returns: boolean }
       set_car_status: {
         Args: { p_rego: string; p_status: Database["public"]["Enums"]["car_status"] }
         Returns: undefined

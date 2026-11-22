@@ -5,12 +5,14 @@ import type { Role } from '../domain/types.ts'
 import type { DataStore } from './store.ts'
 import { createSupabaseStore, functionError } from './supabaseStore.ts'
 
-export type DataSource = 'supabase' | 'demo'
+type DataSource = 'supabase' | 'demo'
 
 interface Env {
   VITE_DATA_SOURCE?: string
   VITE_SUPABASE_URL?: string
   VITE_SUPABASE_PUBLISHABLE_KEY?: string
+  /** Vite sets this in production builds. */
+  PROD?: boolean
 }
 
 /** VITE_DATA_SOURCE=supabase|demo. Without it: Supabase when its settings exist, else the offline demo store. */
@@ -21,6 +23,8 @@ export function pickDataSource(env: Env): DataSource {
   if (asked && asked !== 'supabase') throw new Error(`Unknown VITE_DATA_SOURCE: ${asked}`)
   if (asked === 'supabase' && !hasKeys)
     throw new Error('VITE_DATA_SOURCE=supabase needs VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.')
+  // A real build never quietly becomes the demo: a missing setting must stop the app, not show made-up data.
+  if (!hasKeys && env.PROD) throw new Error('Groomers Bay is missing its Supabase settings, so it will not start.')
   return hasKeys ? 'supabase' : 'demo'
 }
 
@@ -40,7 +44,7 @@ export const TOO_MANY_TRIES = 'Too many tries. Wait 15 minutes, then try again.'
 export const USE_EMAIL = 'Sign in with your work email and PIN for now.'
 const NOT_WORKING = "Sign-in isn't working right now. Try again soon."
 /** Change PIN worked, but this device couldn't get its fresh session: the old one has ended. */
-export const PIN_CHANGED_SIGN_IN = 'Your PIN is changed. Sign in again with your new PIN.'
+const PIN_CHANGED_SIGN_IN = 'Your PIN is changed. Sign in again with your new PIN.'
 
 /** The words to show for a refused sign-in (the pin-sign-in function and Supabase Auth use the same codes). */
 export function signInError(error: { code?: string; status?: number; message: string }): string {

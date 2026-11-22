@@ -1,5 +1,5 @@
 import { Search } from 'lucide-react'
-import { useState, type FocusEvent } from 'react'
+import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { Link } from 'react-router'
 import { shownStatus } from '../domain/cars.ts'
 import { can } from '../domain/permissions.ts'
@@ -26,14 +26,24 @@ export default function RegoSearch({ me }: { me: Staff }) {
     setQuery('')
     setOpen(false)
   }
-  // Close when focus moves outside the box and its results (a tap elsewhere, or Tab away).
+  const box = useRef<HTMLDivElement>(null)
+  // Tabbing away closes it. A blur with no related target is iOS Safari not focusing a tapped link, so the pointer rule below handles that one.
   const leave = (e: FocusEvent<HTMLDivElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false)
+    if (e.relatedTarget && !e.currentTarget.contains(e.relatedTarget)) setOpen(false)
   }
+  // A tap or click outside closes it.
+  useEffect(() => {
+    if (!open) return
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [open])
 
   return (
     // The header sizes it: a full-width row on a phone, a fixed-width box on a laptop.
-    <div role="search" className="relative w-full" onBlur={leave}>
+    <div ref={box} role="search" className="relative w-full" onBlur={leave}>
       <label htmlFor="rego-search" className="sr-only">
         Search the yards
       </label>

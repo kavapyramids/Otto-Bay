@@ -1,14 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Task } from '../domain/types.ts'
-import { markerWord, type Lane } from '../lib/lanes.ts'
-
-/** The marker beside a groomer's name: a colour, and always the word too (markerWord). */
-export const MARKER: Record<Exclude<Lane['kind'], 'any'>, { dot: string; text: string }> = {
-  busy: { dot: 'bg-red', text: 'text-red-text' },
-  free: { dot: 'bg-free', text: 'text-free' },
-  break: { dot: 'bg-soon', text: 'text-soon' },
-  off: { dot: 'bg-ink-muted', text: 'text-ink-muted' },
-}
+import { MARKER, markerWord, type Lane } from '../lib/lanes.ts'
 
 function LaneMarker({ kind }: { kind: Lane['kind'] }) {
   if (kind === 'any') return null

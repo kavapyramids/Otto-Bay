@@ -4,7 +4,7 @@ import { dueTime } from './queue.ts'
 import type { Task } from './types.ts'
 
 /** Card warning thresholds in minutes (plan section 2). Tweak here after the pitch. */
-export const URGENCY_SETTINGS = {
+const URGENCY_SETTINGS = {
   yellowWithinMins: 60,
   orangeWithinMins: 30,
 }

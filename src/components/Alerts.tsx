@@ -2,7 +2,7 @@ import { Bell, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { AppState } from '../data/store.ts'
 import { alertsFor, MAX_ALERTS, type Alert } from '../domain/alerts.ts'
-import { canNotify, chime, forget, needsHomeScreen, remember, remembered, systemNotify, turnOffPush, turnOnPush } from '../lib/notify.ts'
+import { canNotify, chime, forget, needsHomeScreen, remember, remembered, systemNotify, tryTurnOnPush, turnOffPush } from '../lib/notify.ts'
 import { useApp } from '../state.tsx'
 
 /** How long a banner stays before it tidies itself away. */
@@ -42,19 +42,28 @@ export function AlertBanners() {
   )
 }
 
-function Banner({ alert, onDismiss }: { alert: Alert; onDismiss: () => void }) {
+export function Banner({ alert, onDismiss }: { alert: Alert; onDismiss: () => void }) {
+  // It stays while the pointer is over it or something in it has focus, and tidies itself away after BANNER_MS once they leave.
+  const [held, setHeld] = useState(false)
   useEffect(() => {
+    if (held) return
     const timer = setTimeout(onDismiss, BANNER_MS)
     return () => clearTimeout(timer)
-    // The timer starts once per banner; a new onDismiss on re-render doesn't restart it.
+    // A new onDismiss on re-render doesn't restart the timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [held])
   return (
     // No role here: the wrapper's aria-live reads it out, and the dashboards keep their one role="status" message.
-    <div className="pointer-events-auto flex items-start gap-3 rounded-md bg-asphalt p-3 text-white shadow-lg">
+    <div
+      className="pointer-events-auto flex items-start gap-3 rounded-md bg-asphalt p-3 text-white shadow-lg"
+      onMouseEnter={() => setHeld(true)}
+      onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
       <Bell className="mt-0.5 size-5 shrink-0" aria-hidden />
       <p className="flex-1 font-semibold">{alert.text}</p>
-      <button type="button" onClick={onDismiss} aria-label="Dismiss alert" className="shrink-0">
+      <button type="button" onClick={onDismiss} aria-label="Dismiss alert" className="grid min-h-11 min-w-11 shrink-0 place-items-center">
         <X className="size-5" aria-hidden />
       </button>
     </div>
@@ -74,13 +83,16 @@ export function AlertsSetup() {
   const [permission, setPermission] = useState(() => (canNotify() ? Notification.permission : 'denied'))
   const [wantPush, setWantPush] = useState(() => !remembered(PUSH_OFF_KEY))
   const [pushOn, setPushOn] = useState(false)
+  const [pushFailed, setPushFailed] = useState(false)
   const button = 'flex min-h-11 items-center gap-2 rounded-sm border border-line px-3 font-semibold hover:border-ink'
 
   useEffect(() => {
     if (!meId || permission !== 'granted' || !wantPush) return
     let live = true
-    void turnOnPush(store, meId).then((on) => {
-      if (live) setPushOn(on)
+    void tryTurnOnPush(store, meId).then((result) => {
+      if (!live) return
+      setPushOn(result === 'on')
+      setPushFailed(result === 'failed')
     })
     return () => {
       live = false
@@ -101,6 +113,7 @@ export function AlertsSetup() {
     remember(PUSH_OFF_KEY)
     setWantPush(false)
     setPushOn(false)
+    setPushFailed(false)
     if (meId) await turnOffPush(store, meId)
   }
 
@@ -111,7 +124,15 @@ export function AlertsSetup() {
   const on = permission === 'granted' && wantPush
   return (
     <div className="flex flex-wrap items-center gap-3">
-      <p role="status">{on ? (pushOn ? 'Alerts are on for this device.' : 'Alerts are on in this browser.') : 'Alerts are off on this device.'}</p>
+      <p role="status">
+        {!on
+          ? 'Alerts are off on this device.'
+          : pushOn
+            ? 'Alerts are on for this device.'
+            : pushFailed
+              ? "Phone alerts couldn't be turned on here. Alerts still show while the app is open."
+              : 'Alerts are on in this browser.'}
+      </p>
       <button type="button" onClick={() => void (on ? turnOff() : turnOn())} className={button}>
         <Bell className="size-4" aria-hidden />
         {on ? 'Turn off alerts' : 'Turn on alerts'}

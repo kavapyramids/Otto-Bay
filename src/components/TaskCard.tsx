@@ -34,7 +34,7 @@ export function RegoPlate({ rego }: { rego: string }) {
   )
 }
 
-export function PriorityChip({ priority }: { priority: Priority | null }) {
+function PriorityChip({ priority }: { priority: Priority | null }) {
   const p = priority ?? 'medium'
   const style = p === 'high' ? 'border-red-text text-red-text' : 'border-line text-ink-muted'
   return <span className={`rounded-full border px-2 text-xs font-semibold ${style}`}>{capitalise(p)}</span>

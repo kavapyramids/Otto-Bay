@@ -16,6 +16,12 @@ describe('pickDataSource (VITE_DATA_SOURCE)', () => {
     expect(pickDataSource({ ...keys, VITE_DATA_SOURCE: 'demo' })).toBe('demo')
   })
 
+  it('in a production build, missing settings stop the app instead of showing the demo; an asked-for demo still works', () => {
+    expect(() => pickDataSource({ PROD: true })).toThrow(/missing its Supabase settings/)
+    expect(pickDataSource({ ...keys, PROD: true })).toBe('supabase')
+    expect(pickDataSource({ PROD: true, VITE_DATA_SOURCE: 'demo' })).toBe('demo')
+  })
+
   it('refuses supabase without its settings, and unknown values', () => {
     expect(() => pickDataSource({ VITE_DATA_SOURCE: 'supabase' })).toThrow(/needs VITE_SUPABASE_URL/)
     expect(() => pickDataSource({ ...keys, VITE_DATA_SOURCE: 'firebase' })).toThrow(/Unknown VITE_DATA_SOURCE/)
