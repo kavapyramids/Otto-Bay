@@ -127,6 +127,7 @@ function AccountMenu({ me }: { me: Staff }) {
         ref={button}
         id="account-button"
         type="button"
+        aria-haspopup="true"
         aria-expanded={open}
         aria-controls="account-menu"
         onClick={() => setOpen((o) => !o)}

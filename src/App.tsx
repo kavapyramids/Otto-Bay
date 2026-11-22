@@ -1,28 +1,48 @@
 import { X } from 'lucide-react'
+import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { AlertBanners } from './components/Alerts.tsx'
 import Header from './components/Header.tsx'
 import { useApp } from './state.tsx'
 
+/** The tab title for each address ("Office - Groomers Bay"); Home is just the name. */
+const TITLES: Record<string, string> = {
+  '/office': 'Office',
+  '/groomer': 'My jobs',
+  '/reports': 'Reports',
+  '/yards': 'Map',
+  '/yards/edit': 'Edit yards',
+  '/history': 'History',
+  '/staff': 'Staff',
+  '/profile': 'Profile',
+  '/reset-pin': 'Choose a new PIN',
+}
+
 export default function App() {
   const { me, error, clearError } = useApp()
   const { pathname } = useLocation()
+  useEffect(() => {
+    document.title = TITLES[pathname] ? `${TITLES[pathname]} - Groomers Bay` : 'Groomers Bay'
+  }, [pathname])
   // The Forgot PIN link's page is for people who can't sign in.
   if (!me && pathname !== '/' && pathname !== '/reset-pin') return <Navigate to="/" replace />
 
   return (
     <div className="flex min-h-screen flex-col">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold">
+        Skip to content
+      </a>
       <Header />
       {me && <AlertBanners />}
       {error && (
-        <div role="alert" className="app-error flex items-start justify-between gap-3 bg-overdue-tint px-4 py-2 text-sm md:px-8">
+        <div role="alert" className="app-error sticky top-0 z-40 flex items-start justify-between gap-3 bg-overdue-tint px-4 py-2 text-sm md:px-8">
           <span>{error}</span>
-          <button type="button" onClick={clearError} aria-label="Dismiss" className="p-2">
+          <button type="button" onClick={clearError} aria-label="Dismiss" className="grid min-h-11 min-w-11 shrink-0 place-items-center">
             <X className="size-5" aria-hidden />
           </button>
         </div>
       )}
-      <main className="w-full flex-1 px-4 py-6 md:px-8">
+      <main id="main" tabIndex={-1} className="w-full flex-1 px-4 py-6 outline-none md:px-8">
         <Outlet />
       </main>
       {/* A spot for a floating "Send a job" button above the phone tab bar: the Office page portals its button into this. */}

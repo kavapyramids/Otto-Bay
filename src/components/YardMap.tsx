@@ -32,6 +32,20 @@ export default function YardMap() {
     if (focusRego) ref.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
   }, [focusRego])
 
+  // After a bay or car is picked on the map, the panel scrolls into view and takes focus (the first render is left alone:
+  // a link from search scrolls to the whole section above).
+  const panel = useRef<HTMLDivElement>(null)
+  const firstPick = useRef(true)
+  useEffect(() => {
+    if (firstPick.current) {
+      firstPick.current = false
+      return
+    }
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    panel.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+    panel.current?.focus({ preventScroll: true })
+  }, [focusRego, focusSlot])
+
   const pick = (next: Record<string, string>) => setParams(next, { replace: true, preventScrollReset: true })
 
   return (
@@ -81,8 +95,10 @@ export default function YardMap() {
         </p>
       )}
 
+      <div ref={panel} tabIndex={-1} className="outline-none">
       {focusCar ? (
-        <CarPanel key={focusCar.rego} car={focusCar} editable={editable} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
+        // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change.
+        <CarPanel key={[focusCar.rego, focusCar.yardId, focusCar.slot, focusCar.colour, focusCar.make].join('|')} car={focusCar} editable={editable} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
       ) : focusSlot && editable ? (
         <CarPanel
           key={`${yardId}-${focusSlot}`}
@@ -94,6 +110,7 @@ export default function YardMap() {
       ) : (
         <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only groomers can change the yards.'}</p>
       )}
+      </div>
     </section>
   )
 }

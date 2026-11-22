@@ -145,6 +145,30 @@ export default function OfficeDashboard() {
 
   const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
+  // Cancel, Put back and Give to another groomer each ask first (the same inline question as Turn off on the Staff page).
+  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; go: () => void } | null>(null)
+  const askBox = (t: Task) =>
+    asking?.id === t.id && (
+      <div role="group" aria-label="Are you sure?" className="basis-full space-y-2 rounded-sm bg-overdue-tint p-3">
+        <p className="font-semibold">{asking.text}</p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            className={BTN_MAIN}
+            onClick={() => {
+              setAsking(null)
+              asking.go()
+            }}
+          >
+            {asking.yes}
+          </button>
+          <button type="button" className={BTN_44} onClick={() => setAsking(null)}>
+            Keep it as it is
+          </button>
+        </div>
+      </div>
+    )
+
   /** Runs a write and, if the store took it, says what happened on the status line. */
   // `focusId` is the job whose card the person was on: focus follows it, or goes to the page heading when it has left (null).
   const doAndSay = async (write: Parameters<typeof act>[0], message: string, focusId: string | null) => {
@@ -158,7 +182,10 @@ export default function OfficeDashboard() {
   const cancelMore = (t: Task) =>
     canCancel(me, t) && (
       <More label={jobName(t)}>
-        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() => void doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null)}>
+        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() =>
+            setAsking({ id: t.id, text: `Cancel ${jobName(t)}? It leaves the queue and can't be brought back.`, yes: 'Cancel job', go: () => void doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
+          }
+        >
           Cancel job
         </button>
       </More>
@@ -167,17 +194,25 @@ export default function OfficeDashboard() {
   // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer), then Cancel.
   const release = (t: Task, to: string | null, message: string) => doAndSay((store) => store.releaseTask(me.id, t.id, to), message, t.id)
   const currentActions = (t: Task) =>
-    (canRelease(me) || canCancel(me, t)) && (
+    (canRelease(me) || canCancel(me, t)) &&
+    (askBox(t) || (
       <>
         {canRelease(me) && (
           <>
-            <button type="button" className={BTN_44} onClick={() => void release(t, t.assignedTo, `Put ${jobName(t)} back in the queue.`)}>
+            <button
+              type="button"
+              className={BTN_44}
+              onClick={() => setAsking({ id: t.id, text: `Put ${jobName(t)} back in ${nameOf(t.assignedTo)}'s queue?`, yes: 'Put back in queue', go: () => void release(t, t.assignedTo, `Put ${jobName(t)} back in the queue.`) })}
+            >
               Put back in queue
             </button>
             <select
               aria-label={`Give ${jobName(t)} to another groomer`}
               value=""
-              onChange={(e) => void release(t, e.target.value === 'any' ? null : e.target.value, `Gave ${jobName(t)} to ${nameOf(e.target.value === 'any' ? null : e.target.value)}.`)}
+              onChange={(e) => {
+                const to = e.target.value === 'any' ? null : e.target.value
+                setAsking({ id: t.id, text: `Give ${jobName(t)} to ${nameOf(to)}?`, yes: `Give to ${nameOf(to)}`, go: () => void release(t, to, `Gave ${jobName(t)} to ${nameOf(to)}.`) })
+              }}
               className="min-h-11 w-auto max-w-full"
             >
               <option value="" disabled>
@@ -196,11 +231,12 @@ export default function OfficeDashboard() {
         )}
         {cancelMore(t)}
       </>
-    )
+    ))
 
   // Queued cards: Tracy and RJ get the one-tap priority; whoever may edit gets Edit; Cancel is under More.
   const queuedActions = (t: Task) =>
-    (can(me, 'reprioritise') || canEdit(me, t) || canCancel(me, t)) && (
+    (can(me, 'reprioritise') || canEdit(me, t) || canCancel(me, t)) &&
+    (askBox(t) || (
       <>
         {can(me, 'reprioritise') && <PriorityButtons label={`Set priority for ${jobName(t)}`} value={t.priority ?? 'medium'} onPick={(priority) => void save(t, { ...changesOf(t), priority })} />}
         {canEdit(me, t) && (
@@ -210,7 +246,7 @@ export default function OfficeDashboard() {
         )}
         {cancelMore(t)}
       </>
-    )
+    ))
 
   const lane = (l: (typeof lanes)[number]) => {
     // From the lane's own done jobs, so a hidden or Off groomer who still holds a job isn't "0 done today".

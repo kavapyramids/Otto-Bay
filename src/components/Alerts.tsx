@@ -42,19 +42,28 @@ export function AlertBanners() {
   )
 }
 
-function Banner({ alert, onDismiss }: { alert: Alert; onDismiss: () => void }) {
+export function Banner({ alert, onDismiss }: { alert: Alert; onDismiss: () => void }) {
+  // It stays while the pointer is over it or something in it has focus, and tidies itself away after BANNER_MS once they leave.
+  const [held, setHeld] = useState(false)
   useEffect(() => {
+    if (held) return
     const timer = setTimeout(onDismiss, BANNER_MS)
     return () => clearTimeout(timer)
-    // The timer starts once per banner; a new onDismiss on re-render doesn't restart it.
+    // A new onDismiss on re-render doesn't restart the timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [held])
   return (
     // No role here: the wrapper's aria-live reads it out, and the dashboards keep their one role="status" message.
-    <div className="pointer-events-auto flex items-start gap-3 rounded-md bg-asphalt p-3 text-white shadow-lg">
+    <div
+      className="pointer-events-auto flex items-start gap-3 rounded-md bg-asphalt p-3 text-white shadow-lg"
+      onMouseEnter={() => setHeld(true)}
+      onMouseLeave={() => setHeld(false)}
+      onFocus={() => setHeld(true)}
+      onBlur={() => setHeld(false)}
+    >
       <Bell className="mt-0.5 size-5 shrink-0" aria-hidden />
       <p className="flex-1 font-semibold">{alert.text}</p>
-      <button type="button" onClick={onDismiss} aria-label="Dismiss alert" className="shrink-0">
+      <button type="button" onClick={onDismiss} aria-label="Dismiss alert" className="grid min-h-11 min-w-11 shrink-0 place-items-center">
         <X className="size-5" aria-hidden />
       </button>
     </div>

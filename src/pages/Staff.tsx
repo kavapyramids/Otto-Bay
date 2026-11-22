@@ -50,7 +50,7 @@ export default function Staff() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHead title="Staff" note="Add people, change roles and reset PINs." />
-      {shown && <PinCard shown={shown} onDone={() => setShown(null)} />}
+      {shown && <PinCard key={`${shown.name}-${shown.added}`} shown={shown} onDone={() => setShown(null)} />}
       <AddPerson onPin={setShown} />
       <section className="space-y-2">
         <h2 className="label">Everyone</h2>
@@ -61,7 +61,7 @@ export default function Staff() {
         )}
         <ul className="divide-y divide-line rounded-md border border-line bg-surface">
           {[...state.staff].sort(order).map((person) => (
-            <StaffRow key={person.id} person={person} email={emails?.[person.id] ?? null} emailsReady={emails !== null && !emailsProblem} onPin={setShown} />
+            <StaffRow key={person.id} person={person} email={emails?.[person.id] ?? null} emailsReady={emails !== null && !emailsProblem} pinShown={shown !== null} onPin={setShown} />
           ))}
         </ul>
       </section>
@@ -161,9 +161,9 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
   )
 }
 
-type Mode = 'view' | 'edit' | 'confirm-off'
+type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-reset'
 
-function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email: string | null; emailsReady: boolean; onPin: (shown: ShownPin) => void }) {
+function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Person; email: string | null; emailsReady: boolean; pinShown: boolean; onPin: (shown: ShownPin) => void }) {
   const { state, act } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
@@ -209,10 +209,14 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
     if (await act((store) => store.setStaffActive(me.id, person.id, active))) go('view')
   }
 
-  async function resetPin() {
+  function askReset() {
     const rule = pinResetProblem(me, person)
-    if (rule) return setProblem(rule)
-    setProblem(null)
+    setProblem(rule)
+    if (!rule) setMode('confirm-reset')
+  }
+
+  async function resetPin() {
+    setMode('view')
     await act(async (store) => {
       const { state: after, pin } = await store.resetPin(me.id, person.id)
       onPin({ name: person.name, pin, added: false })
@@ -245,7 +249,7 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
             </button>
             {person.active ? (
               <>
-                <button type="button" className={ROW_BTN} onClick={() => void resetPin()} aria-label={`Reset ${person.name}'s PIN`}>
+                <button type="button" className={ROW_BTN} disabled={pinShown} onClick={askReset} aria-label={`Reset ${person.name}'s PIN`}>
                   Reset PIN
                 </button>
                 <button type="button" className={ROW_BTN} onClick={askOff} aria-label={`${off} ${person.name}`}>
@@ -316,6 +320,20 @@ function StaffRow({ person, email, emailsReady, onPin }: { person: Person; email
             </button>
             <button type="button" className={BTN} onClick={() => go('view')}>
               {person.role === 'groomer' ? 'Keep on the board' : 'Keep it on'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === 'confirm-reset' && (
+        <div className="space-y-2 rounded-sm bg-overdue-tint p-3">
+          <p className="font-semibold">Reset {person.name}'s PIN? Their old PIN stops working straight away, and you'll see the new one once.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BTN_MAIN} onClick={() => void resetPin()}>
+              Reset PIN
+            </button>
+            <button type="button" className={BTN} onClick={() => go('view')}>
+              Keep their PIN
             </button>
           </div>
         </div>
