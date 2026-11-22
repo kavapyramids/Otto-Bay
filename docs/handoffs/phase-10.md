@@ -170,21 +170,21 @@ Resend (free plan) and `groomersbay.com`, with no domain bought soon; PIN-only s
 
 ### Release day, in order (each step with Karlos's OK)
 1. **Pre-flight on live:** compare `supabase_migrations.schema_migrations` with the repo's migrations; confirm `private.outranks` exists and `staff_emails` and `pin_tries` do not; confirm `pgcrypto` is in the `extensions` schema.
-2. **Set `TURNSTILE_SECRET_KEY`** as an Edge Function secret (the same value as the Turnstile secret in Attack Protection). Without it the three PIN functions refuse everyone.
+2. **Set `TURNSTILE_SECRET_KEY` and `PIN_PEPPER`** as Edge Function secrets, before deploying the functions. `TURNSTILE_SECRET_KEY` is the same value as the Turnstile secret in Attack Protection. `PIN_PEPPER` is a new long random value (at least 32 characters), kept in a safe place outside Supabase too: changing or losing it locks out every login whose PIN was used or set since the release (recovery in `CLAUDE.md`). Without either, the three PIN functions refuse everyone.
 3. **Apply the three migrations, one at a time**, in order, checking after each. Work emails can't be given to staff before the first one is in.
 4. **Deploy `pin-sign-in`, `forgot-pin`, `manage-staff` and `send-alerts`.**
 5. **Production deploy through the Vercel API straight after.** The old app calls the dropped `sign_in_list`, so the gap between steps 3 and 5 should be short. Check `/`, `/office`, `/groomer`, `/profile` and `/staff`.
 6. **Karlos turns on "Secure password change" and sets the minimum password length to 8** in Supabase Auth.
 7. **Confirm on live that a real request reaches the function with a readable `cf-connecting-ip`**, and that a caller-sent `cf-connecting-ip` does not change the bucket. `scripts/check-live.mjs` can't see the bucket (the robot check refuses it first), so this one is checked by hand.
 8. **Tracy and RJ add work emails for everyone**, starting with themselves.
-9. **Reset every PIN to 8 numbers** on the Staff page.
-10. **Later:** drop the 6-number allowance by setting `SIGN_IN_PIN_MIN` to `PIN_LENGTH` in `_shared/guard.ts`, then redeploy the PIN functions.
+9. **Reset every PIN to 8 numbers** on the Staff page. Each reset (and each person's first sign-in) also moves that login off its raw-PIN Auth password; `scripts/check-live.mjs` prints how many are left.
+10. **Later:** when that count is 0, set `LEGACY_RAW_PINS` to false, and drop the 6-number allowance by setting `SIGN_IN_PIN_MIN` to `PIN_LENGTH`, both in `_shared/guard.ts`; then redeploy the PIN functions.
 
 ### Not done / later
 - **Emails stay off** until `groomersbay.com` is bought and the Resend secrets (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`) are set. Until then Forgot PIN says to ask Tracy or RJ, and no ready emails go out.
 - ~~No run of the migrations against a real database yet~~: done on a local Supabase stack, see below.
 - **Screens not yet checked by eye on a real phone** (Profile, the sign-in screen, Forgot PIN, dark mode).
-- **Left for the Phase 11 audit:** the Turnstile hostname check, and the direct Supabase password sign-in path (the Auth endpoint still takes a PIN as a password, outside `pin-sign-in`'s limits).
+- **Left for the Phase 11 audit:** the Turnstile hostname check. The direct Supabase password sign-in path is addressed by `PIN_PEPPER` (see "PIN_PEPPER" below), apart from logins still on a raw PIN.
 - **A person with no work email can't sign in** while PIN-only sign-in is closed (after 100 wrong tries in an hour), because only work email and PIN stays open. Tracy and RJ add emails for everyone to avoid it.
 
 ### Local Supabase run (22 Nov 2026)
@@ -193,3 +193,17 @@ All 20 migrations applied on a local Supabase stack (CLI 2.122.0, Postgres 17, G
 - **Seen, left as is:** 20 PIN-only wrong tries at once, starting from 95, counted 109 (the unlocked closing check passes 100 by up to the number of tries arriving at the same moment). Two people changing to the same new PIN at the same moment both succeed, and that PIN is then refused at sign-in as shared (the known, accepted outcome).
 - **Logs:** no test PIN appeared in any container or function log. The database logs DDL only (`log_statement = ddl`); on an error it logs the statement with `$1` and not the values (`log_parameter_max_length_on_error = 0`). Turning on `log_statement = all` or `log_min_duration_statement` would log the JSON body, PINs included.
 - **Also seen, for Phase 11:** a signed-in person can still set their own password straight through Supabase Auth (`PUT /auth/v1/user`), skipping the unique-PIN check and the Change PIN limits. Locally, setting it to another person's PIN worked, and that PIN was then refused at PIN-only sign-in as shared. Not checked: how far "Secure password change" (release step 6) closes this.
+
+### PIN_PEPPER: no PIN is an Auth password any more (22 Nov 2026)
+Closes the direct password sign-in found above, before release, by editing the two unreleased migrations in place.
+- **How:** each login's Supabase Auth password is `base64url(HMAC-SHA-256(PIN_PEPPER, PIN))` (`pinPassword` in `_shared/guard.ts`), made only by the PIN functions with the new Edge Function secret `PIN_PEPPER`. A PIN sent straight to Auth never matches, and nobody without the secret can make the value that does. Every place a PIN is checked or set (`pin-sign-in`, `manage-staff` add, reset and Change PIN, `forgot-pin` reset, the unique-PIN checks) uses it; the SQL functions still compare with `extensions.crypt`, they just get the derived value. Each derived password also sets `app_metadata.pin_hmac`, so `check-live.mjs` can count the logins still waiting. Without `PIN_PEPPER` (or with one under 32 characters) every PIN action refuses with the generic reply and one log line naming the secret.
+- **Changeover (`LEGACY_RAW_PINS`):** live's 9 logins have the raw PIN as their Auth password. The checks also take the raw PIN and a match on either counts; a sign-in that matched the raw form sets the derived password straight away (before the sign-in link, so the new session isn't touched; the person's other devices are signed out once). New PINs are checked against both forms. Delete it with the 6-number allowance once every login has signed in or been reset.
+- **Proved on a local stack:** see "Local run: PIN_PEPPER" below.
+
+### Local run: PIN_PEPPER (22 Nov 2026)
+All 20 migrations re-applied on a local Supabase stack (CLI 2.122.0, GoTrue v2.197.0), the functions served with Cloudflare's test Turnstile keys and made-up peppers, Resend unset. Scripts and logs stayed outside the repo.
+- **API checks, 157 of 157:** the 126 earlier checks, plus 31 new ones. A raw-PIN login signs in PIN only (6 numbers) and with work email and PIN, and is upgraded on the spot (one log line with the login name); afterwards Auth's own password sign-in refuses the raw PIN and accepts only the derived value, and the old PIN still signs in through `pin-sign-in`. A new login's PIN never works on Auth's own sign-in. Add staff, manager reset, Change PIN (from a derived and from a raw-PIN password) and Forgot PIN reset all leave a derived, marked password, and Change PIN still keeps the device signed in. Unique PINs hold both ways (a new PIN can't be a raw-PIN login's PIN, through Change PIN or Forgot PIN; a raw-PIN login can't take someone's derived PIN). An unknown email and a wrong PIN on a raw-PIN login's email took the same time (median 268 and 257 ms). The `check-live.mjs` count went from 4 to 0.
+- **No `PIN_PEPPER`, and a short one: 13 of 13 each.** Sign-in (both ways, raw-PIN logins too), add, reset, Change PIN and both Forgot PIN actions refuse with the generic reply; turning a login off and on still works; nothing is counted or changed; each function logs one line naming the secret, never its value.
+- **Changed pepper (recovery), 8 of 8:** every upgraded login, managers included, is refused; a GM signed in with a one-time admin link resets their own PIN through `manage-staff`, signs in with it, and resets a manager, who resets a groomer. Raw-PIN logins still sign in and take the new pepper.
+- **Always-fail robot check, 5 of 5; the real app, 31 of 31** (sign-in, Forgot PIN page, Profile, and a Change PIN through the screen that keeps the device signed in, at 375px and 1280px, light and dark).
+- **Logs, 19 of 19:** no PIN (52 PIN-shaped values), pepper or derived value in any function log or any of the 12 containers' logs.
