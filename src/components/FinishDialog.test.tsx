@@ -60,6 +60,16 @@ describe('FinishDialog', () => {
     expect(onSkip).toHaveBeenCalledOnce()
   })
 
+  it('Esc does nothing while a save is in flight, so the upload loop is never left running behind a closed box', () => {
+    const retry = { count: 1, onRetry: () => {}, onSkip: () => {} }
+    const { rerender } = render(<FinishDialog title="Groom car" busy retryPhotos={retry} onDone={() => {}} onClose={() => {}} />)
+    const dialog = document.querySelector('dialog')!
+    const stopped = !dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
+    expect(stopped).toBe(true)
+    rerender(<FinishDialog title="Groom car" retryPhotos={retry} onDone={() => {}} onClose={() => {}} />)
+    expect(dialog.dispatchEvent(new Event('cancel', { cancelable: true }))).toBe(true)
+  })
+
   it("says photos aren't saved in demo mode", () => {
     render(<FinishDialog title="Groom car" onDone={() => {}} onClose={() => {}} demo />)
     expect(screen.getByText("Photos aren't saved in demo mode.")).toBeTruthy()

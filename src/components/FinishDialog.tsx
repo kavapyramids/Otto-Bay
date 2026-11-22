@@ -1,5 +1,5 @@
 import { Camera, Images } from 'lucide-react'
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type SyntheticEvent } from 'react'
 import { MAX_PHOTOS } from '../domain/photos.ts'
 import { FINISH_NOTE_MAX, type FinishDetails } from '../domain/queue.ts'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
@@ -47,10 +47,13 @@ export default function FinishDialog({ title, error, demo = false, busy = false,
     onDone({ note: String(f.get('note') ?? ''), flagged: f.get('flagged') === 'on' }, photos)
   }
 
+  // Esc during a save would close the box while the upload loop carries on behind it: wait until the save ends.
+  const keepOpenWhileBusy = (e: SyntheticEvent) => busy && e.preventDefault()
+
   if (retryPhotos) {
     const { count, onRetry, onSkip } = retryPhotos
     return (
-      <dialog ref={ref} onClose={onClose} aria-labelledby="finish-title">
+      <dialog ref={ref} onClose={onClose} onCancel={keepOpenWhileBusy} aria-labelledby="finish-title">
         <div className="space-y-4">
           <h2 id="finish-title" className="font-display text-xl font-semibold">
             Finished: {title}
@@ -79,7 +82,7 @@ export default function FinishDialog({ title, error, demo = false, busy = false,
   }
 
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="finish-title">
+    <dialog ref={ref} onClose={onClose} onCancel={keepOpenWhileBusy} aria-labelledby="finish-title">
       <form onSubmit={done} className="space-y-4">
         <div>
           <h2 id="finish-title" className="font-display text-xl font-semibold">

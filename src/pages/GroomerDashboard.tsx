@@ -8,7 +8,6 @@ import Fold from '../components/Fold.tsx'
 import PageHead from '../components/PageHead.tsx'
 import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import YourDay from '../components/YourDay.tsx'
-import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import type { AppState, DataStore } from '../data/store.ts'
 import { activityLinesFor } from '../domain/activity.ts'
 import { can } from '../domain/permissions.ts'
@@ -73,18 +72,9 @@ export default function GroomerDashboard() {
       </button>
     ) : null)
 
-  /** Runs a write; true when it went through. A save whose refresh failed (SavedNotRefreshed) counts: it must not be done twice. */
+  /** Runs a write; true when it went through (act counts a save whose refresh failed as through, so it isn't done twice). */
   async function wrote(write: (store: DataStore) => Promise<AppState>): Promise<boolean> {
-    let saved = false
-    const next = await act(async (store) => {
-      try {
-        return await write(store)
-      } catch (e) {
-        saved = e instanceof SavedNotRefreshed
-        throw e
-      }
-    })
-    return next !== null || saved
+    return (await act(write)) !== null
   }
 
   /** Uploads one photo at a time. What is left to send (none when all went) stays in `pending` for Retry photos. */

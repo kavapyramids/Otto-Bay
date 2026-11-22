@@ -13,6 +13,7 @@ import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import TaskForm from '../components/TaskForm.tsx'
 import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
+import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
 import { can, canCancel, canEdit, canManageStaff, canRelease } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
@@ -20,7 +21,7 @@ import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
 import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
-import { useFocusJob } from '../lib/focus.ts'
+import { focusJob as focusCard, useFocusJob } from '../lib/focus.ts'
 import { lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
@@ -114,14 +115,23 @@ export default function OfficeDashboard() {
 
   async function create(draft: TaskDraft, choice?: LockChoice) {
     let taskId: string | null = null
+    // The job was made but the board couldn't reload: act carries on as for success, so the form closes (no second tap, no duplicate).
+    let stale = false
     const next = await act(async (store) => {
-      const created = await store.createTask(me.id, draft, choice)
-      taskId = created.taskId
-      return created.state
+      try {
+        const created = await store.createTask(me.id, draft, choice)
+        taskId = created.taskId
+        return created.state
+      } catch (e) {
+        stale = e instanceof SavedNotRefreshed
+        throw e
+      }
     })
     if (!next) return false
     if (askedRego) setParams((p) => (p.delete('rego'), p), { replace: true, preventScrollReset: true })
-    if (!taskId) {
+    if (stale) {
+      say('Sent. The board will catch up in a moment.')
+    } else if (!taskId) {
       say("Logged: you're sorting it yourself.")
     } else {
       const msg = placeMessage(next.tasks, taskId, draft.assignedTo, (name, place, busy) => {
@@ -167,15 +177,24 @@ export default function OfficeDashboard() {
       <div role="group" aria-label="Are you sure?" className="basis-full space-y-2 rounded-sm bg-overdue-tint p-3">
         <p className="font-semibold">{asking.text}</p>
         <div className="flex flex-wrap gap-2">
+          {/* The buttons that were here are gone, so focus starts on the first button of the question and returns to the card on Keep. */}
           <button
             type="button"
             className={BTN_MAIN}
             disabled={busy}
+            autoFocus
             onClick={() => void asking.go().finally(() => setAsking(null))}
           >
             {busy ? 'Saving…' : asking.yes}
           </button>
-          <button type="button" className={BTN_44} onClick={() => setAsking(null)}>
+          <button
+            type="button"
+            className={BTN_44}
+            onClick={() => {
+              setAsking(null)
+              focusCard(t.id)
+            }}
+          >
             Keep it as it is
           </button>
         </div>
