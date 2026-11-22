@@ -1,6 +1,8 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router'
 import PageHead from '../components/PageHead.tsx'
+import type { AppState } from '../data/store.ts'
+import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
@@ -106,6 +108,21 @@ export function PinCard({ shown, onDone }: { shown: ShownPin; onDone: () => void
   )
 }
 
+/**
+ * Shows the one-time PIN the server made, then hands back the new state. If only the reload after it failed, the PIN is
+ * shown all the same (the old one is already dead, and nothing else will ever show the new one).
+ */
+async function showPin(write: Promise<{ state: AppState; pin: string | null }>, onPin: (shown: ShownPin) => void, name: string, added: boolean): Promise<AppState> {
+  try {
+    const { state, pin } = await write
+    onPin({ name, pin, added })
+    return state
+  } catch (e) {
+    if (e instanceof SavedNotRefreshed && e.saved.pin !== undefined) onPin({ name, pin: e.saved.pin, added })
+    throw e
+  }
+}
+
 /** The add form. With `role` set (the Groomers panel passes 'groomer') the role picker goes and the role is fixed. */
 export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin) => void; role?: Role }) {
   const { state, act, busy } = useApp()
@@ -120,11 +137,7 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
     const rule = staffNameProblem(draft.name) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state)
     setProblem(rule)
     if (rule) return
-    const next = await act(async (store) => {
-      const { state: after, pin } = await store.addStaff(me.id, draft)
-      onPin({ name: draft.name, pin, added: true })
-      return after
-    })
+    const next = await act((store) => showPin(store.addStaff(me.id, draft), onPin, draft.name, true))
     if (next) form.reset()
   }
 
@@ -177,6 +190,13 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
     setProblem(null)
   }
 
+  // The question replaced the row's buttons, so on Keep focus goes to the person's name rather than to the page body.
+  const nameRef = useRef<HTMLParagraphElement>(null)
+  const keep = () => {
+    go('view')
+    nameRef.current?.focus()
+  }
+
   /** Shows the rule's words instead of asking the store, when the rules can tell already. */
   const blocked = (role: Role, active: boolean) => {
     const rule = staffChangeProblem(me, person, { role, active }, state)
@@ -217,11 +237,7 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
 
   async function resetPin() {
     setMode('view')
-    await act(async (store) => {
-      const { state: after, pin } = await store.resetPin(me.id, person.id)
-      onPin({ name: person.name, pin, added: false })
-      return after
-    })
+    await act((store) => showPin(store.resetPin(me.id, person.id), onPin, person.name, false))
   }
 
   function askOff() {
@@ -232,7 +248,7 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
     <li className={`space-y-3 p-4 ${person.active ? '' : 'bg-surface-alt'}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <p className={`font-display text-xl font-semibold ${person.active ? '' : 'text-ink-muted'}`}>
+          <p ref={nameRef} tabIndex={-1} className={`font-display text-xl font-semibold ${person.active ? '' : 'text-ink-muted'}`}>
             {person.name}
             {isMe && <span className="ml-2 text-sm font-normal text-ink-muted">(you)</span>}
           </p>
@@ -321,10 +337,10 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
               : "They can't sign in until they're turned back on. Their history stays."}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void setActive(false)} disabled={busy}>
+            <button type="button" className={BTN_MAIN} onClick={() => void setActive(false)} disabled={busy} autoFocus>
               {busy ? 'Saving…' : off}
             </button>
-            <button type="button" className={BTN} onClick={() => go('view')}>
+            <button type="button" className={BTN} onClick={keep}>
               {person.role === 'groomer' ? 'Keep on the board' : 'Keep it on'}
             </button>
           </div>
@@ -335,10 +351,10 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
         <div className="space-y-2 rounded-sm bg-overdue-tint p-3">
           <p className="font-semibold">Reset {person.name}'s PIN? Their old PIN stops working straight away, and you'll see the new one once.</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void resetPin()} disabled={busy}>
+            <button type="button" className={BTN_MAIN} onClick={() => void resetPin()} disabled={busy} autoFocus>
               {busy ? 'Saving…' : 'Reset PIN'}
             </button>
-            <button type="button" className={BTN} onClick={() => go('view')}>
+            <button type="button" className={BTN} onClick={keep}>
               Keep their PIN
             </button>
           </div>

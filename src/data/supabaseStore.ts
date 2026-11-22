@@ -2,7 +2,7 @@ import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
 import { HISTORY_PAGE } from '../domain/history.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
 import { rangeStart } from '../domain/reports.ts'
-import { dbErrorWords, SOMETHING_WENT_WRONG } from '../lib/words.ts'
+import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type MyProfile } from './store.ts'
@@ -31,10 +31,18 @@ export async function readAllPages<T>(page: (from: number, to: number) => Promis
   }
 }
 
+/** What the write returned besides the state, so a caller can still use it: the new job's id, or the one-time PIN. */
+export interface SavedExtras {
+  taskId?: string | null
+  pin?: string | null
+}
+
 /** The write worked, but loading the screen afterwards didn't. Not a failed write: don't offer to do it again. */
 export class SavedNotRefreshed extends Error {
-  constructor() {
+  saved: SavedExtras
+  constructor(saved: SavedExtras = {}) {
     super("Saved, but the screen didn't refresh. Pull down or wait a moment.")
+    this.saved = saved
   }
 }
 
@@ -57,7 +65,7 @@ export async function functionError(error: unknown): Promise<string> {
       // Not JSON (e.g. a gateway error page): fall back to the general message below.
     }
   }
-  return SOMETHING_WENT_WRONG
+  return error instanceof Error && error.name === 'FunctionsFetchError' ? COULDNT_REACH : SOMETHING_WENT_WRONG
 }
 
 /**
@@ -99,11 +107,11 @@ export function createSupabaseStore(db: Db): DataStore {
   }
 
   /** The reload after a write that went through: if only this fails, say the save worked. */
-  async function refreshed(): Promise<AppState> {
+  async function refreshed(saved?: SavedExtras): Promise<AppState> {
     try {
       return await load()
     } catch {
-      throw new SavedNotRefreshed()
+      throw new SavedNotRefreshed(saved)
     }
   }
 
@@ -118,7 +126,7 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async createTask(_staffId, draft, choice) {
       const taskId = check(await db.rpc('create_task', createTaskArgs(draft, choice)))
-      return { state: await refreshed(), taskId: taskId ?? null }
+      return { state: await refreshed({ taskId: taskId ?? null }), taskId: taskId ?? null }
     },
 
     async startTask(_staffId, taskId) {
@@ -200,7 +208,7 @@ export function createSupabaseStore(db: Db): DataStore {
     // the manage-staff Edge Function; it has the database check the rules as the signed-in manager first.
     async addStaff(_staffId, draft) {
       const { pin } = await manageStaff({ action: 'add', name: draft.name, role: draft.role })
-      return { state: await refreshed(), pin: pin ?? null }
+      return { state: await refreshed({ pin: pin ?? null }), pin: pin ?? null }
     },
 
     async updateStaff(_staffId, targetId, draft) {
@@ -215,7 +223,7 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async resetPin(_staffId, targetId) {
       const { pin } = await manageStaff({ action: 'reset_pin', staffId: targetId })
-      return { state: await refreshed(), pin: pin ?? null }
+      return { state: await refreshed({ pin: pin ?? null }), pin: pin ?? null }
     },
 
     async loadHistory(query, page) {

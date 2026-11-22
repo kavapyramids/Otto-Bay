@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from './data/backend.ts'
 import type { AppState, DataStore } from './data/store.ts'
+import { SavedNotRefreshed } from './data/supabaseStore.ts'
 import { AppProvider, BUSY_WORDS, useApp } from './state.tsx'
 
 afterEach(cleanup)
@@ -130,5 +131,29 @@ describe('Loading screen', () => {
       </AppProvider>,
     )
     expect((await screen.findByRole('status')).textContent).toBe('Loading…')
+  })
+
+  it('a save whose reload failed counts as done: the caller carries on, the banner says what happened, and the screen reloads', async () => {
+    const load = vi.fn(async () => stateWith())
+    const after = vi.fn()
+    function Caller() {
+      const { act, error } = useApp()
+      return (
+        <>
+          <button onClick={() => void act(() => Promise.reject(new SavedNotRefreshed())).then((r) => after(r))}>Send</button>
+          <p role="alert">{error}</p>
+        </>
+      )
+    }
+    render(
+      <AppProvider backend={fakeBackend('u-rosie', load)}>
+        <Caller />
+      </AppProvider>,
+    )
+    await userEvent.click(await screen.findByRole('button', { name: 'Send' }))
+    await waitFor(() => expect(after).toHaveBeenCalledOnce())
+    expect(after.mock.calls[0][0]).not.toBeNull()
+    expect(screen.getByRole('alert').textContent).toContain('Saved, but the screen')
+    await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   })
 })

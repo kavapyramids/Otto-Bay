@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { defaultBackend, type Auth, type Backend } from './data/backend.ts'
+import { SavedNotRefreshed } from './data/supabaseStore.ts'
 import type { AppState, DataStore } from './data/store.ts'
 import type { Staff } from './domain/types.ts'
 import { turnOffPush } from './lib/notify.ts'
@@ -58,10 +59,14 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   const writing = useRef(false)
   const [busy, setBusy] = useState(false)
   const reloadRef = useRef<() => void>(() => {})
+  const stateRef = useRef(EMPTY)
   // Each load or write takes a number; only the newest result is applied, so a slow older reload can't undo a newer one.
   const latest = useRef(0)
 
   useEffect(() => auth.watch(setMeId), [auth])
+  useEffect(() => {
+    stateRef.current = state ?? EMPTY
+  })
 
   useEffect(() => {
     if (!meId) return
@@ -109,7 +114,9 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
         setError(words(e))
         // The write may have gone through even though we are reporting a problem: catch the screen up.
         reloadRef.current()
-        return null
+        // A save whose refresh failed worked: the banner says so, and callers carry on as for success (close the
+        // form, say "Sent") instead of leaving it open for a second tap that would do it twice.
+        return e instanceof SavedNotRefreshed ? stateRef.current : null
       } finally {
         writing.current = false
         setBusy(false)

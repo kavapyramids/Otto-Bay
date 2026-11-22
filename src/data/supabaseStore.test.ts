@@ -115,7 +115,8 @@ describe('functionError: an Edge Function\'s own words pass, everything else fal
   it('falls back for a gateway page, a body without text, and any other error', async () => {
     expect(await functionError(new FunctionsHttpError(new Response('<html>Bad gateway</html>', { status: 502 })))).toBe('Something went wrong. Try again.')
     expect(await functionError(new FunctionsHttpError(new Response(JSON.stringify({ error: 42 }), { status: 500 })))).toBe('Something went wrong. Try again.')
-    expect(await functionError(new Error('Failed to send a request to the Edge Function'))).toBe('Something went wrong. Try again.')
+    expect(await functionError(new Error('some other error'))).toBe('Something went wrong. Try again.')
+    expect(await functionError(Object.assign(new Error('Failed to send a request to the Edge Function'), { name: 'FunctionsFetchError' }))).toBe("Couldn't reach Groomers Bay. Check your connection and try again.")
   })
 })
 
