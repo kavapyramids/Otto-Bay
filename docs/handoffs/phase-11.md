@@ -109,6 +109,7 @@ Ask Karlos before each step:
   2. **Sections as a list on phones.** Each section ("Left fence", "Front row") is a card with its bays in a wrapped grid at full tap size, and the drawn map stays for tablets and laptops.
   3. **Both:** a small fitted overview at the top to tap, then the chosen section at full size below.
 - Keep bays at least 44px to tap when zoomed in, keep `/yards?car=REGO` jumping to the right bay, and check the yard editor still works.
+- **Karlos chose (22 Nov): a list on phones, with a List / Map toggle.** Built: under 640px the Map tab opens as bays grouped by section (`BayList.tsx`), each row at least 44px with the rego, colour, make and status, or "Empty". The toggle is remembered on the device (`gb-yard-view`). Laptops and tablets keep the drawn map with no toggle. `/yards?car=REGO` lands on the row. Proved by 5 component tests and `e2e/yard-list.spec.ts` (no sideways scroll at 375px).
 - **What the audit found about the map (22 Nov):** `BayMap.tsx` forces the drawing to at least 1.69 times its natural width on phones so each bay is 44px to tap. The sample Main yard becomes about 880px wide in a 343px box, so about 40% shows. Fitted to the width, bays would be about 17 by 29px with 7px rego text: an overview only, too small to tap. The list option reuses `shownStatus`, `slotLabel`, `StatusTag` and `onPick` (about 35 lines) and also fixes findings H7 and M19 below.
 
 ## Audit findings (22 Nov 2026)
@@ -200,6 +201,7 @@ Worked out from the git log and diff on `phase-11-security-audit` (`9a030b1..HEA
 | H4 | Fixed | A reload failing after a write that worked no longer reports failure, and a throwing write reloads anyway (`state.tsx`, `supabaseStore.ts`). Unit tests (`state.test.tsx`, `supabaseStore.test.ts`). |
 | H5 | Fixed | A finished job whose photos failed keeps a "Retry photos" step. Unit test (`GroomerDashboard.test.tsx`). |
 | H6 | Fixed | The robot check shows a message and Try again when it can't load. Unit test (`Captcha.test.tsx`). |
+| H7 (phone list) | Fixed | The phone list above: tapping a row opens the car panel, scrolled into view and focused. |
 | H7 | Fixed on phones, differently | Tapping a bay scrolls to the car panel and focuses it. Unit test (`YardMap.test.tsx`). The phone list or fitted map is still waiting on Karlos (below). |
 | H8 | Fixed | Reset PIN asks first and the other Reset buttons are off while a new PIN is showing. Unit test (`Staff.test.tsx`). |
 
