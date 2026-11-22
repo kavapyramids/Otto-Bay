@@ -82,6 +82,8 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - For a quick look at every role, use demo mode locally: pick anyone, no PIN.
 
 ## Still open with Karlos
+- **State of live on 22 Nov, after Karlos's own testing:** sign-in works on an iPhone for a manager, a groomer and a sales login (8 real sign-ins, no errors in the function logs). `address-check` is deleted. Karlos says the two Auth settings are set (not readable with the tools). Read from the database: 3 of 9 logins switched to the keyed-hash password, 6 still on a raw PIN (charlie, jean, kiz, rosie, tama, tracy), martin switched but still on a short PIN, and only 1 work email is set. So the work emails and the reset of every PIN to 8 numbers are still to do.
+- **New idea, filed in `phase-11.md`:** make the yard map fit a phone's width (Karlos, 22 Nov). Three options to show him before building.
 - **After the Phase 10 release (22 Nov):** a real sign-in on live has not been confirmed (Karlos tested on localhost only). Karlos still has to: turn on "Secure password change" and set minimum password length 8 in Supabase Auth; delete the emptied `address-check` Edge Function; get Tracy and RJ to add work emails and reset every PIN to 8 numbers. All 9 logins were still on a raw-PIN password at release; `check-live.mjs` prints the count. When it is 0, turn `LEGACY_RAW_PINS` off; when nobody has a short PIN, raise `SIGN_IN_PIN_MIN` to 8; redeploy the three PIN functions.
 - **`PIN_PEPPER`:** Karlos set it and must keep a copy outside Supabase. Losing it locks out every switched-over login; recovery is in CLAUDE.md.
 - **Emails are off** until Karlos buys `groomersbay.com` and sets `RESEND_API_KEY` and `EMAIL_FROM`. Forgot PIN shows "ask Tracy or RJ" until then.

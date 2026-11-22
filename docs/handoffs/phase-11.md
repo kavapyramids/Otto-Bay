@@ -99,3 +99,12 @@ Ask Karlos before each step:
 - `scripts/create-logins.mjs` still makes 6-number PINs, set as raw-PIN Auth passwords: they sign in only while `LEGACY_RAW_PINS` is on.
 - **Accepted (review L-1): the first-sign-in upgrade can overwrite a PIN reset.** `pin-sign-in` checks the raw PIN, then sets the derived password with the admin API. If a manager reset, Change PIN or Forgot PIN reset lands in the same few milliseconds between the two, the upgrade writes the old PIN's derived value over the new one, so the new PIN doesn't work and the old one does. Fix if it matters: make the upgrade a compare-and-swap, for example a service-role-only SQL function that sets the password only when `auth.users.encrypted_password` still equals the hash that matched (or re-checks the raw PIN just before the update), and skips the upgrade otherwise. It closes with the legacy path.
 - **Live database settings, read on 22 Nov 2026:** statement logging is off (`log_statement` is `ddl`, no slow-statement logging, `pgaudit.log` is `none`), so PINs do not reach the Postgres log. Two limits to keep in mind: `auto_explain` logs any query slower than 10 seconds with its parameters, and calls through the API are cut off at 8 seconds. PIN-only sign-in does one or two bcrypt compares per active login, so it would near that cut-off at about 40 logins during the changeover (9 today).
+
+## Added by Karlos (22 Nov 2026): the map on a phone
+- **What Karlos said after trying Phase 10 on an iPhone:** the yard map is hard to use on a phone because it has to be scrolled and swiped sideways. He asked whether it can fit the device's width.
+- **Where it goes:** a small feature slice in this phase, after the audit fixes, on the same branch unless Karlos wants it as its own phase.
+- **Options to show Karlos before building** (a design choice he makes):
+  1. **Fit to width by default.** The whole yard scales to the screen, with a "Fit" and "Zoom in" control and pinch to zoom. Bays get small, so tapping a section zooms to it.
+  2. **Sections as a list on phones.** Each section ("Left fence", "Front row") is a card with its bays in a wrapped grid at full tap size, and the drawn map stays for tablets and laptops.
+  3. **Both:** a small fitted overview at the top to tap, then the chosen section at full size below.
+- Keep bays at least 44px to tap when zoomed in, keep `/yards?car=REGO` jumping to the right bay, and check the yard editor still works.
