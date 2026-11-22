@@ -82,6 +82,12 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - Audit the whole app, fix every risk found, line up the migration history and connect Supabase to GitHub.
 - Already noted for it: the storage policy lets any groomer upload a photo file into any job's folder; the signed-out Realtime check reported "CLOSED" in the last live check and needs a proper look.
 
+## Phase 11 release (22 Nov 2026, in progress)
+- PR #15 merged (`3f1d4fe`). On Karlos's go: the migration `audit_hardening` is applied to live (live's functions, grants, policies and columns match a database built from the repo, by fingerprint); `pin-sign-in` v2, `forgot-pin` v2 and `manage-staff` v8 are deployed and byte-identical to the repo; production is deployed (`dpl_6f1C9cUbcQsF6D5R8m36ZMs7z7wb`), all pages return 200 with the new headers.
+- Karlos asked for the work emails to be cleared: `staff_emails` is empty on live.
+- **`check-live.mjs` stopped part-way:** 17 checks passed (all 9 sign in, the limits, no grants signed out), then "Eyad cannot create a task" failed because Eyad's role on live is **sales**, not groomer (changed on the Staff page at some point). The database was right to allow it. The run left two extra queued jobs on the sample board. Ask Karlos whether Eyad goes back to groomer, then run it again.
+- **Still for Karlos:** switch on the Custom Access Token hook (`public.refuse_password_sign_in`) in the dashboard; set the `TURNSTILE_HOSTNAMES` function secret; two different people sign in at the yard; reset the six old-form PINs and Martin's short one; add work emails. Then: demo mode off, the migration-history repair (live's new entry is version `20261122092931`, the repo file is `20261201000000`), the GitHub integration, the overview page.
+
 ## Pitch demo site (22 Nov 2026)
 - **Address:** https://groomers-bay-pitch-q7m4x.vercel.app. A second Vercel project, `groomers-bay-pitch-q7m4x` (team KP Enterprise, Hobby, free), built with `VITE_DATA_SOURCE=demo`. Pick a person, no PIN; sample data kept in each visitor's own browser; no live keys in its files and no link to the live database.
 - **Why:** Karlos wanted simple sign-in for the pitch. Giving everyone the same easy PIN on live was ruled out: PINs must be unique for PIN-only sign-in, and easy PINs never go on the public site. Karlos chose a separate demo address over a secret link on the live site, so live still can't be put into demo mode.
