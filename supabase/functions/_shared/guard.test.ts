@@ -126,6 +126,15 @@ describe('turnstilePassed', () => {
     expect([...(sent?.keys() ?? [])].sort()).toEqual(['response', 'secret'])
   })
 
+  it('checks the hostname against TURNSTILE_HOSTNAMES when it is set, and not when it is unset', async () => {
+    const from = (hostname: unknown) => answer(200, { success: true, hostname })
+    expect(await turnstilePassed('secret', 'token', from('groomers-bay.vercel.app'), ' Groomers-Bay.vercel.app , other.test')).toBe(true)
+    expect(await turnstilePassed('secret', 'token', from('evil.example'), 'groomers-bay.vercel.app')).toBe(false)
+    expect(await turnstilePassed('secret', 'token', from(undefined), 'groomers-bay.vercel.app')).toBe(false)
+    expect(await turnstilePassed('secret', 'token', from('example.com'), undefined)).toBe(true)
+    expect(await turnstilePassed('secret', 'token', from('example.com'), ' , ')).toBe(true)
+  })
+
   it('fails without a secret or token, on a no, a replayed token, an error or a strange reply', async () => {
     const yes = answer(200, { success: true })
     expect(await turnstilePassed('', 'token', yes)).toBe(false)

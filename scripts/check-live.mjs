@@ -3,9 +3,15 @@
 // check, the limits, a link working once), roles enforced by the database, the one-job lock under two requests at once,
 // the Phase 8 groomer rules (the claim race, one job per groomer, Off and Hide moving queued jobs, releasing a job,
 // car notes), staff-only reads, staff management rules, push subscriptions, and Realtime (including that a signed-out
-// listener gets no car or task data). Ends with RJ's reset, so the board is clean afterwards.
+// listener gets no car or task data). Ends with RJ's reset, so the board is clean afterwards, and signs every session it
+// made out again.
 //
-//   node --env-file=.env.local scripts/check-live.mjs
+// It RESETS THE BOARD (RJ's "Reset demo data": every job, car and job-history row is replaced by the sample data) and
+// turns Jean and Charlie off and on, so it refuses to run unless you say so:
+//
+//   CHECK_LIVE_RESETS_BOARD=yes node --env-file=.env.local scripts/check-live.mjs
+//
+// Once demo mode is off (private.settings), the reset is refused and so is this check.
 //
 // Needs VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY and SUPABASE_SERVICE_ROLE_KEY (secret, .env.local only).
 // Sign-in has a robot check (Turnstile) a script can't pass, so it signs each person in with a one-time
@@ -14,6 +20,12 @@
 
 import { createClient } from '@supabase/supabase-js'
 import assert from 'node:assert/strict'
+
+if (process.env.CHECK_LIVE_RESETS_BOARD !== 'yes') {
+  console.error('check-live.mjs resets the board (every job, car and job-history row goes back to the sample data) and turns Jean and Charlie off and on.')
+  console.error('Run it only on a board with sample data, with CHECK_LIVE_RESETS_BOARD=yes set.')
+  process.exit(1)
+}
 
 const url = process.env.VITE_SUPABASE_URL
 const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
@@ -48,12 +60,27 @@ for (const name of ['RJ', 'Tracy', 'Rosie', 'Martin', 'Tama', 'Kiz', 'Jean', 'Ey
   console.log(`info ${short.length} upgraded staff logins still have a PIN under 8 numbers${shortNames.length ? `: ${shortNames.join(', ')}` : ''}`)
 }
 
+// Every session this makes, so the end can sign each one out again (scope 'local': that session only, never the
+// person's own devices), and so can a failed check (a failed top-level await arrives as an uncaught exception).
+const sessions = []
+const signOutAll = async () => {
+  for (const { db } of sessions) {
+    const { error } = await db.auth.signOut({ scope: 'local' })
+    if (error) throw new Error(`sign out: ${error.message}`)
+  }
+}
+process.once('uncaughtException', async (e) => {
+  console.error(e)
+  await signOutAll().catch((err) => console.error(`and could not sign every session out: ${err.message}`))
+  process.exit(1)
+})
 async function as(name) {
   const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email: pins[name].email })
   if (error) throw new Error(`${name}: no sign-in link: ${error.message}`)
   const db = client()
   const signedIn = await db.auth.verifyOtp({ token_hash: data.properties.hashed_token, type: 'magiclink' })
   if (signedIn.error) throw new Error(`${name} could not sign in: ${signedIn.error.message}`)
+  sessions.push({ db, token: signedIn.data.session.access_token })
   return db
 }
 const ok = (label) => console.log(`ok   ${label}`)
@@ -101,19 +128,22 @@ else {
 console.log('todo by hand: a real request reaches the PIN functions with a readable cf-connecting-ip, and a caller-sent cf-connecting-ip does not change the bucket')
 
 // The rate limits, checked in the database with made-up address and email hashes (no real PIN is tried; 'not-a-pin'
-// can't match one). They add 8 failed PIN-only tries towards the 100 an hour that would close PIN-only sign-in (not
-// tried here: it would close it for real staff for up to an hour), and 30 tries on a made-up email; all clear within
-// the hour. The Change PIN check below adds 1 failed try to Rosie's own Change PIN count (5 in 15 minutes close it for
-// her), so don't run this more than 4 times in 15 minutes; that limit itself is proved in the in-memory database check.
+// can't match one). The address limits are tried with a different made-up work email each time, so they add no failed
+// PIN-only try: 30 of those in an hour (or 150 in a day) close PIN-only sign-in for every real person, so it is never
+// tried here (the local check proves it). They add 30 tries on a made-up email; all clear within the hour. The Change
+// PIN check below adds 1 failed try to Rosie's own Change PIN count (5 in 15 minutes close it for her), so don't run
+// this more than 4 times in 15 minutes; that limit itself is proved in the in-memory database check.
 const tryPin = async (ipHash, email = null, emailHash = null, unknown = false) =>
   (await rpc(admin, 'pin_sign_in', { p_password: 'not-a-pin', p_legacy_pin: 'not-a-pin', p_ip_hash: ipHash, p_ip_unknown: unknown, p_email: email, p_email_hash: emailHash }))[0].outcome
+const tryFrom = (ipHash, unknown = false) => tryPin(ipHash, `nobody-${crypto.randomUUID()}@example.invalid`, `check-email-${crypto.randomUUID()}`, unknown)
 const ipHash = `check-ip-${crypto.randomUUID()}`
-for (let i = 0; i < 5; i++) assert.equal(await tryPin(ipHash), 'wrong')
-assert.equal(await tryPin(ipHash), 'too_many')
+for (let i = 0; i < 5; i++) assert.equal(await tryFrom(ipHash), 'wrong')
+assert.equal(await tryFrom(ipHash), 'too_many')
+assert.equal(await tryPin(ipHash), 'too_many', 'the address limit covers PIN-only tries too')
 ok('PIN sign-in: 5 wrong PINs from one address, then "too many tries"')
 const unknownHash = `check-unknown-${crypto.randomUUID()}`
-for (let i = 0; i < 3; i++) assert.equal(await tryPin(unknownHash, null, null, true), 'wrong')
-assert.equal(await tryPin(unknownHash, null, null, true), 'too_many')
+for (let i = 0; i < 3; i++) assert.equal(await tryFrom(unknownHash, true), 'wrong')
+assert.equal(await tryFrom(unknownHash, true), 'too_many')
 ok('callers with no readable address share a stricter bucket: 3 wrong PINs, then "too many tries"')
 const nobody = `nobody-${crypto.randomUUID()}@example.invalid`
 const emailHash = `check-email-${crypto.randomUUID()}`
@@ -192,8 +222,14 @@ try {
 
 // 2. Staff-only reads, and the sample data RJ's reset sets up
 await rpc(RJ, 'reset_demo')
-const anon = await client().from('tasks').select('id')
-assert.deepEqual(anon.data, [])
+// Signed out, the tables aren't even granted (Phase 11, M7): reads and writes are "permission denied".
+for (const table of ['tasks', 'cars', 'staff', 'task_log', 'staff_emails', 'job_history']) {
+  const read = await client().from(table).select('*').limit(1)
+  assert.equal(read.error?.code, '42501', `signed out, ${table} should be permission denied (got ${read.error?.code ?? `${read.data?.length} rows`})`)
+}
+assert.equal((await client().from('tasks').insert({ type: 'Other' })).error?.code, '42501')
+assert.equal((await Rosie.from('task_log').insert({ staff_id: pins.Rosie.id, action: 'created' })).error?.code, '42501', 'signed in, a direct insert is permission denied too')
+ok('signed out, no table can be read or written (no grants); signed in, no direct writes')
 const cars = await Rosie.from('cars').select('rego, yard_id, status')
 assert.equal(cars.data.length, 11)
 assert.equal(new Set(cars.data.map((c) => c.yard_id)).size, 3)
@@ -204,7 +240,7 @@ assert.equal(sample.data.filter((t) => t.status === 'queued').length, 3)
 assert.equal(sample.data.filter((t) => t.flagged).length, 2)
 const sortedBefore = (await Rosie.from('task_log').select('id').eq('action', 'sorted_myself')).data.length
 assert.equal(sortedBefore, 3)
-ok('signed out sees nothing; staff see the sample data: 11 cars in 3 yards, a week of 42 done jobs, 3 queued (one each for Eyad and Charlie, one for Any groomer)')
+ok('staff see the sample data: 11 cars in 3 yards, a week of 42 done jobs, 3 queued (one each for Eyad and Charlie, one for Any groomer)')
 
 // 3. Roles are enforced by the database, not just the UI
 const first = await rpc(Rosie, 'create_task', { p_type: 'Groom car', p_rego: 'GBA101' })
@@ -298,15 +334,18 @@ const photoPath = () => `${groomJob}/${crypto.randomUUID()}.jpg`
 const upload = (db, path) => db.storage.from('job-photos').upload(path, jpeg, { contentType: 'image/jpeg' })
 assert.ok((await upload(Rosie, photoPath())).error, 'Rosie cannot upload a photo')
 ok('Rosie cannot upload a photo')
-const photoPaths = [photoPath(), photoPath(), photoPath(), photoPath()]
+// Phase 11 (M4): a groomer uploads only into the folder of their own finished job, at most 3 files there.
+assert.ok((await upload(Charlie, photoPath())).error, "Charlie cannot upload into Eyad's job folder")
+ok("Charlie cannot upload a photo into Eyad's job")
+const photoPaths = [photoPath(), photoPath(), photoPath()]
 for (const path of photoPaths) assert.ifError((await upload(Eyad, path)).error)
-for (const path of photoPaths.slice(0, 3)) await rpc(Eyad, 'add_task_photo', { p_task: groomJob, p_path: path })
-await refused(Eyad.rpc('add_task_photo', { p_task: groomJob, p_path: photoPaths[3] }), /Up to 3 photos a job/, 'a 4th photo on one job is refused')
+for (const path of photoPaths) await rpc(Eyad, 'add_task_photo', { p_task: groomJob, p_path: path })
+assert.ok((await upload(Eyad, photoPath())).error, 'a 4th file in one job folder is refused by storage')
 assert.ok((await Rosie.storage.from('job-photos').createSignedUrl(photoPaths[0], 60)).data?.signedUrl, 'staff get a signed link')
 assert.ok(!(await client().storage.from('job-photos').createSignedUrl(photoPaths[0], 60)).data?.signedUrl, 'signed out: no link')
 assert.equal((await Eyad.storage.from('job-photos').remove([photoPaths[0]])).data?.length ?? 0, 0, 'Eyad cannot delete a photo')
-assert.equal((await RJ.storage.from('job-photos').remove(photoPaths)).data?.length, 4, 'RJ deletes them (and cleans up)')
-ok('Eyad adds up to 3 photos to a finished job; staff get signed links, signed-out visitors do not; only RJ and Tracy delete')
+assert.equal((await RJ.storage.from('job-photos').remove(photoPaths)).data?.length, 3, 'RJ deletes them (and cleans up)')
+ok('Eyad adds up to 3 photos to his finished job (a 4th file is refused); staff get signed links, signed-out visitors do not; only RJ and Tracy delete')
 assert.equal((await Rosie.from('task_log').select('id').eq('action', 'photo_added').eq('task_id', groomJob)).data.length, 3)
 ok('each photo is logged (so other devices reload)')
 
@@ -319,6 +358,9 @@ await refused(RJ.rpc('set_staff_active', { p_staff: pins.RJ.id, p_active: false 
 await refused(Tracy.rpc('update_staff', staffArgs('RJ', 'manager')), /Only a general manager/, 'Tracy cannot change RJ')
 await refused(RJ.rpc('update_staff', staffArgs('RJ', 'manager')), /at least one active general manager/, 'the only GM cannot step down')
 await refused(Tracy.rpc('log_pin_reset', { p_staff: pins.RJ.id }), /manager's PIN/, "Tracy cannot reset RJ's PIN")
+// Phase 11 (M3): nobody resets their own PIN on the Staff page (only the database check here: nobody's PIN changes).
+await refused(Tracy.rpc('log_pin_reset', { p_staff: pins.Tracy.id }), /Use Change PIN on your Profile/, 'Tracy cannot reset her own PIN')
+await refused(RJ.rpc('log_pin_reset', { p_staff: pins.RJ.id }), /Use Change PIN on your Profile/, 'RJ cannot reset his own PIN')
 await refused(Tracy.rpc('update_staff', staffArgs('Jean', 'manager')), /change or appoint managers/, 'Tracy cannot make anyone a manager')
 await rpc(Tracy, 'update_staff', { ...staffArgs('Jean', 'sales'), p_name: 'Jeanie' })
 assert.equal((await Rosie.from('staff').select('name').eq('id', pins.Jean.id).single()).data.name, 'Jeanie')
@@ -510,4 +552,10 @@ assert.equal(backOn.data.shift_status, 'on_shift')
 const charlieBack = (await Rosie.from('staff').select('shift_status, active').eq('name', 'Charlie').single()).data
 assert.deepEqual(charlieBack, { shift_status: 'on_shift', active: true })
 ok('reset: sample data back, Eyad and Charlie back on shift')
+
+await signOutAll()
+// Phase 11 (M1): an ended session's token, though not expired, reads nothing.
+const ended = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false }, global: { headers: { Authorization: `Bearer ${sessions[0].token}` } } })
+assert.deepEqual((await ended.from('staff').select('id')).data, [], "a signed-out session's token reads nothing")
+ok(`all ${sessions.length} sessions signed out; a signed-out token reads nothing`)
 process.exit(0)

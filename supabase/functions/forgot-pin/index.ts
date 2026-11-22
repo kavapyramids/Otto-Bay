@@ -53,7 +53,7 @@ Deno.serve(async (req) => {
   const admin = createClient(url, adminKey, { auth: { persistSession: false, autoRefreshToken: false } })
   try {
     // Both actions: a reset tries a new PIN against everyone's, so it gets the robot check too.
-    if (!(await turnstilePassed(turnstileSecret, request.captchaToken))) return reply(400, { error: "The robot check didn't work. Try again." })
+    if (!(await turnstilePassed(turnstileSecret, request.captchaToken, fetch, Deno.env.get('TURNSTILE_HOSTNAMES')))) return reply(400, { error: "The robot check didn't work. Try again." })
     if (request.action === 'request') {
       if (!emailSetUp()) return reply(200, { status: 'not_set_up' })
       // An email that can't be anyone's gets the same reply as an unknown one, and isn't counted (it tests nobody).

@@ -100,14 +100,19 @@ const SITEVERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify'
  * Asks Cloudflare whether a Turnstile token is real. Each token passes once (a replayed one fails) and expires after
  * 5 minutes. Any problem (no token, Cloudflare down, a strange reply) counts as a failed check, never a pass.
  * No remoteip (it's optional): our rate-limit key for an IPv6 caller is a /64 range, not an address.
+ * hostnames: the TURNSTILE_HOSTNAMES secret, a comma list (groomers-bay.vercel.app). When set, the page that ran the
+ * check must be one of them, so a token made on someone else's page with our site key fails. Unset: any (the local
+ * test keys answer with example.com).
  */
-export async function turnstilePassed(secret: string, token: string | null, post: typeof fetch = fetch): Promise<boolean> {
+export async function turnstilePassed(secret: string, token: string | null, post: typeof fetch = fetch, hostnames?: string): Promise<boolean> {
   if (!secret || !token) return false
+  const allowed = (hostnames ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean)
   try {
     const body = new URLSearchParams({ secret, response: token })
     const res = await post(SITEVERIFY, { method: 'POST', body })
     if (!res.ok) return false
-    const reply = (await res.json()) as { success?: unknown }
+    const reply = (await res.json()) as { success?: unknown; hostname?: unknown }
+    if (allowed.length && !(typeof reply.hostname === 'string' && allowed.includes(reply.hostname.toLowerCase()))) return false
     return reply.success === true
   } catch {
     return false

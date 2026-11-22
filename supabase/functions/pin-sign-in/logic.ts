@@ -39,7 +39,8 @@ export const WRONG = { status: 400, code: 'invalid_credentials' }
 export const TOO_MANY = { status: 429, code: 'over_request_rate_limit' }
 export const CAPTCHA_FAILED = { status: 400, code: 'captcha_failed' }
 /**
- * Too many failed PIN-only tries across all addresses in the last hour: PIN-only sign-in is closed until the count
+ * Too many failed PIN-only tries across all addresses (30 in an hour or 150 in a day, private.pin_only_closed):
+ * PIN-only sign-in is closed until the count
  * falls back, and the screen switches to work email and PIN, which stays open (its own limits guard it).
  */
 export const PIN_ONLY_CLOSED = { status: 403, code: 'pin_only_closed' }

@@ -12,3 +12,9 @@ verify_jwt = false
 # Forgot PIN is for people who can't sign in. The robot check, the limits and the single-use link token guard it.
 [functions.forgot-pin]
 verify_jwt = false
+
+# Refuses Supabase Auth's own password sign-in (public.refuse_password_sign_in, audit H2). This file sets it up for
+# the local stack only; on live it is switched on in the dashboard (Authentication, Hooks).
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/public/refuse_password_sign_in"
