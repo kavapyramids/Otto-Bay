@@ -82,6 +82,12 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - Audit the whole app, fix every risk found, line up the migration history and connect Supabase to GitHub.
 - Already noted for it: the storage policy lets any groomer upload a photo file into any job's folder; the signed-out Realtime check reported "CLOSED" in the last live check and needs a proper look.
 
+## Pitch demo site (22 Nov 2026)
+- **Address:** https://groomers-bay-pitch-q7m4x.vercel.app. A second Vercel project, `groomers-bay-pitch-q7m4x` (team KP Enterprise, Hobby, free), built with `VITE_DATA_SOURCE=demo`. Pick a person, no PIN; sample data kept in each visitor's own browser; no live keys in its files and no link to the live database.
+- **Why:** Karlos wanted simple sign-in for the pitch. Giving everyone the same easy PIN on live was ruled out: PINs must be unique for PIN-only sign-in, and easy PINs never go on the public site. Karlos chose a separate demo address over a secret link on the live site, so live still can't be put into demo mode.
+- **Not linked to GitHub**, so it adds no checks to PRs and never deploys by itself. Redeploy through the Vercel API as `kavapyramids` (project `groomers-bay-pitch-q7m4x`, git source `kavapyramids/Groomers-Bay`, the ref and sha wanted, target `production`). First deploy was the Phase 11 branch at `477e70d`; point it at `main` once PR #15 is merged.
+- Karlos is keeping the old PINs and the missing work emails on live for now, to show Reset PIN and adding an email in the pitch. The release is not finished until they are done.
+
 ## Live setup lessons
 - **The caller's address in an Edge Function is the `cf-connecting-ip` header.** Proven on live on 22 Nov 2026: forged `X-Forwarded-For` is dropped, and a caller-sent `cf-connecting-ip` is refused by Cloudflare. Never use the right-most `X-Forwarded-For` hop.
 - **Setting a password through the Auth admin API ends every session that person has**, including the one making the change. Change PIN therefore hands back a one-time token for a fresh session.
