@@ -4,6 +4,13 @@
 // New and reset PINs in the app are 8 numbers (Phase 10). Sign-in still takes these 6-number ones, so after a full
 // reset, Tracy and RJ reset everyone to 8 numbers on the Staff page. This script doesn't make work emails either:
 // add those on the Staff page.
+// It sets each Auth password to the raw PIN: the old form, from before PIN_PEPPER. Those sign in only while
+// LEGACY_RAW_PINS is on in supabase/functions/_shared/guard.ts (pin-sign-in then switches each login to the derived
+// password at its first sign-in), and until then Auth's own password sign-in also takes the raw PIN, so the Staff page
+// resets above should follow straight away. Once LEGACY_RAW_PINS is off, logins made here can't sign in at all: sign a
+// general manager in with a one-time admin link (as check-live.mjs does) and reset PINs from the Staff page instead.
+// It clears the derived-password marks (app_metadata pin_hmac and pin_short) on a login it resets, so check-live.mjs
+// counts it as a raw-PIN login again.
 // Run from the project folder:
 //
 //   node --env-file=.env.local scripts/create-logins.mjs
@@ -38,7 +45,7 @@ for (const person of STAFF) {
   const pin = newPin()
   const found = existing.get(email(person.id))
   const { data, error } = found
-    ? await db.auth.admin.updateUserById(found.id, { password: pin, email_confirm: true, ban_duration: 'none' })
+    ? await db.auth.admin.updateUserById(found.id, { password: pin, email_confirm: true, ban_duration: 'none', app_metadata: { pin_hmac: null, pin_short: null } })
     : await db.auth.admin.createUser({ email: email(person.id), password: pin, email_confirm: true, user_metadata: { name: person.name } })
   if (error) throw new Error(`${person.name}: ${error.message}`)
 

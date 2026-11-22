@@ -98,7 +98,8 @@ end $$;
 --     and Change PIN (private.pin_tries). Not counted;
 --   'expired': no live link has this hash (expired, used, voided by a newer one, or never made), or the login is now
 --     turned off. Counted as a failed try;
---   'taken': another login has the new PIN. Counted (each "taken" confirms a PIN somebody uses); the link still works;
+--   'taken': another login has the new PIN (p_new_password, the derived password, or during the changeover p_new_pin,
+--     the raw PIN; null once that's over). Counted (each "taken" confirms a PIN somebody uses); the link still works;
 --   'used_up': the same, for the link's 3rd "taken": the link is deleted, so one link can confirm at most 3 PINs
 --     (and a person can get at most 3 links an hour). Counted. The count and the delete happen under the row lock
 --     taken by the check, so two tries at once can't both slip under it;
@@ -108,7 +109,7 @@ end $$;
 --     person's own PIN reset. The Edge Function then sets the PIN in Auth and ends their sessions.
 -- Failed tries here are counted against the address only (pin_only stays false), never towards the 100 an hour that
 -- close PIN-only sign-in for everyone, so one person can't close it with resets.
-create function public.pin_reset_use(p_token_hash text, p_new_pin text, p_ip_hash text, p_ip_unknown boolean)
+create function public.pin_reset_use(p_token_hash text, p_new_password text, p_new_pin text, p_ip_hash text, p_ip_unknown boolean)
 returns table (outcome text, staff_id uuid)
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -116,8 +117,8 @@ declare
   v_email_hash text;
   v_taken integer;
 begin
-  if p_ip_hash is null then
-    raise exception 'pin_reset_use needs the address hash.' using errcode = '22023';
+  if p_ip_hash is null or p_new_password is null then
+    raise exception 'pin_reset_use needs the address hash and the password.' using errcode = '22023';
   end if;
   if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), null, null) then
     return query select 'too_many'::text, null::uuid;
@@ -135,7 +136,7 @@ begin
     return query select 'expired'::text, null::uuid;
     return;
   end if;
-  if exists (select 1 from unnest(private.pin_owners(p_new_pin, false)) o where o <> v_staff) then
+  if exists (select 1 from private.pin_owners(p_new_password, p_new_pin, false) o where o.id <> v_staff) then
     insert into private.pin_tries (ip_hash) values (p_ip_hash);
     update private.pin_reset_tokens t set taken_count = t.taken_count + 1
     where t.token_hash = p_token_hash
@@ -156,6 +157,6 @@ begin
 end $$;
 
 revoke execute on function public.pin_reset_request(text, text, text, boolean, text) from public, anon, authenticated;
-revoke execute on function public.pin_reset_use(text, text, text, boolean) from public, anon, authenticated;
+revoke execute on function public.pin_reset_use(text, text, text, text, boolean) from public, anon, authenticated;
 grant execute on function public.pin_reset_request(text, text, text, boolean, text) to service_role;
-grant execute on function public.pin_reset_use(text, text, text, boolean) to service_role;
+grant execute on function public.pin_reset_use(text, text, text, text, boolean) to service_role;

@@ -18,6 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Change PIN** now goes through `manage-staff`, with the same robot check and limits. It signs the person out everywhere else, and the device they changed it on gets a fresh session, so it stays signed in
 - **Forgot PIN:** "Forgot your PIN?" on the sign-in screen, the `forgot-pin` function and the `/reset-pin` page. A single-use link lasts 30 minutes, is stored only as a hash, and the reply never shows whether an email is known. Built but off until the email service is set up; until then the screen says to ask Tracy or RJ
 - **"Car is ready" emails** from `send-alerts` through Resend, to the person who asked for the Groom job, when their switch is on. Also off until the email service is set up
+- **No PIN is an Auth password:** each login's Supabase Auth password is an HMAC of the PIN made with a new Edge Function secret, `PIN_PEPPER`, so a PIN typed straight into Supabase Auth's own sign-in no longer works. Without the secret, every PIN action refuses. Logins from before keep their raw-PIN password until their first sign-in, which switches them over (`LEGACY_RAW_PINS`); `check-live.mjs` counts the ones left
 - Three migrations (`20261128000000_work_emails.sql`, `20261129000000_pin_sign_in.sql`, `20261130000000_forgot_pin.sql`), not yet applied to the live project
 
 ### Phase 9: a clearer layout

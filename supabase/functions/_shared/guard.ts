@@ -9,9 +9,58 @@ export const PIN_LENGTH = 8
 
 /**
  * Sign-in also takes the 6-number PINs from before Phase 10, so nobody is locked out on release day.
- * Once Tracy and RJ have reset everyone to 8 numbers, drop the 6: set this to PIN_LENGTH.
+ * Once Tracy and RJ have reset everyone to 8 numbers, drop the 6: set this to PIN_LENGTH. scripts/check-live.mjs counts
+ * the upgraded logins whose PIN is shorter (app_metadata.pin_short); a login still on a raw PIN may be short too, so
+ * wait for both counts to be 0. Independent of LEGACY_RAW_PINS below.
  */
 export const SIGN_IN_PIN_MIN = 6
+
+/**
+ * Logins set up before the PIN_PEPPER change have the raw PIN as their Auth password. While this is true, the PIN
+ * checks also accept that raw form (the SQL functions' p_*_pin arguments), a sign-in that matches it sets the login to
+ * the derived password straight away (pin-sign-in), and a new PIN must not match anyone's raw one either.
+ * Set it to false once no login is left on a raw password (every one has signed in or had its PIN reset since the
+ * release); scripts/check-live.mjs counts the logins still waiting. That's separate from the 6-number allowance above.
+ */
+export const LEGACY_RAW_PINS = true
+
+/** The raw PIN to send as the legacy argument, or null once LEGACY_RAW_PINS is off. */
+export const legacyPin = (pin: string): string | null => (LEGACY_RAW_PINS ? pin : null)
+
+/** PIN_PEPPER must be at least this long (a random 32+ character secret). */
+export const PEPPER_MIN = 32
+
+/**
+ * The PIN_PEPPER secret, trimmed (so a newline left by a secrets file can't make a pepper that differs from the saved
+ * copy), or null (with one log line naming it, never a value) when it is missing or too short. Every function that
+ * checks or sets a PIN refuses without it: no PIN is ever checked or stored in the raw form again.
+ */
+export function readPepper(value: string | undefined, where: string): string | null {
+  const pepper = value?.trim() ?? ''
+  if (pepper.length >= PEPPER_MIN) return pepper
+  console.error(`${where}: the PIN_PEPPER secret is missing or under ${PEPPER_MIN} characters`)
+  return null
+}
+
+/**
+ * The Supabase Auth password for a PIN: base64url(HMAC-SHA-256(PIN_PEPPER, pin)), 43 characters. Auth stores its bcrypt
+ * hash. A raw PIN sent straight to Auth's own password sign-in never matches it, and without the secret nobody can make
+ * the value that does, so only the PIN functions (with their robot check and limits) can turn a PIN into a sign-in.
+ */
+export async function pinPassword(pin: string, pepper: string): Promise<string> {
+  const enc = new TextEncoder()
+  const hmac = await crypto.subtle.importKey('raw', enc.encode(pepper), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', hmac, enc.encode(pin)))
+  return btoa(String.fromCharCode(...sig)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+/**
+ * Set with every derived password (app_metadata, which only the service role can change), so scripts/check-live.mjs can
+ * count the logins still on a raw PIN (pin_hmac) and those whose PIN is shorter than PIN_LENGTH (pin_short: only a
+ * changeover upgrade can set it; any new, reset or changed PIN clears it). A bcrypt hash can't tell any of this. It's a
+ * record, not a check: a password set some other way (a person through Auth itself) keeps the marks.
+ */
+export const pinMark = (pin: string) => ({ pin_hmac: true, pin_short: pin.length < PIN_LENGTH })
 
 /** A PIN that sign-in will check: 6 to 8 numbers during the changeover. */
 export const isSignInPin = (pin: unknown): pin is string =>

@@ -6,13 +6,15 @@
 //   { status: 'not_set_up' }, says only that email isn't set up yet (RESEND_API_KEY or EMAIL_FROM missing).
 // - reset { token, newPin, captchaToken }: the robot check, then public.pin_reset_use checks the limits (per address,
 //   and 3 taken PINs a link), uses up the link and logs the reset, all at once; then the PIN is set with the admin API
-//   and every session the person had is ended. It does not sign them in.
+//   and every session the person had is ended. It does not sign them in. The PIN is set and checked only as
+//   pinPassword(PIN, PIN_PEPPER) (see _shared/guard.ts; the raw PIN too during the changeover), so without PIN_PEPPER
+//   both actions are refused, like without the robot-check secret.
 // Never logged: the token or its hash, the PIN, the email address, the robot-check token, the request body or the IP.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resetPinEmail } from '../_shared/alertRules.ts'
 import { emailSetUp, sendEmail } from '../_shared/email.ts'
-import { clientIp, CORS, envKey, keyedHash, reply, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, reply, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { newResetToken, readForgot, resetRefusal, tokenHash } from './logic.ts'
 
 /** Lets the email go out after the reply, so a known email takes no longer to answer than an unknown one. */
@@ -34,6 +36,8 @@ Deno.serve(async (req) => {
     console.error('forgot-pin: not set up (a secret is missing)')
     return reply(500, NOT_WORKING)
   }
+  const pepper = readPepper(Deno.env.get('PIN_PEPPER'), 'forgot-pin')
+  if (!pepper) return reply(500, NOT_WORKING)
 
   let body: unknown = null
   try {
@@ -56,7 +60,7 @@ Deno.serve(async (req) => {
       if (request.email) await requestLink(admin, request.email, ipHash, ip === UNKNOWN_IP, adminKey)
       return reply(200, { status: 'sent' })
     }
-    return await resetPin(admin, request.token, request.newPin, ipHash, ip === UNKNOWN_IP)
+    return await resetPin(admin, request.token, request.newPin, ipHash, ip === UNKNOWN_IP, pepper)
   } catch (e) {
     // Only which step failed and its error code: never the email, token, PIN or a message that might hold them.
     console.error(`forgot-pin ${request.action} failed:`, e instanceof Error ? e.message : 'unknown error')
@@ -88,10 +92,12 @@ async function requestLink(admin: SupabaseClient, email: string, ipHash: string,
   else await sending
 }
 
-async function resetPin(admin: SupabaseClient, token: string, newPin: string, ipHash: string, ipUnknown: boolean): Promise<Response> {
+async function resetPin(admin: SupabaseClient, token: string, newPin: string, ipHash: string, ipUnknown: boolean, pepper: string): Promise<Response> {
+  const password = await pinPassword(newPin, pepper)
   const { data, error } = await admin.rpc('pin_reset_use', {
     p_token_hash: await tokenHash(token),
-    p_new_pin: newPin,
+    p_new_password: password,
+    p_new_pin: legacyPin(newPin),
     p_ip_hash: ipHash,
     p_ip_unknown: ipUnknown,
   })
@@ -100,7 +106,7 @@ async function resetPin(admin: SupabaseClient, token: string, newPin: string, ip
   if (!row) throw new Error('use link (no row)')
   if (row.outcome !== 'ok' || !row.staff_id) return reply(row.outcome === 'too_many' ? 429 : 400, { error: resetRefusal(row.outcome) })
 
-  const { error: setError } = await admin.auth.admin.updateUserById(row.staff_id, { password: newPin })
+  const { error: setError } = await admin.auth.admin.updateUserById(row.staff_id, { password, app_metadata: pinMark(newPin) })
   if (setError) throw new Error(`set PIN (${setError.code ?? 'no code'})`)
   // Signed out everywhere, as after a manager's reset (manage-staff). Best effort: the PIN is already changed.
   const { error: endError } = await admin.rpc('end_sessions', { p_user: row.staff_id })

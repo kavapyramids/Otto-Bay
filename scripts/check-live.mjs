@@ -30,6 +30,24 @@ if (staffRows.find((s) => s.name === 'Charlie' && s.role === 'groomer')?.active 
 }
 for (const name of ['RJ', 'Tracy', 'Rosie', 'Martin', 'Tama', 'Kiz', 'Jean', 'Eyad', 'Charlie']) assert.ok(pins[name], `${name} should be an active login`)
 
+// The PIN_PEPPER changeover: logins whose Auth password is still the raw PIN. A bcrypt hash can't show which form it
+// holds, so this counts the logins the PIN functions haven't marked (app_metadata.pin_hmac, set with every derived
+// password; a person who set their own password through Auth keeps the mark). At 0, LEGACY_RAW_PINS in
+// supabase/functions/_shared/guard.ts can go. Separately, it counts upgraded logins whose PIN is under 8 numbers
+// (app_metadata.pin_short); SIGN_IN_PIN_MIN can go up to 8 only when that and the raw-PIN count are both 0 (a raw PIN's
+// length isn't known). Names only, never a PIN.
+{
+  const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 })
+  if (error) throw new Error(`list logins: ${error.message}`)
+  const ids = new Set(staffRows.map((s) => s.id))
+  const waiting = data.users.filter((u) => ids.has(u.id) && u.app_metadata?.pin_hmac !== true)
+  const names = waiting.map((u) => staffRows.find((s) => s.id === u.id).login).sort()
+  console.log(`info ${waiting.length} of ${ids.size} staff logins still have a raw-PIN password${names.length ? `: ${names.join(', ')}` : ''}`)
+  const short = data.users.filter((u) => ids.has(u.id) && u.app_metadata?.pin_hmac === true && u.app_metadata?.pin_short === true)
+  const shortNames = short.map((u) => staffRows.find((s) => s.id === u.id).login).sort()
+  console.log(`info ${short.length} upgraded staff logins still have a PIN under 8 numbers${shortNames.length ? `: ${shortNames.join(', ')}` : ''}`)
+}
+
 async function as(name) {
   const { data, error } = await admin.auth.admin.generateLink({ type: 'magiclink', email: pins[name].email })
   if (error) throw new Error(`${name}: no sign-in link: ${error.message}`)
@@ -61,9 +79,9 @@ const { Rosie, Tama, Eyad, RJ, Charlie } = people
 assert.ok((await client().rpc('sign_in_list')).error, 'the old sign-in list is gone')
 ok('signed out, no list of staff names can be read')
 for (const db of [client(), Rosie]) {
-  assert.ok((await db.rpc('pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: 'x', p_ip_unknown: false })).error, 'pin_sign_in is service role only')
-  assert.ok((await db.rpc('pin_in_use', { p_pin: 'not-a-pin' })).error, 'pin_in_use is service role only')
-  assert.ok((await db.rpc('pin_change_check', { p_staff: pins.Rosie.id, p_old: 'x', p_new: 'y', p_ip_hash: 'x', p_ip_unknown: false })).error, 'pin_change_check is service role only')
+  assert.ok((await db.rpc('pin_sign_in', { p_password: 'not-a-pin', p_legacy_pin: 'not-a-pin', p_ip_hash: 'x', p_ip_unknown: false })).error, 'pin_sign_in is service role only')
+  assert.ok((await db.rpc('pin_in_use', { p_password: 'not-a-pin', p_pin: 'not-a-pin' })).error, 'pin_in_use is service role only')
+  assert.ok((await db.rpc('pin_change_check', { p_staff: pins.Rosie.id, p_old: 'x', p_old_pin: 'x', p_new: 'y', p_new_pin: 'y', p_ip_hash: 'x', p_ip_unknown: false })).error, 'pin_change_check is service role only')
 }
 ok('signed out and signed in, nobody but the Edge Functions can check a PIN')
 
@@ -88,7 +106,7 @@ console.log('todo by hand: a real request reaches the PIN functions with a reada
 // the hour. The Change PIN check below adds 1 failed try to Rosie's own Change PIN count (5 in 15 minutes close it for
 // her), so don't run this more than 4 times in 15 minutes; that limit itself is proved in the in-memory database check.
 const tryPin = async (ipHash, email = null, emailHash = null, unknown = false) =>
-  (await rpc(admin, 'pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: ipHash, p_ip_unknown: unknown, p_email: email, p_email_hash: emailHash }))[0].outcome
+  (await rpc(admin, 'pin_sign_in', { p_password: 'not-a-pin', p_legacy_pin: 'not-a-pin', p_ip_hash: ipHash, p_ip_unknown: unknown, p_email: email, p_email_hash: emailHash }))[0].outcome
 const ipHash = `check-ip-${crypto.randomUUID()}`
 for (let i = 0; i < 5; i++) assert.equal(await tryPin(ipHash), 'wrong')
 assert.equal(await tryPin(ipHash), 'too_many')
@@ -107,11 +125,11 @@ ok('email sign-in: an unknown email gets "wrong" like a wrong PIN; 5 tries on on
 for (let i = 6; i < 30; i++) assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'wrong')
 assert.equal(await tryPin(`check-ip-${crypto.randomUUID()}`, nobody, emailHash), 'too_many')
 ok('email sign-in: 30 tries on one email in an hour from anywhere, then "too many tries" from any IP')
-const noAddress = await admin.rpc('pin_sign_in', { p_pin: 'not-a-pin', p_ip_hash: null, p_ip_unknown: true })
+const noAddress = await admin.rpc('pin_sign_in', { p_password: 'not-a-pin', p_legacy_pin: 'not-a-pin', p_ip_hash: null, p_ip_unknown: true })
 assert.equal(noAddress.error?.code, '22023', 'pin_sign_in without an address hash is an error, not a try')
 ok('PIN sign-in: a call without an address hash raises an error')
-assert.equal(await rpc(admin, 'pin_in_use', { p_pin: 'not-a-pin' }), false)
-assert.equal(await rpc(admin, 'pin_change_check', { p_staff: pins.Rosie.id, p_old: 'not-a-pin', p_new: '00000000', p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }), 'wrong')
+assert.equal(await rpc(admin, 'pin_in_use', { p_password: 'not-a-pin', p_pin: 'not-a-pin' }), false)
+assert.equal(await rpc(admin, 'pin_change_check', { p_staff: pins.Rosie.id, p_old: 'not-a-pin', p_old_pin: 'not-a-pin', p_new: 'not-a-pin-either', p_new_pin: '00000000', p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }), 'wrong')
 ok("Change PIN: a wrong PIN now is refused (and nobody's PIN changes here)")
 
 // Forgot PIN (Phase 10, task 3). Both actions refuse without a real robot-check token.
@@ -131,7 +149,7 @@ else {
 }
 for (const db of [client(), Rosie]) {
   assert.ok((await db.rpc('pin_reset_request', { p_email: 'x@y.nz', p_email_hash: 'x', p_ip_hash: 'x', p_ip_unknown: false, p_token_hash: 'x' })).error, 'pin_reset_request is service role only')
-  assert.ok((await db.rpc('pin_reset_use', { p_token_hash: 'x', p_new_pin: '12345678', p_ip_hash: 'x', p_ip_unknown: false })).error, 'pin_reset_use is service role only')
+  assert.ok((await db.rpc('pin_reset_use', { p_token_hash: 'x', p_new_password: 'x', p_new_pin: '12345678', p_ip_hash: 'x', p_ip_unknown: false })).error, 'pin_reset_use is service role only')
 }
 ok('signed out and signed in, nobody but the Edge Function can ask for or use a reset link')
 
@@ -162,7 +180,7 @@ try {
   assert.equal(sent.outcome, 'send')
   assert.equal(sent.email, throwaway, 'the link goes to the work email as stored, not as typed')
   const spendLink = async () =>
-    (await rpc(admin, 'pin_reset_use', { p_token_hash: linkHash, p_new_pin: String(10_000_000 + Math.floor(Math.random() * 89_999_999)), p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }))[0]
+    (await rpc(admin, 'pin_reset_use', { p_token_hash: linkHash, p_new_password: `check-${crypto.randomUUID()}`, p_new_pin: String(10_000_000 + Math.floor(Math.random() * 89_999_999)), p_ip_hash: `check-ip-${crypto.randomUUID()}`, p_ip_unknown: false }))[0]
   const first = await spendLink()
   // A random 8-number PIN is almost never someone's (1 in millions); if it is, run the check again.
   assert.deepEqual(first, { outcome: 'ok', staff_id: pins.Charlie.id })
