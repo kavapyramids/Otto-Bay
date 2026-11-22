@@ -33,7 +33,9 @@ for (const name of ['RJ', 'Tracy', 'Rosie', 'Martin', 'Tama', 'Kiz', 'Jean', 'Ey
 // The PIN_PEPPER changeover: logins whose Auth password is still the raw PIN. A bcrypt hash can't show which form it
 // holds, so this counts the logins the PIN functions haven't marked (app_metadata.pin_hmac, set with every derived
 // password; a person who set their own password through Auth keeps the mark). At 0, LEGACY_RAW_PINS in
-// supabase/functions/_shared/guard.ts can go. Names only, never a PIN.
+// supabase/functions/_shared/guard.ts can go. Separately, it counts upgraded logins whose PIN is under 8 numbers
+// (app_metadata.pin_short); SIGN_IN_PIN_MIN can go up to 8 only when that and the raw-PIN count are both 0 (a raw PIN's
+// length isn't known). Names only, never a PIN.
 {
   const { data, error } = await admin.auth.admin.listUsers({ perPage: 1000 })
   if (error) throw new Error(`list logins: ${error.message}`)
@@ -41,6 +43,9 @@ for (const name of ['RJ', 'Tracy', 'Rosie', 'Martin', 'Tama', 'Kiz', 'Jean', 'Ey
   const waiting = data.users.filter((u) => ids.has(u.id) && u.app_metadata?.pin_hmac !== true)
   const names = waiting.map((u) => staffRows.find((s) => s.id === u.id).login).sort()
   console.log(`info ${waiting.length} of ${ids.size} staff logins still have a raw-PIN password${names.length ? `: ${names.join(', ')}` : ''}`)
+  const short = data.users.filter((u) => ids.has(u.id) && u.app_metadata?.pin_hmac === true && u.app_metadata?.pin_short === true)
+  const shortNames = short.map((u) => staffRows.find((s) => s.id === u.id).login).sort()
+  console.log(`info ${short.length} upgraded staff logins still have a PIN under 8 numbers${shortNames.length ? `: ${shortNames.join(', ')}` : ''}`)
 }
 
 async function as(name) {

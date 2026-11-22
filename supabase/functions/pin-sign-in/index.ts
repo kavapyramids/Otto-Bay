@@ -11,7 +11,7 @@
 // the caller's IP.
 
 import { createClient } from 'npm:@supabase/supabase-js@2'
-import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_HMAC_MARK, pinPassword, readPepper, readToken, reply, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, readToken, reply, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { CAPTCHA_FAILED, readSignIn, refusalFor, WRONG, type Outcome } from './logic.ts'
 
 const NOT_WORKING = { code: 'unexpected_failure' }
@@ -64,9 +64,10 @@ Deno.serve(async (req) => {
 
     // Changeover: the login matched on its raw PIN, so its Auth password becomes the derived one now, before the link
     // (setting a password ends that person's other sessions; a later link is unaffected). The login name only, no PIN.
+    // pinMark also records a PIN shorter than 8 numbers, for check-live.mjs's count before SIGN_IN_PIN_MIN goes up.
     // Best effort: the PIN is proved, so a failure is logged and the login is upgraded at its next sign-in instead.
     if (row.legacy) {
-      const { error: upgradeError } = await admin.auth.admin.updateUserById(row.staff_id, { password: await pinPassword(request.pin, pepper), app_metadata: PIN_HMAC_MARK })
+      const { error: upgradeError } = await admin.auth.admin.updateUserById(row.staff_id, { password: await pinPassword(request.pin, pepper), app_metadata: pinMark(request.pin) })
       if (upgradeError) console.error(`pin-sign-in: could not upgrade a raw-PIN login (${upgradeError.code ?? 'no code'}): ${row.email.split('@')[0]}`)
       else console.warn(`pin-sign-in: upgraded a raw-PIN login to the derived password: ${row.email.split('@')[0]}`)
     }

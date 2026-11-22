@@ -7,7 +7,7 @@
 // without PIN_PEPPER adding staff, resetting and changing PINs are refused. Changeover: the checks also take the raw PIN.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
-import { clientIp, envKey, keyedHash, legacyPin, PIN_HMAC_MARK, PIN_TAKEN, pinPassword, readPepper, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { clientIp, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { freeLogin, readRequest, refusalWords, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
 
 const CORS = {
@@ -34,7 +34,7 @@ class Refused extends Error {}
 const key = (single: string, list: string) => envKey((n) => Deno.env.get(n), single, list)
 
 /** The Auth password and its mark for a PIN: what every PIN set here is stored as. */
-const authPin = async (pin: string, pepper: string) => ({ password: await pinPassword(pin, pepper), app_metadata: PIN_HMAC_MARK })
+const authPin = async (pin: string, pepper: string) => ({ password: await pinPassword(pin, pepper), app_metadata: pinMark(pin) })
 
 /** A new PIN that matches no other login, in either form (asked of the database, which compares with every Auth hash). */
 function freePin(admin: SupabaseClient, pepper: string): Promise<string> {
@@ -169,9 +169,6 @@ Deno.serve(async (req) => {
   }
   const request = readRequest(body)
   if (typeof request === 'string') return reply(400, { error: request })
-  // Every action but turning a login off or on sets or checks a PIN: without PIN_PEPPER they're refused before any change.
-  const pepper = request.action === 'set_active' ? '' : readPepper(Deno.env.get('PIN_PEPPER'), 'manage-staff')
-  if (pepper === null) return reply(500, { error: NOT_FINISHED })
 
   const session = { persistSession: false, autoRefreshToken: false }
   const user = createClient(url, anonKey, { global: { headers: { Authorization: authorization } }, auth: session })
@@ -180,6 +177,19 @@ Deno.serve(async (req) => {
   try {
     const { data: who, error: whoError } = await user.auth.getUser(authorization.slice('Bearer '.length))
     if (whoError || !who.user) return reply(401, { error: 'Sign in again, then try again.' })
+
+    if (request.action === 'set_active') {
+      await asManager(user, 'set_staff_active', { p_staff: request.staffId, p_active: request.active })
+      // A turned-off login can't sign in; the database already blocks its reads and writes.
+      const { error } = await admin.auth.admin.updateUserById(request.staffId, { ban_duration: request.active ? 'none' : BAN_FOREVER })
+      adminOk(error, 'ban or unban login')
+      if (!request.active) await endSessions(admin, request.staffId)
+      return reply(200, {})
+    }
+
+    // Every other action sets or checks a PIN: without PIN_PEPPER it's refused here, before any change.
+    const pepper = readPepper(Deno.env.get('PIN_PEPPER'), 'manage-staff')
+    if (!pepper) return reply(500, { error: NOT_FINISHED })
 
     if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role, pepper))
 
@@ -196,13 +206,7 @@ Deno.serve(async (req) => {
       await endSessions(admin, request.staffId)
       return reply(200, { pin })
     }
-
-    await asManager(user, 'set_staff_active', { p_staff: request.staffId, p_active: request.active })
-    // A turned-off login can't sign in; the database already blocks its reads and writes.
-    const { error } = await admin.auth.admin.updateUserById(request.staffId, { ban_duration: request.active ? 'none' : BAN_FOREVER })
-    adminOk(error, 'ban or unban login')
-    if (!request.active) await endSessions(admin, request.staffId)
-    return reply(200, {})
+    throw new Error('unknown action')
   } catch (e) {
     if (e instanceof Refused) return reply(400, { error: e.message })
     console.error(`manage-staff ${request.action} failed:`, e instanceof Error ? e.message : 'unknown error')

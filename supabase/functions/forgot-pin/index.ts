@@ -14,7 +14,7 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resetPinEmail } from '../_shared/alertRules.ts'
 import { emailSetUp, sendEmail } from '../_shared/email.ts'
-import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_HMAC_MARK, pinPassword, readPepper, reply, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, reply, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { newResetToken, readForgot, resetRefusal, tokenHash } from './logic.ts'
 
 /** Lets the email go out after the reply, so a known email takes no longer to answer than an unknown one. */
@@ -106,7 +106,7 @@ async function resetPin(admin: SupabaseClient, token: string, newPin: string, ip
   if (!row) throw new Error('use link (no row)')
   if (row.outcome !== 'ok' || !row.staff_id) return reply(row.outcome === 'too_many' ? 429 : 400, { error: resetRefusal(row.outcome) })
 
-  const { error: setError } = await admin.auth.admin.updateUserById(row.staff_id, { password, app_metadata: PIN_HMAC_MARK })
+  const { error: setError } = await admin.auth.admin.updateUserById(row.staff_id, { password, app_metadata: pinMark(newPin) })
   if (setError) throw new Error(`set PIN (${setError.code ?? 'no code'})`)
   // Signed out everywhere, as after a manager's reset (manage-staff). Best effort: the PIN is already changed.
   const { error: endError } = await admin.rpc('end_sessions', { p_user: row.staff_id })

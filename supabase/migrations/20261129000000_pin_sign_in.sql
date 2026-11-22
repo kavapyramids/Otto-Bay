@@ -36,7 +36,9 @@ revoke all on private.pin_tries from public, anon, authenticated;
 -- neither compare is skipped), whichever (if any) matches, so the time taken depends on how many candidates there are,
 -- never on the PIN. p_active_only: only logins that can sign in (sign-in); otherwise every staff login (keeping PINs
 -- unique, so a login turned back on can't clash).
--- ponytail: one or two bcrypt compares per login (~50-100 ms each); fine for a yard's staff, slow past a few dozen.
+-- ponytail: one bcrypt compare per login (~50-100 ms each), and during the changeover two (p_legacy_pin set), so each
+-- PIN-only try costs two compares per active login until LEGACY_RAW_PINS goes off, which halves it. Fine for a yard's
+-- staff, slow past a few dozen logins.
 create function private.pin_owners(p_password text, p_legacy_pin text, p_active_only boolean)
 returns table (id uuid, legacy boolean)
 language sql stable security definer set search_path = '' as $$
@@ -209,9 +211,13 @@ end $$;
 -- For a new or reset PIN made by manage-staff: does any staff login already have it, in either form? p_password is the
 -- derived password, p_pin the raw PIN (changeover only, else null).
 create function public.pin_in_use(p_password text, p_pin text) returns boolean
-language sql stable security definer set search_path = '' as $$
-  select exists (select 1 from private.pin_owners(p_password, p_pin, false));
-$$;
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_password is null then
+    raise exception 'pin_in_use needs the password.' using errcode = '22023';
+  end if;
+  return exists (select 1 from private.pin_owners(p_password, p_pin, false));
+end $$;
 
 -- The old sign-in picker's list of names. Nothing uses it now, and staff names are no longer readable signed out.
 drop function if exists public.sign_in_list();

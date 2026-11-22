@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { clientIp, envKey, isNewPin, isSignInPin, keyedHash, LEGACY_RAW_PINS, legacyPin, PEPPER_MIN, PIN_HMAC_MARK, PIN_LENGTH, pinPassword, readPepper, readToken, readWorkEmail, reply, SIGN_IN_PIN_MIN, turnstilePassed, UNKNOWN_IP } from './guard.ts'
+import { clientIp, envKey, isNewPin, isSignInPin, keyedHash, LEGACY_RAW_PINS, legacyPin, PEPPER_MIN, PIN_LENGTH, pinMark, pinPassword, readPepper, readToken, readWorkEmail, reply, SIGN_IN_PIN_MIN, turnstilePassed, UNKNOWN_IP } from './guard.ts'
 
 describe('pinPassword (the Auth password made from a PIN)', () => {
   it('is base64url HMAC-SHA-256: RFC 4231 test case 2', async () => {
@@ -20,14 +20,33 @@ describe('pinPassword (the Auth password made from a PIN)', () => {
     expect(await pinPassword('12345678', 'y'.repeat(PEPPER_MIN))).not.toBe(a)
   })
 
-  it('marks the login as derived in app_metadata', () => {
-    expect(PIN_HMAC_MARK).toEqual({ pin_hmac: true })
+  it('marks the login as derived in app_metadata, and short only below PIN_LENGTH', () => {
+    expect(pinMark('12345678')).toEqual({ pin_hmac: true, pin_short: false })
+    expect(pinMark('123456')).toEqual({ pin_hmac: true, pin_short: true })
+    expect(pinMark('1234567')).toEqual({ pin_hmac: true, pin_short: true })
   })
 })
 
 describe('readPepper (fail closed)', () => {
   it('returns a long enough secret', () => {
     expect(readPepper('p'.repeat(PEPPER_MIN), 'test')).toBe('p'.repeat(PEPPER_MIN))
+  })
+
+  it('trims spaces and a trailing newline, so a secrets file gives the same pepper as the saved copy', async () => {
+    const saved = 'p'.repeat(PEPPER_MIN)
+    for (const variant of [`${saved}
+`, `${saved}
+`, `  ${saved}	`]) expect(readPepper(variant, 'test')).toBe(saved)
+    expect(await pinPassword('12345678', readPepper(`${saved}
+`, 'test')!)).toBe(await pinPassword('12345678', saved))
+  })
+
+  it('counts the length after trimming', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    expect(readPepper(`${'p'.repeat(PEPPER_MIN - 1)}
+   `, 'test')).toBeNull()
+    expect(readPepper(' '.repeat(PEPPER_MIN + 5), 'test')).toBeNull()
+    log.mockRestore()
   })
 
   it('null and one log line naming the secret (never its value) when missing or short', () => {
