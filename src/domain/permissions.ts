@@ -116,6 +116,11 @@ export function workEmailProblem(email: string): string | null {
   return v === '' || (v.length <= 254 && WORK_EMAIL.test(v)) ? null : "That doesn't look like an email address."
 }
 
+/** Same as the database: only a general manager may set their own work email; others ask RJ. */
+export const OWN_EMAIL_PROBLEM = 'Ask RJ to change your own work email.'
+export const ownWorkEmailProblem = (me: Staff, targetId: string): string | null =>
+  me.id === targetId && me.role !== 'gm' ? OWN_EMAIL_PROBLEM : null
+
 /** Change PIN: exactly PIN_LENGTH (8) digits, typed the same twice, and not the PIN they have now. manage-staff checks it again. */
 export function newPinProblem(newPin: string, again: string, oldPin: string): string | null {
   if (!isNewPin(newPin)) return `A PIN is ${PIN_LENGTH} numbers.`

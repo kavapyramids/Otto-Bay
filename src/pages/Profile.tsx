@@ -109,7 +109,7 @@ export default function Profile() {
             ) : !profile ? (
               <span className="text-ink-muted">…</span>
             ) : (
-              (workEmail ?? <span className="text-ink-muted">No work email yet. Ask Tracy or RJ.</span>)
+              (workEmail ?? <span className="text-ink-muted">No work email yet. {me.role === 'manager' ? 'Ask RJ.' : 'Ask Tracy or RJ.'}</span>)
             )}
           </dd>
         </dl>
@@ -138,7 +138,7 @@ export default function Profile() {
             </label>
             {!workEmail && (
               <p id="email-alerts-note" className="text-sm text-ink-muted">
-                This needs a work email. Ask Tracy or RJ to add yours.
+                This needs a work email. {me.role === 'manager' ? 'Ask RJ to add yours.' : 'Ask Tracy or RJ to add yours.'}
               </p>
             )}
           </div>

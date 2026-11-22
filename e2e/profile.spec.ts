@@ -20,7 +20,7 @@ test('Profile opens from the name menu and shows who you are, alerts and appeara
   await page.goto('/')
   await signInAs(page, 'Tracy')
   await openProfile(page)
-  await expect(page.getByText('No work email yet. Ask Tracy or RJ.')).toBeVisible()
+  await expect(page.getByText('No work email yet. Ask RJ.')).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Alerts', level: 2 })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible()
   // The demo has no PINs, so no Change PIN section; /pin still lands here.

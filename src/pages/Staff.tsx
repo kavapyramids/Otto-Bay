@@ -4,7 +4,7 @@ import PageHead from '../components/PageHead.tsx'
 import type { AppState } from '../data/store.ts'
 import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from '../domain/permissions.ts'
+import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { words } from '../lib/words.ts'
@@ -182,6 +182,8 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
   const [mode, setMode] = useState<Mode>('view')
   const [problem, setProblem] = useState<string | null>(null)
   const isMe = person.id === me.id
+  // A manager can't set their own work email (RJ does); a general manager can, and Forgot PIN then waits 24 hours.
+  const ownEmailRule = ownWorkEmailProblem(me, person.id)
   // A groomer is "hidden" (the Groomers panel says Hide too); anyone else is "turned off". Both do the same thing.
   const off = person.role === 'groomer' ? 'Hide' : 'Turn off'
 
@@ -210,11 +212,11 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
     const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role }
     // The email box is off until the emails have loaded, and an off box sends nothing: then the email is left alone.
     const nextEmail = String(data.get('email') ?? '').trim().toLowerCase() || null
-    const rule = staffNameProblem(draft.name) ?? (emailsReady ? workEmailProblem(nextEmail ?? '') : null)
+    const rule = staffNameProblem(draft.name) ?? (emailsReady && !ownEmailRule ? workEmailProblem(nextEmail ?? '') : null)
     if (rule) return setProblem(rule)
     if (blocked(draft.role, person.active)) return
     const renamed = draft.name !== person.name || draft.role !== person.role
-    const emailChanged = emailsReady && nextEmail !== email
+    const emailChanged = emailsReady && !ownEmailRule && nextEmail !== email
     if (!renamed && !emailChanged) return go('view')
     // One write, or the rename then the email: the first refusal stops it and its words show in the banner.
     const saved = await act(async (store) => {
@@ -302,10 +304,12 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
               inputMode="email"
               maxLength={254}
               defaultValue={email ?? ''}
-              disabled={!emailsReady}
+              disabled={!emailsReady || !!ownEmailRule}
               autoComplete="off"
               placeholder={emailsReady ? 'Leave blank for none' : "Work emails aren't loaded"}
             />
+            {ownEmailRule && <span className="text-sm text-ink-muted">{ownEmailRule}</span>}
+            {isMe && !ownEmailRule && <span className="text-sm text-ink-muted">Forgot PIN won't use a newly changed email for 24 hours.</span>}
           </label>
           <label className="grid basis-40 gap-1">
             <span className="label">Role</span>

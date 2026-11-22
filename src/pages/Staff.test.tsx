@@ -117,13 +117,34 @@ describe('work emails (Phase 10)', () => {
     expect(await screen.findByText('rosie.b@example.com')).toBeTruthy()
   })
 
+  it("a manager's own row shows the email read-only with the reason; a rename sends no email change", async () => {
+    const setWorkEmail = vi.fn()
+    const updateStaff = vi.fn(async () => EMPTY)
+    renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => ({ tracy: 'tracy@example.com' }), setWorkEmail, updateStaff }))
+    await screen.findByText('tracy@example.com')
+    await userEvent.click(screen.getByRole('button', { name: 'Change Tracy' }))
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByText('Ask RJ to change your own work email.')).toBeTruthy()
+    await userEvent.type(screen.getAllByLabelText('First name').at(-1)!, 'y')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(updateStaff).toHaveBeenCalled()
+    expect(setWorkEmail).not.toHaveBeenCalled()
+  })
+
+  it('a general manager sees the 24-hour note on their own row', async () => {
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { workEmails: async () => ({}) }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Change RJ' }))
+    expect(screen.getByText("Forgot PIN won't use a newly changed email for 24 hours.")).toBeTruthy()
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(false)
+  })
+
   it("won't touch an email it couldn't load: the box is off and a rename leaves it alone", async () => {
     const setWorkEmail = vi.fn()
     const updateStaff = vi.fn(async () => EMPTY)
     renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => Promise.reject(new Error('offline')), setWorkEmail, updateStaff }))
     expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load work emails")
     await userEvent.click(screen.getByRole('button', { name: 'Change Rosie' }))
-    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
     const name = screen.getAllByLabelText('First name')[1]
     await userEvent.clear(name)
     await userEvent.type(name, 'Rosa')
@@ -139,10 +160,10 @@ describe('work emails (Phase 10)', () => {
     const workEmails = () => new Promise<Record<string, string>>((resolve) => (arrive = resolve))
     renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails, setWorkEmail, updateStaff }))
     await userEvent.click(await screen.findByRole('button', { name: 'Change Rosie' }))
-    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
     act(() => arrive({ rosie: 'rosie@example.com' }))
     await waitFor(() => expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('rosie@example.com'))
-    expect((screen.getByLabelText('Work email') as HTMLInputElement).disabled).toBe(false)
+    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(false)
     const name = screen.getAllByLabelText('First name')[1]
     await userEvent.clear(name)
     await userEvent.type(name, 'Rosa')

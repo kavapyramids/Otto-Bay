@@ -580,9 +580,16 @@ describe('work emails and the ready email switch (Phase 10)', () => {
     await expect(store.setWorkEmail('rosie', 'martin', 'm@example.com')).rejects.toThrow('You are not allowed to do that.')
     await expect(store.setWorkEmail('tracy', 'rj', 'rj@example.com')).rejects.toThrow('Only a general manager can change or appoint managers.')
     await expect(store.setWorkEmail('tracy', 'rosie', 'rosie@example')).rejects.toThrow("That doesn't look like an email address.")
-    await store.setWorkEmail('tracy', 'tracy', 'tracy@example.com')
+    await store.setWorkEmail('rj', 'rj', 'rj@example.com')
     await store.setWorkEmail('tracy', 'rosie', 'rosie@example.com')
     await expect(store.setWorkEmail('rj', 'martin', 'ROSIE@example.com')).rejects.toThrow('Someone else already has that email.')
+  })
+
+  it('a manager cannot set their own work email, a general manager can', async () => {
+    await expect(store.setWorkEmail('tracy', 'tracy', 'tracy@example.com')).rejects.toThrow('Ask RJ to change your own work email.')
+    expect(await store.workEmails('rj')).toEqual({})
+    await store.setWorkEmail('rj', 'rj', 'rj@example.com')
+    expect(await store.workEmails('rj')).toEqual({ rj: 'rj@example.com' })
   })
 
   it('each person switches only their own ready emails, and the email stays', async () => {

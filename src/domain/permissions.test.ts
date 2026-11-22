@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { can, canActOn, canCancel, canEdit, canExportHistory, canManageStaff, canRelease, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canExportHistory, canManageStaff, canRelease, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -169,6 +169,12 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(workEmailProblem('ro sie@example.com')).toBe("That doesn't look like an email address.")
     expect(workEmailProblem('a@b@example.com')).toBe("That doesn't look like an email address.")
     expect(workEmailProblem(`${'x'.repeat(243)}@example.com`)).toBe("That doesn't look like an email address.")
+  })
+
+  it('only a general manager sets their own work email', () => {
+    expect(ownWorkEmailProblem(tracy, tracy.id)).toBe('Ask RJ to change your own work email.')
+    expect(ownWorkEmailProblem(rj, rj.id)).toBeNull()
+    expect(ownWorkEmailProblem(tracy, rj.id)).toBeNull()
   })
 
   it('a new PIN is 8 digits (Karlos, 22 Nov 2026), typed the same twice, and not the old one', () => {

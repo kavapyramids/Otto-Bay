@@ -1,5 +1,5 @@
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
@@ -356,7 +356,9 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const clean = email?.trim().toLowerCase() || null
       const state = read()
       const target = findStaff(state, targetId)
-      refuse(staffChangeProblem(actor(state, staffId), target, target, state))
+      const me = actor(state, staffId)
+      refuse(staffChangeProblem(me, target, target, state))
+      refuse(ownWorkEmailProblem(me, targetId))
       const emails = readEmails()
       if (clean && Object.entries(emails).some(([id, p]) => id !== targetId && p.workEmail === clean))
         throw new Error('Someone else already has that email.')
