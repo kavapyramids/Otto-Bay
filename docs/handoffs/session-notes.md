@@ -85,8 +85,17 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 ## Phase 11 release (22 Nov 2026, in progress)
 - PR #15 merged (`3f1d4fe`). On Karlos's go: the migration `audit_hardening` is applied to live (live's functions, grants, policies and columns match a database built from the repo, by fingerprint); `pin-sign-in` v2, `forgot-pin` v2 and `manage-staff` v8 are deployed and byte-identical to the repo; production is deployed (`dpl_6f1C9cUbcQsF6D5R8m36ZMs7z7wb`), all pages return 200 with the new headers.
 - Karlos asked for the work emails to be cleared: `staff_emails` is empty on live.
-- **`check-live.mjs` stopped part-way:** 17 checks passed (all 9 sign in, the limits, no grants signed out), then "Eyad cannot create a task" failed because Eyad's role on live is **sales**, not groomer (changed on the Staff page at some point). The database was right to allow it. The run left two extra queued jobs on the sample board. Ask Karlos whether Eyad goes back to groomer, then run it again.
+- **`check-live.mjs` stopped part-way (22 Nov; Eyad is a groomer again since 25 Nov, so it can be run again):** 17 checks passed (all 9 sign in, the limits, no grants signed out), then "Eyad cannot create a task" failed because Eyad's role on live is **sales**, not groomer (changed on the Staff page at some point). The database was right to allow it. The run left two extra queued jobs on the sample board. Ask Karlos whether Eyad goes back to groomer, then run it again.
 - **Still for Karlos:** switch on the Custom Access Token hook (`public.refuse_password_sign_in`) in the dashboard; set the `TURNSTILE_HOSTNAMES` function secret; two different people sign in at the yard; reset the six old-form PINs and Martin's short one; add work emails. Then: demo mode off, the migration-history repair (live's new entry is version `20261122092931`, the repo file is `20261201000000`), the GitHub integration, the overview page.
+
+## Karlos's answers (25 Nov 2026)
+- **The company name is KP Enterprise** (not K&P). Settled.
+- **Groomers Bay is a joint project of Karlos and Eyad under KP Enterprise.** It is not Eyad's own project. Any agreement or note for Miles should say that.
+- **Paid Supabase and Vercel plans: later.** No date yet.
+- **Real yard sizes: not received yet.** The yards on live are still stand-ins.
+- **Eyad is a groomer again on live** (set back on 25 Nov at Karlos's request, with a "staff changed" history entry under RJ). Eyad and Charlie are the two groomers.
+- **Read on live, 25 Nov:** nobody has signed in since the release on 22 Nov; no work emails; six logins still on the old PIN form and Martin's PIN is short; demo mode on. Karlos has asked for the steps to switch on the Auth hook and set `TURNSTILE_HOSTNAMES` again, so neither is confirmed done.
+- **Pitch page for Eyad:** https://claude.ai/artifact/4BXsaT6Fcm4ATYPdrNZs5K (private until Karlos shares it). Its savings figures are editable examples, not measurements.
 
 ## Pitch demo site (22 Nov 2026)
 - **Address:** https://groomers-bay-pitch-q7m4x.vercel.app. A second Vercel project, `groomers-bay-pitch-q7m4x` (team KP Enterprise, Hobby, free), built with `VITE_DATA_SOURCE=demo`. Pick a person, no PIN; sample data kept in each visitor's own browser; no live keys in its files and no link to the live database.
