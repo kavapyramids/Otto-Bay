@@ -95,6 +95,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Real yard sizes: not received yet.** The yards on live are still stand-ins.
 - **Eyad is a groomer again on live** (set back on 25 Nov at Karlos's request, with a "staff changed" history entry under RJ). Eyad and Charlie are the two groomers.
 - **Read on live, 25 Nov:** nobody has signed in since the release on 22 Nov; no work emails; six logins still on the old PIN form and Martin's PIN is short; demo mode on. Karlos has asked for the steps to switch on the Auth hook and set `TURNSTILE_HOSTNAMES` again, so neither is confirmed done.
+- **26 Nov: the Auth hook is on and proven.** Karlos switched it on; Supabase Auth called `public.refuse_password_sign_in` 9 times during the live check (pg_stat_statements, and 9 hook lines in the Auth log), with no errors. Karlos also set `TURNSTILE_HOSTNAMES`; the tools cannot read it, so it is proven only once a real person signs in on the live site after it was set. **`check-live.mjs` passed in full on live** (79 ok, exit 0, sessions signed out, board reset).
 - **Pitch page for Eyad:** https://claude.ai/artifact/4BXsaT6Fcm4ATYPdrNZs5K (private until Karlos shares it). Its savings figures are editable examples, not measurements.
 
 ## Pitch demo site (22 Nov 2026)
