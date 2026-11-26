@@ -83,7 +83,7 @@ describe('car history summary', () => {
       groom('oct', '2026-10-31T23:30:00+13:00'),
       groom('nov1', '2026-11-01T00:30:00+13:00'),
       groom('nov2', '2026-11-20T09:00:00+13:00'),
-      groom('move', '2026-11-21T09:00:00+13:00', { type: 'Move to main yard' }),
+      groom('move', '2026-11-21T09:00:00+13:00', { type: 'Move to storage yard' }),
       groom('other-car', '2026-11-22T09:00:00+13:00', { rego: 'GBB404' }),
       groom('waiting', '2026-11-23T09:00:00+13:00', { status: 'queued' }),
     ]

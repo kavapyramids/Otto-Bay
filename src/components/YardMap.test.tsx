@@ -50,8 +50,8 @@ describe('the yard list on a phone', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('groups bays under section names and shows each car and Empty bays', async () => {
-    open('/yards?yard=main')
-    const list = await screen.findByRole('group', { name: 'Main yard bays' })
+    open('/yards?yard=moorhouse')
+    const list = await screen.findByRole('group', { name: 'Moorhouse yard bays' })
     expect(within(list).getByRole('heading', { name: 'Left fence' })).toBeTruthy()
     expect(within(list).getByRole('heading', { name: 'Middle rows' })).toBeTruthy()
     const row = within(list).getByRole('button', { name: /GBA202/ })
@@ -59,11 +59,11 @@ describe('the yard list on a phone', () => {
     expect(row.textContent).toContain('Red Toyota Corolla')
     expect(row.textContent).toContain('Needs groom')
     expect(within(list).getAllByText('Empty').length).toBeGreaterThan(0)
-    expect(screen.queryByRole('group', { name: 'Main yard map' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Moorhouse yard map' })).toBeNull()
   })
 
   it('selects a row and opens the same panel as the drawn map', async () => {
-    open('/yards?yard=main')
+    open('/yards?yard=moorhouse')
     const row = await screen.findByRole('button', { name: /GBA202/ })
     expect(row.getAttribute('aria-pressed')).toBe('false')
     await userEvent.click(row)
@@ -80,40 +80,40 @@ describe('the yard list on a phone', () => {
   })
 
   it('switches between List and Map, and remembers the choice', async () => {
-    open('/yards?yard=main')
-    await screen.findByRole('group', { name: 'Main yard bays' })
+    open('/yards?yard=moorhouse')
+    await screen.findByRole('group', { name: 'Moorhouse yard bays' })
     expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true')
     await userEvent.click(screen.getByRole('button', { name: 'Map' }))
-    expect(screen.getByRole('group', { name: 'Main yard map' })).toBeTruthy()
-    expect(screen.queryByRole('group', { name: 'Main yard bays' })).toBeNull()
+    expect(screen.getByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Moorhouse yard bays' })).toBeNull()
     expect(localStorage.getItem('gb-yard-view')).toBe('map')
     cleanup()
-    open('/yards?yard=main')
-    expect(await screen.findByRole('group', { name: 'Main yard map' })).toBeTruthy()
+    open('/yards?yard=moorhouse')
+    expect(await screen.findByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
   })
 })
 
 describe('the yard map on a wide screen', () => {
   it('has no List / Map toggle and draws the map', async () => {
     screenIs('wide')
-    open('/yards?yard=main')
-    expect(await screen.findByRole('group', { name: 'Main yard map' })).toBeTruthy()
+    open('/yards?yard=moorhouse')
+    expect(await screen.findByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
     expect(screen.queryByRole('group', { name: 'Show the yard as' })).toBeNull()
-    expect(screen.queryByRole('group', { name: 'Main yard bays' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Moorhouse yard bays' })).toBeNull()
     vi.unstubAllGlobals()
   })
 })
 
 describe('the car panel on the yard map', () => {
   it('takes focus after a bay is picked', async () => {
-    open('/yards?yard=main')
+    open('/yards?yard=moorhouse')
     await userEvent.click(await screen.findByRole('button', { name: /^GBA202, / }))
     const heading = await screen.findByRole('heading', { name: 'Edit or move GBA202' })
     await waitFor(() => expect(heading.closest('div[tabindex="-1"]')).toBe(document.activeElement))
   })
 
   it('resets its form when someone else changes the car', async () => {
-    const other = open('/yards?yard=main&car=GBA202')
+    const other = open('/yards?yard=moorhouse&car=GBA202')
     const colour = (await screen.findByLabelText('Colour')) as HTMLSelectElement
     expect(colour.value).toBe('Red')
     act(() => other.someoneElseSets('GBA202', { colour: 'Blue' }))

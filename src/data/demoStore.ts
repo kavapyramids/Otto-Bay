@@ -9,7 +9,7 @@ import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './s
 import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
 
 /** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections; v5: staff active; v6: more groomers), so old browser data is replaced. */
-export const DEMO_KEY = 'groomers-bay-demo-v6'
+export const DEMO_KEY = 'groomers-bay-demo-v7'
 const KEY = DEMO_KEY
 /** Work emails and email switches, by staff id (Phase 10). Kept apart from the rest, like the staff_emails table. */
 const EMAILS_KEY = `${DEMO_KEY}-emails`

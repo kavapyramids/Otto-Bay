@@ -13,7 +13,7 @@ One place for the office to send jobs to a groomer (or to any groomer), for each
 
 At a car dealership, the groomer cleans and prepares cars for customers. They also move cars between the display yard and storage yards, drop cars off for work, and do airport pickups.
 
-At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers able to join, and seven people in the office who can give them jobs: five salespeople, a branch manager and a general manager. Today those jobs arrive by phone, often several at once, with no shared view of what each groomer is already doing, what's urgent, or where a car is parked across three yards.
+At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers able to join, and seven people in the office who can give them jobs: five salespeople, a branch manager and a general manager. Today those jobs arrive by phone, often several at once, with no shared view of what each groomer is already doing, what's urgent, or where a car is parked across two yards.
 
 ## What Groomers Bay does
 
@@ -25,7 +25,7 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 - **Send a job** opens a panel from the side (up from the bottom on a phone), so the page stays calm until you need it. Its **For** list shows Any groomer and each groomer with their status (Free, Busy, On a break, Off) and how many jobs are waiting for them.
 - **Folded sections:** Done today, Flagged and Groomers open and close, and each device remembers what you chose. Flagged opens by itself when something is flagged today.
 - **Recent activity:** the latest jobs and car changes in plain words, newest first. Entries from earlier days show the day ("Mon 16"), and today's show the time.
-- Send a task to a named groomer or to **Any groomer**: groom a car, move it to the main or a storage yard, drop it off for work, an airport pickup, or customer pickup prep.
+- Send a task to a named groomer or to **Any groomer**: groom a car, move it to a storage yard, drop it off for work, an airport pickup, or customer pickup prep.
 - Add an optional **priority** (Low, Medium, High) and an optional **Start by** or **Done by** time.
 - See at a glance who is **free, on a job or on a break**, what they're on, and how many jobs are waiting for Any groomer.
 - **The one-job lock:** if the groomer you pick is busy, on a break or off, choose to **add it to their queue** or **sort it yourself**. Any groomer never asks: the job waits on the shared list for the first groomer free. Many of these jobs belong to sales anyway.
@@ -53,11 +53,11 @@ The current task is never interrupted.
 
 **Time warnings, without reordering.** Each card warms up as its time gets close: white, then yellow (under 60 min), orange (under 30 min), then red when overdue. A countdown always spells it out: "Due in 25 min", "8 min overdue".
 
-**Yard maps.** The **Map** tab holds maps of the main display yard and the Moorhouse and St David Street storage yards. Each bay shows the car parked in it, in its paint colour. Any rego on a task links to its bay. Every groomer can add, move or remove cars, with an optional note (for example "Back from the panel shop"), which shows on the car's History.
+**Yard maps.** The **Map** tab holds maps of the Moorhouse and St David Street yards. Each bay shows the car parked in it, in its paint colour. Any rego on a task links to its bay. Every groomer can add, move or remove cars, with an optional note (for example "Back from the panel shop"), which shows on the car's History.
 
 **Car status.** Every car on the maps shows what it needs, with an icon and a word: **Needs groom**, **Being groomed** (while its Groom job is under way), **Ready**, **Sold, awaiting pickup** or **On hold**. Any groomer sets any status; the office can mark a car sold. Finishing a Groom job sets the car to Ready, unless it was flagged or the car is sold. Under the map, each yard's counts: "Moorhouse: 1 ready, 2 need a groom".
 
-**Yard layouts (branch manager and general manager).** The **Yards** settings page (`/yards/edit`, linked from the map) changes a yard without a developer: rename it, add, rename or remove **sections** (a group of bays such as "Left fence", with rows, bays a row, which way the cars face and where it sits on the map), and add or remove single bays. A live preview matches the real map, and the whole yard saves at once. A bay with a car in it can't be removed ("Move GBA202 out of bay M1-2 first"). On a phone, bays stay big enough to tap and a big yard scrolls inside its own box.
+**Yard layouts (groomers, branch manager and general manager; not sales).** The **Yards** settings page (`/yards/edit`, linked from the map) changes a yard without a developer: rename it, add, rename or remove **sections** (a group of bays such as "Left fence", with rows, bays a row, which way the cars face and where it sits on the map), and add or remove single bays. A live preview matches the real map, and the whole yard saves at once. A bay with a car in it can't be removed ("Move GBA202 out of bay M1-2 first"). On a phone, bays stay big enough to tap and a big yard scrolls inside its own box.
 
 **Photos on jobs.** When a groomer finishes or flags a job, they can add up to 3 photos. They're shrunk in the browser before upload (location data is left behind), kept private, and only signed-in staff can see them. They show on the job's card in Done today and Flagged, and on the reports' flags; tap one to see it full size. In demo mode, photos last until the page is closed.
 

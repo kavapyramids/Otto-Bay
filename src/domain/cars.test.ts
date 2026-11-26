@@ -6,14 +6,14 @@ import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
-const car = (over: Partial<Car> = {}): Car => ({ rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'main', slot: 'M1-2', status: 'needs_groom', ...over })
+const car = (over: Partial<Car> = {}): Car => ({ rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'st-david', slot: 'M1-2', status: 'needs_groom', ...over })
 
 describe('car status (handoff Phase 5, task 2)', () => {
   it('shows Being groomed while a Groom job for that rego is in progress, and the stored status otherwise', () => {
     const groom = makeTask({ rego: 'GBA202', status: 'in_progress' })
     expect(shownStatus(car(), [groom])).toBe('being_groomed')
     expect(shownStatus(car(), [{ ...groom, status: 'queued' }])).toBe('needs_groom')
-    expect(shownStatus(car(), [{ ...groom, type: 'Move to main yard' }])).toBe('needs_groom')
+    expect(shownStatus(car(), [{ ...groom, type: 'Move to storage yard' }])).toBe('needs_groom')
     expect(shownStatus(car({ status: 'ready' }), [{ ...groom, rego: 'GBA101' }])).toBe('ready')
   })
 
@@ -37,14 +37,14 @@ describe('car status (handoff Phase 5, task 2)', () => {
       car({ rego: 'A5' }),
       car({ rego: 'A6', yardId: 'moorhouse', status: 'sold' }),
     ]
-    const counts = yardCounts(cars, [], 'main')
+    const counts = yardCounts(cars, [], 'st-david')
     expect(counts).toMatchObject({ ready: 3, needs_groom: 2, sold: 0 })
     expect(statusSummary(counts)).toBe('3 ready, 2 need a groom')
-    expect(statusSummary(yardCounts([car()], [makeTask({ rego: 'GBA202', status: 'in_progress' })], 'main'))).toBe('1 being groomed')
-    expect(statusSummary(yardCounts([car({ status: 'on_hold' })], [], 'main'))).toBe('1 on hold')
+    expect(statusSummary(yardCounts([car()], [makeTask({ rego: 'GBA202', status: 'in_progress' })], 'st-david'))).toBe('1 being groomed')
+    expect(statusSummary(yardCounts([car({ status: 'on_hold' })], [], 'st-david'))).toBe('1 on hold')
     expect(statusSummary(yardCounts(cars, [], 'moorhouse'))).toBe('1 sold, awaiting pickup')
-    expect(statusSummary(yardCounts([car()], [], 'main'))).toBe('1 needs a groom')
-    expect(statusSummary(yardCounts([], [], 'main'))).toBe('No cars')
+    expect(statusSummary(yardCounts([car()], [], 'st-david'))).toBe('1 needs a groom')
+    expect(statusSummary(yardCounts([], [], 'st-david'))).toBe('No cars')
   })
 
   it('Eyad sets any status; office staff can only mark a car sold', () => {
@@ -68,7 +68,7 @@ describe('car status (handoff Phase 5, task 2)', () => {
 
 describe('Ready cars for sales (Phase 6, review finding e)', () => {
   const yards = [
-    { id: 'main', name: 'Main' },
+    { id: 'st-david', name: 'St David St' },
     { id: 'moorhouse', name: 'Moorhouse' },
   ]
 

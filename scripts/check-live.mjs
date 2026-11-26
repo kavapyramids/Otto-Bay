@@ -295,29 +295,30 @@ const onBreak = await Rosie.from('staff').select('shift_status').eq('name', 'Eya
 assert.equal(onBreak.data.shift_status, 'on_break')
 ok('Eyad goes on a break and the office can read it')
 
-// Yard layouts (Phase 6): only Tracy and RJ save one, and a bay with a car in it can't be removed.
-const yardName = (await Rosie.from('yards').select('name').eq('id', 'main').single()).data.name
-const mainSections = (await Rosie.from('sections').select('*').eq('yard_id', 'main')).data
-const mainSlots = (await Rosie.from('slots').select('*').eq('yard_id', 'main')).data
-const parkedInMain = (await Rosie.from('cars').select('rego, slot').eq('yard_id', 'main').limit(1).single()).data
+// Yard layouts (Phase 6, groomers too since Phase 12): sales can't save one, and a bay with a car in it can't be removed.
+assert.deepEqual((await Rosie.from('yards').select('id').order('sort')).data.map((y) => y.id), ['moorhouse', 'st-david'])
+const yardName = (await Rosie.from('yards').select('name').eq('id', 'moorhouse').single()).data.name
+const yardSections = (await Rosie.from('sections').select('*').eq('yard_id', 'moorhouse')).data
+const yardSlots = (await Rosie.from('slots').select('*').eq('yard_id', 'moorhouse')).data
+const parked = (await Rosie.from('cars').select('rego, slot').eq('yard_id', 'moorhouse').limit(1).single()).data
 const layoutArgs = (slots) => ({
-  p_yard: 'main',
+  p_yard: 'moorhouse',
   p_name: yardName,
-  p_sections: mainSections.map(({ yard_id: _yard, ...section }) => section),
+  p_sections: yardSections.map(({ yard_id: _yard, ...section }) => section),
   p_slots: slots.map(({ yard_id: _yard, ...bay }) => bay),
 })
-await refused(Rosie.rpc('save_yard_layout', layoutArgs(mainSlots)), /not allowed/, 'Rosie cannot save a yard layout')
-await refused(Eyad.rpc('save_yard_layout', layoutArgs(mainSlots)), /not allowed/, 'Eyad cannot save a yard layout')
+await refused(Rosie.rpc('save_yard_layout', layoutArgs(yardSlots)), /not allowed/, 'Rosie cannot save a yard layout')
 await refused(
-  Tracy.rpc('save_yard_layout', layoutArgs(mainSlots.filter((b) => b.code !== parkedInMain.slot))),
-  new RegExp(`Move ${parkedInMain.rego} out of bay ${parkedInMain.slot} first`),
+  Tracy.rpc('save_yard_layout', layoutArgs(yardSlots.filter((b) => b.code !== parked.slot))),
+  new RegExp(`Move ${parked.rego} out of bay ${parked.slot} first`),
   'a bay with a car in it cannot be removed',
 )
-await rpc(Tracy, 'save_yard_layout', layoutArgs(mainSlots))
+await rpc(Tracy, 'save_yard_layout', layoutArgs(yardSlots))
+await rpc(Eyad, 'save_yard_layout', layoutArgs(yardSlots))
 const yardLog = await Rosie.from('task_log').select('id').eq('action', 'yard_edited')
-assert.equal(yardLog.data.length, 1)
-assert.equal((await Rosie.from('slots').select('code').eq('yard_id', 'main')).data.length, mainSlots.length)
-ok('only Tracy and RJ save a yard layout (logged); a bay with a car in it cannot be removed')
+assert.equal(yardLog.data.length, 2)
+assert.equal((await Rosie.from('slots').select('code').eq('yard_id', 'moorhouse')).data.length, yardSlots.length)
+ok('Tracy, RJ and the groomers save a yard layout (logged), sales cannot; a bay with a car in it cannot be removed')
 
 // Car status: Eyad sets any, the office only Sold; a finished Groom job makes the car Ready (all logged).
 await refused(Rosie.rpc('set_car_status', { p_rego: 'GBB616', p_status: 'ready' }), /not allowed/, 'Rosie cannot mark a car ready')
@@ -403,8 +404,9 @@ ok('push subscriptions: own ones only, invisible to others and to signed-out vis
 
 // 4. The one-job lock under two requests at once
 const forEyad = { p_assigned_to: pins.Eyad.id }
-const second = await rpc(Tama, 'create_task', { p_type: 'Move to main yard', p_rego: 'GBB404', ...forEyad })
-const third = await rpc(Tama, 'create_task', { p_type: 'Move to main yard', p_rego: 'GBB505', ...forEyad })
+await refused(Tama.rpc('create_task', { p_type: 'Move to main yard', p_rego: 'GBB404', ...forEyad }), /no main yard/, 'the Move to main yard job is refused')
+const second = await rpc(Tama, 'create_task', { p_type: 'Move to storage yard', p_rego: 'GBB404', ...forEyad })
+const third = await rpc(Tama, 'create_task', { p_type: 'Move to storage yard', p_rego: 'GBB505', ...forEyad })
 const starts = await Promise.allSettled([rpc(Eyad, 'start_task', { p_task: second }), rpc(Eyad, 'start_task', { p_task: third })])
 assert.equal(starts.filter((s) => s.status === 'fulfilled').length, 1, 'exactly one start wins')
 const sends = await Promise.allSettled([rpc(Rosie, 'create_task', { p_type: 'Other', ...forEyad }), rpc(Tama, 'create_task', { p_type: 'Other', ...forEyad })])
