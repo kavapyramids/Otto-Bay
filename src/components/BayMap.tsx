@@ -57,7 +57,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const measure = () => el.clientHeight > 0 && setAspect(el.clientWidth / el.clientHeight)
+    const measure = () => el.clientWidth > 0 && el.clientHeight > 0 && setAspect(el.clientWidth / el.clientHeight)
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(measure)
@@ -123,20 +123,23 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
   }
   const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
     pointers.current.delete(e.pointerId)
+    // Cleared after the click that follows a mouse drag (which is swallowed), so it can never swallow a later, real click.
+    if (pointers.current.size === 0) setTimeout(() => (dragged.current = false), 0)
   }
 
   // Picking a bay (a tap, a search link) brings it into view: zoomed in, and clear of the details sheet.
-  const latest = useRef({ slots, fit, update })
+  const latest = useRef({ slots, update })
   useEffect(() => {
-    latest.current = { slots, fit, update }
+    latest.current = { slots, update }
   })
   useEffect(() => {
-    const { slots: all, fit: f, update: up } = latest.current
+    const { slots: all, update: up } = latest.current
     const s = all.find((x) => x.code === picked)
     if (!s) return
     const { w, h } = size(s)
-    up((v) => centerOn(v, f, s.x + w / 2, s.y + h / 2, 0.5, fill ? PICK_AT : 0.5, fill ? PICK_ZOOM : 1))
-  }, [picked, fill])
+    up((v) => centerOn(v, fit, s.x + w / 2, s.y + h / 2, 0.5, fill ? PICK_AT : 0.5, fill ? PICK_ZOOM : 1))
+    // Again when the fit changes: the first real measurement of the box, and a rotation.
+  }, [picked, fill, fit])
 
   return (
     <div className="relative">
@@ -146,6 +149,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
+        onLostPointerCapture={onPointerEnd}
         onClickCapture={(e) => {
           if (dragged.current) {
             e.stopPropagation()

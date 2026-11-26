@@ -9,6 +9,10 @@ describe('fitView', () => {
     expect(fitView(content, 1)).toEqual({ x: 0, y: -50, w: 200, h: 200 })
     expect(fitView(content, 4)).toEqual({ x: -100, y: 0, w: 400, h: 100 })
   })
+  it('returns the yard as it is for an unmeasured box (0 or NaN)', () => {
+    expect(fitView(content, 0)).toEqual(content)
+    expect(fitView(content, NaN)).toEqual(content)
+  })
   it('keeps the yard as it is when the box has its shape', () => {
     expect(fitView(content, 2)).toEqual(content)
   })

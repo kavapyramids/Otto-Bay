@@ -108,7 +108,7 @@ export default function YardMap() {
 
   return (
     // Escape closes the sheet over the map from anywhere inside the section.
-    <section ref={ref} aria-labelledby="yards-heading" className="space-y-3" onKeyDown={(e) => e.key === 'Escape' && selected && !asList && close()}>
+    <section ref={ref} aria-labelledby="yards-heading" className="space-y-3" onKeyDown={(e) => e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement).matches('input, select, textarea') && selected && !asList && close()}>
       <h2 id="yards-heading" className="sr-only">
         Yards
       </h2>
@@ -153,7 +153,7 @@ export default function YardMap() {
           {asList ? (
             <BayList slots={slots} sections={state.sections.filter((s) => s.yardId === yardId)} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
           ) : (
-            <BayMap fill slots={slots} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick}>
+            <BayMap key={yardId} fill slots={slots} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick}>
               {selected && (
                 <div role="region" aria-label="Car details" className="absolute inset-x-0 bottom-0 z-10 flex max-h-1/2 flex-col rounded-t-md border border-b-0 border-line bg-surface shadow-lg">
                   <button type="button" aria-label="Close details" onClick={close} className="absolute top-0 right-0 z-10 grid min-h-11 min-w-11 place-items-center hover:text-red-text">

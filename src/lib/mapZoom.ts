@@ -13,6 +13,7 @@ const SLACK = 0.75
 
 /** The whole yard, grown on its short side to the box's shape (width over height) so nothing is cut off or stretched. */
 export function fitView(content: View, aspect: number): View {
+  if (!(aspect > 0)) return content // not measured yet (0 or NaN)
   if (content.w / content.h > aspect) {
     const h = content.w / aspect
     return { x: content.x, y: content.y - (h - content.h) / 2, w: content.w, h }

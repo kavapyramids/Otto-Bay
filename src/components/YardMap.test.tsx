@@ -131,6 +131,22 @@ describe('the yard map opens as the map on every screen', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^GBA202, / }))
   })
 
+  it('goes back to Fit when another yard is picked', async () => {
+    open('/yards?yard=moorhouse')
+    await userEvent.click(await screen.findByRole('button', { name: 'Zoom in' }))
+    expect((screen.getByRole('button', { name: 'Fit the whole yard' }) as HTMLButtonElement).disabled).toBe(false)
+    await userEvent.click(screen.getByRole('button', { name: 'St David St' }))
+    expect((screen.getByRole('button', { name: 'Fit the whole yard' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('Escape in the car form does not close the sheet or lose what was typed', async () => {
+    open('/yards?yard=moorhouse&car=GBA202')
+    const note = await screen.findByPlaceholderText('Came back from the panel shop')
+    await userEvent.type(note, 'half typed{Escape}')
+    expect(screen.getByRole('region', { name: 'Car details' })).toBeTruthy()
+    expect((note as HTMLInputElement).value).toBe('half typed')
+  })
+
   it('the Close button closes the sheet too', async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     await userEvent.click(await screen.findByRole('button', { name: 'Close details' }))

@@ -96,3 +96,97 @@ test('a groomer lands on the Map after signing in', async ({ page }) => {
   await openTab(page, 'My jobs')
   await expect(page).toHaveURL(/\/groomer$/)
 })
+
+for (const [name, width, height] of [
+  ['iPad portrait', 820, 1180],
+  ['iPad landscape', 1180, 820],
+] as const) {
+  test(`${name}: a link to a far bay puts it fully above the details sheet and inside the map`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.goto('/')
+    await signInAs(page, 'Eyad')
+    await page.goto('/yards?yard=moorhouse&car=GBA303')
+    const sheet = page.getByRole('region', { name: 'Car details' })
+    await expect(sheet).toBeVisible()
+    const bay = page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: /^GBA303/ }).locator('rect')
+    const mapBox = page.getByRole('group', { name: 'Moorhouse yard map' })
+    // The bay settles after the first measurement of the box, so poll until it is where it should be.
+    await expect
+      .poll(async () => {
+        // Measured together each time: the page may scroll a little when focus moves into the sheet.
+        const map = (await mapBox.boundingBox())!
+        const b = (await bay.boundingBox())!
+        const top = (await sheet.boundingBox())!.y
+        return b.y + b.height <= top + 0.5 && b.x >= map.x && b.x + b.width <= map.x + map.width && b.y >= map.y
+      })
+      .toBe(true)
+  })
+}
+
+test.describe('touch', () => {
+  test.skip(({ isMobile }) => !isMobile, 'touch (phone project) only')
+
+  /** Real touches through Chromium (they become real pointer events). Each finger is {id, x, y}. */
+  async function touches(page: Page) {
+    const cdp = await page.context().newCDPSession(page)
+    const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', fingers: { id: number; x: number; y: number }[]) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: fingers.map((f) => ({ x: f.x, y: f.y, id: f.id })) })
+    return {
+      pinchOut: async (cx: number, cy: number) => {
+        await send('touchStart', [{ id: 1, x: cx - 20, y: cy }, { id: 2, x: cx + 20, y: cy }])
+        for (let step = 1; step <= 6; step++) {
+          const d = 20 + step * 12
+          await send('touchMove', [{ id: 1, x: cx - d, y: cy }, { id: 2, x: cx + d, y: cy }])
+        }
+        await send('touchEnd', [])
+      },
+      drag: async (x: number, y: number, dx: number, dy: number) => {
+        await send('touchStart', [{ id: 1, x, y }])
+        for (let step = 1; step <= 6; step++) await send('touchMove', [{ id: 1, x: x + (dx * step) / 6, y: y + (dy * step) / 6 }])
+        await send('touchEnd', [])
+      },
+    }
+  }
+
+  const viewBox = (page: Page) => page.evaluate(() => document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox')!)
+
+  test('a two-finger pinch zooms in, a one-finger drag pans without opening a bay, and a tap then opens one', async ({ page }) => {
+    await page.goto('/')
+    await signInAs(page, 'Eyad')
+    await openTab(page, 'Map')
+    const svg = page.getByRole('group', { name: /yard map$/ })
+    const at = (await svg.boundingBox())!
+    const cx = at.x + at.width / 2
+    const cy = at.y + at.height / 2
+    const fit = await viewBoxWidth(page)
+    const touch = await touches(page)
+
+    await touch.pinchOut(cx, cy)
+    expect(await viewBoxWidth(page)).toBeLessThan(fit)
+    await expect(page.getByRole('region', { name: 'Car details' })).toHaveCount(0)
+
+    const before = await viewBox(page)
+    await touch.drag(cx, cy, 50, 30)
+    expect(await viewBox(page)).not.toBe(before)
+    await expect(page.getByRole('region', { name: 'Car details' })).toHaveCount(0)
+
+    await page.getByRole('button', { name: 'Fit the whole yard' }).click()
+    // Chromium swallows the first tap after a touch drag (it ends the drag's momentum), so this one tap lands off the map.
+    await page.getByRole('heading', { name: 'Map', level: 1 }).tap()
+    await svg.getByRole('button', { name: /^GBA202/ }).tap()
+    await expect(page.getByRole('region', { name: 'Car details' })).toBeVisible()
+  })
+
+  test('a pinch followed by a tap still opens the bay', async ({ page }) => {
+    await page.goto('/')
+    await signInAs(page, 'Eyad')
+    await openTab(page, 'Map')
+    const svg = page.getByRole('group', { name: /yard map$/ })
+    const at = (await svg.boundingBox())!
+    const touch = await touches(page)
+    await touch.pinchOut(at.x + at.width / 2, at.y + at.height / 2)
+    await page.getByRole('button', { name: 'Fit the whole yard' }).click()
+    await svg.getByRole('button', { name: /^GBA202/ }).tap()
+    await expect(page.getByRole('region', { name: 'Car details' })).toBeVisible()
+  })
+})
