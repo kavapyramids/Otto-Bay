@@ -20,7 +20,7 @@
 - **Admin gets "Reset demo data" too** (the button and `reset_demo`), the same as RJ, while demo mode is on. Reminder: demo mode is still on for live and Eyad's real cars are there, so nobody presses it.
 
 ## The admin's PIN and its accepted risk (Karlos, 26 Nov 2026, with the advisor)
-- **A fresh random 8-number PIN,** typed by Karlos at the hidden prompt of `scripts/create-admin.mjs` in his own terminal, not the one given in chat on 26 Nov. The script refuses dates (DDMMYYYY, MMDDYYYY, YYYYMMDD, years 1900 to 2099), repeats (one digit, a 2-number or a 4-number block) and straight runs up or down, wrapping ones too, before any database call.
+- **A fresh random 8-number PIN,** typed by Karlos at the hidden prompt of `scripts/create-admin.mjs` in his own terminal, not the one given in chat on 26 Nov. The script refuses dates (DDMMYYYY, MMDDYYYY, YYYYMMDD, years 1900 to 2099), repeats (one digit, a 2-number or a 4-number block) and straight runs up or down, wrapping ones too, before the PIN goes anywhere near the database.
 - **Accepted risk:** with no work email, the admin signs in by PIN only. A flood of wrong PIN-only tries from outside the yard can close PIN-only sign-in for outside addresses, and so lock the admin out, until it stops. Karlos waits it out or signs in from the yard.
 
 ## Advisor's calls (confirm in review)
@@ -117,13 +117,13 @@ Built on `phase-13-admin` in three slices (database, app rules and screens, Edge
 **Decisions** (the advisor's calls and Karlos's answers are in the sections above; these came during the build)
 - Names can't have brackets of any kind, checked after NFKC in the database and the app, so nobody else can pass as "(KP)".
 - The admin has no work email and no Forgot PIN; the database, `manage-staff`, `forgot-pin` and the Staff page all refuse. Accepted lockout risk is in "The admin's PIN and its accepted risk".
-- `create-admin.mjs` refuses weak PINs (dates, repeats, runs), a PIN another login uses, and a login that exists but isn't an admin. It never prints the PIN.
+- `create-admin.mjs` refuses weak PINs (dates, repeats, runs), a PIN another login uses, and a login that exists but isn't an admin. Making a new admin needs `--new`: without it a login that doesn't exist is refused (so a misspelt `--login` never makes a second admin), and with it one that exists is refused. It never prints the PIN.
 - The database's refusals use the app's words ("This login is managed by KP Enterprise.").
 
 **Checks (all on the branch)**
 - 614 unit tests in 55 files; typecheck clean; lint 0 errors with the 2 known warnings; build ok.
 - 106 end-to-end tests passed, 4 skipped.
-- 121 of 121 pgTAP checks on the local Supabase stack; the race script 3 of 3; the `create-admin` tests 6 of 6.
+- 138 of 138 pgTAP checks on the local Supabase stack; the race script 3 of 3; the `create-admin` tests 7 of 7.
 - The script and the `manage-staff` refusals were proved end to end on the local stack.
 
 **Reviews:** code, security and database reviews found no critical or high issues. Fixed from them: the claim and start re-check race (both now re-check the caller after the row lock), the `forgot-pin` pre-check (removed; the database decides), the name rule (no brackets), refusing weak PINs in the script, and small app fixes (the admin's "Your day" average, admin wording, tidy-ups, more admin tests).
@@ -141,10 +141,10 @@ Built on `phase-13-admin` in three slices (database, app rules and screens, Edge
 1. Compare live's migration history with the repo. Then apply `20261203000000_admin_role_enum.sql` and, after it, `20261203000100_admin_role.sql` through the Supabase MCP, as two separate migrations.
 2. Deploy `manage-staff`, `forgot-pin` and `send-alerts` (they changed, or import the changed `_shared/alertRules.ts`). `pin-sign-in` did not change.
 3. Production deploy of `main` through the Vercel API as `kavapyramids`.
-4. Karlos runs `scripts/create-admin.mjs` himself in PowerShell, with the pepper read from his saved copy and the digest from `supabase secrets list`:
+4. Karlos runs `scripts/create-admin.mjs` himself in PowerShell, with the pepper read from his saved copy and the digest from `supabase secrets list`. This first run makes the login, so it takes `--new` (later runs leave it out to set a new PIN):
    ```
    $env:PIN_PEPPER = (Get-Content '<path to your saved copy>' -Raw).Trim()
-   node --env-file=.env.local scripts/create-admin.mjs --project <project ref> --login <admin login> --pepper-sha256 <digest>
+   node --env-file=.env.local scripts/create-admin.mjs --project <project ref> --login <admin login> --pepper-sha256 <digest> --new
    Remove-Item Env:PIN_PEPPER
    ```
    He types a fresh random 8-number PIN at the hidden prompt, twice. Nobody else runs it or sees the PIN.
