@@ -100,7 +100,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 
 ## Phases 12 to 19 and the iPad trial (Karlos, 26 Nov 2026)
 - **Eyad trials the app on an iPad on Friday 27 Nov 2026**, alone, on the live site, as a groomer moving real cars on the map. If Miles approves, the other staff join, and KP moves to Supabase Pro and Vercel Pro then (not before).
-- **New phase order** (`loop-phases-12-19.md`, same loop as 8 to 11, one PR per phase, stop at every push and PR): 12 trial-ready (tonight), 13 admin login and trial fixes, 14 calendar of booked jobs, 15 feedback, 16 car photos on notes (built, switched off), 17 clean-up and hardening, 18 car icons, 19 native apps.
+- **New phase order** (`loop-phases-12-19.md`, same loop as 8 to 11, one PR per phase, stop at every push and PR): 12 trial-ready (tonight), 13 admin login (trial fixes moved to their own piece of work on 27 Nov; from Phase 13 a Fable 5.2 advisor runs the loop, `loop-advisor-fable.md`), 14 calendar of booked jobs, 15 feedback, 16 car photos on notes (built, switched off), 17 clean-up and hardening, 18 car icons, 19 native apps.
 - **No Main yard.** Only Moorhouse and St David St. "Move to main yard" goes, and nothing replaces it.
 - **The map gets the whole tab,** fits the device, zooms, never scrolls sideways; groomers land on the Map after signing in.
 - **Groomers can edit yard layouts** for the trial (Eyad sets up the real yards). Review later (Phase 17).
