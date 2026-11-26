@@ -160,12 +160,19 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(staffNameProblem(`  ${'x'.repeat(30)}  `)).toBeNull()
   })
 
-  it('a name with a bracket of any kind is refused, so nobody passes as KP', () => {
+  it('a name has only letters, marks, spaces, hyphens and apostrophes, so nobody passes as KP', () => {
     const brackets = ['Rosie (KP)', 'rosie (kp)   ', 'Rosie (KP)\u200b', 'Rosie \uff08KP\uff09', 'Rosie [KP]', 'Rosie {KP}', 'Rosie <KP>', '(Rosie']
     // Look-alikes that NFKC leaves alone: ornament, mathematical, tortoise-shell and angle brackets.
     const lookAlikes = ['\u2768KP\u2769', '\u27eeKP\u27ef', '\u2e28KP\u2e29', '\u2985KP\u2986', '\u3014KP\u3015', '\u2329KP\u232a', '\u2039KP\u203a']
-    for (const name of [...brackets, ...lookAlikes.map((b) => `Rosie ${b}`)]) expect(staffNameProblem(name), name).toBe("Names can't have brackets.")
-    for (const name of ['Rosie KP', 'Karlos', 'M\u0101rama', 'Mary-Jane', "O'Brien"]) expect(staffNameProblem(name), name).toBeNull()
+    // A zero-width space, digits, an emoji, an underscore and a full stop.
+    const others = ['Rosie\u200bKP', 'Rosie2', 'Rosie \u{1f600}', 'Rosie_KP', 'Rosie.KP']
+    for (const name of [...brackets, ...lookAlikes.map((b) => `Rosie ${b}`), ...others]) {
+      expect(staffNameProblem(name), name).toBe('Names can only have letters, spaces, hyphens and apostrophes.')
+    }
+    const fine = ['Rosie KP', 'Karlos', 'M\u0101rama', 'Mary-Jane', "O'Brien", 'O\u2019Brien', 'Zo\u00eb', 'Nguy\u1ec5n', 'Nguye\u0302\u0303n']
+    for (const name of fine) expect(staffNameProblem(name), name).toBeNull()
+    for (const s of STAFF) expect(staffNameProblem(s.name), s.name).toBeNull()
+    expect(staffNameProblem(ADMIN.name)).toBeNull()
   })
 
   it('a work email is blank (none) or looks like an address, up to 254 characters', () => {

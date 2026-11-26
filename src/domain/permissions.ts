@@ -136,17 +136,15 @@ export function pinResetProblem(me: Staff, target: Staff | undefined): string | 
 }
 
 /**
- * Brackets of any kind, after NFKC: the ASCII ones plus the look-alikes NFKC leaves alone (ornament, mathematical,
- * tortoise-shell, corner and angle brackets, ‹ ›). The same class as private.clean_name.
+ * The same rule as private.clean_name in the database, which is a little stricter (it misses the newest Unicode letters
+ * and allows only the common combining accents), so a name the database accepts always passes here.
  */
-const NAME_BRACKETS = /[[\](){}<>❨-❵⟦-⟯⦃-⦘⸢-⸩〈-〛‹›]/u
-
-/** Same as private.clean_name in the database. */
 export function staffNameProblem(name: string): string | null {
   const v = name.trim()
   if (v.length < 1 || v.length > 30) return 'A name needs 1 to 30 characters.'
-  // The admin's jobs show "<name> (KP)", so nobody else can pass as KP: no brackets of any kind, look-alikes included.
-  return NAME_BRACKETS.test(v.normalize('NFKC')) ? "Names can't have brackets." : null
+  // The admin's jobs show "<name> (KP)", so nobody else can pass as KP: after NFKC only letters, marks, spaces,
+  // hyphens and apostrophes, so no bracket or look-alike gets through.
+  return /^[\p{L}\p{M} '’-]+$/u.test(v.normalize('NFKC')) ? null : 'Names can only have letters, spaces, hyphens and apostrophes.'
 }
 
 /**
