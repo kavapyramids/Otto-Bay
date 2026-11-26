@@ -1,5 +1,5 @@
 import type { LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, Section, Slot, Staff, Task, TaskPhoto, Yard } from '../domain/types.ts'
+import type { Car, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
 import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { Database } from './database.types.ts'
@@ -24,7 +24,7 @@ export const toHistoryRow = (r: Database['public']['Views']['job_history']['Row'
   id: r.id!,
   kind: r.kind as HistoryKind,
   at: new Date(r.at!).toISOString(),
-  type: r.type,
+  type: r.type as TaskType | null,
   rego: r.rego,
   askedBy: r.asked_by!,
   flagged: r.flagged ?? false,
@@ -57,9 +57,10 @@ export function saveYardLayoutArgs(layout: YardLayout): Args<'save_yard_layout'>
 
 export const toCar = (r: Row<'cars'>): Car => ({ rego: r.rego, make: r.make, colour: r.colour, yardId: r.yard_id, slot: r.slot, status: r.status })
 
+/** The database keeps 'Move to main yard' in its job type list but no row has it (20261202000000_two_yards.sql). */
 export const toTask = (r: Row<'tasks'>): Task => ({
   id: r.id,
-  type: r.type,
+  type: r.type as TaskType,
   details: r.details,
   rego: r.rego,
   priority: r.priority,

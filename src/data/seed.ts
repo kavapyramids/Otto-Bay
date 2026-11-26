@@ -17,7 +17,6 @@ export const STAFF: Staff[] = [
 ]
 
 export const YARDS: Yard[] = [
-  { id: 'main', name: 'Main' },
   { id: 'moorhouse', name: 'Moorhouse' },
   { id: 'st-david', name: 'St David St' },
 ]
@@ -26,7 +25,7 @@ export const YARDS: Yard[] = [
  * Stand-in layout using the v0.1.0 demo's scheme: a left fence (L-n, side-on), middle rows (Mr-n, nose-in)
  * and right rows (Rr-n, side-on). Positions are in the demo's pixel grid. The same sections are made in the
  * Phase 6 yard layout migration from the live slots.
- * ponytail: stand-in sizes until the real yards are measured; Tracy or RJ enter those in the yard editor.
+ * ponytail: stand-in sizes until the real yards are measured; a groomer, Tracy or RJ enters those in the yard editor.
  */
 function standIn(yardId: string, fence: number, middle: [rows: number, bays: number], right: [rows: number, bays: number]): Section[] {
   const at = (prefix: string) => `${yardId}-${prefix}`
@@ -38,7 +37,6 @@ function standIn(yardId: string, fence: number, middle: [rows: number, bays: num
 }
 
 export const SECTIONS: Section[] = [
-  ...standIn('main', 6, [3, 4], [3, 6]),
   ...standIn('moorhouse', 4, [2, 4], [2, 5]),
   ...standIn('st-david', 0, [2, 3], [1, 6]),
 ]
@@ -47,14 +45,14 @@ export const SLOTS: Slot[] = SECTIONS.flatMap(sectionBays)
 
 /**
  * Made-up regos only, with a mix of statuses. Kept in step with private.seed_cars() in
- * supabase/migrations/20261123000000_car_status.sql (a test checks they match).
+ * supabase/migrations/20261202000000_two_yards.sql (a test checks they match).
  */
 export const CARS: Car[] = [
-  { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'main', slot: 'L-1', status: 'ready' },
-  { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'main', slot: 'M1-2', status: 'needs_groom' },
-  { rego: 'GBA303', make: 'Toyota Hilux', colour: 'Black', yardId: 'main', slot: 'R2-4', status: 'sold' },
-  { rego: 'GBA414', make: 'Toyota C-HR', colour: 'White', yardId: 'main', slot: 'L-3', status: 'ready' },
-  { rego: 'GBA525', make: 'Toyota Highlander', colour: 'Grey', yardId: 'main', slot: 'M2-3', status: 'on_hold' },
+  { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'moorhouse', slot: 'L-1', status: 'ready' },
+  { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'needs_groom' },
+  { rego: 'GBA303', make: 'Toyota Hilux', colour: 'Black', yardId: 'moorhouse', slot: 'R2-4', status: 'sold' },
+  { rego: 'GBA414', make: 'Toyota C-HR', colour: 'White', yardId: 'moorhouse', slot: 'L-3', status: 'ready' },
+  { rego: 'GBA525', make: 'Toyota Highlander', colour: 'Grey', yardId: 'st-david', slot: 'M2-3', status: 'on_hold' },
   { rego: 'GBB404', make: 'Toyota Yaris', colour: 'Blue', yardId: 'moorhouse', slot: 'M1-1', status: 'needs_groom' },
   { rego: 'GBB505', make: 'Toyota Land Cruiser', colour: 'Silver', yardId: 'moorhouse', slot: 'R1-3', status: 'ready' },
   { rego: 'GBB616', make: 'Toyota Prius', colour: 'Silver', yardId: 'moorhouse', slot: 'R2-2', status: 'needs_groom' },
@@ -68,11 +66,11 @@ export type HistoryRow = [number, string, number, number, TaskType, Priority | n
 
 /**
  * About a week of finished jobs, so the reports have something to show. Kept in step with the history rows in
- * supabase/migrations/20261122000100_demo_story.sql (a test checks they match). A flag note marks the job flagged.
+ * supabase/migrations/20261202000000_two_yards.sql (a test checks they match). A flag note marks the job flagged.
  */
 export const HISTORY: HistoryRow[] = [
   [6, '08:10', 8, 35, 'Groom car', null, 'rosie', 'GBA202', null, null],
-  [6, '09:05', 20, 25, 'Move to main yard', 'medium', 'tracy', 'GBB505', null, null],
+  [6, '09:05', 20, 25, 'Move to storage yard', 'medium', 'tracy', 'GBB505', null, null],
   [6, '10:30', 12, 40, 'Customer pickup prep', 'high', 'martin', 'GBA414', 90, null],
   [6, '13:15', 35, 20, 'Drop off for work', null, 'kiz', 'GBC606', null, null],
   [6, '15:40', 10, 30, 'Groom car', 'low', 'jean', 'GBB616', null, null],
@@ -84,7 +82,7 @@ export const HISTORY: HistoryRow[] = [
   [5, '14:30', 22, 40, 'Groom car', 'low', 'kiz', 'GBC838', null, null],
   [5, '16:05', 8, 20, 'Other', null, 'jean', 'GBA202', null, null],
   [4, '08:15', 10, 30, 'Groom car', null, 'tama', 'GBA414', null, null],
-  [4, '09:00', 30, 25, 'Move to main yard', 'medium', 'rosie', 'GBB616', null, null],
+  [4, '09:00', 30, 25, 'Move to storage yard', 'medium', 'rosie', 'GBB616', null, null],
   [4, '10:45', 12, 45, 'Customer pickup prep', 'high', 'tracy', 'GBC606', 120, null],
   [4, '11:30', 45, 20, 'Drop off for work', null, 'martin', 'GBA525', 60, null],
   [4, '13:50', 15, 35, 'Groom car', null, 'jean', 'GBB505', null, null],
@@ -97,7 +95,7 @@ export const HISTORY: HistoryRow[] = [
   [3, '14:40', 15, 20, 'Other', 'low', 'jean', 'GBB616', null, null],
   [3, '16:15', 8, 30, 'Drop off for work', null, 'kiz', 'GBC606', null, null],
   [2, '07:50', 12, 35, 'Groom car', null, 'rosie', 'GBA414', null, null],
-  [2, '08:55', 18, 25, 'Move to main yard', 'medium', 'rj', 'GBB505', null, null],
+  [2, '08:55', 18, 25, 'Move to storage yard', 'medium', 'rj', 'GBB505', null, null],
   [2, '10:20', 10, 40, 'Customer pickup prep', 'high', 'martin', 'GBA525', 75, null],
   [2, '12:00', 30, 20, 'Airport pickup', null, 'tama', 'GBC727', null, null],
   [2, '13:30', 25, 35, 'Groom car', 'low', 'jean', 'GBA101', null, null],
@@ -110,7 +108,7 @@ export const HISTORY: HistoryRow[] = [
   [1, '15:30', 20, 35, 'Groom car', null, 'jean', 'GBA414', null, null],
 ]
 
-/** Charlie's finished jobs (Phase 8), in the same shape. Kept in step with the `charlie` rows in the Phase 8 migration. */
+/** Charlie's finished jobs (Phase 8), in the same shape. Kept in step with the `charlie` rows in private.seed_tasks(). */
 export const CHARLIE_HISTORY: HistoryRow[] = [
   [3, '09:40', 10, 30, 'Groom car', null, 'tama', 'GBA202', null, null],
   [2, '11:15', 15, 25, 'Move to storage yard', 'medium', 'kiz', 'GBC727', 60, null],
@@ -233,7 +231,7 @@ export function sampleTasks(now: Date): Task[] {
     {
       ...base,
       id: 'today-5',
-      type: 'Move to main yard',
+      type: 'Groom car',
       details: 'Front line for the weekend',
       rego: 'GBC838',
       priority: 'medium',

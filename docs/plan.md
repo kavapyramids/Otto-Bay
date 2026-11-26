@@ -22,8 +22,7 @@ Original target (passed): a working concept for Toyota management on 24 November
 | Rosie, Martin, Tama, Kiz, Jean | Sales | 1 | Office |
 | Eyad | Groomer | n/a | Groomer |
 
-- **Three yards, each with its own map:**
-  - **Main display yard** at the CBD dealership.
+- **Two yards, each with its own map** (the Main display yard was dropped in Phase 12, Karlos 26 Nov 2026):
   - **Moorhouse** storage yard.
   - **St David Street** storage yard.
 
@@ -35,12 +34,12 @@ Original target (passed): a working concept for Toyota management on 24 November
 - **Up next:** the queue, **sorted automatically** (rules in section 2).
 - **Start**, then **Finish**. Finish opens an optional box for **a note or feedback**, plus a **"Flag a problem"** tick (for example, "car not where the map says"). Then it's done, and the next task comes up.
 - **Done today:** today's finished tasks, resetting each day.
-- **Yards:** switch between Main, Moorhouse and St David St. Only the groomer can add, move or remove cars, including moving a car from one yard to another.
+- **Yards:** switch between Moorhouse and St David St. Only the groomer can add, move or remove cars, including moving a car from one yard to another.
 
 ### Office dashboard (desktop-first, works on phone)
 - **Groomer status:** Available, Busy (on what) or Off, with a count of queued tasks.
 - **New task:**
-  - Task type: Groom car, Move to main yard, Move to storage yard, Drop off for work, Airport pickup, Customer pickup prep, Other.
+  - Task type: Groom car, Move to storage yard, Drop off for work, Airport pickup, Customer pickup prep, Other.
   - Rego, picked from cars in the yards or typed, plus details.
   - Optional **priority** (Low, Medium or High). If left blank it counts as Medium.
   - Optional **Start by** or **Done by** time.
@@ -149,7 +148,7 @@ Versions were checked on npm on 20 Nov 2026. The exact versions get pinned by `p
 
 ### Data (Supabase tables)
 - `staff`: name, role (`groomer` / `sales` / `manager` / `gm`), rank, linked to a login
-- `yards`: Main, Moorhouse, St David St
+- `yards`: Moorhouse, St David St
 - `slots`: yard, label, position, direction
 - `cars`: rego, make/model, colour, slot (blank if not in a yard)
 - `tasks`: type, details, rego/car, priority, start_by, done_by, created_by, assigned_to, status (`queued` / `in_progress` / `done` / `cancelled`), started_at, finished_at, finish_note, flagged
@@ -221,10 +220,10 @@ Validation each step: `npm run test`, `npm run build`, and a click-through in th
 - The project belongs to **KP Enterprise**.
 - Time doesn't reorder the queue. Cards go white, yellow, orange, then red, with a countdown clock.
 - An urgent task goes to the top of Eyad's queue and doesn't interrupt his current task.
-- Three yards are mapped: Main, Moorhouse and St David St.
+- Two yards are mapped: Moorhouse and St David St (Main was dropped in Phase 12).
 
 - KP Enterprise is a **partnership**. The footer reads "© 2026 KP Enterprise".
 - The repo stays on `kavapyramids` (KP Enterprise's GitHub account).
 
 ## 9. Still to come (doesn't block the build)
-- **Yard sizes:** Karlos will confirm. Until then, the three yards use stand-in layouts, and real slot counts are a data change only.
+- **Yard sizes:** Karlos will confirm. Until then, the two yards use stand-in layouts, and real slot counts are a data change only.

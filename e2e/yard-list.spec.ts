@@ -13,10 +13,10 @@ test('on a phone the Map tab is a list that fits the screen; a tapped car shows 
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
-  const list = page.getByRole('group', { name: 'Main yard bays' })
+  const list = page.getByRole('group', { name: 'Moorhouse yard bays' })
   await expect(list.getByRole('heading', { name: 'Left fence' })).toBeVisible()
   const fits = await page.evaluate(() => {
-    const el = document.querySelector('[aria-label="Main yard bays"]')!
+    const el = document.querySelector('[aria-label="Moorhouse yard bays"]')!
     return document.documentElement.scrollWidth <= document.documentElement.clientWidth && el.scrollWidth <= el.clientWidth
   })
   expect(fits, 'sideways scroll').toBe(true)
@@ -31,7 +31,7 @@ test('on a phone the Map tab is a list that fits the screen; a tapped car shows 
   await expect(page.locator('div[tabindex="-1"]').filter({ has: panel })).toBeFocused()
 
   await page.getByRole('button', { name: 'Map', exact: true }).click()
-  await expect(page.getByRole('group', { name: 'Main yard map' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Moorhouse yard map' })).toBeVisible()
   await expect(list).toHaveCount(0)
 })
 
@@ -40,7 +40,7 @@ test('on a phone a link to a car lands on its row', async ({ page, isMobile }) =
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await page.goto('/yards?car=GBA303')
-  const row = page.getByRole('group', { name: 'Main yard bays' }).getByRole('button', { name: /GBA303/ })
+  const row = page.getByRole('group', { name: 'Moorhouse yard bays' }).getByRole('button', { name: /GBA303/ })
   await expect(row).toHaveAttribute('aria-pressed', 'true')
   await expect(row).toBeInViewport()
   await expect(page.getByText('Toyota Hilux').last()).toBeVisible()
@@ -51,6 +51,6 @@ test('on a laptop there is no List / Map toggle and the map is drawn', async ({ 
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
-  await expect(page.getByRole('group', { name: 'Main yard map' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Moorhouse yard map' })).toBeVisible()
   await expect(page.getByRole('group', { name: 'Show the yard as' })).toHaveCount(0)
 })

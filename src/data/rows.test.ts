@@ -71,16 +71,16 @@ describe('database rows to app shapes', () => {
       shiftStatus: 'on_break',
       active: false,
     })
-    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'main', slot: 'L-1', status: 'sold' })).toEqual({
+    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'sold' })).toEqual({
       rego: 'GBA101',
       make: 'Toyota RAV4',
       colour: 'White',
-      yardId: 'main',
+      yardId: 'moorhouse',
       slot: 'L-1',
       status: 'sold',
     })
-    expect(toSlot({ yard_id: 'main', code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' })).toEqual({
-      yardId: 'main',
+    expect(toSlot({ yard_id: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' })).toEqual({
+      yardId: 'moorhouse',
       code: 'L-1',
       x: 14,
       y: 30,
@@ -123,11 +123,11 @@ describe('app shapes to function arguments', () => {
   })
 
   it('saves a parked car with its bay, and an unparked one without', () => {
-    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'main', slot: 'L-1', status: 'ready' }, true)).toEqual({
+    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'moorhouse', slot: 'L-1', status: 'ready' }, true)).toEqual({
       p_rego: 'GBA101',
       p_make: 'Toyota RAV4',
       p_colour: 'White',
-      p_yard: 'main',
+      p_yard: 'moorhouse',
       p_slot: 'L-1',
       p_is_new: true,
     })
@@ -141,17 +141,17 @@ describe('app shapes to function arguments', () => {
 })
 
 describe('yard layouts', () => {
-  const section = { id: 's1', yardId: 'main', name: 'Left fence', prefix: 'L', rows: 1, bays: 2, facing: 'left' as const, x: 14, y: 30 }
+  const section = { id: 's1', yardId: 'moorhouse', name: 'Left fence', prefix: 'L', rows: 1, bays: 2, facing: 'left' as const, x: 14, y: 30 }
 
   it('maps a section row', () => {
-    expect(toSection({ id: 's1', yard_id: 'main', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 })).toEqual(section)
+    expect(toSection({ id: 's1', yard_id: 'moorhouse', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 })).toEqual(section)
   })
 
   it('sends the whole yard: name, sections and bays, in the shape save_yard_layout reads', () => {
-    const slot = { yardId: 'main', code: 'L-1', x: 14, y: 30, vertical: false, sectionId: 's1' }
-    expect(saveYardLayoutArgs({ yardId: 'main', name: ' Main ', sections: [section], slots: [slot] })).toEqual({
-      p_yard: 'main',
-      p_name: ' Main ',
+    const slot = { yardId: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, sectionId: 's1' }
+    expect(saveYardLayoutArgs({ yardId: 'moorhouse', name: ' Moorhouse ', sections: [section], slots: [slot] })).toEqual({
+      p_yard: 'moorhouse',
+      p_name: ' Moorhouse ',
       p_sections: [{ id: 's1', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 }],
       p_slots: [{ code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' }],
     })

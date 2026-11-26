@@ -39,8 +39,8 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await expectNoSidewaysScroll(page)
 
   // The rego's location links to its bay on the yard map.
-  await now.getByRole('link', { name: 'Main, middle row 1, bay 2' }).click()
-  await expect(page.getByRole('button', { name: 'Main', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await now.getByRole('link', { name: 'Moorhouse, middle row 1, bay 2' }).click()
+  await expect(page.getByRole('button', { name: 'Moorhouse', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'GBA202, middle row 1, bay 2' })).toHaveAttribute('aria-pressed', 'true')
 
   // 3. Rosie sends another while Eyad is busy: the one-job lock asks first.
@@ -83,7 +83,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await expect(dialog.getByText("Photos aren't saved in demo mode.")).toBeVisible()
   await dialog.getByRole('button', { name: 'Done' }).click()
   // Martin's Any-groomer job is now top of Up next, ahead of Jean's own.
-  await expect(page.getByRole('article', { name: 'Move to main yard GBC838' }).getByRole('button', { name: "I'm on it" })).toBeVisible()
+  await expect(page.getByRole('article', { name: 'Groom car GBC838' }).getByRole('button', { name: "I'm on it" })).toBeVisible()
   await expect(page.locator('summary').filter({ hasText: 'Done today' })).toContainText('3')
   await expectNoSidewaysScroll(page)
 
