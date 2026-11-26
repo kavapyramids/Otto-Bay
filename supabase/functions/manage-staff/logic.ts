@@ -14,6 +14,15 @@ export type StaffRequest =
   | { action: 'set_active'; staffId: string; active: boolean }
   | { action: 'change_pin'; oldPin: string; newPin: string; captchaToken: string | null }
 
+/** Tracy and RJ, and KP's admin login (Phase 13). The database checks it again. */
+export const canManageStaff = (role: string | undefined): boolean => role === 'manager' || role === 'gm' || role === 'admin'
+
+/** An admin login is never added, reset or turned off from the app: only by KP, with scripts/create-admin.mjs. */
+export const ADMIN_LOCKED = 'This login is managed by KP Enterprise.'
+
+/** Why nobody may act on this login (its role as the database holds it, never as the request says), or null. */
+export const targetRefusal = (role: string | undefined): string | null => (role === 'admin' ? ADMIN_LOCKED : null)
+
 const NONSENSE = "That request didn't make sense."
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
