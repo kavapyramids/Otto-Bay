@@ -4,17 +4,20 @@
 -- definition with the admin case added, nothing else changed. `create or replace` keeps every grant as it was.
 set local lock_timeout = '5s';
 
--- Nobody can pass as KP in history: the admin's jobs show "<name> (KP)", so a name with a bracket of any kind is
--- refused. NFKC first, so full-width brackets count too, and the class names the look-alikes NFKC leaves alone
--- (ornament, mathematical, tortoise-shell, corner and angle brackets, ‹ ›). Same rule as staffNameProblem in the app.
--- First names never need brackets.
+-- Nobody can pass as KP in history: the admin's jobs show "<name> (KP)". After NFKC a name may have only letters,
+-- combining accents (U+0300 to U+036F), spaces, hyphens and apostrophes (' and ’), so no bracket or look-alike gets
+-- through. The app's staffNameProblem allows any letter and any combining mark; this is the stricter of the two:
+-- [[:alpha:]] here (UTF8, ICU en-US) misses letters added in Unicode 16 and 17 and has no class for marks, so marks
+-- outside that one block are refused here only. A name it accepts is never refused by the app.
 create or replace function private.clean_name(p_name text) returns text
 language plpgsql immutable set search_path = '' as $$
 declare
   v text := trim(coalesce(p_name, ''));
 begin
   if length(v) not between 1 and 30 then raise exception 'A name needs 1 to 30 characters.'; end if;
-  if normalize(v, NFKC) ~ '[][(){}<>❨-❵⟦-⟯⦃-⦘⸢-⸩〈-〛‹›]' then raise exception 'Names can''t have brackets.'; end if;
+  if normalize(v, NFKC) !~ U&'^[[:alpha:]\0300-\036F ''\2019-]+$' then
+    raise exception 'Names can only have letters, spaces, hyphens and apostrophes.';
+  end if;
   return v;
 end $$;
 

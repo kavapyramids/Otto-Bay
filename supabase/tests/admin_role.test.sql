@@ -245,9 +245,10 @@ select is((select row(name, role, active)::text from public.staff where id = 'aa
 select is((select count(*)::int from public.staff_emails where staff_id = 'aaaaaaaa-0000-4000-8000-000000000001'), 0,
   'the admin still has no work email');
 
--- Nobody can pass as KP in history: a name with a bracket of any kind (after NFKC, so full-width ones too) is refused.
+-- Nobody can pass as KP in history: after NFKC a name may have only letters, combining marks, spaces, hyphens and
+-- apostrophes, so no bracket or look-alike of any kind gets through.
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', nm, 'sales')),
-  'P0001: Names can''t have brackets.', 'update_staff refuses the name ' || quote_literal(nm) || ' from ' || label)
+  'P0001: Names can only have letters, spaces, hyphens and apostrophes.', 'update_staff refuses the name ' || quote_literal(nm) || ' from ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000001', 'an admin')) v (who, label),
      (values ('Sal (KP)'), ('sal (kp)   '), ('Sal (KP)' || U&'\200B'), ('Sal ' || U&'\FF08' || 'KP' || U&'\FF09'),
              ('Sal [KP]'), ('Sal {KP}'), ('Sal <KP>'), ('(Sal'),
@@ -255,17 +256,24 @@ from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-00
              ('Sal ' || U&'\2768' || 'KP' || U&'\2769'), ('Sal ' || U&'\27EE' || 'KP' || U&'\27EF'),
              ('Sal ' || U&'\2E28' || 'KP' || U&'\2E29'), ('Sal ' || U&'\2985' || 'KP' || U&'\2986'),
              ('Sal ' || U&'\3014' || 'KP' || U&'\3015'), ('Sal ' || U&'\2329' || 'KP' || U&'\232A'),
-             ('Sal ' || U&'\2039' || 'KP' || U&'\203A')) n (nm);
+             ('Sal ' || U&'\2039' || 'KP' || U&'\203A'),
+             -- A zero-width space, digits, an emoji, an underscore and a full stop.
+             ('Sal' || U&'\200B' || 'KP'), ('Sal2'), ('Sal ' || U&'\+01F600'), ('Sal_KP'), ('Sal.KP')) n (nm);
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
   format('select public.add_staff(%L, %L, %L, %L)', 'cccccccc-0000-4000-8000-000000000002', 'tnewtwo', 'New (KP) ', 'groomer')),
-  'P0001: Names can''t have brackets.', 'add_staff refuses a name with brackets');
-select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
-  format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', 'Sal KP', 'sales')),
-  'ok', 'a name with KP but no brackets is fine');
+  'P0001: Names can only have letters, spaces, hyphens and apostrophes.', 'add_staff refuses a name with brackets');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
   format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', nm, 'sales')),
   'ok', 'a name like ' || quote_literal(nm) || ' is fine')
-from (values ('M' || U&'\0101' || 'rama'), ('Mary-Jane'), ('O''Brien')) n (nm);
+from (values ('Sal KP'), ('M' || U&'\0101' || 'rama'), ('Mary-Jane'), ('O''Brien'), ('O' || U&'\2019' || 'Brien'), ('Zo' || U&'\00EB'),
+             ('Nguy' || U&'\1EC5' || 'n'), ('Nguye' || U&'\0302\0303' || 'n')) n (nm);
+-- The length rule and the value returned are unchanged: trimmed, as typed (not normalised).
+select is(private.clean_name('  Nguye' || U&'\0302\0303' || 'n  '), 'Nguye' || U&'\0302\0303' || 'n', 'clean_name returns the trimmed name as typed');
+select throws_ok($$select private.clean_name(repeat('a', 31))$$, 'P0001', 'A name needs 1 to 30 characters.', 'a name over 30 characters is refused');
+select throws_ok($$select private.clean_name('   ')$$, 'P0001', 'A name needs 1 to 30 characters.', 'a blank name is refused');
+-- Every sample name passes.
+select is(private.clean_name(nm), nm, 'the sample name ' || nm || ' passes')
+from (values ('Charlie'), ('Eyad'), ('Jean'), ('Kiz'), ('Martin'), ('RJ'), ('Rosie'), ('Tama'), ('Tracy'), ('Karlos')) n (nm);
 
 -- 4. Names on the admin's jobs still resolve for everyone ---------------------------------------------------------
 -- (The staff table stays readable to every signed-in person; the lists that hide the admin are filtered in the app.)
