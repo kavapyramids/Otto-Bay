@@ -9,6 +9,7 @@
 //   and every session the person had is ended. It does not sign them in. The PIN is set and checked only as
 //   pinPassword(PIN, PIN_PEPPER) (see _shared/guard.ts; the raw PIN too during the changeover), so without PIN_PEPPER
 //   both actions are refused, like without the robot-check secret.
+// Phase 13: KP's admin login never gets a link or a reset here (it has no work email anyway).
 // Never logged: the token or its hash, the PIN, the email address, the robot-check token, the request body or the IP.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
@@ -23,7 +24,6 @@ declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
 /** Same as send-alerts: the production address when APP_URL isn't set. */
 const PRODUCTION = 'https://groomers-bay.vercel.app'
 const NOT_WORKING = { error: "Something went wrong and it didn't finish. Try again." }
-
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return reply(405, { error: 'Use POST.' })
@@ -73,6 +73,12 @@ Deno.serve(async (req) => {
  * the address as typed). The caller's reply doesn't depend on any of it.
  */
 async function requestLink(admin: SupabaseClient, email: string, ipHash: string, ipUnknown: boolean, adminKey: string): Promise<void> {
+  // Belt and braces (Phase 13): an admin login has no work email and the database won't give it one, but if one ever
+  // did, it gets no link at all, the same as an email that can't be anyone's. Asked for every email, so the reply
+  // takes the same path either way.
+  const { data: owner, error: ownerError } = await admin.from('staff_emails').select('staff(role)').eq('work_email', email).maybeSingle()
+  if (ownerError) throw new Error(`read owner (${ownerError.code ?? 'no code'})`)
+  if ((owner as { staff: { role: string } | null } | null)?.staff?.role === 'admin') return
   const token = newResetToken()
   const { data, error } = await admin.rpc('pin_reset_request', {
     p_email: email,
@@ -105,6 +111,15 @@ async function resetPin(admin: SupabaseClient, token: string, newPin: string, ip
   const row = (data as { outcome: string; staff_id: string | null }[] | null)?.[0]
   if (!row) throw new Error('use link (no row)')
   if (row.outcome !== 'ok' || !row.staff_id) return reply(row.outcome === 'too_many' ? 429 : 400, { error: resetRefusal(row.outcome) })
+
+  // Belt and braces (Phase 13): a link is never redeemed for an admin login. Its PIN stays as it was; the reply is the
+  // one for a used link. (The link is already used up by pin_reset_use.)
+  const { data: target, error: targetError } = await admin.from('staff').select('role').eq('id', row.staff_id).maybeSingle()
+  if (targetError) throw new Error(`read target (${targetError.code ?? 'no code'})`)
+  if ((target as { role: string } | null)?.role === 'admin') {
+    console.error('forgot-pin: refused a reset link for an admin login')
+    return reply(400, { error: resetRefusal('expired') })
+  }
 
   const { error: setError } = await admin.auth.admin.updateUserById(row.staff_id, { password, app_metadata: pinMark(newPin) })
   if (setError) throw new Error(`set PIN (${setError.code ?? 'no code'})`)

@@ -17,6 +17,7 @@ import { decodeBase64Url, encodeBase64Url } from 'jsr:@std/encoding@1.0.11/base6
 import * as webpush from 'jsr:@negrel/webpush@0.5.0'
 import {
   alertFor,
+  alertLink,
   entryId,
   readyEmail,
   readyEmailTo,
@@ -199,8 +200,7 @@ async function sendPushes(db: SupabaseClient, entry: AlertEntry, input: AlertInp
   const sent = await Promise.all(
     subs.map((sub) => {
       const { alert, role } = alerts.get(String(sub.staff_id))!
-      const url = role === 'groomer' ? '/groomer' : '/office'
-      return push(db, vapid, sub, JSON.stringify({ title: 'Groomers Bay', body: alert.text, tag, url }), alert.sound)
+      return push(db, vapid, sub, JSON.stringify({ title: 'Groomers Bay', body: alert.text, tag, url: alertLink(role) }), alert.sound)
     }),
   )
   return sent.filter(Boolean).length
