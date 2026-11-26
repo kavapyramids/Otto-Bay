@@ -1,6 +1,6 @@
 # Handoff: Phase 13 (admin login)
 
-**Status: ready to build.** Written 26 Nov 2026, refreshed the same night with Karlos's answers. Loop rules: `loop-phases-12-19.md`. Branch: `phase-13-admin`.
+**Status: ready to build.** Written 26 Nov 2026, refreshed with Karlos's answers and the advisor's calls at the start of the build. Loop rules: `loop-phases-12-19.md`. Branch: `phase-13-admin`.
 
 ## Goal
 **Done when:** Karlos signs in with his own admin login, which can do everything every role can (groomer, sales, Tracy, RJ) and edit everything, and it is live.
@@ -15,9 +15,23 @@
 - **One last clean-up week** comes after Phase 19, before the app is called finished.
 - The feedback inbox (Phase 15) is read by Karlos and Eyad. Eyad is a groomer, so reading feedback is a separate flag, not the admin role.
 
-## Lead's plan (agreed in principle; confirm details while building)
+## Decisions (Karlos, 26 Nov 2026, at the start of the build)
+- **The admin login is locked down.** It has no work email and no Forgot PIN. The Staff page, `manage-staff`, `forgot-pin` and the database functions refuse to reset, change, rename or turn off an admin, and refuse to give an admin a work email. The only ways to change its PIN are Change PIN on Profile (needs the old PIN) and re-running the creation script in Karlos's own terminal.
+- **Admin gets "Reset demo data" too** (the button and `reset_demo`), the same as RJ, while demo mode is on. Reminder: demo mode is still on for live and Eyad's real cars are there, so nobody presses it.
+
+## Advisor's calls (confirm in review)
+- **Rank and reach:** admin has rank 4, above the general manager. Admin can act on every other login on the Staff page (add, change, reset and turn off groomers, sales, managers and general managers). Nobody, including another admin and the admin itself, can act on an admin from the app or the Edge Functions. `rolesToGive` never includes admin for anyone.
+- **Tabs and landing:** My jobs, Map, Office, Reports, Staff. Admin lands on Office after sign-in.
+- **Names:** the role label is "Admin (KP)". Jobs the admin does and history entries show the name as "Karlos (KP)" (the login's name plus " (KP)").
+- **Admin acting as a groomer:** it can claim an Any groomer job, start and finish it, with its own one-job lock, and add photos to its own job. Managers cannot send a job "For" the admin (it is not in the picker). Admin's finished jobs count in "Today so far" but never in the by-groomer report, and the admin never gets a groomer column or a row in the groomers panel.
+- **Hidden from everyone but an admin:** the Staff page list, the sign-in groups in demo mode, the "For" picker, lanes and history filters. An admin sees itself only on its own Profile.
+- **Alerts:** admin is treated like the office (link to `/office`). It is not sent groomer alerts.
+- **Creation script:** `scripts/create-admin.mjs`, modelled on `recover-gm.mjs`. It takes `--project`, `--login` and `--pepper-sha256`, reads the PIN twice at a hidden prompt, refuses a PIN already in use, refuses unless the `admin` role exists in the database, and never prints the PIN. Karlos runs it himself.
+- **Not in the seed:** the admin is not in `seed.ts` or the sample data migration.
+
+## Lead's plan (first draft; the two sections above settle the details and win where they differ)
 - **A new role `admin`,** set only from the database (never from the Staff page), so nobody at Miles can make, change, reset or turn off an admin login.
-- **Hidden from Miles's lists:** never a groomer column, never in the "For" picker, staff lists, the Staff page or the by-groomer report. Jobs it does and history entries show "Karlos (KP)".
+- **Hidden from Miles's lists:** never a groomer column, never in the "For" picker, staff lists, the Staff page or the by-groomer report. Jobs it does and history entries show "Karlos (KP)". (See "Advisor's calls": an admin still sees itself on its own Profile.)
 - **Acting as a groomer:** it can claim, start and finish jobs. Its finished jobs count in "Today so far" but not in the by-groomer report.
 - Every rule in `src/domain/permissions.ts` and every database function that checks a role gets the admin case, test first. Security review required (role checks, RLS, `manage-staff`, `pin-sign-in`, `forgot-pin`).
 - **Making the login:** a script like `scripts/recover-gm.mjs` (it already derives the PIN_PEPPER password and checks `--pepper-sha256`), with the PIN read from a hidden prompt, not an argument. It must refuse a PIN another login already uses (PIN-only sign-in needs unique PINs). Run only after the migration is live, with Karlos's OK.
