@@ -185,32 +185,32 @@ select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
 
 -- 3. Nobody can act on an admin from the app: a general manager, another admin, or the admin itself -----------------
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'aaaaaaaa-0000-4000-8000-000000000001', 'Renamed', 'admin')),
-  '42501: An admin login can''t be changed in the app.', 'update_staff refuses an admin target: ' || label)
+  '42501: This login is managed by KP Enterprise.', 'update_staff refuses an admin target: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label);
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'aaaaaaaa-0000-4000-8000-000000000001', 'Karlos', 'gm')),
-  '42501: An admin login can''t be changed in the app.', 'update_staff refuses changing an admin''s role: ' || label)
+  '42501: This login is managed by KP Enterprise.', 'update_staff refuses changing an admin''s role: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label);
 select is(pg_temp.try_as(who, format('select public.set_staff_active(%L, %s)', 'aaaaaaaa-0000-4000-8000-000000000001', on_off)),
-  '42501: An admin login can''t be changed in the app.', 'set_staff_active refuses an admin: ' || label || ' ' || on_off)
+  '42501: This login is managed by KP Enterprise.', 'set_staff_active refuses an admin: ' || label || ' ' || on_off)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label),
      (values ('false'), ('true')) o (on_off);
 select is(pg_temp.try_as(who, format('select public.set_work_email(%L, %L)', 'aaaaaaaa-0000-4000-8000-000000000001', 'karlos@example.com')),
-  '42501: An admin login can''t be changed in the app.', 'set_work_email refuses an admin: ' || label)
+  '42501: This login is managed by KP Enterprise.', 'set_work_email refuses an admin: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label);
 select is(pg_temp.try_as(who, format('select public.log_pin_reset(%L)', 'aaaaaaaa-0000-4000-8000-000000000001')),
-  '42501: An admin login can''t be changed in the app.', 'log_pin_reset refuses an admin: ' || label)
+  '42501: This login is managed by KP Enterprise.', 'log_pin_reset refuses an admin: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin')) v (who, label);
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.log_pin_reset('aaaaaaaa-0000-4000-8000-000000000001')$$),
   'P0001: Use Change PIN on your Profile.', 'log_pin_reset refuses the admin itself');
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', 'Sal', 'admin')),
-  '42501: An admin login can''t be changed in the app.', 'update_staff refuses making someone an admin: ' || label)
+  '42501: This login is managed by KP Enterprise.', 'update_staff refuses making someone an admin: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000001', 'an admin')) v (who, label);
 select is(pg_temp.try_as(who, format('select public.add_staff(%L, %L, %L, %L)', 'cccccccc-0000-4000-8000-000000000002', 'tnewtwo', 'New', 'admin')),
-  '42501: An admin login can''t be changed in the app.', 'add_staff refuses a new admin: ' || label)
+  '42501: This login is managed by KP Enterprise.', 'add_staff refuses a new admin: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000001', 'an admin')) v (who, label);
 select is((select row(name, role, active)::text from public.staff where id = 'aaaaaaaa-0000-4000-8000-000000000001'),
   '(Karlos,admin,t)', 'the admin login is unchanged');

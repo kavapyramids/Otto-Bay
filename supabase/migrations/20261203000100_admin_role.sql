@@ -27,7 +27,7 @@ declare
 begin
   if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
   if t.role is not distinct from 'admin' or p_role = 'admin' then
-    raise exception 'An admin login can''t be changed in the app.' using errcode = '42501';
+    raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
   end if;
   if (t.id is not null and t.id <> me.id and not private.outranks(me.role, t.role))
      or (p_role is distinct from t.role and not private.outranks(me.role, p_role)) then
@@ -163,7 +163,7 @@ begin
     raise exception 'Only an active login can get a new PIN.';
   end if;
   if t.role = 'admin' then
-    raise exception 'An admin login can''t be changed in the app.' using errcode = '42501';
+    raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
   end if;
   if not private.outranks(me.role, t.role) then
     raise exception 'Only a general manager can reset a manager''s PIN.';
