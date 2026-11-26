@@ -26,7 +26,7 @@
 ## Advisor's calls (confirm in review)
 - **Rank and reach:** admin has rank 4, above the general manager. Admin can act on every other login on the Staff page (add, change, reset and turn off groomers, sales, managers and general managers). Nobody, including another admin and the admin itself, can act on an admin from the app or the Edge Functions. `rolesToGive` never includes admin for anyone.
 - **Tabs and landing:** My jobs, Map, Office, Reports, Staff. Admin lands on Office after sign-in.
-- **Names:** the role label is "Admin (KP)". Jobs the admin does and history entries show the name as "Karlos (KP)" (the login's name plus " (KP)"). No staff name can have brackets of any kind (checked after NFKC, in the database and the app), so nobody else can pass as KP.
+- **Names:** the role label is "Admin (KP)". Jobs the admin does and history entries show the name as "Karlos (KP)" (the login's name plus " (KP)"). A staff name may have only letters, spaces, hyphens and apostrophes (checked after NFKC, in the database and the app), so nobody else can pass as KP.
 - **Admin acting as a groomer:** it can claim an Any groomer job, start and finish it, with its own one-job lock, and add photos to its own job. Managers cannot send a job "For" the admin (it is not in the picker). Admin's finished jobs count in "Today so far" but never in the by-groomer report, and the admin never gets a groomer column or a row in the groomers panel.
 - **Hidden from everyone, an admin included:** the Staff page list, the "For" picker, lanes and the groomers panel. An admin sees itself only on its own Profile.
 - **Shown only to an admin:** the admin in the history filters. (The demo's sign-in picker shows a "KP" group only while the page was opened with `?admin`.)
@@ -115,7 +115,7 @@ Built on `phase-13-admin` in three slices (database, app rules and screens, Edge
 - **Demo:** `?admin` on the first page load adds the KP admin to the demo's sign-in list (dev builds only).
 
 **Decisions** (the advisor's calls and Karlos's answers are in the sections above; these came during the build)
-- Names can't have brackets of any kind, checked after NFKC in the database and the app, so nobody else can pass as "(KP)".
+- Names may have only letters, spaces, hyphens and apostrophes, checked after NFKC in the database and the app, so nobody else can pass as "(KP)". The database is the stricter of the two: it misses letters added in Unicode 16 and 17 and allows only the common combining accents (U+0300 to U+036F). Names already on live are not re-checked, so a login whose name has a digit or other character can't be renamed or changed on the Staff page until its name is fixed.
 - The admin has no work email and no Forgot PIN; the database, `manage-staff`, `forgot-pin` and the Staff page all refuse. Accepted lockout risk is in "The admin's PIN and its accepted risk".
 - `create-admin.mjs` refuses weak PINs (dates, repeats, runs), a PIN another login uses, and a login that exists but isn't an admin. Making a new admin needs `--new`: without it a login that doesn't exist is refused (so a misspelt `--login` never makes a second admin), and with it one that exists is refused. It never prints the PIN.
 - The database's refusals use the app's words ("This login is managed by KP Enterprise.").
@@ -123,7 +123,7 @@ Built on `phase-13-admin` in three slices (database, app rules and screens, Edge
 **Checks (all on the branch)**
 - 614 unit tests in 55 files; typecheck clean; lint 0 errors with the 2 known warnings; build ok.
 - 106 end-to-end tests passed, 4 skipped.
-- 138 of 138 pgTAP checks on the local Supabase stack; the race script 3 of 3; the `create-admin` tests 7 of 7.
+- 165 of 165 pgTAP checks on the local Supabase stack; the race script 3 of 3; the `create-admin` tests 7 of 7.
 - The script and the `manage-staff` refusals were proved end to end on the local stack.
 
 **Reviews:** code, security and database reviews found no critical or high issues. Fixed from them: the claim and start re-check race (both now re-check the caller after the row lock), the `forgot-pin` pre-check (removed; the database decides), the name rule (no brackets), refusing weak PINs in the script, and small app fixes (the admin's "Your day" average, admin wording, tidy-ups, more admin tests).

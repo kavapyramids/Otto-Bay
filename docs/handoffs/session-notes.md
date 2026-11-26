@@ -120,7 +120,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **The admin gets "Reset demo data"** like RJ, while demo mode is on. Nobody presses it on live.
 - **A fresh random 8-number PIN,** typed at the hidden prompt of `scripts/create-admin.mjs`, not the one from chat on 26 Nov.
 - **Lockout risk accepted:** PIN-only sign-in means a flood of wrong tries from outside the yard can lock the admin out for a while.
-- **The advisor's calls** (detail in `phase-13.md`): rank 4 above a GM; the admin acts on every other login but nobody acts on an admin; tabs My jobs, Map, Office, Reports, Staff, landing on Office; shown as "Karlos (KP)", no brackets in any staff name; acts as a groomer with its own one-job lock, counted in Today so far but never in the by-groomer report; hidden from every list and shown only on its own Profile; alerts like the office; not in the seed.
+- **The advisor's calls** (detail in `phase-13.md`): rank 4 above a GM; the admin acts on every other login but nobody acts on an admin; tabs My jobs, Map, Office, Reports, Staff, landing on Office; shown as "Karlos (KP)", staff names only letters, spaces, hyphens and apostrophes; acts as a groomer with its own one-job lock, counted in Today so far but never in the by-groomer report; hidden from every list and shown only on its own Profile; alerts like the office; not in the seed.
 
 ## Next: emailed one-time sign-in code (Karlos, 26 Nov 2026)
 - On "Sign in with email" a person can ask for a random one-time code sent to their work email and sign in with it.
