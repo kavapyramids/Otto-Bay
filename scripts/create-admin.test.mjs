@@ -33,11 +33,32 @@ test('refuses the wrong project, a missing or wrong pepper, a bad digest and a b
 })
 
 test('a PIN is exactly 8 numbers, typed the same twice, and the words never repeat it', () => {
-  assert.equal(pinProblem('12345678', '12345678'), null)
+  assert.equal(pinProblem('13579246', '13579246'), null)
   for (const bad of ['1234567', '123456789', '1234567a', '', ' 12345678']) assert.equal(pinProblem(bad, bad), 'A PIN is 8 numbers.')
-  const words = pinProblem('12345678', '12345679')
+  const words = pinProblem('13579246', '13579247')
   assert.match(words, /didn't match/)
-  assert.ok(!words.includes('1234567'))
+  assert.ok(!words.includes('1357924'))
+})
+
+test('a weak PIN is refused: dates, repeats and runs, and the words never repeat it', () => {
+  const weak = [
+    '25121999', '01012000', '31122099', // DDMMYYYY
+    '12251999', '02292000', // MMDDYYYY
+    '19991225', '20000101', '19000131', // YYYYMMDD
+    '00000000', '77777777', // one digit
+    '12341234', '90019001', // a 4-number block twice
+    '12121212', '09090909', // a 2-number block four times
+    '12345678', '23456789', '87654321', '90123456', '89012345', '32109876', // runs up or down, wrapping too
+  ]
+  for (const pin of weak) {
+    const words = pinProblem(pin, pin)
+    assert.equal(words, 'Pick a random 8-number PIN, not a date, a repeat or a run.', pin)
+    assert.ok(!words.includes(pin.slice(0, 4)))
+  }
+  // Patterns that only look like the above: no real date (month 13, year 1899 or 2100), not a repeat, not a run.
+  for (const pin of ['13579246', '24681357', '10293847', '13131999', '25121899', '01012100', '12341235', '12345679']) {
+    assert.equal(pinProblem(pin, pin), null, pin)
+  }
 })
 
 test('names the login with a capital', () => {

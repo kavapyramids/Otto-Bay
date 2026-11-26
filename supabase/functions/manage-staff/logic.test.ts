@@ -27,6 +27,10 @@ describe('refusalWords', () => {
       expect(refusalWords({ code: '42501', message })).toBe(message)
   })
 
+  it("passes on the database's admin refusal (42501), so the screen says why", () => {
+    expect(refusalWords({ code: '42501', message: ADMIN_LOCKED })).toBe(ADMIN_LOCKED)
+  })
+
   it('keeps anything else back: Postgres permission errors, constraints, bugs and missing codes', () => {
     expect(refusalWords({ code: '42501', message: 'permission denied for function add_staff' })).toBeNull()
     expect(refusalWords({ code: '23505', message: 'duplicate key value violates unique constraint "staff_login_key"' })).toBeNull()

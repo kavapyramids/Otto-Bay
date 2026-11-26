@@ -52,16 +52,17 @@ export function readRequest(body: unknown): StaffRequest | string {
   return { action: 'set_active', staffId: b.staffId, active: b.active }
 }
 
-/** The 42501 refusals the database raises on purpose (private.caller, private.deny, pin_change_check). */
+/** The 42501 refusals the database raises on purpose (private.caller, private.deny, pin_change_check, an admin target). */
 const DELIBERATE_42501 = new Set([
   'You are not signed in as a staff member.',
   'You are not allowed to do that.',
   'This login is turned off. Ask Tracy or RJ.',
+  ADMIN_LOCKED,
 ])
 
 /**
  * The words to show for a database error, or null when it isn't one of the database's own deliberate refusals. Those
- * are a plain `raise exception` (SQLSTATE P0001) and the three 42501s above; anything else (Postgres's own "permission
+ * are a plain `raise exception` (SQLSTATE P0001) and the 42501s above; anything else (Postgres's own "permission
  * denied for ...", a constraint, a bug) is logged by its code and gets the generic reply instead.
  */
 export function refusalWords(error: { code?: string; message: string }): string | null {

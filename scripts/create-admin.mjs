@@ -1,13 +1,18 @@
 // Makes KP's admin login (Phase 13), or gives it a new PIN when it already exists (the forgotten-PIN path: the admin
 // has no work email and no Forgot PIN, and nobody can reset it from the app). The PIN is typed twice at a hidden
 // prompt in this terminal: it is never an argument or an environment variable, never shown, logged or written to a
-// file. Run it only after the Phase 13 migration (the admin role) is applied, with Karlos's OK.
+// file. Run it only after the Phase 13 migration (the admin role) is applied, with Karlos's OK. Type a fresh random
+// 8-number PIN, never one that has been written or said anywhere; the script refuses dates, repeats and runs.
 //
+// Run it in PowerShell. Git Bash's own window (mintty) often gives node no terminal, so the hidden prompt refuses to
+// start there; if you must use Git Bash, put `winpty` in front of `node`.
 // Put the pepper in this shell's environment from your saved copy, so it never lands in the shell history:
 //   PowerShell:  $env:PIN_PEPPER = (Get-Content '<path to your saved copy>' -Raw).Trim()
 //   Git Bash:    read -rs PIN_PEPPER && export PIN_PEPPER      (then paste it; nothing is shown)
-// Then, with the SHA-256 that `supabase secrets list` shows for PIN_PEPPER:
+// Then, with the SHA-256 that `supabase secrets list` shows for PIN_PEPPER on the project you mean:
 //   node --env-file=.env.local scripts/create-admin.mjs --project <project ref> --login <admin login> --pepper-sha256 <digest>
+// --pepper-sha256 only proves your saved copy matches the digest you pass, not that the digest is that project's: take
+// it from `supabase secrets list` for the right project, or the login gets a password the PIN functions can't match.
 // It refuses and changes nothing unless the SHA-256 of the pepper you gave (trimmed) is that digest, the project
 // matches VITE_SUPABASE_URL (`local` for the local stack), the admin role exists, and the PIN is 8 numbers, typed the
 // same twice and nobody else's. A login with that name that isn't an admin is refused too. Afterwards clear the pepper:
@@ -54,9 +59,24 @@ export function argsProblem(argv, env) {
   return null
 }
 
+const WEAK_PIN = 'Pick a random 8-number PIN, not a date, a repeat or a run.'
+
+/** True for 8 numbers that read as a date (DDMMYYYY, MMDDYYYY or YYYYMMDD, years 1900 to 2099), a repeat or a run. */
+export function isWeakPin(pin) {
+  const n = (from, to) => Number(pin.slice(from, to))
+  const date = (day, month, year) => day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 1900 && year <= 2099
+  if (date(n(0, 2), n(2, 4), n(4, 8)) || date(n(2, 4), n(0, 2), n(4, 8)) || date(n(6, 8), n(4, 6), n(0, 4))) return true
+  // One digit 8 times is also a 2-number block four times.
+  if (pin.slice(0, 4) === pin.slice(4) || pin === pin.slice(0, 2).repeat(4)) return true
+  // Straight runs up or down, wrapping past 9 or 0 (90123456).
+  const steps = [...pin].slice(1).map((d, i) => (Number(d) - Number(pin[i]) + 10) % 10)
+  return steps.every((s) => s === 1) || steps.every((s) => s === 9)
+}
+
 /** Why these two typed PINs can't be used, or null. Never repeats the PIN. */
 export function pinProblem(first, second) {
   if (!isNewPin(first)) return NEW_PIN_SHAPE
+  if (isWeakPin(first)) return WEAK_PIN
   if (first !== second) return "The two PINs didn't match. Nothing was changed."
   return null
 }
@@ -104,6 +124,11 @@ async function main() {
   if (!process.stdin.isTTY) fail('Run this in your own terminal: the PIN is typed at a hidden prompt.')
   const pepper = readPepper(env.PIN_PEPPER, 'create-admin')
   const login = arg(argv, 'login')
+  // The PIN is asked for and checked first, so a weak or mistyped one never reaches the database.
+  const pin = await askHidden(`8-number PIN for ${login}: `)
+  const again = await askHidden('Type it again: ')
+  const pinWords = pinProblem(pin, again)
+  if (pinWords) fail(pinWords)
   const db = createClient(env.VITE_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
 
   // The admin role exists only once the Phase 13 migration is applied; before that Postgres refuses the value (22P02).
@@ -113,11 +138,6 @@ async function main() {
   const { data: existing, error: findError } = await db.from('staff').select('id, name, role').eq('login', login).maybeSingle()
   if (findError) fail(`Could not read the staff list: ${findError.message}`)
   if (existing && existing.role !== 'admin') fail(`${login} is already a login and not an admin. Nothing was changed.`)
-
-  const pin = await askHidden(existing ? `New 8-number PIN for ${existing.name}: ` : `8-number PIN for the new admin login ${login}: `)
-  const again = await askHidden('Type it again: ')
-  const pinWords = pinProblem(pin, again)
-  if (pinWords) fail(pinWords)
 
   // Nobody else's PIN, in either form (the same check manage-staff makes; the words never say whose).
   const password = await pinPassword(pin, pepper)
@@ -146,7 +166,11 @@ async function main() {
   if (rowError) {
     // No staff row, so the Auth login goes too.
     const { error: undo } = await db.auth.admin.deleteUser(id)
-    fail(`Could not add the staff row: ${rowError.message}${undo ? ` (and the Auth login ${login} is left over: ${undo.message})` : ''}`)
+    if (undo) {
+      fail(`Could not add the staff row: ${rowError.message}. Removing the new Auth login failed too (${undo.message}). ` +
+        `To clean up, delete the Auth user ${login}@groomersbay.test in the Supabase dashboard (Authentication, Users), then run this again.`)
+    }
+    fail(`Could not add the staff row: ${rowError.message}. Nothing was left behind.`)
   }
   const { error: logError } = await db.from('task_log').insert({ staff_id: id, action: 'staff_added', target_staff_id: id })
   if (logError) console.error(`The login is made, but the history row failed: ${logError.message}`)

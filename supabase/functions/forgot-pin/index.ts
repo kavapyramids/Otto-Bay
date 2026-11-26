@@ -73,12 +73,7 @@ Deno.serve(async (req) => {
  * the address as typed). The caller's reply doesn't depend on any of it.
  */
 async function requestLink(admin: SupabaseClient, email: string, ipHash: string, ipUnknown: boolean, adminKey: string): Promise<void> {
-  // Belt and braces (Phase 13): an admin login has no work email and the database won't give it one, but if one ever
-  // did, it gets no link at all, the same as an email that can't be anyone's. Asked for every email, so the reply
-  // takes the same path either way.
-  const { data: owner, error: ownerError } = await admin.from('staff_emails').select('staff(role)').eq('work_email', email).maybeSingle()
-  if (ownerError) throw new Error(`read owner (${ownerError.code ?? 'no code'})`)
-  if ((owner as { staff: { role: string } | null } | null)?.staff?.role === 'admin') return
+  // An admin login gets no link: pin_reset_request answers 'none' for it and counts it like an unknown email.
   const token = newResetToken()
   const { data, error } = await admin.rpc('pin_reset_request', {
     p_email: email,
