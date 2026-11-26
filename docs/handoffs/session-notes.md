@@ -110,6 +110,8 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Calendar:** a booked job goes to Any groomer unless it names one.
 - **Photos are for notes** (dents, scratches), no plate reading; built in full but switched off until Supabase Pro (1 GB free storage).
 - **No customer names or phone numbers in notes** (NZ Privacy Act 2020).
+- **Phase 12 live (26 Nov 2026):** [PR #17](https://github.com/kavapyramids/Groomers-Bay/pull/17) merged (`863164e`, PR #16's docs with it). Migration `two_yards` applied through the MCP (live history now ends `audit_hardening`, `two_yards`). Live sample data deleted on Karlos's OK: 45 jobs, 11 cars, the 3 sample "sorted it myself" rows; kept the 57 staff and PIN history rows, the 9 staff, Moorhouse (22 bays) and St David St (12 bays) stand-in layouts. Production `dpl_9ap56B7bhZf4JdcxqSLLh3ksTmTA` and the pitch site `dpl_3S6meCH4PbJhKYEwchiuYuGkE6fE` deployed at that commit; all pages return 200 and the pitch site shows only Moorhouse and St David St with its sample cars.
+- **Demo mode stays on on live** (Karlos, 26 Nov). So RJ's "Reset demo data" would still put sample data back over Eyad's real cars, and `check-live.mjs` would too: never run either while Eyad's data is there.
 - **Vercel Hobby:** stays for the unpaid one-person trial; Vercel Pro once Miles approves (Cloudflare Pages is the free alternative that allows business use).
 
 ## Pitch demo site (22 Nov 2026)
