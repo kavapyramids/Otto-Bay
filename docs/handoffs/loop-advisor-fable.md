@@ -81,14 +81,14 @@ Review agents that didn't write the code: `code-reviewer` (every phase), `securi
 - **Phase 12 is merged and live:** PR #17, `863164e`. Production deployment `dpl_9ap56B7bhZf4JdcxqSLLh3ksTmTA`. The pitch site (`groomers-bay-pitch-q7m4x`) also runs `863164e`.
 - **Live data is real.** Sample data was deleted on 26 Nov; Eyad's yards and cars go in from here. **Demo mode is still ON** (Karlos's choice). So **never press "Reset demo data" and never run `scripts/check-live.mjs`**: both would put sample data over Eyad's. Prove live changes on the local Supabase stack instead (see `session-notes.md`, "Live setup lessons").
 - **Eyad trials the app alone on an iPad on Friday 27 Nov**, as a groomer on live.
-- **Phase 13 (admin login) is next, on branch `phase-13-admin`.** It has three local docs commits, none pushed: `60871c2`, `81d5e7f`, and the commit that added this file, the Phase 13 code map and the loop pointers. The handoff `phase-13.md` is ready to build, with Karlos's answers and a map of every file and database function the admin role touches.
-- `CHANGELOG.md`'s top entry still says Phase 12 is "in development". The Phase 13 notes task fixes it.
+- **Phase 13 (admin login) is built and reviewed on `phase-13-admin`, not pushed.** Code, security and database reviews found no critical or high issues, and their fixes are in. The "Phase 13 done" note in `phase-13.md` has the checks, what is open and the release steps. **Waiting on Karlos's OK to push and open the PR.**
 
 ## The queue from here
-1. **Phase 13, admin login** (`phase-13.md`). Build it all now; don't wait for the trial.
-2. **Trial fixes, 27 Nov**, after Eyad's day on the iPad. This is its own piece of work, separate from Phase 13: its own branch from `main` and its own PR, even if Phase 13's PR is still open. Ask Karlos for Eyad's list and for the PR title, since `CLAUDE.md` only has the Phase and Docs formats. If a fix touches files Phase 13 changed, tell Karlos which PR should merge first.
-3. **Phases 14 to 19**, in order: 14 calendar of booked jobs, 15 feedback, 16 car photos on notes (built, switched off), 17 clean-up and hardening, 18 car icons, 19 native apps. Each handoff is a draft, refreshed in step 3. `loop-phases-12-19.md` has each "done when".
-4. **One last clean-up week** after Phase 19, before the app is called finished. Plan it with Karlos when Phase 19 is merged.
+1. **Phase 13, admin login** (`phase-13.md`). Built; waiting on Karlos to approve the push, then the PR, merge and release steps.
+2. **Emailed one-time sign-in code** (`email-code-sign-in.md`, a draft). Its own branch and PR straight after Phase 13 and before Phase 14, with a full security review. Stays switched off on live until `groomersbay.com` and the Resend secrets exist.
+3. **Trial fixes, 27 Nov**, after Eyad's day on the iPad. This is its own piece of work, separate from Phase 13: its own branch from `main` and its own PR, even if Phase 13's PR is still open. Ask Karlos for Eyad's list and for the PR title, since `CLAUDE.md` only has the Phase and Docs formats. If a fix touches files Phase 13 changed, tell Karlos which PR should merge first.
+4. **Phases 14 to 19**, in order: 14 calendar of booked jobs, 15 feedback, 16 car photos on notes (built, switched off), 17 clean-up and hardening, 18 car icons, 19 native apps. Each handoff is a draft, refreshed in step 3. `loop-phases-12-19.md` has each "done when".
+5. **One last clean-up week** after Phase 19, before the app is called finished. Plan it with Karlos when Phase 19 is merged.
 
 ## Phase 13: things that must not go wrong
 - **Karlos's admin PIN is never written anywhere:** no file, commit, command line, worker brief, PR or note. Never ask him to type it in chat. The login is made by a script that reads the PIN from a hidden prompt, and **Karlos runs it himself in his own terminal** after the migration is live and he has approved it. Give him the command; don't run it.

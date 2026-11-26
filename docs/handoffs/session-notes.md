@@ -1,11 +1,11 @@
 # Groomers Bay: decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 26 Nov 2026: Phase 11 live, Phase 12 (iPad trial) starting.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 26 Nov 2026: Phases 1 to 12 live, Phase 13 (admin login) built and reviewed, waiting on Karlos's OK to push.
 
 ## Where the project stands
-- **Live:** https://groomers-bay.vercel.app, Phases 1 to 10. Phase 10 (profile, sign-in with no names, work emails) merged as [PR #13](https://github.com/kavapyramids/Groomers-Bay/pull/13) and [PR #14](https://github.com/kavapyramids/Groomers-Bay/pull/14) and went live on 22 Nov 2026 (deployment `dpl_AnVK8qwzVFngQqmtHxhbeTbCZDE8`, commit `9a030b1`; migrations `work_emails`, `pin_sign_in`, `forgot_pin`; functions `pin-sign-in` v1, `forgot-pin` v1, `manage-staff` v7, `send-alerts` v8).
-- **In progress:** Phase 11 on branch `phase-11-security-audit` (not pushed). Audit done (no critical, 8 high, 19 medium), fixes built and reviewed, and the phone map built as a list with a List / Map toggle (Karlos's pick, 22 Nov). Checks: 549 unit tests, 80 e2e, 280 of 280 on the local Supabase stack. Waiting on Karlos's OK to push and open the PR. Before release: the six old-form logins and Martin must be reset to 8 numbers and every active login given a work email; then the release steps in `phase-11.md`.
-- **Next:** Phase 11 (security audit, then database deploys from GitHub). Parked: more branches and app store versions.
+- **Live:** https://groomers-bay.vercel.app, Phases 1 to 12. Phase 12 (iPad trial) is [PR #17](https://github.com/kavapyramids/Groomers-Bay/pull/17), live on 26 Nov 2026 (production `dpl_9ap56B7bhZf4JdcxqSLLh3ksTmTA`, `863164e`). Demo mode is still on, and Eyad's real data is on live.
+- **In progress:** Phase 13 (admin login) built on `phase-13-admin`, reviewed, not pushed. 614 unit tests, 106 e2e passed, 121 of 121 pgTAP on the local stack. Waiting on Karlos's OK to push and open the PR. Release steps are in `phase-13.md`.
+- **Next:** the emailed one-time sign-in code (below), then Phase 14. Eyad's trial fixes (27 Nov) are their own piece of work.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
 ## How Karlos wants the work done
@@ -114,6 +114,20 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Demo mode stays on on live** (Karlos, 26 Nov). So RJ's "Reset demo data" would still put sample data back over Eyad's real cars, and `check-live.mjs` would too: never run either while Eyad's data is there.
 - **Vercel Hobby:** stays for the unpaid one-person trial; Vercel Pro once Miles approves (Cloudflare Pages is the free alternative that allows business use).
 - **Phase 13 answers (Karlos, 26 Nov, after Phase 12 went live):** the admin login can start and finish jobs itself, like a groomer. Karlos chose his own 8-number PIN in chat; it is never written into any file, commit, command or note, and he types it at a hidden prompt when the login is made. Build all of Phase 13 now without waiting for the trial. Eyad's trial fixes are built on 27 Nov as their own piece of work. Then keep going through the phases, and finish with one last clean-up week after Phase 19. Detail in `phase-13.md`.
+
+## Phase 13 decisions (Karlos, 26 Nov 2026)
+- **The admin login is locked down:** no work email, no Forgot PIN. The Staff page, `manage-staff`, `forgot-pin` and the database refuse to reset, change, rename or turn it off.
+- **The admin gets "Reset demo data"** like RJ, while demo mode is on. Nobody presses it on live.
+- **A fresh random 8-number PIN,** typed at the hidden prompt of `scripts/create-admin.mjs`, not the one from chat on 26 Nov.
+- **Lockout risk accepted:** PIN-only sign-in means a flood of wrong tries from outside the yard can lock the admin out for a while.
+- **The advisor's calls** (detail in `phase-13.md`): rank 4 above a GM; the admin acts on every other login but nobody acts on an admin; tabs My jobs, Map, Office, Reports, Staff, landing on Office; shown as "Karlos (KP)", no brackets in any staff name; acts as a groomer with its own one-job lock, counted in Today so far but never in the by-groomer report; hidden from every list and shown only on its own Profile; alerts like the office; not in the seed.
+
+## Next: emailed one-time sign-in code (Karlos, 26 Nov 2026)
+- On "Sign in with email" a person can ask for a random one-time code sent to their work email and sign in with it.
+- It sits **alongside** work email and PIN: both stay. Forgot PIN stays. The admin stays PIN only.
+- It is its own branch and PR straight after Phase 13 and before Phase 14, with a full security review.
+- It stays switched off on live until `groomersbay.com` and the Resend secrets exist.
+- Draft handoff: `docs/handoffs/email-code-sign-in.md`.
 
 ## Pitch demo site (22 Nov 2026)
 - **Address:** https://groomers-bay-pitch-q7m4x.vercel.app. A second Vercel project, `groomers-bay-pitch-q7m4x` (team KP Enterprise, Hobby, free), built with `VITE_DATA_SOURCE=demo`. Pick a person, no PIN; sample data kept in each visitor's own browser; no live keys in its files and no link to the live database.

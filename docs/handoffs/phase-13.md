@@ -1,6 +1,6 @@
 # Handoff: Phase 13 (admin login)
 
-**Status: ready to build.** Written 26 Nov 2026, refreshed with Karlos's answers and the advisor's calls at the start of the build. Loop rules: `loop-phases-12-19.md`. Branch: `phase-13-admin`.
+**Status: built on `phase-13-admin`, not yet pushed or live (see "Phase 13 done" at the bottom).** Written 26 Nov 2026, refreshed with Karlos's answers and the advisor's calls at the start of the build. Loop rules: `loop-phases-12-19.md`. Branch: `phase-13-admin`.
 
 ## Goal
 **Done when:** Karlos signs in with his own admin login, which can do everything every role can (groomer, sales, Tracy, RJ) and edit everything, and it is live.
@@ -103,3 +103,51 @@ A read-only search made this map, so check each line before relying on it. Later
   - `reports.test.ts`, `lanes.test.ts`, `rows.test.ts`.
   - `supabaseStore.test.ts`, `demoStore.test.ts`: it imports `two_yards.sql?raw`, so update it if `save_yard_layout` moves to the new migration.
   - `manage-staff/logic.test.ts`.
+
+## Phase 13 done (26 Nov 2026, built; not yet pushed or live)
+Built on `phase-13-admin` in three slices (database, app rules and screens, Edge Functions and script), merged into the branch, then fixed after review.
+
+**What was built**
+- **Database:** two migrations, `20261203000000_admin_role_enum.sql` (adds the `admin` value) and `20261203000100_admin_role.sql` (rank 4, every role-checking function, protection of the admin row, history hiding, the "Karlos (KP)" name, alerts, `reset_demo` and `save_yard_layout` for the admin). `supabase/tests/admin_role.test.sql` holds the pgTAP checks.
+- **App rules and screens:** `permissions.ts` and the screens give the admin the office and groomer views, its own one-job lock, and hide it from the Staff list, the "For" picker, lanes, the groomers panel and the by-groomer report. It lands on Office. Profile shows it only to itself; Appearance, Change PIN and Sign out work as for anyone.
+- **Edge Functions:** `manage-staff` refuses to touch an admin and shows the refusal; `forgot-pin` ignores an admin; `send-alerts` and `_shared/alertRules.ts` treat the admin like the office.
+- **Script:** `scripts/create-admin.mjs` (with `create-admin.test.mjs`) makes the admin login from Karlos's own terminal. `scripts/check-claim-race.mjs` proves two groomers can't both win one job (local stack only).
+- **Demo:** `?admin` on the first page load adds the KP admin to the demo's sign-in list (dev builds only).
+
+**Decisions** (the advisor's calls and Karlos's answers are in the sections above; these came during the build)
+- Names can't have brackets of any kind, checked after NFKC in the database and the app, so nobody else can pass as "(KP)".
+- The admin has no work email and no Forgot PIN; the database, `manage-staff`, `forgot-pin` and the Staff page all refuse. Accepted lockout risk is in "The admin's PIN and its accepted risk".
+- `create-admin.mjs` refuses weak PINs (dates, repeats, runs), a PIN another login uses, and a login that exists but isn't an admin. It never prints the PIN.
+- The database's refusals use the app's words ("This login is managed by KP Enterprise.").
+
+**Checks (all on the branch)**
+- 614 unit tests in 55 files; typecheck clean; lint 0 errors with the 2 known warnings; build ok.
+- 106 end-to-end tests passed, 4 skipped.
+- 121 of 121 pgTAP checks on the local Supabase stack; the race script 3 of 3; the `create-admin` tests 6 of 6.
+- The script and the `manage-staff` refusals were proved end to end on the local stack.
+
+**Reviews:** code, security and database reviews found no critical or high issues. Fixed from them: the claim and start re-check race (both now re-check the caller after the row lock), the `forgot-pin` pre-check (removed; the database decides), the name rule (no brackets), refusing weak PINs in the script, and small app fixes (the admin's "Your day" average, admin wording, tidy-ups, more admin tests).
+
+**Open**
+- The admin's `staff` row is still readable by signed-in staff at the database level. Lists hide it in the app only. Candidate for Phase 17.
+- The database's own claim refusal says "Karlos's already on it." without "(KP)".
+- An admin's job in progress has no lane on the office board. It shows in Today so far, the job chart and activity.
+- Accepted lockout risk (above).
+- "Reset demo data" is available to the admin while demo mode is on. Never press it on live.
+- `forgot-pin` and `pin-sign-in` were not exercised locally (they need the Turnstile secret); the database side is covered by pgTAP.
+- pgTAP and the race script run on the local stack only, not in CI.
+
+**Release steps, in order (each waits for Karlos's OK)**
+1. Compare live's migration history with the repo. Then apply `20261203000000_admin_role_enum.sql` and, after it, `20261203000100_admin_role.sql` through the Supabase MCP, as two separate migrations.
+2. Deploy `manage-staff`, `forgot-pin` and `send-alerts` (they changed, or import the changed `_shared/alertRules.ts`). `pin-sign-in` did not change.
+3. Production deploy of `main` through the Vercel API as `kavapyramids`.
+4. Karlos runs `scripts/create-admin.mjs` himself in PowerShell, with the pepper read from his saved copy and the digest from `supabase secrets list`:
+   ```
+   $env:PIN_PEPPER = (Get-Content '<path to your saved copy>' -Raw).Trim()
+   node --env-file=.env.local scripts/create-admin.mjs --project <project ref> --login <admin login> --pepper-sha256 <digest>
+   Remove-Item Env:PIN_PEPPER
+   ```
+   He types a fresh random 8-number PIN at the hidden prompt, twice. Nobody else runs it or sees the PIN.
+5. Read-only check of `/`, `/office` and `/groomer`. Karlos signs in as the admin himself.
+
+Never run `scripts/check-live.mjs` while Eyad's data is on live with demo mode on.

@@ -35,6 +35,9 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 - **Ready cars** are on the Map tab: the cars the groomers have cleaned and marked Ready, each linking to its bay.
 - **Reports (managers only):** jobs done, average wait and job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with breakdowns by job type, by who asked, by the hour the jobs came in and by groomer (jobs done and average job time).
 
+**For KP (the admin login)**
+- One extra login, **Admin (KP)**, made from the database and never from the app. It can do everything the other roles can, including taking and finishing jobs like a groomer, and lands on Office. Miles's staff never see it in a list or a report, and nobody can change it from the Staff page. Jobs it does show as "Karlos (KP)". It has no work email and no Forgot PIN. Karlos makes it with `scripts/create-admin.mjs` in his own terminal.
+
 **For each groomer**
 - A phone-first **My jobs** page: **Now** (your current task), **Up next** (Any-groomer jobs first, then your own queue), **Done today** and your recent activity.
 - Tap **I'm on it** on an Any-groomer job to take it and start it in one go. If two groomers tap at once, one gets it and the other is told who has it. You can only have one job in progress.
@@ -139,6 +142,7 @@ Open the address it prints (http://localhost:4173). Everything works from the la
 | `npm run typecheck` | TypeScript check |
 | `npm run lint` | Lint (oxlint) |
 | `npm run build` | Production build into `dist/` |
+| `supabase test db` | Database tests (pgTAP) on the local Supabase stack; not run in CI |
 
 GitHub Actions runs the typecheck, lint, tests, build and end-to-end tests on every pull request.
 
