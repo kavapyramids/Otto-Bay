@@ -1,33 +1,33 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { NOTE_MAX, SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
 import { can, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
 import type { Car, CarStatus, Slot } from '../domain/types.ts'
 import { PAINT } from '../lib/paint.ts'
 import { carPlace, slotLabel } from '../lib/slots.ts'
-import { useMedia } from '../lib/useMedia.ts'
 import { useApp } from '../state.tsx'
 import BayList from './BayList.tsx'
 import BayMap from './BayMap.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
 
-/** List or Map on a phone, per device (a wide screen always draws the map). */
+/** List or Map, per device (the drawn map unless someone picked the list). */
 const VIEW_KEY = 'gb-yard-view'
 type View = 'list' | 'map'
 
 function readView(): View {
   try {
-    return localStorage.getItem(VIEW_KEY) === 'map' ? 'map' : 'list'
+    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'map'
   } catch {
-    return 'list'
+    return 'map'
   }
 }
 
 /**
  * The yard maps: one tab per yard, bays drawn from the slots and filled with the car's paint colour.
- * On a phone the bays are a list by default (List / Map toggle); on a wider screen the drawn map shows.
- * The page never scrolls sideways at 375px; a big yard on the drawn map scrolls inside its own box (BayMap).
+ * The drawn map fills the tab and zooms (BayMap); a List / Map toggle swaps it for the bays listed by section.
+ * The car details open over the map as a closeable sheet. The page never scrolls sideways.
  * Which yard and bay are picked lives in the URL (?yard, ?car, ?slot), so any rego link can open it.
  */
 export default function YardMap() {
@@ -43,9 +43,8 @@ export default function YardMap() {
   const editable = me !== null && can(me, 'editCars')
   const unparked = state.cars.filter((c) => c.yardId === null)
 
-  const phone = !useMedia('(min-width: 640px)')
   const [view, setView] = useState<View>(readView)
-  const asList = phone && view === 'list'
+  const asList = view === 'list'
   const chooseView = (next: View) => {
     setView(next)
     try {
@@ -72,25 +71,47 @@ export default function YardMap() {
       return
     }
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-    panel.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+    // Over the map the sheet is already in view; under the list it may not be.
+    if (asList) panel.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
     panel.current?.focus({ preventScroll: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new pick should move focus, not a List / Map switch
   }, [focusRego, focusSlot])
 
   const pick = (next: Record<string, string>) => setParams(next, { replace: true, preventScrollReset: true })
   const onPick = (s: Slot, car: Car | undefined) => pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code })
 
+  const selected = !!focusCar || (!!focusSlot && editable)
+  // Closing the sheet clears the pick and hands focus back to the bay it was opened from.
+  const close = () => {
+    const bay = [...(ref.current?.querySelectorAll<HTMLElement>('[data-bay]') ?? [])].find((el) => el.dataset.bay === focusSlot)
+    pick({ yard: yardId })
+    bay?.focus()
+  }
+
+  const details = (
+    <div ref={panel} tabIndex={-1} className="outline-none">
+      {focusCar ? (
+        // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change.
+        <CarPanel key={[focusCar.rego, focusCar.yardId, focusCar.slot, focusCar.colour, focusCar.make].join('|')} car={focusCar} editable={editable} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
+      ) : (
+        <CarPanel
+          key={`${yardId}-${focusSlot}`}
+          car={{ rego: '', make: '', colour: 'White', yardId, slot: focusSlot ?? '', status: 'needs_groom' }}
+          editable
+          onMoved={(c) => pick({ yard: yardId, car: c.rego })}
+          isNew
+        />
+      )}
+    </div>
+  )
+  const hint = <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only groomers can change the yards.'}</p>
+
   return (
-    <section ref={ref} aria-labelledby="yards-heading" className="space-y-3">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h2 id="yards-heading" className="font-display text-xl font-semibold">
-          Yards
-        </h2>
-        {me && canEditYards(me) && (
-          <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-red-text">
-            Edit yard layouts
-          </Link>
-        )}
-      </div>
+    // Escape closes the sheet over the map from anywhere inside the section.
+    <section ref={ref} aria-labelledby="yards-heading" className="space-y-3" onKeyDown={(e) => e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement).matches('input, select, textarea') && selected && !asList && close()}>
+      <h2 id="yards-heading" className="sr-only">
+        Yards
+      </h2>
       <div role="group" aria-label="Pick a yard" className="flex gap-1 border-b border-line">
         {state.yards.map((y) => (
           <button
@@ -109,28 +130,44 @@ export default function YardMap() {
         <p className="rounded-md border border-line bg-surface-alt p-4 text-ink-muted">No bays in this yard yet.</p>
       ) : (
         <>
-          {phone && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <div role="group" aria-label="Show the yard as" className="grid grid-cols-2 overflow-hidden rounded-sm border border-line">
-              {(['list', 'map'] as const).map((v) => (
+              {(['map', 'list'] as const).map((v) => (
                 <button
                   key={v}
                   type="button"
                   aria-pressed={view === v}
                   onClick={() => chooseView(v)}
-                  className={`min-h-11 px-3 py-2 font-semibold focus-visible:-outline-offset-2 ${view === v ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+                  className={`min-h-11 px-4 py-2 font-semibold focus-visible:-outline-offset-2 ${view === v ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
                 >
                   {v === 'list' ? 'List' : 'Map'}
                 </button>
               ))}
             </div>
-          )}
+            {me && canEditYards(me) && (
+              <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-red-text">
+                Edit yard layouts
+              </Link>
+            )}
+          </div>
           {asList ? (
             <BayList slots={slots} sections={state.sections.filter((s) => s.yardId === yardId)} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
           ) : (
-            <BayMap slots={slots} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
+            <BayMap key={yardId} fill slots={slots} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick}>
+              {selected && (
+                <div role="region" aria-label="Car details" className="absolute inset-x-0 bottom-0 z-10 flex max-h-1/2 flex-col rounded-t-md border border-b-0 border-line bg-surface shadow-lg">
+                  <button type="button" aria-label="Close details" onClick={close} className="absolute top-0 right-0 z-10 grid min-h-11 min-w-11 place-items-center hover:text-red-text">
+                    <X className="size-5" aria-hidden />
+                  </button>
+                  <div className="min-h-0 overflow-y-auto overscroll-contain p-2 pr-11">{details}</div>
+                </div>
+              )}
+            </BayMap>
           )}
         </>
       )}
+
+      {!asList && !selected && hint}
 
       <MapKey />
 
@@ -140,22 +177,7 @@ export default function YardMap() {
         </p>
       )}
 
-      <div ref={panel} tabIndex={-1} className="outline-none">
-      {focusCar ? (
-        // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change.
-        <CarPanel key={[focusCar.rego, focusCar.yardId, focusCar.slot, focusCar.colour, focusCar.make].join('|')} car={focusCar} editable={editable} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
-      ) : focusSlot && editable ? (
-        <CarPanel
-          key={`${yardId}-${focusSlot}`}
-          car={{ rego: '', make: '', colour: 'White', yardId, slot: focusSlot, status: 'needs_groom' }}
-          editable
-          onMoved={(c) => pick({ yard: yardId, car: c.rego })}
-          isNew
-        />
-      ) : (
-        <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only groomers can change the yards.'}</p>
-      )}
-      </div>
+      {asList && (selected ? details : hint)}
     </section>
   )
 }

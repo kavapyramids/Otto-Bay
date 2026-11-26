@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
-import sampleSql from '../../supabase/migrations/20261127000000_more_groomers.sql?raw'
-import carSql from '../../supabase/migrations/20261124000100_yard_layouts.sql?raw'
+import sampleSql from '../../supabase/migrations/20261202000000_two_yards.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
@@ -41,7 +40,7 @@ beforeEach(() => {
 })
 
 describe('demo data', () => {
-  it('loads the seed staff, three yards and sample cars', async () => {
+  it('loads the seed staff, the two yards and sample cars', async () => {
     const state = await store.load()
     expect(state.staff.map((s) => `${s.name}:${s.role}:${s.rank}`)).toEqual([
       'RJ:gm:3',
@@ -54,7 +53,7 @@ describe('demo data', () => {
       'Eyad:groomer:0',
       'Charlie:groomer:0',
     ])
-    expect(state.yards.map((y) => y.name)).toEqual(['Main', 'Moorhouse', 'St David St'])
+    expect(state.yards.map((y) => y.name)).toEqual(['Moorhouse', 'St David St'])
     expect(state.cars.length).toBeGreaterThanOrEqual(5)
   })
 
@@ -64,7 +63,7 @@ describe('demo data', () => {
     for (const place of places) expect(slots.some((s) => `${s.yardId}/${s.code}` === place)).toBe(true)
     expect(new Set(places).size).toBe(cars.length)
     expect(new Set(cars.map((c) => c.rego)).size).toBe(cars.length)
-    for (const yard of ['main', 'moorhouse', 'st-david']) expect(slots.some((s) => s.yardId === yard)).toBe(true)
+    for (const yard of ['moorhouse', 'st-david']) expect(slots.some((s) => s.yardId === yard)).toBe(true)
   })
 
   it('ignores demo data saved by an older version (no shift status), so the sample week loads', async () => {
@@ -138,10 +137,10 @@ describe('sample data (what a reset sets up)', () => {
     expect(SORTED_MYSELF.length).toBeGreaterThanOrEqual(3)
   })
 
-  it('every sample job is about a car in a yard, and cars sit in all three yards', async () => {
+  it('every sample job is about a car in a yard, and cars sit in both yards', async () => {
     const { tasks, cars } = await store.load()
     for (const t of tasks) expect(cars.find((c) => c.rego === t.rego)?.yardId).toBeTruthy()
-    expect(new Set(cars.map((c) => c.yardId))).toEqual(new Set(['main', 'moorhouse', 'st-david']))
+    expect(new Set(cars.map((c) => c.yardId))).toEqual(new Set(['moorhouse', 'st-david']))
   })
 
   it("a fresh task from Rosie goes ahead of Jean's low job", async () => {
@@ -150,7 +149,7 @@ describe('sample data (what a reset sets up)', () => {
   })
 
   it('the live reset (SQL migration) uses the same cars, jobs and log entries', () => {
-    for (const c of CARS) expect(carSql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}')`)
+    for (const c of CARS) expect(sql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}')`)
     for (const rego of ['GBA101', 'GBA303', 'GBB404']) expect(sql).toContain(`'${rego}'`)
     for (const [days, at, wait, work, type, priority, asker, rego, due, note] of [...HISTORY, ...CHARLIE_HISTORY])
       expect(sql).toContain(`(${[days, at, wait, work, type, priority, nameOf(asker), rego, due, note].map(sqlText).join(', ')})`)
@@ -292,7 +291,7 @@ describe('cars through the store', () => {
     const { cars } = await store.load()
     const [a, b] = cars
     await expect(store.saveCar('eyad', { ...a, yardId: b.yardId, slot: b.slot })).rejects.toThrow(/taken/)
-    await expect(store.saveCar('eyad', { ...a, yardId: 'main', slot: 'Z9-9' })).rejects.toThrow(/No slot/)
+    await expect(store.saveCar('eyad', { ...a, yardId: 'moorhouse', slot: 'Z9-9' })).rejects.toThrow(/No slot/)
   })
 
   it('Eyad can add a new car and remove one', async () => {
@@ -375,39 +374,39 @@ describe('car status through the store', () => {
 })
 
 describe('yard layouts (Phase 6)', () => {
-  const mainLayout = (state: AppState) => layoutOf(state, 'main')
+  const moorhouse = (state: AppState) => layoutOf(state, 'moorhouse')
 
   it('Tracy saves a renamed yard with one more bay as one batch, logged as yard_edited', async () => {
     const before = await store.load()
-    const fence = before.sections.find((s) => s.yardId === 'main' && s.prefix === 'L')!
-    const next = { ...addBay(mainLayout(before), fence.id), name: 'Main display yard' }
+    const fence = before.sections.find((s) => s.yardId === 'moorhouse' && s.prefix === 'L')!
+    const next = { ...addBay(moorhouse(before), fence.id), name: 'Moorhouse display yard' }
     const state = await store.saveYardLayout('tracy', next)
-    expect(state.yards.find((y) => y.id === 'main')?.name).toBe('Main display yard')
-    expect(state.slots.filter((s) => s.yardId === 'main')).toHaveLength(before.slots.filter((s) => s.yardId === 'main').length + 1)
-    expect(state.slots.some((s) => s.yardId === 'main' && s.code === 'L-7')).toBe(true)
+    expect(state.yards.find((y) => y.id === 'moorhouse')?.name).toBe('Moorhouse display yard')
+    expect(state.slots.filter((s) => s.yardId === 'moorhouse')).toHaveLength(before.slots.filter((s) => s.yardId === 'moorhouse').length + 1)
+    expect(state.slots.some((s) => s.yardId === 'moorhouse' && s.code === 'L-5')).toBe(true)
     // Other yards are untouched.
-    expect(state.slots.filter((s) => s.yardId !== 'main')).toEqual(before.slots.filter((s) => s.yardId !== 'main'))
+    expect(state.slots.filter((s) => s.yardId !== 'moorhouse')).toEqual(before.slots.filter((s) => s.yardId !== 'moorhouse'))
     expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'yard_edited', taskId: null, rego: null })
   })
 
-  it('only Tracy and RJ; Eyad and sales are refused', async () => {
-    const layout = mainLayout(await store.load())
-    await expect(store.saveYardLayout('eyad', layout)).rejects.toThrow(/not allowed/)
+  it('Eyad, Tracy and RJ; sales are refused', async () => {
+    const layout = moorhouse(await store.load())
     await expect(store.saveYardLayout('rosie', layout)).rejects.toThrow(/not allowed/)
+    await expect(store.saveYardLayout('eyad', layout)).resolves.toBeTruthy()
     await expect(store.saveYardLayout('rj', layout)).resolves.toBeTruthy()
   })
 
   it('refuses to remove a bay with a car in it, and saves nothing', async () => {
     const before = await store.load()
-    await expect(store.saveYardLayout('rj', removeBay(mainLayout(before), 'M1-2'))).rejects.toThrow('Move GBA202 out of bay M1-2 first.')
+    await expect(store.saveYardLayout('rj', removeBay(moorhouse(before), 'M1-2'))).rejects.toThrow('Move GBA202 out of bay M1-2 first.')
     expect((await store.load()).slots).toEqual(before.slots)
   })
 
   it('a removed empty bay is gone from the map, and a car can no longer be parked there', async () => {
-    const state = await store.saveYardLayout('rj', removeBay(mainLayout(await store.load()), 'M3-4'))
-    expect(state.slots.some((s) => s.yardId === 'main' && s.code === 'M3-4')).toBe(false)
+    const state = await store.saveYardLayout('rj', removeBay(moorhouse(await store.load()), 'M2-4'))
+    expect(state.slots.some((s) => s.yardId === 'moorhouse' && s.code === 'M2-4')).toBe(false)
     const car = state.cars.find((c) => c.rego === 'GBA202')!
-    await expect(store.saveCar('eyad', { ...car, slot: 'M3-4' })).rejects.toThrow(/No slot M3-4/)
+    await expect(store.saveCar('eyad', { ...car, slot: 'M2-4' })).rejects.toThrow(/No slot M2-4/)
   })
 })
 
@@ -657,7 +656,7 @@ describe('more than one groomer (Phase 8)', () => {
   })
 
   it('car notes are kept on the log row, trimmed; blank is none; over 200 is refused', async () => {
-    const car = { ...CARS[0], yardId: 'moorhouse', slot: 'M1-2' }
+    const car = { ...CARS[0], yardId: 'st-david', slot: 'M1-2' }
     let state = await store.saveCar('eyad', car, false, '  Moved for the weekend ')
     expect(lastLog(state)).toMatchObject({ action: 'car_saved', rego: 'GBA101', note: 'Moved for the weekend' })
     state = await store.saveCar('eyad', car, false, '   ')

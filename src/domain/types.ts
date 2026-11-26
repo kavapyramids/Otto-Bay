@@ -19,7 +19,6 @@ export interface Staff {
 
 export const TASK_TYPES = [
   'Groom car',
-  'Move to main yard',
   'Move to storage yard',
   'Drop off for work',
   'Airport pickup',

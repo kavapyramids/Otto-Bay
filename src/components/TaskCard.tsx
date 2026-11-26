@@ -28,7 +28,7 @@ export function RegoPlate({ rego }: { rego: string }) {
   const plate = PLATE
   if (!state.cars.some((c) => c.rego === rego)) return <span className={plate}>{rego}</span>
   return (
-    <Link to={`/yards?car=${encodeURIComponent(rego)}`} className={`${plate} hover:bg-ink hover:text-surface max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center`} title="Show on the yard map">
+    <Link to={`/yards?car=${encodeURIComponent(rego)}`} className={`${plate} hover:bg-ink hover:text-surface max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center`} title="Show on the yard map">
       {rego}
     </Link>
   )
@@ -107,7 +107,7 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
         {car && (
           <li className="flex items-center gap-1">
             <MapPin className="size-4" aria-hidden />
-            <Link to={`/yards?car=${encodeURIComponent(car.rego)}`} className="underline hover:text-ink max-sm:inline-flex max-sm:min-h-11 max-sm:items-center">
+            <Link to={`/yards?car=${encodeURIComponent(car.rego)}`} className="underline hover:text-ink max-sm:inline-flex max-sm:min-h-11 max-sm:items-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
               {carPlace(car, state.yards)}
             </Link>
           </li>

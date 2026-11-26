@@ -1,6 +1,6 @@
 # Groomers Bay: decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 22 Nov 2026, with Phase 10 live and Phase 11 fixes built.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 26 Nov 2026: Phase 11 live, Phase 12 (iPad trial) starting.
 
 ## Where the project stands
 - **Live:** https://groomers-bay.vercel.app, Phases 1 to 10. Phase 10 (profile, sign-in with no names, work emails) merged as [PR #13](https://github.com/kavapyramids/Groomers-Bay/pull/13) and [PR #14](https://github.com/kavapyramids/Groomers-Bay/pull/14) and went live on 22 Nov 2026 (deployment `dpl_AnVK8qwzVFngQqmtHxhbeTbCZDE8`, commit `9a030b1`; migrations `work_emails`, `pin_sign_in`, `forgot_pin`; functions `pin-sign-in` v1, `forgot-pin` v1, `manage-staff` v7, `send-alerts` v8).
@@ -81,6 +81,42 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 ### Phase 11: security audit (`phase-11.md`)
 - Audit the whole app, fix every risk found, line up the migration history and connect Supabase to GitHub.
 - Already noted for it: the storage policy lets any groomer upload a photo file into any job's folder; the signed-out Realtime check reported "CLOSED" in the last live check and needs a proper look.
+
+## Phase 11 release (22 Nov 2026, in progress)
+- PR #15 merged (`3f1d4fe`). On Karlos's go: the migration `audit_hardening` is applied to live (live's functions, grants, policies and columns match a database built from the repo, by fingerprint); `pin-sign-in` v2, `forgot-pin` v2 and `manage-staff` v8 are deployed and byte-identical to the repo; production is deployed (`dpl_6f1C9cUbcQsF6D5R8m36ZMs7z7wb`), all pages return 200 with the new headers.
+- Karlos asked for the work emails to be cleared: `staff_emails` is empty on live.
+- **`check-live.mjs` stopped part-way (22 Nov; Eyad is a groomer again since 25 Nov, so it can be run again):** 17 checks passed (all 9 sign in, the limits, no grants signed out), then "Eyad cannot create a task" failed because Eyad's role on live is **sales**, not groomer (changed on the Staff page at some point). The database was right to allow it. The run left two extra queued jobs on the sample board. Ask Karlos whether Eyad goes back to groomer, then run it again.
+- **Still for Karlos:** switch on the Custom Access Token hook (`public.refuse_password_sign_in`) in the dashboard; set the `TURNSTILE_HOSTNAMES` function secret; two different people sign in at the yard; reset the six old-form PINs and Martin's short one; add work emails. Then: demo mode off, the migration-history repair (live's new entry is version `20261122092931`, the repo file is `20261201000000`), the GitHub integration, the overview page.
+
+## Karlos's answers (25 Nov 2026)
+- **The company name is KP Enterprise** (not K&P). Settled.
+- **Groomers Bay is a joint project of Karlos and Eyad under KP Enterprise.** It is not Eyad's own project. Any agreement or note for Miles should say that.
+- **Paid Supabase and Vercel plans: later.** No date yet.
+- **Real yard sizes: not received yet.** The yards on live are still stand-ins.
+- **Eyad is a groomer again on live** (set back on 25 Nov at Karlos's request, with a "staff changed" history entry under RJ). Eyad and Charlie are the two groomers.
+- **Read on live, 25 Nov:** nobody has signed in since the release on 22 Nov; no work emails; six logins still on the old PIN form and Martin's PIN is short; demo mode on. Karlos has asked for the steps to switch on the Auth hook and set `TURNSTILE_HOSTNAMES` again, so neither is confirmed done.
+- **26 Nov: the Auth hook is on and proven.** Karlos switched it on; Supabase Auth called `public.refuse_password_sign_in` 9 times during the live check (pg_stat_statements, and 9 hook lines in the Auth log), with no errors. Karlos also set `TURNSTILE_HOSTNAMES`; the tools cannot read it, so it is proven only once a real person signs in on the live site after it was set. **`check-live.mjs` passed in full on live** (79 ok, exit 0, sessions signed out, board reset).
+- **Pitch page for Eyad:** https://claude.ai/artifact/4BXsaT6Fcm4ATYPdrNZs5K (private until Karlos shares it). Its savings figures are editable examples, not measurements.
+
+## Phases 12 to 19 and the iPad trial (Karlos, 26 Nov 2026)
+- **Eyad trials the app on an iPad on Friday 27 Nov 2026**, alone, on the live site, as a groomer moving real cars on the map. If Miles approves, the other staff join, and KP moves to Supabase Pro and Vercel Pro then (not before).
+- **New phase order** (`loop-phases-12-19.md`, same loop as 8 to 11, one PR per phase, stop at every push and PR): 12 trial-ready (tonight), 13 admin login and trial fixes, 14 calendar of booked jobs, 15 feedback, 16 car photos on notes (built, switched off), 17 clean-up and hardening, 18 car icons, 19 native apps.
+- **No Main yard.** Only Moorhouse and St David St. "Move to main yard" goes, and nothing replaces it.
+- **The map gets the whole tab,** fits the device, zooms, never scrolls sideways; groomers land on the Map after signing in.
+- **Groomers can edit yard layouts** for the trial (Eyad sets up the real yards). Review later (Phase 17).
+- **Live sample data is deleted before Friday;** sample data lives on in the pitch site.
+- **Admin login for Karlos:** over everything; can do and edit everything. Miles's board will be told KP can see their data.
+- **Feedback:** only Karlos and Eyad read it; name or a "Keep it anonymous" tick; anonymous can't be replied to, but gets fixed; replies in the app first. Form and inbox ship together in Phase 15.
+- **Calendar:** a booked job goes to Any groomer unless it names one.
+- **Photos are for notes** (dents, scratches), no plate reading; built in full but switched off until Supabase Pro (1 GB free storage).
+- **No customer names or phone numbers in notes** (NZ Privacy Act 2020).
+- **Vercel Hobby:** stays for the unpaid one-person trial; Vercel Pro once Miles approves (Cloudflare Pages is the free alternative that allows business use).
+
+## Pitch demo site (22 Nov 2026)
+- **Address:** https://groomers-bay-pitch-q7m4x.vercel.app. A second Vercel project, `groomers-bay-pitch-q7m4x` (team KP Enterprise, Hobby, free), built with `VITE_DATA_SOURCE=demo`. Pick a person, no PIN; sample data kept in each visitor's own browser; no live keys in its files and no link to the live database.
+- **Why:** Karlos wanted simple sign-in for the pitch. Giving everyone the same easy PIN on live was ruled out: PINs must be unique for PIN-only sign-in, and easy PINs never go on the public site. Karlos chose a separate demo address over a secret link on the live site, so live still can't be put into demo mode.
+- **Not linked to GitHub**, so it adds no checks to PRs and never deploys by itself. Redeploy through the Vercel API as `kavapyramids` (project `groomers-bay-pitch-q7m4x`, git source `kavapyramids/Groomers-Bay`, the ref and sha wanted, target `production`). First deploy was the Phase 11 branch at `477e70d`; point it at `main` once PR #15 is merged.
+- Karlos is keeping the old PINs and the missing work emails on live for now, to show Reset PIN and adding an email in the pitch. The release is not finished until they are done.
 
 ## Live setup lessons
 - **The caller's address in an Edge Function is the `cf-connecting-ip` header.** Proven on live on 22 Nov 2026: forged `X-Forwarded-For` is dropped, and a caller-sent `cf-connecting-ip` is refused by Cloudflare. Never use the right-most `X-Forwarded-For` hop.

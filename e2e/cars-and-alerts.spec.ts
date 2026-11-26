@@ -8,7 +8,7 @@ async function signInAs(page: Page, name: string) {
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
   // The header draws at "/" a moment before the app moves on to the dashboard, and moving on closes the phone search
   // row. Wait for the dashboard so the search is never opened in that gap.
-  await expect(page.getByRole('heading', { level: 1, name: /^(Office|My jobs|Groomers' jobs)$/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /^(Office|My jobs|Map|Groomers' jobs)$/ })).toBeVisible()
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -45,14 +45,14 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
   const counts = page.getByRole('list', { name: 'Cars in each yard' })
-  await expect(counts).toContainText('Main: 2 ready, 1 needs a groom, 1 sold, awaiting pickup, 1 on hold')
+  await expect(counts).toContainText('Moorhouse: 3 ready, 3 need a groom, 1 sold, awaiting pickup')
 
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   const status = page.getByRole('group', { name: 'Status of GBA202' })
   await status.getByRole('button', { name: 'On hold' }).click()
   await expect(status.getByRole('button', { name: 'On hold' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(counts).toContainText('Main: 2 ready, 1 sold, awaiting pickup, 2 on hold')
+  await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 1 sold, awaiting pickup, 1 on hold')
   await expect(page.getByRole('button', { name: 'GBA202, middle row 1, bay 2, On hold' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
@@ -62,7 +62,7 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   await page.getByRole('button', { name: 'Mark as sold' }).click()
   await expect(page.getByRole('button', { name: 'Mark as sold' })).toHaveCount(0)
-  await expect(counts).toContainText('Main: 2 ready, 2 sold, awaiting pickup, 1 on hold')
+  await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 2 sold, awaiting pickup')
 })
 
 test('Eyad hears about a new job from another tab; Rosie hears when it starts and finishes, and the car turns Ready', async ({ context }) => {
@@ -73,6 +73,7 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await signInAs(office, 'Rosie')
   await groomer.goto('/')
   await signInAs(groomer, 'Eyad')
+  await openTab(groomer, 'My jobs') // a groomer lands on the Map
 
   await sendJob(office, 'GBB616', 'Any groomer', 'high')
   await expect(groomer.getByText('Urgent job from Rosie: Groom car GBB616')).toBeVisible()
@@ -85,7 +86,7 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await groomer.getByRole('button', { name: 'Finish' }).click()
   await groomer.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(toasts.getByText('Eyad finished Groom car GBB616')).toBeVisible()
-  await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toHaveCount(0) // on Main's map: not shown
+  await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toHaveCount(0) // the office board has no map
   await openTab(office, 'Map')
   await office.getByRole('button', { name: 'Moorhouse', exact: true }).click()
   await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toBeVisible()

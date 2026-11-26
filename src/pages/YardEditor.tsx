@@ -12,7 +12,7 @@ const FACING_LABELS: Record<Facing, string> = { gate: 'To the gate', left: 'Left
 /** Letters offered for a new section; L is left out because it means the fence (one line of L-1, L-2 bays). */
 const NEW_LETTERS = 'ABCDEFGHIJKMNOPQRSTUVWXYZ'
 
-/** Tracy and RJ's yard layout editor (Phase 6). Desktop-first; the rules are in src/domain/yards.ts. */
+/** The yard layout editor (Phase 6), for the groomers, Tracy and RJ (Phase 12). Desktop-first; the rules are in src/domain/yards.ts. */
 export default function YardEditor() {
   const { state } = useApp()
   const me = useMe()

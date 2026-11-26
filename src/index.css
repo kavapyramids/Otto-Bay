@@ -82,8 +82,8 @@
     outline: 2px solid var(--color-red-text);
     outline-offset: 2px;
   }
-  /* Tap targets: 44px on phones. Focused controls scroll clear of the tab bar and the floating button. */
-  @media (max-width: 639px) {
+  /* Tap targets: 44px on phones and on any touch screen (the iPad). Focused controls scroll clear of the tab bar and the floating button. */
+  @media (max-width: 639px), (pointer: coarse) {
     html {
       scroll-padding-bottom: 8rem;
     }

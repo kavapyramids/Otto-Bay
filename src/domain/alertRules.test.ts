@@ -228,13 +228,13 @@ describe('readyEmailTo: who gets the "car is ready" email (Phase 10, task 4)', (
 })
 
 describe('readyEmail: the email itself', () => {
-  const car = { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yard: 'Main', bay: 'M1-2' }
+  const car = { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yard: 'Moorhouse', bay: 'M1-2' }
 
   it('says the rego is ready, with the car, its yard and bay and a link to it on the map', () => {
     const email = readyEmail(car, 'https://groomers-bay.vercel.app/')
     expect(email.subject).toBe('GBA202 is ready')
     expect(email.text).toBe(
-      'GBA202 is ready.\n\nToyota Corolla, Red\nIn Main, bay M1-2.\n\nSee it on the map: https://groomers-bay.vercel.app/yards?car=GBA202\n',
+      'GBA202 is ready.\n\nToyota Corolla, Red\nIn Moorhouse, bay M1-2.\n\nSee it on the map: https://groomers-bay.vercel.app/yards?car=GBA202\n',
     )
     expect(email.html).toContain('href="https://groomers-bay.vercel.app/yards?car=GBA202"')
     expect(email.text + email.html).not.toMatch(/—/)
