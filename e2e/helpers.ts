@@ -61,7 +61,8 @@ export async function openHistory(page: Page) {
 export async function switchPerson(page: Page) {
   if (!(await page.locator('#account-button').isVisible())) return
   await openAccountMenu(page)
-  await page.getByRole('button', { name: 'Switch person' }).click()
+  // The name menu's own button: Profile has a Switch person button of its own.
+  await page.locator('#account-menu').getByRole('button', { name: 'Switch person' }).click()
 }
 
 /** Makes this page show the drawn yard map on a phone (which defaults to the bay list). Call before the first goto. */
