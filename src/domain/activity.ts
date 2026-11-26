@@ -2,6 +2,7 @@ import type { LogEntry } from '../data/store.ts'
 import { format } from 'date-fns'
 import { TZDate } from '@date-fns/tz'
 import { lateMinutes, YARD_TZ, yardMidnight } from '../lib/time.ts'
+import { staffName } from './permissions.ts'
 import type { Staff, Task } from './types.ts'
 
 /**
@@ -47,8 +48,8 @@ const SHOWN: Partial<Record<Action, { verb: string; tail?: string; withType?: bo
 }
 
 export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], meId: string, limit: number): ActivityLine[] {
-  const nameOf = (id: string | null) => (id === meId ? 'you' : (staff.find((s) => s.id === id)?.name ?? 'Any groomer'))
-  const who = (id: string) => (id === meId ? 'You' : (staff.find((s) => s.id === id)?.name ?? 'Someone'))
+  const nameOf = (id: string | null) => (id === meId ? 'you' : staffName(staff, id, 'Any groomer'))
+  const who = (id: string) => (id === meId ? 'You' : staffName(staff, id, 'Someone'))
 
   return log
     .filter((e) => e.action in SHOWN || e.action === 'sorted_myself' || e.action === 'claimed' || e.action === 'reassigned')

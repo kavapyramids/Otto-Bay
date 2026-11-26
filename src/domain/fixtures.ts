@@ -1,4 +1,7 @@
-import type { Task } from './types.ts'
+import type { Staff, Task } from './types.ts'
+
+/** Test helper: the KP admin login (Phase 13). Never in the seed or the sample data. */
+export const ADMIN: Staff = { id: 'karlos', name: 'Karlos', role: 'admin', rank: 4, shiftStatus: 'on_shift', active: true }
 
 /** Test helper: a queued Medium-blank task from Rosie for Eyad, with any field overridden. */
 export function makeTask(over: Partial<Task> = {}): Task {

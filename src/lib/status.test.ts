@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { makeTask } from '../domain/fixtures.ts'
+import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { ShiftStatus } from '../domain/types.ts'
-import { boardRows, lockQuestion, placeInUpNext, updatedMessage } from './status.ts'
+import { boardRows, lockQuestion, placeInUpNext, ROLE_NAME, updatedMessage } from './status.ts'
 
 const crew = (eyad: ShiftStatus = 'on_shift', charlieStatus: ShiftStatus = 'on_shift') =>
   STAFF.map((s) => (s.id === 'eyad' ? { ...s, shiftStatus: eyad } : s.id === 'charlie' ? { ...s, shiftStatus: charlieStatus } : s))
@@ -55,5 +55,16 @@ describe('placeInUpNext (where a job sits for its groomer)', () => {
     const tasks = [makeTask({ id: 'any', assignedTo: null }), makeTask({ id: 'mine' })]
     expect(placeInUpNext(tasks, STAFF, 'eyad', 'mine')).toBe(1)
     expect(placeInUpNext([makeTask({ id: 'mine' })], STAFF, 'eyad', 'mine')).toBe(0)
+  })
+})
+
+describe('the KP admin on screen (Phase 13)', () => {
+  it('is called Admin (KP)', () => {
+    expect(ROLE_NAME.admin).toBe('Admin (KP)')
+  })
+
+  it('never gets a status row', () => {
+    const tasks = [makeTask({ id: 'k', status: 'in_progress', assignedTo: 'karlos' })]
+    expect(boardRows([...STAFF, ADMIN], tasks).map((r) => r.id)).toEqual(['eyad', 'charlie'])
   })
 })

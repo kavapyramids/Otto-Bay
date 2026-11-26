@@ -8,7 +8,7 @@ import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
 import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
-import { canExportHistory } from '../domain/permissions.ts'
+import { canExportHistory, isAdmin, staffName, visibleStaff, worksJobs } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { words } from '../lib/words.ts'
@@ -76,9 +76,10 @@ export default function History() {
     setDraft(f)
     setParams(writeFilters(f), { replace: true })
   }
-  const name = (id: string) => state.staff.find((s) => s.id === id)?.name ?? 'Someone'
-  const askers = state.staff.filter((s) => s.role !== 'groomer')
-  const groomers = state.staff.filter((s) => s.role === 'groomer')
+  const name = (id: string) => staffName(state.staff, id, 'Someone')
+  const visible = visibleStaff(state.staff, me)
+  const askers = visible.filter((s) => s.role !== 'groomer')
+  const groomers = visible.filter((s) => s.role === 'groomer')
 
   async function exportCsv() {
     // Every page of the filtered list, not just the ones on screen.
@@ -99,9 +100,9 @@ export default function History() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHead title="History" note="Every job, newest first.">
         <div className="flex flex-wrap gap-2">
-          <Link to={me.role === 'groomer' ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
+          <Link to={worksJobs(me) && !isAdmin(me) ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
             <ArrowLeft className="size-4" aria-hidden />
-            {me.role === 'groomer' ? 'Back to My jobs' : 'Back to Office'}
+            {worksJobs(me) && !isAdmin(me) ? 'Back to My jobs' : 'Back to Office'}
           </Link>
           {canExportHistory(me) && (
             <button
@@ -250,7 +251,7 @@ function CarHistory({ rego }: { rego: string }) {
   const [changes, setChanges] = useState<LogEntry[] | null>(null)
   const [changesFailed, setChangesFailed] = useState(false)
   const summary = carSummary(state.tasks, rego, now)
-  const name = (id: string) => state.staff.find((s) => s.id === id)?.name ?? 'Someone'
+  const name = (id: string) => staffName(state.staff, id, 'Someone')
 
   useEffect(() => {
     let live = true

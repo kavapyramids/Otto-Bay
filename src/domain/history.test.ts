@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
-import { makeTask } from './fixtures.ts'
+import { ADMIN, makeTask } from './fixtures.ts'
 import { carSummary, groupByDay, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from './history.ts'
 
 const NONE: HistoryFilters = { from: null, to: null, type: null, askedBy: null, groomer: null, rego: null, flagged: false }
@@ -147,5 +147,12 @@ describe('history by day', () => {
     const more = [...first, row('b', '2026-11-18T01:00:00Z'), row('c', '2026-11-17T01:00:00Z')]
     expect(groupByDay(first, now)).toHaveLength(1)
     expect(groupByDay(more, now).map((d) => d.rows.length)).toEqual([2, 1])
+  })
+})
+
+describe('the KP admin in history (Phase 13)', () => {
+  it('names the admin as Karlos (KP) in the CSV', () => {
+    const row = { ...rows[1], askedBy: 'karlos', groomer: 'karlos' }
+    expect(historyCsv([row], [...STAFF, ADMIN]).split('\r\n')[1]).toBe('2026-11-24 10:00,Done,Groom car,GBA202,Karlos (KP),Karlos (KP),No,,All good')
   })
 })

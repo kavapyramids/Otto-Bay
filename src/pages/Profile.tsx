@@ -4,6 +4,7 @@ import { AlertsSetup } from '../components/Alerts.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN } from '../components/TaskCard.tsx'
 import type { MyProfile } from '../data/store.ts'
+import { isAdmin } from '../domain/permissions.ts'
 import { readAppearance, saveAppearance, type Appearance } from '../lib/appearance.ts'
 import { words } from '../lib/words.ts'
 import { ROLE_NAME } from '../lib/status.ts'
@@ -92,6 +93,10 @@ export default function Profile() {
           <dd className="font-semibold">{me.name}</dd>
           <dt className="label self-center">Role</dt>
           <dd>{ROLE_NAME[me.role]}</dd>
+          {isAdmin(me) ? (
+            <dd className="col-span-2 text-ink-muted">This login is managed by KP Enterprise. Change your PIN below.</dd>
+          ) : (
+            <>
           <dt className="label self-center">Work email</dt>
           <dd className="break-all">
             {loadError ? (
@@ -112,6 +117,8 @@ export default function Profile() {
               (workEmail ?? <span className="text-ink-muted">No work email yet. {me.role === 'manager' ? 'Ask RJ.' : 'Ask Tracy or RJ.'}</span>)
             )}
           </dd>
+            </>
+          )}
         </dl>
       </Section>
       {authKind === 'pin' && (
@@ -122,7 +129,7 @@ export default function Profile() {
       <Section id="alerts" title="Alerts">
         <p className="text-sm text-ink-muted">Phone alerts are set for each device you use.</p>
         <AlertsSetup />
-        {profile && (
+        {profile && !isAdmin(me) && (
           <div className="space-y-1">
             <label className="flex min-h-11 items-center gap-3 font-semibold">
               <input

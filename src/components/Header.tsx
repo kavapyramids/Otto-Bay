@@ -1,7 +1,7 @@
 import { ChartColumn, ChevronDown, LayoutDashboard, ListChecks, Map, Search, Users, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { can, canManageStaff } from '../domain/permissions.ts'
+import { can, canManageStaff, isAdmin } from '../domain/permissions.ts'
 import type { ShiftStatus, Staff } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
 import RegoSearch from './RegoSearch.tsx'
@@ -17,6 +17,8 @@ type Tab = [path: string, label: string, icon: LucideIcon]
 
 /** The tabs for each role. History is no tab: the Office page links to it. */
 function tabsFor(me: Staff): Tab[] {
+  // The admin does everything: My jobs, Map, Office, Reports, Staff.
+  if (isAdmin(me)) return [['/groomer', 'My jobs', ListChecks], ['/yards', 'Map', Map], ['/office', 'Office', LayoutDashboard], ['/reports', 'Reports', ChartColumn], ['/staff', 'Staff', Users]]
   if (me.role === 'groomer') return [['/groomer', 'My jobs', ListChecks], ['/yards', 'Map', Map], ['/office', 'Office', LayoutDashboard]]
   const tabs: Tab[] = [['/office', 'Office', LayoutDashboard], ['/yards', 'Map', Map]]
   if (can(me, 'viewReports')) tabs.push(['/reports', 'Reports', ChartColumn])

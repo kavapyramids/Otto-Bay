@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { makeTask } from './fixtures.ts'
+import { ADMIN, makeTask } from './fixtures.ts'
 import { MAX_PHOTOS, photoProblem, photosOf } from './photos.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -37,5 +37,10 @@ describe('photos on jobs (Phase 6, task 2)', () => {
       { taskId: 'a', path: 'a/1.jpg', uploadedBy: 'eyad', uploadedAt: '2026-11-24T10:01:00Z' },
     ]
     expect(photosOf(photos, 'a').map((p) => p.path)).toEqual(['a/1.jpg', 'a/2.jpg'])
+  })
+
+  it('the KP admin adds photos like a groomer: its own finished job only (Phase 13)', () => {
+    expect(photoProblem(ADMIN, { ...done, assignedTo: 'karlos' }, 0, 1)).toBeNull()
+    expect(photoProblem(ADMIN, done, 0, 1)).toBe('You are not allowed to do that.')
   })
 })

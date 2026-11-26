@@ -4,6 +4,7 @@ import sampleSql from '../../supabase/migrations/20261202000000_two_yards.sql?ra
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
+import { ADMIN } from '../domain/fixtures.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
 import { CARS, CHARLIE_HISTORY, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import type { AppState, DataStore, TaskDraft } from './store.ts'
@@ -666,5 +667,53 @@ describe('more than one groomer (Phase 8)', () => {
     expect(lastLog(state)).toMatchObject({ action: 'car_removed', note: 'Sold on' })
     const history = await store.carStatusLog('GBA101')
     expect(history.map((e) => e.action)).toEqual(['car_removed', 'car_saved', 'car_saved'])
+  })
+})
+
+describe('the demo admin (Phase 13)', () => {
+  const adminStore = () => createDemoStore(storage, () => NOW, { admin: true })
+
+  it('is off by default, and added only when asked for', async () => {
+    expect((await store.load()).staff.some((s) => s.role === 'admin')).toBe(false)
+    expect((await adminStore().load()).staff.find((s) => s.role === 'admin')).toMatchObject({ id: ADMIN.id })
+    // The same storage without the switch drops it again.
+    expect((await createDemoStore(storage, () => NOW).load()).staff.some((s) => s.role === 'admin')).toBe(false)
+  })
+
+  it('claims an Any groomer job, finishes it and takes photos on it', async () => {
+    const admin = adminStore()
+    const any = (await admin.load()).tasks.find((t) => t.status === 'queued' && t.assignedTo === null)!
+    let state = await admin.claimTask(ADMIN.id, any.id)
+    expect(byId(state, any.id)).toMatchObject({ status: 'in_progress', assignedTo: ADMIN.id })
+    state = await admin.finishTask(ADMIN.id, any.id, {})
+    expect(byId(state, any.id).status).toBe('done')
+    state = await admin.addTaskPhotos(ADMIN.id, any.id, [new Blob(['x'])])
+    expect(state.photos).toHaveLength(1)
+  })
+
+  it('does everything the office can, and can act on a general manager', async () => {
+    const admin = adminStore()
+    await expect(admin.createTask(ADMIN.id, draft)).resolves.toBeTruthy()
+    await expect(admin.updateStaff(ADMIN.id, 'rj', { name: 'RJ', role: 'gm' })).resolves.toBeTruthy()
+    await expect(admin.resetPin(ADMIN.id, 'rj')).resolves.toBeTruthy()
+  })
+
+  it('refuses every change to an admin, from a general manager or from another admin', async () => {
+    const admin = adminStore()
+    const refused = 'This login is managed by KP Enterprise.'
+    await expect(admin.updateStaff('rj', ADMIN.id, { name: 'Karlos', role: 'sales' })).rejects.toThrow(refused)
+    await expect(admin.setStaffActive('rj', ADMIN.id, false)).rejects.toThrow(refused)
+    await expect(admin.resetPin('rj', ADMIN.id)).rejects.toThrow(refused)
+    await expect(admin.setWorkEmail('rj', ADMIN.id, 'k@example.nz')).rejects.toThrow(refused)
+    await expect(admin.setStaffActive(ADMIN.id, ADMIN.id, false)).rejects.toThrow(refused)
+    await expect(admin.setWorkEmail(ADMIN.id, ADMIN.id, 'k@example.nz')).rejects.toThrow(refused)
+    await expect(admin.addStaff('rj', { name: 'Kay', role: 'admin' })).rejects.toThrow(refused)
+  })
+
+  it('Reset demo data is for RJ and the admin only', async () => {
+    const admin = adminStore()
+    await expect(admin.reset('tracy')).rejects.toThrow('You are not allowed to do that.')
+    await expect(admin.reset(ADMIN.id)).resolves.toBeTruthy()
+    await expect(admin.reset('rj')).resolves.toBeTruthy()
   })
 })

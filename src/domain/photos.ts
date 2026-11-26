@@ -1,3 +1,4 @@
+import { worksJobs } from './permissions.ts'
 import type { Staff, Task, TaskPhoto } from './types.ts'
 
 /**
@@ -8,7 +9,7 @@ export const MAX_PHOTOS = 3
 
 /** Why these photos can't be added, or null when they can. `existing` is how many the job already has. */
 export function photoProblem(staff: Staff, task: Task, existing: number, adding: number): string | null {
-  if (staff.role !== 'groomer' || task.assignedTo !== staff.id) return 'You are not allowed to do that.'
+  if (!worksJobs(staff) || task.assignedTo !== staff.id) return 'You are not allowed to do that.'
   if (task.status !== 'done') return 'Photos go on a finished job.'
   if (existing + adding > MAX_PHOTOS) return `Up to ${MAX_PHOTOS} photos a job.`
   return null

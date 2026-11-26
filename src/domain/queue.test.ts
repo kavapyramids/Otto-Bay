@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { makeTask } from './fixtures.ts'
+import { ADMIN, makeTask } from './fixtures.ts'
 import {
   cancelTask,
   claimTask,
@@ -394,5 +394,23 @@ describe('editTask', () => {
 
   it('refuses a "For" that is not an active groomer', () => {
     expect(() => editTask([makeTask({ id: 'a' })], CREW, 'a', { ...changes, assignedTo: 'tracy' }, now, null)).toThrow(/Pick a groomer/)
+  })
+})
+
+describe('the KP admin works jobs but is never a groomer on the board (Phase 13)', () => {
+  const staff = [...STAFF, ADMIN]
+
+  it('claims, finishes and holds its own one-job lock like a groomer', () => {
+    const any = makeTask({ id: 'any', assignedTo: null })
+    const claimed = claimTask([any], staff, 'karlos', 'any', NOW)
+    expect(claimed[0]).toMatchObject({ status: 'in_progress', assignedTo: 'karlos' })
+    expect(() => claimTask(claimed, staff, 'eyad', 'any', NOW)).toThrow("Karlos (KP)'s already on it.")
+    expect(() => claimTask([...claimed, makeTask({ id: 'b', assignedTo: null })], staff, 'karlos', 'b', NOW)).toThrow('You already have a job in progress.')
+    expect(finishTask(claimed, 'karlos', 'any', NOW)[0].status).toBe('done')
+  })
+
+  it('a job can never be sent "For" the admin, and it is never the default', () => {
+    expect(() => placeRequest([], staff, makeTask({ assignedTo: 'karlos' }))).toThrow("Pick a groomer who's on the board")
+    expect(defaultFor([STAFF.find((s) => s.id === 'eyad')!, ADMIN])).toBe('eyad')
   })
 })

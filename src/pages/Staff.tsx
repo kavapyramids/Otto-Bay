@@ -4,7 +4,7 @@ import PageHead from '../components/PageHead.tsx'
 import type { AppState } from '../data/store.ts'
 import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { canActOn, canManageStaff, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { canActOn, canManageStaff, isAdmin, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { words } from '../lib/words.ts'
@@ -62,7 +62,7 @@ export default function Staff() {
           </p>
         )}
         <ul className="divide-y divide-line rounded-md border border-line bg-surface">
-          {[...state.staff].sort(order).map((person) => (
+          {state.staff.filter((s) => !isAdmin(s)).sort(order).map((person) => (
             <StaffRow key={person.id} person={person} email={emails?.[person.id] ?? null} emailsReady={emails !== null && !emailsProblem} pinShown={shown !== null} onPin={setShown} />
           ))}
         </ul>
