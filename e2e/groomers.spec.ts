@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, lane, pickFor, sendJob, switchPerson, unfold } from './helpers.ts'
+import { openTab, findRego, lane, pickFor, sendJob, switchPerson, unfold } from './helpers.ts'
 
 /** Phase 8: more than one groomer (demo store: Eyad and Charlie, Charlie has GBB616, Any groomer has GBC838). */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+  // A groomer lands on the Map; these specs start from My jobs.
+  if (name === 'Eyad' || name === 'Charlie') await openTab(page, 'My jobs')
 }
 
 const board = (page: Page) => page.getByRole('region', { name: 'Jobs by groomer' })

@@ -8,7 +8,7 @@ async function signInAs(page: Page, name: string) {
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
   // The header draws at "/" a moment before the app moves on to the dashboard, and moving on closes the phone search
   // row. Wait for the dashboard so the search is never opened in that gap.
-  await expect(page.getByRole('heading', { level: 1, name: /^(Office|My jobs|Groomers' jobs)$/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /^(Office|My jobs|Map|Groomers' jobs)$/ })).toBeVisible()
 }
 
 async function expectNoSidewaysScroll(page: Page) {
@@ -73,6 +73,7 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await signInAs(office, 'Rosie')
   await groomer.goto('/')
   await signInAs(groomer, 'Eyad')
+  await openTab(groomer, 'My jobs') // a groomer lands on the Map
 
   await sendJob(office, 'GBB616', 'Any groomer', 'high')
   await expect(groomer.getByText('Urgent job from Rosie: Groom car GBB616')).toBeVisible()

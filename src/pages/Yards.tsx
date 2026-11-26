@@ -9,7 +9,7 @@ import { useApp } from '../state.tsx'
 /** The Map tab: the yard maps and the Ready cars. Every rego link in the app opens here (`/yards?car=GBA101`). */
 export default function Yards() {
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <PageHead title="Map" note="Where every car is parked, and which are ready." />
       <YardMap />
       <ReadyCars />
