@@ -5,14 +5,16 @@
 set local lock_timeout = '5s';
 
 -- Nobody can pass as KP in history: the admin's jobs show "<name> (KP)", so a name with a bracket of any kind is
--- refused. NFKC first, so full-width and other look-alike brackets count too. First names never need brackets.
+-- refused. NFKC first, so full-width brackets count too, and the class names the look-alikes NFKC leaves alone
+-- (ornament, mathematical, tortoise-shell, corner and angle brackets, ‹ ›). Same rule as staffNameProblem in the app.
+-- First names never need brackets.
 create or replace function private.clean_name(p_name text) returns text
 language plpgsql immutable set search_path = '' as $$
 declare
   v text := trim(coalesce(p_name, ''));
 begin
   if length(v) not between 1 and 30 then raise exception 'A name needs 1 to 30 characters.'; end if;
-  if normalize(v, NFKC) ~ '[][(){}<>]' then raise exception 'Names can''t have brackets.'; end if;
+  if normalize(v, NFKC) ~ '[][(){}<>❨-❵⟦-⟯⦃-⦘⸢-⸩〈-〛‹›]' then raise exception 'Names can''t have brackets.'; end if;
   return v;
 end $$;
 

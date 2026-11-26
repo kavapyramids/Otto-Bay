@@ -250,13 +250,22 @@ select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', '
   'P0001: Names can''t have brackets.', 'update_staff refuses the name ' || quote_literal(nm) || ' from ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000001', 'an admin')) v (who, label),
      (values ('Sal (KP)'), ('sal (kp)   '), ('Sal (KP)' || U&'\200B'), ('Sal ' || U&'\FF08' || 'KP' || U&'\FF09'),
-             ('Sal [KP]'), ('Sal {KP}'), ('Sal <KP>'), ('(Sal')) n (nm);
+             ('Sal [KP]'), ('Sal {KP}'), ('Sal <KP>'), ('(Sal'),
+             -- Look-alikes that NFKC leaves alone: ornament, mathematical, tortoise-shell and angle brackets.
+             ('Sal ' || U&'\2768' || 'KP' || U&'\2769'), ('Sal ' || U&'\27EE' || 'KP' || U&'\27EF'),
+             ('Sal ' || U&'\2E28' || 'KP' || U&'\2E29'), ('Sal ' || U&'\2985' || 'KP' || U&'\2986'),
+             ('Sal ' || U&'\3014' || 'KP' || U&'\3015'), ('Sal ' || U&'\2329' || 'KP' || U&'\232A'),
+             ('Sal ' || U&'\2039' || 'KP' || U&'\203A')) n (nm);
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
   format('select public.add_staff(%L, %L, %L, %L)', 'cccccccc-0000-4000-8000-000000000002', 'tnewtwo', 'New (KP) ', 'groomer')),
   'P0001: Names can''t have brackets.', 'add_staff refuses a name with brackets');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
   format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', 'Sal KP', 'sales')),
   'ok', 'a name with KP but no brackets is fine');
+select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
+  format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', nm, 'sales')),
+  'ok', 'a name like ' || quote_literal(nm) || ' is fine')
+from (values ('M' || U&'\0101' || 'rama'), ('Mary-Jane'), ('O''Brien')) n (nm);
 
 -- 4. Names on the admin's jobs still resolve for everyone ---------------------------------------------------------
 -- (The staff table stays readable to every signed-in person; the lists that hide the admin are filtered in the app.)
