@@ -12,6 +12,8 @@ import { BTN } from './TaskCard.tsx'
 const BAY_LONG = 44
 const BAY_SHORT = 26
 const PAD = 10
+/** Empty space kept along the top of the fitted view, so the zoom buttons never cover a bay. */
+const CONTROLS_ROOM = 56
 /** A finger or mouse that moves less than this (px) between down and up is a tap on a bay, not a drag. */
 const TAP_SLOP = 6
 /** What the + and - buttons multiply the zoom by. */
@@ -45,7 +47,7 @@ interface BayMapProps {
  */
 export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill = false, children }: BayMapProps) {
   const left = Math.min(...slots.map((s) => s.x)) - PAD
-  const top = Math.min(...slots.map((s) => s.y)) - PAD
+  const top = Math.min(...slots.map((s) => s.y)) - PAD - CONTROLS_ROOM
   const width = Math.max(...slots.map((s) => s.x + size(s).w)) + PAD - left
   const height = Math.max(...slots.map((s) => s.y + size(s).h)) + PAD - top
   const box = useRef<HTMLDivElement>(null)

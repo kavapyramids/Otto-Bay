@@ -90,3 +90,24 @@ test('on a phone the whole yard fits the screen with no swipe hint, and a car fa
   await page.goto('/yards?yard=moorhouse&car=GBA303')
   await expect(map.getByRole('button', { name: /^GBA303/ })).toBeInViewport()
 })
+
+test.describe('on an iPad (820 by 1180, touch)', () => {
+  test.use({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true })
+
+  test('a groomer opens the yard editor: no sideways scroll, every control at least 44px', async ({ page }) => {
+    await page.goto('/')
+    await signInAs(page, 'Eyad')
+    await page.goto('/yards/edit')
+    await expect(page.getByRole('heading', { name: 'Yard layouts' })).toBeVisible()
+    await expectNoSidewaysScroll(page)
+    const short = await page.evaluate(() =>
+      [...document.querySelectorAll('main button, main select, main input, main a')]
+        .filter((e) => {
+          const b = e.getBoundingClientRect()
+          return b.width > 0 && b.height < 43.5
+        })
+        .map((e) => e.textContent?.trim() || e.getAttribute('aria-label')),
+    )
+    expect(short).toEqual([])
+  })
+})
