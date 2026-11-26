@@ -9,14 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Phase 13: admin login (built, not yet released)
+### Phase 13: admin login (live 27 Nov 2026, PR #18)
 - **A new `admin` role** for KP, set only from the database. It can do everything every role can (office, groomer, Map, Reports, Staff, the yard editor) and lands on Office. Nobody can change, reset, rename or turn off an admin from the app or the Edge Functions
 - **Hidden from Miles's board:** never in the Staff list, the "For" picker, a groomer column, the groomers panel or the by-groomer report. Jobs it does and its history entries read "Karlos (KP)". Staff names can't have brackets of any kind, so nobody else can pass as KP
 - **Acts like a groomer too:** it can take an Any groomer job, start and finish it, with its own one-job lock, and add photos to its own job. Its finished jobs count in Today so far
 - **Locked down:** no work email and no Forgot PIN. Its PIN changes only through Change PIN on Profile, or by re-running the creation script
 - **`scripts/create-admin.mjs`:** Karlos runs it himself and types a fresh 8-number PIN at a hidden prompt. It refuses dates, repeats, runs and PINs already in use, and never prints the PIN
 - **Fixes found in review:** claim and start re-check the caller after the row lock; `forgot-pin` leaves the admin check to the database
-- **Database:** migrations `20261203000000_admin_role_enum.sql` and `20261203000100_admin_role.sql`, not yet applied to live; `supabase/tests/admin_role.test.sql` (121 pgTAP checks) and `scripts/check-claim-race.mjs` run on the local stack
+- **Database:** migrations `20261203000000_admin_role_enum.sql` and `20261203000100_admin_role.sql`, applied to live on 27 Nov 2026 (the admin login itself is made by Karlos running `scripts/create-admin.mjs --new`); `supabase/tests/admin_role.test.sql` (121 pgTAP checks) and `scripts/check-claim-race.mjs` run on the local stack
 - **Tests:** 614 unit tests; 106 end-to-end tests passed, 4 skipped
 
 ### Phase 12: ready for the iPad trial (live 26 Nov 2026, PR #17)
