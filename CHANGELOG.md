@@ -9,6 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Phase 12: ready for the iPad trial (in development, not yet released)
+- **Two yards only:** the Main yard is gone; Moorhouse and St David St remain. The job type "Move to main yard" is gone too, and the database refuses it ("There is no main yard now. Pick another job type."). Old jobs of that type become "Move to storage yard". Migration `20261202000000_two_yards.sql`, not yet applied to live
+- **Groomers lay out the yards** (for the trial; to review later). Sales still can't
+- **The map fills the Map tab** on every device, with the whole yard in view. Pinch, drag, the mouse wheel and + / − / Fit buttons zoom and move it; the page never scrolls sideways. A drag never opens a bay. Car details open as a panel over the map (Close or Escape), and a linked or searched car is zoomed into view above it. The map is the default view everywhere; the list is one tap away
+- **Groomers land on the Map** after signing in. My jobs is still a tab
+- **iPad and Home Screen:** 44px tap targets on any touch screen, the header clears the notch, an Android-shaped app icon, any orientation
+- **Sample data:** the pitch site's sample cars from the Main yard now sit in Moorhouse and St David St (browsers holding the old sample data load the new set)
+- **Tests:** 571 unit tests; end-to-end checks for no sideways scroll at phone and iPad sizes, zoom, real touch pinch and drag, and the yard editor on an iPad
+
 ### Phase 11: security audit and fixes (in development, not yet released)
 - **The audit (22 Nov 2026):** five reviewers who wrote none of the code read the database, the Edge Functions and sign-in, the browser security, the code and tests, and accessibility and speed, and the lead checked live read-only (Supabase advisors, grants and policies, a signed-out probe of every table and function, production headers, `npm audit`). **No critical findings, 8 high, 19 medium.** Nobody signed out can read or change anything. Written up in `docs/handoffs/phase-11.md`
 - **Map on a phone:** the Map tab opens as a list of bays grouped by section, with a List / Map toggle the device remembers. No more swiping sideways. Laptops and tablets keep the drawn map.
