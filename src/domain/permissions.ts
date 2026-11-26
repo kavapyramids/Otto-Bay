@@ -135,12 +135,18 @@ export function pinResetProblem(me: Staff, target: Staff | undefined): string | 
   return null
 }
 
+/**
+ * Brackets of any kind, after NFKC: the ASCII ones plus the look-alikes NFKC leaves alone (ornament, mathematical,
+ * tortoise-shell, corner and angle brackets, ‹ ›). The same class as private.clean_name.
+ */
+const NAME_BRACKETS = /[[\](){}<>❨-❵⟦-⟯⦃-⦘⸢-⸩〈-〛‹›]/u
+
 /** Same as private.clean_name in the database. */
 export function staffNameProblem(name: string): string | null {
   const v = name.trim()
   if (v.length < 1 || v.length > 30) return 'A name needs 1 to 30 characters.'
   // The admin's jobs show "<name> (KP)", so nobody else can pass as KP: no brackets of any kind, look-alikes included.
-  return /[[\](){}<>]/.test(v.normalize('NFKC')) ? "Names can't have brackets." : null
+  return NAME_BRACKETS.test(v.normalize('NFKC')) ? "Names can't have brackets." : null
 }
 
 /**

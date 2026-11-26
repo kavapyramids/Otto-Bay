@@ -162,9 +162,10 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
 
   it('a name with a bracket of any kind is refused, so nobody passes as KP', () => {
     const brackets = ['Rosie (KP)', 'rosie (kp)   ', 'Rosie (KP)\u200b', 'Rosie \uff08KP\uff09', 'Rosie [KP]', 'Rosie {KP}', 'Rosie <KP>', '(Rosie']
-    for (const name of brackets) expect(staffNameProblem(name), name).toBe("Names can't have brackets.")
-    expect(staffNameProblem('Rosie KP')).toBeNull()
-    expect(staffNameProblem('Karlos')).toBeNull()
+    // Look-alikes that NFKC leaves alone: ornament, mathematical, tortoise-shell and angle brackets.
+    const lookAlikes = ['\u2768KP\u2769', '\u27eeKP\u27ef', '\u2e28KP\u2e29', '\u2985KP\u2986', '\u3014KP\u3015', '\u2329KP\u232a', '\u2039KP\u203a']
+    for (const name of [...brackets, ...lookAlikes.map((b) => `Rosie ${b}`)]) expect(staffNameProblem(name), name).toBe("Names can't have brackets.")
+    for (const name of ['Rosie KP', 'Karlos', 'M\u0101rama', 'Mary-Jane', "O'Brien"]) expect(staffNameProblem(name), name).toBeNull()
   })
 
   it('a work email is blank (none) or looks like an address, up to 254 characters', () => {
