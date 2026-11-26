@@ -10,7 +10,7 @@
 - It sees the office views and the groomer views (My jobs, the Map, the yard editor).
 - **Admin can start and finish jobs itself, like a groomer.**
 - **Miles's board will be told** that KP can see their data through this login.
-- **Karlos has chosen his own 8-number PIN** (given in chat on 26 Nov). It is never written into a file, commit, command line, PR or note. When the login is made on live, Karlos types it himself at a hidden prompt in his own terminal.
+- **The admin's PIN:** superseded by "The admin's PIN and its accepted risk" below (a fresh random PIN, not the one given in chat on 26 Nov). No PIN is ever written into a file, commit, command line, PR or note.
 - **Trial fixes are not in this phase.** Phase 13 is built now, without waiting for Friday. Eyad's trial fixes are built on 27 Nov, after the trial, as their own piece of work.
 - **One last clean-up week** comes after Phase 19, before the app is called finished.
 - The feedback inbox (Phase 15) is read by Karlos and Eyad. Eyad is a groomer, so reading feedback is a separate flag, not the admin role.
@@ -19,12 +19,17 @@
 - **The admin login is locked down.** It has no work email and no Forgot PIN. The Staff page, `manage-staff`, `forgot-pin` and the database functions refuse to reset, change, rename or turn off an admin, and refuse to give an admin a work email. The only ways to change its PIN are Change PIN on Profile (needs the old PIN) and re-running the creation script in Karlos's own terminal.
 - **Admin gets "Reset demo data" too** (the button and `reset_demo`), the same as RJ, while demo mode is on. Reminder: demo mode is still on for live and Eyad's real cars are there, so nobody presses it.
 
+## The admin's PIN and its accepted risk (Karlos, 26 Nov 2026, with the advisor)
+- **A fresh random 8-number PIN,** typed by Karlos at the hidden prompt of `scripts/create-admin.mjs` in his own terminal, not the one given in chat on 26 Nov. The script refuses dates (DDMMYYYY, MMDDYYYY, YYYYMMDD, years 1900 to 2099), repeats (one digit, a 2-number or a 4-number block) and straight runs up or down, wrapping ones too, before any database call.
+- **Accepted risk:** with no work email, the admin signs in by PIN only. A flood of wrong PIN-only tries from outside the yard can close PIN-only sign-in for outside addresses, and so lock the admin out, until it stops. Karlos waits it out or signs in from the yard.
+
 ## Advisor's calls (confirm in review)
 - **Rank and reach:** admin has rank 4, above the general manager. Admin can act on every other login on the Staff page (add, change, reset and turn off groomers, sales, managers and general managers). Nobody, including another admin and the admin itself, can act on an admin from the app or the Edge Functions. `rolesToGive` never includes admin for anyone.
 - **Tabs and landing:** My jobs, Map, Office, Reports, Staff. Admin lands on Office after sign-in.
-- **Names:** the role label is "Admin (KP)". Jobs the admin does and history entries show the name as "Karlos (KP)" (the login's name plus " (KP)").
+- **Names:** the role label is "Admin (KP)". Jobs the admin does and history entries show the name as "Karlos (KP)" (the login's name plus " (KP)"). No staff name can have brackets of any kind (checked after NFKC, in the database and the app), so nobody else can pass as KP.
 - **Admin acting as a groomer:** it can claim an Any groomer job, start and finish it, with its own one-job lock, and add photos to its own job. Managers cannot send a job "For" the admin (it is not in the picker). Admin's finished jobs count in "Today so far" but never in the by-groomer report, and the admin never gets a groomer column or a row in the groomers panel.
-- **Hidden from everyone but an admin:** the Staff page list, the sign-in groups in demo mode, the "For" picker, lanes and history filters. An admin sees itself only on its own Profile.
+- **Hidden from everyone, an admin included:** the Staff page list, the "For" picker, lanes and the groomers panel. An admin sees itself only on its own Profile.
+- **Shown only to an admin:** the admin in the history filters. (The demo's sign-in picker shows a "KP" group only while the page was opened with `?admin`.)
 - **Alerts:** admin is treated like the office (link to `/office`). It is not sent groomer alerts.
 - **Creation script:** `scripts/create-admin.mjs`, modelled on `recover-gm.mjs`. It takes `--project`, `--login` and `--pepper-sha256`, reads the PIN twice at a hidden prompt, refuses a PIN already in use, refuses unless the `admin` role exists in the database, and never prints the PIN. Karlos runs it himself.
 - **Not in the seed:** the admin is not in `seed.ts` or the sample data migration.
