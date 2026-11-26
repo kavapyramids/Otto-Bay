@@ -65,21 +65,26 @@ test('sales and Eyad see the maps read-only, and the editor sends them back', as
   await expect(page).not.toHaveURL(/yards\/edit/)
 })
 
-test('on a phone, map bays are at least 44px, a big yard scrolls inside its box, and a hint says so', async ({ page, isMobile }) => {
+test('on a phone the whole yard fits the screen with no swipe hint, and a car far to the right is still reachable', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'phone only')
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await openTab(page, 'Map')
-  // The phone shows the bays as a list; the drawn map is one tap away.
-  await page.getByRole('button', { name: 'Map', exact: true }).click()
-  const bay = page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA202/ })
-  await bay.scrollIntoViewIfNeeded()
-  const box = await bay.locator('rect').boundingBox()
-  expect(Math.min(box!.width, box!.height)).toBeGreaterThanOrEqual(43.5)
-  await expect(page.getByText('Swipe it sideways')).toBeVisible()
+  const map = page.getByRole('group', { name: 'Main yard map' })
+  await expect(map).toBeVisible()
+  await expect(page.getByText('Swipe it sideways')).toHaveCount(0)
   await expectNoSidewaysScroll(page)
+  // The drawn map is the whole yard, inside its box.
+  const inside = await page.evaluate(() => {
+    const box = document.querySelector('svg[aria-label="Main yard map"]')!.getBoundingClientRect()
+    return [...document.querySelectorAll('svg[aria-label="Main yard map"] rect')].every((r) => {
+      const b = r.getBoundingClientRect()
+      return b.left >= box.left - 1 && b.right <= box.right + 1
+    })
+  })
+  expect(inside, 'every bay is inside the map').toBe(true)
 
-  // A car far to the right (from a search or a card) is scrolled into view inside the box (the Map choice is remembered).
+  // A link to a car far to the right brings it into view, zoomed in.
   await page.goto('/yards?yard=main&car=GBA303')
-  await expect(page.getByRole('group', { name: 'Main yard map' }).getByRole('button', { name: /^GBA303/ })).toBeInViewport()
+  await expect(map.getByRole('button', { name: /^GBA303/ })).toBeInViewport()
 })

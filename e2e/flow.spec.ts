@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { lane, openAccountMenu, pickFor, preferDrawnMap, sendJob, switchPerson, unfold } from './helpers.ts'
+import { lane, openAccountMenu, openTab, pickFor, preferDrawnMap, sendJob, switchPerson, unfold } from './helpers.ts'
 
 /** The pitch flow on one device: Rosie sends tasks, Eyad starts and finishes one with a flag, the board updates. */
 
@@ -9,6 +9,8 @@ const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8B
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+  // A groomer lands on the Map; this spec starts from My jobs.
+  if (name === 'Eyad' || name === 'Charlie') await openTab(page, 'My jobs')
 }
 
 async function expectNoSidewaysScroll(page: Page) {

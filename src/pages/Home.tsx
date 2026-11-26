@@ -17,7 +17,7 @@ import { useApp } from '../state.tsx'
  */
 export default function Home() {
   const { me, authKind } = useApp()
-  if (me) return <Navigate to={me.role === 'groomer' ? '/groomer' : '/office'} replace />
+  if (me) return <Navigate to={me.role === 'groomer' ? '/yards' : '/office'} replace />
   return authKind === 'pin' ? <PinSignIn /> : <PickPerson />
 }
 

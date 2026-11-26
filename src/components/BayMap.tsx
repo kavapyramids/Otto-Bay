@@ -1,19 +1,27 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Minus, Plus } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { STATUS_LABEL, shownStatus } from '../domain/cars.ts'
 import type { Car, Slot, Task } from '../domain/types.ts'
+import { centerOn, clampView, fitView, MAX_ZOOM, panBy, zoomAt, type View } from '../lib/mapZoom.ts'
 import { paint } from '../lib/paint.ts'
 import { slotLabel } from '../lib/slots.ts'
 import { StatusBadge } from './CarStatus.tsx'
+import { BTN } from './TaskCard.tsx'
 
 /** Bay sizes in the map grid (same as the v0.1.0 demo). */
 const BAY_LONG = 44
 const BAY_SHORT = 26
 const PAD = 10
-/** On a phone a bay is never narrower than this (a full 44px tap target), so it stays easy to tap; a big yard scrolls inside its box. */
-const MIN_BAY_PX = 44
-
+/** A finger or mouse that moves less than this (px) between down and up is a tap on a bay, not a drag. */
+const TAP_SLOP = 6
+/** What the + and - buttons multiply the zoom by. */
+const BUTTON_STEP = 1.5
+/** Picking a bay on a filling map zooms in to at least this, and puts the bay this far down the box, clear of the details sheet. */
+const PICK_ZOOM = 2
+const PICK_AT = 0.3
 
 const size = (s: Slot) => (s.vertical ? { w: BAY_SHORT, h: BAY_LONG } : { w: BAY_LONG, h: BAY_SHORT })
+const ZOOM_BTN = `${BTN} grid min-h-11 min-w-11 place-items-center px-0!`
 
 interface BayMapProps {
   /** One yard's bays. */
@@ -24,98 +32,194 @@ interface BayMapProps {
   label: string
   picked: string | null
   onPick: (slot: Slot, car: Car | undefined) => void
+  /** Fill the height the page gives it (the Map tab); otherwise the box takes the yard's own shape. */
+  fill?: boolean
+  /** Drawn over the map (the details sheet). */
+  children?: ReactNode
 }
 
 /**
  * One yard drawn from its bays, each filled with the parked car's paint colour. Used by the yard maps and the
- * layout editor's preview, so the preview matches the real map. The view fits the bays; on a laptop it fills the
- * width, on a phone it keeps bays at least 40px and scrolls inside its own box.
+ * layout editor's preview, so the preview matches the real map. The whole yard fits its box both ways; pinch, drag,
+ * the wheel and the + / - / Fit buttons change the SVG viewBox only (the page never zooms or scrolls sideways).
  */
-export default function BayMap({ slots, cars, tasks, label, picked, onPick }: BayMapProps) {
+export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill = false, children }: BayMapProps) {
   const left = Math.min(...slots.map((s) => s.x)) - PAD
   const top = Math.min(...slots.map((s) => s.y)) - PAD
   const width = Math.max(...slots.map((s) => s.x + size(s).w)) + PAD - left
   const height = Math.max(...slots.map((s) => s.y + size(s).h)) + PAD - top
   const box = useRef<HTMLDivElement>(null)
-  // Whether the map is wider than its box (phones), so a hint can say it scrolls sideways.
-  const [scrolls, setScrolls] = useState(false)
-  useEffect(() => {
-    const check = () => setScrolls(!!box.current && box.current.scrollWidth > box.current.clientWidth + 1)
-    check()
-    window.addEventListener('resize', check)
-    return () => window.removeEventListener('resize', check)
-  }, [slots])
 
-  // On a phone the picked bay (e.g. a search result) may be outside the box: scroll the box, not the page, to it.
+  // The box's shape (width over height); the view is always this shape so the yard is never stretched.
+  const [aspect, setAspect] = useState(width / height)
+  useLayoutEffect(() => {
+    const el = box.current
+    if (!el) return
+    const measure = () => el.clientHeight > 0 && setAspect(el.clientWidth / el.clientHeight)
+    measure()
+    if (typeof ResizeObserver === 'undefined') return
+    const watch = new ResizeObserver(measure)
+    watch.observe(el)
+    return () => watch.disconnect()
+  }, [])
+
+  const fit = useMemo(() => fitView({ x: left, y: top, w: width, h: height }, aspect), [left, top, width, height, aspect])
+  // null means Fit. Anything else is clamped to the current fit, so a resized box never leaves a stale view.
+  const [view, setView] = useState<View | null>(null)
+  const current = view ? clampView(view, fit) : fit
+  const zoom = fit.w / current.w
+  const update = useCallback((next: (v: View) => View) => setView((v) => next(v ? clampView(v, fit) : fit)), [fit])
+  const zoomBy = (factor: number) => update((v) => zoomAt(v, fit, factor, 0.5, 0.5))
+
+  // The wheel (and a trackpad pinch) zooms about the pointer. It needs a non-passive listener to stop the page zooming or scrolling.
   useEffect(() => {
     const el = box.current
-    const bay = el?.querySelector('[aria-pressed="true"]')
-    if (!el || !bay) return
-    const b = bay.getBoundingClientRect()
-    const c = el.getBoundingClientRect()
-    el.scrollLeft += b.left - c.left - (c.width - b.width) / 2
-    el.scrollTop += b.top - c.top - (c.height - b.height) / 2
-  }, [picked])
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const r = el.getBoundingClientRect()
+      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : 1)
+      update((v) => zoomAt(v, fit, Math.exp(-dy * 0.002), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [fit, update])
 
-  const minWidth = { '--map-min': `${Math.ceil((width * MIN_BAY_PX) / BAY_SHORT)}px` } as CSSProperties
+  // Touch and mouse: one pointer drags, two pinch. A pointer that moved more than TAP_SLOP was a drag, so its click is swallowed.
+  const pointers = useRef(new Map<number, { x: number; y: number }>())
+  const start = useRef({ x: 0, y: 0 })
+  const dragged = useRef(false)
+  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse') pointers.current.clear()
+    if (pointers.current.size === 0) dragged.current = false
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    start.current = { x: e.clientX, y: e.clientY }
+    if (pointers.current.size > 1) dragged.current = true
+  }
+  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
+    const was = pointers.current.get(e.pointerId)
+    if (!was) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const now = { x: e.clientX, y: e.clientY }
+    if (pointers.current.size === 1) {
+      if (!dragged.current) {
+        if (Math.hypot(now.x - start.current.x, now.y - start.current.y) < TAP_SLOP) return
+        dragged.current = true
+        // Keep a dragging mouse tracked outside the box. Not before: capture would send the click to the box, not the bay.
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }
+      update((v) => panBy(v, fit, -(now.x - was.x) / r.width, -(now.y - was.y) / r.height))
+    } else if (pointers.current.size === 2) {
+      const other = [...pointers.current].find(([id]) => id !== e.pointerId)![1]
+      const before = { d: Math.hypot(was.x - other.x, was.y - other.y), x: (was.x + other.x) / 2, y: (was.y + other.y) / 2 }
+      const after = { d: Math.hypot(now.x - other.x, now.y - other.y), x: (now.x + other.x) / 2, y: (now.y + other.y) / 2 }
+      if (before.d > 0 && after.d > 0) {
+        update((v) => panBy(zoomAt(v, fit, after.d / before.d, (before.x - r.left) / r.width, (before.y - r.top) / r.height), fit, -(after.x - before.x) / r.width, -(after.y - before.y) / r.height))
+      }
+    }
+    pointers.current.set(e.pointerId, now)
+  }
+  const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(e.pointerId)
+  }
+
+  // Picking a bay (a tap, a search link) brings it into view: zoomed in, and clear of the details sheet.
+  const latest = useRef({ slots, fit, update })
+  useEffect(() => {
+    latest.current = { slots, fit, update }
+  })
+  useEffect(() => {
+    const { slots: all, fit: f, update: up } = latest.current
+    const s = all.find((x) => x.code === picked)
+    if (!s) return
+    const { w, h } = size(s)
+    up((v) => centerOn(v, f, s.x + w / 2, s.y + h / 2, 0.5, fill ? PICK_AT : 0.5, fill ? PICK_ZOOM : 1))
+  }, [picked, fill])
 
   return (
-    <div className="space-y-2">
-    <div ref={box} className="overflow-auto rounded-md max-sm:max-h-[70vh] border border-line bg-surface-alt">
-      <svg viewBox={`${left} ${top} ${width} ${height}`} style={minWidth} className="block w-full max-sm:min-w-(--map-min)" role="group" aria-label={label}>
-        {slots.map((s, i) => {
-          const car = cars.find((c) => c.yardId === s.yardId && c.slot === s.code)
-          const { w, h } = size(s)
-          const isPicked = s.code === picked
-          const fill = car ? paint(car.colour) : null
-          const select = () => onPick(s, car)
-          return (
-            <g
-              // Position too: a layout being edited can repeat a code until it is fixed (saving refuses it).
-              key={`${s.code}:${i}`}
-              role="button"
-              tabIndex={0}
-              aria-label={car ? `${car.rego}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, tasks)]}` : `Empty, ${slotLabel(s.code)}`}
-              aria-pressed={isPicked}
-              className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-red [&:focus-visible>rect]:stroke-3"
-              onClick={select}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault()
-                  select()
-                }
-              }}
-            >
-              <rect
-                x={s.x}
-                y={s.y}
-                width={w}
-                height={h}
-                rx={3}
-                fill={fill?.fill ?? 'var(--color-surface)'}
-                stroke={isPicked ? 'var(--color-red)' : car ? 'var(--color-ink)' : 'var(--color-field)'}
-                strokeWidth={isPicked ? 3 : 1.5}
-                strokeDasharray={car ? undefined : '3 2'}
-              />
-              <text
-                x={s.x + w / 2}
-                y={s.y + h / 2}
-                textAnchor="middle"
-                dominantBaseline="central"
-                fontSize={11}
-                className="pointer-events-none font-mono"
-                fill={car ? (fill!.light ? '#1d1d1b' : '#ffffff') : 'var(--color-ink-muted)'}
-                transform={s.vertical ? `rotate(-90 ${s.x + w / 2} ${s.y + h / 2})` : undefined}
+    <div className="relative">
+      <div
+        ref={box}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onClickCapture={(e) => {
+          if (dragged.current) {
+            e.stopPropagation()
+            dragged.current = false
+          }
+        }}
+        // touch-action: none is on the map only, so the page keeps scrolling and never pinch-zooms from here.
+        style={{ touchAction: 'none', aspectRatio: fill ? undefined : width / height }}
+        className={`overflow-hidden rounded-md border border-line bg-surface-alt select-none ${fill ? 'h-[calc(100dvh-21rem)] min-h-72 sm:h-[calc(100dvh-20rem)]' : 'max-h-[70vh] w-full'}`}
+      >
+        <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label}>
+          {slots.map((s, i) => {
+            const car = cars.find((c) => c.yardId === s.yardId && c.slot === s.code)
+            const { w, h } = size(s)
+            const isPicked = s.code === picked
+            const ink = car ? paint(car.colour) : null
+            const select = () => onPick(s, car)
+            return (
+              <g
+                // Position too: a layout being edited can repeat a code until it is fixed (saving refuses it).
+                key={`${s.code}:${i}`}
+                data-bay={s.code}
+                role="button"
+                tabIndex={0}
+                aria-label={car ? `${car.rego}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, tasks)]}` : `Empty, ${slotLabel(s.code)}`}
+                aria-pressed={isPicked}
+                className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-red [&:focus-visible>rect]:stroke-3"
+                onClick={select}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    select()
+                  }
+                }}
               >
-                {car ? car.rego : s.code}
-              </text>
-              {car && <StatusBadge status={shownStatus(car, tasks)} cx={s.x + w} cy={s.y} />}
-            </g>
-          )
-        })}
-      </svg>
-    </div>
-    {scrolls && <p className="text-sm text-ink-muted">The map is wider than your screen. Swipe it sideways to see the rest.</p>}
+                <rect
+                  x={s.x}
+                  y={s.y}
+                  width={w}
+                  height={h}
+                  rx={3}
+                  fill={ink?.fill ?? 'var(--color-surface)'}
+                  stroke={isPicked ? 'var(--color-red)' : car ? 'var(--color-ink)' : 'var(--color-field)'}
+                  strokeWidth={isPicked ? 3 : 1.5}
+                  strokeDasharray={car ? undefined : '3 2'}
+                />
+                <text
+                  x={s.x + w / 2}
+                  y={s.y + h / 2}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={11}
+                  className="pointer-events-none font-mono"
+                  fill={car ? (ink!.light ? '#1d1d1b' : '#ffffff') : 'var(--color-ink-muted)'}
+                  transform={s.vertical ? `rotate(-90 ${s.x + w / 2} ${s.y + h / 2})` : undefined}
+                >
+                  {car ? car.rego : s.code}
+                </text>
+                {car && <StatusBadge status={shownStatus(car, tasks)} cx={s.x + w} cy={s.y} />}
+              </g>
+            )
+          })}
+        </svg>
+      </div>
+      <div role="group" aria-label="Zoom the map" className="absolute top-2 right-2 flex gap-1">
+        <button type="button" aria-label="Zoom in" className={ZOOM_BTN} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
+          <Plus className="size-5" aria-hidden />
+        </button>
+        <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={zoom <= 1 + 1e-6} onClick={() => zoomBy(1 / BUTTON_STEP)}>
+          <Minus className="size-5" aria-hidden />
+        </button>
+        <button type="button" aria-label="Fit the whole yard" className={ZOOM_BTN} disabled={zoom <= 1 + 1e-6} onClick={() => setView(null)}>
+          Fit
+        </button>
+      </div>
+      {children}
     </div>
   )
 }

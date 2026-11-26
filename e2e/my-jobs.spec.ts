@@ -1,11 +1,13 @@
 import { expect, test, type Page } from '@playwright/test'
-import { switchPerson } from './helpers.ts'
+import { openTab, switchPerson } from './helpers.ts'
 
 /** Phase 9: the groomer's My jobs page, and the pages around it, as people see them. */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+  // A groomer lands on the Map; these specs start from My jobs.
+  if (name === 'Eyad' || name === 'Charlie') await openTab(page, 'My jobs')
 }
 
 async function expectNoSidewaysScroll(page: Page) {
