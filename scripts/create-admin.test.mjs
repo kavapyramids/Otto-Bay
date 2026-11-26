@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { argsProblem, nameFor, pinProblem, projectFor } from './create-admin.mjs'
+import { argsProblem, loginProblem, nameFor, pinProblem, projectFor } from './create-admin.mjs'
 
 const pepper = 'p'.repeat(40)
 const digest = createHash('sha256').update(pepper).digest('hex')
@@ -63,4 +63,15 @@ test('a weak PIN is refused: dates, repeats and runs, and the words never repeat
 
 test('names the login with a capital', () => {
   assert.equal(nameFor('karlos'), 'Karlos')
+})
+
+test('a new admin needs --new, and --new never touches an existing login', () => {
+  const admin = { role: 'admin' }
+  assert.equal(loginProblem('karlos', null, true), null)
+  assert.equal(loginProblem('karlos', admin, false), null)
+  assert.equal(loginProblem('karlso', null, false), 'No admin login named karlso. Add --new to make one. Nothing was changed.')
+  assert.equal(loginProblem('karlos', admin, true), 'karlos already exists. Leave out --new to set a new PIN.')
+  for (const isNew of [false, true]) {
+    assert.equal(loginProblem('rosie', { role: 'sales' }, isNew), 'rosie is already a login and not an admin. Nothing was changed.')
+  }
 })

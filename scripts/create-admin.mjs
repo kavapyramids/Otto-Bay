@@ -9,13 +9,16 @@
 // Put the pepper in this shell's environment from your saved copy, so it never lands in the shell history:
 //   PowerShell:  $env:PIN_PEPPER = (Get-Content '<path to your saved copy>' -Raw).Trim()
 //   Git Bash:    read -rs PIN_PEPPER && export PIN_PEPPER      (then paste it; nothing is shown)
-// Then, with the SHA-256 that `supabase secrets list` shows for PIN_PEPPER on the project you mean:
-//   node --env-file=.env.local scripts/create-admin.mjs --project <project ref> --login <admin login> --pepper-sha256 <digest>
+// Then, with the SHA-256 that `supabase secrets list` shows for PIN_PEPPER on the project you mean, the first time
+// (makes the login):
+//   node --env-file=.env.local scripts/create-admin.mjs --project <project ref> --login <admin login> --pepper-sha256 <digest> --new
+// and later, for a new PIN, the same without --new. Without --new it refuses a login that doesn't exist (so a misspelt
+// --login never makes a second admin); with --new it refuses one that does.
 // --pepper-sha256 only proves your saved copy matches the digest you pass, not that the digest is that project's: take
 // it from `supabase secrets list` for the right project, or the login gets a password the PIN functions can't match.
 // It refuses and changes nothing unless the SHA-256 of the pepper you gave (trimmed) is that digest, the project
-// matches VITE_SUPABASE_URL (`local` for the local stack), the admin role exists, and the PIN is 8 numbers, typed the
-// same twice and nobody else's. A login with that name that isn't an admin is refused too. Afterwards clear the pepper:
+// matches VITE_SUPABASE_URL (`local` for the local stack), the admin role exists, the login is right for --new, and the
+// PIN is 8 numbers, typed the same twice and nobody else's. A login with that name that isn't an admin is refused too. Afterwards clear the pepper:
 // `Remove-Item Env:PIN_PEPPER` (PowerShell) or `unset PIN_PEPPER`.
 //
 // The login is made exactly as the PIN functions leave a fresh 8-number login (_shared/guard.ts): Auth password
@@ -81,6 +84,17 @@ export function pinProblem(first, second) {
   return null
 }
 
+/**
+ * Why this login can't be used, or null. `existing` is the staff row with that login, or null. Making a new admin needs
+ * --new, so a misspelt --login never makes a second one; --new never touches a login that exists.
+ */
+export function loginProblem(login, existing, isNew) {
+  if (existing && existing.role !== 'admin') return `${login} is already a login and not an admin. Nothing was changed.`
+  if (!existing && !isNew) return `No admin login named ${login}. Add --new to make one. Nothing was changed.`
+  if (existing && isNew) return `${login} already exists. Leave out --new to set a new PIN.`
+  return null
+}
+
 /** "karlos" is Karlos. */
 export const nameFor = (login) => login[0].toUpperCase() + login.slice(1)
 
@@ -124,11 +138,6 @@ async function main() {
   if (!process.stdin.isTTY) fail('Run this in your own terminal: the PIN is typed at a hidden prompt.')
   const pepper = readPepper(env.PIN_PEPPER, 'create-admin')
   const login = arg(argv, 'login')
-  // The PIN is asked for and checked first, so a weak or mistyped one never reaches the database.
-  const pin = await askHidden(`8-number PIN for ${login}: `)
-  const again = await askHidden('Type it again: ')
-  const pinWords = pinProblem(pin, again)
-  if (pinWords) fail(pinWords)
   const db = createClient(env.VITE_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
 
   // The admin role exists only once the Phase 13 migration is applied; before that Postgres refuses the value (22P02).
@@ -137,7 +146,14 @@ async function main() {
   if (roleError) fail(`Could not read the staff list: ${roleError.message}`)
   const { data: existing, error: findError } = await db.from('staff').select('id, name, role').eq('login', login).maybeSingle()
   if (findError) fail(`Could not read the staff list: ${findError.message}`)
-  if (existing && existing.role !== 'admin') fail(`${login} is already a login and not an admin. Nothing was changed.`)
+  const loginWords = loginProblem(login, existing, argv.includes('--new'))
+  if (loginWords) fail(loginWords)
+
+  // Only then the PIN, checked before it goes anywhere: a weak or mistyped one never reaches the database.
+  const pin = await askHidden(existing ? `New 8-number PIN for ${existing.name}: ` : `8-number PIN for the new admin login ${login}: `)
+  const again = await askHidden('Type it again: ')
+  const pinWords = pinProblem(pin, again)
+  if (pinWords) fail(pinWords)
 
   // Nobody else's PIN, in either form (the same check manage-staff makes; the words never say whose).
   const password = await pinPassword(pin, pepper)
