@@ -160,6 +160,13 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(staffNameProblem(`  ${'x'.repeat(30)}  `)).toBeNull()
   })
 
+  it('a name with a bracket of any kind is refused, so nobody passes as KP', () => {
+    const brackets = ['Rosie (KP)', 'rosie (kp)   ', 'Rosie (KP)\u200b', 'Rosie \uff08KP\uff09', 'Rosie [KP]', 'Rosie {KP}', 'Rosie <KP>', '(Rosie']
+    for (const name of brackets) expect(staffNameProblem(name), name).toBe("Names can't have brackets.")
+    expect(staffNameProblem('Rosie KP')).toBeNull()
+    expect(staffNameProblem('Karlos')).toBeNull()
+  })
+
   it('a work email is blank (none) or looks like an address, up to 254 characters', () => {
     expect(workEmailProblem('')).toBeNull()
     expect(workEmailProblem('  ')).toBeNull()

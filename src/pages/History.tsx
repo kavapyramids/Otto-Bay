@@ -8,7 +8,7 @@ import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
 import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
-import { canExportHistory, isAdmin, staffName, visibleStaff, worksJobs } from '../domain/permissions.ts'
+import { canExportHistory, staffName, visibleStaff } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { words } from '../lib/words.ts'
@@ -100,9 +100,9 @@ export default function History() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHead title="History" note="Every job, newest first.">
         <div className="flex flex-wrap gap-2">
-          <Link to={worksJobs(me) && !isAdmin(me) ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
+          <Link to={me.role === 'groomer' ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
             <ArrowLeft className="size-4" aria-hidden />
-            {worksJobs(me) && !isAdmin(me) ? 'Back to My jobs' : 'Back to Office'}
+            {me.role === 'groomer' ? 'Back to My jobs' : 'Back to Office'}
           </Link>
           {canExportHistory(me) && (
             <button

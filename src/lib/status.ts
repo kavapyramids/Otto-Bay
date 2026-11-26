@@ -4,6 +4,7 @@ import type { Role, Staff, Task } from '../domain/types.ts'
 
 /** What each role is called on screen (sign-in picker, Staff page). */
 export const ROLE_NAME: Record<Role, string> = { groomer: 'Groomer', sales: 'Sales', manager: 'Branch manager', gm: 'General manager', admin: 'Admin (KP)' }
+
 /**
  * The question asked before a task is sent to the groomer picked in "For", or null to send straight away. Their job
  * in progress is the one-job lock (the database insists on the answer); a break or being off is information only,

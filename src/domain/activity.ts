@@ -2,7 +2,7 @@ import type { LogEntry } from '../data/store.ts'
 import { format } from 'date-fns'
 import { TZDate } from '@date-fns/tz'
 import { lateMinutes, YARD_TZ, yardMidnight } from '../lib/time.ts'
-import { staffName } from './permissions.ts'
+import { nameIs, staffName } from './permissions.ts'
 import type { Staff, Task } from './types.ts'
 
 /**
@@ -69,7 +69,7 @@ export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], me
       let parts: Pick<ActivityLine, 'before' | 'rego' | 'after'>
       let late: string | null = null
       let note: string | null = null
-      if (e.action === 'claimed') parts = line(`${e.staffId === meId ? "You're" : `${actor}'s`} on `, '')
+      if (e.action === 'claimed') parts = line(`${e.staffId === meId ? "You're" : nameIs(actor)} on `, '')
       else if (e.action === 'sorted_myself') parts = line(`${actor} sorted `, e.staffId === meId ? ' out yourself' : ' out themselves')
       else if (e.action === 'reassigned') {
         parts = rego

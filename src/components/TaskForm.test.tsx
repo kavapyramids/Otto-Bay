@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { makeTask } from '../domain/fixtures.ts'
+import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
 import { CARS, STAFF } from '../data/seed.ts'
 import TaskForm from './TaskForm.tsx'
@@ -176,5 +176,13 @@ describe('TaskForm while a write is in flight', () => {
     unmount()
     render(<TaskForm askFor={() => null} {...common} editing={makeTask({ rego: 'GBA202' })} onSubmit={async () => true} busy />)
     expect((screen.getByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+describe('TaskForm "For" list and the KP admin (Phase 13)', () => {
+  it('lists Any groomer and the groomers, never the admin', () => {
+    render(<TaskForm askFor={() => null} {...common} staff={[...STAFF, ADMIN]} onSubmit={vi.fn(async () => true)} />)
+    const forList = screen.getByRole('radiogroup', { name: 'For' })
+    expect(within(forList).getByRole('radio', { name: /^Eyad/ })).toBeTruthy()
+    expect(within(forList).queryByRole('radio', { name: /Karlos/ })).toBeNull()
   })
 })

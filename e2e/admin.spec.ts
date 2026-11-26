@@ -46,3 +46,14 @@ test('without ?admin there is no admin to pick', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Rosie/ })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Karlos/ })).toHaveCount(0)
 })
+
+test('a fresh load without ?admin after an admin session shows no admin and no KP group', async ({ page }) => {
+  await page.goto('/?admin')
+  await page.getByRole('button', { name: /^Karlos/ }).click()
+  await expect(page.getByRole('heading', { name: 'Office', level: 1 })).toBeVisible()
+  await switchPerson(page)
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /^Rosie/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Karlos/ })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'KP', level: 2 })).toHaveCount(0)
+})

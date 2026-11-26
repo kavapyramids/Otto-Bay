@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, STAFF } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
+import { ADMIN } from '../domain/fixtures.ts'
 import { HISTORY_PAGE, type HistoryRow } from '../domain/history.ts'
 import { AppProvider } from '../state.tsx'
 import History from './History.tsx'
@@ -25,8 +26,8 @@ const row = (n: number): HistoryRow => ({
   note: null,
 })
 
-function setup(who: string, store: Partial<DataStore>, cars = false, url = '/history') {
-  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: cars ? CARS : [], tasks: [], log: [], photos: [] }
+function setup(who: string, store: Partial<DataStore>, cars = false, url = '/history', staff = STAFF) {
+  const state: AppState = { staff, yards: [], sections: [], slots: [], cars: cars ? CARS : [], tasks: [], log: [], photos: [] }
   const full = { load: async () => state, subscribe: () => () => {}, ...store } as unknown as DataStore
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store: full, auth }
@@ -78,5 +79,22 @@ describe('History (Phase 11)', () => {
   it('the Loading… line is a status message so it is announced', async () => {
     setup('rj', { loadHistory: () => new Promise(() => {}) } as never)
     expect((await screen.findByRole('status')).textContent).toBe('Loading…')
+  })
+})
+
+describe('History filters and the KP admin (Phase 13)', () => {
+  const loadHistory = async () => ({ rows: [row(1)], more: false })
+  const names = () => screen.getAllByRole('option').map((o) => o.textContent)
+
+  it('leave the admin out for a manager', async () => {
+    setup('tracy', { loadHistory } as never, false, '/history', [...STAFF, ADMIN])
+    await screen.findByRole('article')
+    expect(names().some((n) => n?.includes('Karlos'))).toBe(false)
+  })
+
+  it('show the admin to an admin', async () => {
+    setup(ADMIN.id, { loadHistory } as never, false, '/history', [...STAFF, ADMIN])
+    await screen.findByRole('article')
+    expect(names().some((n) => n?.includes('Karlos'))).toBe(true)
   })
 })

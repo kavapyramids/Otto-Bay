@@ -107,7 +107,8 @@ describe('the KP admin in the activity feed (Phase 13)', () => {
   it('names the admin as Karlos (KP), as the doer and as the one a job is for', () => {
     const lines = (log: LogEntry[]) => activityLines(log, [task({ assignedTo: 'karlos' })], [...STAFF, ADMIN], 'tracy', 10).map(lineText)
     expect(lines([entry({ action: 'finished', staffId: 'karlos' })])).toEqual(['Karlos (KP) finished GBA202 Groom car'])
-    expect(lines([entry({ action: 'claimed', staffId: 'karlos' })])).toEqual(["Karlos (KP)'s on GBA202"])
+    expect(lines([entry({ action: 'claimed', staffId: 'karlos' })])).toEqual(['Karlos (KP) is on GBA202'])
+    expect(lines([entry({ action: 'claimed', staffId: 'eyad' })])).toEqual(["Eyad's on GBA202"])
     expect(lines([entry({})])).toEqual(['Kiz sent GBA202 Groom car to Karlos (KP)'])
   })
 })

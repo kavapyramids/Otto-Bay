@@ -6,13 +6,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
+import { ADMIN } from '../domain/fixtures.ts'
 import { AppProvider } from '../state.tsx'
 import GroomersPanel from './GroomersPanel.tsx'
 
 afterEach(cleanup)
 
-function renderAs(who: string, store: Partial<DataStore> = {}) {
-  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+function renderAs(who: string, store: Partial<DataStore> = {}, staff = STAFF) {
+  const state: AppState = { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
   const backend: Backend = { source: 'supabase', auth, store: { load: async () => state, subscribe: () => () => {}, ...store } as unknown as DataStore }
   return render(
@@ -39,6 +40,12 @@ describe('GroomersPanel', () => {
     renderAs('rj')
     expect(await screen.findByText('Add a groomer')).toBeTruthy()
     expect(screen.queryByLabelText('Role')).toBeNull()
+  })
+
+  it('never lists the KP admin, though it works jobs (Phase 13)', async () => {
+    renderAs('tracy', {}, [...STAFF, ADMIN])
+    expect(await screen.findByText('Eyad: free')).toBeTruthy()
+    expect(screen.queryByText(/Karlos/)).toBeNull()
   })
 
   it('renders nothing for anyone who cannot manage staff', async () => {

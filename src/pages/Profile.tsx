@@ -97,26 +97,26 @@ export default function Profile() {
             <dd className="col-span-2 text-ink-muted">This login is managed by KP Enterprise. Change your PIN below.</dd>
           ) : (
             <>
-          <dt className="label self-center">Work email</dt>
-          <dd className="break-all">
-            {loadError ? (
-              <div className="space-y-1">
-                <span role="alert" className="block font-semibold text-red-text">
-                  {loadError}
-                </span>
-                <button type="button" className={`${BTN} min-h-11`} onClick={() => {
-                    setLoadError(null)
-                    setLoadTry((n) => n + 1)
-                  }}>
-                  Try again
-                </button>
-              </div>
-            ) : !profile ? (
-              <span className="text-ink-muted">…</span>
-            ) : (
-              (workEmail ?? <span className="text-ink-muted">No work email yet. {me.role === 'manager' ? 'Ask RJ.' : 'Ask Tracy or RJ.'}</span>)
-            )}
-          </dd>
+              <dt className="label self-center">Work email</dt>
+              <dd className="break-all">
+                {loadError ? (
+                  <div className="space-y-1">
+                    <span role="alert" className="block font-semibold text-red-text">
+                      {loadError}
+                    </span>
+                    <button type="button" className={`${BTN} min-h-11`} onClick={() => {
+                        setLoadError(null)
+                        setLoadTry((n) => n + 1)
+                      }}>
+                      Try again
+                    </button>
+                  </div>
+                ) : !profile ? (
+                  <span className="text-ink-muted">…</span>
+                ) : (
+                  (workEmail ?? <span className="text-ink-muted">No work email yet. {me.role === 'manager' ? 'Ask RJ.' : 'Ask Tracy or RJ.'}</span>)
+                )}
+              </dd>
             </>
           )}
         </dl>

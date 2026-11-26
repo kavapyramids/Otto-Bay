@@ -1,5 +1,4 @@
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { ADMIN } from '../domain/fixtures.ts'
 import { can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
@@ -8,6 +7,9 @@ import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../
 import { layoutProblem } from '../domain/yards.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
+
+/** The demo's KP admin login (Phase 13), shown only with ?admin. Never in the seed or the sample data. */
+export const ADMIN: Staff = { id: 'karlos', name: 'Karlos', role: 'admin', rank: 4, shiftStatus: 'on_shift', active: true }
 
 /** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections; v5: staff active; v6: more groomers), so old browser data is replaced. */
 export const DEMO_KEY = 'groomers-bay-demo-v7'

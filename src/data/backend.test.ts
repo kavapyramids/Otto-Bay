@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TOO_MANY_TRIES, USE_EMAIL, WRONG_PIN, loginEmail, pickDataSource, signInError } from './backend.ts'
+import { TOO_MANY_TRIES, USE_EMAIL, WRONG_PIN, demoAdmin, loginEmail, pickDataSource, signInError } from './backend.ts'
 
 const keys = { VITE_SUPABASE_URL: 'https://x.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }
 
@@ -46,5 +46,13 @@ describe('signInError', () => {
 
   it('passes anything else through', () => {
     expect(signInError({ message: 'Network down' })).toBe('Network down')
+  })
+})
+
+describe('demoAdmin (?admin, Phase 13)', () => {
+  it('adds the demo admin only when asked for, and never in a production build', () => {
+    expect(demoAdmin({}, '?admin')).toBe(true)
+    expect(demoAdmin({}, '')).toBe(false)
+    expect(demoAdmin({ PROD: true }, '?admin')).toBe(false)
   })
 })

@@ -23,6 +23,9 @@ export const visibleStaff = (staff: Staff[], viewer: Pick<Staff, 'role'> | null 
 /** A person's name on screen: the admin's carries " (KP)", e.g. "Karlos (KP)", so Miles's staff can tell it apart. */
 export const displayName = (person: Pick<Staff, 'name' | 'role'>): string => (isAdmin(person) ? `${person.name} (KP)` : person.name)
 
+/** "Eyad's" (as in "Eyad's on it"), but "Karlos (KP) is" after a name ending in ")", which only the admin's does. */
+export const nameIs = (name: string): string => (name.endsWith(')') ? `${name} is` : `${name}'s`)
+
 /** displayName of the person with this id, or `fallback` ("Someone", "Any groomer") when there's nobody. */
 export function staffName(staff: Staff[], id: string | null, fallback: string): string {
   const person = staff.find((s) => s.id === id)
@@ -134,8 +137,10 @@ export function pinResetProblem(me: Staff, target: Staff | undefined): string | 
 
 /** Same as private.clean_name in the database. */
 export function staffNameProblem(name: string): string | null {
-  const length = name.trim().length
-  return length >= 1 && length <= 30 ? null : 'A name needs 1 to 30 characters.'
+  const v = name.trim()
+  if (v.length < 1 || v.length > 30) return 'A name needs 1 to 30 characters.'
+  // The admin's jobs show "<name> (KP)", so nobody else can pass as KP: no brackets of any kind, look-alikes included.
+  return /[[\](){}<>]/.test(v.normalize('NFKC')) ? "Names can't have brackets." : null
 }
 
 /**

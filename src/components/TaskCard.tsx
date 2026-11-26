@@ -2,7 +2,7 @@ import { format, isSameDay } from 'date-fns'
 import { Clock, Flag, MapPin, User } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { staffName } from '../domain/permissions.ts'
+import { nameIs, staffName } from '../domain/permissions.ts'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { jobCardId } from '../lib/focus.ts'
@@ -59,7 +59,7 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
   const style = CARD[colour]
   const asker = staffName(state.staff, task.createdBy, task.createdBy)
   const car = task.rego ? state.cars.find((c) => c.rego === task.rego) : undefined
-  const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, '') || undefined : undefined
+  const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, '') : ''
   const timed = timedLabel(task, now)
   const finished = task.status === 'done' || task.status === 'cancelled'
 
@@ -118,7 +118,7 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
           {asker}
         </li>
         {task.status === 'queued' && forName && !hideFor && me.role !== 'groomer' && <li>For {forName}</li>}
-        {task.status === 'in_progress' && forName && task.assignedTo !== me.id && <li>{forName}'s on it</li>}
+        {task.status === 'in_progress' && forName && task.assignedTo !== me.id && <li>{nameIs(forName)} on it</li>}
         {task.status === 'done' && forName && me.role !== 'groomer' && <li>Done by {forName}</li>}
         {!finished && timed && <li>{timed}</li>}
         {!finished && (
