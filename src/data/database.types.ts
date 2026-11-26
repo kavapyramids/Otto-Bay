@@ -523,7 +523,7 @@ export type Database = {
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
       facing: "gate" | "left" | "right"
       shift_status: "on_shift" | "on_break" | "off"
-      staff_role: "groomer" | "sales" | "manager" | "gm"
+      staff_role: "groomer" | "sales" | "manager" | "gm" | "admin"
       task_priority: "low" | "medium" | "high"
       task_status: "queued" | "in_progress" | "done" | "cancelled"
       task_type:
