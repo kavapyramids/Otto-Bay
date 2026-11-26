@@ -6,6 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
+import { ADMIN } from '../domain/fixtures.ts'
 import type { AppState, DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 import ChangePin from './ChangePin.tsx'
@@ -35,6 +36,28 @@ const renderPage = (page: ReactNode, backend: Backend) =>
       <MemoryRouter>{page}</MemoryRouter>
     </AppProvider>,
   )
+
+describe('the admin on the Staff page', () => {
+  const withAdmin = (who: string) => pinBackend(undefined, who, { load: async () => ({ ...EMPTY, staff: [...STAFF, ADMIN] }) })
+
+  it('never appears in the list, for a general manager or for the admin', async () => {
+    renderPage(<Staff />, withAdmin('rj'))
+    await screen.findByRole('button', { name: "Reset Rosie's PIN" })
+    expect(screen.queryByText('Karlos')).toBeNull()
+    expect(screen.queryByText(/Admin \(KP\)/)).toBeNull()
+    cleanup()
+    renderPage(<Staff />, withAdmin('karlos'))
+    await screen.findByRole('button', { name: "Reset Rosie's PIN" })
+    expect(screen.queryByText('Karlos')).toBeNull()
+    expect(screen.getByRole('button', { name: "Reset RJ's PIN" })).toBeTruthy()
+  })
+
+  it('never offers the admin role, even to the admin', async () => {
+    renderPage(<Staff />, withAdmin('karlos'))
+    const role = await screen.findByLabelText('Role')
+    expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales', 'Branch manager', 'General manager'])
+  })
+})
 
 describe('Staff page PIN hand-over', () => {
   it('shows a new PIN hidden, reveals it on tap, and forgets it on Done', async () => {

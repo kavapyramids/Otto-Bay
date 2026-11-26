@@ -207,7 +207,10 @@ export function defaultBackend(): Backend {
   const env = import.meta.env
   const source = pickDataSource(env)
   if (source === 'demo') {
-    const store = createDemoStore()
+    // `?admin` on the first page load adds the demo admin, for looking at the admin screens. Never in a production build,
+    // and this branch is the demo store only: the Supabase store below has no such switch.
+    const admin = !env.PROD && new URLSearchParams(location.search).has('admin')
+    const store = createDemoStore(localStorage, () => new Date(), { admin })
     backend = { source, store, auth: demoAuth(store) }
   } else {
     const db = createClient<Database>(env.VITE_SUPABASE_URL!, env.VITE_SUPABASE_PUBLISHABLE_KEY!)

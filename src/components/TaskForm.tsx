@@ -1,6 +1,7 @@
 import { format } from 'date-fns'
 import { useRef, useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
+import { staffName } from '../domain/permissions.ts'
 import type { LockChoice } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Priority, type Staff, type Task, type TaskType } from '../domain/types.ts'
 import { boardLanes, MARKER, markerWord, type Lane } from '../lib/lanes.ts'
@@ -63,7 +64,7 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
   const [asking, setAsking] = useState(false)
   const [forId, setForId] = useState<string | null>(editing ? editing.assignedTo : assignedTo)
   const ask = askFor(forId)
-  const forName = staff.find((s) => s.id === forId)?.name ?? 'Any groomer'
+  const forName = staffName(staff, forId, 'Any groomer')
   // Any groomer first, then each active groomer with their status word and how many are waiting for them.
   const lanes = boardLanes(staff, tasks)
   const options = [

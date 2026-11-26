@@ -1,0 +1,48 @@
+import { expect, test } from '@playwright/test'
+import { openTab, switchPerson } from './helpers.ts'
+
+/** Phase 13: the KP admin (demo store only, switched on with ?admin on the first page load). */
+
+test('the admin has five tabs, works an Any groomer job, and no manager can see it', async ({ page }) => {
+  await page.goto('/?admin')
+  await page.getByRole('button', { name: /^Karlos/ }).click()
+
+  // Lands on Office, with all five tabs in order.
+  await expect(page.getByRole('heading', { name: 'Office', level: 1 })).toBeVisible()
+  const nav = page.getByRole('navigation', { name: 'Dashboards' })
+  await expect(nav.getByRole('link')).toHaveText(['My jobs', 'Map', 'Office', 'Reports', 'Staff'])
+  // The five tabs must all fit inside the screen width (375px on the phone project).
+  const bar = (await nav.boundingBox())!
+  expect(bar.x + bar.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+
+  // Claims the Any groomer job and finishes it like a groomer.
+  await openTab(page, 'My jobs')
+  await page.getByRole('button', { name: "I'm on it" }).click()
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('heading', { name: /^Done today/ })).toBeVisible()
+
+  // Its profile says who manages it.
+  await page.locator('#account-button').click()
+  await page.getByRole('link', { name: 'Profile' }).click()
+  await expect(page.getByText('This login is managed by KP Enterprise. Change your PIN below.')).toBeVisible()
+
+  // A manager sees no admin on the Staff page or in the For picker. (The Profile page has its own Switch person button, so leave it first.)
+  await openTab(page, 'Office')
+  await switchPerson(page)
+  await page.getByRole('button', { name: /^Tracy/ }).click()
+  await openTab(page, 'Staff')
+  await expect(page.getByRole('heading', { name: 'Staff', level: 1 })).toBeVisible()
+  await expect(page.getByText('Karlos')).toHaveCount(0)
+  await openTab(page, 'Office')
+  await page.getByRole('button', { name: 'Send a job' }).click()
+  const form = page.getByRole('form', { name: 'Send a job' })
+  await expect(form.getByRole('radio', { name: /^Eyad/ })).toBeVisible()
+  await expect(form.getByRole('radio', { name: /^Karlos/ })).toHaveCount(0)
+})
+
+test('without ?admin there is no admin to pick', async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('button', { name: /^Rosie/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Karlos/ })).toHaveCount(0)
+})

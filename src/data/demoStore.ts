@@ -1,5 +1,6 @@
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { ADMIN } from '../domain/fixtures.ts'
+import { can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
@@ -26,24 +27,30 @@ function seedState(now: Date): Omit<AppState, 'photos'> {
  * Permission and task rules come from src/domain, so the Supabase version can reuse them.
  * ponytail: one device only, tabs update each other through the storage event; Supabase Realtime covers devices.
  */
-export function createDemoStore(storage: StorageLike = localStorage, now: () => Date = () => new Date()): DataStore {
+export function createDemoStore(storage: StorageLike = localStorage, now: () => Date = () => new Date(), options: { admin?: boolean } = {}): DataStore {
   // Photos aren't saved in demo mode: their rows and files live in memory for this session only.
   let photos: TaskPhoto[] = []
   const files = new Map<string, Blob>()
   const urls = new Map<string, string>()
+
+  /** The demo admin (Phase 13) is added only when asked for (`options.admin`); otherwise any admin in storage is dropped. */
+  const withAdminOnlyIfAsked = (state: AppState): AppState => {
+    const others = state.staff.filter((s) => !isAdmin(s))
+    return { ...state, staff: options.admin ? [...others, state.staff.find(isAdmin) ?? ADMIN] : others }
+  }
 
   function read(): AppState {
     const raw = storage.getItem(KEY)
     if (raw) {
       try {
         const state = JSON.parse(raw) as AppState
-        if (Array.isArray(state.tasks) && Array.isArray(state.staff)) return { ...state, photos }
+        if (Array.isArray(state.tasks) && Array.isArray(state.staff)) return withAdminOnlyIfAsked({ ...state, photos })
       } catch {
         // Deliberate: unreadable demo data falls back to the seed, the same as pressing reset.
       }
     }
     // Stored straight away, so the story's times are fixed at the moment of the reset, not every load.
-    return write({ ...seedState(now()), photos })
+    return write(withAdminOnlyIfAsked({ ...seedState(now()), photos }))
   }
 
   function write(state: AppState): AppState {
@@ -383,7 +390,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     },
 
     async reset(staffId) {
-      allow(actor(read(), staffId).role === 'gm')
+      allow(canResetDemo(actor(read(), staffId)))
       photos = []
       files.clear()
       storage.removeItem(KEY)
