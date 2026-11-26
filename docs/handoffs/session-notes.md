@@ -1,6 +1,6 @@
 # Groomers Bay: decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 22 Nov 2026, with Phase 10 live and Phase 11 fixes built.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 26 Nov 2026: Phase 11 live, Phase 12 (iPad trial) starting.
 
 ## Where the project stands
 - **Live:** https://groomers-bay.vercel.app, Phases 1 to 10. Phase 10 (profile, sign-in with no names, work emails) merged as [PR #13](https://github.com/kavapyramids/Groomers-Bay/pull/13) and [PR #14](https://github.com/kavapyramids/Groomers-Bay/pull/14) and went live on 22 Nov 2026 (deployment `dpl_AnVK8qwzVFngQqmtHxhbeTbCZDE8`, commit `9a030b1`; migrations `work_emails`, `pin_sign_in`, `forgot_pin`; functions `pin-sign-in` v1, `forgot-pin` v1, `manage-staff` v7, `send-alerts` v8).
@@ -97,6 +97,20 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Read on live, 25 Nov:** nobody has signed in since the release on 22 Nov; no work emails; six logins still on the old PIN form and Martin's PIN is short; demo mode on. Karlos has asked for the steps to switch on the Auth hook and set `TURNSTILE_HOSTNAMES` again, so neither is confirmed done.
 - **26 Nov: the Auth hook is on and proven.** Karlos switched it on; Supabase Auth called `public.refuse_password_sign_in` 9 times during the live check (pg_stat_statements, and 9 hook lines in the Auth log), with no errors. Karlos also set `TURNSTILE_HOSTNAMES`; the tools cannot read it, so it is proven only once a real person signs in on the live site after it was set. **`check-live.mjs` passed in full on live** (79 ok, exit 0, sessions signed out, board reset).
 - **Pitch page for Eyad:** https://claude.ai/artifact/4BXsaT6Fcm4ATYPdrNZs5K (private until Karlos shares it). Its savings figures are editable examples, not measurements.
+
+## Phases 12 to 19 and the iPad trial (Karlos, 26 Nov 2026)
+- **Eyad trials the app on an iPad on Friday 27 Nov 2026**, alone, on the live site, as a groomer moving real cars on the map. If Miles approves, the other staff join, and KP moves to Supabase Pro and Vercel Pro then (not before).
+- **New phase order** (`loop-phases-12-19.md`, same loop as 8 to 11, one PR per phase, stop at every push and PR): 12 trial-ready (tonight), 13 admin login and trial fixes, 14 calendar of booked jobs, 15 feedback, 16 car photos on notes (built, switched off), 17 clean-up and hardening, 18 car icons, 19 native apps.
+- **No Main yard.** Only Moorhouse and St David St. "Move to main yard" goes, and nothing replaces it.
+- **The map gets the whole tab,** fits the device, zooms, never scrolls sideways; groomers land on the Map after signing in.
+- **Groomers can edit yard layouts** for the trial (Eyad sets up the real yards). Review later (Phase 17).
+- **Live sample data is deleted before Friday;** sample data lives on in the pitch site.
+- **Admin login for Karlos:** over everything; can do and edit everything. Miles's board will be told KP can see their data.
+- **Feedback:** only Karlos and Eyad read it; name or a "Keep it anonymous" tick; anonymous can't be replied to, but gets fixed; replies in the app first. Form and inbox ship together in Phase 15.
+- **Calendar:** a booked job goes to Any groomer unless it names one.
+- **Photos are for notes** (dents, scratches), no plate reading; built in full but switched off until Supabase Pro (1 GB free storage).
+- **No customer names or phone numbers in notes** (NZ Privacy Act 2020).
+- **Vercel Hobby:** stays for the unpaid one-person trial; Vercel Pro once Miles approves (Cloudflare Pages is the free alternative that allows business use).
 
 ## Pitch demo site (22 Nov 2026)
 - **Address:** https://groomers-bay-pitch-q7m4x.vercel.app. A second Vercel project, `groomers-bay-pitch-q7m4x` (team KP Enterprise, Hobby, free), built with `VITE_DATA_SOURCE=demo`. Pick a person, no PIN; sample data kept in each visitor's own browser; no live keys in its files and no link to the live database.
