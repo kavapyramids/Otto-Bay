@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
 import { activityLines, activityLinesFor, activityWhen, lineText } from './activity.ts'
-import { makeTask } from './fixtures.ts'
+import { ADMIN, makeTask } from './fixtures.ts'
 
 const entry = (over: Partial<LogEntry>): LogEntry => ({ at: '2026-11-25T10:00:00', staffId: 'kiz', action: 'created', taskId: 't1', rego: 'GBA202', note: null, ...over })
 const task = (over = {}) => makeTask({ id: 't1', rego: 'GBA202', assignedTo: 'charlie', ...over })
@@ -100,5 +100,14 @@ describe('activityWhen', () => {
     expect(activityWhen('2026-11-21T00:05:00+13:00', now)).toBe('12:05')
     expect(activityWhen('2026-11-20T23:55:00+13:00', now)).toBe('Fri 20')
     expect(activityWhen('2026-11-16T12:55:00+13:00', now)).toBe('Mon 16')
+  })
+})
+
+describe('the KP admin in the activity feed (Phase 13)', () => {
+  it('names the admin as Karlos (KP), as the doer and as the one a job is for', () => {
+    const lines = (log: LogEntry[]) => activityLines(log, [task({ assignedTo: 'karlos' })], [...STAFF, ADMIN], 'tracy', 10).map(lineText)
+    expect(lines([entry({ action: 'finished', staffId: 'karlos' })])).toEqual(['Karlos (KP) finished GBA202 Groom car'])
+    expect(lines([entry({ action: 'claimed', staffId: 'karlos' })])).toEqual(["Karlos (KP)'s on GBA202"])
+    expect(lines([entry({})])).toEqual(['Kiz sent GBA202 Groom car to Karlos (KP)'])
   })
 })

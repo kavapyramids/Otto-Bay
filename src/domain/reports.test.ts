@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
-import { makeTask } from './fixtures.ts'
+import { ADMIN, makeTask } from './fixtures.ts'
 import { buildReport, rangeStart, todayJobs, todaySummary } from './reports.ts'
 import type { Task } from './types.ts'
 
@@ -219,5 +219,25 @@ describe('today at the yard (Phase 9)', () => {
       const old = done('2026-11-24T23:30:00+13:00', 5, 10, { id: 'old' })
       expect(todaySummary([early, old], STAFF, nz).done).toBe(1)
     })
+  })
+})
+
+describe('the KP admin in the reports (Phase 13)', () => {
+  const staff = [...STAFF, ADMIN]
+  const mine = done('2026-11-25T09:00:00', 10, 20, { assignedTo: 'karlos', createdBy: 'karlos' })
+  const eyads = done('2026-11-25T10:00:00', 10, 30)
+
+  it("counts the admin's finished jobs in the totals, but never gives it a groomer row", () => {
+    const r = buildReport([mine, eyads], [], staff, 'today', NOW)
+    expect(r.jobsDone).toBe(2)
+    expect(r.byGroomer.map((g) => g.label)).toEqual(['Eyad', 'Charlie'])
+    expect(r.byAsker.map((b) => b.label)).toEqual(['Karlos (KP)', 'Rosie'])
+  })
+
+  it('"Today so far" counts its jobs; the groomers list leaves it out and the chart names it Karlos (KP)', () => {
+    const today = todaySummary([mine, eyads], staff, NOW)
+    expect(today.done).toBe(2)
+    expect(today.groomers.map((g) => g.id)).toEqual(['eyad', 'charlie'])
+    expect(todayJobs([mine], staff, NOW)[0].who).toBe('Karlos (KP)')
   })
 })

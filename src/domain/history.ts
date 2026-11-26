@@ -2,6 +2,7 @@ import { TZDate } from '@date-fns/tz'
 import { format, startOfMonth, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
 import { inYard, YARD_TZ } from '../lib/time.ts'
+import { staffName } from './permissions.ts'
 import { TASK_TYPES, type Staff, type Task, type TaskType } from './types.ts'
 
 /**
@@ -198,7 +199,7 @@ function cell(value: string): string {
 
 /** The managers' CSV export of the filtered list, made in the browser. */
 export function historyCsv(rows: HistoryRow[], staff: Staff[]): string {
-  const name = (id: string) => staff.find((s) => s.id === id)?.name ?? 'Someone'
+  const name = (id: string) => staffName(staff, id, 'Someone')
   const header = ['Date', 'Outcome', 'Job type', 'Rego', 'Asked by', 'Groomer', 'Flagged', 'Details', 'Note']
   const lines = rows.map((r) =>
     [

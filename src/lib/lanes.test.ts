@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { makeTask } from '../domain/fixtures.ts'
+import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { Staff } from '../domain/types.ts'
 import { boardLanes } from './lanes.ts'
 
@@ -29,5 +29,10 @@ describe('boardLanes', () => {
     const lanes = boardLanes(STAFF, [shared, own])
     expect(lanes.find((l) => l.name === 'Any groomer')?.queued).toEqual([shared])
     expect(lanes.find((l) => l.name === 'Eyad')?.queued).toEqual([own])
+  })
+
+  it('never gives the KP admin a lane, even with a job in progress (Phase 13)', () => {
+    const mid = makeTask({ id: 'k', status: 'in_progress', assignedTo: 'karlos', startedAt: '2026-11-21T00:00:00Z' })
+    expect(boardLanes([...STAFF, ADMIN], [mid]).map((l) => l.name)).toEqual(['Eyad', 'Charlie', 'Any groomer'])
   })
 })

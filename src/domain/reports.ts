@@ -1,6 +1,7 @@
 import { startOfWeek, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
 import { inYard, lateMinutes, yardHour, yardMidnight } from '../lib/time.ts'
+import { isAdmin, staffName } from './permissions.ts'
 import { doneToday } from './queue.ts'
 import type { Staff, Task } from './types.ts'
 
@@ -72,7 +73,9 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
   const from = rangeStart(range, now).getTime()
   const inRange = (iso: string | null) => iso !== null && Date.parse(iso) >= from
   const done = doneSince(tasks, from)
-  const name = (id: string | null) => staff.find((s) => s.id === id)?.name ?? 'Someone'
+  const name = (id: string | null) => staffName(staff, id, 'Someone')
+  // The admin's jobs count in every total, but it never gets a groomer row (Phase 13).
+  const groomed = done.filter((t) => !staff.some((s) => s.id === t.assignedTo && isAdmin(s)))
   const jobMin = (t: Task) => minutes(t.startedAt!, t.finishedAt!)
   const hours = done.map((t) => yardHour(t.createdAt))
   const first = Math.min(...hours)
@@ -93,10 +96,10 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
     flags: done.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!)),
     // By id, not name, so two groomers who share a name stay apart.
     byGroomer: [
-      ...tally(done.map((t) => t.assignedTo ?? '')).map(({ label: id, count }) => ({
+      ...tally(groomed.map((t) => t.assignedTo ?? '')).map(({ label: id, count }) => ({
         label: name(id),
         jobsDone: count,
-        avgJobMin: average(done.filter((t) => (t.assignedTo ?? '') === id).map(jobMin)),
+        avgJobMin: average(groomed.filter((t) => (t.assignedTo ?? '') === id).map(jobMin)),
       })),
       // Every active groomer is listed, even with no jobs in the range.
       ...staff.filter((s) => s.role === 'groomer' && s.active && !done.some((t) => t.assignedTo === s.id)).map((s) => ({ label: s.name, jobsDone: 0, avgJobMin: null })),
@@ -146,7 +149,7 @@ export function todayJobs(tasks: Task[], staff: Staff[], now: Date): JobRow[] {
       return {
         id: t.id,
         label: t.rego ?? t.type,
-        who: staff.find((s) => s.id === t.assignedTo)?.name ?? 'Any groomer',
+        who: staffName(staff, t.assignedTo, 'Any groomer'),
         askedAt: t.createdAt,
         startedAt: t.startedAt,
         finishedAt: t.finishedAt,
