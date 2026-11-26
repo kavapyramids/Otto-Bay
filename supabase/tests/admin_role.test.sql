@@ -245,17 +245,18 @@ select is((select row(name, role, active)::text from public.staff where id = 'aa
 select is((select count(*)::int from public.staff_emails where staff_id = 'aaaaaaaa-0000-4000-8000-000000000001'), 0,
   'the admin still has no work email');
 
--- Nobody can pass as KP in history: a name ending in "(KP)", any case, trailing spaces ignored, is refused.
+-- Nobody can pass as KP in history: a name with a bracket of any kind (after NFKC, so full-width ones too) is refused.
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', nm, 'sales')),
-  'P0001: Pick a name without (KP).', 'update_staff refuses the name ' || quote_literal(nm) || ' from ' || label)
+  'P0001: Names can''t have brackets.', 'update_staff refuses the name ' || quote_literal(nm) || ' from ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000001', 'an admin')) v (who, label),
-     (values ('Sal (KP)'), ('sal (kp)   '), ('Sal(Kp)')) n (nm);
+     (values ('Sal (KP)'), ('sal (kp)   '), ('Sal (KP)' || U&'\200B'), ('Sal ' || U&'\FF08' || 'KP' || U&'\FF09'),
+             ('Sal [KP]'), ('Sal {KP}'), ('Sal <KP>'), ('(Sal')) n (nm);
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
   format('select public.add_staff(%L, %L, %L, %L)', 'cccccccc-0000-4000-8000-000000000002', 'tnewtwo', 'New (KP) ', 'groomer')),
-  'P0001: Pick a name without (KP).', 'add_staff refuses a name ending in (KP)');
+  'P0001: Names can''t have brackets.', 'add_staff refuses a name with brackets');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
-  format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', 'KP (Sal)', 'sales')),
-  'ok', 'a name with KP elsewhere is fine');
+  format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', 'Sal KP', 'sales')),
+  'ok', 'a name with KP but no brackets is fine');
 
 -- 4. Names on the admin's jobs still resolve for everyone ---------------------------------------------------------
 -- (The staff table stays readable to every signed-in person; the lists that hide the admin are filtered in the app.)

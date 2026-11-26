@@ -4,14 +4,15 @@
 -- definition with the admin case added, nothing else changed. `create or replace` keeps every grant as it was.
 set local lock_timeout = '5s';
 
--- Nobody can pass as KP in history: the admin's jobs show "<name> (KP)", so a name ending in "(KP)" is refused.
+-- Nobody can pass as KP in history: the admin's jobs show "<name> (KP)", so a name with a bracket of any kind is
+-- refused. NFKC first, so full-width and other look-alike brackets count too. First names never need brackets.
 create or replace function private.clean_name(p_name text) returns text
 language plpgsql immutable set search_path = '' as $$
 declare
   v text := trim(coalesce(p_name, ''));
 begin
   if length(v) not between 1 and 30 then raise exception 'A name needs 1 to 30 characters.'; end if;
-  if v ~* '\(kp\)$' then raise exception 'Pick a name without (KP).'; end if;
+  if normalize(v, NFKC) ~ '[][(){}<>]' then raise exception 'Names can''t have brackets.'; end if;
   return v;
 end $$;
 
