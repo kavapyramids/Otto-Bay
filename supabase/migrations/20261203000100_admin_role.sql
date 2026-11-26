@@ -2,6 +2,18 @@
 -- nobody can act on an admin login from the app: not a general manager, not another admin, not the admin itself. The
 -- role is set only by direct SQL with the service role (scripts/create-admin.mjs). Each function below is its latest
 -- definition with the admin case added, nothing else changed. `create or replace` keeps every grant as it was.
+set local lock_timeout = '5s';
+
+-- Nobody can pass as KP in history: the admin's jobs show "<name> (KP)", so a name ending in "(KP)" is refused.
+create or replace function private.clean_name(p_name text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare
+  v text := trim(coalesce(p_name, ''));
+begin
+  if length(v) not between 1 and 30 then raise exception 'A name needs 1 to 30 characters.'; end if;
+  if v ~* '\(kp\)$' then raise exception 'Pick a name without (KP).'; end if;
+  return v;
+end $$;
 
 -- Rank 4, above the general manager. ---------------------------------------------------------------------------------
 alter table public.staff drop constraint staff_rank_check;
@@ -287,7 +299,8 @@ end $$;
 
 -- Admin as a groomer: claim, start and finish with its own one-job lock, photos, shift, cars. ------------------------
 -- The caller locks its own row (lock_groomer stays groomer-only: it is also the "For" check, and nobody can send a job
--- "For" the admin).
+-- "For" the admin), and the lock re-checks it: a login turned off or given another role while the claim waited is
+-- refused.
 create or replace function public.claim_task(p_task uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -297,7 +310,8 @@ declare
   v_status public.task_status;
 begin
   if me.role not in ('groomer', 'admin') then perform private.deny(); end if;
-  perform 1 from public.staff where id = me.id for no key update;
+  perform 1 from public.staff where id = me.id and active and role = me.role for no key update;
+  if not found then perform private.deny(); end if;
   if exists (select 1 from public.tasks where assigned_to = me.id and status = 'in_progress') then
     raise exception 'You already have a job in progress. Finish it first.';
   end if;
@@ -324,7 +338,8 @@ declare
   me public.staff := private.caller();
 begin
   if me.role not in ('groomer', 'admin') then perform private.deny(); end if;
-  perform 1 from public.staff where id = me.id for no key update;
+  perform 1 from public.staff where id = me.id and active and role = me.role for no key update;
+  if not found then perform private.deny(); end if;
   if exists (select 1 from public.tasks where assigned_to = me.id and status = 'in_progress') then
     raise exception 'You already have a job in progress. Finish it first.';
   end if;
@@ -633,8 +648,9 @@ alter policy "managers delete job photos" on storage.objects
   using (bucket_id = 'job-photos' and (select private.my_role()) in ('manager', 'gm', 'admin'));
 
 -- Staff history about an admin login (added, changed, PIN reset: the rows scripts/create-admin.mjs writes) is for
--- admins only, so Miles's staff don't learn the login exists from it. Everything an admin did to jobs, cars, yards and
--- other logins stays visible to everyone, with the admin's name. Realtime follows this policy too.
+-- admins only, so the customer's history is kept free of entries about the admin login. It does not hide the login:
+-- its staff row stays readable to every signed-in person. Everything an admin did to jobs, cars, yards and other logins
+-- stays visible to everyone, with the admin's name. Realtime follows this policy too.
 alter policy "staff can read" on public.task_log
   using ((select private.is_staff())
          and (target_staff_id is null

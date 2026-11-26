@@ -150,8 +150,19 @@ select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.log_pin_reset('bbbbbbbb-0000-4000-8000-000000000001')$$), 'ok', 'admin resets a general manager''s PIN');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.add_staff('cccccccc-0000-4000-8000-000000000001', 'tnewone', 'Newbie', 'manager')$$), 'ok', 'admin adds a manager');
-select ok((select qual from pg_policies where schemaname = 'storage' and policyname = 'managers delete job photos') like '%admin%',
-  'admin can delete job photos');
+-- The Storage API sets this before it deletes; the delete policy then decides.
+set local storage.allow_delete_query = 'true';
+select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
+  $$delete from storage.objects where bucket_id = 'job-photos' and name = 'dddddddd-0000-4000-8000-000000000001/eeeeeeee-0000-4000-8000-000000000001.jpg'$$),
+  'ok', 'a groomer''s delete runs');
+select is((select count(*)::int from storage.objects where name = 'dddddddd-0000-4000-8000-000000000001/eeeeeeee-0000-4000-8000-000000000001.jpg'), 1,
+  'but a groomer can''t delete a job photo');
+select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
+  $$delete from storage.objects where bucket_id = 'job-photos' and name = 'dddddddd-0000-4000-8000-000000000001/eeeeeeee-0000-4000-8000-000000000001.jpg'$$),
+  'ok', 'admin deletes a job photo');
+select is((select count(*)::int from storage.objects where name = 'dddddddd-0000-4000-8000-000000000001/eeeeeeee-0000-4000-8000-000000000001.jpg'), 0,
+  'the job photo is gone');
+reset storage.allow_delete_query;
 update private.settings set demo_mode = false;
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.reset_demo()$$),
   'P0001: Demo reset is off on this board.', 'admin gets past the demo reset''s role check');
@@ -172,6 +183,18 @@ select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
   $$select public.claim_task('dddddddd-0000-4000-8000-000000000006')$$), 'P0001: You already have a job in progress. Finish it first.',
   'a groomer''s lock still holds');
+insert into public.tasks (id, type, created_by, assigned_to, status) values
+  ('dddddddd-0000-4000-8000-000000000007', 'Other', 'bbbbbbbb-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000004', 'queued');
+select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
+  $$select public.start_task('dddddddd-0000-4000-8000-000000000007')$$), 'P0001: You already have a job in progress. Finish it first.',
+  'a groomer''s lock still holds (start)');
+select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
+  $$select public.finish_task('dddddddd-0000-4000-8000-000000000002')$$), 'ok', 'a groomer still finishes their job');
+select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
+  $$insert into storage.objects (bucket_id, name) values ('job-photos', 'dddddddd-0000-4000-8000-000000000002/eeeeeeee-0000-4000-8000-000000000003.jpg')$$),
+  'ok', 'a groomer still uploads a photo for their finished job (storage policy)');
+select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
+  $$select public.start_task('dddddddd-0000-4000-8000-000000000007')$$), 'ok', 'a groomer still starts a job in their queue');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004', $$select public.save_car('TGRM01', 'Test car', 'Blue')$$), 'ok',
   'a groomer still saves a car');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000003', $$select public.save_car('TSAL01', 'Test car', 'Blue')$$),
@@ -186,24 +209,29 @@ select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
 -- 3. Nobody can act on an admin from the app: a general manager, another admin, or the admin itself -----------------
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'aaaaaaaa-0000-4000-8000-000000000001', 'Renamed', 'admin')),
   '42501: This login is managed by KP Enterprise.', 'update_staff refuses an admin target: ' || label)
-from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
+from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('bbbbbbbb-0000-4000-8000-000000000002', 'a branch manager'),
+             ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label);
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'aaaaaaaa-0000-4000-8000-000000000001', 'Karlos', 'gm')),
   '42501: This login is managed by KP Enterprise.', 'update_staff refuses changing an admin''s role: ' || label)
-from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
+from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('bbbbbbbb-0000-4000-8000-000000000002', 'a branch manager'),
+             ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label);
 select is(pg_temp.try_as(who, format('select public.set_staff_active(%L, %s)', 'aaaaaaaa-0000-4000-8000-000000000001', on_off)),
   '42501: This login is managed by KP Enterprise.', 'set_staff_active refuses an admin: ' || label || ' ' || on_off)
-from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
+from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('bbbbbbbb-0000-4000-8000-000000000002', 'a branch manager'),
+             ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label),
      (values ('false'), ('true')) o (on_off);
 select is(pg_temp.try_as(who, format('select public.set_work_email(%L, %L)', 'aaaaaaaa-0000-4000-8000-000000000001', 'karlos@example.com')),
   '42501: This login is managed by KP Enterprise.', 'set_work_email refuses an admin: ' || label)
-from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
+from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('bbbbbbbb-0000-4000-8000-000000000002', 'a branch manager'),
+             ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label);
 select is(pg_temp.try_as(who, format('select public.log_pin_reset(%L)', 'aaaaaaaa-0000-4000-8000-000000000001')),
   '42501: This login is managed by KP Enterprise.', 'log_pin_reset refuses an admin: ' || label)
-from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin')) v (who, label);
+from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('bbbbbbbb-0000-4000-8000-000000000002', 'a branch manager'),
+             ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin')) v (who, label);
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.log_pin_reset('aaaaaaaa-0000-4000-8000-000000000001')$$),
   'P0001: Use Change PIN on your Profile.', 'log_pin_reset refuses the admin itself');
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', 'Sal', 'admin')),
@@ -216,6 +244,18 @@ select is((select row(name, role, active)::text from public.staff where id = 'aa
   '(Karlos,admin,t)', 'the admin login is unchanged');
 select is((select count(*)::int from public.staff_emails where staff_id = 'aaaaaaaa-0000-4000-8000-000000000001'), 0,
   'the admin still has no work email');
+
+-- Nobody can pass as KP in history: a name ending in "(KP)", any case, trailing spaces ignored, is refused.
+select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', nm, 'sales')),
+  'P0001: Pick a name without (KP).', 'update_staff refuses the name ' || quote_literal(nm) || ' from ' || label)
+from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000001', 'an admin')) v (who, label),
+     (values ('Sal (KP)'), ('sal (kp)   '), ('Sal(Kp)')) n (nm);
+select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
+  format('select public.add_staff(%L, %L, %L, %L)', 'cccccccc-0000-4000-8000-000000000002', 'tnewtwo', 'New (KP) ', 'groomer')),
+  'P0001: Pick a name without (KP).', 'add_staff refuses a name ending in (KP)');
+select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
+  format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', 'KP (Sal)', 'sales')),
+  'ok', 'a name with KP elsewhere is fine');
 
 -- 4. Names on the admin's jobs still resolve for everyone ---------------------------------------------------------
 -- (The staff table stays readable to every signed-in person; the lists that hide the admin are filtered in the app.)
