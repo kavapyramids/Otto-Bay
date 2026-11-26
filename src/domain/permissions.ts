@@ -7,18 +7,50 @@ import type { CarStatus, Role, Staff, Task } from './types.ts'
  */
 export type Action = 'createTask' | 'startTask' | 'claimTask' | 'finishTask' | 'editCars' | 'viewReports' | 'reprioritise' | 'setShift'
 
-const isBoss = (staff: Staff) => staff.role === 'manager' || staff.role === 'gm'
+/** KP Enterprise's own login (Phase 13): it can do what every role can, and nobody can change it from the app. */
+export const isAdmin = (staff: Pick<Staff, 'role'>): boolean => staff.role === 'admin'
+
+/** Refused for any change, PIN reset or work email aimed at an admin. Same words as the database. */
+export const ADMIN_PROBLEM = 'This login is managed by KP Enterprise.'
+
+/**
+ * The people a list shows to `viewer` (null when nobody is signed in): an admin is hidden from everyone but an admin.
+ * Groomer columns, the "For" picker and the by-groomer report leave an admin out for everyone, through their role check.
+ */
+export const visibleStaff = (staff: Staff[], viewer: Pick<Staff, 'role'> | null | undefined): Staff[] =>
+  viewer && isAdmin(viewer) ? staff : staff.filter((s) => !isAdmin(s))
+
+/** A person's name on screen: the admin's carries " (KP)", e.g. "Karlos (KP)", so Miles's staff can tell it apart. */
+export const displayName = (person: Pick<Staff, 'name' | 'role'>): string => (isAdmin(person) ? `${person.name} (KP)` : person.name)
+
+/** "Eyad's" (as in "Eyad's on it"), but "Karlos (KP) is" after a name ending in ")", which only the admin's does. */
+export const nameIs = (name: string): string => (name.endsWith(')') ? `${name} is` : `${name}'s`)
+
+/** displayName of the person with this id, or `fallback` ("Someone", "Any groomer") when there's nobody. */
+export function staffName(staff: Staff[], id: string | null, fallback: string): string {
+  const person = staff.find((s) => s.id === id)
+  return person ? displayName(person) : fallback
+}
+
+const isBoss = (staff: Staff) => staff.role === 'manager' || staff.role === 'gm' || isAdmin(staff)
+
+/** Groomers work jobs; so does the admin (start, claim, finish, its own one-job lock and photos). */
+export const worksJobs = (staff: Pick<Staff, 'role'>): boolean => staff.role === 'groomer' || isAdmin(staff)
 
 export function can(staff: Staff, action: Action): boolean {
+  if (isAdmin(staff)) return true
   const isGroomer = staff.role === 'groomer'
   if (action === 'viewReports' || action === 'reprioritise') return isBoss(staff)
   return action === 'createTask' ? !isGroomer : isGroomer
 }
 
+/** RJ's "Reset demo data" (button and reset_demo), and the admin's. Only while demo mode is on. */
+export const canResetDemo = (staff: Staff): boolean => staff.role === 'gm' || isAdmin(staff)
+
 /** Tracy and RJ put an In progress job back in the queue or give it to another groomer (Phase 8). Same rule as release_task. */
 export const canRelease = (staff: Staff): boolean => isBoss(staff)
 
-/** Groomers, Tracy (branch manager) and RJ (GM) change yard layouts; sales can't (Karlos, 26 Nov, for the iPad trial). Same rule as save_yard_layout. */
+/** Groomers, Tracy (branch manager), RJ (GM) and the admin change yard layouts; sales can't (Karlos, 26 Nov, for the iPad trial). Same rule as save_yard_layout. */
 export const canEditYards = (staff: Staff): boolean => staff.role !== 'sales'
 
 /** Only Tracy and RJ download the History CSV. */
@@ -34,7 +66,7 @@ export function canEdit(staff: Staff, task: Task): boolean {
  * A groomer changes it from there. Same rule as set_car_status in the database.
  */
 export function canSetCarStatus(staff: Staff, status: CarStatus): boolean {
-  return staff.role === 'groomer' || status === 'sold'
+  return worksJobs(staff) || status === 'sold'
 }
 
 /** Anyone can cancel their own queued task; Tracy (manager) and RJ (GM) can cancel any unfinished task. */
@@ -46,21 +78,22 @@ export function canCancel(staff: Staff, task: Task): boolean {
 /** Only Tracy (manager) and RJ (GM) manage staff and PINs (Phase 7). */
 export const canManageStaff = (staff: Staff): boolean => isBoss(staff)
 
-/** 3 GM, 2 manager, 1 sales, 0 groomer. Same as private.rank_for in the database. */
-export function rankForRole(role: Role): number {
-  return { gm: 3, manager: 2, sales: 1, groomer: 0 }[role]
-}
+const RANK: Record<Role, number> = { admin: 4, gm: 3, manager: 2, sales: 1, groomer: 0 }
+
+/** 4 admin, 3 GM, 2 manager, 1 sales, 0 groomer. Same as private.rank_for in the database. */
+export const rankForRole = (role: Role): number => RANK[role]
 
 /**
  * Only a GM manages managers (Karlos, 21 Nov 2026): a manager acts on sales and groomers only, never on another
- * manager or a GM, and gives only those roles. A GM acts on everyone. Same as private.outranks in the database.
+ * manager or a GM, and gives only those roles. A GM acts on everyone but an admin; the admin (rank 4) acts on every
+ * other login. Nobody outranks an admin, so nobody acts on one or gives the role. Same as private.outranks in the database.
  */
-const outranks = (me: Staff, role: Role): boolean => me.role === 'gm' || rankForRole(role) < rankForRole(me.role)
+const outranks = (me: Staff, role: Role): boolean => role !== 'admin' && (me.role === 'gm' || rankForRole(role) < rankForRole(me.role))
 
-/** Whether the Staff page offers `me` the buttons for `target`: themselves, or someone they outrank. */
-export const canActOn = (me: Staff, target: Staff): boolean => isBoss(me) && (target.id === me.id || outranks(me, target.role))
+/** Whether the Staff page offers `me` the buttons for `target`: themselves, or someone they outrank. Never an admin, not even itself. */
+export const canActOn = (me: Staff, target: Staff): boolean => isBoss(me) && !isAdmin(target) && (target.id === me.id || outranks(me, target.role))
 
-/** The roles `me` can give, lowest first, plus the role the person already has (keeping it is no change). */
+/** The roles `me` can give, lowest first, plus the role the person already has (keeping it is no change). Never admin. */
 export function rolesToGive(me: Staff, current?: Role): Role[] {
   return (['groomer', 'sales', 'manager', 'gm'] as const).filter((r) => outranks(me, r) || r === current)
 }
@@ -79,6 +112,7 @@ export function staffChangeProblem(
   const wasActiveGroomer = target !== null && target.active && target.role === 'groomer'
   const others = state.staff.filter((s) => s.active && s.id !== target?.id)
   if (!isBoss(me)) return 'You are not allowed to do that.'
+  if ((target && isAdmin(target)) || isAdmin(change)) return ADMIN_PROBLEM
   if ((target && !canActOn(me, target)) || (change.role !== target?.role && !outranks(me, change.role)))
     return 'Only a general manager can change or appoint managers.'
   if (target?.id === me.id && !change.active) return "You can't turn off your own login."
@@ -96,14 +130,21 @@ export function pinResetProblem(me: Staff, target: Staff | undefined): string | 
   if (!target?.active) return 'Only an active login can get a new PIN.'
   // Your own PIN changes with Change PIN, which asks for the old one: an unlocked screen isn't enough.
   if (target.id === me.id) return 'Use Change PIN on your Profile.'
+  if (isAdmin(target)) return ADMIN_PROBLEM
   if (!canActOn(me, target)) return "Only a general manager can reset a manager's PIN."
   return null
 }
 
-/** Same as private.clean_name in the database. */
+/**
+ * The same rule as private.clean_name in the database, which is a little stricter (it misses the newest Unicode letters
+ * and allows only the common combining accents), so a name the database accepts always passes here.
+ */
 export function staffNameProblem(name: string): string | null {
-  const length = name.trim().length
-  return length >= 1 && length <= 30 ? null : 'A name needs 1 to 30 characters.'
+  const v = name.trim()
+  if (v.length < 1 || v.length > 30) return 'A name needs 1 to 30 characters.'
+  // The admin's jobs show "<name> (KP)", so nobody else can pass as KP: after NFKC only letters, marks, spaces,
+  // hyphens and apostrophes, so no bracket or look-alike gets through.
+  return /^[\p{L}\p{M} '’-]+$/u.test(v.normalize('NFKC')) ? null : 'Names can only have letters, spaces, hyphens and apostrophes.'
 }
 
 /**
@@ -116,10 +157,15 @@ export function workEmailProblem(email: string): string | null {
   return v === '' || (v.length <= 254 && WORK_EMAIL.test(v)) ? null : "That doesn't look like an email address."
 }
 
-/** Same as the database: only a general manager may set their own work email; others ask RJ. */
+/**
+ * Same as the database: only a general manager may set their own work email; others ask RJ. The admin has no work
+ * email at all (no Forgot PIN). An admin as someone else's target is refused by staffChangeProblem.
+ */
 export const OWN_EMAIL_PROBLEM = 'Ask RJ to change your own work email.'
-export const ownWorkEmailProblem = (me: Staff, targetId: string): string | null =>
-  me.id === targetId && me.role !== 'gm' ? OWN_EMAIL_PROBLEM : null
+export function ownWorkEmailProblem(me: Staff, targetId: string): string | null {
+  if (me.id !== targetId || me.role === 'gm') return null
+  return isAdmin(me) ? ADMIN_PROBLEM : OWN_EMAIL_PROBLEM
+}
 
 /** Change PIN: exactly PIN_LENGTH (8) digits, typed the same twice, and not the PIN they have now. manage-staff checks it again. */
 export function newPinProblem(newPin: string, again: string, oldPin: string): string | null {

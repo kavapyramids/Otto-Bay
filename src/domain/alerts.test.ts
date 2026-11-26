@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AppState, LogEntry } from '../data/store.ts'
 import { STAFF } from '../data/seed.ts'
 import { alertsFor, MAX_ALERTS } from './alerts.ts'
-import { makeTask } from './fixtures.ts'
+import { ADMIN, makeTask } from './fixtures.ts'
 import type { Task } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -103,5 +103,14 @@ describe('alertsFor: who hears about what (handoff Phase 5, task 1)', () => {
   it('each alert has a stable id, so the same change is never shown twice', () => {
     const next = after(base, groom, 'rosie', 'created')
     expect(alertsFor(who('eyad'), base, next, NOW)[0].id).toBe(alertsFor(who('eyad'), base, next, NOW)[0].id)
+  })
+
+  it('the KP admin is treated like the office: its summary never makes a sound (Phase 13)', () => {
+    const start = { ...base, staff: [...STAFF, ADMIN] }
+    let next = start
+    for (let i = 0; i <= MAX_ALERTS; i++) next = after(next, makeTask({ id: `k${i}`, createdBy: 'karlos', status: 'done' }), 'eyad', 'finished', i + 1)
+    const alerts = alertsFor(ADMIN, start, next, NOW)
+    expect(alerts).toHaveLength(1)
+    expect(alerts[0].sound).toBe(false)
   })
 })

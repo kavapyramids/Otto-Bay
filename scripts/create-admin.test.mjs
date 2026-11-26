@@ -1,0 +1,77 @@
+// The pure parts of create-admin.mjs: `node --test scripts/create-admin.test.mjs`. Touches no database.
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { test } from 'node:test'
+import { argsProblem, loginProblem, nameFor, pinProblem, projectFor } from './create-admin.mjs'
+
+const pepper = 'p'.repeat(40)
+const digest = createHash('sha256').update(pepper).digest('hex')
+const env = { VITE_SUPABASE_URL: 'https://abcdefgh.supabase.co', SUPABASE_SERVICE_ROLE_KEY: 'k', PIN_PEPPER: pepper }
+const argv = (...more) => ['node', 'create-admin.mjs', '--project', 'abcdefgh', '--login', 'karlos', '--pepper-sha256', digest, ...more]
+
+test('names the project from the URL, local for the local stack', () => {
+  assert.equal(projectFor('https://abcdefgh.supabase.co'), 'abcdefgh')
+  assert.equal(projectFor('http://127.0.0.1:54321'), 'local')
+  assert.equal(projectFor('http://localhost:54321'), 'local')
+})
+
+test('takes good arguments', () => {
+  assert.equal(argsProblem(argv(), env), null)
+  assert.equal(argsProblem(argv().map((a) => (a === digest ? digest.toUpperCase() : a)), env), null)
+})
+
+test('refuses the wrong project, a missing or wrong pepper, a bad digest and a bad login', () => {
+  assert.match(argsProblem(argv(), { ...env, SUPABASE_SERVICE_ROLE_KEY: undefined }), /Missing/)
+  assert.match(argsProblem(['node', 'x', '--project', 'local', '--login', 'karlos', '--pepper-sha256', digest], env), /--project abcdefgh/)
+  assert.match(argsProblem(argv(), { ...env, PIN_PEPPER: undefined }), /PIN_PEPPER/)
+  assert.match(argsProblem(argv(), { ...env, PIN_PEPPER: 'q'.repeat(40) }), /doesn't match/)
+  assert.match(argsProblem(['node', 'x', '--project', 'abcdefgh', '--login', 'karlos', '--pepper-sha256', 'abc'], env), /--pepper-sha256/)
+  for (const login of [undefined, 'Karlos', '9karlos', 'a'.repeat(25), 'kar los']) {
+    const args = ['node', 'x', '--project', 'abcdefgh', '--pepper-sha256', digest, ...(login === undefined ? [] : ['--login', login])]
+    assert.match(argsProblem(args, env), /--login/)
+  }
+})
+
+test('a PIN is exactly 8 numbers, typed the same twice, and the words never repeat it', () => {
+  assert.equal(pinProblem('13579246', '13579246'), null)
+  for (const bad of ['1234567', '123456789', '1234567a', '', ' 12345678']) assert.equal(pinProblem(bad, bad), 'A PIN is 8 numbers.')
+  const words = pinProblem('13579246', '13579247')
+  assert.match(words, /didn't match/)
+  assert.ok(!words.includes('1357924'))
+})
+
+test('a weak PIN is refused: dates, repeats and runs, and the words never repeat it', () => {
+  const weak = [
+    '25121999', '01012000', '31122099', // DDMMYYYY
+    '12251999', '02292000', // MMDDYYYY
+    '19991225', '20000101', '19000131', // YYYYMMDD
+    '00000000', '77777777', // one digit
+    '12341234', '90019001', // a 4-number block twice
+    '12121212', '09090909', // a 2-number block four times
+    '12345678', '23456789', '87654321', '90123456', '89012345', '32109876', // runs up or down, wrapping too
+  ]
+  for (const pin of weak) {
+    const words = pinProblem(pin, pin)
+    assert.equal(words, 'Pick a random 8-number PIN, not a date, a repeat or a run.', pin)
+    assert.ok(!words.includes(pin.slice(0, 4)))
+  }
+  // Patterns that only look like the above: no real date (month 13, year 1899 or 2100), not a repeat, not a run.
+  for (const pin of ['13579246', '24681357', '10293847', '13131999', '25121899', '01012100', '12341235', '12345679']) {
+    assert.equal(pinProblem(pin, pin), null, pin)
+  }
+})
+
+test('names the login with a capital', () => {
+  assert.equal(nameFor('karlos'), 'Karlos')
+})
+
+test('a new admin needs --new, and --new never touches an existing login', () => {
+  const admin = { role: 'admin' }
+  assert.equal(loginProblem('karlos', null, true), null)
+  assert.equal(loginProblem('karlos', admin, false), null)
+  assert.equal(loginProblem('karlso', null, false), 'No admin login named karlso. Add --new to make one. Nothing was changed.')
+  assert.equal(loginProblem('karlos', admin, true), 'karlos already exists. Leave out --new to set a new PIN.')
+  for (const isNew of [false, true]) {
+    assert.equal(loginProblem('rosie', { role: 'sales' }, isNew), 'rosie is already a login and not an admin. Nothing was changed.')
+  }
+})

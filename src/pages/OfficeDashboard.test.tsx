@@ -7,6 +7,7 @@ import App from '../App.tsx'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
+import { ADMIN } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
 import { AppProvider } from '../state.tsx'
 import OfficeDashboard from './OfficeDashboard.tsx'
@@ -38,9 +39,9 @@ const job = (over: Partial<Task>): Task => ({
 
 const tasks = [job({ id: 'q1', rego: 'GBA202' }), job({ id: 'p1', rego: 'GBX999', status: 'in_progress', startedAt: new Date().toISOString(), assignedTo: 'charlie' })]
 
-function open(extra: Partial<DataStore> = {}) {
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [] }
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb('rj'), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
+function open(extra: Partial<DataStore> = {}, who = 'rj', staff = STAFF) {
+  const state: AppState = { staff, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [] }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
   const store = { load: async () => state, subscribe: () => () => {}, demoMode: async () => true, ...extra } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
@@ -101,6 +102,36 @@ describe('Reset demo data on a live board', () => {
     await waitFor(() => expect(demoMode).toHaveBeenCalledWith('rj'))
     await new Promise((r) => setTimeout(r, 0))
     expect(screen.queryByRole('button', { name: 'Reset demo data' })).toBeNull()
+  })
+})
+
+describe('the admin on the Office page', () => {
+  const withAdmin = [...STAFF, ADMIN]
+
+  it('gets Reset demo data like RJ, and a branch manager does not', async () => {
+    open({}, 'karlos', withAdmin)
+    expect(await screen.findByRole('button', { name: 'Reset demo data' })).toBeTruthy()
+    cleanup()
+    const demoMode = vi.fn(async () => true)
+    open({ demoMode }, 'tracy', withAdmin)
+    await screen.findByRole('button', { name: 'More for Groom car GBA202' })
+    expect(demoMode).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: 'Reset demo data' })).toBeNull()
+  })
+
+  it('has the five tabs, in order, and no board column of its own', async () => {
+    open({}, 'karlos', withAdmin)
+    await screen.findByRole('button', { name: 'Reset demo data' })
+    const tabs = within(screen.getByRole('navigation', { name: 'Dashboards' })).getAllByRole('link')
+    expect(tabs.map((t) => t.textContent)).toEqual(['My jobs', 'Map', 'Office', 'Reports', 'Staff'])
+    expect(screen.queryByRole('region', { name: /Karlos/ })).toBeNull()
+  })
+
+  it('a manager sees no admin in the For picker', async () => {
+    open({}, 'tracy', withAdmin)
+    await userEvent.click(await screen.findByRole('button', { name: 'Send a job' }))
+    expect(screen.queryByRole('radio', { name: /Karlos/ })).toBeNull()
+    expect(screen.getByRole('radio', { name: /^Eyad/ })).toBeTruthy()
   })
 })
 

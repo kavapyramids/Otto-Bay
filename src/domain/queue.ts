@@ -1,5 +1,6 @@
 import { yardMidnight } from '../lib/time.ts'
 import { dueTime, queueOrder, upNext } from '../../supabase/functions/_shared/alertRules.ts'
+import { nameIs, staffName } from './permissions.ts'
 import type { Staff, Task } from './types.ts'
 
 /**
@@ -15,7 +16,7 @@ export { dueTime, queueOrder, upNext }
 const BUSY = 'You already have a job in progress. Finish it first.'
 const NOT_ON_BOARD = "Pick a groomer who's on the board, or Any groomer."
 
-const nameOf = (staff: Staff[], id: string | null) => staff.find((s) => s.id === id)?.name ?? 'Someone'
+const nameOf = (staff: Staff[], id: string | null) => staffName(staff, id, 'Someone')
 const isActiveGroomer = (staff: Staff[], id: string) => staff.some((s) => s.id === id && s.role === 'groomer' && s.active)
 
 /** "For" must be an active groomer, or null for Any groomer. */
@@ -84,7 +85,7 @@ export function claimTask(tasks: Task[], staff: Staff[], groomerId: string, id: 
     tasks,
     id,
     (t) => {
-      if (t.status === 'in_progress') throw new Error(`${nameOf(staff, t.assignedTo)}'s already on it.`)
+      if (t.status === 'in_progress') throw new Error(`${nameIs(nameOf(staff, t.assignedTo))} already on it.`)
       if (t.status !== 'queued') throw new Error('This task is already over.')
       if (t.assignedTo !== null) throw new Error(`That job is for ${nameOf(staff, t.assignedTo)}.`)
     },

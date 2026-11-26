@@ -199,6 +199,9 @@ function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
   }
 }
 
+/** `?admin` on the first page load adds the demo admin, for looking at the admin screens. Never in a production build. */
+export const demoAdmin = (env: Env, search: string): boolean => !env.PROD && new URLSearchParams(search).has('admin')
+
 let backend: Backend | undefined
 
 /** The one place the app chooses its data store and sign-in, from the build's VITE_ settings. */
@@ -207,7 +210,8 @@ export function defaultBackend(): Backend {
   const env = import.meta.env
   const source = pickDataSource(env)
   if (source === 'demo') {
-    const store = createDemoStore()
+    // The demo store only: the Supabase store below has no such switch.
+    const store = createDemoStore(localStorage, () => new Date(), { admin: demoAdmin(env, location.search) })
     backend = { source, store, auth: demoAuth(store) }
   } else {
     const db = createClient<Database>(env.VITE_SUPABASE_URL!, env.VITE_SUPABASE_PUBLISHABLE_KEY!)

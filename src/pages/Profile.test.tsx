@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
+import { ADMIN } from '../domain/fixtures.ts'
 import type { AppState, DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 import Profile from './Profile.tsx'
@@ -11,7 +12,7 @@ import Profile from './Profile.tsx'
 afterEach(cleanup)
 
 function backend(who: string): Backend {
-  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+  const state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
   const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => ({ workEmail: null, emailReadyAlerts: false }) } as unknown as DataStore
   return { source: 'supabase', store, auth }
@@ -25,6 +26,18 @@ const show = (who: string) =>
       </MemoryRouter>
     </AppProvider>,
   )
+
+describe('Profile for the admin', () => {
+  it('has no work email, says who manages the login, and keeps Change PIN', async () => {
+    show('karlos')
+    expect(await screen.findByText('This login is managed by KP Enterprise. Change your PIN below.')).toBeTruthy()
+    expect(screen.getByText('Admin (KP)')).toBeTruthy()
+    expect(screen.queryByText('Work email')).toBeNull()
+    expect(screen.queryByText(/Ask Tracy or RJ/)).toBeNull()
+    expect(screen.queryByText(/Email me when/)).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Change PIN' })).toBeTruthy()
+  })
+})
 
 describe('Profile work email note', () => {
   it('a branch manager is told to ask RJ', async () => {

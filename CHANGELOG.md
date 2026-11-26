@@ -9,8 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Phase 12: ready for the iPad trial (in development, not yet released)
-- **Two yards only:** the Main yard is gone; Moorhouse and St David St remain. The job type "Move to main yard" is gone too, and the database refuses it ("There is no main yard now. Pick another job type."). Old jobs of that type become "Move to storage yard". Migration `20261202000000_two_yards.sql`, not yet applied to live
+### Phase 13: admin login (built, not yet released)
+- **A new `admin` role** for KP, set only from the database. It can do everything every role can (office, groomer, Map, Reports, Staff, the yard editor) and lands on Office. Nobody can change, reset, rename or turn off an admin from the app or the Edge Functions
+- **Hidden from Miles's board:** never in the Staff list, the "For" picker, a groomer column, the groomers panel or the by-groomer report. Jobs it does and its history entries read "Karlos (KP)". Staff names can't have brackets of any kind, so nobody else can pass as KP
+- **Acts like a groomer too:** it can take an Any groomer job, start and finish it, with its own one-job lock, and add photos to its own job. Its finished jobs count in Today so far
+- **Locked down:** no work email and no Forgot PIN. Its PIN changes only through Change PIN on Profile, or by re-running the creation script
+- **`scripts/create-admin.mjs`:** Karlos runs it himself and types a fresh 8-number PIN at a hidden prompt. It refuses dates, repeats, runs and PINs already in use, and never prints the PIN
+- **Fixes found in review:** claim and start re-check the caller after the row lock; `forgot-pin` leaves the admin check to the database
+- **Database:** migrations `20261203000000_admin_role_enum.sql` and `20261203000100_admin_role.sql`, not yet applied to live; `supabase/tests/admin_role.test.sql` (121 pgTAP checks) and `scripts/check-claim-race.mjs` run on the local stack
+- **Tests:** 614 unit tests; 106 end-to-end tests passed, 4 skipped
+
+### Phase 12: ready for the iPad trial (live 26 Nov 2026, PR #17)
+- **Two yards only:** the Main yard is gone; Moorhouse and St David St remain. The job type "Move to main yard" is gone too, and the database refuses it ("There is no main yard now. Pick another job type."). Old jobs of that type become "Move to storage yard". Migration `20261202000000_two_yards.sql`, applied to live on 26 Nov 2026
 - **Groomers lay out the yards** (for the trial; to review later). Sales still can't
 - **The map fills the Map tab** on every device, with the whole yard in view. Pinch, drag, the mouse wheel and + / − / Fit buttons zoom and move it; the page never scrolls sideways. A drag never opens a bay. Car details open as a panel over the map (Close or Escape), and a linked or searched car is zoomed into view above it. The map is the default view everywhere; the list is one tap away
 - **Groomers land on the Map** after signing in. My jobs is still a tab

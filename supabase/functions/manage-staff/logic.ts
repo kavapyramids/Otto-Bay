@@ -14,6 +14,15 @@ export type StaffRequest =
   | { action: 'set_active'; staffId: string; active: boolean }
   | { action: 'change_pin'; oldPin: string; newPin: string; captchaToken: string | null }
 
+/** Tracy and RJ, and KP's admin login (Phase 13). The database checks it again. */
+export const canManageStaff = (role: string | undefined): boolean => role === 'manager' || role === 'gm' || role === 'admin'
+
+/** An admin login is never added, reset or turned off from the app: only by KP, with scripts/create-admin.mjs. */
+export const ADMIN_LOCKED = 'This login is managed by KP Enterprise.'
+
+/** Why nobody may act on this login (its role as the database holds it, never as the request says), or null. */
+export const targetRefusal = (role: string | undefined): string | null => (role === 'admin' ? ADMIN_LOCKED : null)
+
 const NONSENSE = "That request didn't make sense."
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -43,16 +52,17 @@ export function readRequest(body: unknown): StaffRequest | string {
   return { action: 'set_active', staffId: b.staffId, active: b.active }
 }
 
-/** The 42501 refusals the database raises on purpose (private.caller, private.deny, pin_change_check). */
+/** The 42501 refusals the database raises on purpose (private.caller, private.deny, pin_change_check, an admin target). */
 const DELIBERATE_42501 = new Set([
   'You are not signed in as a staff member.',
   'You are not allowed to do that.',
   'This login is turned off. Ask Tracy or RJ.',
+  ADMIN_LOCKED,
 ])
 
 /**
  * The words to show for a database error, or null when it isn't one of the database's own deliberate refusals. Those
- * are a plain `raise exception` (SQLSTATE P0001) and the three 42501s above; anything else (Postgres's own "permission
+ * are a plain `raise exception` (SQLSTATE P0001) and the 42501s above; anything else (Postgres's own "permission
  * denied for ...", a constraint, a bug) is logged by its code and gets the generic reply instead.
  */
 export function refusalWords(error: { code?: string; message: string }): string | null {

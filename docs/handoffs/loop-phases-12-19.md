@@ -1,9 +1,11 @@
 # Groomers Bay: Phases 12 to 19, run as a loop
 
 You are the **lead** for Phases 12 to 19 of Groomers Bay.
-- **You** plan, delegate, review and decide.
-- **Worker agents** write the code.
-- You check every piece of work before it's accepted, and send it back with specific fixes until it's right.
+- **You** plan, delegate and decide.
+- **Worker agents** do all the work, including the checks and reviews.
+- No work is accepted until a worker has checked it. If it isn't right, it goes back with specific fixes until it is.
+
+**From Phase 13 on, a Fable 5.2 advisor runs this loop: see `loop-advisor-fable.md`, which says who does what.**
 
 Work one phase at a time, in order, the same way as Phases 8 to 11 (`loop-phases-8-11.md`). Karlos follows along and steps in at the stop points. Written 26 Nov 2026; keep this file up to date if Karlos changes how the loop works.
 
@@ -13,7 +15,7 @@ Miles Toyota's leadership liked the pitch. **Eyad trials the app on an iPad on F
 | Phase | Handoff | Target ("done when") |
 |---|---|---|
 | 12 | `phase-12.md` | Eyad works a full day on the iPad Home Screen app: the map fills the screen, zooms, never scrolls sideways; only Moorhouse and St David St exist; Eyad lays out both yards; the live board starts empty. |
-| 13 | `phase-13.md` | Karlos signs in with a hidden admin login that can do everything everyone can and edit everything, and the trial's fixes are live. |
+| 13 | `phase-13.md` | Karlos signs in with a hidden admin login that can do everything everyone can and edit everything. (Eyad's trial fixes are now their own piece of work, built 27 Nov; Karlos, 26 Nov.) |
 | 14 | `phase-14.md` | A job booked for a future day shows in a calendar now and lands on the board on its day. |
 | 15 | `phase-15.md` | Staff send feedback from the name menu (or anonymously), and Karlos and Eyad read and answer it. |
 | 16 | `phase-16.md` | A groomer can add a photo to a car note (a dent, a scratch), built in full but switched off until the paid plan. |

@@ -12,7 +12,7 @@ import type { AppState, DataStore } from '../data/store.ts'
 import { activityLinesFor } from '../domain/activity.ts'
 import { can } from '../domain/permissions.ts'
 import { doneToday, nowTask, upNext as queue, type FinishDetails } from '../domain/queue.ts'
-import { todaySummary } from '../domain/reports.ts'
+import { jobStats } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { useFocusJob } from '../lib/focus.ts'
 import { shrinkPhoto } from '../lib/photos.ts'
@@ -43,13 +43,12 @@ export default function GroomerDashboard() {
   const upNext = queue(state.tasks, state.staff, me.id).filter((t) => t.id !== current?.id)
   const done = doneToday(state.tasks, now, me.id)
   const isGroomer = can(me, 'startTask')
-  const mine = todaySummary(state.tasks, state.staff, now).groomers.find((g) => g.id === me.id)
   const day = {
     done: done.length,
     onTheGo: current?.status === 'in_progress' ? 1 : 0,
     // Everything queued for them or for Any groomer, the Now card included.
     waiting: upNext.length + (current?.status === 'queued' ? 1 : 0),
-    avgJobMin: mine?.avgJobMin ?? null,
+    avgJobMin: jobStats(done).avgJobMin,
   }
   const feed = activityLinesFor(state.log, state.tasks, state.staff, me.id, FEED_LINES)
   // On the Now card only, so the queue order holds: their own queued job is started; an Any-groomer job is claimed (assigned to them and started).

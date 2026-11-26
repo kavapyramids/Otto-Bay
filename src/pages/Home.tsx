@@ -200,6 +200,8 @@ const GROUPS: { title: string; roles: Role[] }[] = [
   { title: 'Groomer', roles: ['groomer'] },
   { title: 'Office', roles: ['sales'] },
   { title: 'Managers', roles: ['gm', 'manager'] },
+  // Only there when the demo was opened with ?admin (see defaultBackend); a real or default demo list has no admin.
+  { title: 'KP', roles: ['admin'] },
 ]
 
 /** The demo's sign-in: tap your name (active staff from the demo store). */
@@ -242,7 +244,7 @@ function PickPerson() {
   return (
     <section className="mx-auto max-w-xl space-y-6">
       <PageHead title="Who's using Groomers Bay?" note="Pick yourself. You can switch person from your name menu at any time." />
-      {GROUPS.map((group) => (
+      {GROUPS.filter((group) => people.some((s) => group.roles.includes(s.role))).map((group) => (
         <div key={group.title} className="space-y-2">
           <h2 className="label">{group.title}</h2>
           <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3">

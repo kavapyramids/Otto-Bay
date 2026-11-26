@@ -15,7 +15,7 @@ import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
 import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
-import { can, canCancel, canEdit, canManageStaff, canRelease } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canManageStaff, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
@@ -42,7 +42,7 @@ export default function OfficeDashboard() {
   // "Reset demo data" shows only while the board holds sample data (the database's demo switch). Off until known, and
   // off if it can't be read: the button wipes the board.
   const [demo, setDemo] = useState(false)
-  const isGm = me.role === 'gm'
+  const isGm = canResetDemo(me)
   useEffect(() => {
     if (!isGm) return
     let live = true
@@ -103,7 +103,7 @@ export default function OfficeDashboard() {
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
   const flaggedToday = flagged.some((t) => Date.parse(t.finishedAt!) >= yardMidnight(now).getTime())
   const groomers = state.staff.filter((s) => s.role === 'groomer' && s.active)
-  const nameOf = (id: string | null) => state.staff.find((s) => s.id === id)?.name ?? 'Any groomer'
+  const nameOf = (id: string | null) => staffName(state.staff, id, 'Any groomer')
   const clock = (iso: string) => format(new TZDate(iso, YARD_TZ), 'h:mm aaa')
 
   /** "Sent to Eyad. It's number 2 in Eyad's queue." Any groomer has no queue of its own, so no place is given. */

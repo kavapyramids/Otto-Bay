@@ -5,12 +5,14 @@
 // (change_pin: robot check, rate limit, old PIN checked, new one unique; see public.pin_change_check).
 // A PIN is never an Auth password: every PIN set here becomes pinPassword(PIN, PIN_PEPPER) (see _shared/guard.ts), and
 // without PIN_PEPPER adding staff, resetting and changing PINs are refused. Changeover: the checks also take the raw PIN.
+// Phase 13: an admin login (KP) may do what a general manager may here, but nobody can add an admin, or reset or turn
+// off one (refuseAdminTarget); an admin changes its own PIN with Change PIN like anyone else.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 // The shared CORS (any origin: the caller proves who they are with a bearer token, not cookies) and reply, which tells
 // no browser or proxy to keep a copy (a new PIN is in it).
 import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { freeLogin, readRequest, refusalWords, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
+import { canManageStaff, freeLogin, readRequest, refusalWords, targetRefusal, uniquePin, WRONG_OLD_PIN, type Role } from './logic.ts'
 
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
 const BAN_FOREVER = '876000h'
@@ -65,7 +67,7 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
   const rows = (staff ?? []) as { id: string; login: string; role: string; active: boolean }[]
   // Checked here too, so nobody else can even make a passing Auth user. The database checks it again.
   const me = rows.find((s) => s.id === callerId)
-  if (!me?.active || (me.role !== 'manager' && me.role !== 'gm')) throw new Refused('You are not allowed to do that.')
+  if (!me?.active || !canManageStaff(me.role)) throw new Refused('You are not allowed to do that.')
 
   const taken = new Set(rows.map((s) => s.login))
   const pin = await freePin(admin, pepper)
@@ -91,6 +93,17 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
     return { pin }
   }
   throw new Refused('Could not find a free login. Try a different name.')
+}
+
+/**
+ * Refuses before any change when the target is an admin login (Phase 13), whoever asks, an admin included. The role
+ * is read here with the service role, never taken from the request. An unknown id passes: the database says so.
+ */
+async function refuseAdminTarget(admin: SupabaseClient, staffId: string): Promise<void> {
+  const { data, error } = await admin.from('staff').select('role').eq('id', staffId).maybeSingle()
+  adminOk(error, 'read target')
+  const words = targetRefusal((data as { role: string } | null)?.role)
+  if (words) throw new Refused(words)
 }
 
 /**
@@ -172,6 +185,7 @@ Deno.serve(async (req) => {
     if (whoError || !who.user) return reply(401, { error: 'Sign in again, then try again.' })
 
     if (request.action === 'set_active') {
+      await refuseAdminTarget(admin, request.staffId)
       await asManager(user, 'set_staff_active', { p_staff: request.staffId, p_active: request.active })
       // A turned-off login can't sign in; the database already blocks its reads and writes.
       const { error } = await admin.auth.admin.updateUserById(request.staffId, { ban_duration: request.active ? 'none' : BAN_FOREVER })
@@ -192,6 +206,7 @@ Deno.serve(async (req) => {
     }
 
     if (request.action === 'reset_pin') {
+      await refuseAdminTarget(admin, request.staffId)
       await asManager(user, 'log_pin_reset', { p_staff: request.staffId })
       const pin = await freePin(admin, pepper)
       const { error } = await admin.auth.admin.updateUserById(request.staffId, await authPin(pin, pepper))

@@ -1,6 +1,23 @@
 import { describe, expect, it } from 'vitest'
 import { NEW_PIN_SHAPE, PIN_TAKEN } from '../_shared/guard.ts'
-import { freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, uniquePin, WRONG_OLD_PIN } from './logic.ts'
+import { ADMIN_LOCKED, canManageStaff, freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, targetRefusal, uniquePin, WRONG_OLD_PIN } from './logic.ts'
+
+describe('the admin login (Phase 13)', () => {
+  it('is never a role anyone can give', () => {
+    expect(readRequest({ action: 'add', name: 'Karlos', role: 'admin' })).toBe('Pick a role.')
+  })
+
+  it('lets Tracy, RJ and an admin manage staff, and nobody else', () => {
+    for (const role of ['manager', 'gm', 'admin']) expect(canManageStaff(role)).toBe(true)
+    for (const role of ['groomer', 'sales', undefined]) expect(canManageStaff(role)).toBe(false)
+  })
+
+  it('refuses any change whose target is an admin, whoever asks', () => {
+    expect(targetRefusal('admin')).toBe(ADMIN_LOCKED)
+    expect(ADMIN_LOCKED).toBe('This login is managed by KP Enterprise.')
+    for (const role of ['groomer', 'sales', 'manager', 'gm', undefined]) expect(targetRefusal(role)).toBeNull()
+  })
+})
 
 describe('refusalWords', () => {
   it("passes on the database's own refusals: a plain raise (P0001) and its three deliberate 42501s", () => {
@@ -8,6 +25,10 @@ describe('refusalWords', () => {
       expect(refusalWords({ code: 'P0001', message })).toBe(message)
     for (const message of ['You are not signed in as a staff member.', 'You are not allowed to do that.', 'This login is turned off. Ask Tracy or RJ.'])
       expect(refusalWords({ code: '42501', message })).toBe(message)
+  })
+
+  it("passes on the database's admin refusal (42501), so the screen says why", () => {
+    expect(refusalWords({ code: '42501', message: ADMIN_LOCKED })).toBe(ADMIN_LOCKED)
   })
 
   it('keeps anything else back: Postgres permission errors, constraints, bugs and missing codes', () => {

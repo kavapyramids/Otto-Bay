@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
-import { makeTask } from '../domain/fixtures.ts'
+import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import { AppProvider } from '../state.tsx'
 import GroomerDashboard from './GroomerDashboard.tsx'
 
@@ -56,5 +56,24 @@ describe('finishing with photos (Phase 11, H5)', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Retry photos' })).toBeNull())
     expect(sent).toEqual(['a.jpg', 'b.jpg'])
     expect(finishTask).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Your day for the admin (Phase 13)', () => {
+  it("shows the admin's own average job time, though it has no groomer row", async () => {
+    const finishedAt = new Date()
+    const startedAt = new Date(finishedAt.getTime() - 20 * 60_000)
+    const job = makeTask({ id: 'kp-job', status: 'done', assignedTo: ADMIN.id, startedAt: startedAt.toISOString(), finishedAt: finishedAt.toISOString() })
+    const state: AppState = { ...BEFORE, staff: [...STAFF, ADMIN], tasks: [job] }
+    const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
+    const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(ADMIN.id), () => {}) } as unknown as Auth
+    render(
+      <AppProvider backend={{ source: 'supabase', store, auth }}>
+        <MemoryRouter>
+          <GroomerDashboard />
+        </MemoryRouter>
+      </AppProvider>,
+    )
+    expect((await screen.findAllByText(/1 done, average 20 min\./)).length).toBeGreaterThan(0)
   })
 })

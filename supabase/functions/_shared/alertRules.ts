@@ -34,7 +34,7 @@ export interface AlertStaff {
   id: string
   name: string
   role: string
-  /** 3 GM, 2 manager, 1 sales, 0 groomer. Breaks priority ties in the queue. */
+  /** 4 admin, 3 GM, 2 manager, 1 sales, 0 groomer. Breaks priority ties in the queue. */
   rank: number
   /** Turned-off logins never get alerts. */
   active: boolean
@@ -139,14 +139,18 @@ export interface AlertText {
 const title = (t: AlertTask) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 /** "GBA202's job", or "Your Groom car job" when the job has no rego (Phase 8 lead's notes). */
 const jobName = (t: AlertTask) => (t.rego ? `${t.rego}'s job` : `Your ${t.type} job`)
-const isBoss = (s: AlertStaff) => s.role === 'manager' || s.role === 'gm'
+/** Tracy and RJ, and KP's admin login (Phase 13), which is treated like the office for alerts. */
+const isBoss = (s: AlertStaff) => s.role === 'manager' || s.role === 'gm' || s.role === 'admin'
+
+/** The page a push opens: My jobs for a groomer, the office for everyone else (the admin login included). */
+export const alertLink = (role: string): string => (role === 'groomer' ? '/groomer' : '/office')
 
 /**
  * What `me` hears about one log entry, or null (Phase 5 handoff, task 1; Phase 8 for more than one groomer):
  * - a groomer: a new job for them, or for Any groomer while they're On shift; an edited High job that is now
  *   first in their own Up next;
  * - the person who asked: their job started, claimed, moved to Any groomer, put back in the queue, finished or flagged;
- * - Tracy and RJ (manager, GM): any job flagged.
+ * - Tracy and RJ (manager, GM) and the admin login: any job flagged. The admin never gets a groomer's alerts.
  * Nobody hears about their own actions, and turned-off logins hear nothing.
  */
 export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): AlertText | null {

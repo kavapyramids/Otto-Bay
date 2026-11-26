@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { makeTask } from './fixtures.ts'
-import { can, canActOn, canCancel, canEdit, canExportHistory, canManageStaff, canRelease, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
+import { ADMIN, makeTask } from './fixtures.ts'
+import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSetCarStatus, displayName, isAdmin, visibleStaff, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -160,6 +160,21 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(staffNameProblem(`  ${'x'.repeat(30)}  `)).toBeNull()
   })
 
+  it('a name has only letters, marks, spaces, hyphens and apostrophes, so nobody passes as KP', () => {
+    const brackets = ['Rosie (KP)', 'rosie (kp)   ', 'Rosie (KP)\u200b', 'Rosie \uff08KP\uff09', 'Rosie [KP]', 'Rosie {KP}', 'Rosie <KP>', '(Rosie']
+    // Look-alikes that NFKC leaves alone: ornament, mathematical, tortoise-shell and angle brackets.
+    const lookAlikes = ['\u2768KP\u2769', '\u27eeKP\u27ef', '\u2e28KP\u2e29', '\u2985KP\u2986', '\u3014KP\u3015', '\u2329KP\u232a', '\u2039KP\u203a']
+    // A zero-width space, digits, an emoji, an underscore and a full stop.
+    const others = ['Rosie\u200bKP', 'Rosie2', 'Rosie \u{1f600}', 'Rosie_KP', 'Rosie.KP']
+    for (const name of [...brackets, ...lookAlikes.map((b) => `Rosie ${b}`), ...others]) {
+      expect(staffNameProblem(name), name).toBe('Names can only have letters, spaces, hyphens and apostrophes.')
+    }
+    const fine = ['Rosie KP', 'Karlos', 'M\u0101rama', 'Mary-Jane', "O'Brien", 'O\u2019Brien', 'Zo\u00eb', 'Nguy\u1ec5n', 'Nguye\u0302\u0303n']
+    for (const name of fine) expect(staffNameProblem(name), name).toBeNull()
+    for (const s of STAFF) expect(staffNameProblem(s.name), s.name).toBeNull()
+    expect(staffNameProblem(ADMIN.name)).toBeNull()
+  })
+
   it('a work email is blank (none) or looks like an address, up to 254 characters', () => {
     expect(workEmailProblem('')).toBeNull()
     expect(workEmailProblem('  ')).toBeNull()
@@ -241,5 +256,73 @@ describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
     expect(rolesToGive(tracy)).toEqual(['groomer', 'sales'])
     expect(rolesToGive(tracy, 'manager')).toEqual(['groomer', 'sales', 'manager'])
     expect(rolesToGive(rj)).toEqual(['groomer', 'sales', 'manager', 'gm'])
+  })
+})
+
+describe('the KP admin login (Phase 13)', () => {
+  const state = { staff: [...STAFF, ADMIN], tasks: [] }
+  const tracy = who('tracy')
+  const rj = who('rj')
+  const other = { ...ADMIN, id: 'kp2', name: 'Eyad' }
+  const KP = 'This login is managed by KP Enterprise.'
+  const change = (role: Role, active = true) => ({ role, active })
+  const everyone = [rj, tracy, who('rosie'), eyad]
+
+  it('can do everything any role can', () => {
+    for (const action of ['createTask', 'startTask', 'claimTask', 'finishTask', 'editCars', 'viewReports', 'reprioritise', 'setShift'] as const)
+      expect(can(ADMIN, action)).toBe(true)
+    for (const rule of [canRelease, canExportHistory, canManageStaff, canEditYards, canResetDemo]) expect(rule(ADMIN)).toBe(true)
+    for (const status of ['needs_groom', 'ready', 'sold', 'on_hold'] as const) expect(canSetCarStatus(ADMIN, status)).toBe(true)
+    expect(canEdit(ADMIN, makeTask({ createdBy: 'rosie' }))).toBe(true)
+    expect(canCancel(ADMIN, makeTask({ createdBy: 'rosie', status: 'in_progress' }))).toBe(true)
+  })
+
+  it('Reset demo data is for RJ and the admin only', () => {
+    expect(canResetDemo(rj)).toBe(true)
+    for (const id of ['tracy', 'rosie', 'eyad']) expect(canResetDemo(who(id))).toBe(false)
+  })
+
+  it('ranks above the general manager and acts on every other login', () => {
+    expect(rankForRole('admin')).toBe(4)
+    for (const person of everyone) expect(canActOn(ADMIN, person)).toBe(true)
+    expect(rolesToGive(ADMIN)).toEqual(['groomer', 'sales', 'manager', 'gm'])
+    expect(staffChangeProblem(ADMIN, tracy, change('sales', false), state)).toBeNull()
+    expect(staffChangeProblem(ADMIN, null, change('gm'), state)).toBeNull()
+    expect(pinResetProblem(ADMIN, rj)).toBeNull()
+  })
+
+  it('nobody acts on an admin, not a GM, not another admin, not the admin itself', () => {
+    for (const me of [rj, tracy, other, ADMIN]) expect(canActOn(me, ADMIN)).toBe(false)
+    expect(staffChangeProblem(rj, ADMIN, change('admin', false), state)).toBe(KP)
+    expect(staffChangeProblem(other, ADMIN, change('gm'), state)).toBe(KP)
+    expect(staffChangeProblem(ADMIN, ADMIN, change('admin'), state)).toBe(KP)
+    expect(pinResetProblem(rj, ADMIN)).toBe(KP)
+    expect(pinResetProblem(other, ADMIN)).toBe(KP)
+    expect(pinResetProblem(ADMIN, ADMIN)).toBe('Use Change PIN on your Profile.')
+    expect(ownWorkEmailProblem(ADMIN, ADMIN.id)).toBe(KP)
+    // Someone who can't manage staff still hears the usual words.
+    expect(staffChangeProblem(who('rosie'), ADMIN, change('admin'), state)).toBe('You are not allowed to do that.')
+  })
+
+  it('nobody can make an admin from the app', () => {
+    for (const me of [rj, ADMIN]) {
+      expect(rolesToGive(me)).not.toContain('admin')
+      expect(rolesToGive(me, 'admin')).not.toContain('admin')
+      expect(staffChangeProblem(me, null, change('admin'), state)).toBe(KP)
+      expect(staffChangeProblem(me, who('rosie'), change('admin'), state)).toBe(KP)
+    }
+  })
+
+  it('is hidden from every list unless the one looking is an admin', () => {
+    const staff = [...STAFF, ADMIN]
+    expect(isAdmin(ADMIN)).toBe(true)
+    expect(isAdmin(rj)).toBe(false)
+    for (const viewer of [rj, tracy, eyad, null, undefined]) expect(visibleStaff(staff, viewer)).toEqual(STAFF)
+    expect(visibleStaff(staff, ADMIN)).toEqual(staff)
+  })
+
+  it('shows its name as Karlos (KP); everyone else keeps their own', () => {
+    expect(displayName(ADMIN)).toBe('Karlos (KP)')
+    expect(displayName(rj)).toBe('RJ')
   })
 })
