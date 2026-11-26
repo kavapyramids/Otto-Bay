@@ -34,7 +34,7 @@ export interface AlertStaff {
   id: string
   name: string
   role: string
-  /** 3 GM, 2 manager, 1 sales, 0 groomer. Breaks priority ties in the queue. */
+  /** 4 admin, 3 GM, 2 manager, 1 sales, 0 groomer. Breaks priority ties in the queue. */
   rank: number
   /** Turned-off logins never get alerts. */
   active: boolean
