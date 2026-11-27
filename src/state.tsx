@@ -28,6 +28,8 @@ interface AppContextValue {
   signInList: Auth['signInList']
   changePin: Auth['changePin']
   forgotPin: Auth['forgotPin']
+  askCode: Auth['askCode']
+  codeSignIn: Auth['codeSignIn']
   resetPin: Auth['resetPin']
   signOut: () => Promise<void>
   now: Date
@@ -149,7 +151,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
   return (
     <AppContext
-      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, forgotPin: auth.forgotPin, resetPin: auth.resetPin, signOut, now, act, busy, error, clearError: () => setError(null), store }}
+      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, forgotPin: auth.forgotPin, askCode: auth.askCode, codeSignIn: auth.codeSignIn, resetPin: auth.resetPin, signOut, now, act, busy, error, clearError: () => setError(null), store }}
     >
       {children}
     </AppContext>

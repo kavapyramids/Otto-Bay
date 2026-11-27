@@ -3,7 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LINK_SENT, RESET_NOT_SET_UP, USE_EMAIL, WRONG_PIN, type Auth, type Backend } from '../data/backend.ts'
+import { CODE_NOT_SET_UP, CODE_SENT, CODE_WRONG, LINK_SENT, RESET_NOT_SET_UP, USE_EMAIL, WRONG_PIN, type Auth, type Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
@@ -12,7 +12,11 @@ import Home from './Home.tsx'
 afterEach(cleanup)
 
 /** Real logins (authKind 'pin'), nobody signed in. */
-function signedOut(signIn: Auth['signIn'], forgotPin: Auth['forgotPin'] = async () => 'sent'): Backend {
+function signedOut(
+  signIn: Auth['signIn'],
+  forgotPin: Auth['forgotPin'] = async () => 'sent',
+  code: Pick<Auth, 'askCode' | 'codeSignIn'> = { askCode: async () => 'sent', codeSignIn: async () => {} },
+): Backend {
   const signInList = vi.fn(async () => STAFF.map(({ id, name, role }) => ({ id, name, role })))
   const auth: Auth = {
     kind: 'pin',
@@ -22,6 +26,7 @@ function signedOut(signIn: Auth['signIn'], forgotPin: Auth['forgotPin'] = async 
     changePin: async () => {},
     forgotPin,
     resetPin: async () => {},
+    ...code,
     signOut: async () => {},
   }
   return { source: 'supabase', store: {} as DataStore, auth }
@@ -133,5 +138,82 @@ describe('Forgot your PIN?', () => {
     expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
     expect(screen.getByLabelText('Please enter your staff PIN', { selector: 'input' })).toBeTruthy()
+  })
+})
+
+describe('Email me a code', () => {
+  const OPTION = 'Email me a code instead'
+  const open = async (code: Pick<Auth, 'askCode' | 'codeSignIn'>) => {
+    renderHome(signedOut(async () => {}, undefined, code))
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in with your work email instead' }))
+    await userEvent.type(screen.getByLabelText('Work email'), 'rosie@example.test')
+    await userEvent.click(screen.getByRole('button', { name: OPTION }))
+  }
+  const ok = { askCode: async () => 'sent' as const, codeSignIn: async () => {} }
+
+  it('is offered on the work email form only', async () => {
+    renderHome(signedOut(async () => {}))
+    expect(screen.queryByRole('button', { name: OPTION })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in with your work email instead' }))
+    expect(screen.getByRole('button', { name: OPTION })).toBeTruthy()
+  })
+
+  it('carries the email over, asks for a code, and shows the same status and code step for any email', async () => {
+    for (const email of ['rosie@example.test', 'nobody@example.test']) {
+      const askCode = vi.fn<Auth['askCode']>(async () => 'sent')
+      renderHome(signedOut(async () => {}, undefined, { ...ok, askCode }))
+      await userEvent.click(screen.getByRole('button', { name: 'Sign in with your work email instead' }))
+      await userEvent.type(screen.getByLabelText('Work email'), email)
+      await userEvent.click(screen.getByRole('button', { name: OPTION }))
+      expect(screen.getByRole('heading', { name: 'Sign in with a code' })).toBeTruthy()
+      expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe(email)
+      await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+      expect(askCode).toHaveBeenCalledWith(email, undefined)
+      expect((await screen.findByRole('status')).textContent).toBe(CODE_SENT)
+      const code = screen.getByLabelText('Code') as HTMLInputElement
+      expect(code.inputMode).toBe('numeric')
+      expect(code.getAttribute('autocomplete')).toBe('one-time-code')
+      expect(code.pattern).toBe('[0-9]{8}')
+      expect(code.maxLength).toBe(8)
+      cleanup()
+    }
+  })
+
+  it('says so when codes are not set up, with no code step', async () => {
+    await open({ ...ok, askCode: async () => 'not_set_up' })
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    expect((await screen.findByRole('status')).textContent).toBe(CODE_NOT_SET_UP)
+    expect(screen.queryByLabelText('Code')).toBeNull()
+  })
+
+  it('announces a wrong code, clears the field and focuses it', async () => {
+    await open({ ...ok, codeSignIn: async () => Promise.reject(new Error(CODE_WRONG)) })
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    const code = (await screen.findByLabelText('Code')) as HTMLInputElement
+    await userEvent.type(code, '12345678')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect((await screen.findByRole('alert')).textContent).toBe(CODE_WRONG)
+    expect(code.value).toBe('')
+    expect(document.activeElement).toBe(code)
+  })
+
+  it('signs in with the email, the code and the token', async () => {
+    const codeSignIn = vi.fn<Auth['codeSignIn']>(async () => {})
+    await open({ ...ok, codeSignIn })
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    await userEvent.type(await screen.findByLabelText('Code'), '12345678')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(codeSignIn).toHaveBeenCalledWith('rosie@example.test', '12345678', undefined)
+  })
+
+  it('"Send a new code" goes back to step 1 with the email kept; "Back to sign in" leaves', async () => {
+    await open(ok)
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    await screen.findByLabelText('Code')
+    await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }))
+    expect(screen.queryByLabelText('Code')).toBeNull()
+    expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('rosie@example.test')
+    await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
+    expect(screen.getByRole('heading', { name: 'Please enter your staff PIN' })).toBeTruthy()
   })
 })

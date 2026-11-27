@@ -11,6 +11,7 @@ test('the demo sign-in is unchanged by Forgot PIN: still pick a person, no PIN o
   await page.goto('/')
   await expect(page.getByRole('heading', { name: "Who's using Groomers Bay?" })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Forgot your PIN?' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Email me a code instead' })).toHaveCount(0)
   await expect(page.getByLabel('Please enter your staff PIN')).toHaveCount(0)
   // The reset page itself only says it isn't in the demo, and never shows a PIN form.
   await page.goto('/reset-pin#not-a-real-token')
