@@ -12,6 +12,8 @@
 // Email is off locally, so send_code answers { status: 'not_set_up' } before the database: the "same reply for a
 // known and an unknown email" check is made at the HTTP level (both not_set_up) and at the RPC level (both counted
 // once, 'send' and 'none', which the function turns into one reply).
+// While it runs it adds a temporary check (tries <= 3) to private.sign_in_codes, so a wrong try that pushed a code past 3
+// would fail loudly; it is dropped at the end.
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomInt } from 'node:crypto';
 import { createClient } from '@supabase/supabase-js';
@@ -129,6 +131,8 @@ async function requestCode(email, ip, code) {
   return data?.[0];
 }
 
+const codeLogRows = (login) => Number(psql(
+  `select count(*) from public.task_log where action = 'code_sign_in' and staff_id = '${login.id}' and target_staff_id = '${login.id}'`));
 const codeRows = (login) => Number(psql(`select count(*) from private.sign_in_codes where staff_id = '${login.id}'`));
 const requestRows = async (email) =>
   Number(psql(`select count(*) from private.pin_reset_requests where email_hash = '${await emailHash(email)}'`));
@@ -139,6 +143,8 @@ try {
   const charlie = await makeLogin('Charlie', 'groomer', 0);
   const kay = await makeLogin('Kay', 'admin', 4);
   const tom = await makeLogin('Tom', 'groomer', 0, false);
+  const rosa = await makeLogin('Rosa', 'groomer', 0);
+  psql('alter table private.sign_in_codes add constraint proof_tries_max check (tries <= 3);');
   const before = await sessionFor(jess);
   check(await readsBoardAs(before, jess), 'setup: Jess has a session from before the code sign-in');
 
@@ -176,6 +182,9 @@ try {
   check(Boolean(after) && (await readsBoardAs(after, jess)), 'the new session reads the board as Jess');
   check(await readsBoardAs(before, jess), "Jess's earlier session still works after the code sign-in");
   check(codeRows(jess) === 0, 'the used code is gone');
+  check(codeLogRows(jess) === 1, "the code sign-in is in the history as Jess's own code_sign_in row");
+  check(psql(`select count(*) from private.pin_ok where staff_id = '${jess.id}'`) === '0',
+    "a code sign-in doesn't make the address trusted (no pin_ok row)");
 
   // 5. Single use.
   const again = await call({ action: 'code_sign_in', email: jess.work, code, captchaToken: ROBOT }, signInIp);
@@ -220,16 +229,38 @@ try {
     `${knownRpc?.outcome} / ${unknownRpc?.outcome}`);
   check((await requestRows(charlie.work)) === 1 && (await requestRows(unknownEmail)) === 1,
     'RPC: each is counted once against the shared request budget');
+
+  // 10. At the same moment: the right code twice gives one sign-in; five wrong tries leave a dead code, never past 3.
+  const code3 = newCode();
+  check((await requestCode(rosa.work, freshIp(), code3))?.outcome === 'send', 'Rosa is sent a code');
+  const twice = await Promise.all([freshIp(), freshIp()].map((ip) =>
+    call({ action: 'code_sign_in', email: rosa.work, code: code3, captchaToken: ROBOT }, ip)));
+  const wins = twice.filter((r) => r.status === 200 && typeof r.json?.token_hash === 'string').length;
+  check(wins === 1 && twice.filter(isWrongCode).length === 1, 'the right code used twice at once signs in exactly once',
+    twice.map((r) => `HTTP ${r.status}`).join(', '));
+  check(codeLogRows(rosa) === 1 && codeRows(rosa) === 0, 'one history row, and the code is gone');
+
+  const code4 = newCode();
+  check((await requestCode(rosa.work, freshIp(), code4))?.outcome === 'send', 'Rosa is sent another code');
+  const burst = await Promise.all([1, 2, 3, 4, 5].map(() =>
+    call({ action: 'code_sign_in', email: rosa.work, code: otherCode(code4), captchaToken: ROBOT }, freshIp())));
+  check(burst.every(isWrongCode), 'five wrong codes at once from five addresses each get the wrong-code reply (tries never passed 3)',
+    burst.map((r) => `HTTP ${r.status}`).join(', '));
+  check(codeRows(rosa) === 0, 'the code is dead after them');
+  const afterBurst = await call({ action: 'code_sign_in', email: rosa.work, code: code4, captchaToken: ROBOT }, freshIp());
+  check(isWrongCode(afterBurst) && codeLogRows(rosa) === 1, 'the right code then gets the wrong-code reply', `HTTP ${afterBurst.status}`);
 } catch (e) {
   failed += 1;
   console.log(`FAIL: stopped early (${e instanceof Error ? e.message : 'error'})`);
 } finally {
+  psql('alter table private.sign_in_codes drop constraint if exists proof_tries_max;');
   const ipHashes = await Promise.all(usedIps.map(ipHash));
   const emailHashes = await Promise.all(
-    [...['jess', 'charlie', 'kay', 'tom'].map((n) => `${n}.work-${tag}@groomersbay.test`), unknownEmail].map(emailHash));
+    [...['jess', 'charlie', 'kay', 'tom', 'rosa'].map((n) => `${n}.work-${tag}@groomersbay.test`), unknownEmail].map(emailHash));
   const list = (xs) => xs.map((x) => `'${x}'`).join(', ') || "''";
   psql(`delete from private.pin_tries where ip_hash in (${list(ipHashes)});
     delete from private.pin_reset_requests where ip_hash in (${list(ipHashes)}) or email_hash in (${list(emailHashes)});
+    delete from public.task_log where staff_id in (${list(made)}) or target_staff_id in (${list(made)});
     delete from auth.users where id in (${list(made)});`);
   const left = psql(`select count(*) from auth.users where id in (${list(made)})`);
   console.log(`Clean-up: ${made.length} test logins removed${left === '0' ? '' : ` (${left} left!)`}.`);
