@@ -156,8 +156,7 @@ grant execute on function public.sign_in_code_use(text, text, text, text, boolea
 
 -- Open codes are cancelled by the same clean-up steps that cancel reset links. Each body below is its latest one
 -- (20261203000100_admin_role.sql) with only the sign_in_codes lines added. In the three a manager calls, the delete
--- comes before private.lock_staff(), for the same deadlock reason as the reset links in set_work_email: a code being
--- used holds its row and then needs a share lock on the staff row (its code_sign_in log row).
+-- comes before private.lock_staff() to keep one lock order everywhere: the code row before the staff rows.
 -- Turning a login off (or on again) cancels its code.
 create or replace function public.set_staff_active(p_staff uuid, p_active boolean) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -272,10 +271,10 @@ begin
     and s.active and s.role <> 'admin' and u.deleted_at is null and (u.banned_until is null or u.banned_until <= now())
   for update of t;
   if v_staff is not null then
-    -- The person's open sign-in code is locked now, before the address lock, in the same order sign_in_code_use takes
-    -- them, and deleted below when the reset goes through.
-    perform 1 from private.sign_in_codes c where c.staff_id = v_staff for update;
     v_taken := exists (select 1 from private.pin_owners(p_new_password, p_new_pin, false) o where o.id <> v_staff);
+    -- The person's open sign-in code is locked now, after the PIN checks and before the address lock, in the same order
+    -- sign_in_code_use takes them, and deleted below when the reset goes through.
+    perform 1 from private.sign_in_codes c where c.staff_id = v_staff for update;
   end if;
   perform private.pin_tries_lock(p_ip_hash, null, null);
   if private.pin_tries_over(p_ip_hash, coalesce(p_ip_unknown, true), null, null) then
