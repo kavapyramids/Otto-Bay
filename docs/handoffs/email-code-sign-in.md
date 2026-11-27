@@ -1,6 +1,6 @@
 # Handoff: emailed one-time sign-in code
 
-**Status: built and reviewed locally on branch `email-code-sign-in` (28 Nov 2026). Not pushed, no PR, nothing applied or deployed to live.** Waiting on Karlos for the push and the PR. A follow-up review of the fix commits was still running when this was written; it has not passed yet, so don't treat the branch as fully reviewed until it does. PR title when it opens: `PR #<number> - Feature: sign in with an emailed code`.
+**Status: built and reviewed locally on branch `email-code-sign-in` (28 Nov 2026). Not pushed, no PR, nothing applied or deployed to live.** Waiting on Karlos for the push and the PR. The follow-up review of the fix commits passed (28 Nov 2026). PR title when it opens: `PR #<number> - Feature: sign in with an emailed code`.
 
 ## Goal
 On the work-email sign-in form a person can ask for a random one-time code sent to their work email, and sign in with it.
@@ -57,12 +57,13 @@ Security, database and code reviews found **no critical and no high issues**. Wh
 - Open codes were not cancelled by the clean-up steps: now cancelled by all four (above).
 - A code sign-in could make an address trusted: it no longer does.
 - Focus and status-line gaps on the code screen, and test gaps: fixed (and `CODE_MINUTES` is shared between the email and the screen).
-- **Open:** a follow-up review of those fix commits was still running when this was written. Record its result here, or in the PR, before merging.
+- **Follow-up review of those fix commits (28 Nov 2026): no critical, high or medium issues.** The four redefined functions (`set_staff_active`, `set_work_email`, `log_pin_reset`, `pin_reset_use`) differ from their Phase 13 bodies only by the `sign_in_codes` lines and kept their grants; the lock order has no cycle; adding the enum value in the same transaction is safe. Two small follow-ups were made: `pin_reset_use` now locks the code row after the PIN checks, so the lock isn't held through the bcrypt compares, and the comment on the clean-up steps now gives the real reason for the delete order (one lock order everywhere).
 
 ## Accepted risks
 - **Whoever reads a work mailbox can sign in as that person.** Each work email must be a mailbox only that person reads: no shared inboxes, no forwarders. Every code sign-in is logged, so a wrong mailbox can't be used without a trace.
 - **Anyone who knows a work email can use up that person's hourly code and Forgot PIN requests, or kill a live code with 3 wrong tries.** PIN sign-in is unaffected, so nobody is locked out of the app.
 - **The history row isn't visible in the app yet.** A staff-history view is a later-phase candidate.
+- **Any signed-in staff member can read `code_sign_in` rows in `task_log` through the API** (the app hides them), the same as `pin_reset` rows.
 - **A person who changes network within the 10 minutes can't get a fresh code until the first one expires** (the replace rule blocks a request from a second address while a live code exists for that email).
 
 ## Live steps (when Karlos says; each needs his OK by name)
@@ -77,7 +78,6 @@ Until `groomersbay.com` and the Resend secrets exist, live shows the screen and 
 
 ## Still open
 - Karlos's push and PR (nothing pushed).
-- The follow-up review of the fix commits.
 - Everything under "Live steps".
 - `groomersbay.com`, the Resend secrets (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`) and a work email for every login, for a real end-to-end test.
 - Staff-history view for `code_sign_in` and `pin_reset` rows (later-phase candidate).
