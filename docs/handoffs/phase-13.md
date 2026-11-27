@@ -136,6 +136,7 @@ Built on `phase-13-admin` in three slices (database, app rules and screens, Edge
 - "Reset demo data" is available to the admin while demo mode is on. Never press it on live.
 - `forgot-pin` and `pin-sign-in` were not exercised locally (they need the Turnstile secret); the database side is covered by pgTAP.
 - pgTAP and the race script run on the local stack only, not in CI.
+- **Found on live (27 Nov 2026):** an older 7-argument `public.update_task` still exists next to the current 8-argument one. Signed-in users can run it, and it has no admin case. Candidate to drop in a later migration (Phase 17).
 
 **Release steps, in order (each waits for Karlos's OK)**
 1. Compare live's migration history with the repo. Then apply `20261203000000_admin_role_enum.sql` and, after it, `20261203000100_admin_role.sql` through the Supabase MCP, as two separate migrations.
@@ -151,3 +152,16 @@ Built on `phase-13-admin` in three slices (database, app rules and screens, Edge
 5. Read-only check of `/`, `/office` and `/groomer`. Karlos signs in as the admin himself.
 
 Never run `scripts/check-live.mjs` while Eyad's data is on live with demo mode on.
+
+## Live on 27 Nov 2026
+
+PR #18 "Phase 13: Admin login" was merged into `main` (merge commit `c7fd5a85e20dacd77fcabdbbcc951fbaa6bac164`), and CI on `main` passed. Everything below was done with Karlos's OK.
+
+- **Migrations** applied through the Supabase MCP as two separate migrations: `admin_role_enum` (live version 20261126224809) and `admin_role` (live version 20261126224955). Checked after: `staff_role` has `admin`; `rank_for('admin')` is 4; `staff_rank_check` allows 0 to 4; there is no admin staff row yet; the 25 replaced function bodies match the file; 3 row-level security policies include admin.
+- **Edge Functions deployed:** `manage-staff` v10, `forgot-pin` v4, `send-alerts` v10 (`verify_jwt` unchanged: true, false, false). `pin-sign-in` was not redeployed (still v3).
+- **Production** deployed from `main` at `c7fd5a8` through the Vercel API as `kavapyramids`: deployment `dpl_4z4okSn19v9Rg2FMn3wDwNGs1UAD`, READY, on groomers-bay.vercel.app. `/`, `/office` and `/groomer` return 200. The automatic deploy of the merge was BLOCKED (the usual Hobby block).
+- Demo mode is still on. The pitch site was not redeployed.
+
+**Still Karlos's to do:** run `scripts/create-admin.mjs --new` himself in PowerShell (steps above; the admin login does not exist yet), then sign in as the admin. Until then nothing in the app changes for staff.
+
+**Next:** the emailed one-time sign-in code (own branch and PR, draft in `email-code-sign-in.md`), then Eyad's trial fixes, then Phase 14.

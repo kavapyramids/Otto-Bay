@@ -1,11 +1,13 @@
 # Groomers Bay: decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 26 Nov 2026: Phases 1 to 12 live, Phase 13 (admin login) built and reviewed, waiting on Karlos's OK to push.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 27 Nov 2026: Phases 1 to 13 merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`.
 
 ## Where the project stands
-- **Live:** https://groomers-bay.vercel.app, Phases 1 to 12. Phase 12 (iPad trial) is [PR #17](https://github.com/kavapyramids/Groomers-Bay/pull/17), live on 26 Nov 2026 (production `dpl_9ap56B7bhZf4JdcxqSLLh3ksTmTA`, `863164e`). Demo mode is still on, and Eyad's real data is on live.
-- **In progress:** Phase 13 (admin login) built on `phase-13-admin`, reviewed, not pushed. 614 unit tests, 106 e2e passed, 121 of 121 pgTAP on the local stack. Waiting on Karlos's OK to push and open the PR. Release steps are in `phase-13.md`.
-- **Next:** the emailed one-time sign-in code (below), then Phase 14. Eyad's trial fixes (27 Nov) are their own piece of work.
+- **Live:** https://groomers-bay.vercel.app, Phases 1 to 13. Phase 12 (iPad trial) is [PR #17](https://github.com/kavapyramids/Groomers-Bay/pull/17), live on 26 Nov 2026 (production `dpl_9ap56B7bhZf4JdcxqSLLh3ksTmTA`, `863164e`). Demo mode is still on, and Eyad's real data is on live.
+- **Phase 13 (admin login) is merged and live (27 Nov 2026):** [PR #18](https://github.com/kavapyramids/Groomers-Bay/pull/18), merge commit `c7fd5a8`, CI on `main` passed. Live migrations `admin_role_enum` (20261126224809) and `admin_role` (20261126224955) applied and checked; Edge Functions `manage-staff` v10, `forgot-pin` v4 and `send-alerts` v10 deployed (`pin-sign-in` still v3); production deployment `dpl_4z4okSn19v9Rg2FMn3wDwNGs1UAD` from `main` through the Vercel API (the automatic deploy was BLOCKED, the usual Hobby block); `/`, `/office` and `/groomer` return 200. Detail in `phase-13.md`, "Live on 27 Nov 2026".
+- **Waiting on Karlos:** run `scripts/create-admin.mjs --new` himself in PowerShell, then sign in as the admin. The admin login does not exist yet, so nothing changes for staff until he does. Demo mode is still on; the pitch site was not redeployed.
+- **Open item found on live:** an older 7-argument `public.update_task` still exists next to the 8-argument one, signed-in users can run it, and it has no admin case. Candidate to drop in a later migration (Phase 17).
+- **Next:** the emailed one-time sign-in code (below, own branch and PR), then Eyad's trial fixes (27 Nov, their own piece of work), then Phase 14.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
 ## How Karlos wants the work done
