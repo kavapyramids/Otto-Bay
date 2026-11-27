@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { TOO_MANY_TRIES, USE_EMAIL, WRONG_PIN, demoAdmin, loginEmail, pickDataSource, signInError } from './backend.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { TOO_MANY_TRIES, USE_EMAIL, WRONG_PIN, demoAdmin, loginEmail, pickDataSource, pinAuth, signInError } from './backend.ts'
 
 const keys = { VITE_SUPABASE_URL: 'https://x.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }
 
@@ -46,6 +46,28 @@ describe('signInError', () => {
 
   it('passes anything else through', () => {
     expect(signInError({ message: 'Network down' })).toBe('Network down')
+  })
+})
+
+describe('codeSignIn (real logins)', () => {
+  /** Just the two calls codeSignIn makes, on a stand-in Supabase client. */
+  const fakeDb = (data: unknown, otpError: { code?: string; message: string } | null = null) => {
+    const invoke = vi.fn(async () => ({ data, error: null }))
+    const verifyOtp = vi.fn(async () => ({ data: {}, error: otpError }))
+    return { db: { functions: { invoke }, auth: { verifyOtp } } as unknown as Parameters<typeof pinAuth>[0], invoke, verifyOtp }
+  }
+
+  it('says sign-in is not working when no token hash comes back', async () => {
+    const { db, verifyOtp } = fakeDb({})
+    await expect(pinAuth(db).codeSignIn('rosie@example.test', '12345678', 'tok')).rejects.toThrow("Sign-in isn't working right now. Try again soon.")
+    expect(verifyOtp).not.toHaveBeenCalled()
+  })
+
+  it('swaps the token hash for a session, and shows a verifyOtp failure in plain words', async () => {
+    const { db, invoke, verifyOtp } = fakeDb({ token_hash: 'th' }, { code: 'user_banned', message: 'User is banned' })
+    await expect(pinAuth(db).codeSignIn('rosie@example.test', '12345678', 'tok')).rejects.toThrow('This login is turned off. Ask Tracy or RJ.')
+    expect(invoke).toHaveBeenCalledWith('forgot-pin', { body: { action: 'code_sign_in', email: 'rosie@example.test', code: '12345678', captchaToken: 'tok' } })
+    expect(verifyOtp).toHaveBeenCalledWith({ token_hash: 'th', type: 'magiclink' })
   })
 })
 

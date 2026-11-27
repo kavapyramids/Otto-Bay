@@ -186,6 +186,25 @@ describe('Email me a code', () => {
     expect(screen.queryByLabelText('Code')).toBeNull()
   })
 
+  it('shows a failed request and stays on step 1, with the old status line cleared', async () => {
+    const askCode = vi.fn<Auth['askCode']>().mockResolvedValueOnce('not_set_up').mockRejectedValueOnce(new Error("The robot check didn't work. Try again."))
+    await open({ ...ok, askCode })
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    expect((await screen.findByRole('status')).textContent).toBe(CODE_NOT_SET_UP)
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    expect((await screen.findByRole('alert')).textContent).toBe("The robot check didn't work. Try again.")
+    expect(screen.getByRole('status').textContent).toBe('')
+    expect(screen.queryByLabelText('Code')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Email me a code' })).toBeTruthy()
+  })
+
+  it('tells them to use the newest email on the code step', async () => {
+    await open(ok)
+    await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
+    await screen.findByLabelText('Code')
+    expect(screen.getByText('Use the code from the newest email.')).toBeTruthy()
+  })
+
   it('announces a wrong code, clears the field and focuses it', async () => {
     await open({ ...ok, codeSignIn: async () => Promise.reject(new Error(CODE_WRONG)) })
     await userEvent.click(screen.getByRole('button', { name: 'Email me a code' }))
@@ -212,7 +231,9 @@ describe('Email me a code', () => {
     await screen.findByLabelText('Code')
     await userEvent.click(screen.getByRole('button', { name: 'Send a new code' }))
     expect(screen.queryByLabelText('Code')).toBeNull()
-    expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('rosie@example.test')
+    const email = screen.getByLabelText('Work email') as HTMLInputElement
+    expect(email.value).toBe('rosie@example.test')
+    expect(document.activeElement).toBe(email)
     await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
     expect(screen.getByRole('heading', { name: 'Please enter your staff PIN' })).toBeTruthy()
   })

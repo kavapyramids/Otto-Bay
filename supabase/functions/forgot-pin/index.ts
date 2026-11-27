@@ -62,7 +62,7 @@ Deno.serve(async (req) => {
   const ipHash = await keyedHash(`ip:${ip}`, adminKey)
   const admin = createClient(url, adminKey, { auth: { persistSession: false, autoRefreshToken: false } })
   try {
-    // Both actions: a reset tries a new PIN against everyone's, so it gets the robot check too.
+    // Every action: a reset tries a new PIN against everyone's and a code sign-in tries a code, so all get the robot check.
     if (!(await turnstilePassed(turnstileSecret, request.captchaToken, fetch, Deno.env.get('TURNSTILE_HOSTNAMES')))) return reply(400, { error: "The robot check didn't work. Try again." })
     if (request.action === 'request' || request.action === 'send_code') {
       if (!emailSetUp()) return reply(200, { status: 'not_set_up' })

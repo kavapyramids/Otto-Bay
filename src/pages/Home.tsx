@@ -25,12 +25,16 @@ const LINK_BTN = 'min-h-11 text-sm font-semibold text-ink-muted underline underl
 
 function PinSignIn() {
   const [view, setView] = useState<'sign-in' | 'forgot' | 'code'>('sign-in')
-  // The work email typed on the sign-in form, carried into the code screen (and kept when coming back).
+  // The work email typed on the sign-in form, carried into the code screen.
   const [email, setEmail] = useState('')
   const back = () => setView('sign-in')
   if (view === 'forgot') return <ForgotPin onBack={back} />
   if (view === 'code') return <EmailCode email={email} onBack={back} />
-  return <SignInForm onForgot={() => setView('forgot')} onCode={(typed) => (setEmail(typed), setView('code'))} />
+  const toCode = (typed: string) => {
+    setEmail(typed)
+    setView('code')
+  }
+  return <SignInForm onForgot={() => setView('forgot')} onCode={toCode} />
 }
 
 /** Sign in with a code: step 1 asks for the work email, step 2 takes the 8-number code the email carries. */
@@ -45,6 +49,7 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
   const [tries, setTries] = useState(0)
   const statusRef = useRef<HTMLParagraphElement>(null)
   const codeRef = useRef<HTMLInputElement>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
   // The status line is read out, and focus goes to the code field once it shows (or to the status when there is none).
   useEffect(() => {
     if (step2) codeRef.current?.focus()
@@ -55,6 +60,7 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
     e.preventDefault()
     setBusy(true)
     setProblem(null)
+    setAnswer(null)
     try {
       const sent = (await askCode(email, token ?? undefined)) === 'sent'
       setAnswer(sent ? CODE_SENT : CODE_NOT_SET_UP)
@@ -86,7 +92,14 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
     }
   }
 
-  const alert = problem && (
+  function newCode() {
+    setStep2(false)
+    setAnswer(null)
+    setProblem(null)
+    emailRef.current?.focus()
+  }
+
+  const problemLine = problem && (
     <p id="code-problem" role="alert" className="font-semibold text-red-text">
       {problem}
     </p>
@@ -101,10 +114,11 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
         <p ref={statusRef} role="status" tabIndex={-1} className="font-semibold outline-none empty:hidden">
           {answer}
         </p>
-        {!step2 && <p className="text-ink-muted">We'll email a code to your work email.</p>}
+        <p className="text-ink-muted">{step2 ? 'Use the code from the newest email.' : "We'll email a code to your work email."}</p>
         <label className="grid gap-1">
           <span className="label">Work email</span>
           <input
+            ref={emailRef}
             name="email"
             type="email"
             inputMode="email"
@@ -136,18 +150,14 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
           </label>
         )}
         <Captcha onToken={setToken} resetKey={tries} />
-        {alert}
+        {problemLine}
         <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>
           {step2 ? 'Sign in' : 'Email me a code'}
         </button>
       </form>
       <div className="flex flex-wrap gap-x-6">
         {step2 && (
-          <button
-            type="button"
-            onClick={() => (setStep2(false), setAnswer(null), setProblem(null))}
-            className={LINK_BTN}
-          >
+          <button type="button" onClick={newCode} className={LINK_BTN}>
             Send a new code
           </button>
         )}

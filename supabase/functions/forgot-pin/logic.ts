@@ -20,6 +20,8 @@ export const LINK_DONE = 'That link has expired or been used. Ask for a new one.
 
 /** Every emailed sign-in code has exactly this many numbers. */
 export const CODE_LENGTH = 8
+/** How long a code lasts. Must match the 10 minutes in public.sign_in_code_request (20261204000000_email_sign_in_code.sql). */
+export const CODE_MINUTES = 10
 /** The one reply for a code that is wrong, expired, used, voided, for an unknown email, or the wrong shape. */
 export const CODE_WRONG = "That code didn't work. Check it, or ask for a new one."
 const CODE = new RegExp(`^[0-9]{${CODE_LENGTH}}$`)
@@ -61,7 +63,7 @@ export function newSignInCode(): string {
  */
 export function signInCodeEmail(code: string): { subject: string; text: string; html: string } {
   const lines = [
-    `Your code is ${code}. It lasts 10 minutes and works once.`,
+    `Your code is ${code}. It lasts ${CODE_MINUTES} minutes and works once.`,
     'Nobody from Groomers Bay will ask you for it.',
     "If you didn't ask for this, ignore this email and tell Tracy or RJ.",
   ]

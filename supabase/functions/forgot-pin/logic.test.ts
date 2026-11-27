@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NEW_PIN_SHAPE } from '../_shared/guard.ts'
-import { CODE_LENGTH, CODE_WRONG, LINK_DONE, newResetToken, newSignInCode, readForgot, resetRefusal, signInCodeEmail, tokenHash } from './logic.ts'
+import { CODE_LENGTH, CODE_MINUTES, CODE_WRONG, LINK_DONE, newResetToken, newSignInCode, readForgot, resetRefusal, signInCodeEmail, tokenHash } from './logic.ts'
 
 const token = newResetToken()
 
@@ -70,6 +70,8 @@ describe('readForgot: the two sign-in code actions', () => {
   it('the words and length the app shows', () => {
     expect(CODE_WRONG).toBe("That code didn't work. Check it, or ask for a new one.")
     expect(CODE_LENGTH).toBe(8)
+    // public.sign_in_code_request stores codes for 10 minutes: change both together.
+    expect(CODE_MINUTES).toBe(10)
   })
 })
 
