@@ -1,7 +1,8 @@
 /**
- * The pure parts of forgot-pin: reading the two requests, making and hashing the link token, and the words for each
- * refused reset. The limits are decided in the database (public.pin_reset_request, public.pin_reset_use).
- * No Deno globals here, so Vitest tests it.
+ * The pure parts of forgot-pin: reading the four requests, making and hashing the link token, making the emailed
+ * sign-in code and its email, and the words for each refusal. The limits are decided in the database
+ * (public.pin_reset_request, public.pin_reset_use, public.sign_in_code_request, public.sign_in_code_use).
+ * No Deno globals here, so Vitest tests it and the app imports the words from it.
  */
 
 import { isNewPin, NEW_PIN_SHAPE, PIN_TAKEN, readToken, readWorkEmail, TOO_MANY_TRIES } from '../_shared/guard.ts'
@@ -10,10 +11,18 @@ export type ForgotRequest =
   /** email: null when it can't be anyone's (it gets the same reply as an unknown one). */
   | { action: 'request'; email: string | null; captchaToken: string | null }
   | { action: 'reset'; token: string; newPin: string; captchaToken: string | null }
+  | { action: 'send_code'; email: string | null; captchaToken: string | null }
+  | { action: 'code_sign_in'; email: string; code: string; captchaToken: string | null }
 
 const NONSENSE = "That request didn't make sense."
 /** The one reply for a link that is expired, used, voided by a newer one, or was never made. */
 export const LINK_DONE = 'That link has expired or been used. Ask for a new one.'
+
+/** Every emailed sign-in code has exactly this many numbers. */
+export const CODE_LENGTH = 8
+/** The one reply for a code that is wrong, expired, used, voided, for an unknown email, or the wrong shape. */
+export const CODE_WRONG = "That code didn't work. Check it, or ask for a new one."
+const CODE = new RegExp(`^[0-9]{${CODE_LENGTH}}$`)
 
 /** 32 bytes in base64url with no padding is always 43 characters. */
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
@@ -22,11 +31,45 @@ const TOKEN = /^[A-Za-z0-9_-]{43}$/
 export function readForgot(body: unknown): ForgotRequest | string {
   if (typeof body !== 'object' || body === null) return NONSENSE
   const b = body as Record<string, unknown>
-  if (b.action === 'request') return { action: 'request', email: readWorkEmail(b.email), captchaToken: readToken(b.captchaToken) }
+  const captchaToken = readToken(b.captchaToken)
+  if (b.action === 'request' || b.action === 'send_code') return { action: b.action, email: readWorkEmail(b.email), captchaToken }
+  if (b.action === 'code_sign_in') {
+    const email = readWorkEmail(b.email)
+    if (!email || typeof b.code !== 'string' || !CODE.test(b.code)) return CODE_WRONG
+    return { action: 'code_sign_in', email, code: b.code, captchaToken }
+  }
   if (b.action !== 'reset') return NONSENSE
   if (typeof b.token !== 'string' || !TOKEN.test(b.token)) return LINK_DONE
   if (!isNewPin(b.newPin)) return NEW_PIN_SHAPE
-  return { action: 'reset', token: b.token, newPin: b.newPin, captchaToken: readToken(b.captchaToken) }
+  return { action: 'reset', token: b.token, newPin: b.newPin, captchaToken }
+}
+
+/** 42 × 10^8: the largest multiple of 10^8 a Uint32 reaches, so every 8-number code is equally likely. */
+const CODE_DRAW_LIMIT = 4_200_000_000
+
+/** A sign-in code: 8 numbers from the platform's secure random numbers. Only its keyed hash is ever stored. */
+export function newSignInCode(): string {
+  for (;;) {
+    const [n] = crypto.getRandomValues(new Uint32Array(1))
+    if (n < CODE_DRAW_LIMIT) return String(n % 10 ** CODE_LENGTH).padStart(CODE_LENGTH, '0')
+  }
+}
+
+/**
+ * The sign-in code email: the code, how long it lasts, and a warning. No names of the person, no link, and the code
+ * only in the body (a subject shows up in lock-screen previews).
+ */
+export function signInCodeEmail(code: string): { subject: string; text: string; html: string } {
+  const lines = [
+    `Your code is ${code}. It lasts 10 minutes and works once.`,
+    'Nobody from Groomers Bay will ask you for it.',
+    "If you didn't ask for this, ignore this email and tell Tracy or RJ.",
+  ]
+  return {
+    subject: 'Your Groomers Bay sign-in code',
+    text: `${lines.join('\n\n')}\n`,
+    html: lines.map((l) => `<p>${l}</p>`).join(''),
+  }
 }
 
 /** A link token: 32 bytes from the platform's secure random numbers, base64url. Only its hash is ever stored. */

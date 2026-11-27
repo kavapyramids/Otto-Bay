@@ -1,4 +1,4 @@
-// forgot-pin (Phase 10, task 3): a PIN reset link by work email, before sign-in. Two actions:
+// forgot-pin (Phase 10, task 3): a PIN reset link, or a one-time sign-in code, by work email, before sign-in. Four actions:
 // - request { email, captchaToken }: the robot check (never skipped), then, if the email secrets are set, the limits and
 //   (for a known, active work email) a fresh link token in public.pin_reset_request. Only its SHA-256 is stored; the
 //   token itself goes in the email, in the link's fragment (#), which never reaches a server log or a Referer.
@@ -9,14 +9,22 @@
 //   and every session the person had is ended. It does not sign them in. The PIN is set and checked only as
 //   pinPassword(PIN, PIN_PEPPER) (see _shared/guard.ts; the raw PIN too during the changeover), so without PIN_PEPPER
 //   both actions are refused, like without the robot-check secret.
-// Phase 13: KP's admin login never gets a link or a reset here (it has no work email anyway).
-// Never logged: the token or its hash, the PIN, the email address, the robot-check token, the request body or the IP.
+// - send_code { email, captchaToken }: like request, but public.sign_in_code_request stores a fresh 8-number code (only
+//   its keyed hash) and the code is emailed. Same reply rules as request: always { status: 'sent' } once email is set up.
+//   The two share their limits and the shop's 50 emails a day (the same email and IP hashes).
+// - code_sign_in { email, code, captchaToken }: the robot check (not gated on email being set up, so a code already sent
+//   still works), then public.sign_in_code_use checks the limits and uses up the code, and for a match an admin-made
+//   one-time sign-in link's token hash goes back, as pin-sign-in does. Other sessions are left alone. Every refusal but
+//   too many tries is the one CODE_WRONG reply.
+// Phase 13: KP's admin login never gets a link, a code or a reset here (it has no work email anyway).
+// Never logged: the token, the code or their hashes, the PIN, the email address, the robot-check token, the request
+// body or the IP.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resetPinEmail } from '../_shared/alertRules.ts'
 import { emailSetUp, sendEmail } from '../_shared/email.ts'
-import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, reply, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { newResetToken, readForgot, resetRefusal, tokenHash } from './logic.ts'
+import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { CODE_WRONG, newResetToken, newSignInCode, readForgot, resetRefusal, signInCodeEmail, tokenHash } from './logic.ts'
 
 /** Lets the email go out after the reply, so a known email takes no longer to answer than an unknown one. */
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
@@ -24,6 +32,8 @@ declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
 /** Same as send-alerts: the production address when APP_URL isn't set. */
 const PRODUCTION = 'https://groomers-bay.vercel.app'
 const NOT_WORKING = { error: "Something went wrong and it didn't finish. Try again." }
+/** An alarm for Karlos, in the function's logs: no email, no address. Reset links and codes share the cap. */
+const SHOP_CAP = 'forgot-pin: 50 emails (reset links and sign-in codes) in the last 24 hours; no more go out until that falls'
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
   if (req.method !== 'POST') return reply(405, { error: 'Use POST.' })
@@ -54,12 +64,17 @@ Deno.serve(async (req) => {
   try {
     // Both actions: a reset tries a new PIN against everyone's, so it gets the robot check too.
     if (!(await turnstilePassed(turnstileSecret, request.captchaToken, fetch, Deno.env.get('TURNSTILE_HOSTNAMES')))) return reply(400, { error: "The robot check didn't work. Try again." })
-    if (request.action === 'request') {
+    if (request.action === 'request' || request.action === 'send_code') {
       if (!emailSetUp()) return reply(200, { status: 'not_set_up' })
       // An email that can't be anyone's gets the same reply as an unknown one, and isn't counted (it tests nobody).
-      if (request.email) await requestLink(admin, request.email, ipHash, ip === UNKNOWN_IP, adminKey)
+      // Every outcome (send, none, capped, too_many) gets this same reply.
+      if (request.email) {
+        if (request.action === 'request') await requestLink(admin, request.email, ipHash, ip === UNKNOWN_IP, adminKey)
+        else await requestCode(admin, request.email, ipHash, ip === UNKNOWN_IP, adminKey)
+      }
       return reply(200, { status: 'sent' })
     }
+    if (request.action === 'code_sign_in') return await codeSignIn(admin, request.email, request.code, ipHash, ip === UNKNOWN_IP, adminKey)
     return await resetPin(admin, request.token, request.newPin, ipHash, ip === UNKNOWN_IP, pepper)
   } catch (e) {
     // Only which step failed and its error code: never the email, token, PIN or a message that might hold them.
@@ -85,12 +100,60 @@ async function requestLink(admin: SupabaseClient, email: string, ipHash: string,
   if (error) throw new Error(`request link (${error.code ?? 'no code'})`)
   const row = (data as { outcome: string; email: string | null; alarm: boolean }[] | null)?.[0]
   if (!row) throw new Error('request link (no row)')
-  // An alarm for Karlos, in the function's logs: no email, no address.
-  if (row.alarm) console.warn('forgot-pin: 50 reset emails in the last 24 hours; no more go out until that falls')
+  if (row.alarm) console.warn(SHOP_CAP)
   if (row.outcome !== 'send' || !row.email) return
-  const sending = sendEmail(row.email, resetPinEmail(token, Deno.env.get('APP_URL') || PRODUCTION))
+  await sendLater(sendEmail(row.email, resetPinEmail(token, Deno.env.get('APP_URL') || PRODUCTION)))
+}
+
+/** Lets an email go out after the reply, so a known email takes no longer to answer than an unknown one. */
+async function sendLater(sending: Promise<boolean>): Promise<void> {
   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(sending)
   else await sending
+}
+
+/** The code's keyed hash: tied to the work email, so a code only ever matches the email it was sent to. */
+const codeHash = (email: string, code: string, adminKey: string) => keyedHash(`code:${email}:${code}`, adminKey)
+
+/**
+ * Stores a fresh sign-in code for a known, active work email (voiding any open one) and sends it to the work email as
+ * the database stores it. The caller's reply doesn't depend on any of it.
+ */
+async function requestCode(admin: SupabaseClient, email: string, ipHash: string, ipUnknown: boolean, adminKey: string): Promise<void> {
+  const code = newSignInCode()
+  const { data, error } = await admin.rpc('sign_in_code_request', {
+    p_email: email,
+    p_email_hash: await keyedHash(`email:${email}`, adminKey),
+    p_ip_hash: ipHash,
+    p_ip_unknown: ipUnknown,
+    p_code_hash: await codeHash(email, code, adminKey),
+  })
+  if (error) throw new Error(`request code (${error.code ?? 'no code'})`)
+  const row = (data as { outcome: string; email: string | null; alarm: boolean }[] | null)?.[0]
+  if (!row) throw new Error('request code (no row)')
+  if (row.alarm) console.warn(SHOP_CAP)
+  if (row.outcome !== 'send' || !row.email) return
+  await sendLater(sendEmail(row.email, signInCodeEmail(code)))
+}
+
+/** Checks a code; for a match, the token hash of a one-time sign-in link (as pin-sign-in). Other sessions stay. */
+async function codeSignIn(admin: SupabaseClient, email: string, code: string, ipHash: string, ipUnknown: boolean, adminKey: string): Promise<Response> {
+  const { data, error } = await admin.rpc('sign_in_code_use', {
+    p_email: email,
+    p_email_hash: await keyedHash(`email:${email}`, adminKey),
+    p_code_hash: await codeHash(email, code, adminKey),
+    p_ip_hash: ipHash,
+    p_ip_unknown: ipUnknown,
+  })
+  if (error) throw new Error(`use code (${error.code ?? 'no code'})`)
+  const row = (data as { outcome: string; email: string | null; staff_id: string | null }[] | null)?.[0]
+  if (!row) throw new Error('use code (no row)')
+  if (row.outcome === 'too_many') return reply(429, { error: TOO_MANY_TRIES })
+  if (row.outcome !== 'ok') return reply(400, { error: CODE_WRONG })
+  if (!row.email) throw new Error('use code (no login)')
+  const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: row.email })
+  const tokenHash = link.data?.properties?.hashed_token
+  if (link.error || !tokenHash) throw new Error(`sign-in link (${link.error?.code ?? 'no token'})`)
+  return reply(200, { token_hash: tokenHash })
 }
 
 async function resetPin(admin: SupabaseClient, token: string, newPin: string, ipHash: string, ipUnknown: boolean, pepper: string): Promise<Response> {
