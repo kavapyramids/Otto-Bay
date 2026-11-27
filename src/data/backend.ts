@@ -4,6 +4,7 @@ import { createDemoStore } from './demoStore.ts'
 import type { Role } from '../domain/types.ts'
 import type { DataStore } from './store.ts'
 import { createSupabaseStore, functionError } from './supabaseStore.ts'
+import { CODE_LENGTH, CODE_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
 
 type DataSource = 'supabase' | 'demo'
 
@@ -104,12 +105,10 @@ export const LINK_SENT = "If that work email is set up, we've sent a link. It la
 export const RESET_NOT_SET_UP = "PIN reset by email isn't set up yet. Ask Tracy or RJ to reset your PIN."
 
 /** The one answer to every code request, known email or not. */
-export const CODE_SENT = "If that work email is set up, we've sent an 8-number code. It lasts 10 minutes."
+export const CODE_SENT = `If that work email is set up, we've sent an ${CODE_LENGTH}-number code. It lasts 10 minutes.`
 /** Until the email service is set up. Says nothing about any person. */
 export const CODE_NOT_SET_UP = "Sign-in codes by email aren't set up yet. Sign in with your PIN, or ask Tracy or RJ."
-// These two must match forgot-pin/logic.ts; the integration step swaps them for imports.
-export const CODE_WRONG = "That code didn't work. Check it, or ask for a new one."
-export const CODE_LENGTH = 8
+export { CODE_LENGTH, CODE_WRONG }
 
 export interface Backend {
   source: DataSource
