@@ -13,7 +13,7 @@ afterEach(cleanup)
 
 function backend(who: string): Backend {
   const state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
   const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => ({ workEmail: null, emailReadyAlerts: false }) } as unknown as DataStore
   return { source: 'supabase', store, auth }
 }

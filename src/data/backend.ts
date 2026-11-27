@@ -4,6 +4,7 @@ import { createDemoStore } from './demoStore.ts'
 import type { Role } from '../domain/types.ts'
 import type { DataStore } from './store.ts'
 import { createSupabaseStore, functionError } from './supabaseStore.ts'
+import { CODE_LENGTH, CODE_MINUTES, CODE_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
 
 type DataSource = 'supabase' | 'demo'
 
@@ -89,6 +90,10 @@ export interface Auth {
   forgotPin(email: string, captchaToken?: string): Promise<'sent' | 'not_set_up'>
   /** A new PIN from a Forgot PIN link's token. Doesn't sign in. Throws the server's words. Real logins only. */
   resetPin(token: string, newPin: string, captchaToken?: string): Promise<void>
+  /** Emails an 8-number sign-in code to a work email. Same one answer for every email. Throws for the robot check or a failure. */
+  askCode(email: string, captchaToken?: string): Promise<'sent' | 'not_set_up'>
+  /** Signs in with the emailed code. Throws the server's words (CODE_WRONG for a wrong or used code). */
+  codeSignIn(email: string, code: string, captchaToken?: string): Promise<void>
   signOut(): Promise<void>
 }
 
@@ -98,6 +103,12 @@ export const NOT_IN_DEMO = "PIN resets aren't available in the demo."
 export const LINK_SENT = "If that work email is set up, we've sent a link. It lasts 30 minutes."
 /** Until Karlos sets up the email service. Says nothing about any person. */
 export const RESET_NOT_SET_UP = "PIN reset by email isn't set up yet. Ask Tracy or RJ to reset your PIN."
+
+/** The one answer to every code request, known email or not. */
+export const CODE_SENT = `If that work email is set up, we've sent an ${CODE_LENGTH}-number code. It lasts ${CODE_MINUTES} minutes.`
+/** Until the email service is set up. Says nothing about any person. */
+export const CODE_NOT_SET_UP = "Sign-in codes by email aren't set up yet. Sign in with your PIN, or ask Tracy or RJ."
+export { CODE_LENGTH, CODE_WRONG }
 
 export interface Backend {
   source: DataSource
@@ -148,13 +159,20 @@ function demoAuth(store: DataStore): Auth {
     async resetPin() {
       throw new Error(NOT_IN_DEMO)
     },
+    async askCode() {
+      throw new Error(NOT_IN_DEMO)
+    },
+    async codeSignIn() {
+      throw new Error(NOT_IN_DEMO)
+    },
     async signOut() {
       write(null)
     },
   }
 }
 
-function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
+/** Real logins' sign-in. Exported for its tests only; the app gets it through defaultBackend. */
+export function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
   return {
     kind: 'pin',
     watch(onChange) {
@@ -191,6 +209,18 @@ function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
     async resetPin(token, newPin, captchaToken) {
       const { error } = await db.functions.invoke('forgot-pin', { body: { action: 'reset', token, newPin, captchaToken } })
       if (error) throw new Error(await functionError(error))
+    },
+    async askCode(email, captchaToken) {
+      const { data, error } = await db.functions.invoke<{ status?: string }>('forgot-pin', { body: { action: 'send_code', email, captchaToken } })
+      if (error) throw new Error(await functionError(error))
+      return data?.status === 'not_set_up' ? 'not_set_up' : 'sent'
+    },
+    async codeSignIn(email, code, captchaToken) {
+      const { data, error } = await db.functions.invoke<{ token_hash?: string }>('forgot-pin', { body: { action: 'code_sign_in', email, code, captchaToken } })
+      if (error) throw new Error(await functionError(error))
+      if (!data?.token_hash) throw new Error(NOT_WORKING)
+      const signedIn = await db.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' })
+      if (signedIn.error) throw new Error(signInError(signedIn.error))
     },
     async signOut() {
       const { error } = await db.auth.signOut()

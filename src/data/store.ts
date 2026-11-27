@@ -39,6 +39,8 @@ export interface LogEntry {
     | 'staff_added'
     | 'staff_changed'
     | 'pin_reset'
+    /** Signed in with an emailed code: the person's own row, kept like a PIN reset and never shown on the board. */
+    | 'code_sign_in'
     | 'claimed'
     | 'reassigned'
     | 'released'

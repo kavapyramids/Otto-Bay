@@ -3,7 +3,7 @@ import { Navigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { LINK_SENT, RESET_NOT_SET_UP, USE_EMAIL, type SignInPerson } from '../data/backend.ts'
+import { CODE_LENGTH, CODE_NOT_SET_UP, CODE_SENT, LINK_SENT, RESET_NOT_SET_UP, USE_EMAIL, type SignInPerson } from '../data/backend.ts'
 import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
@@ -24,8 +24,149 @@ export default function Home() {
 const LINK_BTN = 'min-h-11 text-sm font-semibold text-ink-muted underline underline-offset-4 hover:text-ink'
 
 function PinSignIn() {
-  const [forgot, setForgot] = useState(false)
-  return forgot ? <ForgotPin onBack={() => setForgot(false)} /> : <SignInForm onForgot={() => setForgot(true)} />
+  const [view, setView] = useState<'sign-in' | 'forgot' | 'code'>('sign-in')
+  // The work email typed on the sign-in form, carried into the code screen.
+  const [email, setEmail] = useState('')
+  const back = () => setView('sign-in')
+  if (view === 'forgot') return <ForgotPin onBack={back} />
+  if (view === 'code') return <EmailCode email={email} onBack={back} />
+  const toCode = (typed: string) => {
+    setEmail(typed)
+    setView('code')
+  }
+  return <SignInForm onForgot={() => setView('forgot')} onCode={toCode} />
+}
+
+/** Sign in with a code: step 1 asks for the work email, step 2 takes the 8-number code the email carries. */
+function EmailCode({ email: first, onBack }: { email: string; onBack: () => void }) {
+  const { askCode, codeSignIn } = useApp()
+  const [email, setEmail] = useState(first)
+  const [answer, setAnswer] = useState<string | null>(null)
+  const [step2, setStep2] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [token, setToken] = useState<string | null>(null)
+  const [tries, setTries] = useState(0)
+  const statusRef = useRef<HTMLParagraphElement>(null)
+  const codeRef = useRef<HTMLInputElement>(null)
+  const emailRef = useRef<HTMLInputElement>(null)
+  // The status line is read out, and focus goes to the code field once it shows (or to the status when there is none).
+  useEffect(() => {
+    if (step2) codeRef.current?.focus()
+    else if (answer) statusRef.current?.focus()
+  }, [step2, answer])
+
+  async function ask(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    setBusy(true)
+    setProblem(null)
+    setAnswer(null)
+    try {
+      const sent = (await askCode(email, token ?? undefined)) === 'sent'
+      setAnswer(sent ? CODE_SENT : CODE_NOT_SET_UP)
+      setStep2(sent)
+    } catch (err) {
+      // Only the robot check or a failure: never anything about the email.
+      setProblem(words(err))
+    } finally {
+      setTries((n) => n + 1)
+      setBusy(false)
+    }
+  }
+
+  async function enter(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const code = String(new FormData(e.currentTarget).get('code') ?? '')
+    setBusy(true)
+    setProblem(null)
+    try {
+      await codeSignIn(email, code, token ?? undefined)
+    } catch (err) {
+      setProblem(words(err))
+      if (codeRef.current) codeRef.current.value = ''
+      codeRef.current?.focus()
+    } finally {
+      // A robot-check token works once: each try gets a fresh check.
+      setTries((n) => n + 1)
+      setBusy(false)
+    }
+  }
+
+  function newCode() {
+    setStep2(false)
+    setAnswer(null)
+    setProblem(null)
+    emailRef.current?.focus()
+  }
+
+  const problemLine = problem && (
+    <p id="code-problem" role="alert" className="font-semibold text-red-text">
+      {problem}
+    </p>
+  )
+
+  return (
+    <section className="mx-auto max-w-sm space-y-2">
+      <form onSubmit={step2 ? enter : ask} aria-labelledby="code-title" className="space-y-4 rounded-md border border-line bg-surface p-4">
+        <h1 id="code-title" className="font-display text-[28px] leading-8 font-bold">
+          Sign in with a code
+        </h1>
+        <p ref={statusRef} role="status" tabIndex={-1} className="font-semibold outline-none empty:hidden">
+          {answer}
+        </p>
+        <p className="text-ink-muted">{step2 ? 'Use the code from the newest email.' : "We'll email a code to your work email."}</p>
+        <label className="grid gap-1">
+          <span className="label">Work email</span>
+          <input
+            ref={emailRef}
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="username"
+            maxLength={254}
+            required
+            autoFocus={!step2}
+            readOnly={step2}
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </label>
+        {step2 && (
+          <label className="grid gap-1">
+            <span className="label">Code</span>
+            <input
+              ref={codeRef}
+              name="code"
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern={`[0-9]{${CODE_LENGTH}}`}
+              maxLength={CODE_LENGTH}
+              required
+              aria-invalid={problem ? true : undefined}
+              aria-describedby={problem ? 'code-problem' : undefined}
+              className="font-mono text-2xl tracking-[0.3em]"
+            />
+          </label>
+        )}
+        <Captcha onToken={setToken} resetKey={tries} />
+        {problemLine}
+        <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>
+          {step2 ? 'Sign in' : 'Email me a code'}
+        </button>
+      </form>
+      <div className="flex flex-wrap gap-x-6">
+        {step2 && (
+          <button type="button" onClick={newCode} className={LINK_BTN}>
+            Send a new code
+          </button>
+        )}
+        <button type="button" onClick={onBack} className={LINK_BTN}>
+          Back to sign in
+        </button>
+      </div>
+    </section>
+  )
 }
 
 /** Forgot PIN: a work email and the robot check. The forgot-pin Edge Function emails a link if the email is known. */
@@ -93,7 +234,7 @@ function ForgotPin({ onBack }: { onBack: () => void }) {
   )
 }
 
-function SignInForm({ onForgot }: { onForgot: () => void }) {
+function SignInForm({ onForgot, onCode }: { onForgot: () => void; onCode: (email: string) => void }) {
   const { signIn } = useApp()
   // Not remembered between visits: PIN only is where everyone starts.
   const [withEmail, setWithEmail] = useState(false)
@@ -101,6 +242,7 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
   const [busy, setBusy] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
+  const formRef = useRef<HTMLFormElement>(null)
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -154,7 +296,7 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
 
   return (
     <section className="mx-auto max-w-sm space-y-2">
-      <form onSubmit={submit} aria-labelledby="sign-in-title" className="space-y-4 rounded-md border border-line bg-surface p-4">
+      <form ref={formRef} onSubmit={submit} aria-labelledby="sign-in-title" className="space-y-4 rounded-md border border-line bg-surface p-4">
         <h1 id="sign-in-title" className="font-display text-[28px] leading-8 font-bold">
           {withEmail ? 'Sign in with your work email' : 'Please enter your staff PIN'}
         </h1>
@@ -188,6 +330,15 @@ function SignInForm({ onForgot }: { onForgot: () => void }) {
         <button type="button" onClick={switchWay} className={LINK_BTN}>
           {withEmail ? 'Sign in with just your PIN' : 'Sign in with your work email instead'}
         </button>
+        {withEmail && (
+          <button
+            type="button"
+            onClick={() => onCode(String(new FormData(formRef.current ?? undefined).get('email') ?? ''))}
+            className={LINK_BTN}
+          >
+            Email me a code instead
+          </button>
+        )}
         <button type="button" onClick={onForgot} className={LINK_BTN}>
           Forgot your PIN?
         </button>

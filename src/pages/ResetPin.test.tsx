@@ -22,6 +22,8 @@ function open(url: string, resetPin: Auth['resetPin'], kind: Auth['kind'] = 'pin
     changePin: async () => {},
     forgotPin: async () => 'sent',
     resetPin,
+    askCode: async () => 'sent',
+    codeSignIn: async () => {},
     signOut: async () => {},
   }
   const backend: Backend = { source: kind === 'pin' ? 'supabase' : 'demo', store: {} as DataStore, auth }

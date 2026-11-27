@@ -520,6 +520,7 @@ export type Database = {
         | "claimed"
         | "reassigned"
         | "released"
+        | "code_sign_in"
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
       facing: "gate" | "left" | "right"
       shift_status: "on_shift" | "on_break" | "off"

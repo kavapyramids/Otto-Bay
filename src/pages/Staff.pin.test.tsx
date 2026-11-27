@@ -15,7 +15,7 @@ afterEach(cleanup)
 const STATE: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
 
 function open(extra: Partial<DataStore>) {
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb('rj'), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb('rj'), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
   const store = { load: async () => STATE, subscribe: () => () => {}, workEmails: async () => ({}), ...extra } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
