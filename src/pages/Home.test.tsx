@@ -50,6 +50,8 @@ describe('PIN sign-in screen', () => {
     expect(pin.inputMode).toBe('numeric')
     expect(pin.getAttribute('autocomplete')).toBe('current-password')
     expect(pin.pattern).toBe('[0-9]{6,8}')
+    // Fills its card: on its own the big mono text makes it wider than a phone's card.
+    expect(pin.classList).toContain('w-full')
     expect(screen.queryByLabelText('Work email')).toBeNull()
     for (const s of STAFF) expect(screen.queryByText(s.name)).toBeNull()
     expect(backend.auth.signInList).not.toHaveBeenCalled()

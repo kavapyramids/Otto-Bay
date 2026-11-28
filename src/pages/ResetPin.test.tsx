@@ -63,6 +63,7 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
       expect(field.inputMode).toBe('numeric')
       expect(field.getAttribute('autocomplete')).toBe('new-password')
       expect(field.pattern).toBe('[0-9]{8}')
+      expect(field.classList).toContain('w-full')
     }
   })
 

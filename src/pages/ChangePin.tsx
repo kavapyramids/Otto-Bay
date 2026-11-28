@@ -64,7 +64,7 @@ export default function ChangePin() {
             minLength={min}
             maxLength={PIN_LENGTH}
             required
-            className="font-mono text-2xl tracking-[0.3em]"
+            className="w-full font-mono text-2xl tracking-[0.3em]"
           />
         </label>
         )
