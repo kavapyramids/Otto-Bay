@@ -321,6 +321,7 @@ export type Database = {
           id: string
           priority: Database["public"]["Enums"]["task_priority"] | null
           rego: string | null
+          scheduled_for: string | null
           start_by: string | null
           started_at: string | null
           status: Database["public"]["Enums"]["task_status"]
@@ -339,6 +340,7 @@ export type Database = {
           id?: string
           priority?: Database["public"]["Enums"]["task_priority"] | null
           rego?: string | null
+          scheduled_for?: string | null
           start_by?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["task_status"]
@@ -357,6 +359,7 @@ export type Database = {
           id?: string
           priority?: Database["public"]["Enums"]["task_priority"] | null
           rego?: string | null
+          scheduled_for?: string | null
           start_by?: string | null
           started_at?: string | null
           status?: Database["public"]["Enums"]["task_status"]
@@ -444,6 +447,7 @@ export type Database = {
           p_done_by?: string
           p_priority?: Database["public"]["Enums"]["task_priority"]
           p_rego?: string
+          p_scheduled_for?: string
           p_start_by?: string
           p_type: Database["public"]["Enums"]["task_type"]
         }
@@ -494,6 +498,7 @@ export type Database = {
           p_expected_edited_at: string
           p_priority: Database["public"]["Enums"]["task_priority"]
           p_rego: string
+          p_scheduled_for: string
           p_start_by: string
           p_task: string
         }
