@@ -94,7 +94,7 @@ export function Captcha({ onToken, resetKey }: { onToken: (token: string | null)
   if (failed) {
     return (
       <div role="alert" className="space-y-2">
-        <p className="font-semibold text-red-text">The robot check didn't load. Check your connection, then try again.</p>
+        <p className="font-semibold text-alert">The robot check didn't load. Check your connection, then try again.</p>
         <button
           type="button"
           onClick={() => {

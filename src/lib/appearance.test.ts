@@ -39,7 +39,7 @@ describe('appearance', () => {
     expect(bar()).toBe('#ffffff')
     saveAppearance('dark')
     expect(theme()).toBe('dark')
-    expect(bar()).toBe('#141413')
+    expect(bar()).toBe('#111d24')
   })
 
   it('ignores a junk saved value', () => {

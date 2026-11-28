@@ -200,7 +200,7 @@ async function sendPushes(db: SupabaseClient, entry: AlertEntry, input: AlertInp
   const sent = await Promise.all(
     subs.map((sub) => {
       const { alert, role } = alerts.get(String(sub.staff_id))!
-      return push(db, vapid, sub, JSON.stringify({ title: 'Groomers Bay', body: alert.text, tag, url: alertLink(role) }), alert.sound)
+      return push(db, vapid, sub, JSON.stringify({ title: 'Ottobay', body: alert.text, tag, url: alertLink(role) }), alert.sound)
     }),
   )
   return sent.filter(Boolean).length

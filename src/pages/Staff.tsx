@@ -57,7 +57,7 @@ export default function Staff() {
       <section className="space-y-2">
         <h2 className="label">Everyone</h2>
         {emailsProblem && (
-          <p role="alert" className="font-semibold text-red-text">
+          <p role="alert" className="font-semibold text-alert">
             {emailsProblem}
           </p>
         )}
@@ -92,7 +92,7 @@ export function PinCard({ shown, onDone }: { shown: ShownPin; onDone: () => void
     )
   }
   return (
-    <div role="status" className="space-y-3 rounded-md border-2 border-red bg-surface p-4">
+    <div role="status" className="space-y-3 rounded-md border-2 border-alert bg-surface p-4">
       <p className="font-display text-xl font-semibold">Give {shown.name} this PIN:</p>
       <button
         type="button"
@@ -166,7 +166,7 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
         </button>
       </div>
       {problem && (
-        <p role="alert" className="font-semibold text-red-text">
+        <p role="alert" className="font-semibold text-alert">
           {problem}
         </p>
       )}
@@ -366,7 +366,7 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
       )}
 
       {problem && (
-        <p role="alert" className="font-semibold text-red-text">
+        <p role="alert" className="font-semibold text-alert">
           {problem}
         </p>
       )}

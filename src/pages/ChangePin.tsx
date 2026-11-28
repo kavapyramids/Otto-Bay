@@ -70,7 +70,7 @@ export default function ChangePin() {
         )
       })}
       <Captcha onToken={setToken} resetKey={tries} />
-      <p ref={messageRef} role="status" tabIndex={-1} className={`font-semibold outline-none empty:hidden ${message?.ok ? 'text-free' : 'text-red-text'}`}>
+      <p ref={messageRef} role="status" tabIndex={-1} className={`font-semibold outline-none empty:hidden ${message?.ok ? 'text-free' : 'text-alert'}`}>
         {message?.text}
       </p>
       <button type="submit" disabled={busy || (captchaOn && !token)} className={BTN_MAIN}>

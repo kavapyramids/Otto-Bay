@@ -55,7 +55,7 @@ describe('AppProvider', () => {
         <Who />
       </AppProvider>,
     )
-    expect(await screen.findByText("This login isn't set up as Groomers Bay staff.")).toBeTruthy()
+    expect(await screen.findByText("This login isn't set up as Ottobay staff.")).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'Sign out' }))
     expect(backend.signOut).toHaveBeenCalled()
   })

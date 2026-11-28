@@ -106,7 +106,7 @@ describe('signInCodeEmail', () => {
   const email = signInCodeEmail('01234567')
 
   it('has the code in the body only, never in the subject', () => {
-    expect(email.subject).toBe('Your Groomers Bay sign-in code')
+    expect(email.subject).toBe('Your Ottobay sign-in code')
     expect(email.subject).not.toContain('01234567')
     expect(email.text).toContain('Your code is 01234567. It lasts 10 minutes and works once.')
     expect(email.html).toContain('Your code is 01234567. It lasts 10 minutes and works once.')
@@ -114,7 +114,7 @@ describe('signInCodeEmail', () => {
 
   it('warns, with no link, em dash or exclamation mark', () => {
     for (const part of [email.text, email.html]) {
-      expect(part).toContain('Nobody from Groomers Bay will ask you for it.')
+      expect(part).toContain('Nobody from Ottobay will ask you for it.')
       expect(part).toContain("If you didn't ask for this, ignore this email and tell Tracy or RJ.")
       expect(part).not.toMatch(/http|href|—|!/)
     }

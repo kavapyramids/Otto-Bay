@@ -40,7 +40,7 @@ export default function Reports() {
               type="button"
               aria-pressed={key === range}
               onClick={() => setRange(key)}
-              className={`-mb-px min-h-11 border-b-2 px-3 py-2 font-semibold ${key === range ? 'border-red text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
+              className={`-mb-px min-h-11 border-b-2 px-3 py-2 font-semibold ${key === range ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
             >
               {RANGE_LABELS[key]}
             </button>
@@ -53,7 +53,7 @@ export default function Reports() {
           {stats.map((s) => (
             <div key={s.label} className="rounded-md border border-line bg-surface p-4">
               <dt className="label">{s.label}</dt>
-              <dd className={`mt-1 font-display text-[28px] leading-8 font-bold ${s.alert ? 'text-red-text' : ''}`}>{s.value}</dd>
+              <dd className={`mt-1 font-display text-[28px] leading-8 font-bold ${s.alert ? 'text-alert' : ''}`}>{s.value}</dd>
               {s.note && <dd className="mt-1 text-sm text-ink-muted">{s.note}</dd>}
             </div>
           ))}
@@ -80,7 +80,7 @@ export default function Reports() {
             {r.flags.map((t) => (
               <li key={t.id} className="rounded-md border border-line bg-surface p-3">
                 <p className="flex flex-wrap items-center gap-2">
-                  <Flag className="size-4 text-red-text" aria-hidden />
+                  <Flag className="size-4 text-alert" aria-hidden />
                   <span className="font-display text-lg font-bold">{t.type}</span>
                   {t.rego && (
                     <Link

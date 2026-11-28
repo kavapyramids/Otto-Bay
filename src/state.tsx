@@ -145,10 +145,10 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
       setLoadError(null)
       setAttempt((a) => a + 1)
     }
-    return <Stuck text={`Couldn't load Groomers Bay. ${loadError}`} retry={retry} signOut={signOut} />
+    return <Stuck text={`Couldn't load Ottobay. ${loadError}`} retry={retry} signOut={signOut} />
   }
   if (meId === undefined || (meId && !state)) return <p role="status" className="p-4 text-ink-muted">Loading…</p>
-  if (meId && !me) return <Stuck text="This login isn't set up as Groomers Bay staff." signOut={signOut} />
+  if (meId && !me) return <Stuck text="This login isn't set up as Ottobay staff." signOut={signOut} />
   return (
     <AppContext
       value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, forgotPin: auth.forgotPin, askCode: auth.askCode, codeSignIn: auth.codeSignIn, resetPin: auth.resetPin, signOut, now, act, busy, error, clearError: () => setError(null), store }}

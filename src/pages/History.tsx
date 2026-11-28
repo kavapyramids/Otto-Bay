@@ -91,7 +91,7 @@ export default function History() {
     }
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([historyCsv(all, state.staff)], { type: 'text/csv' }))
-    link.download = `groomers-bay-history-${format(new Date(), 'yyyy-MM-dd')}.csv`
+    link.download = `ottobay-history-${format(new Date(), 'yyyy-MM-dd')}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
   }
@@ -167,7 +167,7 @@ export default function History() {
           />
         </label>
         <label className="flex min-h-11 items-center gap-2 self-end">
-          <input type="checkbox" checked={draft.flagged} className="size-5 accent-red" onChange={(e) => set({ flagged: e.target.checked })} />
+          <input type="checkbox" checked={draft.flagged} className="size-5 accent-alert" onChange={(e) => set({ flagged: e.target.checked })} />
           Flagged only
         </label>
         {key && (
@@ -180,12 +180,12 @@ export default function History() {
       {filters.rego && state.cars.some((c) => c.rego === filters.rego) && <CarHistory rego={filters.rego} />}
 
       {failed && (
-        <p role="alert" className="font-semibold text-red-text">
+        <p role="alert" className="font-semibold text-alert">
           The history couldn't load. {failed}
         </p>
       )}
       {downloadFailed && (
-        <p role="alert" className="font-semibold text-red-text">
+        <p role="alert" className="font-semibold text-alert">
           The CSV couldn't download. {downloadFailed}
         </p>
       )}
@@ -205,7 +205,7 @@ export default function History() {
                           <span className="font-mono text-ink-muted">{when(r.at)}</span>
                           <span className={`rounded-full border px-2 text-xs font-semibold ${r.kind === 'done' ? 'border-free text-free' : 'border-line text-ink-muted'}`}>{KIND_LABEL[r.kind]}</span>
                           {r.flagged && (
-                            <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">
+                            <span className="flex items-center gap-1 rounded-full border border-alert px-2 text-xs font-semibold text-alert">
                               <Flag className="size-3" aria-hidden />
                               Flagged
                             </span>
@@ -273,7 +273,7 @@ function CarHistory({ rego }: { rego: string }) {
           {summary.groomsThisMonth === 1 ? 'time' : 'times'} this month.
         </span>
       </p>
-      {changesFailed && <p role="alert" className="text-sm text-red-text">This car's changes couldn't load. Try again in a moment.</p>}
+      {changesFailed && <p role="alert" className="text-sm text-alert">This car's changes couldn't load. Try again in a moment.</p>}
       {changes && changes.length > 0 && (
         <ul aria-label="Car changes" className="space-y-0.5 text-sm text-ink-muted">
           {changes.map((e) => (

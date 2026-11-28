@@ -42,7 +42,7 @@ export default function BayList({ slots, sections, cars, tasks, label, picked, o
                     data-bay
                     aria-pressed={isPicked}
                     onClick={() => onPick(s, car)}
-                    className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left ${isPicked ? 'border-red bg-surface-alt ring-2 ring-red' : 'border-line bg-surface hover:bg-surface-alt'}`}
+                    className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left ${isPicked ? 'border-brand bg-surface-alt ring-2 ring-brand' : 'border-line bg-surface hover:bg-surface-alt'}`}
                   >
                     <span className="min-w-0 space-y-1">
                       <span className="block font-semibold">{slotLabel(s.code)}</span>

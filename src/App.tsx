@@ -5,7 +5,7 @@ import { AlertBanners } from './components/Alerts.tsx'
 import Header from './components/Header.tsx'
 import { useApp } from './state.tsx'
 
-/** The tab title for each address ("Office - Groomers Bay"); Home is just the name. */
+/** The tab title for each address ("Office - Ottobay"); Home is just the name. */
 const TITLES: Record<string, string> = {
   '/office': 'Office',
   '/groomer': 'My jobs',
@@ -22,7 +22,7 @@ export default function App() {
   const { me, error, clearError } = useApp()
   const { pathname } = useLocation()
   useEffect(() => {
-    document.title = TITLES[pathname] ? `${TITLES[pathname]} - Groomers Bay` : 'Groomers Bay'
+    document.title = TITLES[pathname] ? `${TITLES[pathname]} - Ottobay` : 'Ottobay'
   }, [pathname])
   // The Forgot PIN link's page is for people who can't sign in.
   if (!me && pathname !== '/' && pathname !== '/reset-pin') return <Navigate to="/" replace />

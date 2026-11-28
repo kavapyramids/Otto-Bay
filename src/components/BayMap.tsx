@@ -176,7 +176,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
                 tabIndex={0}
                 aria-label={car ? `${car.rego}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, tasks)]}` : `Empty, ${slotLabel(s.code)}`}
                 aria-pressed={isPicked}
-                className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-red [&:focus-visible>rect]:stroke-3"
+                className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-brand-text [&:focus-visible>rect]:stroke-3"
                 onClick={select}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === ' ') {
@@ -192,7 +192,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
                   height={h}
                   rx={3}
                   fill={ink?.fill ?? 'var(--color-surface)'}
-                  stroke={isPicked ? 'var(--color-red)' : car ? 'var(--color-ink)' : 'var(--color-field)'}
+                  stroke={isPicked ? 'var(--color-brand)' : car ? 'var(--color-ink)' : 'var(--color-field)'}
                   strokeWidth={isPicked ? 3 : 1.5}
                   strokeDasharray={car ? undefined : '3 2'}
                 />
