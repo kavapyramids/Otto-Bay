@@ -75,6 +75,8 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   flagged: r.flagged,
   editedAt: r.edited_at,
   assignedTo: r.assigned_to,
+  // Phase 14: becomes r.scheduled_for once the booked jobs migration adds the column.
+  scheduledFor: null,
 })
 
 export const toLog = (r: Row<'task_log'>): LogEntry => ({

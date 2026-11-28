@@ -91,6 +91,8 @@ const toTask = (r: Row): AlertTask => ({
   status: String(r.status),
   flagged: r.flagged === true,
   finishNote: (r.finish_note as string | null) ?? null,
+  // Phase 14: null (ready now) until the booked jobs migration lands and scheduled_for joins TASK_COLUMNS.
+  scheduledFor: (r.scheduled_for as string | null) ?? null,
 })
 
 const toStaff = (r: Row): AlertStaff => ({

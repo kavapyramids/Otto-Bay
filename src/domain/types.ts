@@ -51,6 +51,8 @@ export interface Task {
   editedAt: string | null
   /** The groomer it's for (staff id), or null for Any groomer. An In progress task always has one (Phase 8). */
   assignedTo: string | null
+  /** The booked day at the yard, 'YYYY-MM-DD', or null for ready now (Phase 14). Live from yard midnight on it: isLive. */
+  scheduledFor: string | null
 }
 
 export interface Yard {

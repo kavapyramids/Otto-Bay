@@ -31,6 +31,7 @@ const queued: Task = {
   flagged: false,
   editedAt: null,
   assignedTo: 'eyad',
+  scheduledFor: null,
 }
 
 function open(extra: Partial<DataStore>) {

@@ -34,6 +34,7 @@ const job = (over: Partial<Task>): Task => ({
   flagged: false,
   editedAt: null,
   assignedTo: 'eyad',
+  scheduledFor: null,
   ...over,
 })
 

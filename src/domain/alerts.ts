@@ -23,7 +23,7 @@ export const MAX_ALERTS = 3
 export function alertsFor(me: Staff, before: AppState | null, after: AppState, now: Date): Alert[] {
   if (!before) return []
   const seen = new Set(before.log.map(entryId))
-  const topBefore = upNext(before.tasks, before.staff, me.id)[0]?.id
+  const topBefore = upNext(before.tasks, before.staff, me.id, now)[0]?.id
   const alerts: Alert[] = []
   for (const e of after.log) {
     if (seen.has(entryId(e))) continue

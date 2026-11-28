@@ -7,7 +7,7 @@ const admin = staff('karlos', 'admin')
 const groomer = staff('eyad', 'groomer')
 const job: AlertTask = {
   id: 'g1', status: 'queued', priority: 'high', createdBy: 'rosie', createdAt: '2026-11-23T19:00:00Z', startBy: null, doneBy: null,
-  assignedTo: null, type: 'Groom car', rego: 'GBA202', flagged: false, finishNote: null,
+  assignedTo: null, type: 'Groom car', rego: 'GBA202', flagged: false, finishNote: null, scheduledFor: null,
 }
 const entry = (staffId: string, action: string): AlertEntry => ({ at: '2026-11-23T20:00:00Z', staffId, action, taskId: 'g1', note: null })
 const input = (task: AlertTask): AlertInput => ({ tasks: [task], staff: [admin, groomer, staff('rosie', 'sales')], topBefore: false, now: new Date('2026-11-23T20:00:00Z') })

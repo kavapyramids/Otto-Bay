@@ -166,6 +166,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         flagged: false,
         editedAt: null,
         assignedTo: draft.assignedTo,
+        scheduledFor: null,
       }
       const placed = placeRequest(state.tasks, state.staff, task, choice)
       const taskId = placed.outcome === 'self' ? null : task.id

@@ -59,6 +59,7 @@ describe('database rows to app shapes', () => {
       flagged: false,
       editedAt: '2026-11-24T01:30:00+00:00',
       assignedTo: 'u-eyad',
+      scheduledFor: null,
     })
   })
 

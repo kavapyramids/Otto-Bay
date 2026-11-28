@@ -152,6 +152,7 @@ function historyTask([days, at, wait, work, type, priority, createdBy, rego, due
     flagged: note !== null,
     editedAt: null,
     assignedTo,
+    scheduledFor: null,
   }
 }
 
@@ -167,7 +168,7 @@ export function sampleTasks(now: Date): Task[] {
   const sinceMidnight = (now.getTime() - startOfDay(now).getTime()) / 60_000
   const squeeze = Math.min(1, sinceMidnight / TODAY_SPAN_MIN)
   const ago = (min: number) => plus(now, -min * squeeze)
-  const base = { startBy: null, doneBy: null, flagged: false, editedAt: null, assignedTo: 'eyad' }
+  const base = { startBy: null, doneBy: null, flagged: false, editedAt: null, assignedTo: 'eyad', scheduledFor: null }
   return [
     ...HISTORY.map((row) => historyTask(row, 'eyad', now)),
     ...CHARLIE_HISTORY.map((row) => historyTask(row, 'charlie', now)),
