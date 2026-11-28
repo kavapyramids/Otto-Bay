@@ -81,7 +81,7 @@ Code, security and database reviews ran on the branch: **no critical issues**. F
 - More pgTAP: the admin also doesn't see today's anonymous rows; `p_mine` null reads like true.
 
 ## Checks (code at `388a291`)
-- `npm run test`: 779 unit tests pass, also with the time zone set to UTC.
+- `npm run test`: 780 unit tests pass, also with the time zone set to UTC.
 - `npm run test:e2e`: 121 passed, 5 skipped.
 - `npm run typecheck`, `npm run lint` (0 errors, the 2 known warnings in `src/state.tsx`) and `npm run build`: clean.
 - pgTAP: 783 checks across 4 files (387 in `feedback.test.sql`), on a local database rebuilt from scratch.
