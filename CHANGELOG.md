@@ -9,7 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Phase 14: booked jobs and the Calendar (built, not live; branch `phase-14-calendar`)
+### Phase 15: feedback (built, not live; branch `phase-15-feedback`)
+- **Send feedback** in the name menu for everyone: one box (up to 1000 characters), an optional **Bug**, **Idea** or **Like**, and a **Keep it anonymous** tick. Named and anonymous sends end with the same thank-you
+- **Feedback inbox** (`/feedback/inbox`) for the people who read feedback: the admin always, and anyone added to a reader list that only Karlos can set from the database. Readers see everything, **reply to named feedback** and set it to Received, Working on it or Fixed
+- **My feedback** on Profile shows the sender's own named feedback, its status and the replies, with a small dot on the name menu while a reply is unseen. Senders cannot answer a reply
+- **Anonymous means no name and no time, only the day.** It hides the sender from other staff and from readers using the app, but not from anyone with database or dashboard access, and the day or the words can still give someone away in a small team; the form says so. Anonymous feedback reaches readers from the next yard day
+- **Limits:** 10 named sends a person a day; 50 anonymous sends a day for the whole shop, counted with no person attached
+- **Locked down:** nobody signed in can read the feedback tables directly; everything is read through two ordered functions. Only the admin can reset a reader's PIN or change their work email, so a manager can't take over a reader's login
+- **Not in this phase:** no push, no email (replies are in the app only), no deleting, no live updates, and Reset demo data leaves feedback alone
+- **Database:** migration `20261206000000_feedback.sql` (not applied to live); `supabase/tests/feedback.test.sql`. No Edge Function changes
+- **Tests:** 778 unit tests; 121 end-to-end tests passed, 5 skipped; 751 pgTAP checks across 4 files. Code, security and database reviews found no critical issues; a second review of the fixes was still running
+
+### Phase 14: booked jobs and the Calendar (live 28 Nov 2026, PR #28)
 - **Book a job for a later day:** Send a job has an optional **Day** box, from today at the yard up to 90 days ahead. A booked job goes to Any groomer, or to the groomer it names
 - **A new Calendar tab** for everyone: a week at a time on an iPad or computer, a day list on a phone. Each card shows the rego, the job, the time and who it is for, with Edit and Cancel for whoever may do that to a job on the board
 - **It joins the board at midnight on its day** (yard time): until then it is off the board, Up next, the counts, the car's "on a job" mark and the Today strip. A tab left open shows it at midnight without a reload
@@ -18,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Going Off leaves a booked job with its groomer;** Hide, a role change and turning a login off still move every queued job to Any groomer
 - **No busy question for a booked job:** booking a later day for a groomer who is on a job, on a break or off just books it. The same job with no day still asks "Add to queue or sort it yourself?"
 - **Reports:** a booked job's wait counts from midnight on its day, so a job booked a week ahead doesn't wait a week
-- **Database:** migration `20261205000000_booked_jobs.sql` (not applied to live); `supabase/tests/booked_jobs.test.sql`. After it is live, `send-alerts` and `forgot-pin` are redeployed (both import `alertRules.ts`)
+- **Database:** migration `20261205000000_booked_jobs.sql`, applied to live on 28 Nov 2026 (version 20261128034722, same SQL as the repo file); `supabase/tests/booked_jobs.test.sql`. `send-alerts` (version 12) and `forgot-pin` (version 7) were redeployed because both import `alertRules.ts`; production deployment `dpl_9EZRo16DoULkJWPsarTRismbGjR9`. No job has a booked day on live yet
 - **Tests:** 709 unit tests; 115 end-to-end tests passed, 5 skipped; 396 pgTAP checks. Code, security and database reviews found no critical issues
 
 ### Ottobay rebrand (live 28 Nov 2026, PR #22 brand kit, PR #23 app rebrand, PR #25 fix)

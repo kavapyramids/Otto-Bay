@@ -1,6 +1,6 @@
 # Handoff: Phase 14 (calendar of booked jobs)
 
-**Status: built and reviewed locally** on branch `phase-14-calendar`, not pushed, no PR, nothing live. Started 28 Nov 2026. The branch has not been through Karlos's stop point yet. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`.
+**Status: merged and live (28 Nov 2026, PR #28)**; see "Phase 14 done" at the bottom. Built on branch `phase-14-calendar`, started 28 Nov 2026. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`.
 
 ## Goal
 Office staff book a job for a future day, for example a car sold in advance that must be groomed before the customer picks it up. Office and groomers see every booked job in a calendar.
@@ -93,6 +93,14 @@ Each needs Karlos's OK by name, in this order, after the PR is merged. An opus w
 Live data is real and demo mode is still on: never press "Reset demo data" and never run `check-live.mjs`.
 
 ## Still open
-- Karlos's stop point: the full breakdown, then his OK to push and open the PR (`PR #<number> - Phase 14: calendar of booked jobs`).
+- (Done: PR #28 merged and live, see "Phase 14 done".)
 - A morning push for booked jobs can come later (Karlos, 28 Nov).
 - Three later ideas are in `future-ideas.md` and are not part of this phase.
+
+## Phase 14 done (live 28 Nov 2026)
+- **Merged and live:** [PR #28](https://github.com/kavapyramids/Groomers-Bay/pull/28), merge commit `a295331`.
+- **Migration applied:** `booked_jobs`, recorded on live as version 20261128034722 (the SQL is identical to `20261205000000_booked_jobs.sql` in the repo).
+- **Edge Functions redeployed:** `send-alerts` version 11 to 12 and `forgot-pin` version 6 to 7 (both import `_shared/alertRules.ts`). `pin-sign-in` and `manage-staff` unchanged.
+- **Production deployment:** `dpl_9EZRo16DoULkJWPsarTRismbGjR9` is serving the site. `/`, `/office`, `/groomer` and `/calendar` returned 200.
+- **Live data:** no job has a booked day yet, and nobody has booked a job on live yet.
+- **Staff should reload open tabs** so they pick up the Calendar tab.

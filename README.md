@@ -17,7 +17,7 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 
 ## What Ottobay does
 
-**Finding your way round.** The tabs depend on who you are: the office sees **Office**, **Map** and **Calendar** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map**, **Calendar** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel. Your name at the top right opens a small menu: a groomer's shift status, **Profile** and **Sign out**.
+**Finding your way round.** The tabs depend on who you are: the office sees **Office**, **Map** and **Calendar** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map**, **Calendar** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel. Your name at the top right opens a small menu: a groomer's shift status, **Profile**, **Send feedback** (Phase 15, not live yet) and **Sign out**.
 
 **For the office (sales and managers)**
 - **Today so far** sits at the top of the Office page: jobs done, on the go and waiting as a row of squares, with the average wait, the average job time and how many finished on time. Tap it to drop down the **job chart**: one line per job, pale for the wait and dark for the job, with a Now line.
@@ -32,7 +32,8 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 - **Change a queued job:** the person who asked, the branch manager or the general manager can change its details, rego, priority, time or who it's for. Managers can bump a job's priority with one tap. The queue re-sorts straight away, and the card shows "Edited".
 - **Groomers panel (managers only, in a fold under the board):** each active groomer with their status and current job, **Add a groomer** and **Hide**. A hidden groomer's queued jobs move to Any groomer.
 - **Put a job back (managers only):** a job left In progress stays with its groomer until someone puts it back in the queue, or gives it to another groomer or Any groomer.
-- **Booked jobs** (Phase 14, not live yet): Send a job has an optional **Day** box, up to 90 days ahead. A booked job waits in the **Calendar** tab (a week at a time, or a day list on a phone) and joins the board at midnight on its day. It sends no push.
+- **Booked jobs** (Phase 14, live): Send a job has an optional **Day** box, up to 90 days ahead. A booked job waits in the **Calendar** tab (a week at a time, or a day list on a phone) and joins the board at midnight on its day. It sends no push.
+- **Feedback** (Phase 15, not live yet): **Send feedback** in the name menu sends a bug, an idea or something you like, with your name or anonymously (anonymous hides you from other staff, not from the people who run the database, and the day or your words can still give you away). Only the readers (KP) see all of it; they can reply to named feedback, and you see the reply under **My feedback** on Profile.
 - **Ready cars** are on the Map tab: the cars the groomers have cleaned and marked Ready, each linking to its bay.
 - **Reports (managers only):** jobs done, average wait and job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with breakdowns by job type, by who asked, by the hour the jobs came in and by groomer (jobs done and average job time).
 
