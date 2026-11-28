@@ -51,6 +51,93 @@ export type Database = {
           },
         ]
       }
+      feedback: {
+        Row: {
+          body: string
+          created_at: string | null
+          created_on: string
+          id: string
+          kind: Database["public"]["Enums"]["feedback_kind"] | null
+          staff_id: string | null
+          status: Database["public"]["Enums"]["feedback_status"]
+        }
+        Insert: {
+          body: string
+          created_at?: string | null
+          created_on: string
+          id?: string
+          kind?: Database["public"]["Enums"]["feedback_kind"] | null
+          staff_id?: string | null
+          status?: Database["public"]["Enums"]["feedback_status"]
+        }
+        Update: {
+          body?: string
+          created_at?: string | null
+          created_on?: string
+          id?: string
+          kind?: Database["public"]["Enums"]["feedback_kind"] | null
+          staff_id?: string | null
+          status?: Database["public"]["Enums"]["feedback_status"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_staff_id_fkey"
+            columns: ["staff_id"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      feedback_replies: {
+        Row: {
+          author_id: string
+          body: string
+          created_at: string
+          feedback_id: string
+          id: string
+          seen_at: string | null
+        }
+        Insert: {
+          author_id: string
+          body: string
+          created_at?: string
+          feedback_id: string
+          id?: string
+          seen_at?: string | null
+        }
+        Update: {
+          author_id?: string
+          body?: string
+          created_at?: string
+          feedback_id?: string
+          id?: string
+          seen_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_replies_author_id_fkey"
+            columns: ["author_id"]
+            isOneToOne: false
+            referencedRelation: "staff"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_replies_feedback_id_fkey"
+            columns: ["feedback_id"]
+            isOneToOne: false
+            referencedRelation: "feedback"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_replies_feedback_id_fkey"
+            columns: ["feedback_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_list"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sections: {
         Row: {
           bays_per_row: number
@@ -402,6 +489,47 @@ export type Database = {
       }
     }
     Views: {
+      feedback_list: {
+        Row: {
+          anonymous: boolean | null
+          body: string
+          created_at: string | null
+          created_on: string
+          id: string
+          kind: Database["public"]["Enums"]["feedback_kind"] | null
+          mine: boolean | null
+          sender_name: string | null
+          status: Database["public"]["Enums"]["feedback_status"]
+        }
+        Relationships: []
+      }
+      feedback_reply_list: {
+        Row: {
+          author_name: string | null
+          body: string
+          created_at: string
+          feedback_id: string
+          id: string
+          mine: boolean | null
+          seen_at: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "feedback_replies_feedback_id_fkey"
+            columns: ["feedback_id"]
+            isOneToOne: false
+            referencedRelation: "feedback"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "feedback_replies_feedback_id_fkey"
+            columns: ["feedback_id"]
+            isOneToOne: false
+            referencedRelation: "feedback_list"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       job_history: {
         Row: {
           asked_by: string | null
@@ -461,6 +589,14 @@ export type Database = {
       remove_car: { Args: { p_note?: string; p_rego: string }; Returns: undefined }
       reset_demo: { Args: never; Returns: undefined }
       demo_mode: { Args: never; Returns: boolean }
+      can_read_feedback: { Args: never; Returns: boolean }
+      mark_feedback_seen: { Args: never; Returns: undefined }
+      reply_feedback: { Args: { p_body: string; p_feedback: string }; Returns: undefined }
+      send_feedback: {
+        Args: { p_anonymous: boolean; p_body: string; p_kind?: string }
+        Returns: string | null
+      }
+      set_feedback_status: { Args: { p_feedback: string; p_status: string }; Returns: undefined }
       set_car_status: {
         Args: { p_rego: string; p_status: Database["public"]["Enums"]["car_status"] }
         Returns: undefined
@@ -528,6 +664,8 @@ export type Database = {
         | "code_sign_in"
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
       facing: "gate" | "left" | "right"
+      feedback_kind: "bug" | "idea" | "like"
+      feedback_status: "received" | "working" | "fixed"
       shift_status: "on_shift" | "on_break" | "off"
       staff_role: "groomer" | "sales" | "manager" | "gm" | "admin"
       task_priority: "low" | "medium" | "high"
