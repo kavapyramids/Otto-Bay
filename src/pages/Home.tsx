@@ -145,7 +145,7 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
               required
               aria-invalid={problem ? true : undefined}
               aria-describedby={problem ? 'code-problem' : undefined}
-              className="font-mono text-2xl tracking-[0.3em]"
+              className="w-full font-mono text-2xl tracking-[0.3em]"
             />
           </label>
         )}
@@ -290,7 +290,7 @@ function SignInForm({ onForgot, onCode }: { onForgot: () => void; onCode: (email
       aria-labelledby={withEmail ? 'pin-label' : 'sign-in-title'}
       aria-invalid={message ? true : undefined}
       aria-describedby={message ? 'sign-in-problem' : undefined}
-      className="font-mono text-2xl tracking-[0.3em]"
+      className="w-full font-mono text-2xl tracking-[0.3em]"
     />
   )
 

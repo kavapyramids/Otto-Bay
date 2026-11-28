@@ -108,7 +108,7 @@ export default function ResetPin() {
             maxLength={PIN_LENGTH}
             required
             autoFocus={f.name === 'new'}
-            className="font-mono text-2xl tracking-[0.3em]"
+            className="w-full font-mono text-2xl tracking-[0.3em]"
           />
         </label>
       ))}
