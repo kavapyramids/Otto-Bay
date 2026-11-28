@@ -54,7 +54,7 @@ export interface LogEntry {
 export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_removed']
 
 /** `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor). */
-export type TaskDraft = Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'>
+export type TaskDraft = Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo' | 'scheduledFor'>
 
 interface CreateResult {
   state: AppState

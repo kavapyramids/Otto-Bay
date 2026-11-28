@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
 import { CARS, STAFF } from '../data/seed.ts'
+import { yardAt, yardDateAhead } from '../lib/time.ts'
 import TaskForm from './TaskForm.tsx'
 
 afterEach(cleanup)
@@ -184,5 +185,72 @@ describe('TaskForm "For" list and the KP admin (Phase 13)', () => {
     const forList = screen.getByRole('radiogroup', { name: 'For' })
     expect(within(forList).getByRole('radio', { name: /^Eyad/ })).toBeTruthy()
     expect(within(forList).queryByRole('radio', { name: /Karlos/ })).toBeNull()
+  })
+})
+
+describe('TaskForm booked day (Phase 14)', () => {
+  const ahead = (n: number) => yardDateAhead(new Date(), n)
+  const dayBox = () => screen.getByLabelText('Day (optional)') as HTMLInputElement
+  const PAST = "A job can't be booked for a day that has passed."
+  const FAR = 'A job can be booked up to 90 days ahead.'
+
+  function setup(editing?: Task) {
+    const onSubmit = vi.fn(async () => true)
+    render(<TaskForm askFor={() => null} {...common} assignedTo={null} editing={editing} onCancel={() => {}} onSubmit={onSubmit} />)
+    return { onSubmit, user: userEvent.setup() }
+  }
+
+  it('has a day box limited to today at the yard and 90 days ahead', () => {
+    setup()
+    expect(dayBox().type).toBe('date')
+    expect(dayBox().min).toBe(ahead(0))
+    expect(dayBox().max).toBe(ahead(90))
+  })
+
+  it('an empty day sends scheduledFor null and the time works as today or tomorrow, as before', async () => {
+    const { onSubmit, user } = setup()
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '14:00' } })
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    const draft = (onSubmit.mock.calls[0] as unknown[])[0] as { scheduledFor: string | null; doneBy: string | null }
+    expect(draft.scheduledFor).toBeNull()
+    expect(new Date(draft.doneBy!).getHours()).toBe(14)
+    expect(Date.parse(draft.doneBy!) - Date.now()).toBeLessThanOrEqual(24 * 3_600_000)
+  })
+
+  it('a picked day sends that day with the times on that day at the yard (00:30 is the day before in UTC)', async () => {
+    const { onSubmit, user } = setup()
+    const day = ahead(7)
+    fireEvent.change(dayBox(), { target: { value: day } })
+    fireEvent.change(screen.getByLabelText('Time kind'), { target: { value: 'startBy' } })
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '00:30' } })
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ scheduledFor: day, startBy: yardAt(day, '00:30'), doneBy: null }), undefined)
+  })
+
+  it('tells the office when the job shows on the board', () => {
+    setup()
+    fireEvent.change(dayBox(), { target: { value: ahead(7) } })
+    expect(screen.getByText(/^Shows on the board on .+\. It's in the Calendar until then\.$/)).toBeTruthy()
+  })
+
+  it('refuses a day that has passed and one more than 90 days ahead', async () => {
+    const { onSubmit, user } = setup()
+    fireEvent.change(dayBox(), { target: { value: ahead(-1) } })
+    expect(screen.getByText(PAST)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    fireEvent.change(dayBox(), { target: { value: ahead(91) } })
+    expect(screen.getByText(FAR)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('edit mode shows the booked day and an untouched save sends day and times back unchanged', async () => {
+    const day = ahead(10)
+    const booked = makeTask({ scheduledFor: day, startBy: yardAt(day, '08:15'), doneBy: yardAt(day, '11:00') })
+    const { onSubmit, user } = setup(booked)
+    expect(dayBox().value).toBe(day)
+    expect((screen.getByLabelText('Time') as HTMLInputElement).value).toBe('08:15')
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ scheduledFor: day, startBy: booked.startBy, doneBy: booked.doneBy }), undefined)
   })
 })
