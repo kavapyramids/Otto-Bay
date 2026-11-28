@@ -319,7 +319,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
         </label>
         <label className="grid gap-1">
           <span className="label">Make and model</span>
-          <input name="make" defaultValue={car.make} required placeholder="Toyota RAV4" />
+          <input name="make" defaultValue={car.make} required placeholder="Make and model" />
         </label>
         <label className="grid gap-1">
           <span className="label">Colour</span>

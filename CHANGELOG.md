@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026)
+
 ### Phase 15: feedback (built, not live; branch `phase-15-feedback`)
 - **Send feedback** in the name menu for everyone: one box (up to 1000 characters), an optional **Bug**, **Idea** or **Like**, and a **Keep it anonymous** tick. Named and anonymous sends end with the same thank-you
 - **Feedback inbox** (`/feedback/inbox`) for the people who read feedback: the admin always, and anyone added to a reader list that only Karlos can set from the database. Readers see everything, **reply to named feedback** and set it to Received, Working on it or Fixed

@@ -52,7 +52,6 @@ export default function Header() {
         <Link to="/" className="flex items-center gap-3 pointer-coarse:min-h-11">
           <img src="/brand/ottobay-logo.svg" alt="Ottobay" width={110} height={33} className="logo-light" />
           <img src="/brand/ottobay-logo-reversed.svg" alt="Ottobay" width={110} height={33} className="logo-dark" />
-          <span className="hidden text-sm text-ink-muted sm:inline">Miles Toyota CBD</span>
         </Link>
         {me && (
           <>
