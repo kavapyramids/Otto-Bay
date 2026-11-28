@@ -9,6 +9,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Phase 14: booked jobs and the Calendar (built, not live; branch `phase-14-calendar`)
+- **Book a job for a later day:** Send a job has an optional **Day** box, from today at the yard up to 90 days ahead. A booked job goes to Any groomer, or to the groomer it names
+- **A new Calendar tab** for everyone: a week at a time on an iPad or computer, a day list on a phone. Each card shows the rego, the job, the time and who it is for, with Edit and Cancel for whoever may do that to a job on the board
+- **It joins the board at midnight on its day** (yard time): until then it is off the board, Up next, the counts, the car's "on a job" mark and the Today strip. A tab left open shows it at midnight without a reload
+- **No pushes for booked jobs for now:** none at booking, none on the day. A job booked for today is live and still pushes
+- **The database refuses to start or claim a job before its day,** not just the app. One rule (`isLive` in `alertRules.ts`) is shared by the app and `send-alerts`
+- **Going Off leaves a booked job with its groomer;** Hide, a role change and turning a login off still move every queued job to Any groomer
+- **No busy question for a booked job:** booking a later day for a groomer who is on a job, on a break or off just books it. The same job with no day still asks "Add to queue or sort it yourself?"
+- **Reports:** a booked job's wait counts from midnight on its day, so a job booked a week ahead doesn't wait a week
+- **Database:** migration `20261205000000_booked_jobs.sql` (not applied to live); `supabase/tests/booked_jobs.test.sql`. After it is live, `send-alerts` and `forgot-pin` are redeployed (both import `alertRules.ts`)
+- **Tests:** 709 unit tests; 115 end-to-end tests passed, 5 skipped; 395 pgTAP checks. Code, security and database reviews found no critical issues
+
 ### Ottobay rebrand (live 28 Nov 2026, PR #22 brand kit, PR #23 app rebrand, PR #25 fix)
 - **New name and look:** Groomers Bay is now **Ottobay**, with its own look so it works on any yard instead of Miles Toyota's colours. Teal on dark asphalt; Outfit, Inter and JetBrains Mono
 - **New logo:** the Window line wordmark (the o's are wheels, one teal bar joins the t's), a new app icon, and the wheel as the browser tab icon
