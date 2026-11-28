@@ -1,7 +1,7 @@
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { ADMIN_PROBLEM, displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
@@ -33,8 +33,6 @@ function checkBookedDay(day: string, now: Date): void {
  * so nothing else is stored, and items are kept sorted by their random id, never in the order they were sent.
  */
 export const FEEDBACK_KEY = 'groomers-bay-demo-feedback-v1'
-/** Besides the admin, the sample people who read feedback (the database flags them in private.feedback_readers). */
-const DEMO_FEEDBACK_READERS = ['eyad']
 
 interface StoredFeedback {
   id: string
@@ -181,15 +179,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
   const writeFeedbackBook = ({ items }: StoredFeedbackBook) =>
     storage.setItem(FEEDBACK_KEY, JSON.stringify({ items: [...items].sort((a, b) => a.id.localeCompare(b.id)) }))
 
-  /**
-   * Same as the database: only the admin changes a feedback reader's login (advisor default, reader logins). Your own
-   * login is under the ordinary rules. Called after the rank checks, so it never tells an outranked caller who reads.
-   */
-  function refuseReaderLogin(me: Staff, targetId: string): void {
-    if (!isAdmin(me) && targetId !== me.id && DEMO_FEEDBACK_READERS.includes(targetId)) throw new Error(ADMIN_PROBLEM)
-  }
-
-  const readsFeedback = (me: Staff): boolean => isAdmin(me) || DEMO_FEEDBACK_READERS.includes(me.id)
+  /** Only the admin login reads feedback; no personal login does (Karlos, 28 Nov 2026). */
+  const readsFeedback = (me: Staff): boolean => isAdmin(me)
 
   /** Same refusal as the feedback functions in the database. */
   function requireReader(me: Staff): void {
@@ -433,7 +424,6 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const state = read()
       const me = actor(state, staffId)
       refuse(pinResetProblem(me, state.staff.find((s) => s.id === targetId)))
-      refuseReaderLogin(me, targetId)
       return { state: write(withLog(state, staffId, 'pin_reset', {})), pin: null }
     },
 
@@ -473,7 +463,6 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const me = actor(state, staffId)
       refuse(staffChangeProblem(me, target, target, state))
       refuse(ownWorkEmailProblem(me, targetId))
-      refuseReaderLogin(me, targetId)
       const emails = readEmails()
       if (clean && Object.entries(emails).some(([id, p]) => id !== targetId && p.workEmail === clean))
         throw new Error('Someone else already has that email.')

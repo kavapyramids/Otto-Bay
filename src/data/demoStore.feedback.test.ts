@@ -25,10 +25,20 @@ beforeEach(() => {
 })
 
 describe('demo feedback readers', () => {
-  it('the admin and Eyad read feedback; nobody else does', async () => {
+  it('only the admin reads feedback; no personal login does, Eyad included', async () => {
     expect(await store.canReadFeedback('karlos')).toBe(true)
-    expect(await store.canReadFeedback('eyad')).toBe(true)
-    for (const who of ['charlie', 'rj', 'tracy', 'rosie']) expect(await store.canReadFeedback(who)).toBe(false)
+    for (const who of ['eyad', 'charlie', 'rj', 'tracy', 'rosie']) expect(await store.canReadFeedback(who)).toBe(false)
+  })
+
+  it('Eyad, as a groomer, cannot read the inbox, reply or set a status, and sees only his own named feedback', async () => {
+    await send('rosie', 'from Rosie')
+    await send('eyad', 'from Eyad')
+    clock = new Date('2026-11-25T10:00:00')
+    const items = await store.feedbackInbox('karlos')
+    const rosies = items.find((i) => i.body === 'from Rosie')!
+    expect((await store.feedbackInbox('eyad')).map((i) => i.body)).toEqual(['from Eyad'])
+    await expect(store.replyFeedback('eyad', rosies.id, 'hi')).rejects.toThrow('Only feedback readers can do that.')
+    await expect(store.setFeedbackStatus('eyad', rosies.id, 'fixed')).rejects.toThrow('Only feedback readers can do that.')
   })
 })
 
@@ -44,7 +54,7 @@ describe('sending', () => {
     await send('rosie', 'Nobody tells us anything', true)
     expect(await store.myFeedback('rosie')).toEqual([])
     clock = new Date('2026-11-25T10:00:00')
-    const [item] = await store.feedbackInbox('eyad')
+    const [item] = await store.feedbackInbox('karlos')
     expect(item).toMatchObject({ anonymous: true, mine: false, senderName: null, at: null, day: '2026-11-24' })
     const stored = storage.getItem(FEEDBACK_KEY)!
     expect(stored).not.toContain('rosie')
@@ -95,7 +105,7 @@ describe('sending', () => {
     await send('kiz', 'with my name')
     clock = new Date('2026-11-25T10:00:00')
     await send('kiz', 'anonymous tomorrow', true)
-    expect((await store.feedbackInbox('eyad')).filter((i) => i.anonymous)).toHaveLength(50)
+    expect((await store.feedbackInbox('karlos')).filter((i) => i.anonymous)).toHaveLength(50)
   })
 
   it('a turned-off login cannot send', async () => {
@@ -109,11 +119,11 @@ describe('reading', () => {
     await send('rosie', 'from Rosie')
     await send('martin', 'from Martin')
     await send('martin', 'anon', true)
-    expect((await store.feedbackInbox('eyad')).map((i) => i.body).sort()).toEqual(['from Martin', 'from Rosie'])
+    expect((await store.feedbackInbox('karlos')).map((i) => i.body).sort()).toEqual(['from Martin', 'from Rosie'])
     clock = new Date('2026-11-25T10:00:00')
-    expect((await store.feedbackInbox('eyad')).map((i) => i.body).sort()).toEqual(['anon', 'from Martin', 'from Rosie'])
+    expect((await store.feedbackInbox('karlos')).map((i) => i.body).sort()).toEqual(['anon', 'from Martin', 'from Rosie'])
     expect((await store.feedbackInbox('rosie')).map((i) => i.body)).toEqual(['from Rosie'])
-    expect(await store.myFeedback('eyad')).toEqual([])
+    expect(await store.myFeedback('karlos')).toEqual([])
   })
 
   it('newest day first, then newest time, anonymous rows last in their day', async () => {
@@ -124,14 +134,14 @@ describe('reading', () => {
     clock = new Date('2026-11-25T11:00:00')
     await send('martin', 'new late')
     clock = new Date('2026-11-26T09:00:00')
-    expect((await store.feedbackInbox('eyad')).map((i) => i.body)).toEqual(['new late', 'new early', 'anon', 'old'])
+    expect((await store.feedbackInbox('karlos')).map((i) => i.body)).toEqual(['new late', 'new early', 'anon', 'old'])
   })
 
   it('readers see anonymous feedback only from the yard day after it was sent (yard midnight, not UTC)', async () => {
     clock = new Date('2026-11-24T10:59:00Z') // 23:59 on the 24th at the yard
     await send('rosie', 'late night', true)
     clock = new Date('2026-11-24T10:59:59Z')
-    expect(await store.feedbackInbox('eyad')).toEqual([])
+    expect(await store.feedbackInbox('karlos')).toEqual([])
     clock = new Date('2026-11-24T11:00:00Z') // yard midnight
     expect((await store.feedbackInbox('karlos')).map((i) => i.body)).toEqual(['late night'])
   })
@@ -148,10 +158,10 @@ describe('reading', () => {
 describe('replying, status and the unseen mark', () => {
   it('a reader replies to named feedback; the sender sees it unseen until markFeedbackSeen', async () => {
     await send('rosie', 'The map is slow')
-    const [{ id }] = await store.feedbackInbox('eyad')
-    await store.replyFeedback('eyad', id, 'We are looking at it')
+    const [{ id }] = await store.feedbackInbox('karlos')
+    await store.replyFeedback('karlos', id, 'We are looking at it')
     const [mine] = await store.myFeedback('rosie')
-    expect(mine.replies).toMatchObject([{ body: 'We are looking at it', authorName: 'Eyad', seen: false, mine: true }])
+    expect(mine.replies).toMatchObject([{ body: 'We are looking at it', authorName: 'Karlos (KP)', seen: false, mine: true }])
     expect(Object.keys(mine.replies[0]).sort()).toEqual(['at', 'authorName', 'body', 'id', 'mine', 'seen'])
     await store.markFeedbackSeen('martin')
     expect((await store.myFeedback('rosie'))[0].replies[0].seen).toBe(false)
@@ -160,36 +170,36 @@ describe('replying, status and the unseen mark', () => {
   })
 
   it('a reply a reader writes to their own feedback is not new to them', async () => {
-    await send('eyad', 'note to self')
-    const [{ id }] = await store.myFeedback('eyad')
-    await store.replyFeedback('eyad', id, 'done')
-    expect((await store.myFeedback('eyad'))[0].replies[0].seen).toBe(true)
+    await send('karlos', 'note to self')
+    const [{ id }] = await store.myFeedback('karlos')
+    await store.replyFeedback('karlos', id, 'done')
+    expect((await store.myFeedback('karlos'))[0].replies[0].seen).toBe(true)
   })
 
   it('refuses a reply from a non-reader, to anonymous or unknown feedback, and blank text', async () => {
     await send('rosie', 'named')
     await send('rosie', 'anon', true)
     clock = new Date('2026-11-25T10:00:00')
-    const items = await store.feedbackInbox('eyad')
+    const items = await store.feedbackInbox('karlos')
     const named = items.find((i) => !i.anonymous)!
     const anon = items.find((i) => i.anonymous)!
     await expect(store.replyFeedback('rosie', named.id, 'hi')).rejects.toThrow('Only feedback readers can do that.')
-    await expect(store.replyFeedback('eyad', anon.id, 'hi')).rejects.toThrow("We can't reply to anonymous feedback.")
-    await expect(store.replyFeedback('eyad', 'nope', 'hi')).rejects.toThrow('Unknown feedback.')
-    await expect(store.replyFeedback('eyad', named.id, '  ')).rejects.toThrow('Write something first.')
+    await expect(store.replyFeedback('karlos', anon.id, 'hi')).rejects.toThrow("We can't reply to anonymous feedback.")
+    await expect(store.replyFeedback('karlos', 'nope', 'hi')).rejects.toThrow('Unknown feedback.')
+    await expect(store.replyFeedback('karlos', named.id, '  ')).rejects.toThrow('Write something first.')
   })
 
   it('a reader sets the status, on named or anonymous feedback; others cannot; bad words are refused', async () => {
     await send('rosie', 'named')
     await send('rosie', 'anon', true)
     clock = new Date('2026-11-25T10:00:00')
-    const items = await store.feedbackInbox('eyad')
-    for (const i of items) await store.setFeedbackStatus('eyad', i.id, 'working')
-    expect((await store.feedbackInbox('eyad')).every((i) => i.status === 'working')).toBe(true)
+    const items = await store.feedbackInbox('karlos')
+    for (const i of items) await store.setFeedbackStatus('karlos', i.id, 'working')
+    expect((await store.feedbackInbox('karlos')).every((i) => i.status === 'working')).toBe(true)
     expect((await store.myFeedback('rosie'))[0].status).toBe('working')
     await expect(store.setFeedbackStatus('rosie', items[0].id, 'fixed')).rejects.toThrow('Only feedback readers can do that.')
-    await expect(store.setFeedbackStatus('eyad', items[0].id, 'done' as never)).rejects.toThrow('Pick Received, Working on it or Fixed.')
-    await expect(store.setFeedbackStatus('eyad', 'nope', 'fixed')).rejects.toThrow('Unknown feedback.')
+    await expect(store.setFeedbackStatus('karlos', items[0].id, 'done' as never)).rejects.toThrow('Pick Received, Working on it or Fixed.')
+    await expect(store.setFeedbackStatus('karlos', 'nope', 'fixed')).rejects.toThrow('Unknown feedback.')
   })
 })
 
@@ -211,30 +221,20 @@ describe('anonymous rows on one day', () => {
   it('come out in id order, not the order they were sent', async () => {
     for (let i = 0; i < 6; i++) await send('rosie', `anon ${i}`, true)
     clock = new Date('2026-11-25T10:00:00')
-    const ids = (await store.feedbackInbox('eyad')).map((i) => i.id)
+    const ids = (await store.feedbackInbox('karlos')).map((i) => i.id)
     expect(ids).toEqual([...ids].sort())
     // Stored in any order, they read the same.
     const book = JSON.parse(storage.getItem(FEEDBACK_KEY)!)
     storage.setItem(FEEDBACK_KEY, JSON.stringify({ ...book, items: [...book.items].reverse() }))
-    expect((await store.feedbackInbox('eyad')).map((i) => i.id)).toEqual(ids)
+    expect((await store.feedbackInbox('karlos')).map((i) => i.id)).toEqual(ids)
   })
 })
 
-describe('reader logins (advisor default)', () => {
-  it("only the admin resets a reader's PIN or sets their work email", async () => {
-    await expect(store.resetPin('tracy', 'eyad')).rejects.toThrow('This login is managed by KP Enterprise.')
-    await expect(store.resetPin('rj', 'eyad')).rejects.toThrow('This login is managed by KP Enterprise.')
-    await expect(store.setWorkEmail('rj', 'eyad', 'boss@example.com')).rejects.toThrow('This login is managed by KP Enterprise.')
-    await store.resetPin('karlos', 'eyad')
-    await store.setWorkEmail('karlos', 'eyad', 'eyad@example.com')
-    await store.resetPin('tracy', 'charlie')
-  })
-
-  it('a reader who is a general manager still sets their own work email; a manager still cannot set it', async () => {
-    await store.updateStaff('rj', 'eyad', { name: 'Eyad', role: 'gm' })
-    await store.setWorkEmail('eyad', 'eyad', 'eyad@example.com')
+describe('reader logins', () => {
+  it("there is no reader rule on logins in the demo: a manager resets Eyad's PIN and sets his work email like any groomer's", async () => {
+    await store.resetPin('tracy', 'eyad')
+    await store.resetPin('rj', 'eyad')
+    await store.setWorkEmail('rj', 'eyad', 'eyad@example.com')
     expect((await store.myProfile('eyad')).workEmail).toBe('eyad@example.com')
-    await expect(store.setWorkEmail('tracy', 'eyad', 'boss@example.com')).rejects.toThrow('Only a general manager can change or appoint managers.')
-    await expect(store.setWorkEmail('rj', 'eyad', 'boss@example.com')).rejects.toThrow('This login is managed by KP Enterprise.')
   })
 })

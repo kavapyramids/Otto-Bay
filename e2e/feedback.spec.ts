@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { justAfterYardMidnight, openAccountMenu, switchPerson, yardDayAhead } from './helpers.ts'
 
-/** Phase 15: feedback (demo store). Rosie sends, Eyad reads and replies; the sample groomer Eyad is a demo reader. */
+/** Phase 15: feedback (demo store). Rosie sends, the demo admin (Karlos, signed in as the admin, opened with ?admin) reads and replies. Eyad is a plain groomer and reads nothing. */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
@@ -18,7 +18,7 @@ const noSideways = (page: Page) => page.evaluate(() => document.documentElement.
 const dot = (page: Page) => page.locator('#account-button').getByText('new reply to your feedback')
 
 test('a named send, a reply and a status from a reader, and the sender sees the dot, the reply and the status', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('/?admin')
   await signInAs(page, 'Rosie')
   await menuLink(page, 'Send feedback')
   await expect(page.getByRole('heading', { name: 'Send feedback', level: 1 })).toBeVisible()
@@ -31,7 +31,7 @@ test('a named send, a reply and a status from a reader, and the sender sees the 
   await expect(page.getByRole('status')).toBeFocused()
   expect(await noSideways(page)).toBe(true)
 
-  await signInAs(page, 'Eyad')
+  await signInAs(page, 'Karlos')
   await menuLink(page, 'Feedback inbox')
   await expect(page.getByRole('heading', { name: 'Feedback inbox', level: 1 })).toBeVisible()
   const item = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Rosie' }) })
@@ -50,7 +50,7 @@ test('a named send, a reply and a status from a reader, and the sender sees the 
   await expect(mine.getByText('The map is slow on my phone')).toBeVisible()
   await expect(mine.getByText('Working on it', { exact: true })).toBeVisible()
   await expect(mine.getByText('We are on it')).toBeVisible()
-  await expect(mine.getByText('Eyad,', { exact: false })).toBeVisible()
+  await expect(mine.getByText('Karlos (KP),', { exact: false })).toBeVisible()
   await expect(dot(page)).toHaveCount(0)
   await page.reload()
   await expect(dot(page)).toHaveCount(0)
@@ -59,7 +59,7 @@ test('a named send, a reply and a status from a reader, and the sender sees the 
 
 test('an anonymous send shows the notice and the same thanks, is not in the sender My feedback, and reaches the inbox only the next yard day', async ({ page }) => {
   await page.clock.install({ time: Date.now() })
-  await page.goto('/')
+  await page.goto('/?admin')
   await signInAs(page, 'Martin')
   await menuLink(page, 'Send feedback')
   await page.getByLabel('Your feedback').fill('Please tell us sooner when the yard changes')
@@ -73,7 +73,7 @@ test('an anonymous send shows the notice and the same thanks, is not in the send
   await expect(page.locator('#my-feedback').getByText("Nothing sent yet. Anonymous feedback isn't listed here.")).toBeVisible()
 
   // The same yard day: the reader doesn't see it yet, and the inbox says when it will show.
-  await signInAs(page, 'Eyad')
+  await signInAs(page, 'Karlos')
   await menuLink(page, 'Feedback inbox')
   await expect(page.getByText("Anonymous feedback shows here the day after it's sent.")).toBeVisible()
   await expect(page.getByText('Please tell us sooner when the yard changes')).toHaveCount(0)
@@ -89,13 +89,16 @@ test('an anonymous send shows the notice and the same thanks, is not in the send
   expect(await noSideways(page)).toBe(true)
 })
 
-test('someone who is not a reader has no inbox link and is sent away from the inbox', async ({ page }) => {
-  await page.goto('/')
-  await signInAs(page, 'Rosie')
-  await openAccountMenu(page)
-  await expect(page.locator('#account-menu').getByRole('link', { name: 'Send feedback' })).toBeVisible()
-  await expect(page.locator('#account-menu').getByRole('link', { name: 'Feedback inbox' })).toHaveCount(0)
-  await page.goto('/feedback/inbox')
-  await expect(page).not.toHaveURL(/feedback\/inbox/)
-  await expect(page.getByRole('heading', { name: 'Feedback inbox' })).toHaveCount(0)
+test('only the admin reads feedback: Eyad and Rosie have no inbox link and are sent away from the inbox', async ({ page }) => {
+  await page.goto('/?admin')
+  for (const name of ['Rosie', 'Eyad']) {
+    await signInAs(page, name)
+    await openAccountMenu(page)
+    await expect(page.locator('#account-menu').getByRole('link', { name: 'Send feedback' })).toBeVisible()
+    await expect(page.locator('#account-menu').getByRole('link', { name: 'Feedback inbox' })).toHaveCount(0)
+    await page.goto('/feedback/inbox')
+    await expect(page).not.toHaveURL(/feedback\/inbox/)
+    await expect(page.getByRole('heading', { name: 'Feedback inbox' })).toHaveCount(0)
+    await page.goto('/?admin')
+  }
 })

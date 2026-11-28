@@ -13,14 +13,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Phase 15: feedback (built, not live; branch `phase-15-feedback`)
 - **Send feedback** in the name menu for everyone: one box (up to 1000 characters), an optional **Bug**, **Idea** or **Like**, and a **Keep it anonymous** tick. Named and anonymous sends end with the same thank-you
-- **Feedback inbox** (`/feedback/inbox`) for the people who read feedback: the admin always, and anyone added to a reader list that only Karlos can set from the database. Readers see everything, **reply to named feedback** and set it to Received, Working on it or Fixed
+- **Feedback inbox** (`/feedback/inbox`) for the admin login only (Karlos, 28 Nov 2026: personal logins such as Eyad's stay plain groomers and never read feedback; the database's reader list exists but stays empty). The admin sees everything, **replies to named feedback** and sets it to Received, Working on it or Fixed
 - **My feedback** on Profile shows the sender's own named feedback, its status and the replies, with a small dot on the name menu while a reply is unseen. Senders cannot answer a reply
 - **Anonymous means no name and no time, only the day.** It hides the sender from other staff and from readers using the app, but not from anyone with database or dashboard access, and the day or the words can still give someone away in a small team; the form says so. Anonymous feedback reaches readers from the next yard day
 - **Limits:** 10 named sends a person a day; 50 anonymous sends a day for the whole shop, counted with no person attached
-- **Locked down:** nobody signed in can read the feedback tables directly; everything is read through two ordered functions. Only the admin can reset a reader's PIN or change their work email, so a manager can't take over a reader's login
+- **Locked down:** nobody signed in can read the feedback tables directly; everything is read through two ordered functions. A manager can't take over a feedback reader's login (that rule is dormant while the reader list is empty)
 - **Not in this phase:** no push, no email (replies are in the app only), no deleting, no live updates, and Reset demo data leaves feedback alone
 - **Database:** migration `20261206000000_feedback.sql` (not applied to live); `supabase/tests/feedback.test.sql`. No Edge Function changes
-- **Tests:** 780 unit tests; 121 end-to-end tests passed, 5 skipped; 783 pgTAP checks across 4 files. Code, security and database reviews found no critical issues; a second review of the fixes was still running
+- **Tests:** 781 unit tests; 121 end-to-end tests passed, 5 skipped; 783 pgTAP checks across 4 files. Code, security and database reviews found no critical issues; a second review of the fixes was still running
 
 ### Phase 14: booked jobs and the Calendar (live 28 Nov 2026, PR #28)
 - **Book a job for a later day:** Send a job has an optional **Day** box, from today at the yard up to 90 days ahead. A booked job goes to Any groomer, or to the groomer it names

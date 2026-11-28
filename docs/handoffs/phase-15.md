@@ -1,24 +1,24 @@
 # Handoff: Phase 15 (feedback)
 
-**Status: built and reviewed locally** on branch `phase-15-feedback` (code at `388a291`, then this docs commit), not pushed, no PR, nothing live. Started 28 Nov 2026. The branch has not been through Karlos's stop point yet. A second review of the review fixes found no critical or high issue; its small fixes are in (see Reviews). Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`. No "Phase 15 done" note yet.
+**Status: built and reviewed locally** on branch `phase-15-feedback` (code at `388a291`, then this docs commit), pushed as PR #30 (not merged), nothing live. Started 28 Nov 2026. The branch has not been through Karlos's stop point yet. A second review of the review fixes found no critical or high issue; its small fixes are in (see Reviews). Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`. No "Phase 15 done" note yet.
 
 ## Goal
-Anyone signed in sends feedback (a bug, a change, something they dislike or like) from the name menu, and Karlos and Eyad read and answer it.
+Anyone signed in sends feedback (a bug, a change, something they dislike or like) from the name menu, and Karlos reads and answers it through the admin login.
 
-**Done when:** a staff member sends feedback, Karlos or Eyad replies in the app, and the sender sees the reply. (Built and proved in `e2e/feedback.spec.ts` in demo mode, and in `supabase/tests/feedback.test.sql` on the local stack.)
+**Done when:** a staff member sends feedback, the admin login replies in the app, and the sender sees the reply. (Built and proved in `e2e/feedback.spec.ts` in demo mode, and in `supabase/tests/feedback.test.sql` on the local stack.)
 
 ## What was built
 - **Send feedback** is in the name menu (top right) for everyone, and opens `/feedback`. One box (1 to 1000 characters, with a live count), an optional type picker (**Bug**, **Idea** or **Like**, or none), and a **Keep it anonymous** tick. The sender gets one thank-you whichever way they sent it.
-- **The inbox** is `/feedback/inbox`, with a **Feedback inbox** link in the name menu for readers only. A reader sees everything: the type, the status, the sender's name (or "Anonymous"), the day, and the replies. Unanswered named feedback comes first, then newest day first. A reader can **reply** to named feedback and set its status to **Received**, **Working on it** or **Fixed** (on named or anonymous feedback). The inbox says "Anonymous feedback shows here the day after it's sent."
+- **The inbox** is `/feedback/inbox`, with a **Feedback inbox** link in the name menu for the admin login only. A reader sees everything: the type, the status, the sender's name (or "Anonymous"), the day, and the replies. Unanswered named feedback comes first, then newest day first. A reader can **reply** to named feedback and set its status to **Received**, **Working on it** or **Fixed** (on named or anonymous feedback). The inbox says "Anonymous feedback shows here the day after it's sent."
 - **My feedback** is a section on Profile (`MyFeedback.tsx`): the sender's own named feedback, its status and the replies. A small teal **dot on the name menu** shows while a reply is unseen; opening My feedback marks the replies seen.
-- **Readers.** The admin always reads feedback. Anyone else reads it only if they are in `private.feedback_readers`, which is set by direct SQL with Karlos's OK, never by an app screen or a function. The database decides (`public.can_read_feedback()`: an active admin or active reader, on a live session); the app only hides what the database would refuse. The admin's name shows as "Karlos (KP)", as everywhere else.
+- **Readers: the admin login only.** No personal login reads feedback. `private.feedback_readers` stays in the database, empty and unused (nobody is added; the migration and its pgTAP checks are unchanged). The database decides (`public.can_read_feedback()`: an active admin, or an active reader from that empty list, on a live session); the app only hides what the database would refuse. In demo mode only the demo admin reads feedback. The admin's name shows as "Karlos (KP)", as everywhere else.
 - **No push, no email, no deletion, no Realtime.** Feedback is not in the `supabase_realtime` publication (the app loads it when a page opens or after an action), is not touched by Reset demo data (real feedback stays while demo mode is on), and nothing can delete or hide a row from the app.
 - **The data layer** has a Supabase version and a demo version (`demoStore.ts`, `supabaseStore.ts`, `feedbackRows.ts`, `lib/feedbackSignals.ts` for the dot). The rules and words live in `src/domain/feedback.ts`.
 
 ## Decisions
 **Karlos, 26 Nov 2026:**
 - **Feedback** goes in the top-right name menu.
-- **Only Karlos and Eyad read it.** Eyad's reader right is a flag, not the admin role.
+- ~~Only Karlos and Eyad read it; Eyad's reader right is a flag.~~ Replaced on 28 Nov (below).
 - **Name or anonymous:** the sender's name is shown, or they tick "Keep it anonymous". His wording for the form was: "We can't reply to anonymous feedback, but we'll still read it and fix it."
 - **Replies** to named feedback, for example "We've fixed your bug, please let us know." In the app first ("My feedback" on Profile, with Received, Working on it or Fixed, and a dot on the name menu). Email copies once the domain and Resend exist.
 - The form and the inbox ship together (moved out of Phase 12 on 26 Nov).
@@ -26,12 +26,13 @@ Anyone signed in sends feedback (a bug, a change, something they dislike or like
 **Karlos, 28 Nov 2026:**
 - An **optional type picker**: Bug, Idea or Like.
 - Readers can **reply to named feedback** (confirmed).
+- **Only the admin login reads feedback** (replaces the 26 Nov note above). Karlos, in his words: Eyad, as a user, should just have the groomer permissions; he will have the admin login as a separate account, so signed in as Eyad he is a groomer on the normal permissions, and signed in as admin he sees feedback. "Please don't give him any more permissions than his normal." So no personal login is ever a reader. The reader-list mechanism stays in the database, empty and unused, and the manager refusal for reader logins (only the admin resets a reader's PIN or sets their work email) is therefore dormant. The demo store no longer has any reader list or reader-login rule.
 
 **Wording note.** Karlos's 26 Nov sentence was extended for honesty, because "anonymous" cannot promise more than the system does. The form now says (`ANONYMOUS_NOTICE` in `src/domain/feedback.ts`): "Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you. The people who run Ottobay's servers could still work out when it was sent and who sent it." Karlos has not been shown this exact sentence yet; it keeps his two clauses and adds the rest.
 
 **Advisor defaults built and awaiting Karlos's word.** The first two are marked `ADVISOR DEFAULT` in the migration and can be removed as the comments there describe:
 - **Anonymous feedback reaches readers from the next yard day.** Without this, a reader watching the inbox (or refreshing it) could time an anonymous row to the minute. `reply_feedback` and `set_feedback_status` treat such a row as "Unknown feedback." until then, the same as the inbox. To undo: remove the three marked lines (one each in `feedback_items`, `reply_feedback` and `set_feedback_status`).
-- **A manager or general manager cannot reset a feedback reader's PIN or change their work email** (the same words as the admin refusal; `log_pin_reset` and `set_work_email` each gained four marked lines). Without this, a manager could take over a reader's login and read everything. A reader still changes their own PIN with Change PIN, sets their own work email under the ordinary rules (a general manager can), and Forgot PIN works with the work email they have. The check runs after the rank checks, so someone who could not manage that person anyway gets the ordinary refusal and does not learn that they read feedback. To undo: remove the four marked lines from each function.
+- **A manager or general manager cannot reset a feedback reader's PIN or change their work email** (dormant while the reader list is empty; the same words as the admin refusal; `log_pin_reset` and `set_work_email` each gained four marked lines). Without this, a manager could take over a reader's login and read everything. A reader still changes their own PIN with Change PIN, sets their own work email under the ordinary rules (a general manager can), and Forgot PIN works with the work email they have. The check runs after the rank checks, so someone who could not manage that person anyway gets the ordinary refusal and does not learn that they read feedback. To undo: remove the four marked lines from each function.
 - **The sender cannot answer a reply** (replies go one way; they send new feedback instead).
 - **Named sends are limited to 10 per person per yard day** (counted from the feedback rows themselves). **Anonymous sends are limited to 50 per yard day for the whole shop**, held as a day and a count with no person in it.
 - **One identical confirmation** for named and anonymous sends, so the next person at a shared iPad cannot tell which it was.
@@ -56,7 +57,7 @@ Say this plainly to anyone who asks, and do not promise more.
 - **No one may query logs or system columns to identify a sender.** That includes Karlos, a worker, a reviewer or a future session. This is also a rule in `CLAUDE.md`.
 
 ## Known limits (accepted, not bugs)
-- **The admin login does not exist on live yet** (Karlos still has to run `scripts/create-admin.mjs --new` himself). Until then the only reader on live would be Eyad, once added, and nobody could reset Eyad's PIN for him (the reader rule). He can use Change PIN, or Forgot PIN once emails are on.
+- **The admin login does not exist on live yet** (Karlos has to run `scripts/create-admin.mjs --new` himself). Until it does, nobody can read feedback on live, so feedback sent there sits unread.
 - **Anyone with database, dashboard, service-role or backup access** can recover the order anonymous rows were sent in and, from the platform's logs, probably the sender. Anonymity holds for readers using the app or the API, not for them.
 - **One person can use up the shop's 50 anonymous sends** for the day, and so learn a count (how many anonymous sends the shop made that day before theirs were refused). Named sends still work.
 - **A send that runs across yard midnight** appears a few milliseconds late: it is stored with the yard day it started on, which has just ended, so readers can see it a few milliseconds after it was sent instead of the next day.
@@ -80,9 +81,9 @@ Code, security and database reviews ran on the branch: **no critical issues**. F
 - Wording: text cleaning trims invisible characters off both ends (it never removed them from the middle).
 - More pgTAP: the admin also doesn't see today's anonymous rows; `p_mine` null reads like true.
 
-## Checks (code at `388a291`)
-- `npm run test`: 780 unit tests pass, also with the time zone set to UTC.
-- `npm run test:e2e`: 121 passed, 5 skipped.
+## Checks (after the admin-only reader change)
+- `npm run test`: 781 unit tests pass, also with the time zone set to UTC.
+- `npm run test:e2e`: 121 passed, 5 skipped (one phone run of the car history test timed out under load and passed when `e2e/history.spec.ts` was re-run alone).
 - `npm run typecheck`, `npm run lint` (0 errors, the 2 known warnings in `src/state.tsx`) and `npm run build`: clean.
 - pgTAP: 783 checks across 4 files (387 in `feedback.test.sql`), on a local database rebuilt from scratch.
 
@@ -91,16 +92,16 @@ Each needs Karlos's OK by name, in this order, after the PR is merged. An opus w
 1. **Read-only pre-check of live.** Migration history ends at `booked_jobs`; there is no `public.feedback`; the private helpers exist (`private.caller`, `private.is_staff`, `private.yard_today`, `private.session_live`); the `supabase_realtime` publication is not for all tables. Stop if any of that differs.
 2. **Apply the migration** `20261206000000_feedback.sql` at a quiet time, from an LF copy of the file (live version numbers differ from the repo file names). Confirm the recorded version afterwards.
 3. **Post-check grants:** no select on the four tables for signed-in or signed-out callers; the service role has select only on `public.feedback` and `public.feedback_replies`; the seven functions execute for signed-in staff only; `private.clean_feedback_text` is not callable from the API.
-4. Create the admin login first (Karlos runs `scripts/create-admin.mjs --new` himself), so someone can reset a reader's PIN. Until it exists, a reader who forgets their PIN can only use Forgot PIN (once emails are on) or be removed from the reader list by Karlos, reset by a manager, and added back.
-5. **The one live-data step: add Eyad to `private.feedback_readers`.** Look his staff id up read-only first and expect exactly one row. Never add anyone else without Karlos's word.
-6. **Production deploy of `main`** through the Vercel API as `kavapyramids`, after the migration (the new app expects the functions).
-7. **Check** `/`, `/office`, `/groomer`, `/calendar` and `/feedback` load.
-8. **Ask everyone to reload open tabs.**
+4. **The admin login must exist on live before anyone can read feedback there.** Karlos runs `scripts/create-admin.mjs --new` himself. There is **no add-reader step**: `private.feedback_readers` stays empty.
+5. **Production deploy of `main`** through the Vercel API as `kavapyramids`, after the migration (the new app expects the functions).
+6. **Check** `/`, `/office`, `/groomer`, `/calendar` and `/feedback` load.
+7. **Ask everyone to reload open tabs.**
 
 Live data is real and demo mode is still on: never press "Reset demo data" and never run `check-live.mjs`.
 
 ## Still open
+- **Open question for Karlos: one shared admin login or a separate admin login each?** One shared login is simplest, but replies show as "Karlos (KP)" whoever wrote them. Separate admin logins show who replied. Eyad would still be a plain groomer under his own name either way.
 - **Karlos's stop point:** the full breakdown, then his OK to push and open the PR (`PR #<number> - Phase 15: feedback`).
 - **Open question for Karlos: replying to the sender's work email.** Today a reply is in the app only. Either leave it so for now, or build the email copy now and keep it switched off until the Resend secrets exist (as Forgot PIN is). Karlos asked about it on 28 Nov and has not decided.
-- **Advisor defaults** (above) await Karlos's word, especially the next-day anonymous rule and the reader-login rule, which change how the inbox and the Staff page behave.
+- **Advisor defaults** (above) await Karlos's word, especially the next-day anonymous rule, which changes how the inbox behaves (the reader-login rule is dormant while the reader list is empty).
 - **Karlos's exact approval** of the anonymous wording on the form.
