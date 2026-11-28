@@ -60,3 +60,11 @@ describe('inboxOrder', () => {
     expect(list.map((i) => i.id)).toEqual(['x', 'y'])
   })
 })
+
+describe('inboxOrder: anonymous rows on one day', () => {
+  it('come out in id order whatever order they were stored in', () => {
+    const anon = (id: string) => item({ id, anonymous: true, mine: false, senderName: null, at: null, replies: [] })
+    expect(inboxOrder([anon('c'), anon('a'), anon('b')]).map((i) => i.id)).toEqual(['a', 'b', 'c'])
+    expect(inboxOrder([anon('b'), anon('c'), anon('a')]).map((i) => i.id)).toEqual(['a', 'b', 'c'])
+  })
+})

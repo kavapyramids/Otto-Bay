@@ -56,8 +56,11 @@ export function feedbackProblem(body: string): string | null {
 export const unseenCount = (items: readonly FeedbackItem[]): number =>
   items.reduce((n, i) => n + i.replies.filter((r) => r.mine && !r.seen).length, 0)
 
-/** Unanswered named feedback first, then newest day first, named rows by time before anonymous ones (which have none). */
+/**
+ * Unanswered named feedback first, then newest day first, named rows by time before anonymous ones (which have none).
+ * Ties (anonymous rows on one day) go by id, never by the order they were stored, which could hint at when they were sent.
+ */
 export function inboxOrder(items: readonly FeedbackItem[]): FeedbackItem[] {
   const unanswered = (i: FeedbackItem) => (!i.anonymous && i.replies.length === 0 ? 0 : 1)
-  return [...items].sort((a, b) => unanswered(a) - unanswered(b) || b.day.localeCompare(a.day) || (b.at ?? '').localeCompare(a.at ?? ''))
+  return [...items].sort((a, b) => unanswered(a) - unanswered(b) || b.day.localeCompare(a.day) || (b.at ?? '').localeCompare(a.at ?? '') || a.id.localeCompare(b.id))
 }

@@ -224,6 +224,7 @@ describe('supabaseStore feedback (Phase 15)', () => {
     expect(queries.filter(([t, k]) => t === 'feedback_list' && k === 'order')).toEqual([
       ['feedback_list', 'order', ['created_on', { ascending: false }]],
       ['feedback_list', 'order', ['created_at', { ascending: false, nullsFirst: false }]],
+      ['feedback_list', 'order', ['id']],
     ])
   })
 

@@ -152,3 +152,15 @@ describe('storage', () => {
     expect(await store.myFeedback('rosie')).toEqual([])
   })
 })
+
+describe('anonymous rows on one day', () => {
+  it('come out in id order, not the order they were sent', async () => {
+    for (let i = 0; i < 6; i++) await send('rosie', `anon ${i}`, true)
+    const ids = (await store.feedbackInbox('eyad')).map((i) => i.id)
+    expect(ids).toEqual([...ids].sort())
+    // Stored in any order, they read the same.
+    const book = JSON.parse(storage.getItem(FEEDBACK_KEY)!)
+    storage.setItem(FEEDBACK_KEY, JSON.stringify({ ...book, items: [...book.items].reverse() }))
+    expect((await store.feedbackInbox('eyad')).map((i) => i.id)).toEqual(ids)
+  })
+})

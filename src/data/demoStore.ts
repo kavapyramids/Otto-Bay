@@ -206,7 +206,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       replies: f.replies.map((r) => ({ id: r.id, body: r.body, at: r.at, seen: r.seenAt !== null, mine: f.staffId === me.id, authorName: name(r.authorId) })),
     }))
     // Newest day first, then newest time; anonymous rows (no time) last within a day.
-    return items.sort((a, b) => b.day.localeCompare(a.day) || (b.at ?? '').localeCompare(a.at ?? ''))
+    // Ties (anonymous rows on one day) go by id, never by the order they were stored.
+    return items.sort((a, b) => b.day.localeCompare(a.day) || (b.at ?? '').localeCompare(a.at ?? '') || a.id.localeCompare(b.id))
   }
 
   function findFeedback(book: StoredFeedbackBook, id: string): StoredFeedback {
