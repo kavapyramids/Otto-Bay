@@ -34,7 +34,7 @@ const MAX_AGE_MS = 2 * 60_000
 /** A push still undelivered after an hour (phone off) is dropped: the board shows it anyway. */
 const TTL_SECONDS = 3600
 const VAPID_SUBJECT = 'https://groomers-bay.vercel.app'
-const TASK_COLUMNS = 'id, type, rego, priority, start_by, done_by, created_by, assigned_to, created_at, status, flagged, finish_note'
+const TASK_COLUMNS = 'id, type, rego, priority, start_by, done_by, created_by, assigned_to, created_at, status, flagged, finish_note, scheduled_for'
 
 type Row = Record<string, unknown>
 
@@ -91,7 +91,7 @@ const toTask = (r: Row): AlertTask => ({
   status: String(r.status),
   flagged: r.flagged === true,
   finishNote: (r.finish_note as string | null) ?? null,
-  // Phase 14: null (ready now) until the booked jobs migration lands and scheduled_for joins TASK_COLUMNS.
+  // Phase 14: the booked day ('YYYY-MM-DD'), or null for ready now.
   scheduledFor: (r.scheduled_for as string | null) ?? null,
 })
 
