@@ -171,11 +171,11 @@ export interface DataStore {
    * can_read_feedback(), not a role rule.
    */
   canReadFeedback(staffId: string): Promise<boolean>
-  /** Sends feedback with the person's name or anonymously (anonymous keeps no sender and no time). Refused after 10 a day. */
+  /** Sends feedback with the person's name or anonymously (anonymous keeps no sender and no time). Refused after 10 named a person a day, or 50 anonymous a day for the whole shop. */
   sendFeedback(staffId: string, draft: FeedbackDraft): Promise<void>
   /** The person's own named feedback with its replies, newest first. Anonymous feedback is never listed: nothing ties it to them. */
   myFeedback(staffId: string): Promise<FeedbackItem[]>
-  /** Everything, with its replies, newest first. Readers only (anyone else would get just their own). */
+  /** Everything, with its replies, newest first; anonymous feedback from the day after it was sent. Readers only (anyone else would get just their own). */
   feedbackInbox(staffId: string): Promise<FeedbackItem[]>
   /** A reader replies to named feedback. */
   replyFeedback(staffId: string, feedbackId: string, body: string): Promise<void>

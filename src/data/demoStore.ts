@@ -1,8 +1,8 @@
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
-import { DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
+import { ADMIN_PROBLEM, displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
@@ -29,7 +29,8 @@ function checkBookedDay(day: string, now: Date): void {
 
 /**
  * Feedback (Phase 15) is kept under its own key, apart from the sample data, so Reset demo data leaves it alone.
- * An anonymous item has no staffId and no time, and the daily count has only the person and the day, never an item.
+ * An anonymous item has no staffId and no time, only the day. The daily limits are counted from the items themselves,
+ * so nothing else is stored, and items are kept sorted by their random id, never in the order they were sent.
  */
 export const FEEDBACK_KEY = 'groomers-bay-demo-feedback-v1'
 /** Besides the admin, the sample people who read feedback (the database flags them in private.feedback_readers). */
@@ -47,8 +48,6 @@ interface StoredFeedback {
 }
 interface StoredFeedbackBook {
   items: StoredFeedback[]
-  /** Sends today per person: { day, n }. Past days are dropped on each send. */
-  sends: Record<string, { day: string; n: number }>
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -172,14 +171,20 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
   function readFeedbackBook(): StoredFeedbackBook {
     try {
       const book = JSON.parse(storage.getItem(FEEDBACK_KEY) ?? 'null') as StoredFeedbackBook | null
-      if (book && Array.isArray(book.items) && book.sends) return book
+      if (book && Array.isArray(book.items)) return { items: book.items }
     } catch {
       // Deliberate: unreadable demo feedback counts as none.
     }
-    return { items: [], sends: {} }
+    return { items: [] }
   }
 
-  const writeFeedbackBook = (book: StoredFeedbackBook) => storage.setItem(FEEDBACK_KEY, JSON.stringify(book))
+  const writeFeedbackBook = ({ items }: StoredFeedbackBook) =>
+    storage.setItem(FEEDBACK_KEY, JSON.stringify({ items: [...items].sort((a, b) => a.id.localeCompare(b.id)) }))
+
+  /** Same as the database: only the admin changes a feedback reader's login (advisor default, reader logins). */
+  function refuseReaderLogin(me: Staff, targetId: string): void {
+    if (!isAdmin(me) && DEMO_FEEDBACK_READERS.includes(targetId)) throw new Error(ADMIN_PROBLEM)
+  }
 
   const readsFeedback = (me: Staff): boolean => isAdmin(me) || DEMO_FEEDBACK_READERS.includes(me.id)
 
@@ -188,11 +193,17 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     if (!readsFeedback(me)) throw new Error('Only feedback readers can do that.')
   }
 
-  /** The stored book as the app sees it for `me`: a reader sees all of it, anyone else only their own named feedback. */
+  /**
+   * The stored book as the app sees it for `me`: a reader sees all of it, anyone else only their own named feedback.
+   * Anonymous items reach a reader from the yard day after they were sent (advisor default, as in feedback_items).
+   */
   function feedbackFor(me: Staff, onlyMine: boolean): FeedbackItem[] {
     const state = read()
+    const today = yardDate(now())
     const name = (id: string) => displayName(state.staff.find((s) => s.id === id) ?? { name: 'Someone', role: 'sales' })
-    const visible = readFeedbackBook().items.filter((f) => (readsFeedback(me) && !onlyMine) || f.staffId === me.id)
+    const visible = readFeedbackBook().items.filter(
+      (f) => f.staffId === me.id || (readsFeedback(me) && !onlyMine && (f.staffId !== null || f.day < today)),
+    )
     const items = visible.map((f): FeedbackItem => ({
       id: f.id,
       body: f.body,
@@ -203,7 +214,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       anonymous: f.staffId === null,
       mine: f.staffId !== null && f.staffId === me.id,
       senderName: f.staffId === null ? null : name(f.staffId),
-      replies: f.replies.map((r) => ({ id: r.id, body: r.body, at: r.at, seen: r.seenAt !== null, mine: f.staffId === me.id, authorName: name(r.authorId) })),
+      // A reply you wrote to your own feedback isn't new to you.
+      replies: f.replies.map((r) => ({ id: r.id, body: r.body, at: r.at, seen: r.seenAt !== null || r.authorId === f.staffId, mine: f.staffId === me.id, authorName: name(r.authorId) })),
     }))
     // Newest day first, then newest time; anonymous rows (no time) last within a day.
     // Ties (anonymous rows on one day) go by id, never by the order they were stored.
@@ -416,8 +428,9 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     // The demo has no PINs: this only checks and logs, like log_pin_reset in the database.
     async resetPin(staffId, targetId) {
       const state = read()
-      const problem = pinResetProblem(actor(state, staffId), state.staff.find((s) => s.id === targetId))
-      if (problem) throw new Error(problem)
+      const me = actor(state, staffId)
+      refuse(pinResetProblem(me, state.staff.find((s) => s.id === targetId)))
+      refuseReaderLogin(me, targetId)
       return { state: write(withLog(state, staffId, 'pin_reset', {})), pin: null }
     },
 
@@ -457,6 +470,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const me = actor(state, staffId)
       refuse(staffChangeProblem(me, target, target, state))
       refuse(ownWorkEmailProblem(me, targetId))
+      refuseReaderLogin(me, targetId)
       const emails = readEmails()
       if (clean && Object.entries(emails).some(([id, p]) => id !== targetId && p.workEmail === clean))
         throw new Error('Someone else already has that email.')
@@ -486,12 +500,12 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       if (kind !== null && !KINDS.includes(kind)) throw new Error('Pick Bug, Idea or Like, or leave it blank.')
       const book = readFeedbackBook()
       const day = yardDate(now())
-      const before = book.sends[me.id]
-      const n = (before?.day === day ? before.n : 0) + 1
-      if (n > FEEDBACK_PER_DAY) throw new Error(DAILY_LIMIT_WORDS)
+      const today = book.items.filter((f) => f.day === day && (anonymous ? f.staffId === null : f.staffId === me.id))
+      if (anonymous && today.length >= ANONYMOUS_PER_DAY) throw new Error(SHOP_LIMIT_WORDS)
+      if (!anonymous && today.length >= FEEDBACK_PER_DAY) throw new Error(DAILY_LIMIT_WORDS)
       const item: StoredFeedback = {
         id: crypto.randomUUID(),
-        body: body.trim(),
+        body: cleanFeedbackText(body),
         kind,
         status: 'received',
         day,
@@ -499,7 +513,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         staffId: anonymous ? null : me.id,
         replies: [],
       }
-      writeFeedbackBook({ items: [...book.items, item], sends: { ...book.sends, [me.id]: { day, n } } })
+      writeFeedbackBook({ items: [...book.items, item] })
     },
 
     async myFeedback(staffId) {
@@ -517,7 +531,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const book = readFeedbackBook()
       const target = findFeedback(book, feedbackId)
       if (target.staffId === null) throw new Error("We can't reply to anonymous feedback.")
-      const reply = { id: crypto.randomUUID(), body: body.trim(), at: now().toISOString(), authorId: me.id, seenAt: null }
+      const reply = { id: crypto.randomUUID(), body: cleanFeedbackText(body), at: now().toISOString(), authorId: me.id, seenAt: null }
       writeFeedbackBook({ ...book, items: book.items.map((f) => (f === target ? { ...f, replies: [...f.replies, reply] } : f)) })
     },
 

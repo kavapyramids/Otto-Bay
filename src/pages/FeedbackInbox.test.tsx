@@ -5,17 +5,22 @@ import { Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { DataStore } from '../data/store.ts'
 import FeedbackInbox from './FeedbackInbox.tsx'
-import { renderAs, sharedStore } from './feedbackTestKit.tsx'
+import { never, renderAs, sharedStore } from './feedbackTestKit.tsx'
 
 afterEach(cleanup)
 
 const show = (who: string, store: DataStore) =>
   renderAs(who, store, <Routes><Route path="/feedback/inbox" element={<FeedbackInbox />} /><Route path="/" element={<p>Home page</p>} /></Routes>, '/feedback/inbox')
 
-async function seeded() {
-  const store = sharedStore()
+let clock = new Date('2026-11-24T10:00:00+13:00')
+
+/** Rosie's named note and Martin's anonymous one, sent on the 24th; the clock is then the 25th, so both show. */
+async function seeded(options: { admin?: boolean } = {}) {
+  clock = new Date('2026-11-24T10:00:00+13:00')
+  const store = sharedStore(() => clock, options)
   await store.sendFeedback('rosie', { body: 'The map is slow', anonymous: false, kind: 'bug' })
   await store.sendFeedback('martin', { body: 'Nobody tells us anything', anonymous: true, kind: null })
+  clock = new Date('2026-11-25T08:00:00+13:00')
   return store
 }
 
@@ -71,5 +76,40 @@ describe('the feedback inbox', () => {
     show('rosie', await seeded())
     expect(await screen.findByText('Home page')).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Feedback inbox' })).toBeNull()
+  })
+})
+
+describe('the inbox and anonymous timing', () => {
+  it('shows anonymous feedback only from the next yard day, and says so', async () => {
+    const store = await seeded()
+    clock = new Date('2026-11-24T23:59:00+13:00')
+    show('eyad', store)
+    await screen.findByRole('heading', { name: 'Rosie' })
+    expect(screen.queryByRole('heading', { name: 'Anonymous' })).toBeNull()
+    expect(screen.getByText("Anonymous feedback shows here the day after it's sent.")).toBeTruthy()
+    cleanup()
+    clock = new Date('2026-11-25T00:00:00+13:00')
+    show('eyad', store)
+    expect(await screen.findByRole('heading', { name: 'Anonymous' })).toBeTruthy()
+  })
+})
+
+describe('the inbox when something goes wrong or someone else signs in', () => {
+  it('a failed reader check shows the problem and does not send a reader away', async () => {
+    const store = await seeded()
+    show('eyad', { ...store, canReadFeedback: () => Promise.reject(new Error('The board is busy. Try again.')) })
+    expect((await screen.findByRole('alert')).textContent).toBe('The board is busy. Try again.')
+    expect(screen.queryByText('Home page')).toBeNull()
+  })
+
+  it("forgets the last person's inbox as soon as someone else signs in", async () => {
+    const store = await seeded({ admin: true })
+    const { switchTo } = show('eyad', { ...store, feedbackInbox: (id) => (id === 'eyad' ? store.feedbackInbox(id) : never()) })
+    await screen.findByText('The map is slow')
+    switchTo('karlos')
+    // Karlos's page is up (his reader check passed) while his inbox is still loading: Eyad's items must be gone.
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Feedback inbox' })).toBeTruthy())
+    await new Promise((r) => setTimeout(r, 30))
+    expect(screen.queryByText('The map is slow')).toBeNull()
   })
 })

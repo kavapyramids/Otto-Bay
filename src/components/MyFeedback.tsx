@@ -14,6 +14,12 @@ import { BTN } from './TaskCard.tsx'
  * Anonymous feedback is never here: nothing ties it to you.
  */
 export default function MyFeedback() {
+  const { me } = useApp()
+  // Keyed by person, like the inbox: the last person's feedback never shows for the next one.
+  return <MyFeedbackList key={me?.id ?? ''} />
+}
+
+function MyFeedbackList() {
   const { me, store } = useApp()
   const meId = me?.id
   const [items, setItems] = useState<FeedbackItem[] | null>(null)

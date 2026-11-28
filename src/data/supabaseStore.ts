@@ -124,16 +124,12 @@ export function createSupabaseStore(db: Db): DataStore {
   }
 
   /**
-   * Feedback and its replies, newest day first (named rows by time, anonymous rows last, then by the random id so the order never hints at when an anonymous note was sent).
+   * Feedback and its replies, through the two read functions (nobody signed in reads the tables), in the database's
+   * order: newest day first, named rows by time, then anonymous rows by their random id; replies newest first.
    * ponytail: the first 1000 rows of each (the project's max rows); page it when feedback passes that.
    */
   async function readFeedback(onlyMine: boolean): Promise<FeedbackItem[]> {
-    const list = db.from('feedback_list').select('*')
-    const replies = db.from('feedback_reply_list').select('*')
-    const [rows, answers] = await Promise.all([
-      (onlyMine ? list.eq('mine', true) : list).order('created_on', { ascending: false }).order('created_at', { ascending: false, nullsFirst: false }).order('id'),
-      (onlyMine ? replies.eq('mine', true) : replies).order('created_at'),
-    ])
+    const [rows, answers] = await Promise.all([db.rpc('feedback_items', { p_mine: onlyMine }), db.rpc('feedback_reply_items', { p_mine: onlyMine })])
     return toFeedbackItems(check(rows), check(answers))
   }
 

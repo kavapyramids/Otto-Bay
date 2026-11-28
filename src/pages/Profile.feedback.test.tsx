@@ -35,3 +35,15 @@ describe('Profile: My feedback', () => {
     expect(unseenCount(await store.myFeedback('rosie'))).toBe(0)
   })
 })
+
+describe('Profile: reply dates', () => {
+  it('a reply shows the yard day it was written, not the UTC date', async () => {
+    // 12:30 UTC on the 24th is 01:30 on the 25th at the yard.
+    const store = sharedStore(() => new Date('2026-11-24T12:30:00Z'))
+    await store.sendFeedback('rosie', { body: 'Late one', anonymous: false, kind: null })
+    const [{ id }] = await store.myFeedback('rosie')
+    await store.replyFeedback('eyad', id, 'Seen it')
+    renderAs('rosie', store, <Profile />)
+    expect(await screen.findByText('Eyad, Wed 25 Nov')).toBeTruthy()
+  })
+})

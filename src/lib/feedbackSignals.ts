@@ -7,6 +7,8 @@ import { useApp } from '../state.tsx'
 /** Profile sends this once it has marked replies seen, so the name menu dot goes without waiting for the next refresh. */
 export const FEEDBACK_SEEN_EVENT = 'ottobay:feedback-seen'
 
+const NONE = { canRead: false, unseen: 0 }
+
 export interface FeedbackSignals {
   /** The person reads all feedback (a fact from the database). */
   canRead: boolean
@@ -22,7 +24,8 @@ export interface FeedbackSignals {
 export function useFeedbackSignals(me: Staff): FeedbackSignals {
   const { store } = useApp()
   const { pathname } = useLocation()
-  const [signals, setSignals] = useState<FeedbackSignals>({ canRead: false, unseen: 0 })
+  // Kept with the person they are for, so a new person on the same screen starts with nothing (not the last one's link or dot).
+  const [signals, setSignals] = useState<FeedbackSignals & { for: string }>({ for: me.id, ...NONE })
   const [refreshes, setRefreshes] = useState(0)
   const meId = me.id
 
@@ -42,7 +45,7 @@ export function useFeedbackSignals(me: Staff): FeedbackSignals {
     Promise.resolve()
       .then(() => Promise.all([store.canReadFeedback(meId), store.myFeedback(meId)]))
       .then(
-        ([canRead, mine]) => live && setSignals({ canRead, unseen: unseenCount(mine) }),
+        ([canRead, mine]) => live && setSignals({ for: meId, canRead, unseen: unseenCount(mine) }),
         () => {
           // Deliberate: see above.
         },
@@ -52,5 +55,5 @@ export function useFeedbackSignals(me: Staff): FeedbackSignals {
     }
   }, [store, meId, pathname, refreshes])
 
-  return signals
+  return signals.for === meId ? { canRead: signals.canRead, unseen: signals.unseen } : NONE
 }

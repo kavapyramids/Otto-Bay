@@ -20,7 +20,8 @@ describe('the feedback form', () => {
     await user.click(screen.getByRole('radio', { name: 'Bug' }))
     await user.type(screen.getByLabelText('Your feedback'), 'The map is slow')
     await user.click(screen.getByRole('button', { name: 'Send feedback' }))
-    expect((await screen.findByRole('status')).textContent).toBe("Thanks. We'll reply under My feedback on your Profile.")
+    expect((await screen.findByRole('status')).textContent).toBe("Thanks. We've got it. Replies to named feedback show under My feedback on your Profile.")
+    expect(screen.getByRole('link', { name: 'See My feedback' }).getAttribute('href')).toBe('/profile#my-feedback')
     expect(document.activeElement).toBe(screen.getByRole('status'))
     expect((screen.getByLabelText('Your feedback') as HTMLTextAreaElement).value).toBe('')
     expect((screen.getByRole('radio', { name: 'Bug' }) as HTMLInputElement).checked).toBe(false)
@@ -40,14 +41,13 @@ describe('the feedback form', () => {
 
   it('ticking Keep it anonymous shows the notice; the send is anonymous and says so', async () => {
     const { store, user } = await open()
-    expect(screen.queryByText(/We can't reply to anonymous feedback/)).toBeNull()
+    expect(screen.queryByText(/Anonymous feedback is saved/)).toBeNull()
     await user.click(screen.getByRole('checkbox', { name: 'Keep it anonymous' }))
-    expect(screen.getByText("We can't reply to anonymous feedback, but we'll still read it and fix it.")).toBeTruthy()
+    expect(screen.getByText("Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you.")).toBeTruthy()
     await user.type(screen.getByLabelText('Your feedback'), 'Quietly')
     await user.click(screen.getByRole('button', { name: 'Send feedback' }))
-    await waitFor(() => expect(screen.getByRole('status').textContent).toBe("Thanks. We've got it."))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe("Thanks. We've got it. Replies to named feedback show under My feedback on your Profile."))
     expect(await store.myFeedback('rosie')).toEqual([])
-    expect(await store.feedbackInbox('eyad')).toHaveLength(1)
   })
 
   it('shows a live count against 1000 and the customer-details reminder', async () => {
@@ -78,5 +78,30 @@ describe('the feedback form', () => {
     await user.click(screen.getByRole('button', { name: 'Send feedback' }))
     expect((await screen.findByRole('alert')).textContent).toBe("That's 10 for today. You can send more tomorrow.")
     expect((screen.getByLabelText('Your feedback') as HTMLTextAreaElement).value).toBe('One more')
+  })
+})
+
+describe('the confirmation, on a shared iPad', () => {
+  /** Everything above the form after a send: the next person must not be able to tell which kind it was. */
+  async function confirmationAfter(anonymous: boolean) {
+    const { user } = await open()
+    if (anonymous) await user.click(screen.getByRole('checkbox', { name: 'Keep it anonymous' }))
+    await user.type(screen.getByLabelText('Your feedback'), 'Same words')
+    await user.click(screen.getByRole('button', { name: 'Send feedback' }))
+    await screen.findByText(/^Thanks/)
+    const form = screen.getByRole('form', { name: 'Send feedback' })
+    const page = form.parentElement!
+    const above = [...page.children].slice(0, [...page.children].indexOf(form)).map((e) => e.outerHTML).join('')
+    const box = (screen.getByRole('checkbox', { name: 'Keep it anonymous' }) as HTMLInputElement).checked
+    cleanup()
+    return { above, box }
+  }
+
+  it('is the same for a named and an anonymous send, link included, and the form is reset', async () => {
+    const named = await confirmationAfter(false)
+    const anonymous = await confirmationAfter(true)
+    expect(anonymous).toEqual(named)
+    expect(named.above).toContain('See My feedback')
+    expect(named.box).toBe(false)
   })
 })

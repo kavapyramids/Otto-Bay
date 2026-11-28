@@ -3,7 +3,7 @@ import { cleanup, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { DataStore } from '../data/store.ts'
-import { renderAs, sharedStore } from '../pages/feedbackTestKit.tsx'
+import { never, renderAs, sharedStore } from '../pages/feedbackTestKit.tsx'
 import Header from './Header.tsx'
 
 afterEach(cleanup)
@@ -42,5 +42,21 @@ describe('the name menu and feedback', () => {
     await openMenu('rosie', store)
     await screen.findByRole('link', { name: 'Send feedback' })
     expect(screen.queryByText('new reply to your feedback')).toBeNull()
+  })
+})
+
+describe('the name menu after someone else signs in', () => {
+  it("drops the last person's inbox link straight away, before the new person's facts load", async () => {
+    const real = sharedStore()
+    const store: DataStore = { ...real, canReadFeedback: (who) => (who === 'eyad' ? real.canReadFeedback(who) : never()), myFeedback: (who) => (who === 'eyad' ? real.myFeedback(who) : never()) }
+    const { switchTo } = renderAs('eyad', store, <Header />)
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: /^Eyad/ }))
+    expect(await screen.findByRole('link', { name: 'Feedback inbox' })).toBeTruthy()
+    switchTo('rosie')
+    const rosie = await screen.findByRole('button', { name: /^Rosie/ })
+    if (!screen.queryByRole('link', { name: 'Send feedback' })) await user.click(rosie)
+    expect(screen.getByRole('link', { name: 'Send feedback' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Feedback inbox' })).toBeNull()
   })
 })

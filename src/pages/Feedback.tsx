@@ -2,12 +2,9 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import PageHead from '../components/PageHead.tsx'
 import { BTN_MAIN } from '../components/TaskCard.tsx'
-import { ANONYMOUS_NOTICE, FEEDBACK_MAX, KINDS, KIND_WORDS, feedbackProblem, type FeedbackKind } from '../domain/feedback.ts'
+import { ANONYMOUS_NOTICE, FEEDBACK_MAX, KINDS, KIND_WORDS, SENT_THANKS, feedbackLength, feedbackProblem, type FeedbackKind } from '../domain/feedback.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
-
-const NAMED_THANKS = "Thanks. We'll reply under My feedback on your Profile."
-const ANONYMOUS_THANKS = "Thanks. We've got it."
 
 /** Send feedback (Phase 15): an optional type, the text, and whether to put your name on it. */
 export default function Feedback() {
@@ -16,7 +13,7 @@ export default function Feedback() {
   const [body, setBody] = useState('')
   const [anonymous, setAnonymous] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
-  const [thanks, setThanks] = useState<string | null>(null)
+  const [thanks, setThanks] = useState(false)
   const [busy, setBusy] = useState(false)
   const thanksRef = useRef<HTMLParagraphElement>(null)
   const problemRef = useRef<HTMLParagraphElement>(null)
@@ -29,20 +26,21 @@ export default function Feedback() {
   }, [problem])
   if (!me) return null
 
-  const count = [...body.trim()].length
+  const count = feedbackLength(body)
   const over = count > FEEDBACK_MAX
 
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!me || busy) return
     const refused = feedbackProblem(body)
-    setThanks(null)
+    setThanks(false)
     if (refused) return setProblem(refused)
     setBusy(true)
     setProblem(null)
     try {
       await store.sendFeedback(me.id, { body, anonymous, kind })
-      setThanks(anonymous ? ANONYMOUS_THANKS : NAMED_THANKS)
+      // The same words and link either way, so the next person at a shared iPad can't tell which it was.
+      setThanks(true)
       setBody('')
       setKind(null)
       setAnonymous(false)
@@ -57,9 +55,9 @@ export default function Feedback() {
     <div className="mx-auto max-w-xl space-y-4">
       <PageHead title="Send feedback" note="A bug, an idea, or something you like." />
       <p ref={thanksRef} role="status" tabIndex={-1} className="font-semibold text-free outline-none empty:hidden">
-        {thanks}
+        {thanks && SENT_THANKS}
       </p>
-      {thanks && !anonymous && (
+      {thanks && (
         <p>
           <Link to="/profile#my-feedback" className="font-semibold text-brand-text underline">
             See My feedback

@@ -4,7 +4,7 @@ import { KindChip, ReplyList, StatusChip } from '../components/FeedbackBits.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { dayLabel } from '../domain/calendar.ts'
-import { feedbackProblem, inboxOrder, STATUSES, STATUS_WORDS, type FeedbackItem, type FeedbackStatus } from '../domain/feedback.ts'
+import { feedbackProblem, INBOX_ANONYMOUS_NOTE, inboxOrder, STATUSES, STATUS_WORDS, type FeedbackItem, type FeedbackStatus } from '../domain/feedback.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 
@@ -13,6 +13,12 @@ const FILTERS: Filter[] = ['all', ...STATUSES]
 
 /** Feedback inbox (Phase 15): readers only. Reads each item, replies to named feedback and sets its status. */
 export default function FeedbackInbox() {
+  const { me } = useApp()
+  // Keyed by person: when someone else signs in on the same screen, nothing of the last person's inbox stays.
+  return <Inbox key={me?.id ?? ''} />
+}
+
+function Inbox() {
   const { me, store } = useApp()
   const meId = me?.id
   // null until the database has said whether this person reads feedback.
@@ -40,21 +46,23 @@ export default function FeedbackInbox() {
         setReader(ok)
         if (ok) void load()
       },
-      () => live && setReader(false),
+      // A failed check is a problem to show, not a "no": a real reader stays on the page.
+      (e) => live && setProblem(words(e)),
     )
     return () => {
       live = false
     }
   }, [store, meId, load])
 
-  if (!me || reader === null) return null
-  if (!reader) return <Navigate to="/" replace />
+  if (!me || (reader === null && !problem)) return null
+  if (reader === false) return <Navigate to="/" replace />
 
   const shown = items ? inboxOrder(items).filter((i) => filter === 'all' || i.status === filter) : []
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <PageHead title="Feedback inbox" note="Named feedback you can reply to. Anonymous feedback you can only read and mark." />
+      <p className="text-sm text-ink-muted">{INBOX_ANONYMOUS_NOTE}</p>
       <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`min-h-11 rounded-sm px-3 font-semibold ${filter === f ? 'bg-ink text-surface' : 'border border-line hover:border-ink'}`}>

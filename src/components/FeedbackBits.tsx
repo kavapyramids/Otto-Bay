@@ -1,4 +1,5 @@
 import { KIND_WORDS, STATUS_WORDS, type FeedbackItem, type FeedbackReply } from '../domain/feedback.ts'
+import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { dayLabel } from '../domain/calendar.ts'
 
 const CHIP = 'inline-flex items-center rounded-full border px-2 text-sm font-semibold'
@@ -21,7 +22,7 @@ export function ReplyList({ replies, markNew = false }: { replies: FeedbackReply
       {replies.map((r) => (
         <li key={r.id}>
           <p className="text-sm text-ink-muted">
-            {r.authorName}, {dayLabel(r.at.slice(0, 10))}
+            {r.authorName}, {dayLabel(yardDate(new Date(r.at)))}
             {markNew && !r.seen && <span className={`${CHIP} ml-2 border-brand text-brand-text`}>New</span>}
           </p>
           <p className="break-words whitespace-pre-wrap">{r.body}</p>

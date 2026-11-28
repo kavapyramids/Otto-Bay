@@ -168,22 +168,17 @@ describe('supabaseStore staff writes (Phase 7)', () => {
 
 describe('supabaseStore feedback (Phase 15)', () => {
   const row = { id: 'f1', body: 'Slow map', kind: 'bug', status: 'received', created_on: '2026-11-28', created_at: '2026-11-28T09:00:00+00:00', anonymous: false, mine: true, sender_name: 'Rosie' }
-  const rep = { id: 'r1', feedback_id: 'f1', body: 'On it', created_at: '2026-11-28T10:00:00+00:00', seen_at: null, mine: true, author_name: 'Eyad' }
+  const rep = { id: 'r1', feedback_id: 'f1', body: 'On it', created_at: '2026-11-28T10:00:00+00:00', seen: false, mine: true, author_name: 'Eyad' }
 
-  /** Records every query on a view (table, then each call) and every rpc; answers from `data`, or with `fail`. */
-  function feedbackDb(data: Record<string, unknown[]> = {}, fail?: { code?: string; message: string }) {
-    const queries: [string, string, unknown[]][] = []
+  /** Records every rpc and answers from `data` (by function name), or with `fail`. Feedback is never read with `from`. */
+  function feedbackDb(data: Record<string, unknown> = {}, fail?: { code?: string; message: string }) {
     const rpcs: [string, unknown][] = []
     const from = (table: string) => {
-      const q: object = new Proxy({}, {
-        get: (_, key: string) => (key === 'then'
-          ? (done: (r: unknown) => void) => done(fail ? { data: null, error: fail } : { data: data[table] ?? [], error: null })
-          : (...args: unknown[]) => (queries.push([table, key, args]), q)),
-      })
-      return q
+      throw new Error(`feedback must not read ${table} directly`)
     }
-    const db = { from, rpc: async (name: string, args: unknown) => (rpcs.push([name, args]), { data: name === 'can_read_feedback' ? true : null, error: fail ?? null }) }
-    return { store: createSupabaseStore(db as never), queries, rpcs }
+    const answer = (name: string) => (name in data ? data[name] : name === 'can_read_feedback' ? true : null)
+    const db = { from, rpc: async (name: string, args: unknown) => (rpcs.push([name, args]), { data: fail ? null : answer(name), error: fail ?? null }) }
+    return { store: createSupabaseStore(db as never), rpcs }
   }
 
   it('canReadFeedback asks the database', async () => {
@@ -207,24 +202,22 @@ describe('supabaseStore feedback (Phase 15)', () => {
     await expect(store.sendFeedback('rosie', { body: 'x', anonymous: false, kind: null })).rejects.toThrow("That's 10 for today. You can send more tomorrow.")
   })
 
-  it('myFeedback reads only the rows and replies that are mine, and joins them', async () => {
-    const { store, queries } = feedbackDb({ feedback_list: [row], feedback_reply_list: [rep] })
+  it("myFeedback reads the two read functions for the caller's own rows, and joins them", async () => {
+    const { store, rpcs } = feedbackDb({ feedback_items: [row], feedback_reply_items: [rep] })
     const [item] = await store.myFeedback('rosie')
     expect(item.replies.map((r) => r.body)).toEqual(['On it'])
-    expect(queries.filter(([, k]) => k === 'eq')).toEqual([
-      ['feedback_list', 'eq', ['mine', true]],
-      ['feedback_reply_list', 'eq', ['mine', true]],
+    expect(rpcs).toEqual([
+      ['feedback_items', { p_mine: true }],
+      ['feedback_reply_items', { p_mine: true }],
     ])
   })
 
-  it('feedbackInbox reads everything the views give, newest day first, anonymous rows (no time) last in a day', async () => {
-    const { store, queries } = feedbackDb({ feedback_list: [row], feedback_reply_list: [] })
-    expect(await store.feedbackInbox('eyad')).toHaveLength(1)
-    expect(queries.some(([, k]) => k === 'eq')).toBe(false)
-    expect(queries.filter(([t, k]) => t === 'feedback_list' && k === 'order')).toEqual([
-      ['feedback_list', 'order', ['created_on', { ascending: false }]],
-      ['feedback_list', 'order', ['created_at', { ascending: false, nullsFirst: false }]],
-      ['feedback_list', 'order', ['id']],
+  it('feedbackInbox asks for everything and keeps the order the database gives', async () => {
+    const { store, rpcs } = feedbackDb({ feedback_items: [{ ...row, id: 'b' }, { ...row, id: 'a' }], feedback_reply_items: [] })
+    expect((await store.feedbackInbox('eyad')).map((i) => i.id)).toEqual(['b', 'a'])
+    expect(rpcs).toEqual([
+      ['feedback_items', { p_mine: false }],
+      ['feedback_reply_items', { p_mine: false }],
     ])
   })
 

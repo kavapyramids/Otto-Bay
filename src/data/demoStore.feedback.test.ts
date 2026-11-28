@@ -9,6 +9,7 @@ function memoryStorage() {
     getItem: (key: string) => items.get(key) ?? null,
     setItem: (key: string, value: string) => void items.set(key, value),
     removeItem: (key: string) => void items.delete(key),
+    keys: () => [...items.keys()],
   }
 }
 
@@ -42,11 +43,33 @@ describe('sending', () => {
   it('anonymous feedback stores no sender and no time, and is never in the sender My feedback', async () => {
     await send('rosie', 'Nobody tells us anything', true)
     expect(await store.myFeedback('rosie')).toEqual([])
+    clock = new Date('2026-11-25T10:00:00')
     const [item] = await store.feedbackInbox('eyad')
     expect(item).toMatchObject({ anonymous: true, mine: false, senderName: null, at: null, day: '2026-11-24' })
-    const stored = JSON.stringify(JSON.parse(storage.getItem(FEEDBACK_KEY)!).items)
+    const stored = storage.getItem(FEEDBACK_KEY)!
     expect(stored).not.toContain('rosie')
     expect(stored).not.toContain('T10:00')
+  })
+
+  it('keeps no record of who sent anonymous feedback anywhere in storage, not even a count', async () => {
+    for (let i = 0; i < 3; i++) await send('rosie', `anon ${i}`, true)
+    for (const key of storage.keys()) {
+      if (key === DEMO_KEY) continue // the sample data names everyone already
+      expect(storage.getItem(key)).not.toContain('rosie')
+    }
+    expect(Object.keys(JSON.parse(storage.getItem(FEEDBACK_KEY)!))).toEqual(['items'])
+  })
+
+  it('stores items sorted by id, never in the order they were sent', async () => {
+    for (let i = 0; i < 6; i++) await send(i % 2 ? 'rosie' : 'martin', `note ${i}`, i % 3 === 0)
+    const ids = JSON.parse(storage.getItem(FEEDBACK_KEY)!).items.map((i: { id: string }) => i.id)
+    expect(ids).toEqual([...ids].sort())
+  })
+
+  it('cleans invisible characters like the database', async () => {
+    await expect(send('rosie', '\u200B\uFEFF')).rejects.toThrow('Write something first.')
+    await send('rosie', '\u200BThe map\u00A0')
+    expect((await store.myFeedback('rosie'))[0].body).toBe('The map')
   })
 
   it('refuses blank, over-long and unknown-kind text in the database words, and stores nothing', async () => {
@@ -56,14 +79,23 @@ describe('sending', () => {
     expect(await store.myFeedback('rosie')).toEqual([])
   })
 
-  it('allows 10 a day (named and anonymous together), refuses the 11th, and resets the next yard day', async () => {
-    for (let i = 0; i < 5; i++) await send('rosie', `named ${i}`)
-    for (let i = 0; i < 5; i++) await send('rosie', `anon ${i}`, true)
+  it('allows 10 named a person a day, refuses the 11th, and resets the next yard day; anonymous sends are apart', async () => {
+    for (let i = 0; i < 10; i++) await send('rosie', `named ${i}`)
     await expect(send('rosie', 'one more')).rejects.toThrow("That's 10 for today. You can send more tomorrow.")
+    await send('rosie', 'anonymous still goes', true)
     await send('martin', 'someone else is fine')
     clock = new Date('2026-11-25T10:00:00')
     await send('rosie', 'a new day')
     expect((await store.myFeedback('rosie')).map((i) => i.body)).toContain('a new day')
+  })
+
+  it('allows 50 anonymous a day for the whole shop, then refuses with its own words; named still goes', async () => {
+    for (let i = 0; i < 50; i++) await send(i % 2 ? 'rosie' : 'martin', `anon ${i}`, true)
+    await expect(send('kiz', 'the 51st', true)).rejects.toThrow("That's enough anonymous feedback for today. Send it with your name, or try again tomorrow.")
+    await send('kiz', 'with my name')
+    clock = new Date('2026-11-25T10:00:00')
+    await send('kiz', 'anonymous tomorrow', true)
+    expect((await store.feedbackInbox('eyad')).filter((i) => i.anonymous)).toHaveLength(50)
   })
 
   it('a turned-off login cannot send', async () => {
@@ -77,6 +109,8 @@ describe('reading', () => {
     await send('rosie', 'from Rosie')
     await send('martin', 'from Martin')
     await send('martin', 'anon', true)
+    expect((await store.feedbackInbox('eyad')).map((i) => i.body).sort()).toEqual(['from Martin', 'from Rosie'])
+    clock = new Date('2026-11-25T10:00:00')
     expect((await store.feedbackInbox('eyad')).map((i) => i.body).sort()).toEqual(['anon', 'from Martin', 'from Rosie'])
     expect((await store.feedbackInbox('rosie')).map((i) => i.body)).toEqual(['from Rosie'])
     expect(await store.myFeedback('eyad')).toEqual([])
@@ -89,7 +123,17 @@ describe('reading', () => {
     await send('martin', 'anon', true)
     clock = new Date('2026-11-25T11:00:00')
     await send('martin', 'new late')
+    clock = new Date('2026-11-26T09:00:00')
     expect((await store.feedbackInbox('eyad')).map((i) => i.body)).toEqual(['new late', 'new early', 'anon', 'old'])
+  })
+
+  it('readers see anonymous feedback only from the yard day after it was sent (yard midnight, not UTC)', async () => {
+    clock = new Date('2026-11-24T10:59:00Z') // 23:59 on the 24th at the yard
+    await send('rosie', 'late night', true)
+    clock = new Date('2026-11-24T10:59:59Z')
+    expect(await store.feedbackInbox('eyad')).toEqual([])
+    clock = new Date('2026-11-24T11:00:00Z') // yard midnight
+    expect((await store.feedbackInbox('karlos')).map((i) => i.body)).toEqual(['late night'])
   })
 
   it('the admin shows as Karlos (KP)', async () => {
@@ -108,15 +152,24 @@ describe('replying, status and the unseen mark', () => {
     await store.replyFeedback('eyad', id, 'We are looking at it')
     const [mine] = await store.myFeedback('rosie')
     expect(mine.replies).toMatchObject([{ body: 'We are looking at it', authorName: 'Eyad', seen: false, mine: true }])
+    expect(Object.keys(mine.replies[0]).sort()).toEqual(['at', 'authorName', 'body', 'id', 'mine', 'seen'])
     await store.markFeedbackSeen('martin')
     expect((await store.myFeedback('rosie'))[0].replies[0].seen).toBe(false)
     await store.markFeedbackSeen('rosie')
     expect((await store.myFeedback('rosie'))[0].replies[0].seen).toBe(true)
   })
 
+  it('a reply a reader writes to their own feedback is not new to them', async () => {
+    await send('eyad', 'note to self')
+    const [{ id }] = await store.myFeedback('eyad')
+    await store.replyFeedback('eyad', id, 'done')
+    expect((await store.myFeedback('eyad'))[0].replies[0].seen).toBe(true)
+  })
+
   it('refuses a reply from a non-reader, to anonymous or unknown feedback, and blank text', async () => {
     await send('rosie', 'named')
     await send('rosie', 'anon', true)
+    clock = new Date('2026-11-25T10:00:00')
     const items = await store.feedbackInbox('eyad')
     const named = items.find((i) => !i.anonymous)!
     const anon = items.find((i) => i.anonymous)!
@@ -129,6 +182,7 @@ describe('replying, status and the unseen mark', () => {
   it('a reader sets the status, on named or anonymous feedback; others cannot; bad words are refused', async () => {
     await send('rosie', 'named')
     await send('rosie', 'anon', true)
+    clock = new Date('2026-11-25T10:00:00')
     const items = await store.feedbackInbox('eyad')
     for (const i of items) await store.setFeedbackStatus('eyad', i.id, 'working')
     expect((await store.feedbackInbox('eyad')).every((i) => i.status === 'working')).toBe(true)
@@ -156,11 +210,23 @@ describe('storage', () => {
 describe('anonymous rows on one day', () => {
   it('come out in id order, not the order they were sent', async () => {
     for (let i = 0; i < 6; i++) await send('rosie', `anon ${i}`, true)
+    clock = new Date('2026-11-25T10:00:00')
     const ids = (await store.feedbackInbox('eyad')).map((i) => i.id)
     expect(ids).toEqual([...ids].sort())
     // Stored in any order, they read the same.
     const book = JSON.parse(storage.getItem(FEEDBACK_KEY)!)
     storage.setItem(FEEDBACK_KEY, JSON.stringify({ ...book, items: [...book.items].reverse() }))
     expect((await store.feedbackInbox('eyad')).map((i) => i.id)).toEqual(ids)
+  })
+})
+
+describe('reader logins (advisor default)', () => {
+  it("only the admin resets a reader's PIN or sets their work email", async () => {
+    await expect(store.resetPin('tracy', 'eyad')).rejects.toThrow('This login is managed by KP Enterprise.')
+    await expect(store.resetPin('rj', 'eyad')).rejects.toThrow('This login is managed by KP Enterprise.')
+    await expect(store.setWorkEmail('rj', 'eyad', 'boss@example.com')).rejects.toThrow('This login is managed by KP Enterprise.')
+    await store.resetPin('karlos', 'eyad')
+    await store.setWorkEmail('karlos', 'eyad', 'eyad@example.com')
+    await store.resetPin('tracy', 'charlie')
   })
 })
