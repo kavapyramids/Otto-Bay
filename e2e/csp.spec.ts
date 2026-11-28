@@ -80,3 +80,38 @@ test('fonts come from the site itself: no Google host in the policy, no request 
   expect([...hosts].filter((h) => /google|gstatic/i.test(h))).toEqual([])
   expect([...hosts]).toEqual([new URL(origin).host])
 })
+
+test('macrons are drawn in the app fonts (the Latin-extended files), and only downloaded when a page shows one', async ({ page }) => {
+  const files = new Set<string>()
+  page.on('request', (r) => new URL(r.url()).pathname.startsWith('/fonts/') && files.add(new URL(r.url()).pathname))
+  await page.goto(origin + '/')
+  await page.evaluate(() => document.fonts.ready)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  // A screen with no such character never asks for them.
+  expect([...files].filter((f) => f.includes('latin-ext'))).toEqual([])
+
+  const text = 'Tāmati Hōhepa Pūkeko Īhaka Ēnoka'
+  const widths = await page.evaluate(async (t) => {
+    const measure = (family: string, weight: number) => {
+      const span = document.createElement('span')
+      span.style.cssText = `position:absolute;visibility:hidden;white-space:nowrap;font-size:20px;font-weight:${weight};font-family:${family}`
+      span.textContent = t
+      document.body.append(span)
+      const w = span.getBoundingClientRect().width
+      span.remove()
+      return w
+    }
+    const out: Record<string, { serif: number; monospace: number }> = {}
+    for (const [name, weight] of [['Outfit', 700], ['Inter', 400], ['JetBrains Mono', 600]] as const) {
+      await document.fonts.load(`${weight} 20px "${name}"`, t)
+      // The same text with two different fallbacks behind the app font: the width only matches if the app font drew every character itself.
+      out[name] = { serif: measure(`"${name}", serif`, weight), monospace: measure(`"${name}", monospace`, weight) }
+    }
+    return out
+  }, text)
+  for (const [name, w] of Object.entries(widths)) expect(w.serif, `${name} drew the macrons itself`).toBeCloseTo(w.monospace, 3)
+  expect([...files].filter((f) => f.includes('latin-ext')).sort()).toEqual(['/fonts/Inter-latin-ext.woff2', '/fonts/JetBrainsMono-latin-ext.woff2', '/fonts/Outfit-latin-ext.woff2'])
+  const faces = await page.evaluate(() => [...document.fonts].filter((f) => f.status === 'loaded' && /U\+0?100-/i.test(f.unicodeRange)).map((f) => `${f.family.replaceAll('"', '')} ${f.weight}`).sort())
+  // (Faces that share a file are marked loaded together, so a sibling weight may appear too.)
+  expect(faces).toEqual(expect.arrayContaining(['Inter 400', 'JetBrains Mono 600', 'Outfit 700']))
+})
