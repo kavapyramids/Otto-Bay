@@ -27,6 +27,7 @@ const draft: TaskDraft = {
   startBy: null,
   doneBy: null,
   assignedTo: 'eyad',
+  scheduledFor: null,
 }
 
 const byId = (state: AppState, id: string) => state.tasks.find((t) => t.id === id)!
@@ -715,5 +716,58 @@ describe('the demo admin (Phase 13)', () => {
     await expect(admin.reset('tracy')).rejects.toThrow('You are not allowed to do that.')
     await expect(admin.reset(ADMIN.id)).resolves.toBeTruthy()
     await expect(admin.reset('rj')).resolves.toBeTruthy()
+  })
+})
+
+describe('booked jobs (Phase 14)', () => {
+  const tomorrow = '2026-11-25'
+  const book = (day: string | null) => store.createTask('rosie', { ...draft, scheduledFor: day })
+  const changes = { details: 'x', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'eyad' }
+
+  it('stores the booked day and refuses a start before its day', async () => {
+    const { state, taskId } = await book(tomorrow)
+    expect(byId(state, taskId!).scheduledFor).toBe(tomorrow)
+    await expect(store.startTask('eyad', taskId!)).rejects.toThrow(/booked for Wednesday 25 November/)
+    const onTheDay = createDemoStore(storage, () => new Date('2026-11-25T00:30:00'))
+    expect(byId(await onTheDay.startTask('eyad', taskId!), taskId!).status).toBe('in_progress')
+  })
+
+  it('does not ask the busy question for a booked job', async () => {
+    const first = await store.createTask('rosie', draft)
+    await store.startTask('eyad', first.taskId!)
+    await expect(book(null)).rejects.toThrow(/busy/)
+    await expect(book(tomorrow)).resolves.toMatchObject({ taskId: expect.any(String) })
+  })
+
+  it('refuses a past day and more than 90 days ahead; allows today and day 90', async () => {
+    await expect(book('2026-11-23')).rejects.toThrow("A job can't be booked for a day that has passed.")
+    await expect(book('2027-02-23')).rejects.toThrow('A job can be booked up to 90 days ahead.')
+    await expect(book('2027-02-22')).resolves.toBeDefined()
+    await expect(book('2026-11-24')).resolves.toBeDefined()
+  })
+
+  it('edit keeps the day when left out, changes it, clears it, and checks only a changed day', async () => {
+    const { taskId } = await book(tomorrow)
+    let state = await store.updateTask('rosie', taskId!, changes, null)
+    expect(byId(state, taskId!).scheduledFor).toBe(tomorrow)
+    state = await store.updateTask('rosie', taskId!, { ...changes, scheduledFor: '2026-11-30' }, byId(state, taskId!).editedAt)
+    expect(byId(state, taskId!).scheduledFor).toBe('2026-11-30')
+    await expect(store.updateTask('rosie', taskId!, { ...changes, scheduledFor: '2026-11-01' }, byId(state, taskId!).editedAt)).rejects.toThrow(/passed/)
+    state = await store.updateTask('rosie', taskId!, { ...changes, scheduledFor: null }, byId(state, taskId!).editedAt)
+    expect(byId(state, taskId!).scheduledFor).toBeNull()
+  })
+
+  it('re-saving an unchanged day that has since passed is allowed', async () => {
+    const { taskId } = await book(tomorrow)
+    const later = createDemoStore(storage, () => new Date('2026-11-27T09:00:00'))
+    expect(byId(await later.updateTask('rosie', taskId!, { ...changes, scheduledFor: tomorrow }, null), taskId!).details).toBe('x')
+  })
+
+  it('demo data saved before Phase 14 (no booked day) reads as ready now', async () => {
+    const { taskId } = await book(null)
+    const raw = JSON.parse(storage.getItem(DEMO_KEY)!) as AppState
+    for (const t of raw.tasks) delete (t as Partial<typeof t>).scheduledFor
+    storage.setItem(DEMO_KEY, JSON.stringify(raw))
+    expect(byId(await store.load(), taskId!).scheduledFor).toBeNull()
   })
 })

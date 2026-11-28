@@ -75,8 +75,7 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   flagged: r.flagged,
   editedAt: r.edited_at,
   assignedTo: r.assigned_to,
-  // Phase 14: becomes r.scheduled_for once the booked jobs migration adds the column.
-  scheduledFor: null,
+  scheduledFor: r.scheduled_for,
 })
 
 export const toLog = (r: Row<'task_log'>): LogEntry => ({
@@ -99,6 +98,7 @@ export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'cre
     ...(draft.doneBy && { p_done_by: draft.doneBy }),
     ...(choice && { p_choice: choice }),
     ...(draft.assignedTo && { p_assigned_to: draft.assignedTo }),
+    ...(draft.scheduledFor && { p_scheduled_for: draft.scheduledFor }),
   }
 }
 
@@ -116,6 +116,8 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEdi
     p_done_by: changes.doneBy,
     p_expected_edited_at: expectedEditedAt,
     p_assigned_to: changes.assignedTo,
+    // update_task takes the full value: null (or a change that leaves it out) clears the booked day.
+    p_scheduled_for: changes.scheduledFor ?? null,
   } as Args<'update_task'>
 }
 

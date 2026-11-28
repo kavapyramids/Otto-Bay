@@ -1,3 +1,5 @@
+import { addDays, format, parseISO } from 'date-fns'
+import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
 import { can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
@@ -17,6 +19,17 @@ const KEY = DEMO_KEY
 /** Work emails and email switches, by staff id (Phase 10). Kept apart from the rest, like the staff_emails table. */
 const EMAILS_KEY = `${DEMO_KEY}-emails`
 const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false }
+
+/** Same words as create_task and update_task in the database. */
+const BOOKED_PAST = "A job can't be booked for a day that has passed."
+const BOOKED_TOO_FAR = 'A job can be booked up to 90 days ahead.'
+const BOOKING_DAYS = 90
+
+function checkBookedDay(day: string, now: Date): void {
+  const today = yardDate(now)
+  if (day < today) throw new Error(BOOKED_PAST)
+  if (day > format(addDays(parseISO(today), BOOKING_DAYS), 'yyyy-MM-dd')) throw new Error(BOOKED_TOO_FAR)
+}
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -46,7 +59,9 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     if (raw) {
       try {
         const state = JSON.parse(raw) as AppState
-        if (Array.isArray(state.tasks) && Array.isArray(state.staff)) return withAdminOnlyIfAsked({ ...state, photos })
+        // Demo data saved before Phase 14 has no booked day: a missing one reads as null (ready now).
+        if (Array.isArray(state.tasks) && Array.isArray(state.staff))
+          return withAdminOnlyIfAsked({ ...state, tasks: state.tasks.map((t) => ({ ...t, scheduledFor: t.scheduledFor ?? null })), photos })
       } catch {
         // Deliberate: unreadable demo data falls back to the seed, the same as pressing reset.
       }
@@ -166,9 +181,10 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         flagged: false,
         editedAt: null,
         assignedTo: draft.assignedTo,
-        scheduledFor: null,
+        scheduledFor: draft.scheduledFor ?? null,
       }
-      const placed = placeRequest(state.tasks, state.staff, task, choice)
+      if (task.scheduledFor !== null) checkBookedDay(task.scheduledFor, now())
+      const placed = placeRequest(state.tasks, state.staff, task, choice, now())
       const taskId = placed.outcome === 'self' ? null : task.id
       const next = write(
         withLog({ ...state, tasks: placed.tasks }, staffId, taskId ? 'created' : 'sorted_myself', { taskId, rego: draft.rego }),
@@ -219,6 +235,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const state = read()
       allow(canEdit(actor(state, staffId), findTask(state, taskId)))
       // Tidied the same way as update_task in the database.
+      const day = changes.scheduledFor
+      if (day && day !== findTask(state, taskId).scheduledFor) checkBookedDay(day, now())
       const tidy = { ...changes, details: changes.details.trim(), rego: changes.rego?.trim().toUpperCase() || null }
       const tasks = editTask(state.tasks, state.staff, taskId, tidy, now(), expectedEditedAt)
       return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))
