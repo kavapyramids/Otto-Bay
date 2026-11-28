@@ -9,13 +9,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Ottobay rebrand (28 Nov 2026, PR #22 brand kit and PR #23 app rebrand, merged into `main` at `665695a`; production deploy of the rebrand: not confirmed in these notes)
+### Ottobay rebrand (live 28 Nov 2026, PR #22 brand kit, PR #23 app rebrand, PR #25 fix)
 - **New name and look:** Groomers Bay is now **Ottobay**, with its own look so it works on any yard instead of Miles Toyota's colours. Teal on dark asphalt; Outfit, Inter and JetBrains Mono
 - **New logo:** the Window line wordmark (the o's are wheels, one teal bar joins the t's), a new app icon, and the wheel as the browser tab icon
 - **Teal is the brand, red means a problem:** main buttons, the current tab, the picked bay, focus rings and Busy are teal. Errors, overdue times, flags, high priority, needs a groom and Cancel job stay red
 - **Dark mode:** the teal button has dark text; pop-ups stay lighter than the page; the phone's top bar is #111D24
-- **Everywhere a person sees the name:** tab titles, the sign-in screen, the home screen name and icons, notifications, error messages, the History CSV (`ottobay-history-<date>.csv`) and the email wording (live only after the Edge Functions are redeployed)
+- **Everywhere a person sees the name:** tab titles, the sign-in screen, the home screen name and icons, notifications, error messages, the History CSV (`ottobay-history-<date>.csv`) and the email wording (`forgot-pin` v6 and `send-alerts` v11 redeployed 28 Nov)
 - **Not renamed:** the web address, the Vercel and Supabase projects, the repo, database names and saved settings keys
+- **Fix (PR #25):** the PIN and code boxes on sign-in, Change PIN and the reset page fill their card again on phones (the wider mono font had pushed them past the edge)
 - **Tests:** 634 unit tests; 105 end-to-end tests passed, 4 skipped (one phone history test failed once on timing and passed 3 of 3 on re-run); every colour pair checked for contrast in both themes
 
 ### Emailed sign-in code (live 28 Nov 2026, PR #21)
