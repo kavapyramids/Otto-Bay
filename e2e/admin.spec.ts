@@ -3,15 +3,15 @@ import { openTab, switchPerson } from './helpers.ts'
 
 /** Phase 13: the KP admin (demo store only, switched on with ?admin on the first page load). */
 
-test('the admin has five tabs, works an Any groomer job, and no manager can see it', async ({ page }) => {
+test('the admin has six tabs, works an Any groomer job, and no manager can see it', async ({ page }) => {
   await page.goto('/?admin')
   await page.getByRole('button', { name: /^Karlos/ }).click()
 
-  // Lands on Office, with all five tabs in order.
+  // Lands on Office, with all six tabs in order.
   await expect(page.getByRole('heading', { name: 'Office', level: 1 })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Dashboards' })
-  await expect(nav.getByRole('link')).toHaveText(['My jobs', 'Map', 'Office', 'Reports', 'Staff'])
-  // The five tabs must all fit inside the screen width (375px on the phone project).
+  await expect(nav.getByRole('link')).toHaveText(['My jobs', 'Map', 'Calendar', 'Office', 'Reports', 'Staff'])
+  // The six tabs must all fit inside the screen width (375px on the phone project).
   const bar = (await nav.boundingBox())!
   expect(bar.x + bar.width).toBeLessThanOrEqual(page.viewportSize()!.width)
 
