@@ -165,3 +165,81 @@ describe('supabaseStore staff writes (Phase 7)', () => {
     ])
   })
 })
+
+describe('supabaseStore feedback (Phase 15)', () => {
+  const row = { id: 'f1', body: 'Slow map', kind: 'bug', status: 'received', created_on: '2026-11-28', created_at: '2026-11-28T09:00:00+00:00', anonymous: false, mine: true, sender_name: 'Rosie' }
+  const rep = { id: 'r1', feedback_id: 'f1', body: 'On it', created_at: '2026-11-28T10:00:00+00:00', seen: false, mine: true, author_name: 'Eyad' }
+
+  /** Records every rpc and answers from `data` (by function name), or with `fail`. Feedback is never read with `from`. */
+  function feedbackDb(data: Record<string, unknown> = {}, fail?: { code?: string; message: string }) {
+    const rpcs: [string, unknown][] = []
+    const from = (table: string) => {
+      throw new Error(`feedback must not read ${table} directly`)
+    }
+    const answer = (name: string) => (name in data ? data[name] : name === 'can_read_feedback' ? true : null)
+    const db = { from, rpc: async (name: string, args: unknown) => (rpcs.push([name, args]), { data: fail ? null : answer(name), error: fail ?? null }) }
+    return { store: createSupabaseStore(db as never), rpcs }
+  }
+
+  it('canReadFeedback asks the database', async () => {
+    const { store, rpcs } = feedbackDb()
+    expect(await store.canReadFeedback('rj')).toBe(true)
+    expect(rpcs).toEqual([['can_read_feedback', undefined]])
+  })
+
+  it('sendFeedback sends the text, whether it is anonymous and the kind (left out when none)', async () => {
+    const { store, rpcs } = feedbackDb()
+    await store.sendFeedback('rosie', { body: '  Slow map  ', anonymous: false, kind: 'bug' })
+    await store.sendFeedback('rosie', { body: 'Nice', anonymous: true, kind: null })
+    expect(rpcs).toEqual([
+      ['send_feedback', { p_body: '  Slow map  ', p_anonymous: false, p_kind: 'bug' }],
+      ['send_feedback', { p_body: 'Nice', p_anonymous: true }],
+    ])
+  })
+
+  it('a send refused by the database shows its words', async () => {
+    const { store } = feedbackDb({}, { code: 'P0001', message: "That's 10 for today. You can send more tomorrow." })
+    await expect(store.sendFeedback('rosie', { body: 'x', anonymous: false, kind: null })).rejects.toThrow("That's 10 for today. You can send more tomorrow.")
+  })
+
+  it("myFeedback reads the two read functions for the caller's own rows, and joins them", async () => {
+    const { store, rpcs } = feedbackDb({ feedback_items: [row], feedback_reply_items: [rep] })
+    const [item] = await store.myFeedback('rosie')
+    expect(item.replies.map((r) => r.body)).toEqual(['On it'])
+    expect(rpcs).toEqual([
+      ['feedback_items', { p_mine: true }],
+      ['feedback_reply_items', { p_mine: true }],
+    ])
+  })
+
+  it('feedbackInbox asks for everything and keeps the order the database gives', async () => {
+    const { store, rpcs } = feedbackDb({ feedback_items: [{ ...row, id: 'b' }, { ...row, id: 'a' }], feedback_reply_items: [] })
+    expect((await store.feedbackInbox('eyad')).map((i) => i.id)).toEqual(['b', 'a'])
+    expect(rpcs).toEqual([
+      ['feedback_items', { p_mine: false }],
+      ['feedback_reply_items', { p_mine: false }],
+    ])
+  })
+
+  it('a read the database refuses with its own words shows them; anything else is the plain fallback', async () => {
+    await expect(feedbackDb({}, { code: 'P0001', message: 'Only feedback readers can do that.' }).store.feedbackInbox('rosie')).rejects.toThrow('Only feedback readers can do that.')
+    await expect(feedbackDb({}, { code: '42P01', message: 'relation "feedback" does not exist' }).store.myFeedback('rosie')).rejects.toThrow('Something went wrong. Try again.')
+  })
+
+  it('reply, status and seen call their functions', async () => {
+    const { store, rpcs } = feedbackDb()
+    await store.replyFeedback('eyad', 'f1', 'Fixed it')
+    await store.setFeedbackStatus('eyad', 'f1', 'working')
+    await store.markFeedbackSeen('rosie')
+    expect(rpcs).toEqual([
+      ['reply_feedback', { p_feedback: 'f1', p_body: 'Fixed it' }],
+      ['set_feedback_status', { p_feedback: 'f1', p_status: 'working' }],
+      ['mark_feedback_seen', undefined],
+    ])
+  })
+
+  it('a reply the database refuses shows its words', async () => {
+    const { store } = feedbackDb({}, { code: 'P0001', message: "We can't reply to anonymous feedback." })
+    await expect(store.replyFeedback('eyad', 'f1', 'x')).rejects.toThrow("We can't reply to anonymous feedback.")
+  })
+})

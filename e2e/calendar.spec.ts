@@ -1,25 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
-import { lane, openAccountMenu, openTab, pickFor, sendJob, switchPerson } from './helpers.ts'
+import { justAfterYardMidnight, lane, openAccountMenu, openTab, pickFor, sendJob, switchPerson, yardDayAhead } from './helpers.ts'
 
 /** Phase 14: a job booked for a later day lives in the Calendar until yard midnight on its day, then joins the board. */
-
-const YARD = 'Pacific/Auckland'
-const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: YARD, year: 'numeric', month: '2-digit', day: '2-digit' })
-const yardDay = (t: number) => dayFmt.format(new Date(t))
-
-/** The yard date n days after the yard's today (via noon UTC, so no daylight-saving slip). */
-function yardDayAhead(n: number): string {
-  const d = new Date(`${yardDay(Date.now())}T12:00:00Z`)
-  d.setUTCDate(d.getUTCDate() + n)
-  return d.toISOString().slice(0, 10)
-}
-
-/** An instant a few minutes after yard midnight at the start of `day`. */
-function justAfterYardMidnight(day: string): number {
-  let t = Date.parse(`${day}T00:00:00Z`) - 14 * 3_600_000
-  while (yardDay(t) < day) t += 600_000
-  return t + 300_000
-}
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)

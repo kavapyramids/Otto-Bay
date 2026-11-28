@@ -5,6 +5,8 @@ import { RouterProvider } from 'react-router/dom'
 import './index.css'
 import App from './App.tsx'
 import Calendar from './pages/Calendar.tsx'
+import Feedback from './pages/Feedback.tsx'
+import FeedbackInbox from './pages/FeedbackInbox.tsx'
 import ErrorScreen from './components/ErrorScreen.tsx'
 import GroomerDashboard from './pages/GroomerDashboard.tsx'
 import History from './pages/History.tsx'
@@ -42,6 +44,8 @@ const router = createBrowserRouter([
       { path: 'yards/edit', Component: YardEditor },
       { path: 'history', Component: History },
       { path: 'staff', Component: Staff },
+      { path: 'feedback', Component: Feedback },
+      { path: 'feedback/inbox', Component: FeedbackInbox },
       { path: 'profile', Component: Profile },
       { path: 'reset-pin', Component: ResetPin },
       { path: 'pin', element: <Navigate to="/profile#change-pin" replace /> },

@@ -4,7 +4,9 @@ import { Link, NavLink, useLocation } from 'react-router'
 import { can, canManageStaff, isAdmin } from '../domain/permissions.ts'
 import type { ShiftStatus, Staff } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
+import { FeedbackMenuLinks, NewReplyDot } from './FeedbackMenuBits.tsx'
 import RegoSearch from './RegoSearch.tsx'
+import { useFeedbackSignals } from '../lib/feedbackSignals.ts'
 
 const SHIFTS: [ShiftStatus, string][] = [
   ['on_shift', 'On shift'],
@@ -94,6 +96,7 @@ function AccountMenu({ me }: { me: Staff }) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const isGroomer = me.role === 'groomer'
+  const { canRead, unseen } = useFeedbackSignals(me)
   const shift = SHIFTS.find(([v]) => v === me.shiftStatus)?.[1]
   const close = () => setOpen(false)
   const wrapper = useRef<HTMLDivElement>(null)
@@ -132,7 +135,7 @@ function AccountMenu({ me }: { me: Staff }) {
         aria-expanded={open}
         aria-controls="account-menu"
         onClick={() => setOpen((o) => !o)}
-        className="flex h-11 items-center gap-2 rounded-full border border-line bg-surface pr-2 pl-1.5 font-semibold hover:border-ink"
+        className="relative flex h-11 items-center gap-2 rounded-full border border-line bg-surface pr-2 pl-1.5 font-semibold hover:border-ink"
       >
         <span aria-hidden className="grid size-8 place-items-center rounded-full bg-ink font-display text-surface">
           {me.name.charAt(0).toUpperCase()}
@@ -145,6 +148,7 @@ function AccountMenu({ me }: { me: Staff }) {
           </span>
         )}
         <ChevronDown className="size-4" aria-hidden />
+        {unseen > 0 && <NewReplyDot className="absolute -top-0.5 -right-0.5" />}
       </button>
       {open && (
         <div id="account-menu" className="absolute top-full right-0 z-40 mt-1 w-64 space-y-1 rounded-md border border-line bg-surface p-2 shadow-lg">
@@ -166,7 +170,9 @@ function AccountMenu({ me }: { me: Staff }) {
           )}
           <Link to="/profile" onClick={close} className={item}>
             Profile
+            {unseen > 0 && <NewReplyDot className="ml-2" />}
           </Link>
+          <FeedbackMenuLinks canRead={canRead} close={close} className={item} />
           <button type="button" onClick={() => void signOut()} className={item}>
             {authKind === 'pin' ? 'Sign out' : 'Switch person'}
           </button>

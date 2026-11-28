@@ -461,6 +461,40 @@ export type Database = {
       remove_car: { Args: { p_note?: string; p_rego: string }; Returns: undefined }
       reset_demo: { Args: never; Returns: undefined }
       demo_mode: { Args: never; Returns: boolean }
+      can_read_feedback: { Args: never; Returns: boolean }
+      feedback_items: {
+        Args: { p_mine: boolean }
+        Returns: {
+          id: string
+          body: string
+          kind: Database["public"]["Enums"]["feedback_kind"] | null
+          status: Database["public"]["Enums"]["feedback_status"]
+          created_on: string
+          created_at: string | null
+          anonymous: boolean
+          mine: boolean
+          sender_name: string | null
+        }[]
+      }
+      feedback_reply_items: {
+        Args: { p_mine: boolean }
+        Returns: {
+          id: string
+          feedback_id: string
+          body: string
+          created_at: string
+          seen: boolean
+          mine: boolean
+          author_name: string
+        }[]
+      }
+      mark_feedback_seen: { Args: never; Returns: undefined }
+      reply_feedback: { Args: { p_body: string; p_feedback: string }; Returns: undefined }
+      send_feedback: {
+        Args: { p_anonymous: boolean; p_body: string; p_kind?: string }
+        Returns: string | null
+      }
+      set_feedback_status: { Args: { p_feedback: string; p_status: string }; Returns: undefined }
       set_car_status: {
         Args: { p_rego: string; p_status: Database["public"]["Enums"]["car_status"] }
         Returns: undefined
@@ -528,6 +562,8 @@ export type Database = {
         | "code_sign_in"
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
       facing: "gate" | "left" | "right"
+      feedback_kind: "bug" | "idea" | "like"
+      feedback_status: "received" | "working" | "fixed"
       shift_status: "on_shift" | "on_break" | "off"
       staff_role: "groomer" | "sales" | "manager" | "gm" | "admin"
       task_priority: "low" | "medium" | "high"

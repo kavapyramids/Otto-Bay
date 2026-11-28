@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { AlertsSetup } from '../components/Alerts.tsx'
+import MyFeedback from '../components/MyFeedback.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN } from '../components/TaskCard.tsx'
 import type { MyProfile } from '../data/store.ts'
@@ -126,6 +127,9 @@ export default function Profile() {
           <ChangePin />
         </Section>
       )}
+      <Section id="my-feedback" title="My feedback">
+        <MyFeedback />
+      </Section>
       <Section id="alerts" title="Alerts">
         <p className="text-sm text-ink-muted">Phone alerts are set for each device you use.</p>
         <AlertsSetup />
