@@ -167,6 +167,7 @@ export default function OfficeDashboard() {
     startBy: t.startBy,
     doneBy: t.doneBy,
     assignedTo: t.assignedTo,
+    scheduledFor: t.scheduledFor,
   })
 
   async function reset() {

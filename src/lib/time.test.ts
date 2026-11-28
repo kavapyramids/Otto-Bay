@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeTask } from '../domain/fixtures.ts'
-import { lateMinutes, nextAt, timeLabel, timedLabel, yardAt, yardClock, yardDateAhead } from './time.ts'
+import { lateMinutes, nextAt, timeLabel, timedLabel, yardAt, yardClock } from './time.ts'
 
 describe('yardAt (a booked job\'s time on its yard day)', () => {
   it('reads the clock at the yard, not the device: 00:30 in NZ in summer is the day before in UTC', () => {
@@ -13,14 +13,6 @@ describe('yardAt (a booked job\'s time on its yard day)', () => {
 
   it('round-trips with yardClock', () => {
     expect(yardClock(yardAt('2026-12-01', '15:45'))).toBe('15:45')
-  })
-})
-
-describe('yardDateAhead', () => {
-  it('counts from the yard day, even when UTC is still the day before', () => {
-    // 2026-11-28 20:00 UTC is 2026-11-29 09:00 in NZ.
-    expect(yardDateAhead(new Date('2026-11-28T20:00:00Z'), 0)).toBe('2026-11-29')
-    expect(yardDateAhead(new Date('2026-11-28T20:00:00Z'), 90)).toBe('2027-02-27')
   })
 })
 

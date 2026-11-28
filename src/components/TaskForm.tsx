@@ -5,7 +5,9 @@ import { staffName } from '../domain/permissions.ts'
 import type { LockChoice } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Priority, type Staff, type Task, type TaskType } from '../domain/types.ts'
 import { boardLanes, MARKER, markerWord, type Lane } from '../lib/lanes.ts'
-import { nextAt, yardAt, yardClock, yardDateAhead } from '../lib/time.ts'
+import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
+import { BOOKING_DAYS_AHEAD, lastBookableDay } from '../domain/calendar.ts'
+import { nextAt, yardAt, yardClock } from '../lib/time.ts'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 interface TaskFormProps {
@@ -35,8 +37,7 @@ interface TaskFormProps {
 const timeOf = (iso: string | null, booked = false) => (iso ? (booked ? yardClock(iso) : format(new Date(iso), 'HH:mm')) : '')
 
 const PAST_DAY = "A job can't be booked for a day that has passed."
-const FAR_DAY = 'A job can be booked up to 90 days ahead.'
-const MAX_DAYS_AHEAD = 90
+const FAR_DAY = `A job can be booked up to ${BOOKING_DAYS_AHEAD} days ahead.`
 
 /** Why the picked day is refused, or null. A booked job being edited may keep the day it already has. */
 function dayProblem(day: string, today: string, last: string, editing?: Task): string | null {
@@ -50,7 +51,7 @@ function readDraft(form: HTMLFormElement, day: string, assignedTo: string | null
   const time = String(f.get('time') ?? '')
   const byDone = f.get('timeKind') === 'doneBy'
   // Today at the yard is the same as no day: the job is ready now.
-  const scheduledFor = day && day > yardDateAhead(new Date(), 0) ? day : null
+  const scheduledFor = day && day > yardDate(new Date()) ? day : null
   const oldDay = editing?.scheduledFor ?? null
   // Edit mode shows one time: Start by if there is one, else Done by. Left untouched, it keeps its exact stored
   // value (an overdue job stays overdue), and a Done by the form doesn't show is kept as it was.
@@ -81,7 +82,10 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
   const [forId, setForId] = useState<string | null>(editing ? editing.assignedTo : assignedTo)
   const [day, setDay] = useState(editing?.scheduledFor ?? '')
   // The limits are read when the form opens (ponytail: a form left open past yard midnight keeps yesterday's limit).
-  const [{ today, last }] = useState(() => ({ today: yardDateAhead(new Date(), 0), last: yardDateAhead(new Date(), MAX_DAYS_AHEAD) }))
+  const [{ today, last }] = useState(() => {
+    const today = yardDate(new Date())
+    return { today, last: lastBookableDay(today) }
+  })
   const problem = dayProblem(day, today, last, editing)
   const future = day > today && !problem
   const dayWords = future ? format(new Date(`${day}T00:00:00`), 'EEEE d MMMM') : ''

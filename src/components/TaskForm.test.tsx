@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
 import { CARS, STAFF } from '../data/seed.ts'
-import { yardAt, yardDateAhead } from '../lib/time.ts'
+import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
+import { addDays } from '../domain/calendar.ts'
+import { yardAt } from '../lib/time.ts'
 import TaskForm from './TaskForm.tsx'
 
 afterEach(cleanup)
@@ -189,7 +191,7 @@ describe('TaskForm "For" list and the KP admin (Phase 13)', () => {
 })
 
 describe('TaskForm booked day (Phase 14)', () => {
-  const ahead = (n: number) => yardDateAhead(new Date(), n)
+  const ahead = (n: number) => addDays(yardDate(new Date()), n)
   const dayBox = () => screen.getByLabelText('Day (optional)') as HTMLInputElement
   const PAST = "A job can't be booked for a day that has passed."
   const FAR = 'A job can be booked up to 90 days ahead.'

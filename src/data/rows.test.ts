@@ -3,7 +3,7 @@ import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, toCar, toLog, toSectio
 
 describe('update_task arguments', () => {
   it('sends every field, so a cleared time or rego is cleared in the database', () => {
-    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null }, null)).toEqual({
+    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null, scheduledFor: null }, null)).toEqual({
       p_task: 't1',
       p_details: '',
       p_rego: null,
@@ -17,7 +17,7 @@ describe('update_task arguments', () => {
   })
 
   it('sends the version the person was looking at, so the database can refuse a stale change', () => {
-    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null, assignedTo: null }
+    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null, assignedTo: null, scheduledFor: null }
     expect(updateTaskArgs('t1', changes, '2026-11-24T09:30:00.123456+00:00').p_expected_edited_at).toBe('2026-11-24T09:30:00.123456+00:00')
   })
 })
@@ -182,6 +182,5 @@ describe('booked day (Phase 14)', () => {
   it('update sends the full value: the day, or null to clear it', () => {
     expect(updateTaskArgs('t1', { ...base, scheduledFor: '2026-12-01' }, null).p_scheduled_for).toBe('2026-12-01')
     expect(updateTaskArgs('t1', { ...base, scheduledFor: null }, null).p_scheduled_for).toBeNull()
-    expect(updateTaskArgs('t1', base, null).p_scheduled_for).toBeNull()
   })
 })

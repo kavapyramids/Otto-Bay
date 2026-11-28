@@ -206,7 +206,7 @@ describe('tasks through the store', () => {
 })
 
 describe('editing a queued task', () => {
-  const changes = { details: 'Now for a 4pm pickup', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: null, assignedTo: 'eyad' }
+  const changes = { details: 'Now for a 4pm pickup', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: null, assignedTo: 'eyad', scheduledFor: null }
 
   it('the asker can change it; it is marked edited, logged, and re-sorted', async () => {
     const { taskId } = await store.createTask('rosie', draft)
@@ -636,7 +636,7 @@ describe('more than one groomer (Phase 8)', () => {
     const { state, taskId } = await store.createTask('rosie', { ...draft, assignedTo: null })
     expect(byId(state, taskId!).assignedTo).toBeNull()
     await expect(store.createTask('rosie', { ...draft, assignedTo: 'rosie' })).rejects.toThrow("Pick a groomer who's on the board, or Any groomer.")
-    const edited = await store.updateTask('rosie', taskId!, { ...draft, assignedTo: 'charlie' }, null)
+    const edited = await store.updateTask('rosie', taskId!, { ...draft, assignedTo: 'charlie', scheduledFor: null }, null)
     expect(byId(edited, taskId!).assignedTo).toBe('charlie')
   })
 
@@ -722,7 +722,7 @@ describe('the demo admin (Phase 13)', () => {
 describe('booked jobs (Phase 14)', () => {
   const tomorrow = '2026-11-25'
   const book = (day: string | null) => store.createTask('rosie', { ...draft, scheduledFor: day })
-  const changes = { details: 'x', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'eyad' }
+  const changes = { details: 'x', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'eyad', scheduledFor: tomorrow as string | null }
 
   it('stores the booked day and refuses a start before its day', async () => {
     const { state, taskId } = await book(tomorrow)
@@ -746,7 +746,7 @@ describe('booked jobs (Phase 14)', () => {
     await expect(book('2026-11-24')).resolves.toBeDefined()
   })
 
-  it('edit keeps the day when left out, changes it, clears it, and checks only a changed day', async () => {
+  it('edit keeps the day when it is sent back as it was, changes it, clears it, and checks only a changed day', async () => {
     const { taskId } = await book(tomorrow)
     let state = await store.updateTask('rosie', taskId!, changes, null)
     expect(byId(state, taskId!).scheduledFor).toBe(tomorrow)

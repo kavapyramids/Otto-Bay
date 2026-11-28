@@ -116,8 +116,8 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEdi
     p_done_by: changes.doneBy,
     p_expected_edited_at: expectedEditedAt,
     p_assigned_to: changes.assignedTo,
-    // update_task takes the full value: null (or a change that leaves it out) clears the booked day.
-    p_scheduled_for: changes.scheduledFor ?? null,
+    // update_task takes the full value: null clears the booked day.
+    p_scheduled_for: changes.scheduledFor,
   } as Args<'update_task'>
 }
 

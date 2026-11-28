@@ -359,7 +359,7 @@ describe('doneToday', () => {
 
 describe('editTask', () => {
   const now = new Date('2026-11-24T10:00:00')
-  const changes = { details: 'Pickup moved to 4pm', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: '2026-11-24T16:00:00.000Z', assignedTo: 'eyad' }
+  const changes = { details: 'Pickup moved to 4pm', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: '2026-11-24T16:00:00.000Z', assignedTo: 'eyad', scheduledFor: null }
 
   it('changes a queued task, keeps its type and marks it edited', () => {
     const [t] = editTask([makeTask({ id: 'a', type: 'Airport pickup' })], CREW, 'a', changes, now, null)
@@ -474,8 +474,8 @@ describe('booked jobs (Phase 14): live from midnight at the yard on their day', 
     expect(() => placeRequest([working], CREW, later, undefined, MIDNIGHT)).toThrow(/Eyad is busy/)
   })
 
-  it('editing keeps the booked day unless it is changed', () => {
-    const changes = { details: 'Wash only', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'eyad' }
+  it('editing sends the booked day: the same day keeps it, another changes it, null clears it', () => {
+    const changes = { details: 'Wash only', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'eyad', scheduledFor: '2026-11-29' as string | null }
     expect(editTask([booked], CREW, 'booked', changes, EVE, null)[0].scheduledFor).toBe('2026-11-29')
     expect(editTask([booked], CREW, 'booked', { ...changes, scheduledFor: '2026-12-01' }, EVE, null)[0].scheduledFor).toBe('2026-12-01')
     expect(editTask([booked], CREW, 'booked', { ...changes, scheduledFor: null }, EVE, null)[0].scheduledFor).toBeNull()

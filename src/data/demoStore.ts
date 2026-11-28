@@ -1,5 +1,5 @@
-import { addDays, format, parseISO } from 'date-fns'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
+import { BOOKING_DAYS_AHEAD, lastBookableDay } from '../domain/calendar.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
 import { can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
@@ -22,13 +22,12 @@ const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false }
 
 /** Same words as create_task and update_task in the database. */
 const BOOKED_PAST = "A job can't be booked for a day that has passed."
-const BOOKED_TOO_FAR = 'A job can be booked up to 90 days ahead.'
-const BOOKING_DAYS = 90
+const BOOKED_TOO_FAR = `A job can be booked up to ${BOOKING_DAYS_AHEAD} days ahead.`
 
 function checkBookedDay(day: string, now: Date): void {
   const today = yardDate(now)
   if (day < today) throw new Error(BOOKED_PAST)
-  if (day > format(addDays(parseISO(today), BOOKING_DAYS), 'yyyy-MM-dd')) throw new Error(BOOKED_TOO_FAR)
+  if (day > lastBookableDay(today)) throw new Error(BOOKED_TOO_FAR)
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -236,7 +235,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       allow(canEdit(actor(state, staffId), findTask(state, taskId)))
       // Tidied the same way as update_task in the database.
       const day = changes.scheduledFor
-      if (day && day !== findTask(state, taskId).scheduledFor) checkBookedDay(day, now())
+      if (day !== null && day !== findTask(state, taskId).scheduledFor) checkBookedDay(day, now())
       const tidy = { ...changes, details: changes.details.trim(), rego: changes.rego?.trim().toUpperCase() || null }
       const tasks = editTask(state.tasks, state.staff, taskId, tidy, now(), expectedEditedAt)
       return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))

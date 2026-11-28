@@ -1,6 +1,5 @@
 import { TZDate, tz } from '@date-fns/tz'
 import { addDays, format, isSameDay, startOfDay } from 'date-fns'
-import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import type { Task } from '../domain/types.ts'
 
 /** The yard's clock. Day and week boundaries (Done today, reports, history) use it, whatever the device is set to. */
@@ -36,9 +35,6 @@ export function nextAt(hhmm: string, now: Date): string {
   d.setHours(h, m, 0, 0)
   return (d < now ? addDays(d, 1) : d).toISOString()
 }
-
-/** The yard date 'YYYY-MM-DD' that is `days` after the yard's today (`now`). */
-export const yardDateAhead = (now: Date, days: number): string => yardDate(new Date(addDays(new TZDate(now, YARD_TZ), days).getTime()))
 
 /** "HH:MM" on the yard day 'YYYY-MM-DD' (a booked job's time) as an ISO time, in the yard's timezone whatever the device is set to. */
 export function yardAt(day: string, hhmm: string): string {
