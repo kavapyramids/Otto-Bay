@@ -3,6 +3,7 @@ import type { Car, CarStatus, Role, Section, ShiftStatus, Slot, Staff, Task, Tas
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
+import type { CarNote } from '../domain/carNotes.ts'
 
 /**
  * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
@@ -99,6 +100,12 @@ export interface FeedbackDraft {
   kind: FeedbackKind | null
 }
 
+/** Photos that did not go up (still held, so Retry can send just those) and the words for why the first one failed. */
+export interface CarNotePhotoResult {
+  failed: Blob[]
+  error: string | null
+}
+
 export interface DataStore {
   load(): Promise<AppState>
   /** When the groomer it's for is busy, `choice` is required (the one-job lock). Any groomer never needs one. */
@@ -183,6 +190,25 @@ export interface DataStore {
   setFeedbackStatus(staffId: string, feedbackId: string, status: FeedbackStatus): Promise<void>
   /** The person has looked at My feedback: every reply to their own feedback is now seen (the dot goes). */
   markFeedbackSeen(staffId: string): Promise<void>
+  /**
+   * Damage notes on cars (Phase 16) are fetched when a car is opened and after each change: never in AppState, not on
+   * Realtime. Whether car notes are switched on (car_notes_enabled; off on live until the paid plan, always on in demo
+   * mode). While off, the app shows nothing and every write below refuses.
+   */
+  carNotesEnabled(staffId: string): Promise<boolean>
+  /** A car's notes, newest first. Works for a car that has left the yard. */
+  carNotesFor(staffId: string, rego: string): Promise<CarNote[]>
+  /** Anyone signed in adds a note to a car in the yard (carNoteProblem decides the text). Returns the new note's id. */
+  addCarNote(staffId: string, rego: string, body: string): Promise<string>
+  /**
+   * The author adds photos (already shrunk, JPEG) within 15 minutes of writing the note, up to 3. One at a time; a
+   * photo that fails stays in `failed` and the rest carry on. Never throws for a refused photo.
+   */
+  addCarNotePhotos(staffId: string, noteId: string, photos: Blob[]): Promise<CarNotePhotoResult>
+  /** Links to show a note's photos to signed-in staff (signed and short-lived in Supabase), by path. */
+  carNotePhotoUrls(paths: string[]): Promise<Record<string, string>>
+  /** Managers, general managers and the admin delete a note, then its photo files. A file that wouldn't delete is counted, not thrown. */
+  deleteCarNote(staffId: string, noteId: string): Promise<{ filesNotRemoved: number }>
   /** Whether this board still holds sample data, so the GM may reset it (public.demo_mode; always true in demo mode). */
   demoMode(staffId: string): Promise<boolean>
   /** Restores the starting demo data. */
