@@ -23,7 +23,7 @@ function CalendarJob({ task, say, onDone }: { task: Task; say: (message: string)
   const timed = timedLabel(task, now)
   const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, 'Someone') : 'Any groomer'
   return (
-    <article id={jobCardId(task.id)} tabIndex={-1} aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`} className="min-w-0 rounded-md border border-line bg-surface p-2">
+    <article id={jobCardId(task.id)} tabIndex={-1} aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`} className="min-w-0 rounded-md border border-line bg-surface p-2 md:max-lg:p-1.5">
       {task.rego && <RegoPlate rego={task.rego} />}
       <h3 className="mt-1 text-sm font-semibold break-words">{task.type}</h3>
       <p className="text-sm text-ink-muted">{timed ?? 'No time set'}</p>
@@ -36,7 +36,7 @@ function CalendarJob({ task, say, onDone }: { task: Task; say: (message: string)
 /** Tracy, RJ, the groomers, sales and the admin all see this: every job booked for a later day, week by week. */
 export default function Calendar() {
   const { state, now } = useApp()
-  const wide = useMedia('(min-width: 640px)')
+  const wide = useMedia('(min-width: 768px)')
   const today = yardDate(now)
   const [anchor, setAnchor] = useState(today)
   const days = weekOf(anchor)

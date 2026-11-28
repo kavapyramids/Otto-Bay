@@ -7,7 +7,8 @@ import Drawer from './Drawer.tsx'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 import TaskForm from './TaskForm.tsx'
 
-const BTN_44 = `${BTN.replace('px-4', 'px-3')} min-h-11`
+// Narrow on purpose: seven columns at tablet width leave a card about 80px of room.
+const BTN_44 = `${BTN.replace('px-4', 'px-1')} min-h-11 grow text-sm`
 
 /**
  * Edit and Cancel on a Calendar card, for whoever the same rules give them on the Office board (canEdit, canCancel):
