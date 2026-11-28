@@ -138,6 +138,8 @@ describe('CarNotes', () => {
     expect(screen.getByLabelText('Take a photo').getAttribute('capture')).toBe('environment')
     await user.type(screen.getByLabelText('Damage note'), 'Dent')
     await user.upload(screen.getByLabelText('Take a photo'), jpeg('a.jpg'))
+    // Both pickers are disabled while a photo is being shrunk, so wait for the first before the second (else the upload is skipped).
+    await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === '1 photo added.')).toBe(true))
     await user.upload(screen.getByLabelText('Choose from gallery'), [jpeg('b.jpg'), jpeg('c.jpg'), jpeg('d.jpg')])
     await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === '3 photos added. Up to 3 photos a note.')).toBe(true))
     expect(screen.getByText("Photos aren't saved in demo mode.")).toBeTruthy()
