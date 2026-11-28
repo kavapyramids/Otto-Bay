@@ -25,21 +25,21 @@ export function laneLine(lane: Lane, done: number, avgJobMin: number | null): st
 }
 
 /**
- * The office board's columns: every active groomer who isn't Off, a groomer who is Off (or hidden) only while they
+ * The office board's columns (queued jobs booked for a later day are left out until their day): every active groomer who isn't Off, a groomer who is Off (or hidden) only while they
  * still hold a job, then Any groomer last. A job in progress for someone Off therefore never disappears.
  */
-export function boardLanes(staff: Staff[], tasks: Task[]): Lane[] {
-  const queued = queueOrder(tasks, staff)
+export function boardLanes(staff: Staff[], tasks: Task[], now: Date = new Date()): Lane[] {
+  const queued = queueOrder(tasks, staff, now)
   const current = (id: string | null) => tasks.filter((t) => t.status === 'in_progress' && t.assignedTo === id)
   const people = staff
     .filter((s) => s.role === 'groomer')
     .flatMap((s): Lane[] => {
-      const now = current(s.id)
+      const going = current(s.id)
       const mine = queued.filter((t) => t.assignedTo === s.id)
       const here = s.active && s.shiftStatus !== 'off'
-      if (!here && !now.length && !mine.length) return []
-      const kind = now.length ? 'busy' : !here ? 'off' : s.shiftStatus === 'on_break' ? 'break' : 'free'
-      return [{ id: s.id, name: s.name, kind, current: now, queued: mine }]
+      if (!here && !going.length && !mine.length) return []
+      const kind = going.length ? 'busy' : !here ? 'off' : s.shiftStatus === 'on_break' ? 'break' : 'free'
+      return [{ id: s.id, name: s.name, kind, current: going, queued: mine }]
     })
   return [...people, { id: null, name: 'Any groomer', kind: 'any', current: current(null), queued: queued.filter((t) => t.assignedTo === null) }]
 }

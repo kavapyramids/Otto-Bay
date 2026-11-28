@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { ShiftStatus } from '../domain/types.ts'
-import { boardRows, lockQuestion, placeInUpNext, ROLE_NAME, updatedMessage } from './status.ts'
+import { bookedLabel, boardRows, lockQuestion, placeInUpNext, ROLE_NAME, updatedMessage } from './status.ts'
 
 const crew = (eyad: ShiftStatus = 'on_shift', charlieStatus: ShiftStatus = 'on_shift') =>
   STAFF.map((s) => (s.id === 'eyad' ? { ...s, shiftStatus: eyad } : s.id === 'charlie' ? { ...s, shiftStatus: charlieStatus } : s))
@@ -66,5 +66,20 @@ describe('the KP admin on screen (Phase 13)', () => {
   it('never gets a status row', () => {
     const tasks = [makeTask({ id: 'k', status: 'in_progress', assignedTo: 'karlos' })]
     expect(boardRows([...STAFF, ADMIN], tasks).map((r) => r.id)).toEqual(['eyad', 'charlie'])
+  })
+})
+
+describe('booked jobs (Phase 14)', () => {
+  const NOW = new Date('2026-11-28T20:00:00Z') // 29 Nov, 9am at the yard
+  it('a future-day job has no place in Up next, and does not push others back', () => {
+    const tasks = [makeTask({ id: 'later', assignedTo: null, scheduledFor: '2026-12-01' }), makeTask({ id: 'mine' })]
+    expect(placeInUpNext(tasks, STAFF, 'eyad', 'later', NOW)).toBe(-1)
+    expect(placeInUpNext(tasks, STAFF, 'eyad', 'mine', NOW)).toBe(0)
+  })
+  it('is in Up next from its day', () => {
+    expect(placeInUpNext([makeTask({ id: 'j', scheduledFor: '2026-11-29' })], STAFF, 'eyad', 'j', NOW)).toBe(0)
+  })
+  it('has a plain label', () => {
+    expect(bookedLabel('2026-12-01')).toBe('Booked for Tue 1 Dec')
   })
 })

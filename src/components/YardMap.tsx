@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
 import { NOTE_MAX, SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
+import { isLive } from '../domain/queue.ts'
 import { can, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
 import type { Car, CarStatus, Slot } from '../domain/types.ts'
 import { PAINT } from '../lib/paint.ts'
@@ -219,7 +220,7 @@ interface CarPanelProps {
 
 /** Details of the tapped car; for the groomer, a form to add, edit, move (to any yard) or remove it. */
 function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
-  const { state, me, act, busy } = useApp()
+  const { state, me, act, busy, now } = useApp()
   const [params, setParams] = useSearchParams()
 
   const shown = shownStatus(car, state.tasks)
@@ -293,7 +294,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
   }
 
   async function remove(note?: string) {
-    const onJob = state.tasks.some((t) => t.rego === car.rego && (t.status === 'queued' || t.status === 'in_progress'))
+    const onJob = state.tasks.some((t) => t.rego === car.rego && (t.status === 'in_progress' || (t.status === 'queued' && isLive(t, now))))
     if (onJob && !window.confirm(`${car.rego} is on a job that isn't finished. Remove it anyway?`)) return
     if (await act((store) => store.removeCar(me!.id, car.rego, note))) {
       const rest = new URLSearchParams(params)

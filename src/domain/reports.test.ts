@@ -241,3 +241,14 @@ describe('the KP admin in the reports (Phase 13)', () => {
     expect(todayJobs([mine], staff, NOW)[0].who).toBe('Karlos (KP)')
   })
 })
+
+describe('booked jobs in today at the yard (Phase 14)', () => {
+  it('leaves a future-day job out of the chart and the waiting count, then counts it from its day', () => {
+    const booked = makeTask({ id: 'b', createdAt: '2026-11-25T08:00:00', scheduledFor: '2026-11-26' })
+    expect(todayJobs([booked], STAFF, NOW)).toEqual([])
+    expect(todaySummary([booked], STAFF, NOW).waiting).toBe(0)
+    const onDay = { ...booked, scheduledFor: '2026-11-25' }
+    expect(todayJobs([onDay], STAFF, NOW).map((r) => r.id)).toEqual(['b'])
+    expect(todaySummary([onDay], STAFF, NOW).waiting).toBe(1)
+  })
+})

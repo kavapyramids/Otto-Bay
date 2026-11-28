@@ -16,13 +16,13 @@ import type { TaskDraft } from '../data/store.ts'
 import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
 import { can, canCancel, canEdit, canManageStaff, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
-import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
+import { defaultFor, doneToday, isBooked, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
 import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
 import { focusJob as focusCard, useFocusJob } from '../lib/focus.ts'
-import { lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
+import { bookedLabel, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
 import { useStatus } from '../lib/useStatus.ts'
@@ -97,7 +97,7 @@ export default function OfficeDashboard() {
 
   const queuedAll = state.tasks.filter((t) => t.status === 'queued')
   const editing = panel && panel !== 'new' ? queuedAll.find((t) => t.id === panel) : undefined
-  const lanes = boardLanes(state.staff, state.tasks)
+  const lanes = boardLanes(state.staff, state.tasks, now)
   const summary = todaySummary(state.tasks, state.staff, now)
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
@@ -106,10 +106,16 @@ export default function OfficeDashboard() {
   const nameOf = (id: string | null) => staffName(state.staff, id, 'Any groomer')
   const clock = (iso: string) => format(new TZDate(iso, YARD_TZ), 'h:mm aaa')
 
+  /** A job booked for a later day isn't in anyone's queue yet, so it gets "Booked for Tue 1 Dec." instead of a place. */
+  function bookedMessage(tasks: Task[], taskId: string) {
+    const t = tasks.find((x) => x.id === taskId)
+    return t?.scheduledFor && isBooked(t, now) ? `${bookedLabel(t.scheduledFor)}. It joins the board that morning.` : null
+  }
+
   /** "Sent to Eyad. It's number 2 in Eyad's queue." Any groomer has no queue of its own, so no place is given. */
   function placeMessage(tasks: Task[], taskId: string, id: string | null, sentence: (name: string, place: number, busy: boolean) => string) {
     if (id === null) return null
-    const place = placeInUpNext(tasks, state.staff, id, taskId)
+    const place = placeInUpNext(tasks, state.staff, id, taskId, now)
     return sentence(nameOf(id), place, isBusy(tasks, id))
   }
 
@@ -134,11 +140,12 @@ export default function OfficeDashboard() {
     } else if (!taskId) {
       say("Logged: you're sorting it yourself.")
     } else {
+      const booked = bookedMessage(next.tasks, taskId)
       const msg = placeMessage(next.tasks, taskId, draft.assignedTo, (name, place, busy) => {
         const first = place === 0 ? (busy ? `It's next in ${name}'s queue.` : "It's up now.") : `It's number ${place + 1} in ${name}'s queue.`
         return `Sent to ${name}. ${first}`
       })
-      say(msg ?? 'Sent to Any groomer. Any groomer can take it.')
+      say(booked ?? msg ?? 'Sent to Any groomer. Any groomer can take it.')
     }
     setPanel(null)
     return true
@@ -149,7 +156,7 @@ export default function OfficeDashboard() {
     if (!next) return false
     // A priority tap on another card leaves an open edit panel alone.
     if (task.id === panel) setPanel(null)
-    say(placeMessage(next.tasks, task.id, changes.assignedTo, (name, place, busy) => updatedMessage(name, place, busy)) ?? "Updated. It's for Any groomer.")
+    say(bookedMessage(next.tasks, task.id) ?? placeMessage(next.tasks, task.id, changes.assignedTo, (name, place, busy) => updatedMessage(name, place, busy)) ?? "Updated. It's for Any groomer.")
     return true
   }
 
