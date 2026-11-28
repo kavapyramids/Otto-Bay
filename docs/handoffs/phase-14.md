@@ -1,6 +1,6 @@
 # Handoff: Phase 14 (calendar of booked jobs)
 
-**Status: draft.** Written 26 Nov 2026, refreshed 28 Nov 2026 with Karlos's decisions. It starts after the Ottobay rebrand is closed out (the rebrand comes first; Eyad's trial fixes are parked until Karlos sends Eyad's list and the PR title). Refresh again at the start of the phase. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`.
+**Status: in progress** on branch `phase-14-calendar`, started 28 Nov 2026. The advisor defaults below stand: Karlos was shown them twice on 28 Nov 2026 and raised no change. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`.
 
 ## Goal
 Office staff book a job for a future day, for example a car sold in advance that must be groomed before the customer picks it up. Office and groomers see every booked job in a calendar.
