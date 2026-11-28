@@ -100,7 +100,7 @@ async function mint(who, name, upsert = false) {
   if (error) throw new Error(`createSignedUploadUrl (${error.message})`);
   return data.token;
 }
-const useLink = (who, name, token, blob = jpeg()) => who.c.storage.from(BUCKET).uploadToSignedUrl(name, token, blob, opts);
+const sendWithLink = (who, name, token, blob = jpeg()) => who.c.storage.from(BUCKET).uploadToSignedUrl(name, token, blob, opts);
 // Removes a folder's files (service role), so a Part B attempt doesn't use up the next one's daily allowance.
 async function clearFolder(folder) {
   const names = psql(`select name from storage.objects where bucket_id = '${BUCKET}' and name like '${folder}/%'`).split('\n').filter(Boolean);
@@ -173,7 +173,7 @@ try {
   const linkNote = await addNote(kim, 'B links');
   const linkNames = Array.from({ length: 10 }, () => fileName(linkNote));
   const tokens = await Promise.all(linkNames.map((nm) => mint(kim, nm)));
-  await Promise.all(linkNames.map((nm, i) => useLink(kim, nm, tokens[i])));
+  await Promise.all(linkNames.map((nm, i) => sendWithLink(kim, nm, tokens[i])));
   note(filesIn(linkNote) > 4, '10 signed upload links made inside the window, then used', `${filesIn(linkNote)} landed`);
   await clearFolder(linkNote);
 
@@ -181,13 +181,13 @@ try {
   const lateName = fileName(lateNote);
   const lateToken = await mint(kim, lateName);
   psql(`update public.car_notes set created_at = now() - interval '21 minutes' where id = '${lateNote}';`);
-  note(!(await useLink(kim, lateName, lateToken)).error, 'a signed upload link used when the note is 21 minutes old');
+  note(!(await sendWithLink(kim, lateName, lateToken)).error, 'a signed upload link used when the note is 21 minutes old');
 
   const offNote = await addNote(kim, 'B off');
   const offName = fileName(offNote);
   const offToken = await mint(kim, offName);
   setSwitch(false);
-  const offTry = await useLink(kim, offName, offToken);
+  const offTry = await sendWithLink(kim, offName, offToken);
   setSwitch(true);
   note(!offTry.error, 'a signed upload link used after car notes are switched off');
 
@@ -195,16 +195,16 @@ try {
   const outName = fileName(outNote);
   const outToken = await mint(kim, outName);
   psql(`update public.staff set active = false where id = '${kim.id}';`);
-  const outTry = await useLink(kim, outName, outToken);
+  const outTry = await sendWithLink(kim, outName, outToken);
   psql(`update public.staff set active = true where id = '${kim.id}';`);
   note(!outTry.error, 'a signed upload link used after the login is turned off');
 
   const upNote = await addNote(kim, 'B upsert');
   const upName = fileName(upNote);
   const upToken = await mint(kim, upName, true);
-  await useLink(kim, upName, upToken, jpeg(3000, 1));
+  await sendWithLink(kim, upName, upToken, jpeg(3000, 1));
   await kim.c.rpc('add_car_note_photo', { p_note: upNote, p_path: upName });
-  const upTry = await useLink(kim, upName, upToken, jpeg(3000, 2));
+  const upTry = await sendWithLink(kim, upName, upToken, jpeg(3000, 2));
   const upBytes = await download(kim, upName);
   note(!upTry.error && upBytes?.[100] === 2, 'an upsert through a signed upload link over a listed photo', `stored byte now ${upBytes?.[100]}`);
 
@@ -241,7 +241,7 @@ try {
   const big = await upload(jess, fileName(n1), jpeg(2.5 * 1024 * 1024));
   check(Boolean(big.error) && filesIn(n1) === 1, 'A: a 2.5 MB file is refused (the bucket takes 2 MB at most)', big.error?.message);
   const bigName = fileName(n1);
-  const bigLink = await useLink(jess, bigName, await mint(jess, bigName), jpeg(2.5 * 1024 * 1024));
+  const bigLink = await sendWithLink(jess, bigName, await mint(jess, bigName), jpeg(2.5 * 1024 * 1024));
   check(Boolean(bigLink.error) && filesIn(n1) === 1, 'A: and so is one sent through a signed upload link', bigLink.error?.message);
 
   const n2 = await addNote(jess, 'Race');
@@ -253,21 +253,21 @@ try {
   const names3 = Array.from({ length: 10 }, () => fileName(n3));
   const tokens3 = await Promise.all(names3.map((nm) => mint(jess, nm)));
   check(tokens3.length === 10, 'A: 10 signed upload links are made inside the window (the folder is empty then)');
-  await Promise.all(names3.map((nm, i) => useLink(jess, nm, tokens3[i])));
+  await Promise.all(names3.map((nm, i) => sendWithLink(jess, nm, tokens3[i])));
   check(filesIn(n3) === 4, 'A: used at once, they land 4 files', `${filesIn(n3)} landed`);
 
   const n4 = await addNote(jess, 'Late');
   const late = fileName(n4);
   const lateTok = await mint(jess, late);
   psql(`update public.car_notes set created_at = now() - interval '21 minutes' where id = '${n4}';`);
-  const lateUse = await useLink(jess, late, lateTok);
+  const lateUse = await sendWithLink(jess, late, lateTok);
   check(Boolean(lateUse.error) && filesIn(n4) === 0, 'A: a signed upload link used when the note is 21 minutes old is refused', lateUse.error?.message);
 
   const n5 = await addNote(jess, 'Switched off');
   const off = fileName(n5);
   const offTok = await mint(jess, off);
   setSwitch(false);
-  const offUse = await useLink(jess, off, offTok);
+  const offUse = await sendWithLink(jess, off, offTok);
   setSwitch(true);
   check(Boolean(offUse.error) && filesIn(n5) === 0, 'A: a signed upload link used after car notes are switched off is refused', offUse.error?.message);
 
@@ -275,17 +275,17 @@ try {
   const out = fileName(n6);
   const outTok = await mint(jess, out);
   psql(`update public.staff set active = false where id = '${jess.id}';`);
-  const outUse = await useLink(jess, out, outTok);
+  const outUse = await sendWithLink(jess, out, outTok);
   psql(`update public.staff set active = true where id = '${jess.id}';`);
   check(Boolean(outUse.error) && filesIn(n6) === 0, 'A: a signed upload link used after the login is turned off is refused', outUse.error?.message);
 
   const n7 = await addNote(jess, 'Upsert');
   const up = fileName(n7);
   const upTok = await mint(jess, up, true);
-  const first = await useLink(jess, up, upTok, jpeg(3000, 1));
+  const first = await sendWithLink(jess, up, upTok, jpeg(3000, 1));
   const listed = await jess.c.rpc('add_car_note_photo', { p_note: n7, p_path: up });
   check(!first.error && !listed.error, 'A: a signed upsert link uploads and the photo is listed', first.error?.message ?? listed.error?.message);
-  const again = await useLink(jess, up, upTok, jpeg(3000, 2));
+  const again = await sendWithLink(jess, up, upTok, jpeg(3000, 2));
   const kept = await download(sam, up);
   check(Boolean(again.error) && kept?.[100] === 1 && kept.length === 3000,
     'A: the same upsert link used again over the listed photo is refused, and the stored bytes are unchanged',
@@ -325,7 +325,7 @@ try {
   const dayB = await addNote(jess, 'Day B');
   const dayNames = [dayA, dayA, dayA, dayB, dayB].map(fileName);
   const dayTokens = await Promise.all(dayNames.map((nm) => mint(jess, nm)));
-  await Promise.all(dayNames.map((nm, i) => useLink(jess, nm, dayTokens[i])));
+  await Promise.all(dayNames.map((nm, i) => sendWithLink(jess, nm, dayTokens[i])));
   check(todayFor(jess) === 20, 'A: at 18 files today, 5 links used at once land 2: 20 a person a yard day',
     `${made18} before the filler, ${todayFor(jess)} now`);
   const dayLate = await upload(jess, fileName(dayB));
