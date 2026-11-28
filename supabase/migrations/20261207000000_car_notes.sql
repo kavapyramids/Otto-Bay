@@ -25,20 +25,29 @@
 -- The storage policies below are checked before a file is written (and for a signed upload link only when the link is
 -- made), so they are a first filter only. The file guard trigger in 20261207000100_car_note_file_guard.sql re-checks
 -- every rule as the row is written, and is what enforces the limits. Car notes count as on only while that trigger is in
--- place (private.car_notes_on), so if it is missing the feature stays off whatever the switch says.
+-- place and the bucket is as designed (private.car_notes_on), so otherwise the feature stays off whatever the switch says.
 
 set local lock_timeout = '5s';
 
 -- The switch. Off until the paid Supabase plan (the free plan has 1 GB of file storage).
 alter table private.settings add column car_notes boolean not null default false;
 
--- Car notes are on: the switch is on and the file guard trigger (next migration) is on storage.objects.
+-- Car notes are on: the switch is on; the file guard trigger (next migration) is on storage.objects, enabled, and of its
+-- kind (tgtype 23: for each row, before insert or update); and the bucket is as designed (private, 2 MB, JPEG only, no
+-- versioning, no lifecycle rules). Versioning and lifecycle are read through to_jsonb, so a Storage version without those
+-- columns counts them as off. Anything else, or anything missing, reads as off; it never raises.
 create function private.car_notes_on() returns boolean
 language sql stable security definer set search_path = '' as $$
   select coalesce((select s.car_notes from private.settings s), false)
      and exists (select 1 from pg_catalog.pg_trigger t
-                 where t.tgrelid = 'storage.objects'::regclass and t.tgname = 'car_note_file_guard'
-                   and t.tgenabled in ('O', 'A') and t.tgfoid = to_regprocedure('private.car_note_file_guard()'));
+                 where t.tgrelid = to_regclass('storage.objects') and t.tgname = 'car_note_file_guard'
+                   and t.tgenabled in ('O', 'A') and t.tgtype = 23
+                   and t.tgfoid = to_regprocedure('private.car_note_file_guard()'))
+     and exists (select 1 from storage.buckets b
+                 where b.id = 'car-note-photos' and b.public is false and b.file_size_limit = 2097152
+                   and b.allowed_mime_types = array['image/jpeg']
+                   and coalesce(to_jsonb(b) ->> 'versioning_status', 'DISABLED') = 'DISABLED'
+                   and to_jsonb(b) ->> 'lifecycle_configuration' is null);
 $$;
 
 -- For the app: whether to show car notes (null for anyone who isn't signed-in staff).
@@ -87,7 +96,8 @@ grant select on public.car_notes, public.car_note_photos to service_role;
 alter table public.car_notes enable row level security;
 alter table public.car_note_photos enable row level security;
 
--- Private, JPEG only, 2 MB at most (the app sends 1600px JPEGs, usually under 1 MB).
+-- Private, JPEG only, 2 MB at most (the app sends 1600px JPEGs, usually under 1 MB). On conflict this keeps a bucket
+-- that is already there, whatever its limits; car_notes_on() then reads off unless they are exactly these.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('car-note-photos', 'car-note-photos', false, 2097152, array['image/jpeg'])
 on conflict (id) do nothing;
@@ -224,14 +234,15 @@ language sql stable security definer set search_path = '' as $$
   order by n.created_at desc, n.id;
 $$;
 
-revoke execute on function private.car_notes_on() from public, anon, authenticated;
-revoke execute on function private.check_car_notes_on() from public, anon, authenticated;
-revoke execute on function private.car_note_upload_ok(text) from public, anon;
-revoke execute on function public.car_notes_enabled() from public, anon;
-revoke execute on function public.add_car_note(text, text) from public, anon;
-revoke execute on function public.add_car_note_photo(uuid, text) from public, anon;
-revoke execute on function public.delete_car_note(uuid) from public, anon;
-revoke execute on function public.car_notes_for(text) from public, anon;
+-- The service role too: these are for signed-in staff only.
+revoke execute on function private.car_notes_on() from public, anon, authenticated, service_role;
+revoke execute on function private.check_car_notes_on() from public, anon, authenticated, service_role;
+revoke execute on function private.car_note_upload_ok(text) from public, anon, service_role;
+revoke execute on function public.car_notes_enabled() from public, anon, service_role;
+revoke execute on function public.add_car_note(text, text) from public, anon, service_role;
+revoke execute on function public.add_car_note_photo(uuid, text) from public, anon, service_role;
+revoke execute on function public.delete_car_note(uuid) from public, anon, service_role;
+revoke execute on function public.car_notes_for(text) from public, anon, service_role;
 -- The upload policy runs as the caller, so it needs this one (the private schema isn't served by the API).
 grant execute on function private.car_note_upload_ok(text) to authenticated;
 grant execute on function public.car_notes_enabled() to authenticated;

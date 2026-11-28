@@ -275,7 +275,7 @@ select is(pg_temp.add('cccccccc-1600-4000-8000-000000000006', 'TCN161', 'Sue nex
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000011')),
   'ok', 'the author uploads a photo for their note');
 select is(pg_temp.upload(who, pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000012')),
-  '42501: Only the person who wrote the note can add its photos.', label || ' can''t upload to that note')
+  '42501: That photo is not valid.', label || ' can''t upload to that note')
 from (values ('cccccccc-1600-4000-8000-000000000002'::uuid, 'someone else'), ('cccccccc-1600-4000-8000-000000000003', 'a manager'),
              ('cccccccc-1600-4000-8000-000000000008', 'a login with no staff row')) v (who, label);
 select is(pg_temp.policy_ok(who, pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000012')), 'false',
@@ -303,7 +303,7 @@ from (values
   (pg_temp.nid('Dent on rear door')::text || '%2Feeeeeeee-1600-4000-8000-000000000013.jpg', 'with %2F for the slash'),
   (null, 'that is missing')) v (name, label);
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', 'dddddddd-1600-4000-8000-0000000000ff/eeeeeeee-1600-4000-8000-000000000013.jpg'),
-  '42501: Unknown note.', 'a file for a note that doesn''t exist is refused');
+  '42501: That photo is not valid.', 'a file for a note that doesn''t exist is refused');
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000014'), 'job-photos'),
   '42501: new row violates row-level security policy for table "objects"', 'a note''s photo can''t go in the job-photos bucket');
 select is(pg_temp.try_ended('cccccccc-1600-4000-8000-000000000001', format('insert into storage.objects (bucket_id, name, owner, owner_id) values (%L, %L, %L, %L)',
@@ -312,7 +312,7 @@ select is(pg_temp.try_ended('cccccccc-1600-4000-8000-000000000001', format('inse
   '42501: new row violates row-level security policy for table "objects"', 'the author''s ended session can''t upload (the policy stops it)');
 select is(pg_temp.try_anon(format('insert into storage.objects (bucket_id, name) values (%L, %L)',
     'car-note-photos', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000015'))),
-  '42501: Only the person who wrote the note can add its photos.', 'a signed-out visitor can''t upload');
+  '42501: That photo is not valid.', 'a signed-out visitor can''t upload');
 
 -- Listing it on the note.
 select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000002', pg_temp.nid('Dent on rear door'), pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000011')),
@@ -497,7 +497,7 @@ select is((select count(*)::int from public.car_notes where body = 'Dent on rear
 select is((select count(*)::int from public.car_note_photos p where p.path like '%' || 'eeeeeeee-1600-4000-8000-00000000001%'), 0,
   'and its photo rows went with it');
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', split_part((select want from deleted_paths), '/', 1) || '/eeeeeeee-1600-4000-8000-000000000019.jpg'),
-  '42501: Unknown note.', 'nothing more can be uploaded into a deleted note''s folder');
+  '42501: That photo is not valid.', 'nothing more can be uploaded into a deleted note''s folder');
 select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000001', split_part((select want from deleted_paths), '/', 1) || '/eeeeeeee-1600-4000-8000-000000000019.jpg'),
   'false', 'and the upload policy says no');
 select is(pg_temp.try_as(who, format('select public.delete_car_note(%L)', pg_temp.nid(body))), 'ok', label || ' deletes a note')
@@ -556,15 +556,15 @@ select is((select row(
 
 -- 9. Rights --------------------------------------------------------------------------------------------------------------
 select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute ' || f)
-from (values ('public'), ('anon'), ('authenticated')) w (r),
+from (values ('public'), ('anon'), ('authenticated'), ('service_role')) w (r),
      (values ('public.car_notes_enabled()'), ('public.add_car_note(text, text)'), ('public.add_car_note_photo(uuid, text)'),
              ('public.delete_car_note(uuid)'), ('public.car_notes_for(text)')) v (f);
 -- The upload policy runs as the caller, so it needs this one; it is in the private schema, which the API doesn't serve.
 select is(has_function_privilege(r, 'private.car_note_upload_ok(text)', 'execute'), r = 'authenticated',
   r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute private.car_note_upload_ok')
-from (values ('public'), ('anon'), ('authenticated')) w (r);
+from (values ('public'), ('anon'), ('authenticated'), ('service_role')) w (r);
 select ok(not has_function_privilege(r, f, 'execute'), r || ' can''t execute ' || f)
-from (values ('public'), ('anon'), ('authenticated')) w (r),
+from (values ('public'), ('anon'), ('authenticated'), ('service_role')) w (r),
      (values ('private.check_car_notes_on()'), ('private.car_notes_on()')) v (f);
 select ok(not has_any_column_privilege(r, t, p), r || ' has no ' || p || ' on ' || t)
 from (values ('anon'), ('authenticated'), ('public')) w (r),
