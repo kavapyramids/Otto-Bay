@@ -1,0 +1,93 @@
+import { expect, test, type Page } from '@playwright/test'
+import { openTab, preferDrawnMap, switchPerson } from './helpers.ts'
+
+/** Phase 16: damage notes with photos on a car, in demo mode (where car notes are switched on). */
+
+/** A 1 by 1 pixel PNG, standing in for a photo; it is shrunk and re-encoded as JPEG in the browser. */
+const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+
+async function signInAs(page: Page, name: string) {
+  await switchPerson(page)
+  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+}
+
+async function expectNoSidewaysScroll(page: Page) {
+  const fits = await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+  expect(fits, 'page scrolls sideways').toBe(true)
+}
+
+/** Opens a car's panel on the Map and returns its Damage notes section. */
+async function openCar(page: Page, rego: string) {
+  await openTab(page, 'Map')
+  await page.getByRole('button', { name: new RegExp(`^${rego}`) }).first().click()
+  const notes = page.getByRole('region', { name: 'Damage notes' })
+  await expect(notes).toBeVisible()
+  return notes
+}
+
+async function addNote(notes: ReturnType<Page['getByRole']>, text: string, photo = false) {
+  await notes.getByRole('button', { name: 'Add a note' }).click()
+  const form = notes.getByRole('form', { name: /^Add a damage note to / })
+  await form.getByLabel('Damage note').fill(text)
+  if (photo) {
+    await form.getByLabel('Choose from gallery').setInputFiles({ name: 'dent.png', mimeType: 'image/png', buffer: Buffer.from(PNG_1PX, 'base64') })
+    await expect(form.getByRole('status')).toHaveText('1 photo added.')
+    await expect(form.getByText("Photos aren't saved in demo mode.")).toBeVisible()
+  }
+  return form
+}
+
+test('a groomer and a sales person add damage notes, a manager deletes one, a groomer cannot', async ({ page }) => {
+  await preferDrawnMap(page)
+  await page.goto('/')
+
+  // 1. Eyad (groomer) adds a note with a photo to a car on the Map.
+  await signInAs(page, 'Eyad')
+  const mine = await openCar(page, 'GBA101')
+  await expect(mine.getByText('No damage notes for this car.')).toBeVisible()
+  const form = await addNote(mine, 'Dent on rear door', true)
+  await expectNoSidewaysScroll(page)
+  await form.getByRole('button', { name: 'Save note' }).click()
+  await expect(mine.getByRole('status').first()).toHaveText('Note saved with 1 photo.')
+  await expect(mine.getByText('Dent on rear door')).toBeVisible()
+  await expect(mine.getByText(/^Eyad, /)).toBeVisible()
+  await expect(mine.getByRole('button', { name: /^Open photo 1 of 1 for damage note on GBA101/i })).toBeVisible()
+  // A groomer has no Delete.
+  await expect(mine.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
+  await expectNoSidewaysScroll(page)
+
+  // 2. The note is in the car's history too.
+  await page.getByRole('link', { name: 'History', exact: true }).click()
+  const inHistory = page.getByRole('region', { name: 'Damage notes' })
+  await expect(inHistory.getByText('Dent on rear door')).toBeVisible()
+  await expect(inHistory.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
+  await expectNoSidewaysScroll(page)
+
+  // 3. Rosie (sales) can add one too, and sees Eyad's.
+  await signInAs(page, 'Rosie')
+  const rosies = await openCar(page, 'GBA101')
+  await expect(rosies.getByText('Dent on rear door')).toBeVisible()
+  const rosieForm = await addNote(rosies, 'Scratch on bonnet')
+  await rosieForm.getByRole('button', { name: 'Save note' }).click()
+  await expect(rosies.getByText('Scratch on bonnet')).toBeVisible()
+  await expect(rosies.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
+
+  // 4. Tracy (manager) deletes Eyad's note after the confirmation. Keep it changes nothing.
+  await signInAs(page, 'Tracy')
+  const tracys = await openCar(page, 'GBA101')
+  await tracys.getByRole('button', { name: 'Delete note: Dent on rear door' }).click()
+  await tracys.getByRole('button', { name: 'Keep it' }).click()
+  await expect(tracys.getByText('Dent on rear door')).toBeVisible()
+  await tracys.getByRole('button', { name: 'Delete note: Dent on rear door' }).click()
+  await expect(tracys.getByText('Delete this note and its photos?')).toBeVisible()
+  await tracys.getByRole('button', { name: 'Delete note', exact: true }).click()
+  await expect(tracys.getByText('Dent on rear door')).toHaveCount(0)
+  await expect(tracys.getByText('Scratch on bonnet')).toBeVisible()
+
+  // 5. It is gone from the car's history as well.
+  await page.getByRole('link', { name: 'History', exact: true }).click()
+  const afterDelete = page.getByRole('region', { name: 'Damage notes' })
+  await expect(afterDelete.getByText('Scratch on bonnet')).toBeVisible()
+  await expect(afterDelete.getByText('Dent on rear door')).toHaveCount(0)
+  await expectNoSidewaysScroll(page)
+})

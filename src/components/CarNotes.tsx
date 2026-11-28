@@ -235,25 +235,32 @@ interface FormProps {
 /** The add form: the text with its count, up to 3 photos with previews, Save. Mount it to open it. */
 function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
   const [text, setText] = useState('')
-  const [photos, setPhotos] = useState<File[]>([])
+  const [picked, setPicked] = useState<{ file: File; url: string }[]>([])
   const [photoNote, setPhotoNote] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
-  const previews = useObjectUrls(photos)
+  const photos = picked.map((p) => p.file)
+  const latest = useRef(picked)
+  useEffect(() => void (latest.current = picked))
 
   useEffect(() => field.current?.focus(), [])
+  // The preview links are released when the form closes.
+  useEffect(() => () => latest.current.forEach((p) => URL.revokeObjectURL(p.url)), [])
 
   function addPhotos(e: ChangeEvent<HTMLInputElement>) {
-    const all = [...photos, ...Array.from(e.target.files ?? [])]
+    const room = MAX_CAR_NOTE_PHOTOS - picked.length
+    const fresh = Array.from(e.target.files ?? [])
     e.target.value = ''
-    const kept = all.slice(0, MAX_CAR_NOTE_PHOTOS)
-    setPhotos(kept)
+    const kept = [...picked, ...fresh.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) }))]
+    const all = { length: picked.length + fresh.length }
+    setPicked(kept)
     const added = count(kept.length, 'photo', 'photos')
     setPhotoNote(all.length > kept.length ? `${added} added. Up to ${MAX_CAR_NOTE_PHOTOS} photos a note.` : `${added} added.`)
   }
 
   function removePhoto(i: number) {
-    const rest = photos.filter((_, j) => j !== i)
-    setPhotos(rest)
+    URL.revokeObjectURL(picked[i].url)
+    const rest = picked.filter((_, j) => j !== i)
+    setPicked(rest)
     setPhotoNote(`Photo removed. ${count(rest.length, 'photo', 'photos')} left.`)
   }
 
@@ -275,19 +282,19 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
           <label className={LABEL_BTN}>
             <Camera className="size-5" aria-hidden />
             <span>Take a photo</span>
-            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={addPhotos} disabled={photos.length >= MAX_CAR_NOTE_PHOTOS} />
+            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={addPhotos} disabled={picked.length >= MAX_CAR_NOTE_PHOTOS} />
           </label>
           <label className={LABEL_BTN}>
             <Images className="size-5" aria-hidden />
             <span>Choose from gallery</span>
-            <input type="file" accept="image/*" multiple className="sr-only" onChange={addPhotos} disabled={photos.length >= MAX_CAR_NOTE_PHOTOS} />
+            <input type="file" accept="image/*" multiple className="sr-only" onChange={addPhotos} disabled={picked.length >= MAX_CAR_NOTE_PHOTOS} />
           </label>
         </div>
-        {photos.length > 0 && (
+        {picked.length > 0 && (
           <ul aria-label="Photos to add" className="flex flex-wrap gap-2">
-            {photos.map((f, i) => (
-              <li key={`${f.name}-${i}`} className="relative">
-                {previews[i] && <img src={previews[i]} alt="" width={64} height={64} className="size-16 rounded-sm border border-line object-cover" />}
+            {picked.map((p, i) => (
+              <li key={p.url} className="relative">
+                <img src={p.url} alt="" width={64} height={64} className="size-16 rounded-sm border border-line object-cover" />
                 <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => removePhoto(i)} className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-line bg-surface hover:border-ink">
                   <X className="size-3" aria-hidden />
                 </button>
@@ -315,15 +322,4 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
       </div>
     </form>
   )
-}
-
-/** Preview links for the picked files, released when they change or the form closes. */
-function useObjectUrls(files: File[]): string[] {
-  const [urls, setUrls] = useState<string[]>([])
-  useEffect(() => {
-    const made = files.map((f) => URL.createObjectURL(f))
-    setUrls(made)
-    return () => made.forEach((u) => URL.revokeObjectURL(u))
-  }, [files])
-  return urls
 }
