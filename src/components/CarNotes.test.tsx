@@ -1,0 +1,228 @@
+// @vitest-environment happy-dom
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Auth, Backend } from '../data/backend.ts'
+import { STAFF } from '../data/seed.ts'
+import type { AppState, CarNotePhotoResult, DataStore } from '../data/store.ts'
+import type { CarNote } from '../domain/carNotes.ts'
+import { AppProvider } from '../state.tsx'
+import CarNotes from './CarNotes.tsx'
+
+// happy-dom cannot decode images: the real shrinking is a canvas redraw (lib/photos.ts).
+vi.mock('../lib/photos.ts', () => ({ shrinkPhoto: async (f: Blob) => new Blob([`shrunk ${f.size}`], { type: 'image/jpeg' }) }))
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+const STATE: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+const note = (over: Partial<CarNote> = {}): CarNote => ({ id: 'n1', body: 'Dent on rear door', authorName: 'Eyad', createdAt: '2026-11-28T00:00:00Z', mine: true, photoPaths: [], ...over })
+
+interface Options {
+  who?: string
+  enabled?: boolean
+  notes?: CarNote[]
+  inYard?: boolean
+  hideWhenEmpty?: boolean
+  photoResults?: CarNotePhotoResult[]
+}
+
+function setup({ who = 'eyad', enabled = true, notes = [], inYard = true, hideWhenEmpty = false, photoResults = [] }: Options = {}) {
+  let list = notes
+  const results = [...photoResults]
+  const store = {
+    load: async () => STATE,
+    subscribe: () => () => {},
+    carNotesEnabled: vi.fn(async () => enabled),
+    carNotesFor: vi.fn(async () => list),
+    addCarNote: vi.fn(async (_s: string, _r: string, body: string) => {
+      list = [note({ id: 'new', body }), ...list]
+      return 'new'
+    }),
+    addCarNotePhotos: vi.fn(async () => results.shift() ?? { failed: [], error: null }),
+    carNotePhotoUrls: vi.fn(async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://signed/${p}`]))),
+    deleteCarNote: vi.fn(async (_s: string, id: string) => {
+      list = list.filter((n) => n.id !== id)
+      return { filesNotRemoved: 0 }
+    }),
+  }
+  const auth = { kind: 'pick', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
+  const backend: Backend = { source: 'demo', store: store as unknown as DataStore, auth } as Backend
+  const view = render(
+    <AppProvider backend={backend}>
+      <CarNotes rego="GBA101" inYard={inYard} hideWhenEmpty={hideWhenEmpty} />
+    </AppProvider>,
+  )
+  return { store, ...view }
+}
+
+const jpeg = (name = 'a.jpg') => new File(['x'], name, { type: 'image/jpeg' })
+
+describe('CarNotes', () => {
+  it('draws nothing at all while car notes are switched off', async () => {
+    const { store, container } = setup({ enabled: false })
+    await waitFor(() => expect(store.carNotesEnabled).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(container.textContent).toBe('')
+    expect(store.carNotesFor).not.toHaveBeenCalled()
+  })
+
+  it('lists a car\'s notes with who and when, and photo thumbnails', async () => {
+    setup({ notes: [note({ photoPaths: ['n1/a.jpg'] }), note({ id: 'n2', body: 'Scratch on bonnet', authorName: 'Rosie', mine: false })] })
+    expect(await screen.findByRole('heading', { name: 'Damage notes' })).toBeTruthy()
+    expect(screen.getByText('Dent on rear door')).toBeTruthy()
+    expect(screen.getByText(/Rosie, /)).toBeTruthy()
+    expect(await screen.findByRole('button', { name: /open photo 1 of 1 for damage note on GBA101/i })).toBeTruthy()
+  })
+
+  it('says so when a car has no notes', async () => {
+    setup()
+    expect(await screen.findByText('No damage notes for this car.')).toBeTruthy()
+  })
+
+  it('adds a note without photos, says it is saved and shows it', async () => {
+    const user = userEvent.setup()
+    const { store } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Add a note' }))
+    expect(screen.getByText('What and where, for example: dent on rear door. No customer names or phone numbers.')).toBeTruthy()
+    await user.type(screen.getByLabelText('Damage note'), 'Scratch on bonnet')
+    expect(screen.getByText('17 of 200')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    await waitFor(() => expect(store.addCarNote).toHaveBeenCalledWith('eyad', 'GBA101', 'Scratch on bonnet'))
+    expect(store.addCarNotePhotos).not.toHaveBeenCalled()
+    expect((await screen.findAllByRole('status')).some((s) => s.textContent === 'Note saved.')).toBe(true)
+    expect(await screen.findByText('Scratch on bonnet')).toBeTruthy()
+    expect(screen.queryByLabelText('Damage note')).toBeNull()
+  })
+
+  it('refuses blank text with the database words and saves nothing', async () => {
+    const user = userEvent.setup()
+    const { store } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Add a note' }))
+    await user.type(screen.getByLabelText('Damage note'), '   ')
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('Write something first.')
+    expect(store.addCarNote).not.toHaveBeenCalled()
+  })
+
+  it('shows the database words when the save is refused, and keeps the form', async () => {
+    const user = userEvent.setup()
+    const { store } = setup()
+    store.addCarNote.mockRejectedValueOnce(new Error("That's 30 car notes for today. You can add more tomorrow."))
+    await user.click(await screen.findByRole('button', { name: 'Add a note' }))
+    await user.type(screen.getByLabelText('Damage note'), 'Dent')
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    expect((await screen.findByRole('alert')).textContent).toBe("That's 30 car notes for today. You can add more tomorrow.")
+    expect((screen.getByLabelText('Damage note') as HTMLTextAreaElement).value).toBe('Dent')
+  })
+
+  it('takes up to 3 photos with previews you can remove, then saves the note first and the photos after', async () => {
+    const user = userEvent.setup()
+    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    URL.revokeObjectURL = vi.fn()
+    const { store } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Add a note' }))
+    expect(screen.getByLabelText('Take a photo').getAttribute('capture')).toBe('environment')
+    await user.type(screen.getByLabelText('Damage note'), 'Dent')
+    await user.upload(screen.getByLabelText('Take a photo'), jpeg('a.jpg'))
+    await user.upload(screen.getByLabelText('Choose from gallery'), [jpeg('b.jpg'), jpeg('c.jpg'), jpeg('d.jpg')])
+    expect(screen.getAllByRole('status').some((s) => s.textContent === '3 photos added. Up to 3 photos a note.')).toBe(true)
+    expect(screen.getByText("Photos aren't saved in demo mode.")).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Remove photo 2' }))
+    expect(screen.getAllByRole('status').some((s) => s.textContent === 'Photo removed. 2 photos left.')).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    await waitFor(() => expect(store.addCarNotePhotos).toHaveBeenCalledTimes(1))
+    const [who, id, blobs] = store.addCarNotePhotos.mock.calls[0] as unknown as [string, string, Blob[]]
+    expect([who, id, blobs.length]).toEqual(['eyad', 'new', 2])
+    expect(store.addCarNote.mock.invocationCallOrder[0]).toBeLessThan(store.addCarNotePhotos.mock.invocationCallOrder[0])
+    expect((await screen.findAllByRole('status')).some((s) => s.textContent === 'Note saved with 2 photos.')).toBe(true)
+  })
+
+  it('keeps the note when a photo fails, and retries or skips just the failed photo', async () => {
+    const user = userEvent.setup()
+    const failedBlob = new Blob(['f'])
+    const { store } = setup({ photoResults: [{ failed: [failedBlob], error: 'Something went wrong. Try again.' }, { failed: [], error: null }] })
+    await user.click(await screen.findByRole('button', { name: 'Add a note' }))
+    await user.type(screen.getByLabelText('Damage note'), 'Dent')
+    await user.upload(screen.getByLabelText('Choose from gallery'), jpeg())
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    expect(await screen.findByText("The note is saved, but 1 photo didn't upload.")).toBeTruthy()
+    expect(screen.getByText('Something went wrong. Try again.')).toBeTruthy()
+    expect(screen.getByText('Dent')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Retry photos' }))
+    await waitFor(() => expect(store.addCarNotePhotos).toHaveBeenCalledTimes(2))
+    expect(store.addCarNotePhotos.mock.calls[1]).toEqual(['eyad', 'new', [failedBlob]])
+    await waitFor(() => expect(screen.queryByText(/didn't upload/)).toBeNull())
+    expect(screen.getAllByRole('status').some((s) => s.textContent === 'Photos added.')).toBe(true)
+  })
+
+  it('skips failed photos on request', async () => {
+    const user = userEvent.setup()
+    setup({ photoResults: [{ failed: [new Blob(['f'])], error: 'x' }] })
+    await user.click(await screen.findByRole('button', { name: 'Add a note' }))
+    await user.type(screen.getByLabelText('Damage note'), 'Dent')
+    await user.upload(screen.getByLabelText('Choose from gallery'), jpeg())
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    await user.click(await screen.findByRole('button', { name: 'Skip photos' }))
+    expect(screen.queryByText(/didn't upload/)).toBeNull()
+    expect(screen.getAllByRole('status').some((s) => s.textContent === 'A photo was not added.')).toBe(true)
+  })
+
+  it('a manager deletes a note after a confirmation; Keep it changes nothing', async () => {
+    const user = userEvent.setup()
+    const { store } = setup({ who: 'tracy', notes: [note()] })
+    await user.click(await screen.findByRole('button', { name: /^Delete note: Dent/ }))
+    await user.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(store.deleteCarNote).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: /^Delete note: Dent/ }))
+    const group = screen.getByRole('group', { name: 'Delete this note?' })
+    await user.click(within(group).getByRole('button', { name: 'Delete note' }))
+    await waitFor(() => expect(store.deleteCarNote).toHaveBeenCalledWith('tracy', 'n1'))
+    expect(await screen.findByText('No damage notes for this car.')).toBeTruthy()
+    expect(screen.getAllByRole('status').some((s) => s.textContent === 'Note deleted.')).toBe(true)
+  })
+
+  it('says when a photo file could not be removed, without failing the delete', async () => {
+    const user = userEvent.setup()
+    const { store } = setup({ who: 'rj', notes: [note({ photoPaths: ['n1/a.jpg'] })] })
+    store.deleteCarNote.mockResolvedValueOnce({ filesNotRemoved: 1 })
+    await user.click(await screen.findByRole('button', { name: /^Delete note: Dent/ }))
+    await user.click(screen.getByRole('button', { name: 'Delete note' }))
+    expect(await screen.findByText("Note deleted. 1 photo couldn't be removed from storage.")).toBeTruthy()
+  })
+
+  it.each(['eyad', 'rosie'])('%s has no Delete button', async (who) => {
+    setup({ who, notes: [note()] })
+    await screen.findByText('Dent on rear door')
+    expect(screen.queryByRole('button', { name: /Delete/ })).toBeNull()
+  })
+
+  it('a car that has left the yard shows its notes but no Add button', async () => {
+    setup({ inYard: false, notes: [note()] })
+    expect(await screen.findByText('Dent on rear door')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
+  })
+
+  it('hideWhenEmpty draws nothing for a car with no notes, and the notes when it has some', async () => {
+    const empty = setup({ inYard: false, hideWhenEmpty: true })
+    await waitFor(() => expect(empty.store.carNotesFor).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 20))
+    expect(empty.container.textContent).toBe('')
+    cleanup()
+    setup({ inYard: false, hideWhenEmpty: true, notes: [note()] })
+    expect(await screen.findByText('Dent on rear door')).toBeTruthy()
+  })
+
+  it('says when the list could not load', async () => {
+    const user = userEvent.setup()
+    const { store } = setup()
+    await screen.findByRole('button', { name: 'Add a note' })
+    store.carNotesFor.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
+    await user.click(screen.getByRole('button', { name: 'Add a note' }))
+    await user.type(screen.getByLabelText('Damage note'), 'Dent')
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    expect((await screen.findByRole('alert')).textContent).toContain("Damage notes couldn't load.")
+  })
+})

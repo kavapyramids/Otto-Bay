@@ -3,6 +3,7 @@ import { format } from 'date-fns'
 import { ArrowLeft, Download, Flag } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
+import CarNotes from '../components/CarNotes.tsx'
 import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
@@ -178,6 +179,8 @@ export default function History() {
       </form>
 
       {filters.rego && state.cars.some((c) => c.rego === filters.rego) && <CarHistory rego={filters.rego} />}
+      {/* A car that has left the yard keeps its damage notes (shown only when it has some). */}
+      {filters.rego && !state.cars.some((c) => c.rego === filters.rego) && <CarNotes rego={filters.rego} inYard={false} hideWhenEmpty />}
 
       {failed && (
         <p role="alert" className="font-semibold text-alert">
@@ -284,6 +287,7 @@ function CarHistory({ rego }: { rego: string }) {
           ))}
         </ul>
       )}
+      <CarNotes rego={rego} inYard />
     </section>
   )
 }

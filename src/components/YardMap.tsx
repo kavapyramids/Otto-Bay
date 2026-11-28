@@ -10,6 +10,7 @@ import { carPlace, slotLabel } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import BayList from './BayList.tsx'
 import BayMap from './BayMap.tsx'
+import CarNotes from './CarNotes.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
 
@@ -103,6 +104,7 @@ export default function YardMap() {
           isNew
         />
       )}
+      {focusCar && <CarNotes key={focusCar.rego} rego={focusCar.rego} inYard />}
     </div>
   )
   const hint = <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only groomers can change the yards.'}</p>
