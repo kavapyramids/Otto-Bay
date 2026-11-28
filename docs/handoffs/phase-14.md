@@ -56,7 +56,7 @@ The app's rule is `moveQueuedToAny(tasks, groomerId, liveAt)` in `src/domain/que
 - replaces `claim_task` and `start_task` (refuse before the day), `set_shift_status` (Off moves only live jobs) and `private.push_alert()` (no call for a booked job's `created` or `reassigned`);
 - keeps grants: the new signatures go to signed-in staff only.
 
-`supabase/tests/booked_jobs.test.sql` holds the pgTAP checks (395 pgTAP in all across the three files, on the local stack).
+`supabase/tests/booked_jobs.test.sql` holds the pgTAP checks (396 pgTAP in all across the three files, on the local stack).
 
 ## Known behaviours (not bugs, decided to leave)
 - A job booked for a groomer who is **Off on its day** stays in their queue and is not moved or pushed.
@@ -79,7 +79,7 @@ Code, security and database reviews ran on the branch: no critical findings. The
 - `npm run test`: 709 unit tests pass (58 files); 706 passed on `37ad41c`, also in UTC.
 - `npm run test:e2e`: 115 passed, 5 skipped.
 - `npm run typecheck`, `npm run lint` (0 errors, the 2 known warnings in `src/state.tsx`) and `npm run build`: clean.
-- pgTAP: 395 checks pass on the local stack (run on `37ad41c`; the last fix touches no SQL).
+- pgTAP: 396 checks pass on the local stack (the last one covers Hide moving a ready-now job).
 
 ## Live steps for release
 Each needs Karlos's OK by name, in this order, after the PR is merged. An opus worker does each through the Supabase and Vercel connectors, never the CLIs.

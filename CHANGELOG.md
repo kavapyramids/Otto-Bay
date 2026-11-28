@@ -19,7 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **No busy question for a booked job:** booking a later day for a groomer who is on a job, on a break or off just books it. The same job with no day still asks "Add to queue or sort it yourself?"
 - **Reports:** a booked job's wait counts from midnight on its day, so a job booked a week ahead doesn't wait a week
 - **Database:** migration `20261205000000_booked_jobs.sql` (not applied to live); `supabase/tests/booked_jobs.test.sql`. After it is live, `send-alerts` and `forgot-pin` are redeployed (both import `alertRules.ts`)
-- **Tests:** 709 unit tests; 115 end-to-end tests passed, 5 skipped; 395 pgTAP checks. Code, security and database reviews found no critical issues
+- **Tests:** 709 unit tests; 115 end-to-end tests passed, 5 skipped; 396 pgTAP checks. Code, security and database reviews found no critical issues
 
 ### Ottobay rebrand (live 28 Nov 2026, PR #22 brand kit, PR #23 app rebrand, PR #25 fix)
 - **New name and look:** Groomers Bay is now **Ottobay**, with its own look so it works on any yard instead of Miles Toyota's colours. Teal on dark asphalt; Outfit, Inter and JetBrains Mono
