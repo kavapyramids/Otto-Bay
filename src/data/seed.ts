@@ -3,7 +3,7 @@ import type { Car, Priority, Section, Slot, Staff, Task, TaskType, Yard } from '
 import { sectionBays } from '../domain/yards.ts'
 import type { LogEntry } from './store.ts'
 
-/** Miles Toyota CBD staff (plan section 1). First names only. */
+/** The sample site's staff (plan section 1). First names only. */
 export const STAFF: Staff[] = [
   { id: 'rj', name: 'RJ', role: 'gm', rank: 3, shiftStatus: 'on_shift', active: true },
   { id: 'tracy', name: 'Tracy', role: 'manager', rank: 2, shiftStatus: 'on_shift', active: true },

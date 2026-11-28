@@ -9,6 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+- **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026)
+
 ### Phase 14: booked jobs and the Calendar (built, not live; branch `phase-14-calendar`)
 - **Book a job for a later day:** Send a job has an optional **Day** box, from today at the yard up to 90 days ahead. A booked job goes to Any groomer, or to the groomer it names
 - **A new Calendar tab** for everyone: a week at a time on an iPad or computer, a day list on a phone. Each card shows the rego, the job, the time and who it is for, with Edit and Cancel for whoever may do that to a job on the board
