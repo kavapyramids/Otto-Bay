@@ -140,7 +140,7 @@ describe('the page frame', () => {
     open()
     expect((await screen.findByRole('link', { name: 'Skip to content' })).getAttribute('href')).toBe('#main')
     expect(screen.getByRole('main').id).toBe('main')
-    expect(document.title).toBe('Office - Groomers Bay')
+    expect(document.title).toBe('Office - Ottobay')
   })
 })
 

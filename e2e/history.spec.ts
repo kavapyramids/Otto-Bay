@@ -75,7 +75,7 @@ test('Tracy downloads the filtered list as CSV', async ({ page }) => {
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Download CSV' }).click()
   const file = await download
-  expect(file.suggestedFilename()).toMatch(/^groomers-bay-history-\d{4}-\d{2}-\d{2}\.csv$/)
+  expect(file.suggestedFilename()).toMatch(/^ottobay-history-\d{4}-\d{2}-\d{2}\.csv$/)
   const csv = await (await file.createReadStream()).toArray()
   const lines = Buffer.concat(csv).toString('utf8').trim().split('\r\n')
   expect(lines[0]).toBe('Date,Outcome,Job type,Rego,Asked by,Groomer,Flagged,Details,Note')

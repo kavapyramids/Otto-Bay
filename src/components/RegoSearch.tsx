@@ -99,7 +99,7 @@ export default function RegoSearch({ me }: { me: Staff }) {
             <div className="space-y-2 p-2 text-sm">
               <p>No car with that rego in the yards.</p>
               {can(me, 'createTask') && q.length <= MAX_REGO && (
-                <Link to={`/office?rego=${q}`} onClick={done} className="font-semibold underline hover:text-red-text">
+                <Link to={`/office?rego=${q}`} onClick={done} className="font-semibold underline hover:text-brand-text">
                   Send a job for {q} anyway
                 </Link>
               )}

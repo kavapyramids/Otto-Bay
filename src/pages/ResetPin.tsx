@@ -114,7 +114,7 @@ export default function ResetPin() {
       ))}
       <p className="text-sm text-ink-muted">{PIN_LENGTH} numbers that nobody else uses.</p>
       <Captcha onToken={setCaptcha} resetKey={tries} />
-      <p ref={problemRef} role="status" tabIndex={-1} className="font-semibold text-red-text outline-none empty:hidden">
+      <p ref={problemRef} role="status" tabIndex={-1} className="font-semibold text-alert outline-none empty:hidden">
         {problem}
       </p>
       <button type="submit" disabled={busy || (captchaOn && !captcha)} className={BTN_MAIN}>

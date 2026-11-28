@@ -2,26 +2,28 @@
 
 /* Brand tokens from docs/brand/tokens.json (light values). Dark values are the one override block below. */
 @theme {
-  --color-red: #eb0a1e;
-  --color-red-deep: #b8000f;
-  --color-red-text: #c8081a;
-  --color-asphalt: #1d1d1b;
-  --color-ink: #1d1d1b;
-  --color-ink-muted: #565656;
+  --color-brand: #0a7c86;
+  --color-brand-deep: #075e66;
+  --color-brand-text: #075e66;
+  --color-on-brand: #ffffff;
+  --color-alert: #c62828;
+  --color-asphalt: #0e1b24;
+  --color-ink: #0e1b24;
+  --color-ink-muted: #4a5a63;
   --color-surface: #ffffff;
-  --color-surface-alt: #f9f9f9;
-  --color-line: #dddddd;
-  --color-field: #767676;
-  --color-free: #0f7b3f;
+  --color-surface-alt: #f3f6f7;
+  --color-line: #d7e0e3;
+  --color-field: #6b7c85;
+  --color-free: #29741b;
   --color-soon: #8a5f00;
-  --color-soon-tint: #fff6d6;
+  --color-soon-tint: #fff4d1;
   --color-close: #a84300;
-  --color-close-tint: #ffe8d6;
-  --color-overdue-tint: #fde3e5;
+  --color-close-tint: #ffe7d4;
+  --color-overdue-tint: #fde4e4;
 
-  --font-display: 'Barlow Semi Condensed', 'Barlow', 'Arial Narrow', system-ui, sans-serif;
-  --font-sans: 'Barlow', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  --font-display: 'Outfit', system-ui, sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Mono', Consolas, monospace;
 
   --radius-sm: 4px;
   --radius-md: 8px;
@@ -29,15 +31,19 @@
 
 /* Dark: one override block. index.html (first paint) and lib/appearance.ts always set data-theme on <html> to the resolved light or dark. */
 :root[data-theme='dark'] {
-  --color-red-text: #ff5a66;
-  --color-asphalt: #2a2a27;
-  --color-ink: #f4f4f2;
-  --color-ink-muted: #a8a8a4;
-  --color-surface: #141413;
-  --color-surface-alt: #1d1d1b;
-  --color-line: #3a3a37;
-  --color-field: #8a8a86;
-  --color-free: #3ddc84;
+  --color-brand: #3cc8c4;
+  --color-brand-deep: #6fe0db;
+  --color-brand-text: #6fe0db;
+  --color-on-brand: #04262a;
+  --color-alert: #ff7a7a;
+  --color-asphalt: #1e2e37;
+  --color-ink: #eaf2f4;
+  --color-ink-muted: #9db0b8;
+  --color-surface: #111d24;
+  --color-surface-alt: #0b141a;
+  --color-line: #24343d;
+  --color-field: #6f838c;
+  --color-free: #8bd46e;
   --color-soon: #f5c542;
   --color-soon-tint: #332a07;
   --color-close: #ff8a3d;
@@ -77,9 +83,9 @@
   dialog::backdrop {
     background: rgb(0 0 0 / 0.5);
   }
-  /* One visible focus ring for every control, in both themes (red text colour is tuned for contrast on each surface). */
+  /* One visible focus ring for every control, in both themes (the teal text colour is tuned for contrast on each surface). */
   :focus-visible {
-    outline: 2px solid var(--color-red-text);
+    outline: 2px solid var(--color-brand-text);
     outline-offset: 2px;
   }
   /* Tap targets: 44px on phones and on any touch screen (the iPad). Focused controls scroll clear of the tab bar and the floating button. */

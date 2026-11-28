@@ -79,7 +79,7 @@ Until `groomersbay.com` and the Resend secrets exist, live shows the screen and 
 ## Still open
 - `groomersbay.com`, the Resend secrets (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`) and a work email for every login, for a real end-to-end test.
 - Staff-history view for `code_sign_in` and `pin_reset` rows (later-phase candidate).
-- Next: Eyad's trial fixes (waiting on his list and the PR title), then Phase 14.
+- Next: the Ottobay rebrand is closed out, then Phase 14; Eyad's trial fixes are parked until Karlos sends his list and the PR title.
 
 ## Rules that applied
 `CLAUDE.md` (PIN and sign-in sections, error messages, secrets by name only), `docs/handoffs/loop-advisor-fable.md`, tests first for database functions, no PINs, codes, keys or `.env` values in any file, commit or PR.

@@ -44,7 +44,7 @@ for (const scheme of ['dark', 'light'] as const) {
     await page.evaluate(() => localStorage.setItem('gb-appearance', 'dark'))
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#141413')
+    await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute('content', '#111d24')
     // The service worker and the manifest load under worker-src and manifest-src.
     await page.evaluate(() => navigator.serviceWorker.ready)
     expect(blocked).toEqual([])

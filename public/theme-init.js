@@ -6,4 +6,4 @@ try {
   if (a === 'light' || a === 'dark') dark = a === 'dark'
 } catch {}
 document.documentElement.dataset.theme = dark ? 'dark' : 'light'
-document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#141413' : '#ffffff')
+document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#111d24' : '#ffffff')

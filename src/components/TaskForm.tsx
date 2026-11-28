@@ -112,7 +112,7 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
           {options.map((o) => (
             <label
               key={o.id ?? 'any'}
-              className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm border border-line bg-surface px-3 has-checked:border-2 has-checked:border-ink has-checked:px-[11px] has-focus-visible:outline-2 has-focus-visible:outline-red"
+              className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm border border-line bg-surface px-3 has-checked:border-2 has-checked:border-ink has-checked:px-[11px] has-focus-visible:outline-2 has-focus-visible:outline-brand-text"
             >
               <input type="radio" name="for" value={o.id ?? ''} checked={forId === o.id} onChange={() => setForId(o.id)} className="size-[18px] shrink-0 accent-ink" />
               {o.dot && <span aria-hidden className={`size-2 shrink-0 rounded-full ${o.dot}`} />}
@@ -158,12 +158,12 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
       </datalist>
 
       {error && (
-        <p role="alert" className="text-sm text-red-text">
+        <p role="alert" className="text-sm text-alert">
           {error}
         </p>
       )}
       {asking ? (
-        <div role="alertdialog" aria-labelledby="lock-text" className="space-y-3 rounded-md border border-red bg-overdue-tint p-3">
+        <div role="alertdialog" aria-labelledby="lock-text" className="space-y-3 rounded-md border border-alert bg-overdue-tint p-3">
           <p id="lock-text" className="font-semibold">
             {ask}
           </p>

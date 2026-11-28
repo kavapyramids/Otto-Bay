@@ -1,4 +1,4 @@
-# Groomers Bay: Phase 13 onwards, run by a Fable 5.2 advisor
+# Ottobay (formerly Groomers Bay): Phase 13 onwards, run by a Fable 5.2 advisor
 
 Written 26 Nov 2026 at the end of the Phase 12 session, so a new session can pick up exactly where it stopped. Keep this file current if Karlos changes how the loop works. It replaces the "who does what" parts of `loop-phases-8-11.md` and `loop-phases-12-19.md`; their stop points, live setup and project rules still apply.
 
@@ -84,13 +84,14 @@ Review agents that didn't write the code: `code-reviewer` (every phase), `securi
 - **Phase 13 (admin login) is merged and live (27 Nov):** PR #18, `c7fd5a8`; migrations applied, `manage-staff`, `forgot-pin` and `send-alerts` redeployed, production deployed. See "Live on 27 Nov 2026" in `phase-13.md`. **Waiting on Karlos to run `scripts/create-admin.mjs --new` himself and sign in as the admin.** Karlos still has to run it.
 - **Phase 13's docs PR #19 is merged.**
 - **The emailed one-time sign-in code is merged and live (28 Nov):** PR #21, merge commit `0541db5`, CI passed on the PR and on `main`. Migration `email_sign_in_code` (version 20261128003125) applied, `forgot-pin` v5 deployed (no other function), production `dpl_Aj3tsnSWb6wQNVdeuxrNVpEaeGYV`; the three pages return 200. It sends nothing until `RESEND_API_KEY` and `EMAIL_FROM` are set (not checked). Demo mode still on. See `email-code-sign-in.md`, "Done".
+- **Ottobay rebrand (28 Nov):** PR #22 (brand kit) and PR #23 (app rebrand) are merged into `main` at `665695a`. Production deploy of the rebrand: not confirmed in these notes. Order from Karlos: rebrand, then Phase 14; Eyad's trial fixes are parked until Karlos sends Eyad's list and the PR title.
 - **Still open from Phase 13:** Karlos runs `create-admin.mjs --new` himself and signs in as the admin; the overview page is updated after that; the older 7-argument `public.update_task` on live is a Phase 17 candidate; the pitch site was not redeployed.
 
 ## The queue from here
 1. **Phase 13, admin login** (`phase-13.md`). Merged and live; only Karlos's `create-admin.mjs --new` run and first admin sign-in remain.
 2. **Emailed one-time sign-in code** (`email-code-sign-in.md`). Merged and live (PR #21, 28 Nov). Sends nothing until `groomersbay.com` and the Resend secrets exist.
-3. **Trial fixes (next up, Karlos's order of 28 Nov)**, after Eyad's day on the iPad. Waiting on Karlos for Eyad's list and the PR title. This is its own piece of work, separate from Phase 13: its own branch from `main` and its own PR, even if Phase 13's PR is still open. Ask Karlos for Eyad's list and for the PR title, since `CLAUDE.md` only has the Phase and Docs formats. If a fix touches files Phase 13 changed, tell Karlos which PR should merge first.
-4. **Phases 14 to 19**, in order (Phase 14 starts after the trial-fixes PR is merged; its decisions are in `phase-14.md`): 14 calendar of booked jobs, 15 feedback, 16 car photos on notes (built, switched off), 17 clean-up and hardening, 18 car icons, 19 native apps. Each handoff is a draft, refreshed in step 3. `loop-phases-12-19.md` has each "done when".
+3. **Ottobay rebrand, then trial fixes (Karlos's order of 28 Nov).** The rebrand (PR #22 brand kit and PR #23 app rebrand) is merged into `main` at `665695a`; it comes before Phase 14. Production deploy of the rebrand: not confirmed in these notes. Eyad's trial fixes are parked until Karlos sends Eyad's list and the PR title (after Eyad's day on the iPad). This is its own piece of work, separate from Phase 13: its own branch from `main` and its own PR, even if Phase 13's PR is still open. Ask Karlos for Eyad's list and for the PR title, since `CLAUDE.md` only has the Phase and Docs formats. If a fix touches files Phase 13 changed, tell Karlos which PR should merge first.
+4. **Phases 14 to 19**, in order (Phase 14 starts after the rebrand is closed out; its decisions are in `phase-14.md`): 14 calendar of booked jobs, 15 feedback, 16 car photos on notes (built, switched off), 17 clean-up and hardening, 18 car icons, 19 native apps. Each handoff is a draft, refreshed in step 3. `loop-phases-12-19.md` has each "done when".
 5. **One last clean-up week** after Phase 19, before the app is called finished. Plan it with Karlos when Phase 19 is merged.
 
 ## Phase 13: things that must not go wrong

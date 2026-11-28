@@ -101,7 +101,7 @@ export default function Profile() {
               <dd className="break-all">
                 {loadError ? (
                   <div className="space-y-1">
-                    <span role="alert" className="block font-semibold text-red-text">
+                    <span role="alert" className="block font-semibold text-alert">
                       {loadError}
                     </span>
                     <button type="button" className={`${BTN} min-h-11`} onClick={() => {
@@ -139,7 +139,7 @@ export default function Profile() {
                 aria-busy={busy}
                 aria-describedby={workEmail ? undefined : 'email-alerts-note'}
                 onChange={(e) => void switchEmails(e.target.checked)}
-                className="size-5 accent-red"
+                className="size-5 accent-brand"
               />
               Email me when a car I asked for is ready
             </label>
@@ -151,7 +151,7 @@ export default function Profile() {
           </div>
         )}
         {problem && (
-          <p role="alert" className="font-semibold text-red-text">
+          <p role="alert" className="font-semibold text-alert">
             {problem}
           </p>
         )}
@@ -173,7 +173,7 @@ export default function Profile() {
                   saveAppearance(value)
                   setAppearance(value)
                 }}
-                className="size-5 accent-red"
+                className="size-5 accent-brand"
               />
               {label}
             </label>

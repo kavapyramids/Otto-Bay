@@ -1,6 +1,6 @@
-# Groomers Bay
+# Ottobay
 
-Job board and storage-yard map for car dealership groomers. Owned by KP Enterprise (Karlos: developer; Eyad: marketing, sales, voice of the app). The full build plan is in `docs/plan.md`; follow it.
+Ottobay (formerly Groomers Bay; "Ottobay" in sentences, never "OttoBay" or "Otto Bay"). Job board and storage-yard map for car dealership groomers. Owned by KP Enterprise (Karlos: developer; Eyad: marketing, sales, voice of the app). The full build plan is in `docs/plan.md`; follow it.
 
 ## Stack
 Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Router 8, date-fns 4, lucide-react 1, Vitest 5, Supabase (supabase-js 2), hosted on Vercel.
@@ -52,7 +52,7 @@ Vite 8, React 19, TypeScript 7, Tailwind CSS 4 (`@tailwindcss/vite`), React Rout
 - `?admin` on the first page load of a dev build adds the KP admin to the demo's sign-in list (`demoAdmin` in `src/data/backend.ts`); production builds ignore it
 - `supabase/migrations/`: the database (tables, row-level security, the write functions that enforce the rules); `supabase/functions/`: Edge Functions, with the alert rules shared by the app and `send-alerts` in `_shared/alertRules.ts`
 - `legacy/index.html`: the v0.1.0 single-file demo, kept for reference only
-- `docs/brand/`: brand guide (colours, type, logo rules, voice) and tokens; logos in `public/brand/`. All UI follows `docs/brand/brand-guide.md`.
+- `docs/brand/`: brand guide (colours, type, logo rules, voice) and tokens; logos in `public/brand/`. All UI follows `docs/brand/brand-guide.md`. Teal (`brand`, `brand-text`, `on-brand`) is buttons, tabs, selection, focus and Busy; red (`alert`) only means a problem. The web address, Vercel and Supabase projects, repo, database names and `gb-`/`groomers-bay-` storage keys keep the old name.
 
 ## Rules
 - Plan first and wait for Karlos's go-ahead before edits, deploys or anything live.

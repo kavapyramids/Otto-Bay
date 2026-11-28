@@ -77,7 +77,7 @@ for (const person of STAFF) {
 writeFileSync(
   OUT,
   [
-    '# Groomers Bay demo logins (private: git ignores this file)',
+    '# Ottobay demo logins (private: git ignores this file)',
     '',
     `Made ${new Date().toISOString()} by scripts/create-logins.mjs. Running the script again gives everyone new PINs.`,
     'Sign in by entering the PIN on its own (the sign-in screen shows no names; demo mode still has them). The emails are placeholders on the reserved .test domain.',

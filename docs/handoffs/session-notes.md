@@ -1,4 +1,4 @@
-# Groomers Bay: decisions, direction and plans
+# Ottobay (formerly Groomers Bay): decisions, direction and plans
 
 The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 28 Nov 2026: Phases 1 to 13 and the emailed sign-in code (PR #21) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; next up is Eyad's trial fixes.
 
@@ -8,7 +8,8 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Waiting on Karlos:** run `scripts/create-admin.mjs --new` himself in PowerShell, then sign in as the admin. The admin login does not exist yet, so nothing changes for staff until he does. Demo mode is still on; the pitch site was not redeployed.
 - **Open item found on live:** an older 7-argument `public.update_task` still exists next to the 8-argument one, signed-in users can run it, and it has no admin case. Candidate to drop in a later migration (Phase 17).
 - **Emailed sign-in code is merged and live (28 Nov 2026):** [PR #21](https://github.com/kavapyramids/Groomers-Bay/pull/21) (`PR #21 - Feature: sign in with an emailed code`), merge commit `0541db5`; CI passed on the PR and on `main`. Live, each step with Karlos's OK: migration `email_sign_in_code` (version 20261128003125), `forgot-pin` v5 (no other function), production deployment `dpl_Aj3tsnSWb6wQNVdeuxrNVpEaeGYV`; `/`, `/office` and `/groomer` return 200. It sends nothing until `RESEND_API_KEY` and `EMAIL_FROM` are set (not checked). Demo mode still on. Detail in `email-code-sign-in.md`, "Done".
-- **Next:** Eyad's trial fixes (their own branch and PR), waiting on Karlos for Eyad's list and the PR title; then Phase 14 (calendar of booked jobs), which starts after the trial-fixes PR is merged. Karlos's 28 Nov decisions for Phase 14 are in `phase-14.md`.
+- **Ottobay rebrand (28 Nov 2026):** [PR #22](https://github.com/kavapyramids/Groomers-Bay/pull/22) (brand kit) and [PR #23](https://github.com/kavapyramids/Groomers-Bay/pull/23) (app rebrand) are merged into `main` at `665695a`. Production deploy of the rebrand: not confirmed in these notes.
+- **Next (Karlos, 28 Nov 2026):** the rebrand comes before Phase 14. Eyad's trial fixes are parked until Karlos sends Eyad's list and the PR title. Phase 14 (calendar of booked jobs) starts after the rebrand is closed out. Karlos's 28 Nov decisions for Phase 14 are in `phase-14.md`.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
 ## How Karlos wants the work done
@@ -140,6 +141,16 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Order:** Eyad's trial fixes come first, then Phase 14. Karlos still has to give Eyad's list and the PR title.
 - **Phase 14 (calendar of booked jobs):** a booked job appears on the board and in Up next at midnight yard time on its day, and is always visible in the Calendar tab before that. No pushes for booked jobs for now (none at booking, none on the day, no scheduler); a morning push can come later.
 - **Advisor defaults, not yet confirmed by Karlos:** the same people who can Send a job can book; edit and cancel follow the queued-job rules; week view on iPad and computer, day list on phones, all roles see the tab, native inputs and no calendar library; up to 90 days ahead; start-by and done-by work as now on the chosen date; a booked job does not mark its car as on a job until its day. Technical notes are in `phase-14.md`.
+
+## Ottobay rebrand (Karlos, 28 Nov 2026)
+- **New name: Ottobay** (from "auto bay"). "Ottobay" in sentences; the logo is lower case. Never "OttoBay", "Otto Bay" or "OTTOBAY".
+- **Colour: Polished teal.** Teal is the brand (buttons, tabs, selection, focus, Busy); red (`alert`) only ever means a problem (errors, overdue, flags, high priority, needs a groom, destructive buttons). Busy is teal because being on a job is normal.
+- **Logo: Window line.** The o's are wheels with a teal hub, one teal bar joins the t's. Below about 40px the browser tab uses the wheel.
+- **Type:** Outfit, Inter, JetBrains Mono.
+- **Two PRs:** the brand kit first, then the app. Before Phase 14.
+- **Not renamed:** the web address, Vercel and Supabase projects, repo, database names and saved settings keys, until there is an Ottobay domain. Email wording changes go live only on an Edge Function redeploy, with Karlos's OK; the `EMAIL_FROM` display name is his to change.
+- Design: `docs/superpowers/specs/2026-11-28-ottobay-rebrand-design.md`. Private design canvas: https://claude.ai/artifact/YSFvNsmKRCmnEorNVC9ga5
+- The pitch voice paragraph moved to the private business docs (`Groomers Bay Private/pitch-voice.md`).
 
 ## Pitch demo site (22 Nov 2026)
 - **Address:** https://groomers-bay-pitch-q7m4x.vercel.app. A second Vercel project, `groomers-bay-pitch-q7m4x` (team KP Enterprise, Hobby, free), built with `VITE_DATA_SOURCE=demo`. Pick a person, no PIN; sample data kept in each visitor's own browser; no live keys in its files and no link to the live database.

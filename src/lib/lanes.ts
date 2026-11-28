@@ -46,7 +46,7 @@ export function boardLanes(staff: Staff[], tasks: Task[]): Lane[] {
 
 /** The marker beside a groomer's name: a colour, and always the word too (markerWord). */
 export const MARKER: Record<Exclude<Lane['kind'], 'any'>, { dot: string; text: string }> = {
-  busy: { dot: 'bg-red', text: 'text-red-text' },
+  busy: { dot: 'bg-brand', text: 'text-brand-text' },
   free: { dot: 'bg-free', text: 'text-free' },
   break: { dot: 'bg-soon', text: 'text-soon' },
   off: { dot: 'bg-ink-muted', text: 'text-ink-muted' },

@@ -25,7 +25,7 @@ export function pickDataSource(env: Env): DataSource {
   if (asked === 'supabase' && !hasKeys)
     throw new Error('VITE_DATA_SOURCE=supabase needs VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.')
   // A real build never quietly becomes the demo: a missing setting must stop the app, not show made-up data.
-  if (!hasKeys && env.PROD) throw new Error('Groomers Bay is missing its Supabase settings, so it will not start.')
+  if (!hasKeys && env.PROD) throw new Error('Ottobay is missing its Supabase settings, so it will not start.')
   return hasKeys ? 'supabase' : 'demo'
 }
 

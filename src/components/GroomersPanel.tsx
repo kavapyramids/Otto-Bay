@@ -82,7 +82,7 @@ function GroomerRow({ groomer, status }: { groomer: Staff; status: string }) {
         </div>
       )}
       {problem && (
-        <p role="alert" className="font-semibold text-red-text">
+        <p role="alert" className="font-semibold text-alert">
           {problem}
         </p>
       )}

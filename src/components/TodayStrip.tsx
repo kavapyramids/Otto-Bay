@@ -153,7 +153,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
         {shownHours.map((t) => (
           <g key={t}>
             <path d={`M${x(t)} 2V${bottom}`} stroke="var(--color-line)" />
-            <text x={x(t)} y={bottom + 14} textAnchor="middle" fontSize={FONT} fontFamily="IBM Plex Mono, monospace" fill="var(--color-ink-muted)">
+            <text x={x(t)} y={bottom + 14} textAnchor="middle" fontSize={FONT} fontFamily="JetBrains Mono, monospace" fill="var(--color-ink-muted)">
               {hourLabel(t)}
             </text>
           </g>
@@ -167,7 +167,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
           return (
             <g key={j.id}>
               <title>{describe(j)}</title>
-              <text x="0" y={y + 9} fontSize={FONT} fontWeight="600" fontFamily="IBM Plex Mono, monospace" fill="var(--color-ink)">
+              <text x="0" y={y + 9} fontSize={FONT} fontWeight="600" fontFamily="JetBrains Mono, monospace" fill="var(--color-ink)">
                 {j.label.length > 8 ? `${j.label.slice(0, 7)}…` : j.label}
               </text>
               <rect x={x(asked)} y={y} width={width(asked, waitEnd)} height="9" rx="2" fill="var(--color-ink-muted)" opacity="0.35" stroke="var(--color-ink-muted)" />

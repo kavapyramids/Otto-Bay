@@ -64,11 +64,11 @@ export function newSignInCode(): string {
 export function signInCodeEmail(code: string): { subject: string; text: string; html: string } {
   const lines = [
     `Your code is ${code}. It lasts ${CODE_MINUTES} minutes and works once.`,
-    'Nobody from Groomers Bay will ask you for it.',
+    'Nobody from Ottobay will ask you for it.',
     "If you didn't ask for this, ignore this email and tell Tracy or RJ.",
   ]
   return {
-    subject: 'Your Groomers Bay sign-in code',
+    subject: 'Your Ottobay sign-in code',
     text: `${lines.join('\n\n')}\n`,
     html: lines.map((l) => `<p>${l}</p>`).join(''),
   }

@@ -1,6 +1,6 @@
 {
-  "name": "Groomers Bay",
-  "short_name": "Groomers Bay",
+  "name": "Ottobay",
+  "short_name": "Ottobay",
   "description": "Task board and yard map for car dealership groomers.",
   "start_url": "/",
   "scope": "/",
@@ -9,10 +9,10 @@
   "theme_color": "#FFFFFF",
   "background_color": "#FFFFFF",
   "icons": [
-    { "src": "/brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/brand/icon-512.png", "sizes": "512x512", "type": "image/png" },
-    { "src": "/brand/icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
-    { "src": "/brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "/brand/groomers-bay-app-icon.svg", "sizes": "any", "type": "image/svg+xml" }
+    { "src": "/brand/ottobay-icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/brand/ottobay-icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/brand/ottobay-icon-maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "/brand/ottobay-icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "/brand/ottobay-app-icon.svg", "sizes": "any", "type": "image/svg+xml" }
   ]
 }

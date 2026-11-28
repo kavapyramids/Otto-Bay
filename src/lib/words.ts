@@ -2,7 +2,7 @@
 export const SOMETHING_WENT_WRONG = 'Something went wrong. Try again.'
 
 /** Shown when the request never got an answer (offline, timed out), so the person knows to check their connection. */
-export const COULDNT_REACH = "Couldn't reach Groomers Bay. Check your connection and try again."
+export const COULDNT_REACH = "Couldn't reach Ottobay. Check your connection and try again."
 
 type Failure = { name?: string; message?: string; code?: string; status?: number }
 

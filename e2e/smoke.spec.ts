@@ -2,14 +2,14 @@ import { expect, test } from '@playwright/test'
 
 test('home page lists the staff to sign in as, with the KP Enterprise footer', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: "Who's using Groomers Bay?" })).toBeVisible()
+  await expect(page.getByRole('heading', { name: "Who's using Ottobay?" })).toBeVisible()
   await expect(page.getByRole('button', { name: /^Eyad/ })).toBeVisible()
   await expect(page.getByRole('contentinfo')).toHaveText('© 2026 KP Enterprise')
 })
 
 test('the demo sign-in is unchanged by Forgot PIN: still pick a person, no PIN or reset link', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: "Who's using Groomers Bay?" })).toBeVisible()
+  await expect(page.getByRole('heading', { name: "Who's using Ottobay?" })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Forgot your PIN?' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Email me a code instead' })).toHaveCount(0)
   await expect(page.getByLabel('Please enter your staff PIN')).toHaveCount(0)
@@ -23,5 +23,5 @@ test('an address that does not exist goes to the start, with a skip link and a t
   await page.goto('/no/such/page')
   await expect(page).toHaveURL(/\/$/)
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeAttached()
-  await expect(page).toHaveTitle('Groomers Bay')
+  await expect(page).toHaveTitle('Ottobay')
 })

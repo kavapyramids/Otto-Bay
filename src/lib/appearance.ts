@@ -5,7 +5,7 @@ const APPEARANCE_KEY = 'gb-appearance'
 
 const DARK_QUERY = '(prefers-color-scheme: dark)'
 /** The browser bar colour: the page surface in each mode (public/theme-init.js sets the same two values before first paint). */
-const BAR_COLOUR = { light: '#ffffff', dark: '#141413' }
+const BAR_COLOUR = { light: '#ffffff', dark: '#111d24' }
 
 /** The saved choice; anything else (or no storage, as in private mode) means follow the device. */
 export function readAppearance(): Appearance {
