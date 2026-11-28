@@ -20,7 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Not fixed here:** the live `job-photos` bucket has the same policy-only gap. That is a separate piece of work that needs Karlos's OK
 - **Notes follow the plate, not the vehicle,** and stay with the car's history after it leaves the yard
 - **Database:** migrations `20261207000000_car_notes.sql` and `20261207000100_car_note_file_guard.sql` (not applied to live); `supabase/tests/car_notes.test.sql` and `car_note_file_guard.test.sql`; `scripts/check-car-note-files.mjs` (local stack only). No Edge Function changes
-- **Tests:** 851 unit tests (also with `TZ=UTC`); 124 end-to-end tests passed, 5 skipped, 1 flaky Calendar spec failure that passed when re-run alone; 1165 pgTAP checks across 6 files; 29 checks in the file proof. Code, security and database reviews found no critical issues
+- **Tests:** 851 unit tests (also with `TZ=UTC`); 124 end-to-end tests passed, 5 skipped, 1 flaky Calendar spec failure that passed when re-run alone; 1200 pgTAP checks across 6 files; 33 checks in the file proof. Code, security and database reviews found no critical issues
 
 ### Phase 15: feedback (live 28 Nov 2026, PR #30 and PR #31)
 - **Send feedback** in the name menu for everyone: one box (up to 1000 characters), an optional **Bug**, **Idea** or **Like**, and a **Keep it anonymous** tick. Named and anonymous sends end with the same thank-you
