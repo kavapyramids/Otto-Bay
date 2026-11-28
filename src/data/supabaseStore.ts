@@ -3,7 +3,7 @@ import type { FeedbackItem } from '../domain/feedback.ts'
 import { HISTORY_PAGE } from '../domain/history.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
 import { rangeStart } from '../domain/reports.ts'
-import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG } from '../lib/words.ts'
+import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
@@ -15,6 +15,8 @@ const RELOAD_DELAY_MS = 250
 const PAGE_SIZE = 1000
 /** Private bucket for job photos (Phase 6). */
 const PHOTO_BUCKET = 'job-photos'
+/** Private bucket for damage-note photos (Phase 16). */
+const CAR_NOTE_BUCKET = 'car-note-photos'
 /** Signed photo links last an hour; a reload makes new ones. */
 const PHOTO_LINK_SECONDS = 3600
 
@@ -52,6 +54,16 @@ export class SavedNotRefreshed extends Error {
 function check<T>({ data, error }: { data: T | null; error: { code?: string; message: string } | null }): T {
   if (error) throw new Error(dbErrorWords(error))
   return data as T
+}
+
+/**
+ * Like `check`, for a Storage upload. The car-note file guard raises 42501 with written words, but Storage reports it as
+ * code AccessDenied (no SQLSTATE), so those words are shown too; Storage's own policy wording ("new row violates...") is not.
+ */
+function checkUpload<T>(result: { data: T | null; error: { code?: string; message: string } | null }): T {
+  const { error } = result
+  if (error?.code === 'AccessDenied' && !/row-level security|permission denied/i.test(error.message)) throw new Error(error.message)
+  return check(result)
 }
 
 /** Edge Function that makes logins and sets PINs with the service-role key (supabase/functions/manage-staff). */
@@ -114,6 +126,28 @@ export function createSupabaseStore(db: Db): DataStore {
       return await load()
     } catch {
       throw new SavedNotRefreshed(saved)
+    }
+  }
+
+  /** Signed links for files in a private bucket, by path. */
+  async function signedUrls(bucket: string, paths: string[]): Promise<Record<string, string>> {
+    if (!paths.length) return {}
+    const signed = check(await db.storage.from(bucket).createSignedUrls(paths, PHOTO_LINK_SECONDS))
+    const out: Record<string, string> = {}
+    for (const s of signed) if (s.path && s.signedUrl) out[s.path] = s.signedUrl
+    return out
+  }
+
+  /** Removes car-note files; never throws. Returns the paths that are still there. */
+  async function removeCarNoteFiles(paths: string[]): Promise<string[]> {
+    if (!paths.length) return []
+    try {
+      const { data, error } = await db.storage.from(CAR_NOTE_BUCKET).remove(paths)
+      if (error || !data) return paths
+      const gone = new Set(data.map((f) => f.name))
+      return paths.filter((p) => !gone.has(p))
+    } catch {
+      return paths
     }
   }
 
@@ -208,13 +242,7 @@ export function createSupabaseStore(db: Db): DataStore {
       return refreshed()
     },
 
-    async photoUrls(paths) {
-      if (!paths.length) return {}
-      const signed = check(await db.storage.from(PHOTO_BUCKET).createSignedUrls(paths, PHOTO_LINK_SECONDS))
-      const out: Record<string, string> = {}
-      for (const s of signed) if (s.path && s.signedUrl) out[s.path] = s.signedUrl
-      return out
-    },
+    photoUrls: (paths) => signedUrls(PHOTO_BUCKET, paths),
 
     // Adding someone, turning a login off or on, and new PINs need the Auth admin API, so they go through
     // the manage-staff Edge Function; it has the database check the rules as the signed-in manager first.
@@ -310,6 +338,51 @@ export function createSupabaseStore(db: Db): DataStore {
     async markFeedbackSeen() {
       check(await db.rpc('mark_feedback_seen'))
     },
+
+    // Damage notes (Phase 16) are read on demand (never in load()); each write acts for the signed-in person only.
+    async carNotesEnabled() {
+      return check(await db.rpc('car_notes_enabled')) === true
+    },
+
+    async carNotesFor(_staffId, rego) {
+      const rows = check(await db.rpc('car_notes_for', { p_rego: rego }))
+      return rows.map((r) => ({ id: r.id, body: r.body, authorName: r.author_name, createdAt: new Date(r.created_at).toISOString(), mine: r.mine, photoPaths: r.photo_paths }))
+    },
+
+    async addCarNote(_staffId, rego, body) {
+      return check(await db.rpc('add_car_note', { p_rego: rego, p_body: body }))
+    },
+
+    async addCarNotePhotos(_staffId, noteId, photos) {
+      const failed: Blob[] = []
+      let error: string | null = null
+      // One at a time; a photo that fails stays in `failed` and the rest carry on.
+      for (const photo of photos) {
+        const path = `${noteId}/${crypto.randomUUID()}.jpg`
+        let uploaded = false
+        try {
+          checkUpload(await db.storage.from(CAR_NOTE_BUCKET).upload(path, photo, { contentType: 'image/jpeg' }))
+          uploaded = true
+          check(await db.rpc('add_car_note_photo', { p_note: noteId, p_path: path }))
+        } catch (e) {
+          failed.push(photo)
+          error ??= words(e)
+          // Uploaded but not listed: take the file out again (best effort) so a retry leaves no unlisted file.
+          if (uploaded) await removeCarNoteFiles([path])
+        }
+      }
+      return { failed, error }
+    },
+
+    carNotePhotoUrls: (paths) => signedUrls(CAR_NOTE_BUCKET, paths),
+
+    async deleteCarNote(_staffId, noteId) {
+      const paths = check(await db.rpc('delete_car_note', { p_note: noteId })) ?? []
+      // The note is already gone: a file that won't delete is handed back, never thrown.
+      return { notRemoved: await removeCarNoteFiles(paths) }
+    },
+
+    removeCarNoteFiles,
 
     async demoMode() {
       return check(await db.rpc('demo_mode')) === true

@@ -5,6 +5,7 @@ import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageS
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
+import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOT_AUTHOR_WORDS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, PHOTO_WINDOW_MS, PHOTO_WINDOW_WORDS, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
@@ -48,6 +49,20 @@ interface StoredFeedbackBook {
   items: StoredFeedback[]
 }
 
+/**
+ * Damage notes (Phase 16) are kept under their own key, apart from the sample data, so Reset demo data leaves them
+ * alone, like feedback. Their photos live in memory for the session only. The daily limit is counted from the notes.
+ */
+export const CAR_NOTES_KEY = 'groomers-bay-demo-car-notes-v1'
+
+interface StoredCarNote {
+  id: string
+  rego: string
+  body: string
+  staffId: string
+  at: string
+}
+
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 function seedState(now: Date): Omit<AppState, 'photos'> {
@@ -64,6 +79,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
   let photos: TaskPhoto[] = []
   const files = new Map<string, Blob>()
   const urls = new Map<string, string>()
+  /** Photo paths by car note id: memory only, so a reload keeps the notes and loses the pictures. */
+  const notePhotos = new Map<string, string[]>()
 
   /** The demo admin (Phase 13) is added only when asked for (`options.admin`); otherwise any admin in storage is dropped. */
   const withAdminOnlyIfAsked = (state: AppState): AppState => {
@@ -215,6 +232,29 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     // Ties (anonymous rows on one day) go by id, never by the order they were stored.
     return items.sort((a, b) => b.day.localeCompare(a.day) || (b.at ?? '').localeCompare(a.at ?? '') || a.id.localeCompare(b.id))
   }
+
+  async function localUrls(paths: string[]): Promise<Record<string, string>> {
+    const out: Record<string, string> = {}
+    for (const path of paths) {
+      const blob = files.get(path)
+      if (!blob) continue
+      if (!urls.has(path)) urls.set(path, URL.createObjectURL(blob))
+      out[path] = urls.get(path)!
+    }
+    return out
+  }
+
+  function readCarNotes(): StoredCarNote[] {
+    try {
+      const book = JSON.parse(storage.getItem(CAR_NOTES_KEY) ?? 'null') as { items?: StoredCarNote[] } | null
+      if (book && Array.isArray(book.items)) return book.items
+    } catch {
+      // Deliberate: unreadable demo car notes count as none.
+    }
+    return []
+  }
+
+  const writeCarNotes = (items: StoredCarNote[]) => storage.setItem(CAR_NOTES_KEY, JSON.stringify({ items }))
 
   function findFeedback(book: StoredFeedbackBook, id: string): StoredFeedback {
     const item = book.items.find((f) => f.id === id)
@@ -391,16 +431,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return write({ ...state, photos: [...state.photos, ...added] })
     },
 
-    async photoUrls(paths) {
-      const out: Record<string, string> = {}
-      for (const path of paths) {
-        const blob = files.get(path)
-        if (!blob) continue
-        if (!urls.has(path)) urls.set(path, URL.createObjectURL(blob))
-        out[path] = urls.get(path)!
-      }
-      return out
-    },
+    photoUrls: localUrls,
 
     async addStaff(staffId, draft) {
       refuse(staffNameProblem(draft.name))
@@ -541,6 +572,100 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const book = readFeedbackBook()
       const items = book.items.map((f) => (f.staffId === me.id ? { ...f, replies: f.replies.map((r) => ({ ...r, seenAt: r.seenAt ?? seenAt })) } : f))
       writeFeedbackBook({ ...book, items })
+    },
+
+    // Damage notes: the same rules and words as the car note functions in the database; on in demo mode.
+    async carNotesEnabled(staffId) {
+      actor(read(), staffId)
+      return true
+    },
+
+    async carNotesFor(staffId, rego) {
+      const state = read()
+      actor(state, staffId)
+      const key = rego.trim().toUpperCase()
+      return readCarNotes()
+        .filter((n) => n.rego === key)
+        .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
+        .map((n): CarNote => {
+          const author = state.staff.find((s) => s.id === n.staffId)
+          return { id: n.id, body: n.body, authorName: author ? displayName(author) : 'Someone', createdAt: n.at, mine: n.staffId === staffId, photoPaths: notePhotos.get(n.id) ?? [] }
+        })
+    },
+
+    async addCarNote(staffId, rego, body) {
+      const state = read()
+      const me = actor(state, staffId)
+      refuse(carNoteProblem(body))
+      const key = rego.trim().toUpperCase()
+      if (!state.cars.some((c) => c.rego === key)) throw new Error(`Unknown car: ${key}`)
+      const today = yardDate(now())
+      const items = readCarNotes()
+      if (items.filter((n) => n.staffId === me.id && yardDate(new Date(n.at)) === today).length >= CAR_NOTES_PER_DAY) throw new Error(NOTES_LIMIT_WORDS)
+      const note: StoredCarNote = { id: crypto.randomUUID(), rego: key, body: cleanCarNote(body), staffId: me.id, at: now().toISOString() }
+      writeCarNotes([...items, note])
+      return note.id
+    },
+
+    async addCarNotePhotos(staffId, noteId, blobs) {
+      const me = actor(read(), staffId)
+      const note = readCarNotes().find((n) => n.id === noteId)
+      const failed: Blob[] = []
+      let error: string | null = null
+      const today = yardDate(now())
+      // Photos this person added today, on notes still here (the database counts their files in the bucket).
+      let addedToday = readCarNotes()
+        .filter((n) => n.staffId === me.id && yardDate(new Date(n.at)) === today)
+        .reduce((sum, n) => sum + (notePhotos.get(n.id)?.length ?? 0), 0)
+      const refusal = !note
+        ? 'Unknown note.'
+        : note.staffId !== me.id
+          ? NOT_AUTHOR_WORDS
+          : now().getTime() - Date.parse(note.at) >= PHOTO_WINDOW_MS
+            ? PHOTO_WINDOW_WORDS
+            : null
+      for (const blob of blobs) {
+        const have = notePhotos.get(noteId) ?? []
+        const problem =
+          refusal ??
+          (have.length >= MAX_CAR_NOTE_PHOTOS
+            ? `Up to ${MAX_CAR_NOTE_PHOTOS} photos a note.`
+            : addedToday >= CAR_NOTE_PHOTOS_PER_DAY
+              ? PHOTOS_LIMIT_WORDS
+              : null)
+        if (problem) {
+          failed.push(blob)
+          error ??= problem
+          continue
+        }
+        const path = `${noteId}/${crypto.randomUUID()}.jpg`
+        files.set(path, blob)
+        notePhotos.set(noteId, [...have, path])
+        addedToday += 1
+      }
+      return { failed, error }
+    },
+
+    carNotePhotoUrls: localUrls,
+
+    async deleteCarNote(staffId, noteId) {
+      allow(canDeleteCarNote(actor(read(), staffId)))
+      const items = readCarNotes()
+      if (!items.some((n) => n.id === noteId)) throw new Error('Unknown note.')
+      writeCarNotes(items.filter((n) => n.id !== noteId))
+      for (const path of notePhotos.get(noteId) ?? []) {
+        files.delete(path)
+        const url = urls.get(path)
+        if (url) URL.revokeObjectURL(url)
+        urls.delete(path)
+      }
+      notePhotos.delete(noteId)
+      return { notRemoved: [] }
+    },
+
+    // Demo files go with the note, so there is never anything left to remove.
+    async removeCarNoteFiles() {
+      return []
     },
 
     async demoMode() {

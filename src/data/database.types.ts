@@ -495,6 +495,21 @@ export type Database = {
         Returns: string | null
       }
       set_feedback_status: { Args: { p_feedback: string; p_status: string }; Returns: undefined }
+      car_notes_enabled: { Args: never; Returns: boolean | null }
+      add_car_note: { Args: { p_body: string; p_rego: string }; Returns: string }
+      add_car_note_photo: { Args: { p_note: string; p_path: string }; Returns: undefined }
+      delete_car_note: { Args: { p_note: string }; Returns: string[] }
+      car_notes_for: {
+        Args: { p_rego: string }
+        Returns: {
+          id: string
+          body: string
+          author_name: string
+          created_at: string
+          mine: boolean
+          photo_paths: string[]
+        }[]
+      }
       set_car_status: {
         Args: { p_rego: string; p_status: Database["public"]["Enums"]["car_status"] }
         Returns: undefined

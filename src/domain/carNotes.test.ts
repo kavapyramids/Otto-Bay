@@ -1,0 +1,41 @@
+import { describe, expect, it } from 'vitest'
+import { MAX_PHOTOS } from './photos.ts'
+import { canDeleteCarNote, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS } from './carNotes.ts'
+import type { Role, Staff } from './types.ts'
+
+const person = (role: Role): Staff => ({ id: role, name: role, role, rank: 0, shiftStatus: 'on_shift', active: true })
+
+describe('carNoteProblem', () => {
+  it('accepts 1 to 200 characters', () => {
+    expect(carNoteProblem('Dent on rear door')).toBeNull()
+    expect(carNoteProblem('x'.repeat(200))).toBeNull()
+  })
+  it('refuses blank text, including spaces, new lines and invisible characters, in the database words', () => {
+    for (const blank of ['', '   ', '\n\t', '\u200B\u00A0']) expect(carNoteProblem(blank)).toBe('Write something first.')
+  })
+  it('refuses more than 200 characters, in the database words', () => {
+    expect(carNoteProblem('x'.repeat(201))).toBe('A note can be up to 200 characters.')
+  })
+  it('counts the cleaned text: spaces at the ends do not count against the 200', () => {
+    expect(carNoteProblem(`  ${'x'.repeat(200)}  `)).toBeNull()
+  })
+})
+
+describe('cleanCarNote', () => {
+  it('turns control characters and new lines into spaces and trims blank characters off both ends', () => {
+    expect(cleanCarNote('  Dent\non\tdoor \u200B')).toBe('Dent on door')
+  })
+})
+
+describe('canDeleteCarNote', () => {
+  it.each<[Role, boolean]>([['manager', true], ['gm', true], ['admin', true], ['groomer', false], ['sales', false]])('%s: %s', (role, ok) => {
+    expect(canDeleteCarNote(person(role))).toBe(ok)
+  })
+})
+
+describe('MAX_CAR_NOTE_PHOTOS', () => {
+  it('is the job photo limit (the same rule)', () => {
+    expect(MAX_CAR_NOTE_PHOTOS).toBe(MAX_PHOTOS)
+    expect(MAX_CAR_NOTE_PHOTOS).toBe(3)
+  })
+})

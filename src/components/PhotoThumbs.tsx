@@ -10,13 +10,18 @@ const REFRESH_AFTER_MS = 50 * 60_000
 /** A finished job's photos as small thumbnails; tap one to see it full size. Shows nothing when there are none. */
 export default function PhotoThumbs({ task }: { task: Pick<Task, 'id' | 'type' | 'rego'> }) {
   const { state, store } = useApp()
-  const photos = photosOf(state.photos, task.id)
-  const key = photos.map((p) => p.path).join('|')
+  const paths = photosOf(state.photos, task.id).map((p) => p.path)
+  return <PhotoStrip paths={paths} what={`${task.type}${task.rego ? ` ${task.rego}` : ''}`} sign={store.photoUrls} />
+}
+
+/** Thumbnails for photos by path (job photos, or the photos on a car's damage note); `sign` makes the links. */
+export function PhotoStrip({ paths, what, sign }: { paths: string[]; what: string; sign: (paths: string[]) => Promise<Record<string, string>> }) {
+  const photos = paths.map((path) => ({ path }))
+  const key = paths.join('|')
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [failed, setFailed] = useState(false)
   const [open, setOpen] = useState<number | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
-  const what = `${task.type}${task.rego ? ` ${task.rego}` : ''}`
 
   // Bumped to sign the links again.
   const [refresh, setRefresh] = useState(0)
@@ -25,14 +30,14 @@ export default function PhotoThumbs({ task }: { task: Pick<Task, 'id' | 'type' |
   useEffect(() => {
     if (!key) return
     let live = true
-    store.photoUrls(key.split('|')).then(
+    sign(key.split('|')).then(
       (u) => live && (setUrls(u), setFailed(false), (signedAt.current = Date.now())),
       () => live && setFailed(true),
     )
     return () => {
       live = false
     }
-  }, [key, store, refresh])
+  }, [key, sign, refresh])
 
   // A tab left open past the links' hour shows broken pictures: sign them again when it comes back to the front.
   useEffect(() => {
