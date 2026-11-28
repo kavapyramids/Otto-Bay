@@ -54,3 +54,8 @@ export function centerOn(v: View, fit: View, px: number, py: number, fx: number,
   const h = (w * fit.h) / fit.w
   return clampView({ x: px - fx * w, y: py - fy * h, w, h }, fit)
 }
+
+/** Whether a rectangle of the yard (a bay) lies wholly inside the view, with `margin` yard units to spare. */
+export function showsRect(v: View, r: View, margin = 0): boolean {
+  return r.x - margin >= v.x && r.y - margin >= v.y && r.x + r.w + margin <= v.x + v.w && r.y + r.h + margin <= v.y + v.h
+}
