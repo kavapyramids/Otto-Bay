@@ -164,7 +164,7 @@ Worker reports of 29 Nov 2026 NZ time; the live versions are stamped 28 Nov UTC.
 
 **Before the switch is ever turned on:** compare the live Storage version with the local one (v1.84.19; live has versioning, lifecycle and archive columns, and its version is not known), and re-run `scripts/check-car-note-files.mjs` locally on a matching version. Then the checks in "Before switching it on, check" above.
 
-**Decisions still open with Karlos:** close the same write-time gap for the live `job-photos` bucket as its own piece of work; lock the Map's car sheet while photos upload, or keep the "Keep this open until the photos finish." line; turn text notes on now and hold back only photos (today one switch holds back both); one shared admin login or one each.
+**Decisions still open with Karlos:** close the same write-time gap for the live `job-photos` bucket as its own piece of work; lock the Map's car sheet while photos upload, or keep the "Keep this open until the photos finish." line (parked until photos are on: Karlos confirmed on 29 Nov 2026 the intent is to build the foundation now, and nobody can add photos until the paid plan, which is what shipped, switched off); turn text notes on now and hold back only photos (today one switch holds back both; still open with Karlos). Decided 29 Nov 2026: one admin login, shared between Karlos and Eyad only; no separate admin logins.
 
 **Hand to Phase 17:** under load on this machine, different older end-to-end tests time out on the phone project and pass when re-run alone (`e2e/calendar.spec.ts`, `e2e/history.spec.ts`, `e2e/groomers.spec.ts`); CI has passed every time. CI does not run the pgTAP files or the storage proof script.
 
