@@ -33,7 +33,7 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 - **Groomers panel (managers only, in a fold under the board):** each active groomer with their status and current job, **Add a groomer** and **Hide**. A hidden groomer's queued jobs move to Any groomer.
 - **Put a job back (managers only):** a job left In progress stays with its groomer until someone puts it back in the queue, or gives it to another groomer or Any groomer.
 - **Booked jobs** (Phase 14, live): Send a job has an optional **Day** box, up to 90 days ahead. A booked job waits in the **Calendar** tab (a week at a time, or a day list on a phone) and joins the board at midnight on its day. It sends no push.
-- **Feedback** (Phase 15, not live yet): **Send feedback** in the name menu sends a bug, an idea or something you like, with your name or anonymously (anonymous hides you from other staff, not from the people who run the database, and the day or your words can still give you away). Only the admin login (KP) sees all of it; they can reply to named feedback, and you see the reply under **My feedback** on Profile.
+- **Feedback** (Phase 15, live; the admin login has to exist before anyone can read it): **Send feedback** in the name menu sends a bug, an idea or something you like, with your name or anonymously (anonymous hides you from other staff, not from the people who run the database, and the day or your words can still give you away). Only the admin login (KP) sees all of it; they can reply to named feedback, and you see the reply under **My feedback** on Profile.
 - **Ready cars** are on the Map tab: the cars the groomers have cleaned and marked Ready, each linking to its bay.
 - **Reports (managers only):** jobs done, average wait and job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with breakdowns by job type, by who asked, by the hour the jobs came in and by groomer (jobs done and average job time).
 
@@ -111,7 +111,7 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 11 | Security audit and fixes: tighter sign-in limits, a demo switch for "Reset demo data", safer scripts, saves and photos that don't get lost, confirmations, an error screen, accessibility fixes (a phone-friendly map and database deploys from GitHub still to come) | In development |
 | Later | More branches, iPhone and Android apps | Later |
 
-The live app is at **https://groomers-bay.vercel.app**: each person enters their own PIN (or their work email and PIN), and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
+The live app is at **https://groomers-bay.vercel.app** (also served at https://ottobay.vercel.app; sign in on the first address until the second is added to the robot check): each person enters their own PIN (or their work email and PIN), and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
 
 ## Try it locally
 
