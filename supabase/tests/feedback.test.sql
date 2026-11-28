@@ -342,11 +342,11 @@ select is(pg_temp.replies('cccccccc-1500-4000-8000-000000000005', false, 'body l
 -- 8. Text rules ------------------------------------------------------------------------------------------------------
 select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', E'   \n ', false), 'P0001: Write something first.', 'blank feedback is refused');
 select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', null, true), 'P0001: Write something first.', 'missing feedback is refused');
-select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', E'​​⁠', false), 'P0001: Write something first.',
+select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', E'\u200B\u200B\u2060', false), 'P0001: Write something first.',
   'zero-width characters only is refused');
-select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', E'  ﻿‍　⠀ㅤ ', true), 'P0001: Write something first.',
+select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', E' \u00A0\uFEFF\u200D\u3000\u2800\u3164 ', true), 'P0001: Write something first.',
   'any mix of spaces and invisible characters is refused');
-select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', E'​﻿Visible words ​', false), 'ok',
+select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', E'\u200B\uFEFFVisible words\u00A0\u200B', false), 'ok',
   'text with invisible characters round it is fine');
 select ok(pg_temp.fid('Visible words') is not null, 'and they are trimmed off');
 select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', repeat('a', 1001), false),
@@ -360,7 +360,7 @@ select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', repeat(U&'\+01F60
 select is(pg_temp.send('cccccccc-1500-4000-8000-000000000004', 'Kind test', false, 'dislike'),
   'P0001: Pick Bug, Idea or Like, or leave it blank.', 'an unknown type is refused');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009',
-  format('select public.reply_feedback(%L, %L)', pg_temp.fid('Sue''s named note'), E' ​')), 'P0001: Write something first.',
+  format('select public.reply_feedback(%L, %L)', pg_temp.fid('Sue''s named note'), E' \u200B')), 'P0001: Write something first.',
   'a blank reply is refused');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009',
   format('select public.reply_feedback(%L, %L)', pg_temp.fid('Sue''s named note'), repeat('c', 1001))),
@@ -606,6 +606,25 @@ from (values ('public'), ('anon'), ('authenticated')) w (r),
   ('public.feedback_reply_items(boolean)')) v (f);
 select ok(not has_function_privilege(r, 'private.clean_feedback_text(text)', 'execute'), r || ' can''t execute private.clean_feedback_text')
 from (values ('public'), ('anon'), ('authenticated')) w (r);
+
+-- 16. The exact set of characters trimmed ----------------------------------------------------------------------------
+-- The regex is written with \u escapes so the migration is pure ASCII. A one-character body made of any of these 63
+-- code points (measured over U+0001 to U+2FFFF before the escapes replaced the literal characters) counts as blank.
+create function pg_temp.strips(cp integer) returns boolean language plpgsql as $$
+begin
+  perform private.clean_feedback_text(chr(cp));
+  return false;
+exception when others then
+  if sqlerrm = 'Write something first.' then return true; end if;
+  raise;
+end $$;
+select is((select count(*)::integer from generate_series(1, 196607) cp where cp not between 55296 and 57343 and pg_temp.strips(cp)),
+  63, 'exactly 63 code points from U+0001 to U+2FFFF are trimmed');
+select ok(pg_temp.strips(160) and pg_temp.strips(8203) and pg_temp.strips(65279), 'U+00A0, U+200B and U+FEFF are trimmed');
+select ok(not pg_temp.strips(97), 'an ordinary letter is kept');
+select is(private.clean_feedback_text(E'\u200B two words \uFEFF'), 'two words', 'a space between words is kept');
+select ok((select prosrc !~ '[^\x01-\x7f]' from pg_proc where oid = 'private.clean_feedback_text(text)'::regprocedure),
+  'the stored function body is pure ASCII');
 
 select * from finish();
 rollback;
