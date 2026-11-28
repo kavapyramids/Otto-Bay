@@ -643,10 +643,17 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       writeCarNotes(items.filter((n) => n.id !== noteId))
       for (const path of notePhotos.get(noteId) ?? []) {
         files.delete(path)
+        const url = urls.get(path)
+        if (url) URL.revokeObjectURL(url)
         urls.delete(path)
       }
       notePhotos.delete(noteId)
-      return { filesNotRemoved: 0 }
+      return { notRemoved: [] }
+    },
+
+    // Demo files go with the note, so there is never anything left to remove.
+    async removeCarNoteFiles() {
+      return []
     },
 
     async demoMode() {

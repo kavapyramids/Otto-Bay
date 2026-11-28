@@ -10,7 +10,16 @@ import { AppProvider } from '../state.tsx'
 import CarNotes from './CarNotes.tsx'
 
 // happy-dom cannot decode images: the real shrinking is a canvas redraw (lib/photos.ts).
-vi.mock('../lib/photos.ts', () => ({ shrinkPhoto: async (f: Blob) => new Blob([`shrunk ${f.size}`], { type: 'image/jpeg' }) }))
+const shrinking: { active: number; peak: number } = { active: 0, peak: 0 }
+vi.mock('../lib/photos.ts', () => ({
+  shrinkPhoto: async (f: File) => {
+    shrinking.peak = Math.max(shrinking.peak, ++shrinking.active)
+    await new Promise((r) => setTimeout(r, 5))
+    shrinking.active--
+    if (f.name.endsWith('.heic')) throw new Error('nope')
+    return new Blob([`shrunk ${f.size}`], { type: 'image/jpeg' })
+  },
+}))
 
 afterEach(() => {
   cleanup()
@@ -45,17 +54,19 @@ function setup({ who = 'eyad', enabled = true, notes = [], inYard = true, hideWh
     carNotePhotoUrls: vi.fn(async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://signed/${p}`]))),
     deleteCarNote: vi.fn(async (_s: string, id: string) => {
       list = list.filter((n) => n.id !== id)
-      return { filesNotRemoved: 0 }
+      return { notRemoved: [] as string[] }
     }),
+    removeCarNoteFiles: vi.fn(async (_paths: string[]) => [] as string[]),
   }
   const auth = { kind: 'pick', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'demo', store: store as unknown as DataStore, auth } as Backend
-  const view = render(
+  const ui = (rego: string) => (
     <AppProvider backend={backend}>
-      <CarNotes rego="GBA101" inYard={inYard} hideWhenEmpty={hideWhenEmpty} />
-    </AppProvider>,
+      <CarNotes rego={rego} inYard={inYard} hideWhenEmpty={hideWhenEmpty} />
+    </AppProvider>
   )
-  return { store, ...view }
+  const view = render(ui('GBA101'))
+  return { store, ...view, showCar: (rego: string) => view.rerender(ui(rego)) }
 }
 
 const jpeg = (name = 'a.jpg') => new File(['x'], name, { type: 'image/jpeg' })
@@ -128,7 +139,7 @@ describe('CarNotes', () => {
     await user.type(screen.getByLabelText('Damage note'), 'Dent')
     await user.upload(screen.getByLabelText('Take a photo'), jpeg('a.jpg'))
     await user.upload(screen.getByLabelText('Choose from gallery'), [jpeg('b.jpg'), jpeg('c.jpg'), jpeg('d.jpg')])
-    expect(screen.getAllByRole('status').some((s) => s.textContent === '3 photos added. Up to 3 photos a note.')).toBe(true)
+    await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === '3 photos added. Up to 3 photos a note.')).toBe(true))
     expect(screen.getByText("Photos aren't saved in demo mode.")).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Remove photo 2' }))
     expect(screen.getAllByRole('status').some((s) => s.textContent === 'Photo removed. 2 photos left.')).toBe(true)
@@ -187,10 +198,120 @@ describe('CarNotes', () => {
   it('says when a photo file could not be removed, without failing the delete', async () => {
     const user = userEvent.setup()
     const { store } = setup({ who: 'rj', notes: [note({ photoPaths: ['n1/a.jpg'] })] })
-    store.deleteCarNote.mockResolvedValueOnce({ filesNotRemoved: 1 })
+    store.deleteCarNote.mockResolvedValueOnce({ notRemoved: ['n1/a.jpg'] })
     await user.click(await screen.findByRole('button', { name: /^Delete note: Dent/ }))
     await user.click(screen.getByRole('button', { name: 'Delete note' }))
     expect(await screen.findByText("Note deleted. 1 photo couldn't be removed from storage.")).toBeTruthy()
+  })
+
+  it('offers to try removing the photos again, sending just the paths that stayed', async () => {
+    const user = userEvent.setup()
+    const { store } = setup({ who: 'rj', notes: [note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg'] })] })
+    store.deleteCarNote.mockResolvedValueOnce({ notRemoved: ['n1/a.jpg', 'n1/b.jpg'] })
+    store.removeCarNoteFiles.mockResolvedValueOnce(['n1/b.jpg']).mockResolvedValueOnce([])
+    await user.click(await screen.findByRole('button', { name: /^Delete note: Dent/ }))
+    await user.click(screen.getByRole('button', { name: 'Delete note' }))
+    await user.click(await screen.findByRole('button', { name: 'Try removing the photos again' }))
+    expect(store.removeCarNoteFiles).toHaveBeenLastCalledWith(['n1/a.jpg', 'n1/b.jpg'])
+    expect(await screen.findByText("1 photo couldn't be removed from storage.")).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Try removing the photos again' }))
+    expect(store.removeCarNoteFiles).toHaveBeenLastCalledWith(['n1/b.jpg'])
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Try removing the photos again' })).toBeNull())
+    expect(screen.getAllByRole('status').some((s) => s.textContent === 'The photos were removed.')).toBe(true)
+  })
+
+  it('takes the note off the screen as soon as the delete works, even when the reload after it fails', async () => {
+    const user = userEvent.setup()
+    const { store } = setup({ who: 'tracy', notes: [note()] })
+    await user.click(await screen.findByRole('button', { name: /^Delete note: Dent/ }))
+    store.carNotesFor.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
+    await user.click(screen.getByRole('button', { name: 'Delete note' }))
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(screen.queryByText('Dent on rear door')).toBeNull()
+  })
+
+  it("moves focus to Keep it when the confirmation opens, and back to that note's Delete button after Keep it", async () => {
+    const user = userEvent.setup()
+    setup({ who: 'tracy', notes: [note(), note({ id: 'n2', body: 'Scratch on bonnet' })] })
+    await user.click(await screen.findByRole('button', { name: /^Delete note: Scratch/ }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep it' }))
+    await user.click(screen.getByRole('button', { name: 'Keep it' }))
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Delete note: Scratch/ }))
+  })
+
+  it('keeps the status region in the page from the start, so a message is announced when its text changes', async () => {
+    const { container } = setup({ notes: [note()] })
+    await screen.findByText('Dent on rear door')
+    expect(container.querySelector('section > p[role="status"]')).toBeTruthy()
+  })
+
+  it('hides Add a note while failed photos wait for Retry or Skip, so a second note cannot discard them', async () => {
+    const user = userEvent.setup()
+    setup({ photoResults: [{ failed: [new Blob(['f'])], error: 'x' }] })
+    await user.click(await screen.findByRole('button', { name: 'Add a note' }))
+    await user.type(screen.getByLabelText('Damage note'), 'Dent')
+    await user.upload(screen.getByLabelText('Choose from gallery'), jpeg())
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    await screen.findByRole('button', { name: 'Retry photos' })
+    expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Skip photos' }))
+    expect(screen.getByRole('button', { name: 'Add a note' })).toBeTruthy()
+  })
+
+  it('says to keep the panel open while photos upload', async () => {
+    const user = userEvent.setup()
+    const { store } = setup()
+    let finish: (r: CarNotePhotoResult) => void = () => {}
+    store.addCarNotePhotos.mockImplementationOnce(() => new Promise<CarNotePhotoResult>((r) => (finish = r)))
+    await user.click(await screen.findByRole('button', { name: 'Add a note' }))
+    await user.type(screen.getByLabelText('Damage note'), 'Dent')
+    await user.upload(screen.getByLabelText('Choose from gallery'), jpeg())
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    expect(await screen.findByText('Keep this open until the photos finish.')).toBeTruthy()
+    finish({ failed: [], error: null })
+    await waitFor(() => expect(screen.queryByText('Keep this open until the photos finish.')).toBeNull())
+  })
+
+  it('shrinks photos one after another, and refuses one that cannot be read when it is picked, naming it', async () => {
+    const user = userEvent.setup()
+    URL.createObjectURL = vi.fn(() => 'blob:preview')
+    URL.revokeObjectURL = vi.fn()
+    shrinking.peak = 0
+    const { store } = setup()
+    await user.click(await screen.findByRole('button', { name: 'Add a note' }))
+    await user.upload(screen.getByLabelText('Choose from gallery'), [jpeg('a.jpg'), jpeg('holiday.heic'), jpeg('c.jpg')])
+    await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === "2 photos added. holiday.heic couldn't be read. Try another.")).toBe(true))
+    expect(shrinking.peak).toBe(1)
+    expect(within(screen.getByRole('list', { name: 'Photos to add' })).getAllByRole('listitem')).toHaveLength(2)
+    await user.type(screen.getByLabelText('Damage note'), 'Dent')
+    await user.click(screen.getByRole('button', { name: 'Save note' }))
+    await waitFor(() => expect(store.addCarNotePhotos).toHaveBeenCalled())
+    expect((store.addCarNotePhotos.mock.calls[0] as unknown as [string, string, Blob[]])[2]).toHaveLength(2)
+  })
+
+  it('shows nothing of the last car while the next car loads, and never when its load fails', async () => {
+    const { store, showCar } = setup({ notes: [note({ body: 'Car A dent' })] })
+    expect(await screen.findByText('Car A dent')).toBeTruthy()
+    store.carNotesFor.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
+    showCar('GBB202')
+    expect((await screen.findByRole('alert')).textContent).toContain("Damage notes couldn't load.")
+    expect(screen.queryByText('Car A dent')).toBeNull()
+  })
+
+  it('ignores a slow answer for a car that was left', async () => {
+    const { store, showCar } = setup({ notes: [note({ body: 'Car A dent' })] })
+    await screen.findByText('Car A dent')
+    let late: (n: CarNote[]) => void = () => {}
+    store.carNotesFor.mockImplementationOnce(() => new Promise<CarNote[]>((r) => (late = r)))
+    store.carNotesFor.mockResolvedValueOnce([note({ id: 'c', body: 'Car C scratch' })])
+    showCar('GBB202')
+    await new Promise((r) => setTimeout(r, 10))
+    showCar('GBC303')
+    await screen.findByText('Car C scratch')
+    late([note({ id: 'x', body: 'Stale' })])
+    await new Promise((r) => setTimeout(r, 20))
+    expect(screen.queryByText('Stale')).toBeNull()
+    expect(screen.getByText('Car C scratch')).toBeTruthy()
   })
 
   it.each(['eyad', 'rosie'])('%s has no Delete button', async (who) => {

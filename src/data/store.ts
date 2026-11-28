@@ -207,8 +207,13 @@ export interface DataStore {
   addCarNotePhotos(staffId: string, noteId: string, photos: Blob[]): Promise<CarNotePhotoResult>
   /** Links to show a note's photos to signed-in staff (signed and short-lived in Supabase), by path. */
   carNotePhotoUrls(paths: string[]): Promise<Record<string, string>>
-  /** Managers, general managers and the admin delete a note, then its photo files. A file that wouldn't delete is counted, not thrown. */
-  deleteCarNote(staffId: string, noteId: string): Promise<{ filesNotRemoved: number }>
+  /**
+   * Managers, general managers and the admin delete a note, then every file in its folder (the database names them,
+   * listed photos and leftovers). A file that wouldn't delete is handed back by path, not thrown.
+   */
+  deleteCarNote(staffId: string, noteId: string): Promise<{ notRemoved: string[] }>
+  /** Removes car-note files by path (the retry after a delete left some behind). Returns the paths that are still there. */
+  removeCarNoteFiles(paths: string[]): Promise<string[]>
   /** Whether this board still holds sample data, so the GM may reset it (public.demo_mode; always true in demo mode). */
   demoMode(staffId: string): Promise<boolean>
   /** Restores the starting demo data. */

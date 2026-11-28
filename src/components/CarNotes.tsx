@@ -13,6 +13,9 @@ import { BTN, BTN_MAIN } from './TaskCard.tsx'
 const when = (iso: string) => format(new TZDate(iso, YARD_TZ), 'EEE d MMM, h:mm aaa')
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
+const KEEP_OPEN_WORDS = 'Keep this open until the photos finish.'
+const pendingWords = (n: number) => `The note is saved, but ${count(n, 'photo', 'photos')} didn't upload.`
+
 const LABEL_BTN =
   'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-sm border border-line bg-surface px-3 py-2 text-sm font-semibold hover:border-ink has-focus-visible:outline-2 has-focus-visible:outline-brand-text has-disabled:cursor-default has-disabled:opacity-50'
 
@@ -48,38 +51,73 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
   const [status, setStatus] = useState('')
   const [pending, setPending] = useState<Pending | null>(null)
   const [confirming, setConfirming] = useState<string | null>(null)
+  /** Photo files a delete left in storage, kept so "Try removing the photos again" can send just those. */
+  const [leftover, setLeftover] = useState<string[]>([])
+  /** Counts each load for this car and person; a response from an earlier one is ignored. */
+  const generation = useRef(0)
+  const keepIt = useRef<HTMLButtonElement>(null)
+  const deleteButtons = useRef(new Map<string, HTMLButtonElement>())
+  const returnFocusTo = useRef<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
 
-  const load = useCallback(async () => {
-    if (!meId) return
-    try {
-      const on = await store.carNotesEnabled(meId)
-      setEnabled(on)
-      if (!on) return
-      setNotes(await store.carNotesFor(meId, rego))
-      setLoadFailed(null)
-    } catch (e) {
-      // Not knowing whether the feature is on means showing nothing; a failed list says so.
-      setLoadFailed(words(e))
-    }
-  }, [store, meId, rego])
+  const load = useCallback(
+    async (mine: number) => {
+      if (!meId) return
+      try {
+        const on = await store.carNotesEnabled(meId)
+        if (mine !== generation.current) return
+        setEnabled(on)
+        if (!on) return
+        const list = await store.carNotesFor(meId, rego)
+        if (mine !== generation.current) return
+        setNotes(list)
+        setLoadFailed(null)
+      } catch (e) {
+        // Not knowing whether the feature is on means showing nothing; a failed list says so.
+        if (mine === generation.current) setLoadFailed(words(e))
+      }
+    },
+    [store, meId, rego],
+  )
+  const reload = () => load(generation.current)
 
   useEffect(() => {
+    const counter = generation
+    const mine = ++counter.current
     // Promise.resolve().then so a store without these methods fails quietly instead of throwing here.
-    void Promise.resolve().then(load)
+    // Another car or person: nothing of the last one stays on screen while this one loads (or fails to).
+    void Promise.resolve().then(() => {
+      if (mine !== generation.current) return
+      setNotes(null)
+      setLoadFailed(null)
+      setLeftover([])
+      return load(mine)
+    })
+    return () => void counter.current++
   }, [load])
+
+  // The confirmation takes focus; closing it with Keep it gives focus back to that note's Delete button.
+  useEffect(() => {
+    if (confirming) keepIt.current?.focus()
+    else if (returnFocusTo.current) {
+      deleteButtons.current.get(returnFocusTo.current)?.focus()
+      returnFocusTo.current = null
+    }
+  }, [confirming])
 
   if (!me || !enabled) return null
   if (hideWhenEmpty && notes?.length === 0 && !adding && !pending) return null
 
   async function uploadPhotos(noteId: string, files: Blob[]) {
+    setStatus(KEEP_OPEN_WORDS)
     const result = await store.addCarNotePhotos(me!.id, noteId, files)
     setPending(result.failed.length ? { noteId, files: result.failed, error: result.error } : null)
+    if (result.failed.length) setStatus(pendingWords(result.failed.length))
     return result
   }
 
-  async function save(e: FormEvent<HTMLFormElement>, photos: File[]) {
+  async function save(e: FormEvent<HTMLFormElement>, shrunk: Blob[]) {
     e.preventDefault()
     const body = String(new FormData(e.currentTarget).get('body') ?? '')
     const refused = carNoteProblem(body)
@@ -87,13 +125,11 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     setBusy(true)
     setProblem(null)
     try {
-      // Shrunk first, so a photo that can't be read stops here and nothing is saved half done.
-      const shrunk = await Promise.all(photos.map(shrinkPhoto))
       const id = await store.addCarNote(me!.id, rego, body)
       setAdding(false)
       const result = shrunk.length ? await uploadPhotos(id, shrunk) : { failed: [] }
-      setStatus(result.failed.length ? 'Note saved.' : `Note saved${shrunk.length ? ` with ${count(shrunk.length, 'photo', 'photos')}` : ''}.`)
-      await load()
+      if (!result.failed.length) setStatus(`Note saved${shrunk.length ? ` with ${count(shrunk.length, 'photo', 'photos')}` : ''}.`)
+      await reload()
       if (!result.failed.length) addButton.current?.focus()
     } catch (err) {
       setProblem(words(err))
@@ -108,7 +144,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     try {
       const result = await uploadPhotos(pending.noteId, pending.files)
       if (!result.failed.length) setStatus('Photos added.')
-      await load()
+      await reload()
     } finally {
       setBusy(false)
     }
@@ -123,14 +159,28 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
   async function remove(note: CarNote) {
     setBusy(true)
     try {
-      const { filesNotRemoved } = await store.deleteCarNote(me!.id, note.id)
-      setStatus(filesNotRemoved ? `Note deleted. ${count(filesNotRemoved, 'photo', 'photos')} couldn't be removed from storage.` : 'Note deleted.')
+      const { notRemoved } = await store.deleteCarNote(me!.id, note.id)
+      // Gone from the list now, so a reload that fails can't leave a deleted note on screen.
+      setNotes((list) => list && list.filter((n) => n.id !== note.id))
+      setLeftover((paths) => [...paths, ...notRemoved])
+      setStatus(notRemoved.length ? `Note deleted. ${count(notRemoved.length, 'photo', 'photos')} couldn't be removed from storage.` : 'Note deleted.')
       setProblem(null)
       setConfirming(null)
-      await load()
+      await reload()
       heading.current?.focus()
     } catch (err) {
       setProblem(words(err))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function removeLeftovers() {
+    setBusy(true)
+    try {
+      const still = await store.removeCarNoteFiles(leftover)
+      setLeftover(still)
+      setStatus(still.length ? `${count(still.length, 'photo', 'photos')} still couldn't be removed from storage.` : 'The photos were removed.')
     } finally {
       setBusy(false)
     }
@@ -143,7 +193,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
         <h3 id={headingId} ref={heading} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
           Damage notes
         </h3>
-        {inYard && !adding && (
+        {inYard && !adding && !pending && (
           <button ref={addButton} type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} onClick={() => (setAdding(true), setStatus(''), setProblem(null))}>
             <Plus className="size-4" aria-hidden />
             Add a note
@@ -165,11 +215,17 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
         </p>
       )}
 
+      {leftover.length > 0 && (
+        <div className="space-y-2 rounded-sm border border-line bg-surface-alt p-3">
+          <p>{count(leftover.length, 'photo', 'photos')} couldn't be removed from storage.</p>
+          <button type="button" className={`${BTN} min-h-11`} onClick={() => void removeLeftovers()} disabled={busy}>
+            Try removing the photos again
+          </button>
+        </div>
+      )}
+
       {pending && !adding && (
         <div className="space-y-2 rounded-sm border border-line bg-surface-alt p-3">
-          <p role="status">
-            {busy ? `Saving ${count(pending.files.length, 'photo', 'photos')}…` : `The note is saved, but ${count(pending.files.length, 'photo', 'photos')} didn't upload.`}
-          </p>
           {pending.error && !busy && (
             <p role="alert" className="text-sm text-alert">
               {pending.error}
@@ -202,7 +258,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
                 (confirming === n.id ? (
                   <div role="group" aria-label="Delete this note?" className="flex flex-wrap items-center gap-2 pt-1">
                     <span className="text-sm">Delete this note{n.photoPaths.length ? ' and its photos' : ''}?</span>
-                    <button type="button" className={`${BTN} min-h-11`} onClick={() => setConfirming(null)} disabled={busy}>
+                    <button ref={keepIt} type="button" className={`${BTN} min-h-11`} onClick={() => ((returnFocusTo.current = n.id), setConfirming(null))} disabled={busy}>
                       Keep it
                     </button>
                     <button type="button" className={`${BTN_MAIN} min-h-11`} onClick={() => void remove(n)} disabled={busy}>
@@ -210,7 +266,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
                     </button>
                   </div>
                 ) : (
-                  <button type="button" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline hover:text-brand-text" aria-label={`Delete note: ${n.body.slice(0, 40)}`} onClick={() => (setConfirming(n.id), setStatus(''))}>
+                  <button ref={(el) => void (el ? deleteButtons.current.set(n.id, el) : deleteButtons.current.delete(n.id))} type="button" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline hover:text-brand-text" aria-label={`Delete note: ${n.body.slice(0, 40)}`} onClick={() => (setConfirming(n.id), setStatus(''))}>
                     <Trash2 className="size-4" aria-hidden />
                     Delete
                   </button>
@@ -228,17 +284,18 @@ interface FormProps {
   busy: boolean
   problem: string | null
   demo: boolean
-  onSave: (e: FormEvent<HTMLFormElement>, photos: File[]) => void
+  onSave: (e: FormEvent<HTMLFormElement>, photos: Blob[]) => void
   onBack: () => void
 }
 
 /** The add form: the text with its count, up to 3 photos with previews, Save. Mount it to open it. */
 function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
   const [text, setText] = useState('')
-  const [picked, setPicked] = useState<{ file: File; url: string }[]>([])
+  const [picked, setPicked] = useState<{ blob: Blob; url: string }[]>([])
+  const [reading, setReading] = useState(false)
   const [photoNote, setPhotoNote] = useState('')
   const field = useRef<HTMLTextAreaElement>(null)
-  const photos = picked.map((p) => p.file)
+  const photos = picked.map((p) => p.blob)
   const latest = useRef(picked)
   useEffect(() => void (latest.current = picked))
 
@@ -246,15 +303,31 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
   // The preview links are released when the form closes.
   useEffect(() => () => latest.current.forEach((p) => URL.revokeObjectURL(p.url)), [])
 
-  function addPhotos(e: ChangeEvent<HTMLInputElement>) {
+  /** Photos are shrunk one after another as they are picked (memory on older phones), so one that can't be read is refused here. */
+  async function addPhotos(e: ChangeEvent<HTMLInputElement>) {
     const room = MAX_CAR_NOTE_PHOTOS - picked.length
     const fresh = Array.from(e.target.files ?? [])
     e.target.value = ''
-    const kept = [...picked, ...fresh.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) }))]
-    const all = { length: picked.length + fresh.length }
-    setPicked(kept)
-    const added = count(kept.length, 'photo', 'photos')
-    setPhotoNote(all.length > kept.length ? `${added} added. Up to ${MAX_CAR_NOTE_PHOTOS} photos a note.` : `${added} added.`)
+    setReading(true)
+    const added: { blob: Blob; url: string }[] = []
+    const refused: string[] = []
+    for (const file of fresh.slice(0, room)) {
+      try {
+        const blob = await shrinkPhoto(file)
+        added.push({ blob, url: URL.createObjectURL(blob) })
+      } catch {
+        refused.push(file.name || 'A photo')
+      }
+    }
+    const total = latest.current.length + added.length
+    setPicked((list) => [...list, ...added])
+    setReading(false)
+    const lines = [
+      `${count(total, 'photo', 'photos')} added.`,
+      fresh.length > room ? `Up to ${MAX_CAR_NOTE_PHOTOS} photos a note.` : '',
+      ...refused.map((name) => `${name} couldn't be read. Try another.`),
+    ]
+    setPhotoNote(lines.filter(Boolean).join(' '))
   }
 
   function removePhoto(i: number) {
@@ -282,12 +355,12 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
           <label className={LABEL_BTN}>
             <Camera className="size-5" aria-hidden />
             <span>Take a photo</span>
-            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={addPhotos} disabled={picked.length >= MAX_CAR_NOTE_PHOTOS} />
+            <input type="file" accept="image/*" capture="environment" className="sr-only" onChange={addPhotos} disabled={picked.length >= MAX_CAR_NOTE_PHOTOS || reading} />
           </label>
           <label className={LABEL_BTN}>
             <Images className="size-5" aria-hidden />
             <span>Choose from gallery</span>
-            <input type="file" accept="image/*" multiple className="sr-only" onChange={addPhotos} disabled={picked.length >= MAX_CAR_NOTE_PHOTOS} />
+            <input type="file" accept="image/*" multiple className="sr-only" onChange={addPhotos} disabled={picked.length >= MAX_CAR_NOTE_PHOTOS || reading} />
           </label>
         </div>
         {picked.length > 0 && (
@@ -316,7 +389,7 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
         <button type="button" className={`${BTN} min-h-11`} onClick={onBack} disabled={busy}>
           Back
         </button>
-        <button type="submit" className={`${BTN_MAIN} min-h-11`} disabled={busy}>
+        <button type="submit" className={`${BTN_MAIN} min-h-11`} disabled={busy || reading}>
           {busy ? 'Saving…' : 'Save note'}
         </button>
       </div>

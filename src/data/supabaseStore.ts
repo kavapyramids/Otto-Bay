@@ -128,6 +128,19 @@ export function createSupabaseStore(db: Db): DataStore {
     return out
   }
 
+  /** Removes car-note files; never throws. Returns the paths that are still there. */
+  async function removeCarNoteFiles(paths: string[]): Promise<string[]> {
+    if (!paths.length) return []
+    try {
+      const { data, error } = await db.storage.from(CAR_NOTE_BUCKET).remove(paths)
+      if (error || !data) return paths
+      const gone = new Set(data.map((f) => f.name))
+      return paths.filter((p) => !gone.has(p))
+    } catch {
+      return paths
+    }
+  }
+
   async function myProfile(staffId: string): Promise<MyProfile> {
     const { data: row, error } = await db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle()
     if (error) throw new Error(dbErrorWords(error))
@@ -333,16 +346,19 @@ export function createSupabaseStore(db: Db): DataStore {
     async addCarNotePhotos(_staffId, noteId, photos) {
       const failed: Blob[] = []
       let error: string | null = null
-      // One at a time; a photo that fails stays in `failed` and the rest carry on. A refused row after an upload leaves
-      // an unlisted file in the note's folder (the database caps the folder at 6 files).
+      // One at a time; a photo that fails stays in `failed` and the rest carry on.
       for (const photo of photos) {
+        const path = `${noteId}/${crypto.randomUUID()}.jpg`
+        let uploaded = false
         try {
-          const path = `${noteId}/${crypto.randomUUID()}.jpg`
           check(await db.storage.from(CAR_NOTE_BUCKET).upload(path, photo, { contentType: 'image/jpeg' }))
+          uploaded = true
           check(await db.rpc('add_car_note_photo', { p_note: noteId, p_path: path }))
         } catch (e) {
           failed.push(photo)
           error ??= words(e)
+          // Uploaded but not listed: take the file out again (best effort) so a retry leaves no unlisted file.
+          if (uploaded) await removeCarNoteFiles([path])
         }
       }
       return { failed, error }
@@ -352,15 +368,11 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async deleteCarNote(_staffId, noteId) {
       const paths = check(await db.rpc('delete_car_note', { p_note: noteId })) ?? []
-      if (!paths.length) return { filesNotRemoved: 0 }
-      // The note is already gone: a file that won't delete is counted, never thrown.
-      try {
-        const { data, error } = await db.storage.from(CAR_NOTE_BUCKET).remove(paths)
-        return { filesNotRemoved: error || !data ? paths.length : Math.max(0, paths.length - data.length) }
-      } catch {
-        return { filesNotRemoved: paths.length }
-      }
+      // The note is already gone: a file that won't delete is handed back, never thrown.
+      return { notRemoved: await removeCarNoteFiles(paths) }
     },
+
+    removeCarNoteFiles,
 
     async demoMode() {
       return check(await db.rpc('demo_mode')) === true

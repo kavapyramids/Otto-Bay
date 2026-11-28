@@ -99,6 +99,22 @@ describe('supabaseStore car notes', () => {
     expect(calls).toHaveLength(2)
   })
 
+  it('addCarNotePhotos removes the file it just uploaded when listing it fails, so a retry leaves no unlisted file', async () => {
+    const x = new Blob(['x'])
+    const { store, uploads, removed } = fakeDb({ rpc: { add_car_note_photo: { error: { code: 'P0001', message: 'Up to 3 photos a note.' } } } })
+    expect(await store.addCarNotePhotos('eyad', NOTE, [x])).toEqual({ failed: [x], error: 'Up to 3 photos a note.' })
+    expect(removed).toEqual([{ bucket: 'car-note-photos', paths: [uploads[0].path] }])
+  })
+
+  it('addCarNotePhotos still reports the failure when that clean-up remove fails too, and removes nothing when the upload itself failed', async () => {
+    const x = new Blob(['x'])
+    const both = fakeDb({ rpc: { add_car_note_photo: { error: { code: 'P0001', message: 'Up to 3 photos a note.' } } }, removeResult: { data: null, error: { message: 'offline' } } })
+    expect(await both.store.addCarNotePhotos('eyad', NOTE, [x])).toEqual({ failed: [x], error: 'Up to 3 photos a note.' })
+    const up = fakeDb({ uploadFails: [1] })
+    await up.store.addCarNotePhotos('eyad', NOTE, [x])
+    expect(up.removed).toHaveLength(0)
+  })
+
   it('addCarNotePhotos reports a refused photo with the database words', async () => {
     const x = new Blob(['x'])
     const { store } = fakeDb({ rpc: { add_car_note_photo: { error: { code: 'P0001', message: 'Photos can be added for 15 minutes after the note is written.' } } } })
@@ -115,23 +131,35 @@ describe('supabaseStore car notes', () => {
 
   it('deleteCarNote deletes the note, then removes the files the database named', async () => {
     const { store, calls, removed } = fakeDb({ rpc: { delete_car_note: { data: [`${NOTE}/a.jpg`, `${NOTE}/b.jpg`] } } })
-    expect(await store.deleteCarNote('rj', NOTE)).toEqual({ filesNotRemoved: 0 })
+    expect(await store.deleteCarNote('rj', NOTE)).toEqual({ notRemoved: [] })
     expect(calls).toEqual([['delete_car_note', { p_note: NOTE }]])
     expect(removed).toEqual([{ bucket: 'car-note-photos', paths: [`${NOTE}/a.jpg`, `${NOTE}/b.jpg`] }])
   })
 
   it('deleteCarNote with no photos removes no files', async () => {
     const { store, removed } = fakeDb({ rpc: { delete_car_note: { data: [] } } })
-    expect(await store.deleteCarNote('rj', NOTE)).toEqual({ filesNotRemoved: 0 })
+    expect(await store.deleteCarNote('rj', NOTE)).toEqual({ notRemoved: [] })
     expect(removed).toHaveLength(0)
   })
 
   it('deleteCarNote counts files that would not delete instead of throwing', async () => {
     const paths = [`${NOTE}/a.jpg`, `${NOTE}/b.jpg`]
     const failed = fakeDb({ rpc: { delete_car_note: { data: paths } }, removeResult: { data: null, error: { message: 'bucket offline' } } })
-    expect(await failed.store.deleteCarNote('rj', NOTE)).toEqual({ filesNotRemoved: 2 })
+    expect(await failed.store.deleteCarNote('rj', NOTE)).toEqual({ notRemoved: paths })
     const partly = fakeDb({ rpc: { delete_car_note: { data: paths } }, removeResult: { data: [{ name: paths[0] }], error: null } })
-    expect(await partly.store.deleteCarNote('rj', NOTE)).toEqual({ filesNotRemoved: 1 })
+    expect(await partly.store.deleteCarNote('rj', NOTE)).toEqual({ notRemoved: [paths[1]] })
+  })
+
+  it('removeCarNoteFiles removes by path and returns just the paths that stayed, so a retry can send those', async () => {
+    const paths = [`${NOTE}/a.jpg`, `${NOTE}/b.jpg`]
+    const ok = fakeDb()
+    expect(await ok.store.removeCarNoteFiles(paths)).toEqual([])
+    expect(ok.removed).toEqual([{ bucket: 'car-note-photos', paths }])
+    expect(await fakeDb({ removeResult: { data: null, error: { message: 'bucket offline' } } }).store.removeCarNoteFiles(paths)).toEqual(paths)
+    expect(await fakeDb({ removeResult: { data: [{ name: paths[0] }], error: null } }).store.removeCarNoteFiles(paths)).toEqual([paths[1]])
+    const none = fakeDb()
+    expect(await none.store.removeCarNoteFiles([])).toEqual([])
+    expect(none.removed).toHaveLength(0)
   })
 
   it('deleteCarNote refused by the database throws its words and removes no files', async () => {

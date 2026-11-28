@@ -47,7 +47,3 @@ export function carNoteProblem(body: string): string | null {
 
 /** Managers, general managers and the admin delete notes. */
 export const canDeleteCarNote = (staff: Pick<Staff, 'role'>): boolean => staff.role === 'manager' || staff.role === 'gm' || isAdmin(staff)
-
-/** The author, inside the 15 minutes, while the note has room for another photo. */
-export const canAddPhotos = (note: CarNote, now: Date): boolean =>
-  note.mine && now.getTime() - Date.parse(note.createdAt) < PHOTO_WINDOW_MS && note.photoPaths.length < MAX_CAR_NOTE_PHOTOS
