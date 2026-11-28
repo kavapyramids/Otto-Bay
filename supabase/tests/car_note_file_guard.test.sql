@@ -1,0 +1,235 @@
+-- Phase 16: the file guard trigger on storage.objects (20261207000100_car_note_file_guard.sql). pgTAP, local stack only
+-- (never live), all inside one transaction that is rolled back. This role (postgres) skips row-level security, so its
+-- writes here stand for the Storage service's own writes (the ones that never meet a policy). The guard against the
+-- real Storage API (signed upload links, upserts, moves, copies, races) is proved by scripts/check-car-note-files.mjs.
+--   docker exec -i supabase_db_groomers-bay psql -U postgres -v ON_ERROR_STOP=1 -f - < supabase/tests/car_note_file_guard.test.sql
+begin;
+create extension if not exists pgtap with schema extensions;
+set search_path to extensions, public;
+select no_plan();
+
+-- Runs p_sql as this role (no row-level security, the guard still fires); 'ok' or 'SQLSTATE: message'.
+create function pg_temp.try(p_sql text) returns text language plpgsql as $$
+begin
+  execute p_sql;
+  return 'ok';
+exception when others then
+  return sqlstate || ': ' || sqlerrm;
+end $$;
+
+create function pg_temp.try_as(p_who uuid, p_sql text) returns text language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_who, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    execute p_sql;
+  exception when others then
+    execute 'reset role';
+    return sqlstate || ': ' || sqlerrm;
+  end;
+  execute 'reset role';
+  return 'ok';
+end $$;
+
+create function pg_temp.val_as(p_who uuid, p_sql text) returns text language plpgsql as $$
+declare
+  v text;
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_who, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  execute p_sql into v;
+  execute 'reset role';
+  return v;
+end $$;
+
+-- A car-note file written with this owner (uuid) and owner_id (text), as the Storage service writes one.
+create function pg_temp.put(p_name text, p_owner uuid, p_owner_id text default null) returns text language sql as $$
+  select pg_temp.try(format('insert into storage.objects (bucket_id, name, owner, owner_id) values (%L, %L, %L, %L)',
+    'car-note-photos', p_name, p_owner, coalesce(p_owner_id, p_owner::text)));
+$$;
+
+-- The name of file p_file (a number) in note p_note's folder.
+create function pg_temp.f(p_note uuid, p_file int) returns text language sql as $$
+  select p_note::text || '/' || 'eeeeeeee-1610-4000-8000-' || lpad(p_file::text, 12, '0') || '.jpg';
+$$;
+
+create function pg_temp.files(p_note uuid) returns int language sql as $$
+  select count(*)::int from storage.objects where bucket_id = 'car-note-photos' and name like p_note::text || '/%';
+$$;
+
+insert into auth.users (id, email, created_at) values
+  ('cccccccc-1610-4000-8000-000000000001', 'gguard@groomersbay.test', now()),
+  ('cccccccc-1610-4000-8000-000000000002', 'gguardtwo@groomersbay.test', now()),
+  ('cccccccc-1610-4000-8000-000000000003', 'gguardoff@groomersbay.test', now());
+insert into public.staff (id, login, name, role, rank) values
+  ('cccccccc-1610-4000-8000-000000000001', 'gguard', 'Gina', 'groomer', 0),
+  ('cccccccc-1610-4000-8000-000000000002', 'gguardtwo', 'Hal', 'sales', 1),
+  ('cccccccc-1610-4000-8000-000000000003', 'gguardoff', 'Ivy', 'groomer', 0);
+insert into public.cars (rego, make, colour) values ('TCG161', 'Toyota', 'Blue');
+-- Gina's notes 1 to 7, Hal's note 8, Ivy's note 9 (Ivy is turned off below).
+insert into public.car_notes (id, rego, body, created_by)
+select ('dddddddd-1610-4000-8000-00000000000' || i)::uuid, 'TCG161', 'Guard note ' || i,
+       case when i = 8 then 'cccccccc-1610-4000-8000-000000000002'::uuid when i = 9 then 'cccccccc-1610-4000-8000-000000000003'::uuid
+            else 'cccccccc-1610-4000-8000-000000000001'::uuid end
+from generate_series(1, 9) i;
+create temp table ids on commit drop as select
+  'dddddddd-1610-4000-8000-000000000001'::uuid n1, 'dddddddd-1610-4000-8000-000000000002'::uuid n2,
+  'dddddddd-1610-4000-8000-000000000003'::uuid n3, 'dddddddd-1610-4000-8000-000000000004'::uuid n4,
+  'dddddddd-1610-4000-8000-000000000005'::uuid n5, 'dddddddd-1610-4000-8000-000000000006'::uuid n6,
+  'dddddddd-1610-4000-8000-000000000007'::uuid n7, 'dddddddd-1610-4000-8000-000000000008'::uuid n8,
+  'dddddddd-1610-4000-8000-000000000009'::uuid n9,
+  'cccccccc-1610-4000-8000-000000000001'::uuid gina, 'cccccccc-1610-4000-8000-000000000002'::uuid hal,
+  'cccccccc-1610-4000-8000-000000000003'::uuid ivy;
+
+-- 1. The trigger and its function -------------------------------------------------------------------------------------
+select ok((select rolbypassrls from pg_roles where rolname = current_user), 'setup: this role skips row-level security');
+select is((select pg_get_triggerdef(oid) from pg_trigger where tgrelid = 'storage.objects'::regclass and tgname = 'car_note_file_guard'),
+  'CREATE TRIGGER car_note_file_guard BEFORE INSERT OR UPDATE ON storage.objects FOR EACH ROW EXECUTE FUNCTION private.car_note_file_guard()',
+  'one row trigger, before every insert and update on storage.objects');
+select is((select tgenabled::text from pg_trigger where tgrelid = 'storage.objects'::regclass and tgname = 'car_note_file_guard'), 'O', 'and it is on');
+select ok((select prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = 'private.car_note_file_guard()'::regprocedure),
+  'the guard runs as its owner with an empty search_path');
+select ok(not has_function_privilege(r, 'private.car_note_file_guard()', 'execute'), r || ' can''t execute the guard')
+from (values ('public'), ('anon'), ('authenticated'), ('service_role')) v (r);
+select ok((select prosrc !~ '[^\x01-\x7f]' from pg_proc where oid = 'private.car_note_file_guard()'::regprocedure), 'the guard is pure ASCII');
+select ok((select prosrc ~ 'pg_advisory_xact_lock\(hashtextextended\(''car_note_files:''' from pg_proc where oid = 'private.car_note_file_guard()'::regprocedure),
+  'the guard takes the same per-note lock as delete_car_note');
+
+-- 2. Car notes count as on only with the switch on and this trigger in place ---------------------------------------------
+select is(private.car_notes_on(), false, 'switch off: car notes are off');
+update private.settings set car_notes = true;
+select is(private.car_notes_on(), true, 'switch on, guard in place: car notes are on');
+select ok((select prosrc ~ 'car_note_file_guard' from pg_proc where oid = 'private.car_notes_on()'::regprocedure),
+  'car_notes_on asks for the guard trigger (dropping it turns car notes off: proved by check-car-note-files.mjs)');
+select is(pg_temp.val_as((select gina from ids), 'select public.car_notes_enabled()::text'), 'true', 'and the app is told they are on');
+update private.settings set car_notes = false;
+
+-- 3. Inserts that go round the policies are checked anyway ----------------------------------------------------------------
+select is(pg_temp.put(pg_temp.f(n1, 1), gina), '42501: Car notes aren''t switched on yet.', 'switched off: refused') from ids;
+update private.settings set car_notes = true;
+select is(pg_temp.put(name, (select gina from ids)), '42501: That photo is not valid.', 'a name ' || label || ' is refused')
+from ids, lateral (values
+  (n1::text || '/eeeeeeee-1610-4000-8000-000000000001.png', 'with .png'),
+  (n1::text || '/EEEEEEEE-1610-4000-8000-000000000001.jpg', 'in capitals'),
+  (upper(n1::text) || '/eeeeeeee-1610-4000-8000-000000000001.jpg', 'with a capital folder'),
+  (n1::text || '/x/eeeeeeee-1610-4000-8000-000000000001.jpg', 'one folder deeper'),
+  (n1::text || '/eeeeeeee-1610-4000-8000-000000000001.jpg/x', 'with an extra segment'),
+  (n1::text || '/eeeeeeee-1610-4000-8000-000000000001.jpg.', 'with a trailing dot'),
+  (n1::text || '/../eeeeeeee-1610-4000-8000-000000000001.jpg', 'with ..'),
+  (n1::text || '%2Feeeeeeee-1610-4000-8000-000000000001.jpg', 'with %2F for the slash'),
+  (n1::text || '/photo.jpg', 'not a random id'),
+  ('TCG161/eeeeeeee-1610-4000-8000-000000000001.jpg', 'in a rego folder'),
+  (null, 'that is missing')) v (name, label);
+select is(pg_temp.put(pg_temp.f('dddddddd-1610-4000-8000-0000000000ff', 1), gina), '42501: Unknown note.', 'a note that doesn''t exist is refused') from ids;
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'car-note-photos', pg_temp.f(n1, 1))),
+  '42501: Only the person who wrote the note can add its photos.', 'a file with no owner is refused') from ids;
+select is(pg_temp.put(pg_temp.f(n1, 1), hal), '42501: Only the person who wrote the note can add its photos.', 'someone else''s file is refused') from ids;
+select is(pg_temp.put(pg_temp.f(n1, 1), gina, hal::text), '42501: Only the person who wrote the note can add its photos.',
+  'owner the author but owner_id someone else: refused') from ids;
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner, owner_id) values (%L, %L, %L, %L)',
+    'car-note-photos', pg_temp.f(n1, 1), hal, gina)),
+  '42501: Only the person who wrote the note can add its photos.', 'owner_id the author but owner someone else: refused') from ids;
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner_id) values (%L, %L, %L)', 'car-note-photos', pg_temp.f(n1, 1), gina)),
+  'ok', 'the author as owner_id alone (text) is fine') from ids;
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner) values (%L, %L, %L)', 'car-note-photos', pg_temp.f(n1, 2), gina)),
+  'ok', 'the author as owner alone (uuid) is fine') from ids;
+update public.staff set active = false where id = (select ivy from ids);
+select is(pg_temp.put(pg_temp.f(n9, 1), ivy), '42501: This login is turned off. Ask Tracy or RJ.', 'a turned-off author''s file is refused') from ids;
+
+-- The window: 20 minutes (the app's 15 and 5 for a slow upload).
+update public.car_notes set created_at = now() - interval '20 minutes' + interval '1 millisecond' where id = (select n2 from ids);
+select is(pg_temp.put(pg_temp.f(n2, 1), gina), 'ok', 'a moment before 20 minutes: fine') from ids;
+update public.car_notes set created_at = now() - interval '20 minutes' where id = (select n2 from ids);
+select is(pg_temp.put(pg_temp.f(n2, 2), gina), '42501: Photos can be added for 15 minutes after the note is written.', 'at exactly 20 minutes: refused') from ids;
+update public.car_notes set created_at = now() - interval '2 hours' where id = (select n2 from ids);
+select is(pg_temp.put(pg_temp.f(n2, 2), gina), '42501: Photos can be added for 15 minutes after the note is written.',
+  'two hours on (a signed upload link''s life): refused') from ids;
+
+-- The folder: 4 files at most, whoever writes them.
+select is(pg_temp.put(pg_temp.f(n3, i), gina), 'ok', 'file ' || i || ' in a folder is fine') from ids, generate_series(1, 4) i;
+select is(pg_temp.put(pg_temp.f(n3, 5), gina), '42501: Up to 3 photos a note.', 'a fifth file in a folder is refused') from ids;
+select is(pg_temp.files(n3), 4, 'the folder holds 4') from ids;
+
+-- The day: 20 files a person a yard day in the bucket. Gina has 2 (note 1) + 1 (note 2) + 4 (note 3) = 7; one from
+-- yesterday doesn't count.
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner, owner_id, created_at) values (%L, %L, %L, %L, %L)',
+    'car-note-photos', pg_temp.f(n4, 1), gina, gina,
+    (private.yard_today()::timestamp at time zone 'Pacific/Auckland') - interval '1 minute')), 'ok', 'setup: a file from yesterday') from ids;
+select is(pg_temp.put(pg_temp.f(n, i), gina), 'ok', 'file ' || i || ' in ' || label)
+from ids, lateral (values (n4, 2), (n4, 3), (n4, 4), (n5, 1), (n5, 2), (n5, 3), (n5, 4), (n6, 1), (n6, 2), (n6, 3), (n6, 4)) v (n, i),
+     lateral (select 'note ' || right(n::text, 1)) l (label);
+select is((select count(*)::int from storage.objects where bucket_id = 'car-note-photos' and coalesce(owner_id, owner::text) = (select gina from ids)::text
+           and created_at >= (private.yard_today()::timestamp at time zone 'Pacific/Auckland')), 18, 'setup: Gina has 18 files today');
+select is(pg_temp.val_as(gina, format('select private.car_note_upload_ok(%L)::text', pg_temp.f(n7, 1))), 'true',
+  'at 18 the upload policy still says yes') from ids;
+select is(pg_temp.put(pg_temp.f(n7, i), gina), 'ok', 'file ' || (18 + i) || ' today is fine') from ids, generate_series(1, 2) i;
+select is(pg_temp.val_as(gina, format('select private.car_note_upload_ok(%L)::text', pg_temp.f(n7, 3))), 'false',
+  'at 20 the upload policy says no') from ids;
+select is(pg_temp.put(pg_temp.f(n7, 3), gina), '42501: That''s 20 car note photos for today. You can add more tomorrow.',
+  'and the 21st file today is refused') from ids;
+select is(pg_temp.put(pg_temp.f(n8, 1), hal), 'ok', 'someone else still adds files') from ids;
+
+-- 4. Updates: a car-note file can't be changed, moved, renamed or overwritten -----------------------------------------
+select is(pg_temp.try(format('update storage.objects set %s where bucket_id = %L and name = %L', change, 'car-note-photos', pg_temp.f(n8, 1))),
+  '42501: A car note photo can''t be changed or replaced.', 'an update that changes ' || label || ' is refused')
+from ids, lateral (values
+  (format('name = %L', pg_temp.f(n8, 9)), 'the name'),
+  ('bucket_id = ''job-photos''', 'the bucket (a move out)'),
+  ('version = ''v2''', 'the version (new bytes)'),
+  ('metadata = ''{"size": 1}''', 'the metadata'),
+  ('user_metadata = ''{"a": 1}''', 'the user metadata'),
+  (format('owner = %L', gina), 'the owner'),
+  (format('owner_id = %L', gina), 'the owner_id'),
+  ('archived_at = now()', 'archived_at'),
+  ('created_at = now() - interval ''1 day''', 'created_at')) v (change, label);
+select is(pg_temp.try(format('update storage.objects set last_accessed_at = now() - interval ''1 minute'' where bucket_id = %L and name = %L',
+    'car-note-photos', pg_temp.f(n8, 1))), 'ok', 'an update of the times only is fine') from ids;
+-- The overwrite the Storage service makes for an upsert.
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner, owner_id, version, metadata) values (%L, %L, %L, %L, %L, %L)
+    on conflict (bucket_id, name collate "C") where archived_at is null
+    do update set version = excluded.version, metadata = excluded.metadata, owner = excluded.owner, owner_id = excluded.owner_id',
+    'car-note-photos', pg_temp.f(n8, 1), hal, hal, 'v-new', '{"size": 2}')),
+  '42501: A car note photo can''t be changed or replaced.', 'an upsert over a file is refused (the guard''s insert check passes, its update check stops it)') from ids;
+-- A move into the bucket from job-photos.
+insert into storage.objects (bucket_id, name) values ('job-photos', 'dddddddd-1610-4000-8000-0000000000aa/eeeeeeee-1610-4000-8000-0000000000aa.jpg');
+select is(pg_temp.try(format('update storage.objects set bucket_id = %L, name = %L, owner = %L, owner_id = %L where bucket_id = %L and name = %L',
+    'car-note-photos', pg_temp.f(n8, 2), hal, hal, 'job-photos', 'dddddddd-1610-4000-8000-0000000000aa/eeeeeeee-1610-4000-8000-0000000000aa.jpg')),
+  '42501: A car note photo can''t be changed or replaced.', 'a move into the car-note bucket is refused') from ids;
+select is((select row(version, metadata, name)::text from storage.objects where bucket_id = 'car-note-photos' and name like (select n8 from ids)::text || '/%'),
+  row(null::text, null::jsonb, pg_temp.f(n8, 1))::text,
+  'and the file is as it was') from ids;
+
+-- 5. Every other bucket is untouched ---------------------------------------------------------------------------------------
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'job-photos', name)), 'ok',
+  'a job-photos file ' || label || ' goes in as before')
+from (values ('dddddddd-1610-4000-8000-0000000000bb/eeeeeeee-1610-4000-8000-0000000000bb.jpg', 'with no owner'),
+             ('anything at all.png', 'with any name')) v (name, label);
+select is(pg_temp.try($$update storage.objects set name = 'renamed.png', metadata = '{"size": 3}', version = 'v9', owner_id = 'x'
+    where bucket_id = 'job-photos' and name = 'anything at all.png'$$), 'ok', 'a job-photos file is updated as before');
+select is((select count(*)::int from storage.objects where bucket_id = 'job-photos' and name = 'renamed.png' and version = 'v9'), 1, 'and the change is there');
+insert into storage.buckets (id, name) values ('guard-other', 'guard-other');
+select is(pg_temp.try($$insert into storage.objects (bucket_id, name) values ('guard-other', 'x/y/z.bin')$$), 'ok', 'so is any other bucket');
+update private.settings set car_notes = false;
+select is(pg_temp.try($$insert into storage.objects (bucket_id, name) values ('job-photos', 'still-fine.jpg')$$), 'ok',
+  'and job photos don''t care about the car notes switch');
+
+-- A groomer's normal job photo through the job-photos policy, with the guard in place.
+insert into public.tasks (id, type, created_by, assigned_to, status, finished_at) values
+  ('ffffffff-1610-4000-8000-000000000001', 'Other', (select hal from ids), (select gina from ids), 'done', now());
+select is(pg_temp.try_as((select gina from ids), format('insert into storage.objects (bucket_id, name, owner, owner_id) values (%L, %L, %L, %L)',
+    'job-photos', 'ffffffff-1610-4000-8000-000000000001/eeeeeeee-1610-4000-8000-0000000000cc.jpg', (select gina from ids), (select gina from ids))),
+  'ok', 'a groomer uploads a job photo as before');
+select is(pg_temp.try_as((select gina from ids), $$select public.add_task_photo('ffffffff-1610-4000-8000-000000000001',
+    'ffffffff-1610-4000-8000-000000000001/eeeeeeee-1610-4000-8000-0000000000cc.jpg')$$), 'ok', 'and lists it on the job');
+
+-- 6. The job-photo policies, exactly as on live. Any change to them must change this test too. -------------------------
+select is((select string_agg(policyname || ' | ' || cmd || ' | ' || array_to_string(roles, ',') || ' | ' || coalesce(qual, '-') || ' | ' || coalesce(with_check, '-'),
+                             E'\n' order by policyname)
+           from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like '%job photos%'),
+  'managers delete job photos | DELETE | authenticated | ((bucket_id = ''job-photos''::text) AND (( SELECT private.my_role() AS my_role) = ANY (ARRAY[''manager''::staff_role, ''gm''::staff_role, ''admin''::staff_role]))) | -' || E'\n' ||
+  'staff read job photos | SELECT | authenticated | ((bucket_id = ''job-photos''::text) AND ( SELECT private.is_staff() AS is_staff)) | -' || E'\n' ||
+  'the groomer uploads job photos | INSERT | authenticated | - | ((bucket_id = ''job-photos''::text) AND private.photo_upload_ok(name))',
+  'the three job-photo policies are unchanged');
+
+select * from finish();
+rollback;

@@ -83,9 +83,21 @@ create function pg_temp.pth(p_body text, p_file text) returns text language sql 
   select pg_temp.nid(p_body)::text || '/' || p_file || '.jpg';
 $$;
 
--- Uploads a file into the bucket as p_who, through the storage policy.
+-- Uploads a file into the bucket as p_who, through the storage policy, with p_who as its owner (as the Storage service
+-- writes it). The file guard trigger (next migration) fires first, so some refusals come in its words.
 create function pg_temp.upload(p_who uuid, p_name text, p_bucket text default 'car-note-photos') returns text language sql as $$
-  select pg_temp.try_as(p_who, format('insert into storage.objects (bucket_id, name) values (%L, %L)', p_bucket, p_name));
+  select pg_temp.try_as(p_who, format('insert into storage.objects (bucket_id, name, owner, owner_id) values (%L, %L, %L, %L)',
+    p_bucket, p_name, p_who, p_who));
+$$;
+
+-- Puts a file in the car-note bucket by SQL (this role skips row-level security, but not the file guard), owned by p_owner.
+create function pg_temp.put(p_owner uuid, p_name text) returns void language sql as $$
+  insert into storage.objects (bucket_id, name, owner, owner_id) values ('car-note-photos', p_name, p_owner, p_owner::text);
+$$;
+
+-- The upload policy's own answer for p_who and this name: 'true' or 'false'.
+create function pg_temp.policy_ok(p_who uuid, p_name text) returns text language sql as $$
+  select pg_temp.val_as(p_who, format('select private.car_note_upload_ok(%L)::text', p_name));
 $$;
 
 -- Lists an uploaded file on a note as p_who.
@@ -146,7 +158,11 @@ select is((select count(*)::int from pg_policies where schemaname = 'public' and
 select is((select count(*)::int from pg_publication_tables where pubname = 'supabase_realtime'
            and tablename in ('car_notes', 'car_note_photos')), 0, 'neither table is in the Realtime publication');
 select is((select row(public, file_size_limit, allowed_mime_types)::text from storage.buckets where id = 'car-note-photos'),
-  row(false, 5242880::bigint, array['image/jpeg'])::text, 'the bucket is private, JPEG only, 5 MB at most');
+  row(false, 2097152::bigint, array['image/jpeg'])::text, 'the bucket is private, JPEG only, 2 MB at most');
+select is((select pg_get_constraintdef(oid) from pg_constraint where conname = 'car_note_photos_own_folder'),
+  'CHECK (("left"(path, 37) = ((note_id)::text || ''/''::text)))', 'a photo row''s path is in its own note''s folder');
+select ok(exists (select 1 from pg_trigger where tgrelid = 'storage.objects'::regclass and tgname = 'car_note_file_guard'),
+  'the file guard trigger is in place (20261207000100), so the switch alone decides');
 select is((select column_default from information_schema.columns where table_schema = 'private' and table_name = 'settings'
            and column_name = 'car_notes'), 'false', 'the switch defaults to off');
 select is((select car_notes from private.settings), false, 'and is off');
@@ -159,10 +175,12 @@ select is(pg_get_function_result('public.delete_car_note(uuid)'::regprocedure), 
 
 -- 2. Switched off: nothing works and nothing shows -----------------------------------------------------------------
 -- A note and a file put there by SQL, so there is something to hide.
+-- (The file guard lets a file in only while car notes are on.)
 insert into public.car_notes (id, rego, body, created_by) values
   ('dddddddd-1600-4000-8000-000000000001', 'TCN161', 'Hidden while off', 'cccccccc-1600-4000-8000-000000000001');
-insert into storage.objects (bucket_id, name) values
-  ('car-note-photos', 'dddddddd-1600-4000-8000-000000000001/eeeeeeee-1600-4000-8000-000000000001.jpg');
+update private.settings set car_notes = true;
+select pg_temp.put('cccccccc-1600-4000-8000-000000000001', 'dddddddd-1600-4000-8000-000000000001/eeeeeeee-1600-4000-8000-000000000001.jpg');
+update private.settings set car_notes = false;
 select is(pg_temp.val_as(who, 'select public.car_notes_enabled()::text'), 'false', 'car_notes_enabled is false for ' || label)
 from (values ('cccccccc-1600-4000-8000-000000000001'::uuid, 'a groomer'), ('cccccccc-1600-4000-8000-000000000005', 'the admin')) v (who, label);
 select is(pg_temp.add(who, 'TCN161', 'Dent on rear door'), 'P0001: Car notes aren''t switched on yet.', 'off: ' || label || ' can''t add a note')
@@ -176,7 +194,9 @@ select is(pg_temp.try_as(who, $$select public.delete_car_note('dddddddd-1600-400
   'P0001: Car notes aren''t switched on yet.', 'off: ' || label || ' can''t delete a note')
 from (values ('cccccccc-1600-4000-8000-000000000003'::uuid, 'a manager'), ('cccccccc-1600-4000-8000-000000000005', 'the admin')) v (who, label);
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', 'dddddddd-1600-4000-8000-000000000001/eeeeeeee-1600-4000-8000-000000000002.jpg'),
-  '42501: new row violates row-level security policy for table "objects"', 'off: the author can''t upload a file');
+  '42501: Car notes aren''t switched on yet.', 'off: the author can''t upload a file');
+select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000001', 'dddddddd-1600-4000-8000-000000000001/eeeeeeee-1600-4000-8000-000000000002.jpg'),
+  'false', 'off: and the upload policy says no');
 select is(pg_temp.notes(who, 'TCN161'), '', 'off: ' || label || ' reads no notes')
 from (values ('cccccccc-1600-4000-8000-000000000001'::uuid, 'the author'), ('cccccccc-1600-4000-8000-000000000005', 'the admin')) v (who, label);
 select is(pg_temp.files_seen('cccccccc-1600-4000-8000-000000000005'), 0, 'off: nobody sees the files');
@@ -251,32 +271,48 @@ update public.car_notes set created_at = created_at - interval '1 day' where cre
 select is(pg_temp.add('cccccccc-1600-4000-8000-000000000006', 'TCN161', 'Sue next day'), 'ok', 'a new yard day starts a new count');
 
 -- 4. Photos: the author, at or just after the note, up to 3 ------------------------------------------------------------
--- Uploading the file (storage policy).
+-- Uploading the file (storage policy, behind the file guard).
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000011')),
   'ok', 'the author uploads a photo for their note');
-select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000002', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000012')),
-  '42501: new row violates row-level security policy for table "objects"', 'someone else can''t upload to that note');
-select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000003', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000012')),
-  '42501: new row violates row-level security policy for table "objects"', 'nor can a manager');
-select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', name),
-  '42501: new row violates row-level security policy for table "objects"', 'a file named ' || label || ' is refused')
+select is(pg_temp.upload(who, pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000012')),
+  '42501: Only the person who wrote the note can add its photos.', label || ' can''t upload to that note')
+from (values ('cccccccc-1600-4000-8000-000000000002'::uuid, 'someone else'), ('cccccccc-1600-4000-8000-000000000003', 'a manager'),
+             ('cccccccc-1600-4000-8000-000000000008', 'a login with no staff row')) v (who, label);
+select is(pg_temp.policy_ok(who, pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000012')), 'false',
+  'the upload policy says no to ' || label)
+from (values ('cccccccc-1600-4000-8000-000000000002'::uuid, 'someone else'), ('cccccccc-1600-4000-8000-000000000003', 'a manager'),
+             ('cccccccc-1600-4000-8000-000000000008', 'a login with no staff row')) v (who, label);
+select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', name), '42501: That photo is not valid.', 'a file named ' || label || ' is refused')
 from (values
   (pg_temp.nid('Dent on rear door')::text || '/eeeeeeee-1600-4000-8000-000000000013.png', 'with .png'),
   (pg_temp.nid('Dent on rear door')::text || '/EEEEEEEE-1600-4000-8000-000000000013.jpg', 'in capitals'),
+  (upper(pg_temp.nid('Dent on rear door')::text) || '/eeeeeeee-1600-4000-8000-000000000013.jpg', 'with a capital folder'),
   (pg_temp.nid('Dent on rear door')::text || '/x/eeeeeeee-1600-4000-8000-000000000013.jpg', 'one folder deeper'),
+  (pg_temp.nid('Dent on rear door')::text || '/eeeeeeee-1600-4000-8000-000000000013.jpg/x', 'with an extra segment'),
+  (pg_temp.nid('Dent on rear door')::text || '/eeeeeeee-1600-4000-8000-000000000013.jpg.', 'with a trailing dot'),
+  (pg_temp.nid('Dent on rear door')::text || '/../eeeeeeee-1600-4000-8000-000000000013.jpg', 'with ..'),
+  (pg_temp.nid('Dent on rear door')::text || '%2Feeeeeeee-1600-4000-8000-000000000013.jpg', 'with %2F for the slash'),
   (pg_temp.nid('Dent on rear door')::text || '/photo.jpg', 'not a random id'),
-  ('TCN161/eeeeeeee-1600-4000-8000-000000000013.jpg', 'in a rego folder'),
-  ('dddddddd-1600-4000-8000-0000000000ff/eeeeeeee-1600-4000-8000-000000000013.jpg', 'for a note that doesn''t exist')) v (name, label);
+  ('TCN161/eeeeeeee-1600-4000-8000-000000000013.jpg', 'in a rego folder')) v (name, label);
+select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000001', name), 'false', 'the upload policy says no to a name ' || label)
+from (values
+  (pg_temp.nid('Dent on rear door')::text || '/eeeeeeee-1600-4000-8000-000000000013.jpg.', 'with a trailing dot'),
+  (pg_temp.nid('Dent on rear door')::text || '/../eeeeeeee-1600-4000-8000-000000000013.jpg', 'with ..'),
+  (pg_temp.nid('Dent on rear door')::text || '/eeeeeeee-1600-4000-8000-000000000013.jpg/x', 'with an extra segment'),
+  (pg_temp.nid('Dent on rear door')::text || '/EEEEEEEE-1600-4000-8000-000000000013.jpg', 'in capitals'),
+  (pg_temp.nid('Dent on rear door')::text || '%2Feeeeeeee-1600-4000-8000-000000000013.jpg', 'with %2F for the slash'),
+  (null, 'that is missing')) v (name, label);
+select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', 'dddddddd-1600-4000-8000-0000000000ff/eeeeeeee-1600-4000-8000-000000000013.jpg'),
+  '42501: Unknown note.', 'a file for a note that doesn''t exist is refused');
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000014'), 'job-photos'),
   '42501: new row violates row-level security policy for table "objects"', 'a note''s photo can''t go in the job-photos bucket');
-select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000008', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000015')),
-  '42501: new row violates row-level security policy for table "objects"', 'a login with no staff row can''t upload');
-select is(pg_temp.try_ended('cccccccc-1600-4000-8000-000000000001', format('insert into storage.objects (bucket_id, name) values (%L, %L)',
-    'car-note-photos', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000015'))),
-  '42501: new row violates row-level security policy for table "objects"', 'an ended session can''t upload');
+select is(pg_temp.try_ended('cccccccc-1600-4000-8000-000000000001', format('insert into storage.objects (bucket_id, name, owner, owner_id) values (%L, %L, %L, %L)',
+    'car-note-photos', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000015'), 'cccccccc-1600-4000-8000-000000000001',
+    'cccccccc-1600-4000-8000-000000000001')),
+  '42501: new row violates row-level security policy for table "objects"', 'the author''s ended session can''t upload (the policy stops it)');
 select is(pg_temp.try_anon(format('insert into storage.objects (bucket_id, name) values (%L, %L)',
     'car-note-photos', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000015'))),
-  '42501: new row violates row-level security policy for table "objects"', 'a signed-out visitor can''t upload');
+  '42501: Only the person who wrote the note can add its photos.', 'a signed-out visitor can''t upload');
 
 -- Listing it on the note.
 select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000002', pg_temp.nid('Dent on rear door'), pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000011')),
@@ -298,6 +334,9 @@ select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000001', pg_temp.nid('De
   'ok', 'the author lists the uploaded photo');
 select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000001', pg_temp.nid('Dent on rear door'), pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000011')),
   'P0001: That photo is already on the note.', 'the same photo can''t be listed twice');
+select throws_ok(format('insert into public.car_note_photos (note_id, path) values (%L, %L)', pg_temp.nid('Lower case rego'),
+    pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000019')),
+  '23514', null, 'a photo row can''t point outside its own note''s folder');
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-00000000001' || n)), 'ok',
   'the author uploads photo ' || n)
 from generate_series(2, 3) n;
@@ -306,7 +345,7 @@ select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000001', pg_temp.nid('De
 from generate_series(2, 3) n;
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000018')),
   '42501: new row violates row-level security policy for table "objects"', 'a fourth file can''t be uploaded once 3 are listed');
-insert into storage.objects (bucket_id, name) values ('car-note-photos', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000018'));
+select pg_temp.put('cccccccc-1600-4000-8000-000000000001', pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000018'));
 select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000001', pg_temp.nid('Dent on rear door'), pg_temp.pth('Dent on rear door', 'eeeeeeee-1600-4000-8000-000000000018')),
   'P0001: Up to 3 photos a note.', 'a fourth photo can''t be listed');
 select is((select count(*)::int from public.car_note_photos where note_id = pg_temp.nid('Dent on rear door')), 3, 'the note has 3 photos');
@@ -315,26 +354,46 @@ select is((select count(*)::int from public.car_note_photos where note_id = pg_t
 select ok((select prosrc ~ 'where id = p_note for update' from pg_proc where oid = 'public.add_car_note_photo(uuid, text)'::regprocedure),
   'add_car_note_photo locks the note before it counts');
 
--- Unlisted files: up to 6 in a note's folder, so a failed listing doesn't block a retry, but the folder can't grow.
+-- Unlisted files: up to 4 in a note's folder, so a failed listing doesn't block a retry, but the folder can't grow.
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000002', pg_temp.pth('Scratch on bonnet', 'eeeeeeee-1600-4000-8000-00000000002' || n)), 'ok',
   'an unlisted file ' || n || ' uploads')
-from generate_series(1, 6) n;
-select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000002', pg_temp.pth('Scratch on bonnet', 'eeeeeeee-1600-4000-8000-000000000027')),
-  '42501: new row violates row-level security policy for table "objects"', 'a seventh file in a folder is refused');
+from generate_series(1, 4) n;
+select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000002', pg_temp.pth('Scratch on bonnet', 'eeeeeeee-1600-4000-8000-000000000025')),
+  'false', 'the upload policy says no to a fifth file in a folder');
+select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000002', pg_temp.pth('Scratch on bonnet', 'eeeeeeee-1600-4000-8000-000000000025')),
+  '42501: Up to 3 photos a note.', 'and a fifth file in a folder is refused');
 select is(pg_temp.upload(who, pg_temp.pth(body, 'eeeeeeee-1600-4000-8000-000000000041')), 'ok', label || ' uploads a photo for their own note')
 from (values ('cccccccc-1600-4000-8000-000000000004'::uuid, 'a general manager', 'Kerbed front wheel'),
              ('cccccccc-1600-4000-8000-000000000005', 'the admin', 'Wing mirror cracked')) v (who, label, body);
 
--- The window: photos go on within 15 minutes of writing the note.
+-- A turned-off author: no upload and no listing.
+select pg_temp.put('cccccccc-1600-4000-8000-000000000006', pg_temp.pth('Sue next day', 'eeeeeeee-1600-4000-8000-000000000051'));
+update public.staff set active = false where id = 'cccccccc-1600-4000-8000-000000000006';
+select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000006', pg_temp.pth('Sue next day', 'eeeeeeee-1600-4000-8000-000000000052')),
+  '42501: This login is turned off. Ask Tracy or RJ.', 'a turned-off author can''t upload');
+select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000006', pg_temp.pth('Sue next day', 'eeeeeeee-1600-4000-8000-000000000052')),
+  'false', 'and the upload policy says no to them');
+select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000006', pg_temp.nid('Sue next day'), pg_temp.pth('Sue next day', 'eeeeeeee-1600-4000-8000-000000000051')),
+  '42501: This login is turned off. Ask Tracy or RJ.', 'a turned-off author can''t list a photo');
+update public.staff set active = true where id = 'cccccccc-1600-4000-8000-000000000006';
+
+-- The window: photos go on within 15 minutes of writing the note (the policy and the listing; the guard allows 20).
 update public.car_notes set created_at = now() - interval '16 minutes' where body = 'Chip in windscreen';
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000003', pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-000000000031')),
   '42501: new row violates row-level security policy for table "objects"', 'a file can''t be uploaded after the window');
-insert into storage.objects (bucket_id, name) values ('car-note-photos', pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-000000000031'));
+select pg_temp.put('cccccccc-1600-4000-8000-000000000003', pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-000000000031'));
 select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000003', pg_temp.nid('Chip in windscreen'), pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-000000000031')),
   'P0001: Photos can be added for 15 minutes after the note is written.', 'a photo can''t be listed after the window');
-update public.car_notes set created_at = now() - interval '14 minutes' where body = 'Chip in windscreen';
+update public.car_notes set created_at = now() - interval '15 minutes' where body = 'Chip in windscreen';
+select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000003', pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-000000000032')),
+  'false', 'at exactly 15 minutes the upload policy says no');
 select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000003', pg_temp.nid('Chip in windscreen'), pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-000000000031')),
-  'ok', 'inside the window a manager lists a photo on their own note');
+  'P0001: Photos can be added for 15 minutes after the note is written.', 'and a photo can''t be listed');
+update public.car_notes set created_at = now() - interval '15 minutes' + interval '1 millisecond' where body = 'Chip in windscreen';
+select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000003', pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-000000000032')),
+  'true', 'a moment before 15 minutes the upload policy says yes');
+select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000003', pg_temp.nid('Chip in windscreen'), pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-000000000031')),
+  'ok', 'and a manager lists a photo on their own note');
 
 -- No update: a file can't be swapped or renamed.
 select is(pg_temp.try_as(who, format('update storage.objects set name = %L where bucket_id = %L and name = %L',
@@ -368,6 +427,24 @@ select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',
     $$select array_to_string(photo_paths, ',') from public.car_notes_for('TCN161') where body = 'Dent on rear door'$$),
   (select string_agg(path, ',' order by created_at, path) from public.car_note_photos where note_id = pg_temp.nid('Dent on rear door')),
   'with its listed photo paths in order');
+-- Photos listed at the same moment (one transaction, so created_at ties) come back in path order, not listing order.
+select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000004', pg_temp.pth('Kerbed front wheel', 'eeeeeeee-1600-4000-8000-00000000004' || n)), 'ok',
+  'the general manager uploads photo 4' || n)
+from (values (3), (2)) v (n);
+select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000004', pg_temp.nid('Kerbed front wheel'), pg_temp.pth('Kerbed front wheel', 'eeeeeeee-1600-4000-8000-00000000004' || n)), 'ok',
+  'and lists photo 4' || n || ' (43 first)')
+from (values (3), (2)) v (n);
+select is((select count(distinct created_at)::int from public.car_note_photos where note_id = pg_temp.nid('Kerbed front wheel')), 1,
+  'setup: the two photo rows have the same time');
+select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',
+    $$select array_to_string(photo_paths, ',') from public.car_notes_for('TCN161') where body = 'Kerbed front wheel'$$),
+  pg_temp.pth('Kerbed front wheel', 'eeeeeeee-1600-4000-8000-000000000042') || ',' || pg_temp.pth('Kerbed front wheel', 'eeeeeeee-1600-4000-8000-000000000043'),
+  'photos with the same time come back in path order');
+select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',
+    $$select author_name from public.car_notes_for('TCN161') where body = 'Wing mirror cracked'$$),
+  'Karlos (KP)', 'the admin''s name carries (KP)');
+select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002', $$select count(*) from public.car_notes_for(null)$$), '0',
+  'car_notes_for(null) gives nothing');
 select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',
     $$select array_length(photo_paths, 1) is null and photo_paths = '{}' from public.car_notes_for('TCN161') where body = 'Wing mirror cracked'$$),
   'true', 'a note with no photos has an empty list');
@@ -397,14 +474,32 @@ select is(pg_temp.try_as(who, format('select public.delete_car_note(%L)', pg_tem
 from (values ('cccccccc-1600-4000-8000-000000000001'::uuid, 'the groomer who wrote it'), ('cccccccc-1600-4000-8000-000000000002', 'sales')) v (who, label);
 select is(pg_temp.try_as('cccccccc-1600-4000-8000-000000000003', $$select public.delete_car_note('dddddddd-1600-4000-8000-0000000000ff')$$),
   'P0001: Unknown note.', 'an unknown note can''t be deleted');
+update public.staff set active = false where id = 'cccccccc-1600-4000-8000-000000000003';
+select is(pg_temp.try_as('cccccccc-1600-4000-8000-000000000003', format('select public.delete_car_note(%L)', pg_temp.nid('Dent on rear door'))),
+  '42501: This login is turned off. Ask Tracy or RJ.', 'a turned-off manager can''t delete a note');
+update public.staff set active = true where id = 'cccccccc-1600-4000-8000-000000000003';
+select is(pg_temp.try_ended('cccccccc-1600-4000-8000-000000000003', format('select public.delete_car_note(%L)', pg_temp.nid('Dent on rear door'))),
+  '42501: You are not signed in as a staff member.', 'an ended manager session can''t delete a note');
+select ok((select prosrc ~ 'for update' and prosrc ~ 'pg_advisory_xact_lock\(hashtextextended\(''car_note_files:'''
+           from pg_proc where oid = 'public.delete_car_note(uuid)'::regprocedure),
+  'delete_car_note locks the note, then takes the file guard''s lock for its folder');
 create temp table deleted_paths on commit drop as
-  select (select string_agg(path, ',' order by created_at, path) from public.car_note_photos where note_id = pg_temp.nid('Dent on rear door')) as want;
+  select (select string_agg(name, ',' order by created_at, name) from storage.objects
+          where bucket_id = 'car-note-photos' and name like pg_temp.nid('Dent on rear door')::text || '/%') as want;
+select is((select count(*)::int from storage.objects o where o.bucket_id = 'car-note-photos' and o.name like pg_temp.nid('Dent on rear door')::text || '/%'
+           and not exists (select 1 from public.car_note_photos p where p.path = o.name)), 1,
+  'setup: the note''s folder holds one file that isn''t listed');
 select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000003',
     format('select array_to_string(public.delete_car_note(%L), %L)', pg_temp.nid('Dent on rear door'), ',')),
-  (select want from deleted_paths), 'a manager deletes a note and gets its photo paths back, for the files');
+  (select want from deleted_paths), 'a manager deletes a note and gets every file in its folder back, listed or not');
+select is(cardinality(string_to_array((select want from deleted_paths), ',')), 4, 'that is the 3 photos and the leftover');
 select is((select count(*)::int from public.car_notes where body = 'Dent on rear door'), 0, 'the note is gone');
 select is((select count(*)::int from public.car_note_photos p where p.path like '%' || 'eeeeeeee-1600-4000-8000-00000000001%'), 0,
   'and its photo rows went with it');
+select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', split_part((select want from deleted_paths), '/', 1) || '/eeeeeeee-1600-4000-8000-000000000019.jpg'),
+  '42501: Unknown note.', 'nothing more can be uploaded into a deleted note''s folder');
+select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000001', split_part((select want from deleted_paths), '/', 1) || '/eeeeeeee-1600-4000-8000-000000000019.jpg'),
+  'false', 'and the upload policy says no');
 select is(pg_temp.try_as(who, format('select public.delete_car_note(%L)', pg_temp.nid(body))), 'ok', label || ' deletes a note')
 from (values ('cccccccc-1600-4000-8000-000000000004'::uuid, 'a general manager', 'Kerbed front wheel'),
              ('cccccccc-1600-4000-8000-000000000005', 'the admin', 'Wing mirror cracked')) v (who, label, body);
@@ -468,8 +563,9 @@ from (values ('public'), ('anon'), ('authenticated')) w (r),
 select is(has_function_privilege(r, 'private.car_note_upload_ok(text)', 'execute'), r = 'authenticated',
   r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute private.car_note_upload_ok')
 from (values ('public'), ('anon'), ('authenticated')) w (r);
-select ok(not has_function_privilege(r, 'private.check_car_notes_on()', 'execute'), r || ' can''t execute private.check_car_notes_on')
-from (values ('public'), ('anon'), ('authenticated')) w (r);
+select ok(not has_function_privilege(r, f, 'execute'), r || ' can''t execute ' || f)
+from (values ('public'), ('anon'), ('authenticated')) w (r),
+     (values ('private.check_car_notes_on()'), ('private.car_notes_on()')) v (f);
 select ok(not has_any_column_privilege(r, t, p), r || ' has no ' || p || ' on ' || t)
 from (values ('anon'), ('authenticated'), ('public')) w (r),
      (values ('public.car_notes'), ('public.car_note_photos')) v (t),
@@ -488,6 +584,11 @@ select is((select count(*)::int from pg_policies where schemaname = 'storage' an
 select is((select string_agg(distinct array_to_string(roles, ','), ';') from pg_policies where schemaname = 'storage' and tablename = 'objects'
            and (qual like '%car-note-photos%' or with_check like '%car-note-photos%')), 'authenticated',
   'every car-note file policy is for signed-in callers only');
+-- The new policies are permissive (they add to what the job-photo policies allow), so each must start with its bucket.
+select ok(coalesce(qual, with_check) like '((bucket_id = ''car-note-photos''::text) AND %', policyname || ' covers only the car-note bucket')
+from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like '%car note%';
+select is((select count(*)::int from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like '%car note%'), 3,
+  'there are exactly three car-note file policies');
 
 -- 10. Switched off again: hidden and refused once more -------------------------------------------------------------------
 update private.settings set car_notes = false;
@@ -503,7 +604,7 @@ select is((select count(*)::int from public.car_notes where body = 'Back again')
 select ok((select prosrc !~ '[^\x01-\x7f]' from pg_proc where oid = f::regprocedure), f || ' is pure ASCII')
 from (values ('public.car_notes_enabled()'), ('public.add_car_note(text, text)'), ('public.add_car_note_photo(uuid, text)'),
              ('public.delete_car_note(uuid)'), ('public.car_notes_for(text)'), ('private.car_note_upload_ok(text)'),
-             ('private.check_car_notes_on()')) v (f);
+             ('private.check_car_notes_on()'), ('private.car_notes_on()')) v (f);
 
 select * from finish();
 rollback;
