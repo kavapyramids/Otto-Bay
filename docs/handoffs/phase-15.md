@@ -64,6 +64,7 @@ Say this plainly to anyone who asks, and do not promise more.
 - **Feedback cannot be deleted or hidden** except by direct SQL.
 - Replies and feedback are read when a page opens or after an action, not live.
 - Anonymous feedback shows to readers only from the next yard day.
+- **The migration was made pure ASCII before release.** The release tool cannot carry literal invisible characters (six of those typed into the `clean_feedback_text` regex arrived as plain spaces), so the regex now uses `\uXXXX` escapes; the same 63 code points are trimmed as before (proved over U+0001 to U+2FFFF and pinned in `feedback.test.sql`). Future migrations must be ASCII, with escapes for special characters.
 
 ## Reviews
 Code, security and database reviews ran on the branch: **no critical issues**. Fixed:

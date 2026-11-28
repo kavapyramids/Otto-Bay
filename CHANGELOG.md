@@ -20,6 +20,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Locked down:** nobody signed in can read the feedback tables directly; everything is read through two ordered functions. A manager can't take over a feedback reader's login (that rule is dormant while the reader list is empty)
 - **Not in this phase:** no push, no email (replies are in the app only), no deleting, no live updates, and Reset demo data leaves feedback alone
 - **Database:** migration `20261206000000_feedback.sql` (not applied to live); `supabase/tests/feedback.test.sql`. No Edge Function changes
+- **Migration made pure ASCII before release:** the text-cleaning regex uses `\uXXXX` escapes instead of literal invisible characters, trimming exactly the same 63 characters as before
 - **Tests:** 781 unit tests; 121 end-to-end tests passed, 5 skipped; 783 pgTAP checks across 4 files. Code, security and database reviews found no critical issues; a second review of the fixes was still running
 
 ### Phase 14: booked jobs and the Calendar (live 28 Nov 2026, PR #28)

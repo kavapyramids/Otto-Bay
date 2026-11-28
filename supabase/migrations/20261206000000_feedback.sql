@@ -81,8 +81,8 @@ declare
 begin
   if octet_length(p_text) > 16000 then raise exception 'Keep it to 1000 characters or fewer.'; end if;
   v := regexp_replace(coalesce(p_text, ''),
-    '^[\s ­͏ᅟᅠ ᠎ -‏ -  -⁤⁦-⁯⠀　ㅤ﻿ﾠ]+'
-    '|[\s ­͏ᅟᅠ ᠎ -‏ -  -⁤⁦-⁯⠀　ㅤ﻿ﾠ]+$',
+    '^[\s\u00A0\u00AD\u034F\u115F\u1160\u1680\u180E\u2000-\u200F\u2028-\u202F\u205F-\u2064\u2066-\u206F\u2800\u3000\u3164\uFEFF\uFFA0]+'
+    '|[\s\u00A0\u00AD\u034F\u115F\u1160\u1680\u180E\u2000-\u200F\u2028-\u202F\u205F-\u2064\u2066-\u206F\u2800\u3000\u3164\uFEFF\uFFA0]+$',
     '', 'g');
   if v = '' then raise exception 'Write something first.'; end if;
   if length(v) > 1000 then raise exception 'Keep it to 1000 characters or fewer.'; end if;
