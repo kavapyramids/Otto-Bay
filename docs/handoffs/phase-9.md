@@ -23,7 +23,7 @@ Every phase is a feature build-out.
 
 ## Karlos's choices (21 Nov 2026)
 Mock-ups: https://claude.ai/artifact/7jF2hVh4zVnE3bmY2MUYA6 (private). Critique: `docs/handoffs/phase-9-critique.md`.
-- **Direction: A, the board by groomer**, with all of A's design choices (Karlos, 21 Nov). The mock-up is saved at `docs/design/phase-9-directions.html`: build to its Direction A section. From B, only these:
+- **Direction: A, the board by groomer**, with all of A's design choices (Karlos, 21 Nov). The mock-up was saved at `docs/design/phase-9-directions.html` (deleted in Phase 17; it loaded Google Fonts and named the first client): Direction A is built, see the app. From B, only these:
   - **the job chart** (one line per job by rego, pale for the wait and dark for the job, with a Now line). It is hidden by default and drops down when "Today so far" at the top of the Office dashboard is clicked;
   - **icons on the tabs**;
   - **the bottom tab bar on phones**, with Send a job floating above it.
@@ -172,7 +172,7 @@ Make Groomers Bay easy to understand for someone opening it for the first time. 
 Built on branch `phase-9-touch-ups`, 21 Nov 2026. A layout and navigation rebuild: no rule, database or Edge Function changes, so after the merge there is only the production deploy.
 
 ### Done
-- **Critique and directions (tasks 1 and 2):** `docs/handoffs/phase-9-critique.md`, and two directions in `docs/design/phase-9-directions.html`. Karlos chose A, with B's job chart, tab icons and phone tab bar ("Karlos's choices" above).
+- **Critique and directions (tasks 1 and 2):** `docs/handoffs/phase-9-critique.md`, and two directions in a mock-up (deleted in Phase 17). Karlos chose A, with B's job chart, tab icons and phone tab bar ("Karlos's choices" above).
 - **Navigation (task 3):** a Map tab (`/yards`) with the yard maps and Ready cars; tabs by role with icons; a name menu in the header (Switch person, Change PIN, and a groomer's shift status); a bottom tab bar on phones. History is reached from "All history".
 - **Office (task 4):** a Send a job button that opens the job form in a slide-in panel; one column per groomer plus Any groomer; Done today, Flagged and Groomers as folded sections that remember each person's choice; Recent activity on the right; Cancel behind a "more" button.
 - **Progress (task 5):** "Today so far" (jobs done, on the go and waiting, average wait and job time, on time), with the job chart by number plate as a drop-down. The maths is in `src/domain/reports.ts`, tested.

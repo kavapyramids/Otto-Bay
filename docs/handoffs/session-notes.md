@@ -45,7 +45,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - The second sample groomer is Charlie.
 
 ### Phase 9: clearer layout (live)
-- **Direction A, the board by groomer,** with all of A's design choices. Mock-up: `docs/design/phase-9-directions.html`.
+- **Direction A, the board by groomer,** with all of A's design choices. Mock-up: deleted in Phase 17 (Direction A is built).
 - **From direction B, only these three:** the job chart by number plate (hidden until "Today so far" is clicked, then it drops down), icons on the tabs, and the bottom tab bar on phones with Send a job floating above it.
 - **History** is a recent-activity panel on the right of Office with an "All history" link. It is no longer a tab.
 - **Tabs by role:** groomers get My jobs, Map, Office. Sales get Office, Map. Tracy and RJ get Office, Map, Reports, Staff. Managers and sales no longer have a Groomer tab.
