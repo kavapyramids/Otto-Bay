@@ -8,6 +8,7 @@ import { CARS, STAFF } from '../data/seed.ts'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { addDays } from '../domain/calendar.ts'
 import { yardAt } from '../lib/time.ts'
+import { lockQuestion } from '../lib/status.ts'
 import TaskForm from './TaskForm.tsx'
 
 afterEach(cleanup)
@@ -227,6 +228,31 @@ describe('TaskForm booked day (Phase 14)', () => {
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '00:30' } })
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ scheduledFor: day, startBy: yardAt(day, '00:30'), doneBy: null }), undefined)
+  })
+
+  describe('with Eyad on a job (the real lock question)', () => {
+    const busy = [makeTask({ status: 'in_progress', assignedTo: 'eyad' })]
+    const form = () => {
+      const onSubmit = vi.fn(async () => true)
+      render(<TaskForm askFor={(id, d) => lockQuestion(STAFF, busy, id, d)} staff={STAFF} tasks={busy} cars={CARS} assignedTo="eyad" onSubmit={onSubmit} />)
+      return { onSubmit, user: userEvent.setup() }
+    }
+
+    it('books a later day without asking and sends no choice', async () => {
+      const { onSubmit, user } = form()
+      const day = ahead(7)
+      fireEvent.change(dayBox(), { target: { value: day } })
+      await user.click(screen.getByRole('button', { name: 'Send to Eyad' }))
+      expect(screen.queryByRole('button', { name: 'Add to queue' })).toBeNull()
+      expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ scheduledFor: day, assignedTo: 'eyad' }), undefined)
+    })
+
+    it('still asks for the same job with no day', async () => {
+      const { onSubmit, user } = form()
+      await user.click(screen.getByRole('button', { name: 'Send to Eyad' }))
+      expect(screen.getByRole('button', { name: 'Add to queue' })).toBeTruthy()
+      expect(onSubmit).not.toHaveBeenCalled()
+    })
   })
 
   it('tells the office when the job shows on the board', () => {

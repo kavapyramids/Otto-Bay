@@ -12,7 +12,7 @@ import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 interface TaskFormProps {
   /** The question to ask before sending to the picked groomer (see lockQuestion), or null to send straight away. */
-  askFor: (assignedTo: string | null) => string | null
+  askFor: (assignedTo: string | null, scheduledFor: string | null) => string | null
   /** Everyone on the board; the "For" list shows the active groomers. */
   staff: Staff[]
   /** The jobs on the board, for each groomer's status and how many are waiting for them. */
@@ -84,7 +84,7 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
   const problem = dayProblem(day, today, editing)
   const future = day > today && !problem
   const dayWords = future ? format(new Date(`${day}T00:00:00`), 'EEEE d MMMM') : ''
-  const ask = askFor(forId)
+  const ask = askFor(forId, future ? day : null)
   const forName = staffName(staff, forId, 'Any groomer')
   // Any groomer first, then each active groomer with their status word and how many are waiting for them.
   const lanes = boardLanes(staff, tasks)

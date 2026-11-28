@@ -415,7 +415,7 @@ export default function OfficeDashboard() {
             <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} busy={busy} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
           ) : (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
+            <TaskForm key={prefill ?? ''} askFor={(id, day) => lockQuestion(state.staff, state.tasks, id, day, now)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
           )}
         </Drawer>
       ) : null}

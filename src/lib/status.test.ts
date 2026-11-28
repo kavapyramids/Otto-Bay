@@ -16,6 +16,14 @@ describe('lockQuestion (asked before sending, for the groomer picked in "For")',
     expect(lockQuestion(crew(), [makeTask()], 'eyad')).toBeNull()
   })
 
+  it('does not ask for a job booked for a later day, but still asks for one booked for today', () => {
+    const busy = [makeTask({ status: 'in_progress' })]
+    const now = new Date('2026-12-01T00:00:00Z')
+    expect(lockQuestion(crew(), busy, 'eyad', '2026-12-09', now)).toBeNull()
+    expect(lockQuestion(crew(), busy, 'eyad', '2026-12-01', now)).toBe("Eyad is on a job. Add this to Eyad's queue, or sort it yourself?")
+    expect(lockQuestion(crew(), busy, 'eyad', null, now)).not.toBeNull()
+  })
+
   it("another groomer's job doesn't count, and Any groomer never asks", () => {
     const eyadBusy = [makeTask({ status: 'in_progress' })]
     expect(lockQuestion(crew(), eyadBusy, 'charlie')).toBeNull()

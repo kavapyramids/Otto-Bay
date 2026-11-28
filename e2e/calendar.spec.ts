@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, switchPerson } from './helpers.ts'
+import { lane, openAccountMenu, openTab, pickFor, sendJob, switchPerson } from './helpers.ts'
 
 /** Phase 14: a job booked for a later day lives in the Calendar until yard midnight on its day, then joins the board. */
 
@@ -125,6 +125,44 @@ test('a booked job can be cancelled from the Calendar, after being asked', async
   await ask.getByRole('button', { name: 'Cancel job' }).click()
   await expect(page.getByText('GBZ902')).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('Cancelled')
+})
+
+test('booking a later day for a busy groomer asks nothing, and the groomer going Off keeps that job but not a live one', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  await openTab(page, 'Office')
+  await sendJob(page, 'GBZ931', 'Any groomer', 'high')
+  await signInAs(page, 'Eyad')
+  await openTab(page, 'My jobs')
+  await page.getByRole('button', { name: "I'm on it" }).click()
+  await expect(cardIn(page, 'GBZ931').getByRole('button', { name: 'Finish' })).toBeVisible()
+
+  // Eyad is on a job: a job for him today asks, a job booked for next week does not.
+  await signInAs(page, 'Rosie')
+  await openTab(page, 'Office')
+  await sendJob(page, 'GBZ932', 'Eyad')
+  await expect(page.getByText("Eyad is on a job. Add this to Eyad's queue, or sort it yourself?")).toBeVisible()
+  await page.getByRole('button', { name: 'Add to queue' }).click()
+  await expect(page.getByRole('status')).toContainText('Sent to Eyad')
+
+  await page.getByRole('button', { name: 'Send a job' }).first().click()
+  const form = page.getByRole('form', { name: 'Send a job' })
+  await form.getByLabel('Rego').fill('GBZ933')
+  await pickFor(form, 'Eyad')
+  await form.getByLabel('Day (optional)').fill(yardDayAhead(7))
+  await form.getByRole('button', { name: 'Send to Eyad' }).click()
+  await expect(page.getByRole('status').filter({ hasText: /^Booked for/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add to queue' })).toHaveCount(0)
+
+  // Eyad goes Off: his live queued job moves to Any groomer; the booked one stays with him.
+  await signInAs(page, 'Eyad')
+  await openAccountMenu(page)
+  await page.locator('#account-menu').getByRole('button', { name: 'Off', exact: true }).click()
+  await signInAs(page, 'Rosie')
+  await openTab(page, 'Office')
+  await expect(await lane(page, 'Any groomer')).toContainText('GBZ932')
+  await weekWith(page, 'GBZ933')
+  await expect(page.getByRole('article', { name: 'Groom car GBZ933' })).toContainText('Eyad')
 })
 
 test('on a phone the Calendar is a day list and nothing scrolls sideways', async ({ page }) => {
