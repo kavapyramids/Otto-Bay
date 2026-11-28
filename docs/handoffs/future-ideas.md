@@ -10,10 +10,20 @@ Today's sign-in, for reference: PIN only; work email and PIN; an emailed 8-numbe
 
 ## Idea 1: first-time sign-in by work email (onboarding)
 
+**Remind Karlos to add everyone's work emails before this phase is released.**
+
 ### What Karlos described
 Clear everyone's PINs and put in everyone's work email. A client gives the list of staff work emails and they are loaded into the database. A person chooses to log in with email. The app sees it is their first time and sends a verification code to their work email. They enter it and are taken to a screen that says it's their first time logging in and asks them to create a PIN they'll remember. After that, the next page is the walkthrough guide (idea 2).
 
-**Assumption to confirm:** Karlos said "creating a new email" at the PIN step. From context he means creating a PIN. Confirm.
+(Karlos's "creating a new email" at the PIN step meant creating a PIN: confirmed, see the answers below.)
+
+### Karlos's answers (28 Nov 2026)
+- **First login, confirmed.** On a person's first ever login they choose log in with email, get a verification code by email and enter it. Once it is accepted they go to "It's your first time logging in, please create a new PIN that you can remember." So "creating a new email" meant creating a PIN.
+- **Admin logins** are set up by hand in the database, behind the scenes, when it is discussed with the client. Only admin logins are done that way. They are not part of the email flow.
+- **Everyone else (the client's staff)** first log in with their work email. Karlos and Eyad load those work emails into the database by hand. So every non-admin user has a work email. Advisor's reading, not Karlos's words: there is no separate path for people without one unless Karlos says so later.
+- **PINs.** Karlos is happy for everyone's PIN to be cleared, so people exist as users without a PIN and he adds their work emails later.
+  - **Advisor's note:** this has NOT been done and must not be done until the first-login flow is built and emails are switched on. Today a login with no PIN and no working email flow cannot sign in at all, and live data is real. Clearing PINs is a live-data step and needs Karlos's OK by name at that phase's release.
+  - **Timing is still open:** at the onboarding phase's release (advisor's recommendation) or sooner.
 
 ### Advisor and worker notes
 
@@ -41,11 +51,11 @@ Clear everyone's PINs and put in everyone's work email. A client gives the list 
 - **Rate limits.** Sending the first code uses the same shared budgets as Forgot PIN and codes (3 an hour per work email, 50 emails a day for the shop). A whole staff onboarding on one day could hit the shop cap.
 
 **Open questions for Karlos**
-1. What does "first time" mean? (a) A login loaded with a work email and no PIN set. (b) A login marked "invited" when the email is loaded, flipped when they finish. (c) Another way you prefer.
-2. People with no work email: (a) keep PIN-only, set on the Staff page. (b) The client must supply an email for everyone. (c) Allow a manager to onboard them in person.
-3. Clearing PINs: (a) clear all at once on rollout day. (b) Clear per person as they are invited. (c) Do not clear; keep existing PINs and only use the flow for new staff.
-4. After onboarding, may a person still sign in with PIN only at the yard? (a) Yes, as today. (b) Only with work email and PIN. (c) Decide per client.
-5. Confirm "creating a new email" means creating a PIN.
+1. How is "first time" known in the database? (a) A login with a work email and no PIN set. (b) A login marked "invited" when the email is loaded, flipped when they finish. (c) Another way you prefer.
+2. When are PINs cleared? (a) At the onboarding phase's release (advisor's recommendation). (b) Sooner. (c) Per person as they are invited.
+3. After onboarding, may a person still sign in with PIN only at the yard? (a) Yes, as today. (b) Only with work email and PIN. (c) Decide per client.
+
+**Answered by Karlos (28 Nov 2026):** the first-login flow, "creating a new email" meaning a PIN, admin logins set up by hand, every other user having a work email loaded by Karlos and Eyad, and being happy for PINs to be cleared (timing still open above).
 
 **Suggested place (suggestion only)**
 Advisor's view: ideas 1 and 2 belong together as one onboarding phase, before the first real client is rolled out and after emails are switched on. Reason: onboarding needs working email to function, and a client's first day is when a guided tour is most useful. This would sit after Phase 19 or between Phase 17 and 19 only if the client rollout comes sooner than the native apps; Karlos to decide. Existing phases do not cover it. Phase 17 (clean-up) and the live email switch-on are prerequisites in spirit, but neither builds first-time sign-in.
