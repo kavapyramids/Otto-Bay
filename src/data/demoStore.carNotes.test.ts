@@ -112,6 +112,21 @@ describe('demo car note photos', () => {
     expect(result).toEqual({ failed: [four[3]], error: 'Up to 3 photos a note.' })
   })
 
+  it('stops at 20 photos a person a day, like the file guard', async () => {
+    for (let i = 0; i < 6; i += 1) {
+      const id = await store.addCarNote('eyad', 'GBA101', `Dent ${i}`)
+      expect((await store.addCarNotePhotos('eyad', id, [jpeg(), jpeg(), jpeg()])).error).toBeNull()
+    }
+    const id = await store.addCarNote('eyad', 'GBA101', 'Dent 7')
+    const three = [jpeg(), jpeg(), jpeg()]
+    const result = await store.addCarNotePhotos('eyad', id, three)
+    expect(result.failed).toEqual(three.slice(2))
+    expect(result.error).toBe("That's 20 car note photos for today. You can add more tomorrow.")
+    clock = new Date('2026-11-29T10:00:00+13:00')
+    const next = await store.addCarNote('eyad', 'GBA101', 'Dent tomorrow')
+    expect((await store.addCarNotePhotos('eyad', next, [jpeg()])).error).toBeNull()
+  })
+
   it('only the author adds photos', async () => {
     const id = await store.addCarNote('eyad', 'GBA101', 'Dent')
     const x = jpeg()

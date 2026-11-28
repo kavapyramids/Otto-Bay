@@ -56,6 +56,16 @@ function check<T>({ data, error }: { data: T | null; error: { code?: string; mes
   return data as T
 }
 
+/**
+ * Like `check`, for a Storage upload. The car-note file guard raises 42501 with written words, but Storage reports it as
+ * code AccessDenied (no SQLSTATE), so those words are shown too; Storage's own policy wording ("new row violates...") is not.
+ */
+function checkUpload<T>(result: { data: T | null; error: { code?: string; message: string } | null }): T {
+  const { error } = result
+  if (error?.code === 'AccessDenied' && !/row-level security|permission denied/i.test(error.message)) throw new Error(error.message)
+  return check(result)
+}
+
 /** Edge Function that makes logins and sets PINs with the service-role key (supabase/functions/manage-staff). */
 const MANAGE_STAFF = 'manage-staff'
 
@@ -351,7 +361,7 @@ export function createSupabaseStore(db: Db): DataStore {
         const path = `${noteId}/${crypto.randomUUID()}.jpg`
         let uploaded = false
         try {
-          check(await db.storage.from(CAR_NOTE_BUCKET).upload(path, photo, { contentType: 'image/jpeg' }))
+          checkUpload(await db.storage.from(CAR_NOTE_BUCKET).upload(path, photo, { contentType: 'image/jpeg' }))
           uploaded = true
           check(await db.rpc('add_car_note_photo', { p_note: noteId, p_path: path }))
         } catch (e) {

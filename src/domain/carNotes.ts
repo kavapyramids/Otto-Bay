@@ -27,10 +27,13 @@ export const CAR_NOTE_MAX = NOTE_MAX
 /** The author adds photos for this long after writing the note. */
 export const PHOTO_WINDOW_MS = 15 * 60_000
 export const CAR_NOTES_PER_DAY = 30
+/** Files a person adds to the car-note bucket in a yard day (the file guard's cap). */
+export const CAR_NOTE_PHOTOS_PER_DAY = 20
 
 export const BLANK_NOTE_WORDS = 'Write something first.'
 export const NOTE_TOO_LONG_WORDS = `A note can be up to ${CAR_NOTE_MAX} characters.`
 export const NOTES_LIMIT_WORDS = `That's ${CAR_NOTES_PER_DAY} car notes for today. You can add more tomorrow.`
+export const PHOTOS_LIMIT_WORDS = `That's ${CAR_NOTE_PHOTOS_PER_DAY} car note photos for today. You can add more tomorrow.`
 export const PHOTO_WINDOW_WORDS = 'Photos can be added for 15 minutes after the note is written.'
 export const NOT_AUTHOR_WORDS = 'Only the person who wrote the note can add its photos.'
 export const NOTE_HINT = 'What and where, for example: dent on rear door. No customer names or phone numbers.'

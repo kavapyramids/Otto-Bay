@@ -5,7 +5,7 @@ import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageS
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
-import { canDeleteCarNote, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOT_AUTHOR_WORDS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, PHOTO_WINDOW_MS, PHOTO_WINDOW_WORDS, type CarNote } from '../domain/carNotes.ts'
+import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOT_AUTHOR_WORDS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, PHOTO_WINDOW_MS, PHOTO_WINDOW_WORDS, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
@@ -612,6 +612,11 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const note = readCarNotes().find((n) => n.id === noteId)
       const failed: Blob[] = []
       let error: string | null = null
+      const today = yardDate(now())
+      // Photos this person added today, on notes still here (the database counts their files in the bucket).
+      let addedToday = readCarNotes()
+        .filter((n) => n.staffId === me.id && yardDate(new Date(n.at)) === today)
+        .reduce((sum, n) => sum + (notePhotos.get(n.id)?.length ?? 0), 0)
       const refusal = !note
         ? 'Unknown note.'
         : note.staffId !== me.id
@@ -621,7 +626,13 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
             : null
       for (const blob of blobs) {
         const have = notePhotos.get(noteId) ?? []
-        const problem = refusal ?? (have.length >= MAX_CAR_NOTE_PHOTOS ? `Up to ${MAX_CAR_NOTE_PHOTOS} photos a note.` : null)
+        const problem =
+          refusal ??
+          (have.length >= MAX_CAR_NOTE_PHOTOS
+            ? `Up to ${MAX_CAR_NOTE_PHOTOS} photos a note.`
+            : addedToday >= CAR_NOTE_PHOTOS_PER_DAY
+              ? PHOTOS_LIMIT_WORDS
+              : null)
         if (problem) {
           failed.push(blob)
           error ??= problem
@@ -630,6 +641,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         const path = `${noteId}/${crypto.randomUUID()}.jpg`
         files.set(path, blob)
         notePhotos.set(noteId, [...have, path])
+        addedToday += 1
       }
       return { failed, error }
     },

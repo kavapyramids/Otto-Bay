@@ -7,7 +7,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 const NOTE = '3f2b8c1e-5d4a-4b7e-9c3d-1a2b3c4d5e6f'
 
 /** Just enough of the Supabase client: rpc answers per name, and a storage bucket that records what it was asked. */
-function fakeDb(opts: { rpc?: Record<string, { data?: unknown; error?: Err }>; uploadFails?: number[]; removeResult?: { data: { name: string }[] | null; error: Err | null } } = {}) {
+function fakeDb(opts: { rpc?: Record<string, { data?: unknown; error?: Err }>; uploadFails?: number[]; uploadError?: Err & { name?: string }; removeResult?: { data: { name: string }[] | null; error: Err | null } } = {}) {
   const calls: [string, unknown][] = []
   const uploads: { bucket: string; path: string; type?: string }[] = []
   const removed: { bucket: string; paths: string[] }[] = []
@@ -23,7 +23,7 @@ function fakeDb(opts: { rpc?: Record<string, { data?: unknown; error?: Err }>; u
       from: (bucket: string) => ({
         upload: async (path: string, _blob: Blob, o: { contentType?: string }) => {
           uploads.push({ bucket, path, type: o.contentType })
-          return opts.uploadFails?.includes(++n) ? { data: null, error: { message: 'bucket offline' } } : { data: {}, error: null }
+          return opts.uploadFails?.includes(++n) ? { data: null, error: opts.uploadError ?? { message: 'bucket offline' } } : { data: {}, error: null }
         },
         createSignedUrls: async (paths: string[], seconds: number) => {
           signed.push({ bucket, paths, seconds })
@@ -119,6 +119,13 @@ describe('supabaseStore car notes', () => {
     const x = new Blob(['x'])
     const { store } = fakeDb({ rpc: { add_car_note_photo: { error: { code: 'P0001', message: 'Photos can be added for 15 minutes after the note is written.' } } } })
     expect(await store.addCarNotePhotos('eyad', NOTE, [x])).toEqual({ failed: [x], error: 'Photos can be added for 15 minutes after the note is written.' })
+  })
+
+  it('addCarNotePhotos shows the file guard words (Storage answers AccessDenied, not a SQLSTATE) and hides Storage own wording', async () => {
+    const guard = fakeDb({ uploadFails: [1], uploadError: { name: 'StorageApiError', code: 'AccessDenied', message: "That's 20 car note photos for today. You can add more tomorrow." } })
+    expect((await guard.store.addCarNotePhotos('eyad', NOTE, [new Blob(['a'])])).error).toBe("That's 20 car note photos for today. You can add more tomorrow.")
+    const policy = fakeDb({ uploadFails: [1], uploadError: { name: 'StorageApiError', code: 'AccessDenied', message: 'new row violates row-level security policy' } })
+    expect((await policy.store.addCarNotePhotos('eyad', NOTE, [new Blob(['a'])])).error).toBe('Something went wrong. Try again.')
   })
 
   it('carNotePhotoUrls signs links for the car-note-photos bucket, and asks for nothing when there are no paths', async () => {
