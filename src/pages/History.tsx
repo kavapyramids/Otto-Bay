@@ -178,9 +178,9 @@ export default function History() {
         )}
       </form>
 
-      {filters.rego && state.cars.some((c) => c.rego === filters.rego) && <CarHistory rego={filters.rego} />}
+      {filters.rego && state.cars.some((c) => c.rego === filters.rego) && <CarHistory key={filters.rego} rego={filters.rego} />}
       {/* A car that has left the yard keeps its damage notes (shown only when it has some). */}
-      {filters.rego && !state.cars.some((c) => c.rego === filters.rego) && <CarNotes rego={filters.rego} inYard={false} hideWhenEmpty />}
+      {filters.rego && !state.cars.some((c) => c.rego === filters.rego) && <CarNotes key={filters.rego} rego={filters.rego} inYard={false} hideWhenEmpty />}
 
       {failed && (
         <p role="alert" className="font-semibold text-alert">
@@ -287,7 +287,7 @@ function CarHistory({ rego }: { rego: string }) {
           ))}
         </ul>
       )}
-      <CarNotes rego={rego} inYard />
+      <CarNotes key={rego} rego={rego} inYard />
     </section>
   )
 }

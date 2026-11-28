@@ -91,3 +91,22 @@ test('a groomer and a sales person add damage notes, a manager deletes one, a gr
   await expect(afterDelete.getByText('Dent on rear door')).toHaveCount(0)
   await expectNoSidewaysScroll(page)
 })
+
+test("searching one car and then another in History never shows the first car's note under the second", async ({ page }) => {
+  await preferDrawnMap(page)
+  await page.goto('/')
+  await signInAs(page, 'Eyad')
+  const mine = await openCar(page, 'GBA101')
+  const form = await addNote(mine, 'Dent on rear door')
+  await form.getByRole('button', { name: 'Save note' }).click()
+  await expect(mine.getByText('Dent on rear door')).toBeVisible()
+
+  await page.getByRole('link', { name: 'History', exact: true }).click()
+  const rego = page.getByRole('search', { name: 'Filter the history' }).getByLabel('Rego')
+  await rego.fill('GBA101')
+  await expect(page.getByRole('region', { name: 'Damage notes' }).getByText('Dent on rear door')).toBeVisible()
+  await rego.fill('GBA202')
+  await expect(page.getByRole('region', { name: 'History of GBA202' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Damage notes' }).getByText('No damage notes for this car.')).toBeVisible()
+  await expect(page.getByText('Dent on rear door')).toHaveCount(0)
+})

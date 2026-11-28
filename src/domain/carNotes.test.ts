@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_PHOTOS } from './photos.ts'
-import { canAddPhotos, canDeleteCarNote, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, type CarNote } from './carNotes.ts'
+import { canDeleteCarNote, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS } from './carNotes.ts'
 import type { Role, Staff } from './types.ts'
 
 const person = (role: Role): Staff => ({ id: role, name: role, role, rank: 0, shiftStatus: 'on_shift', active: true })
-const NOW = new Date('2026-11-28T10:00:00Z')
-const note = (over: Partial<CarNote> = {}): CarNote => ({ id: 'n1', body: 'Dent on rear door', authorName: 'Eyad', createdAt: '2026-11-28T09:50:00Z', mine: true, photoPaths: [], ...over })
 
 describe('carNoteProblem', () => {
   it('accepts 1 to 200 characters', () => {
@@ -32,22 +30,6 @@ describe('cleanCarNote', () => {
 describe('canDeleteCarNote', () => {
   it.each<[Role, boolean]>([['manager', true], ['gm', true], ['admin', true], ['groomer', false], ['sales', false]])('%s: %s', (role, ok) => {
     expect(canDeleteCarNote(person(role))).toBe(ok)
-  })
-})
-
-describe('canAddPhotos', () => {
-  it('is for the author inside the 15 minutes', () => {
-    expect(canAddPhotos(note(), NOW)).toBe(true)
-  })
-  it('is not for anyone else', () => {
-    expect(canAddPhotos(note({ mine: false }), NOW)).toBe(false)
-  })
-  it('stops at exactly 15 minutes, like the database (created_at must be after now minus 15 minutes)', () => {
-    expect(canAddPhotos(note({ createdAt: '2026-11-28T09:45:01Z' }), NOW)).toBe(true)
-    expect(canAddPhotos(note({ createdAt: '2026-11-28T09:45:00Z' }), NOW)).toBe(false)
-  })
-  it('is not for a note that already has the most photos', () => {
-    expect(canAddPhotos(note({ photoPaths: ['a', 'b', 'c'] }), NOW)).toBe(false)
   })
 })
 

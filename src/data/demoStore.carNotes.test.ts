@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
 import type { DataStore } from './store.ts'
 
@@ -139,13 +139,26 @@ describe('demo car note deleting', () => {
     await store.addCarNotePhotos('eyad', id, [jpeg()])
     const [{ photoPaths }] = await store.carNotesFor('eyad', 'GBA101')
     for (const who of ['eyad', 'rosie']) await expect(store.deleteCarNote(who, id)).rejects.toThrow('You are not allowed to do that.')
-    expect(await store.deleteCarNote('tracy', id)).toEqual({ filesNotRemoved: 0 })
+    expect(await store.deleteCarNote('tracy', id)).toEqual({ notRemoved: [] })
     expect(await store.carNotesFor('eyad', 'GBA101')).toEqual([])
     expect(await store.carNotePhotoUrls(photoPaths)).toEqual({})
     for (const who of ['rj', 'karlos']) {
       const next = await store.addCarNote('eyad', 'GBA101', `For ${who}`)
-      await expect(store.deleteCarNote(who, next)).resolves.toEqual({ filesNotRemoved: 0 })
+      await expect(store.deleteCarNote(who, next)).resolves.toEqual({ notRemoved: [] })
     }
+  })
+
+  it('revokes the preview links of the photos it deletes, and removeCarNoteFiles has nothing left to remove', async () => {
+    const revoke = vi.fn()
+    URL.createObjectURL = vi.fn(() => 'blob:one')
+    URL.revokeObjectURL = revoke
+    const id = await store.addCarNote('eyad', 'GBA101', 'Dent')
+    await store.addCarNotePhotos('eyad', id, [jpeg()])
+    const [{ photoPaths }] = await store.carNotesFor('eyad', 'GBA101')
+    await store.carNotePhotoUrls(photoPaths)
+    await store.deleteCarNote('tracy', id)
+    expect(revoke).toHaveBeenCalledWith('blob:one')
+    expect(await store.removeCarNoteFiles(photoPaths)).toEqual([])
   })
 
   it('an unknown note is refused', async () => {
