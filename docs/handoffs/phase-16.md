@@ -1,6 +1,6 @@
 # Handoff: Phase 16 (damage notes with photos on cars, switched off)
 
-**Status: built and reviewed locally on `phase-16-car-notes`; not pushed, no PR, nothing applied to live.** Started 28 Nov 2026. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`. No "Phase 16 done" note yet: that is written after the PR is merged and the live steps are done.
+**Status: merged (PR #33, `5a01c98`) and live since 29 Nov 2026, switched off.** Started 28 Nov 2026. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`. See "Phase 16 done" at the bottom; one live check (job photos) is still open.
 
 ## Goal
 When a groomer sees a dent or a scratch on a car, they write a short damage note and add photos, so it can go to the mechanic and stays with that car.
@@ -35,7 +35,7 @@ When a groomer sees a dent or a scratch on a car, they write a short damage note
 - **Tests:** unit tests for the domain, both stores and the component; `e2e/car-notes.spec.ts` in demo mode; pgTAP in `supabase/tests/car_notes.test.sql` and `supabase/tests/car_note_file_guard.test.sql`; and a local proof against the real Storage API (`scripts/check-car-note-files.mjs`, local stack only).
 
 ## The two migrations
-Both are plain ASCII with LF line endings. Not written to be run twice. MD5 and byte length are from `git show HEAD:<file>` at the final commit of this branch, so compare them with what the database receives before applying (see the live steps).
+Both are plain ASCII with LF line endings. Not written to be run twice. MD5 and byte length are of the repo files; both are applied on live and matched what the database received (see "Phase 16 done").
 
 | Migration | MD5 | Bytes |
 |---|---|---|
@@ -106,7 +106,7 @@ The first review's other fixes, from the branch history (commit titles in bracke
 - **A refused upload read as "Something went wrong."** Fixed in the integration step (above).
 - **A flaky unit test.** `CarNotes.test.tsx` pressed the second photo picker while the first photo was still being shrunk. The pickers are disabled while one is being read, so the second upload was silently skipped and the test timed out about one run in three (with or without `TZ=UTC`; 2 of 3 full UTC runs and 2 of 6 single-file runs failed before the fix, 0 of 8 single-file runs and 0 of 3 full UTC runs after). The app was right; the test now waits for the first photo's message.
 
-## Checks (final commit of this branch)
+## Checks (final commit before the push)
 - `npm run test`: **851 unit tests pass** (69 files). Also with `TZ=UTC` three times in a row: 851, 851, 851. (Before the test fix above, two of three UTC runs failed on the one photo-picker test; see Reviews.)
 - `npm run typecheck`: clean. `npm run lint`: 0 errors, the 2 known warnings in `src/state.tsx`. `npm run build`: clean (the usual chunk-size notice).
 - `npm run test:e2e`: **124 passed, 5 skipped, 1 failed**. The failure was a phone run in `e2e/calendar.spec.ts` (the Phase 14 spec, which fast-forwards a fake clock; the booked job did not show on the Office board after midnight). Re-running that spec alone gave one different phone failure (the "cancelled from the Calendar" test) and then two clean runs (9 passed each). Not caused by this phase's files and not investigated further; treat the Calendar spec as load-sensitive, in the same way as the car history spec in Phase 15. The car-notes spec passed in the full run.
@@ -114,7 +114,7 @@ The first review's other fixes, from the branch history (commit titles in bracke
 - `node scripts/check-car-note-files.mjs` against the local stack, run twice: **33 passed, 0 failed** both times; without the guard **8 of 9** bypass attempts got through (a copy or a move into a full folder was stopped by the policies anyway). Job photos (upload, attach, list, download, overwrite, signed upload, and copies and moves out of and back into `job-photos` through another bucket) came out identical with and without the guard. The disabled-trigger check is here, not in pgTAP, because only the table's owner can disable a trigger. A Ctrl-C sent during Part B (guard dropped) ran the same clean-up: guard back from git, `car_notes_on()` restored, switch off, nothing left behind. Afterwards the switch is off and the guard trigger exists on `storage.objects`.
 
 ## Live steps for release
-Each step needs Karlos's OK **by name**, in this order, after the PR is merged. An opus worker does each through the Supabase and Vercel connectors, never the CLIs. **No Edge Function changes in this phase.** Live data is real and demo mode is still on: never press "Reset demo data" and never run `check-live.mjs`.
+Done on 29 Nov 2026 (see "Phase 16 done"); kept for reference. Each step needed Karlos's OK **by name**, in this order, after the PR was merged. An opus worker does each through the Supabase and Vercel connectors, never the CLIs. **No Edge Function changes in this phase.** Live data is real and demo mode is still on: never press "Reset demo data" and never run `check-live.mjs`.
 
 1. **Read-only pre-check of live.**
    - Migration history ends at `feedback` (live version 20261128081627).
@@ -141,8 +141,33 @@ Each step needs Karlos's OK **by name**, in this order, after the PR is merged. 
 - one real upload, one refused overwrite and one delete on the live site;
 - the S3 connection (Storage's S3 protocol access) is off if it is not used.
 
-## Still open
+## Still open before the release (see "Phase 16 done" for what is open now)
 - **Karlos's word on the advisor defaults** above, especially one switch for notes and photos and author-only photos for 15 minutes.
 - **Whether to fix the `job-photos` write-time gap** (a separate piece of work, described above).
 - **Not built from the first draft:** real small thumbnails (Phase 11 M16; thumbnails are the stored photo scaled down in the browser) and a "For the mechanic" flag (replaced by the separate damage note, which is the mechanic's list).
 - **When to move to the paid Supabase plan** and turn the switch on.
+
+## Phase 16 done (live 29 Nov 2026, switched off)
+Worker reports of 29 Nov 2026 NZ time; the live versions are stamped 28 Nov UTC.
+
+**Merged:** PR #33 "PR #33 - Phase 16: damage notes with photos", merge commit `5a01c98`. CI passed on the PR and on `main`. Final checks before the push: 851 unit (also in UTC), 124 end-to-end passed with 5 skipped and one phone timeout that passed when re-run alone, 1200 pgTAP, storage proof 33 of 33, typecheck, lint and build clean.
+
+**Live, each step with Karlos's OK:**
+- Migration `car_notes` applied once, recorded as version 20261128112926, stored statement MD5 `11a8a715bb31021c7363c92dc1017858` (16075 bytes), identical to the repo file, verified by fingerprint before applying.
+- Migration `car_note_file_guard` applied once, recorded as version 20261128113048, MD5 `a34301484f2d1d7648e8462cb6aebf2e` (7085 bytes), identical to the repo file. The role that applies migrations is `postgres` and it has the TRIGGER privilege on `storage.objects`.
+- Production deployment `dpl_G9KK6tFrcLHPvq6asre5iKSDebjp` of `main` at `5a01c98` serves both addresses; `/`, `/office`, `/groomer`, `/calendar`, `/feedback` and `/yards` returned 200 on both.
+- No Edge Function deployed, no data written, the switch not turned on.
+
+**State on live after release:** `private.settings.car_notes` is false and `private.car_notes_on()` is false; 0 damage notes; the private bucket `car-note-photos` exists (2 MB, JPEG only, versioning off) and is empty; the trigger `car_note_file_guard` is on `storage.objects`, enabled and of the right kind; the three job-photo storage policies and the other triggers are byte-identical to before; the `job-photos` bucket holds 0 files.
+
+**Open check, and it matters: job photos on live.** The guard is on the same table as job photos, so every job-photo write now passes through its bucket test. Locally job photos behaved identically with and without it, but on live nobody has uploaded or deleted a job photo since it was applied (the bucket was empty). Karlos has been asked to have a groomer finish a job with a photo and a manager delete one. If either fails, use the emergency steps above: the feature is already off, so run `drop trigger car_note_file_guard on storage.objects;` (with Karlos's OK) and stop.
+
+**Before the switch is ever turned on:** compare the live Storage version with the local one (v1.84.19; live has versioning, lifecycle and archive columns, and its version is not known), and re-run `scripts/check-car-note-files.mjs` locally on a matching version. Then the checks in "Before switching it on, check" above.
+
+**Decisions still open with Karlos:** close the same write-time gap for the live `job-photos` bucket as its own piece of work; lock the Map's car sheet while photos upload, or keep the "Keep this open until the photos finish." line; turn text notes on now and hold back only photos (today one switch holds back both); one shared admin login or one each.
+
+**Hand to Phase 17:** under load on this machine, different older end-to-end tests time out on the phone project and pass when re-run alone (`e2e/calendar.spec.ts`, `e2e/history.spec.ts`, `e2e/groomers.spec.ts`); CI has passed every time. CI does not run the pgTAP files or the storage proof script.
+
+**Still open from earlier:** Karlos has to run `scripts/create-admin.mjs --new` himself (until then nobody can read feedback on live); the address switch (the new host is not yet in the Turnstile widget or the `TURNSTILE_HOSTNAMES` secret, so sign-in works only on the old address); staff should reload open tabs; another session's PR #26 and PR #20 are still open; Eyad's trial fixes are parked until Karlos sends the list; remind Karlos to add everyone's work emails before the onboarding phase; older docs still name the first client in places.
+
+**Next:** Phase 17 (`phase-17.md`).
