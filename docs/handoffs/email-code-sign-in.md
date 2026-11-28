@@ -1,6 +1,6 @@
 # Handoff: emailed one-time sign-in code
 
-**Status: built and reviewed locally on branch `email-code-sign-in` (28 Nov 2026). Not pushed, no PR, nothing applied or deployed to live.** Waiting on Karlos for the push and the PR. The follow-up review of the fix commits passed (28 Nov 2026). PR title when it opens: `PR #<number> - Feature: sign in with an emailed code`.
+**Status: merged and live (28 Nov 2026).** PR #21, `PR #21 - Feature: sign in with an emailed code`, merge commit `0541db5`. The code option is on production but sends nothing until the email secrets are set (see "Done" at the bottom).
 
 ## Goal
 On the work-email sign-in form a person can ask for a random one-time code sent to their work email, and sign in with it.
@@ -66,7 +66,7 @@ Security, database and code reviews found **no critical and no high issues**. Wh
 - **Any signed-in staff member can read `code_sign_in` rows in `task_log` through the API** (the app hides them), the same as `pin_reset` rows.
 - **A person who changes network within the 10 minutes can't get a fresh code until the first one expires** (the replace rule blocks a request from a second address while a live code exists for that email).
 
-## Live steps (when Karlos says; each needs his OK by name)
+## Live steps (done 28 Nov 2026; see "Done" below)
 Order matters: migration, then function, then front end.
 1. **Compare live's migration history with the repo** (Supabase MCP `list_migrations`) before applying anything.
 2. **Apply `20261204000000_email_sign_in_code.sql`** through the Supabase MCP, from an LF copy of the file (the repo's files may be CRLF on this PC). Check afterwards that both functions exist, are service-role only, and that `code_sign_in` is in the `log_action` enum.
@@ -77,11 +77,18 @@ Order matters: migration, then function, then front end.
 Until `groomersbay.com` and the Resend secrets exist, live shows the screen and the "aren't set up yet" line, and no codes go out. Once they do, the first real test is Karlos asking for a code to his own work email.
 
 ## Still open
-- Karlos's push and PR (nothing pushed).
-- Everything under "Live steps".
 - `groomersbay.com`, the Resend secrets (`RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL`) and a work email for every login, for a real end-to-end test.
 - Staff-history view for `code_sign_in` and `pin_reset` rows (later-phase candidate).
-- After this: Eyad's trial fixes, then Phase 14.
+- Next: Eyad's trial fixes (waiting on his list and the PR title), then Phase 14.
 
 ## Rules that applied
 `CLAUDE.md` (PIN and sign-in sections, error messages, secrets by name only), `docs/handoffs/loop-advisor-fable.md`, tests first for database functions, no PINs, codes, keys or `.env` values in any file, commit or PR.
+
+## Done (28 Nov 2026)
+- **Merged:** PR #21 into `main`, merge commit `0541db5`. CI passed on the PR (run 46018984417) and on `main` (run 46019675176). On the final commit: 633 unit tests, 279 pgTAP checks, 106 end-to-end tests (4 skipped), local proof 36 of 36; typecheck, lint (2 known warnings) and build clean.
+- **Live, each step with Karlos's OK by name:**
+  - Migration `email_sign_in_code` applied through the Supabase MCP, recorded on live as version 20261128003125. The applied SQL matches the repo file.
+  - `forgot-pin` deployed, version 4 to 5, `verify_jwt` false. No other function was deployed.
+  - Production deployment `dpl_Aj3tsnSWb6wQNVdeuxrNVpEaeGYV` of `main` at `0541db5` serves groomers-bay.vercel.app; `/`, `/office` and `/groomer` returned 200 with the new bundle.
+- **What stays off, and why:** the code option is on production but sends nothing until `RESEND_API_KEY` and `EMAIL_FROM` are set. Whether they are set was not checked. Until then asking says "Sign-in codes by email aren't set up yet. Sign in with your PIN, or ask Tracy or RJ." Demo mode is still on. Nothing else on live changed.
+- **Not run:** `check-live.mjs` and "Reset demo data" (live holds Eyad's real data).
