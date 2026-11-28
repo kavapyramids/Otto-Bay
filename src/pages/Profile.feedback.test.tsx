@@ -1,0 +1,37 @@
+// @vitest-environment happy-dom
+import { cleanup, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import { unseenCount } from '../domain/feedback.ts'
+import { renderAs, sharedStore } from './feedbackTestKit.tsx'
+import Profile from './Profile.tsx'
+
+afterEach(cleanup)
+
+describe('Profile: My feedback', () => {
+  it('says so when nothing has been sent, with a link to send some', async () => {
+    renderAs('rosie', sharedStore(), <Profile />)
+    const section = (await screen.findByRole('heading', { name: 'My feedback' })).closest('section')!
+    expect(await within(section).findByText("Nothing sent yet. Anonymous feedback isn't listed here.")).toBeTruthy()
+    expect(within(section).getByRole('link', { name: 'Send feedback' }).getAttribute('href')).toBe('/feedback')
+  })
+
+  it('lists my named feedback with its status and replies by name, marks new ones, then marks them seen', async () => {
+    const store = sharedStore()
+    await store.sendFeedback('rosie', { body: 'The map is slow', anonymous: false, kind: 'idea' })
+    await store.sendFeedback('rosie', { body: 'Hidden one', anonymous: true, kind: null })
+    const [{ id }] = (await store.feedbackInbox('eyad')).filter((i) => !i.anonymous)
+    await store.setFeedbackStatus('eyad', id, 'working')
+    await store.replyFeedback('eyad', id, 'On it')
+    renderAs('rosie', store, <Profile />)
+    const section = (await screen.findByRole('heading', { name: 'My feedback' })).closest('section')!
+    expect(await within(section).findByText('The map is slow')).toBeTruthy()
+    expect(within(section).getByText('Working on it')).toBeTruthy()
+    expect(within(section).getByText('Idea')).toBeTruthy()
+    expect(within(section).getByText('On it')).toBeTruthy()
+    expect(within(section).getByText(/^Eyad,/)).toBeTruthy()
+    expect(within(section).getByText('New')).toBeTruthy()
+    expect(within(section).queryByText('Hidden one')).toBeNull()
+    await new Promise((r) => setTimeout(r, 30))
+    expect(unseenCount(await store.myFeedback('rosie'))).toBe(0)
+  })
+})

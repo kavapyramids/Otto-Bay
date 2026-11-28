@@ -130,7 +130,7 @@ function InboxItem({ item, onChanged }: { item: FeedbackItem; onChanged: () => P
       </div>
       <ReplyList replies={item.replies} />
       {!item.anonymous && (
-        <form onSubmit={sendReply} aria-label={`Reply to ${who}`} className="space-y-2">
+        <form onSubmit={sendReply} aria-label={`Reply form for ${who}`} className="space-y-2">
           <label htmlFor={`reply-${item.id}`} className="label">
             Reply to {who}
           </label>

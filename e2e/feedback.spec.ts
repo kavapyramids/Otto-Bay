@@ -1,0 +1,90 @@
+import { expect, test, type Page } from '@playwright/test'
+import { openAccountMenu, switchPerson } from './helpers.ts'
+
+/** Phase 15: feedback (demo store). Rosie sends, Eyad reads and replies; the sample groomer Eyad is a demo reader. */
+
+async function signInAs(page: Page, name: string) {
+  await switchPerson(page)
+  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+  await expect(page.locator('#account-button')).toBeVisible()
+}
+
+async function menuLink(page: Page, name: string) {
+  await openAccountMenu(page)
+  await page.locator('#account-menu').getByRole('link', { name }).click()
+}
+
+const noSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+const dot = (page: Page) => page.locator('#account-button').getByText('new reply to your feedback')
+
+test('a named send, a reply and a status from a reader, and the sender sees the dot, the reply and the status', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  await menuLink(page, 'Send feedback')
+  await expect(page.getByRole('heading', { name: 'Send feedback', level: 1 })).toBeVisible()
+  await page.getByRole('radio', { name: 'Bug' }).check()
+  await page.getByLabel('Your feedback').fill('The map is slow on my phone')
+  await expect(page.getByText('27 / 1000')).toBeVisible()
+  await page.getByRole('button', { name: 'Send feedback' }).click()
+  await expect(page.getByRole('status')).toHaveText("Thanks. We'll reply under My feedback on your Profile.")
+  await expect(page.getByRole('status')).toBeFocused()
+  expect(await noSideways(page)).toBe(true)
+
+  await signInAs(page, 'Eyad')
+  await menuLink(page, 'Feedback inbox')
+  await expect(page.getByRole('heading', { name: 'Feedback inbox', level: 1 })).toBeVisible()
+  const item = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Rosie' }) })
+  await expect(item.getByText('The map is slow on my phone')).toBeVisible()
+  await item.getByLabel('Reply to Rosie').fill('We are on it')
+  await item.getByRole('button', { name: 'Send reply' }).click()
+  await expect(item.getByText('We are on it')).toBeVisible()
+  await item.getByRole('group', { name: /^Status for/ }).getByRole('button', { name: 'Working on it' }).click()
+  await expect(item.getByRole('button', { name: 'Working on it', pressed: true })).toBeVisible()
+  expect(await noSideways(page)).toBe(true)
+
+  await signInAs(page, 'Rosie')
+  await expect(dot(page)).toHaveCount(1)
+  await menuLink(page, 'Profile')
+  const mine = page.locator('#my-feedback')
+  await expect(mine.getByText('The map is slow on my phone')).toBeVisible()
+  await expect(mine.getByText('Working on it', { exact: true })).toBeVisible()
+  await expect(mine.getByText('We are on it')).toBeVisible()
+  await expect(mine.getByText('Eyad,', { exact: false })).toBeVisible()
+  await expect(dot(page)).toHaveCount(0)
+  await page.reload()
+  await expect(dot(page)).toHaveCount(0)
+  expect(await noSideways(page)).toBe(true)
+})
+
+test('an anonymous send shows the notice, reads as Anonymous with no reply box, and is not in the sender My feedback', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Martin')
+  await menuLink(page, 'Send feedback')
+  await page.getByLabel('Your feedback').fill('Please tell us sooner when the yard changes')
+  await page.getByRole('checkbox', { name: 'Keep it anonymous' }).check()
+  await expect(page.getByText("We can't reply to anonymous feedback, but we'll still read it and fix it.")).toBeVisible()
+  await page.getByRole('button', { name: 'Send feedback' }).click()
+  await expect(page.getByRole('status')).toHaveText("Thanks. We've got it.")
+
+  await menuLink(page, 'Profile')
+  await expect(page.locator('#my-feedback').getByText("Nothing sent yet. Anonymous feedback isn't listed here.")).toBeVisible()
+
+  await signInAs(page, 'Eyad')
+  await menuLink(page, 'Feedback inbox')
+  const item = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Anonymous' }) })
+  await expect(item.getByText('Please tell us sooner when the yard changes')).toBeVisible()
+  await expect(item.getByRole('button', { name: 'Send reply' })).toHaveCount(0)
+  await expect(item.getByRole('textbox')).toHaveCount(0)
+  expect(await noSideways(page)).toBe(true)
+})
+
+test('someone who is not a reader has no inbox link and is sent away from the inbox', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  await openAccountMenu(page)
+  await expect(page.locator('#account-menu').getByRole('link', { name: 'Send feedback' })).toBeVisible()
+  await expect(page.locator('#account-menu').getByRole('link', { name: 'Feedback inbox' })).toHaveCount(0)
+  await page.goto('/feedback/inbox')
+  await expect(page).not.toHaveURL(/feedback\/inbox/)
+  await expect(page.getByRole('heading', { name: 'Feedback inbox' })).toHaveCount(0)
+})
