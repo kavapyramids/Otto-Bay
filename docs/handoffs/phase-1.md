@@ -126,7 +126,7 @@ The brand kit is done. The dashboards must use it. Read **`docs/brand/brand-guid
   - `groomers-bay-mark-ink.svg`: next to red elements.
 
   Use the files as they are; don't recolour or redraw them.
-- **Colours:** the Miles Toyota palette. Turn `docs/brand/tokens.json` into Tailwind 4 theme variables (`@theme` in `src/index.css`), with light and dark values. Key tokens:
+- **Colours:** the first site's palette. Turn `docs/brand/tokens.json` into Tailwind 4 theme variables (`@theme` in `src/index.css`), with light and dark values. Key tokens:
   - `red` #EB0A1E and `asphalt` #1D1D1B.
   - `ink`, `ink-muted`, `surface`, `surface-alt` and `line`.
   - `free` for Free.
@@ -140,8 +140,8 @@ The brand kit is done. The dashboards must use it. Read **`docs/brand/brand-guid
   - Cards get 1px `line` borders, not shadows.
   - lucide icons at 20px.
 - **Header:**
-  - The Groomers Bay logo, with "Miles Toyota CBD" as plain small `ink-muted` text beside it.
-  - **Never use the Toyota emblem, the Toyota wordmark or the Miles logo.**
+  - The Groomers Bay logo, with the site's name as plain small `ink-muted` text beside it.
+  - **Never use a car maker's or dealership's emblem, wordmark or logo.**
 - **Wording:** follow the voice table in the guide. Examples:
   - "Eyad is free"
   - "Eyad is on a job. Add this to his queue, or sort it yourself?"

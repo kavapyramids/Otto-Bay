@@ -5,7 +5,8 @@ Ottobay is the task board and yard map for the people who keep a dealership's ca
 ## Works for any yard
 
 - **Never name a car maker in the product** and never use a maker's or dealership's emblem, wordmark or logo inside the Ottobay logo.
-- The site the app is set up for appears as plain text: for example "Miles Toyota CBD" in the header next to the Ottobay logo, set in `small` and `ink-muted`.
+- The header shows only the Ottobay logo, never the name of the site using it.
+- A yard's cars are that dealership's own brand, so the sample data shows one brand's models (the pitch demo picks the brand), never a mix and never a brand built into the product.
 - **The name:** "Ottobay" in sentences. The logo is all lower case ("ottobay"). Never "OttoBay", "Otto Bay" or "OTTOBAY".
 
 ## Logo

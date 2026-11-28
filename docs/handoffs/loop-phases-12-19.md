@@ -10,7 +10,7 @@ You are the **lead** for Phases 12 to 19 of Groomers Bay.
 Work one phase at a time, in order, the same way as Phases 8 to 11 (`loop-phases-8-11.md`). Karlos follows along and steps in at the stop points. Written 26 Nov 2026; keep this file up to date if Karlos changes how the loop works.
 
 ## Why this order (Karlos, 26 Nov 2026)
-Miles Toyota's leadership liked the pitch. **Eyad trials the app on an iPad on Friday 27 Nov 2026**, alone, on the live site, as a groomer moving real cars on the map. If Miles approves, the other staff join and KP moves to Supabase Pro and Vercel Pro. So Phase 12 must be live before Friday morning, and each later phase follows from what the trial needs.
+The first site's leadership liked the pitch. **Eyad trials the app on an iPad on Friday 27 Nov 2026**, alone, on the live site, as a groomer moving real cars on the map. If the first site approves, the other staff join and KP moves to Supabase Pro and Vercel Pro. So Phase 12 must be live before Friday morning, and each later phase follows from what the trial needs.
 
 | Phase | Handoff | Target ("done when") |
 |---|---|---|

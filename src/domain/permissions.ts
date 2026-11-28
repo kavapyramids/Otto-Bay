@@ -20,7 +20,7 @@ export const ADMIN_PROBLEM = 'This login is managed by KP Enterprise.'
 export const visibleStaff = (staff: Staff[], viewer: Pick<Staff, 'role'> | null | undefined): Staff[] =>
   viewer && isAdmin(viewer) ? staff : staff.filter((s) => !isAdmin(s))
 
-/** A person's name on screen: the admin's carries " (KP)", e.g. "Karlos (KP)", so Miles's staff can tell it apart. */
+/** A person's name on screen: the admin's carries " (KP)", e.g. "Karlos (KP)", so the site's staff can tell it apart. */
 export const displayName = (person: Pick<Staff, 'name' | 'role'>): string => (isAdmin(person) ? `${person.name} (KP)` : person.name)
 
 /** "Eyad's" (as in "Eyad's on it"), but "Karlos (KP) is" after a name ending in ")", which only the admin's does. */

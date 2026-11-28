@@ -12,14 +12,14 @@ test('the Map tab opens on the drawn map; List shows bays by section and a tappe
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
-  await expect(page.getByRole('group', { name: 'Moorhouse yard map' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Display yard map' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Map', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
   await page.getByRole('button', { name: 'List', exact: true }).click()
-  const list = page.getByRole('group', { name: 'Moorhouse yard bays' })
+  const list = page.getByRole('group', { name: 'Display yard bays' })
   await expect(list.getByRole('heading', { name: 'Left fence' })).toBeVisible()
   const fits = await page.evaluate(() => {
-    const el = document.querySelector('[aria-label="Moorhouse yard bays"]')!
+    const el = document.querySelector('[aria-label="Display yard bays"]')!
     return document.documentElement.scrollWidth <= document.documentElement.clientWidth && el.scrollWidth <= el.clientWidth
   })
   expect(fits, 'sideways scroll').toBe(true)
@@ -34,7 +34,7 @@ test('the Map tab opens on the drawn map; List shows bays by section and a tappe
   await expect(page.locator('div[tabindex="-1"]').filter({ has: panel })).toBeFocused()
 
   await page.getByRole('button', { name: 'Map', exact: true }).click()
-  await expect(page.getByRole('group', { name: 'Moorhouse yard map' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Display yard map' })).toBeVisible()
   await expect(list).toHaveCount(0)
 })
 
@@ -43,8 +43,8 @@ test('a link to a car lands on its row in the list', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await page.goto('/yards?car=GBA303')
-  const row = page.getByRole('group', { name: 'Moorhouse yard bays' }).getByRole('button', { name: /GBA303/ })
+  const row = page.getByRole('group', { name: 'Display yard bays' }).getByRole('button', { name: /GBA303/ })
   await expect(row).toHaveAttribute('aria-pressed', 'true')
   await expect(row).toBeInViewport()
-  await expect(page.getByText('Toyota Hilux').last()).toBeVisible()
+  await expect(page.getByText('Kia Tasman').last()).toBeVisible()
 })

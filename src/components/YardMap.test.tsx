@@ -52,15 +52,15 @@ describe('the yard list', () => {
 
   it('groups bays under section names and shows each car and Empty bays', async () => {
     open('/yards?yard=moorhouse')
-    const list = await screen.findByRole('group', { name: 'Moorhouse yard bays' })
+    const list = await screen.findByRole('group', { name: 'Display yard bays' })
     expect(within(list).getByRole('heading', { name: 'Left fence' })).toBeTruthy()
     expect(within(list).getByRole('heading', { name: 'Middle rows' })).toBeTruthy()
     const row = within(list).getByRole('button', { name: /GBA202/ })
     expect(row.textContent).toContain('middle row 1, bay 2')
-    expect(row.textContent).toContain('Red Toyota Corolla')
+    expect(row.textContent).toContain('Red Kia Cerato')
     expect(row.textContent).toContain('Needs groom')
     expect(within(list).getAllByText('Empty').length).toBeGreaterThan(0)
-    expect(screen.queryByRole('group', { name: 'Moorhouse yard map' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Display yard map' })).toBeNull()
   })
 
   it('selects a row and opens the same panel as the drawn map', async () => {
@@ -82,15 +82,15 @@ describe('the yard list', () => {
 
   it('switches between List and Map, and remembers the choice', async () => {
     open('/yards?yard=moorhouse')
-    await screen.findByRole('group', { name: 'Moorhouse yard bays' })
+    await screen.findByRole('group', { name: 'Display yard bays' })
     expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true')
     await userEvent.click(screen.getByRole('button', { name: 'Map' }))
-    expect(screen.getByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
-    expect(screen.queryByRole('group', { name: 'Moorhouse yard bays' })).toBeNull()
+    expect(screen.getByRole('group', { name: 'Display yard map' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Display yard bays' })).toBeNull()
     expect(localStorage.getItem('gb-yard-view')).toBe('map')
     cleanup()
     open('/yards?yard=moorhouse')
-    expect(await screen.findByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
+    expect(await screen.findByRole('group', { name: 'Display yard map' })).toBeTruthy()
   })
 })
 
@@ -104,19 +104,19 @@ describe('the yard map opens as the map on every screen', () => {
   it.each(['phone', 'wide'] as const)('draws the map first on a %s, with the list one tap away and no swipe hint', async (width) => {
     screenIs(width)
     open('/yards?yard=moorhouse')
-    expect(await screen.findByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
+    expect(await screen.findByRole('group', { name: 'Display yard map' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Map' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.queryByRole('group', { name: 'Moorhouse yard bays' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Display yard bays' })).toBeNull()
     expect(screen.queryByText(/Swipe it sideways/)).toBeNull()
     for (const name of ['Zoom in', 'Zoom out', 'Fit the whole yard']) expect(screen.getByRole('button', { name })).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'List' }))
-    expect(screen.getByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
+    expect(screen.getByRole('group', { name: 'Display yard bays' })).toBeTruthy()
   })
 
   it('keeps a remembered List choice', async () => {
     localStorage.setItem('gb-yard-view', 'list')
     open('/yards?yard=moorhouse')
-    expect(await screen.findByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
+    expect(await screen.findByRole('group', { name: 'Display yard bays' })).toBeTruthy()
   })
 
   it('opens the car over the map; Escape closes it and puts focus back on the bay', async () => {
@@ -135,7 +135,7 @@ describe('the yard map opens as the map on every screen', () => {
     open('/yards?yard=moorhouse')
     await userEvent.click(await screen.findByRole('button', { name: 'Zoom in' }))
     expect((screen.getByRole('button', { name: 'Fit the whole yard' }) as HTMLButtonElement).disabled).toBe(false)
-    await userEvent.click(screen.getByRole('button', { name: 'St David St' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Storage' }))
     expect((screen.getByRole('button', { name: 'Fit the whole yard' }) as HTMLButtonElement).disabled).toBe(true)
   })
 

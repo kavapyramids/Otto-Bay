@@ -3,7 +3,7 @@
 Last updated: 20 November 2026
 
 ## The problem
-- I work as a car groomer at Miles Toyota, Christchurch. My job is grooming the cars the salespeople sell, and moving cars between the main display yard and the storage yard down the road.
+- I work as a car groomer at a car dealership in Christchurch. My job is grooming the cars the salespeople sell, and moving cars between the main display yard and the storage yard down the road.
 - The salespeople don't talk to each other, so they all send me jobs at once (dropping cars off for work, airport pickups and so on) on top of my grooming.
 - Most of those jobs are really theirs to do. I only pick them up when I've got no cars to groom.
 
@@ -28,7 +28,7 @@ Last updated: 20 November 2026
 - **Right:** 3 rows of 6 cars, facing right.
 
 ## The demo
-- File: `miles_toyota_groomer_hub.html` (in this folder). Open it in any browser, on a phone or a laptop.
+- File: the single-file demo (now `legacy/index.html`). Open it in any browser, on a phone or a laptop.
 - Use the "Viewing as" switch at the top to show both the groomer view and a salesperson's view.
 - It's only a demo. Data saves on whichever device it's opened on, and it isn't shared between people yet.
 - I built it on my own laptop in my own time.
@@ -45,7 +45,7 @@ Last updated: 20 November 2026
 - Apple Developer account: about $99 USD a year. Google Play: about $25 USD, one time.
 - The iPhone version has to be built on my Mac with Xcode.
 - App review takes a few days.
-- If it's only for Miles Toyota, use Apple's **custom/unlisted distribution**, because Apple often rejects apps for the public store when only one company can use them. Make it public later if other dealerships come on board.
+- If it's only for one dealership, use Apple's **custom/unlisted distribution**, because Apple often rejects apps for the public store when only one company can use them. Make it public later if other dealerships come on board.
 
 ## Pricing (rough guide only, not financial advice)
 - A custom internal app built by a freelancer in NZ often goes for about **$5,000 to $15,000 NZD**. Agencies charge $20,000 and up.
@@ -53,7 +53,7 @@ Last updated: 20 November 2026
 
 ## The pitch plan
 - Show the bosses the demo. They were happy with it on first look.
-- Offer it to Miles Toyota as a **trial**. I'm the groomer, so I'm the best person to find problems with it.
+- Offer it to the first site as a **trial**. I'm the groomer, so I'm the best person to find problems with it.
 - Make it clear that it's my own project and I plan to take it further.
 - Once it's polished, develop it and sell it to other dealerships. Every dealership has a groomer.
 - Good to do: set a clear end date for the trial, agree what happens after it, and put ownership in writing (even just an email). Ask whether they'd be a reference. Have someone check any agreement if money gets involved.
@@ -67,5 +67,5 @@ Last updated: 20 November 2026
 1. Hear back from the bosses about the trial.
 2. Build the real version: Supabase logins and database, plus hosting.
 3. Measure the real yard and set up the actual layout.
-4. Run the trial at Miles Toyota and fix any issues.
+4. Run the trial at the first site and fix any issues.
 5. Later on: the app store version, pricing, and pitching other dealerships.

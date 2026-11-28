@@ -3,7 +3,7 @@
 **Status: final.** Written 26 Nov 2026 from Karlos's answers that day. The loop rules are in `docs/handoffs/loop-phases-12-19.md`.
 
 ## Goal
-**Eyad trials Groomers Bay on an iPad on Friday 27 Nov 2026**, on the live site, alone, as a groomer. Eyad adds Add to Home Screen, lays out the real yards and moves real cars on the map all day. If Miles approves, the other staff join later. Phase 12 has to be merged and live on the night of 26 Nov.
+**Eyad trials Groomers Bay on an iPad on Friday 27 Nov 2026**, on the live site, alone, as a groomer. Eyad adds Add to Home Screen, lays out the real yards and moves real cars on the map all day. If the first site approves, the other staff join later. Phase 12 has to be merged and live on the night of 26 Nov.
 
 **Done when:** on an iPad (and a phone) the Map tab fills the screen with the whole yard visible, zooms in and out and never scrolls sideways; only Moorhouse and St David St exist; a groomer can lay out a yard; a groomer lands on the Map after signing in; and the live board is empty and ready for Eyad.
 

@@ -25,12 +25,12 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
 
   await findRego(page, 'gbb5')
   const result = results(page).getByRole('link', { name: /GBB505/ })
-  await expect(result).toContainText('Moorhouse, row 1, bay 3')
+  await expect(result).toContainText('Display, row 1, bay 3')
   await expect(result).toContainText('Ready')
   await expectNoSidewaysScroll(page)
   await result.click()
   await expect(page).toHaveURL(/\/yards\?yard=moorhouse&car=GBB505$/)
-  await expect(page.getByRole('button', { name: 'Moorhouse', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'Display', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: /^GBB505, row 1, bay 3/ })).toHaveAttribute('aria-pressed', 'true')
 
   await findRego(page, 'zz 9')
@@ -45,14 +45,14 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
   const counts = page.getByRole('list', { name: 'Cars in each yard' })
-  await expect(counts).toContainText('Moorhouse: 3 ready, 3 need a groom, 1 sold, awaiting pickup')
+  await expect(counts).toContainText('Display: 3 ready, 3 need a groom, 1 sold, awaiting pickup')
 
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   const status = page.getByRole('group', { name: 'Status of GBA202' })
   await status.getByRole('button', { name: 'On hold' }).click()
   await expect(status.getByRole('button', { name: 'On hold' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 1 sold, awaiting pickup, 1 on hold')
+  await expect(counts).toContainText('Display: 3 ready, 2 need a groom, 1 sold, awaiting pickup, 1 on hold')
   await expect(page.getByRole('button', { name: 'GBA202, middle row 1, bay 2, On hold' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
@@ -62,7 +62,7 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   await page.getByRole('button', { name: 'Mark as sold' }).click()
   await expect(page.getByRole('button', { name: 'Mark as sold' })).toHaveCount(0)
-  await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 2 sold, awaiting pickup')
+  await expect(counts).toContainText('Display: 3 ready, 2 need a groom, 2 sold, awaiting pickup')
 })
 
 test('Eyad hears about a new job from another tab; Rosie hears when it starts and finishes, and the car turns Ready', async ({ context }) => {
@@ -88,7 +88,7 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await expect(toasts.getByText('Eyad finished Groom car GBB616')).toBeVisible()
   await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toHaveCount(0) // the office board has no map
   await openTab(office, 'Map')
-  await office.getByRole('button', { name: 'Moorhouse', exact: true }).click()
+  await office.getByRole('button', { name: 'Display', exact: true }).click()
   await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toBeVisible()
 
   await toasts.getByText('Eyad finished Groom car GBB616').locator('..').getByRole('button', { name: 'Dismiss alert' }).click()

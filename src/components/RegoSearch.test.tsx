@@ -16,7 +16,7 @@ const state: AppState = {
   yards: [],
   sections: [],
   slots: [],
-  cars: [{ rego: 'GBX123', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'needs_groom' }],
+  cars: [{ rego: 'GBX123', make: 'Kia Sportage', colour: 'White', yardId: null, slot: null, status: 'needs_groom' }],
   tasks: [],
   log: [],
   photos: [],

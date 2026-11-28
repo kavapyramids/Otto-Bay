@@ -261,7 +261,7 @@ ok('a direct table write changes nothing')
 
 // Two adds of the same new rego at once: one wins, the other is told it exists (no silent overwrite).
 const adds = await Promise.allSettled(
-  ['White', 'Black'].map((colour) => rpc(Eyad, 'save_car', { p_rego: 'GBZ999', p_make: 'Toyota Yaris', p_colour: colour, p_is_new: true })),
+  ['White', 'Black'].map((colour) => rpc(Eyad, 'save_car', { p_rego: 'GBZ999', p_make: 'Kia Picanto', p_colour: colour, p_is_new: true })),
 )
 assert.equal(adds.filter((a) => a.status === 'fulfilled').length, 1, 'exactly one add wins')
 assert.match(adds.find((a) => a.status === 'rejected').reason.message, /Rego already exists/)
@@ -503,9 +503,9 @@ ok('hiding Charlie moves his queued job to Any groomer with a "reassigned" log r
 
 // Car notes ride on the car_saved and car_removed log rows, and are capped at 200 characters.
 const carNote = async (rego, action) => (await Rosie.from('task_log').select('note').eq('rego', rego).eq('action', action).single()).data.note
-await rpc(Eyad, 'save_car', { p_rego: 'GBZ998', p_make: 'Toyota Yaris', p_colour: 'White', p_is_new: true, p_note: '  Came back from the panel shop ' })
+await rpc(Eyad, 'save_car', { p_rego: 'GBZ998', p_make: 'Kia Picanto', p_colour: 'White', p_is_new: true, p_note: '  Came back from the panel shop ' })
 assert.equal(await carNote('GBZ998', 'car_saved'), 'Came back from the panel shop')
-await refused(Eyad.rpc('save_car', { p_rego: 'GBZ998', p_make: 'Toyota Yaris', p_colour: 'White', p_note: 'x'.repeat(201) }), /up to 200 characters/, 'a car note over 200 characters is refused')
+await refused(Eyad.rpc('save_car', { p_rego: 'GBZ998', p_make: 'Kia Picanto', p_colour: 'White', p_note: 'x'.repeat(201) }), /up to 200 characters/, 'a car note over 200 characters is refused')
 await rpc(Charlie, 'remove_car', { p_rego: 'GBZ998', p_note: 'Sold on, gone to the new owner' })
 assert.equal(await carNote('GBZ998', 'car_removed'), 'Sold on, gone to the new owner')
 ok('car notes are saved on the car_saved and car_removed log rows (trimmed, 200 characters at most)')
@@ -542,7 +542,7 @@ const heard = new Promise((resolve, reject) => {
 await heard
 // A car removed (its rego is the key) and a reset (every job and log row deleted) while the outsider listens.
 // The Phase 8 checks reset the board, so the test car is put back before it's removed.
-await rpc(Eyad, 'save_car', { p_rego: 'GBZ999', p_make: 'Toyota Yaris', p_colour: 'White' })
+await rpc(Eyad, 'save_car', { p_rego: 'GBZ999', p_make: 'Kia Picanto', p_colour: 'White' })
 await rpc(Eyad, 'remove_car', { p_rego: 'GBZ999' })
 await rpc(RJ, 'reset_demo')
 await new Promise((resolve) => setTimeout(resolve, 3000))

@@ -94,7 +94,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 
 ## Karlos's answers (25 Nov 2026)
 - **The company name is KP Enterprise** (not K&P). Settled.
-- **Groomers Bay is a joint project of Karlos and Eyad under KP Enterprise.** It is not Eyad's own project. Any agreement or note for Miles should say that.
+- **Groomers Bay is a joint project of Karlos and Eyad under KP Enterprise.** It is not Eyad's own project. Any agreement or note for the first site should say that.
 - **Paid Supabase and Vercel plans: later.** No date yet.
 - **Real yard sizes: not received yet.** The yards on live are still stand-ins.
 - **Eyad is a groomer again on live** (set back on 25 Nov at Karlos's request, with a "staff changed" history entry under RJ). Eyad and Charlie are the two groomers.
@@ -103,20 +103,20 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Pitch page for Eyad:** https://claude.ai/artifact/4BXsaT6Fcm4ATYPdrNZs5K (private until Karlos shares it). Its savings figures are editable examples, not measurements.
 
 ## Phases 12 to 19 and the iPad trial (Karlos, 26 Nov 2026)
-- **Eyad trials the app on an iPad on Friday 27 Nov 2026**, alone, on the live site, as a groomer moving real cars on the map. If Miles approves, the other staff join, and KP moves to Supabase Pro and Vercel Pro then (not before).
+- **Eyad trials the app on an iPad on Friday 27 Nov 2026**, alone, on the live site, as a groomer moving real cars on the map. If the first site approves, the other staff join, and KP moves to Supabase Pro and Vercel Pro then (not before).
 - **New phase order** (`loop-phases-12-19.md`, same loop as 8 to 11, one PR per phase, stop at every push and PR): 12 trial-ready (tonight), 13 admin login (trial fixes moved to their own piece of work on 27 Nov; from Phase 13 a Fable 5.2 advisor runs the loop, `loop-advisor-fable.md`), 14 calendar of booked jobs, 15 feedback, 16 car photos on notes (built, switched off), 17 clean-up and hardening, 18 car icons, 19 native apps.
 - **No Main yard.** Only Moorhouse and St David St. "Move to main yard" goes, and nothing replaces it.
 - **The map gets the whole tab,** fits the device, zooms, never scrolls sideways; groomers land on the Map after signing in.
 - **Groomers can edit yard layouts** for the trial (Eyad sets up the real yards). Review later (Phase 17).
 - **Live sample data is deleted before Friday;** sample data lives on in the pitch site.
-- **Admin login for Karlos:** over everything; can do and edit everything. Miles's board will be told KP can see their data.
+- **Admin login for Karlos:** over everything; can do and edit everything. The site's board will be told KP can see their data.
 - **Feedback:** only Karlos and Eyad read it; name or a "Keep it anonymous" tick; anonymous can't be replied to, but gets fixed; replies in the app first. Form and inbox ship together in Phase 15.
 - **Calendar:** a booked job goes to Any groomer unless it names one.
 - **Photos are for notes** (dents, scratches), no plate reading; built in full but switched off until Supabase Pro (1 GB free storage).
 - **No customer names or phone numbers in notes** (NZ Privacy Act 2020).
 - **Phase 12 live (26 Nov 2026):** [PR #17](https://github.com/kavapyramids/Groomers-Bay/pull/17) merged (`863164e`, PR #16's docs with it). Migration `two_yards` applied through the MCP (live history now ends `audit_hardening`, `two_yards`). Live sample data deleted on Karlos's OK: 45 jobs, 11 cars, the 3 sample "sorted it myself" rows; kept the 57 staff and PIN history rows, the 9 staff, Moorhouse (22 bays) and St David St (12 bays) stand-in layouts. Production `dpl_9ap56B7bhZf4JdcxqSLLh3ksTmTA` and the pitch site `dpl_3S6meCH4PbJhKYEwchiuYuGkE6fE` deployed at that commit; all pages return 200 and the pitch site shows only Moorhouse and St David St with its sample cars.
 - **Demo mode stays on on live** (Karlos, 26 Nov). So RJ's "Reset demo data" would still put sample data back over Eyad's real cars, and `check-live.mjs` would too: never run either while Eyad's data is there.
-- **Vercel Hobby:** stays for the unpaid one-person trial; Vercel Pro once Miles approves (Cloudflare Pages is the free alternative that allows business use).
+- **Vercel Hobby:** stays for the unpaid one-person trial; Vercel Pro once the first site approves (Cloudflare Pages is the free alternative that allows business use).
 - **Phase 13 answers (Karlos, 26 Nov, after Phase 12 went live):** the admin login can start and finish jobs itself, like a groomer. Karlos chose his own 8-number PIN in chat; it is never written into any file, commit, command or note, and he types it at a hidden prompt when the login is made. Build all of Phase 13 now without waiting for the trial. Eyad's trial fixes are built on 27 Nov as their own piece of work. Then keep going through the phases, and finish with one last clean-up week after Phase 19. Detail in `phase-13.md`.
 
 ## Phase 13 decisions (Karlos, 26 Nov 2026)
@@ -171,10 +171,10 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **After the Phase 10 release (22 Nov):** a real sign-in on live has not been confirmed (Karlos tested on localhost only). Karlos still has to: turn on "Secure password change" and set minimum password length 8 in Supabase Auth; delete the emptied `address-check` Edge Function; get Tracy and RJ to add work emails and reset every PIN to 8 numbers. All 9 logins were still on a raw-PIN password at release; `check-live.mjs` prints the count. When it is 0, turn `LEGACY_RAW_PINS` off; when nobody has a short PIN, raise `SIGN_IN_PIN_MIN` to 8; redeploy the three PIN functions.
 - **`PIN_PEPPER`:** Karlos set it and must keep a copy outside Supabase. Losing it locks out every switched-over login; recovery is in CLAUDE.md.
 - **Emails are off** until Karlos buys `groomersbay.com` and sets `RESEND_API_KEY` and `EMAIL_FROM`. Forgot PIN shows "ask Tracy or RJ" until then.
-- Real yard sizes from Miles.
+- Real yard sizes from the first site.
 - "K&P Enterprise" or "KP Enterprise". The app says KP Enterprise.
 - Karlos tested the live site (Phase 8) on an iPhone on 22 Nov: good, no errors. Still to test: push with the app closed from the Home Screen, an Android phone, and the Phase 9 screens on a phone once live (bottom tab bar, name menu, Send a job panel, job chart).
-- Paid Supabase and Vercel plans once Miles uses it daily.
+- Paid Supabase and Vercel plans once the first site uses it daily.
 - Left open from Phase 9 (Karlos's OK to carry them, 22 Nov), detail in `phase-9.md`: the Send a job panel's fields look narrow on a phone and the Any groomer status wraps; the five open-item fixes had no separate review, so the Phase 11 audit should look at them.
 
 ## Phase 11 audit plan (agreed with Karlos, 22 Nov 2026)

@@ -16,7 +16,7 @@
 - Fonts: Outfit (display, 600/700), Inter (sans, 400/600), JetBrains Mono (mono, 500/600).
 - "Ottobay" in sentences; the logo is lower case. Never "OttoBay", "Otto Bay" or "OTTOBAY".
 - Not renamed: the URL, Vercel and Supabase projects, repo, `package.json` name, database and migration names, storage keys (`gb-...`, `groomers-bay-...`), the realtime channel name.
-- The site name "Miles Toyota CBD" in the header stays as plain text.
+- The header shows only the Ottobay logo (the site name was later removed).
 - No em dashes in public copy; NZ spelling.
 - Edge Function wording goes live only on a redeploy with Karlos's OK. Nothing is deployed in this work.
 

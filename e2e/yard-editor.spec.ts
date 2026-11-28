@@ -22,21 +22,21 @@ test('Tracy adds a bay and renames the yard; a bay with a car in it cannot be re
   await expect(page.getByRole('heading', { name: 'Yard layouts' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
-  const preview = page.getByRole('group', { name: 'Preview of Moorhouse' })
+  const preview = page.getByRole('group', { name: 'Preview of Display' })
   await preview.getByRole('button', { name: /^GBA202, middle row 1, bay 2/ }).click()
   await page.getByRole('button', { name: 'Remove this bay' }).click()
   await expect(page.getByRole('status')).toHaveText('Move GBA202 out of bay M1-2 first.')
 
-  await page.getByLabel('Yard name').fill('Moorhouse display yard')
+  await page.getByLabel('Yard name').fill('Main display')
   await page.getByRole('button', { name: 'Add a bay to Left fence' }).click()
-  await expect(page.getByRole('group', { name: 'Preview of Moorhouse display yard' }).getByRole('button', { name: 'Empty, fence, bay 5' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Preview of Main display' }).getByRole('button', { name: 'Empty, fence, bay 5' })).toBeVisible()
   await page.getByRole('button', { name: 'Save layout' }).click()
   await expect(page.getByRole('status')).toHaveText('Saved. The map is updated for everyone.')
 
   // The real map shows the new bay and name.
   await page.getByRole('link', { name: 'Back to the map' }).click()
-  await expect(page.getByRole('button', { name: 'Moorhouse display yard', exact: true })).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Moorhouse display yard yard map' }).getByRole('button', { name: 'Empty, fence, bay 5' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Main display', exact: true })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Main display yard map' }).getByRole('button', { name: 'Empty, fence, bay 5' })).toBeVisible()
 })
 
 test('a layout that breaks the rules cannot be saved', async ({ page }) => {
@@ -72,14 +72,14 @@ test('on a phone the whole yard fits the screen with no swipe hint, and a car fa
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await openTab(page, 'Map')
-  const map = page.getByRole('group', { name: 'Moorhouse yard map' })
+  const map = page.getByRole('group', { name: 'Display yard map' })
   await expect(map).toBeVisible()
   await expect(page.getByText('Swipe it sideways')).toHaveCount(0)
   await expectNoSidewaysScroll(page)
   // The drawn map is the whole yard, inside its box.
   const inside = await page.evaluate(() => {
-    const box = document.querySelector('svg[aria-label="Moorhouse yard map"]')!.getBoundingClientRect()
-    return [...document.querySelectorAll('svg[aria-label="Moorhouse yard map"] rect')].every((r) => {
+    const box = document.querySelector('svg[aria-label="Display yard map"]')!.getBoundingClientRect()
+    return [...document.querySelectorAll('svg[aria-label="Display yard map"] rect')].every((r) => {
       const b = r.getBoundingClientRect()
       return b.left >= box.left - 1 && b.right <= box.right + 1
     })

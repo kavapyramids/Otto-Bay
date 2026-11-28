@@ -43,7 +43,7 @@ Pages must only call the `DataStore` interface, never `demoStore` directly, so P
   - Google Fonts: Barlow Semi Condensed, Barlow, IBM Plex Mono.
   - Favicon `/brand/groomers-bay-mark.svg`.
 - **Header:**
-  - The logo, with "Miles Toyota CBD" as plain text beside it.
+  - The logo, with the site's name as plain text beside it.
   - Who you're signed in as.
   - Office / Groomer tabs.
 - **Demo sign-in:**
@@ -118,7 +118,7 @@ Pages must only call the `DataStore` interface, never `demoStore` directly, so P
 | Empty queue | Nothing waiting. Nice. |
 | Countdown | Due in 25 min · 8 min overdue · Waiting 45 min |
 
-NZ spelling, no exclamation marks, no em dashes. Never use the Toyota emblem, the Toyota wordmark or the Miles logo.
+NZ spelling, no exclamation marks, no em dashes. Never use a car maker's or dealership's emblem, wordmark or logo.
 
 ## Done when
 - [ ] Office creates a task, Eyad starts and finishes it with a note or flag, and the board updates: all on one device via "Switch person".
@@ -144,7 +144,7 @@ NZ spelling, no exclamation marks, no em dashes. Never use the Toyota emblem, th
 Branch `phase-2-dashboards`, made from `phase-1-core-rules` (Phase 1 was already committed as `a9787b4`, plus the brand commit `6b28e9c`). **Nothing is committed yet**; waiting on Karlos.
 
 ### What was built
-- **Brand shell:** tokens from `tokens.json` as Tailwind 4 `@theme` colours with dark values under `prefers-color-scheme`; Barlow Semi Condensed, Barlow and IBM Plex Mono from Google Fonts; favicon is the mark; header has the logo (reversed file in dark mode), "Miles Toyota CBD", who's signed in, "Switch person" and Office / Groomer tabs.
+- **Brand shell:** tokens from `tokens.json` as Tailwind 4 `@theme` colours with dark values under `prefers-color-scheme`; Barlow Semi Condensed, Barlow and IBM Plex Mono from Google Fonts; favicon is the mark; header has the logo (reversed file in dark mode), the site's name, who's signed in, "Switch person" and Office / Groomer tabs.
 - **`src/state.tsx`:** the one context (`useApp`, `useMe`). It creates the demo store once as a `DataStore`, swaps in the new `AppState` after each write, shows write errors in a banner, ticks every 30 s for countdowns, and reloads when another tab on the same browser changes the demo data (`storage` event).
 - **Demo sign-in (`Home.tsx`):** 8 staff in Groomer / Office / Managers groups, remembered per tab in **sessionStorage** (`groomers-bay-person`), not localStorage as this handoff asked: that way an office tab and Eyad's tab can sit side by side without signing each other out, while the task data stays shared. It survives a reload; a brand new tab asks again. Pages other than Home send you back to Home if no one is picked.
 - **Groomer dashboard:** Now (big card with urgency stripe), Start then Finish, Finish dialog (`<dialog>`, note plus "Flag a problem"), Up next in `queueOrder()`, Done today (new `doneToday()` in `queue.ts`, with a test), yards. Office staff who open it see it read-only.

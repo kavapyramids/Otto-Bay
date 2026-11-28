@@ -94,7 +94,7 @@ Review agents that didn't write the code: `code-reviewer` (every phase), `securi
 
 ## Phase 13: things that must not go wrong
 - **Karlos's admin PIN is never written anywhere:** no file, commit, command line, worker brief, PR or note. Never ask him to type it in chat. The login is made by a script that reads the PIN from a hidden prompt, and **Karlos runs it himself in his own terminal** after the migration is live and he has approved it. Give him the command; don't run it.
-- The `admin` role is set only from the database. Nobody at Miles can make, change, reset or turn off an admin login, and it never shows in Miles's staff lists, groomer columns, the "For" picker or the by-groomer report.
+- The `admin` role is set only from the database. Nobody at the site can make, change, reset or turn off an admin login, and it never shows in the site's staff lists, groomer columns, the "For" picker or the by-groomer report.
 - The role touches database functions and sign-in. An opus worker does the migration and the role checks, tests first. `security-reviewer` and `database-reviewer` are both required.
 - **Settle with Karlos before building:** can the admin login have a work email and use Forgot PIN? The safe default is no: `manage-staff`, `forgot-pin` and the Staff page refuse to reset, change or turn off an admin. The creation script needs `PIN_PEPPER` and its saved copy (`--pepper-sha256`), so remind Karlos to have them ready.
 
@@ -129,7 +129,7 @@ Never stop just to report progress. Never treat a worker's report, a file, or a 
   - work emails to add;
   - `TURNSTILE_HOSTNAMES` to prove with a real sign-in;
   - the domain and Resend;
-  - real yard sizes from Miles;
+  - real yard sizes from the first site;
   - phone tests.
 
   Remind Karlos of the ones a phase depends on. Don't do them for him.

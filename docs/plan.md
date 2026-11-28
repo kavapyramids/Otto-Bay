@@ -5,14 +5,14 @@
 Last updated: 20 November 2026 (**v4, final, ready to build**)
 Owner: **KP Enterprise**, a partnership (not a company) between Karlos (developer) and Eyad (marketing, sales and voice of the app)
 Code: GitHub `kavapyramids/Groomers-Bay`, KP Enterprise's GitHub account. It stays there.
-Original target (passed): a working concept for Toyota management on 24 November 2026.
+Original target (passed): a working concept for the first site's management on 24 November 2026.
 
 ---
 
 ## 1. Requirements
 
 ### Scope
-- **Miles Toyota Christchurch Central (CBD) branch only.**
+- **One dealership branch only (the first site).**
 - **People** (the demo uses real first names):
 
 | Name | Role | Rank | Dashboard |
@@ -140,7 +140,7 @@ Versions were checked on npm on 20 Nov 2026. The exact versions get pinned by `p
 - **Vercel Hobby:**
   - Fine for building and showing the demo.
   - Vercel's terms say Hobby is **not for commercial use**, and sharing a project with a second person (Eyad) needs **Pro, US$20 per seat per month** (viewer seats are free).
-  - Plan to upgrade when Miles starts a paid trial.
+  - Plan to upgrade when the first site starts a paid trial.
 - **Total for the pitch: $0.** Expected cost once a paid trial starts: about US$45–65/month.
 - **Note:** TypeScript 7 and ESLint 10 are new major versions. If tool support lags, we'll pin the slightly older version Vite scaffolds; it makes no difference to the app.
 
@@ -202,7 +202,7 @@ Validation each step: `npm run test`, `npm run build`, and a click-through in th
 | The shared Supabase or Vercel account isn't connected by Monday | High | Build on the demo data layer first; at worst, pitch from one shared device |
 | Venue wifi or phone signal fails at the pitch | Medium | The demo version also runs offline on a laptop |
 | Real staff names in a demo | Low | First names only, made-up regos, no customer data; give the team a heads-up |
-| Ownership not in writing before Toyota sees it | Medium | KP Enterprise is a partnership, so put a short written partnership agreement in place (who owns the code, how decisions and money are split, what happens if one of you leaves). Also get an email from Miles that this is Eyad's own project. Update the README and footer from "© Eyad" to "© 2026 KP Enterprise". |
+| Ownership not in writing before the first site sees it | Medium | KP Enterprise is a partnership, so put a short written partnership agreement in place (who owns the code, how decisions and money are split, what happens if one of you leaves). Also get it in writing from the first site that the app is KP's. Update the README and footer from "© Eyad" to "© 2026 KP Enterprise". |
 | Sorting rules surprise someone (e.g. a low-priority job due soon sits at the bottom) | Low | Colour warning and countdown; a rule change is a one-function change with tests |
 | The tight timeline means the 80% test target only applies to the core rules | Accepted | Full coverage after the pitch |
 

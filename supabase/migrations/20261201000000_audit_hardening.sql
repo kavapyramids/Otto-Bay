@@ -545,7 +545,7 @@ alter default privileges for role postgres in schema public revoke execute on fu
 -- and service_role still are, by Supabase's own per-schema defaults; every private helper here already revokes it).
 alter default privileges for role postgres revoke execute on functions from public;
 
--- H3. The demo switch. On (the default) while the board holds sample data; Karlos turns it off with SQL before Miles
+-- H3. The demo switch. On (the default) while the board holds sample data; Karlos turns it off with SQL before the first site
 -- uses the board for real: update private.settings set demo_mode = false;
 create table private.settings (
   id boolean primary key default true check (id),

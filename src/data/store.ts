@@ -46,7 +46,7 @@ export interface LogEntry {
     | 'released'
   taskId: string | null
   rego: string | null
-  /** A car note ("Moved to Moorhouse for the weekend"), or why a job moved to Any groomer ("Eyad is off"). Max 200. */
+  /** A car note ("Moved to Display for the weekend"), or why a job moved to Any groomer ("Eyad is off"). Max 200. */
   note: string | null
 }
 

@@ -4,7 +4,7 @@ Date: 28 Nov 2026. Status: approved by Karlos, 28 Nov 2026. Design canvas (priva
 
 ## Why
 
-Groomers Bay was dressed in Miles Toyota's colours because Miles is the first site. It is KP's own product and has to sell to any dealership or storage yard, so it gets its own name and look. The new name is **Ottobay** (from "auto bay"). In the logo the two o's are the wheels and the t's are the body, so the word reads as a car.
+Groomers Bay was dressed in the first site's colours. It is KP's own product and has to sell to any dealership or storage yard, so it gets its own name and look. The new name is **Ottobay** (from "auto bay"). In the logo the two o's are the wheels and the t's are the body, so the word reads as a car.
 
 ## Goals
 
@@ -12,7 +12,7 @@ Groomers Bay was dressed in Miles Toyota's colours because Miles is the first si
 - One teal brand colour that never gets mixed up with the time warnings (amber, orange, red) or with Free (green).
 - A logo set that works from a 512px app icon down to a 16px browser tab.
 - The app shows the new name, colours, type and logo everywhere a person sees them, in light and dark.
-- The voice stays the same workmate on the yard, rewritten for any site rather than Miles.
+- The voice stays the same workmate on the yard, rewritten for any site.
 
 ## Non-goals
 
@@ -35,7 +35,7 @@ Groomers Bay was dressed in Miles Toyota's colours because Miles is the first si
 | Logo | Concept A, Window line (chosen 28 Nov): one stroke weight for the whole word, o's are wheels with a teal hub, one teal bar joins the two t's, "bay" in teal. |
 | Small sizes | Below about 40px the "otto" car can't be read, so favicons and browser tabs use the **wheel**: one o with its hub on a teal tile. |
 | Type | Outfit (headings, big numbers), Inter (everything else), JetBrains Mono (regos, times, countdowns). All from Google Fonts, which the site's security header already allows. |
-| Voice | Same principles. Miles-only parts go; Eyad reviews the rewrite. |
+| Voice | Same principles. Site-specific parts go; Eyad reviews the rewrite. |
 
 ## The one real change in meaning: brand and alarm split
 
@@ -48,7 +48,7 @@ Every current use of `red`, `red-deep` and `red-text` (about 45 in 23 files) is 
 
 ## Colour tokens
 
-Token names drop the Miles colour names so a future change is a value swap. `asphalt` keeps its name.
+Token names drop the old colour names so a future change is a value swap. `asphalt` keeps its name.
 
 | Token | Light | Dark | Job |
 |---|---|---|---|
@@ -87,7 +87,7 @@ Rules: clear space of one wheel's width around the logo; smallest logo 96px wide
 ## Voice
 
 The workmate principles, examples table and NZ spelling stay. Changes:
-- The Miles Toyota section becomes "Works for any yard": never name a car maker in the product; the site's own name (for example "Miles Toyota CBD") shows as plain text in the header, as it does now.
+- The old first-site section becomes "Works for any yard": never name a car maker in the product; the header shows only the Ottobay logo.
 - Product name rules: "Ottobay" in sentences, never "OttoBay", "Otto Bay" or "OTTOBAY".
 - The pitch voice paragraph moves to the private business docs (it is sales material).
 - Eyad reviews the voice section before PR 1 is merged.

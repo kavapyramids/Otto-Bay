@@ -71,9 +71,9 @@ describe('database rows to app shapes', () => {
       shiftStatus: 'on_break',
       active: false,
     })
-    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'sold' })).toEqual({
+    expect(toCar({ rego: 'GBA101', make: 'Kia Sportage', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'sold' })).toEqual({
       rego: 'GBA101',
-      make: 'Toyota RAV4',
+      make: 'Kia Sportage',
       colour: 'White',
       yardId: 'moorhouse',
       slot: 'L-1',
@@ -87,13 +87,13 @@ describe('database rows to app shapes', () => {
       vertical: false,
       sectionId: 's1',
     })
-    expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, target_staff_id: null, rego: 'GBA101', note: 'Moved to Moorhouse for the weekend' })).toEqual({
+    expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, target_staff_id: null, rego: 'GBA101', note: 'Moved to Display for the weekend' })).toEqual({
       at: '2026-11-24T01:00:00+00:00',
       staffId: 'u1',
       action: 'sorted_myself',
       taskId: null,
       rego: 'GBA101',
-      note: 'Moved to Moorhouse for the weekend',
+      note: 'Moved to Display for the weekend',
     })
   })
 })
@@ -117,23 +117,23 @@ describe('app shapes to function arguments', () => {
   it('sends who the job is for, and a car note, only when set', () => {
     const draft = { type: 'Other' as const, details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'u-eyad' }
     expect(createTaskArgs(draft).p_assigned_to).toBe('u-eyad')
-    const car = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' as const }
+    const car = { rego: 'GBA101', make: 'Kia Sportage', colour: 'White', yardId: null, slot: null, status: 'ready' as const }
     expect(saveCarArgs(car, false, 'Moved for the weekend').p_note).toBe('Moved for the weekend')
     expect(saveCarArgs(car, false)).not.toHaveProperty('p_note')
   })
 
   it('saves a parked car with its bay, and an unparked one without', () => {
-    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'moorhouse', slot: 'L-1', status: 'ready' }, true)).toEqual({
+    expect(saveCarArgs({ rego: 'GBA101', make: 'Kia Sportage', colour: 'White', yardId: 'moorhouse', slot: 'L-1', status: 'ready' }, true)).toEqual({
       p_rego: 'GBA101',
-      p_make: 'Toyota RAV4',
+      p_make: 'Kia Sportage',
       p_colour: 'White',
       p_yard: 'moorhouse',
       p_slot: 'L-1',
       p_is_new: true,
     })
-    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' }, false)).toEqual({
+    expect(saveCarArgs({ rego: 'GBA101', make: 'Kia Sportage', colour: 'White', yardId: null, slot: null, status: 'ready' }, false)).toEqual({
       p_rego: 'GBA101',
-      p_make: 'Toyota RAV4',
+      p_make: 'Kia Sportage',
       p_colour: 'White',
       p_is_new: false,
     })
@@ -149,9 +149,9 @@ describe('yard layouts', () => {
 
   it('sends the whole yard: name, sections and bays, in the shape save_yard_layout reads', () => {
     const slot = { yardId: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, sectionId: 's1' }
-    expect(saveYardLayoutArgs({ yardId: 'moorhouse', name: ' Moorhouse ', sections: [section], slots: [slot] })).toEqual({
+    expect(saveYardLayoutArgs({ yardId: 'moorhouse', name: ' Display ', sections: [section], slots: [slot] })).toEqual({
       p_yard: 'moorhouse',
-      p_name: ' Moorhouse ',
+      p_name: ' Display ',
       p_sections: [{ id: 's1', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 }],
       p_slots: [{ code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' }],
     })

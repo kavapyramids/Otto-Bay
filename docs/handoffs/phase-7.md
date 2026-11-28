@@ -79,7 +79,7 @@ By the end of Phase 7, Groomers Bay can be used day to day with real cars:
 - More branches, each with its own yards and staff.
 - iPhone and Android app store builds (Capacitor).
 - Bundle splitting.
-- Supabase Pro and Vercel Pro once Miles uses it for real.
+- Supabase Pro and Vercel Pro once the first site uses it for real.
 
 ## Still open with Karlos
 - Real yard sizes.

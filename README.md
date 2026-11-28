@@ -5,7 +5,7 @@
 <p align="center"><b>The task board and yard map for dealership groomers.</b><br>
 One place for the office to send jobs to a groomer (or to any groomer), for each groomer to work through their own queue in the right order, and for everyone to see where each car is parked.</p>
 
-<p align="center">Built by KP Enterprise · First site: Miles Toyota, Christchurch Central · Version 0.2.0 (in development)</p>
+<p align="center">Built by KP Enterprise · Version 0.2.0 (in development)</p>
 
 ---
 
@@ -13,7 +13,7 @@ One place for the office to send jobs to a groomer (or to any groomer), for each
 
 At a car dealership, the groomer cleans and prepares cars for customers. They also move cars between the display yard and storage yards, drop cars off for work, and do airport pickups.
 
-At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers able to join, and seven people in the office who can give them jobs: five salespeople, a branch manager and a general manager. Today those jobs arrive by phone, often several at once, with no shared view of what each groomer is already doing, what's urgent, or where a car is parked across two yards.
+At a typical dealership there is a groomer, such as Eyad at our first site, with more groomers able to join, and seven people in the office who can give them jobs: five salespeople, a branch manager and a general manager. Today those jobs arrive by phone, often several at once, with no shared view of what each groomer is already doing, what's urgent, or where a car is parked across two yards.
 
 ## What Ottobay does
 
@@ -36,7 +36,7 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 - **Reports (managers only):** jobs done, average wait and job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with breakdowns by job type, by who asked, by the hour the jobs came in and by groomer (jobs done and average job time).
 
 **For KP (the admin login)**
-- One extra login, **Admin (KP)**, made from the database and never from the app. It can do everything the other roles can, including taking and finishing jobs like a groomer, and lands on Office. Miles's staff never see it in a list or a report, and nobody can change it from the Staff page. Jobs it does show as "Karlos (KP)". It has no work email and no Forgot PIN. Karlos makes it with `scripts/create-admin.mjs --new` in his own terminal (run again without `--new` to set a new PIN).
+- One extra login, **Admin (KP)**, made from the database and never from the app. It can do everything the other roles can, including taking and finishing jobs like a groomer, and lands on Office. The site's staff never see it in a list or a report, and nobody can change it from the Staff page. Jobs it does show as "Karlos (KP)". It has no work email and no Forgot PIN. Karlos makes it with `scripts/create-admin.mjs --new` in his own terminal (run again without `--new` to set a new PIN).
 
 **For each groomer**
 - A phone-first **My jobs** page: **Now** (your current task), **Up next** (Any-groomer jobs first, then your own queue), **Done today** and your recent activity.
@@ -95,7 +95,7 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 
 | Phase | What it delivers | Status |
 |---|---|---|
-| v0.1.0 | Single-file demo shown to Miles Toyota management | Done (kept in `legacy/`) |
+| v0.1.0 | Single-file demo shown to the first site's management | Done (kept in `legacy/`) |
 | Phase 1 | Task rules (queue order, one-job lock, time warnings, permissions) with tests, and a demo data layer | Done |
 | Phase 2 | Office and groomer dashboards, yard maps, brand | Done |
 | Phase 3 | Supabase database, PIN sign-in for each person, live updates between devices, Vercel deploy | Done |
@@ -182,7 +182,7 @@ Ottobay (formerly Groomers Bay) has its own look so it works on any yard: teal o
 - **Install it on the phone.** Open https://groomers-bay.vercel.app in Safari (iPhone) or Chrome (Android), then Share, Add to Home Screen (iPhone) or the menu, Install app (Android). Open it from the Home Screen from then on.
 - **Turn on alerts** once on each phone, from the Home Screen app: open Profile, tap Turn on alerts and allow notifications. Test it by having someone send a job while the phone is locked.
 - **Managing staff.** Tracy or RJ open Staff to add someone, then give them the PIN shown on screen in person (8 numbers), and add their work email. If someone forgets their PIN, reset it there. Someone with no work email can't use Forgot PIN, so Tracy and RJ are who they ask. When someone leaves, turn their login off; their past jobs stay in History and the reports. To add a groomer, Tracy or RJ can also use **Add a groomer** on the office board.
-- **Before Miles uses the board for real,** Karlos turns the demo switch off (one statement in the database). That hides RJ's "Reset demo data" button and stops anyone wiping the board. The helper scripts (`scripts/check-live.mjs`, `scripts/create-logins.mjs`) need a flag or the project name before they run, so they can't hit the live project by accident.
+- **Before the first site uses the board for real,** Karlos turns the demo switch off (one statement in the database). That hides RJ's "Reset demo data" button and stops anyone wiping the board. The helper scripts (`scripts/check-live.mjs`, `scripts/create-logins.mjs`) need a flag or the project name before they run, so they can't hit the live project by accident.
 - **Shared phones.** Signing out stops that person's alerts on the phone; the next person turns alerts on for themselves.
 
 ## Data and privacy
@@ -195,6 +195,6 @@ The app uses staff first names, regos and no customer details. Live updates carr
 
 **KP Enterprise**, a partnership between:
 - **Karlos Hennings**: developer.
-- **Eyad**: groomer at Miles Toyota, and the product and sales lead. The idea comes from his day-to-day work.
+- **Eyad**: a working groomer, and the product and sales lead. The idea comes from his day-to-day work.
 
 © 2026 KP Enterprise. All rights reserved.

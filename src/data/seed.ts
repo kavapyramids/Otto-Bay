@@ -3,7 +3,7 @@ import type { Car, Priority, Section, Slot, Staff, Task, TaskType, Yard } from '
 import { sectionBays } from '../domain/yards.ts'
 import type { LogEntry } from './store.ts'
 
-/** Miles Toyota CBD staff (plan section 1). First names only. */
+/** The sample site's staff (plan section 1). First names only. */
 export const STAFF: Staff[] = [
   { id: 'rj', name: 'RJ', role: 'gm', rank: 3, shiftStatus: 'on_shift', active: true },
   { id: 'tracy', name: 'Tracy', role: 'manager', rank: 2, shiftStatus: 'on_shift', active: true },
@@ -17,8 +17,8 @@ export const STAFF: Staff[] = [
 ]
 
 export const YARDS: Yard[] = [
-  { id: 'moorhouse', name: 'Moorhouse' },
-  { id: 'st-david', name: 'St David St' },
+  { id: 'moorhouse', name: 'Display' },
+  { id: 'st-david', name: 'Storage' },
 ]
 
 /**
@@ -44,22 +44,46 @@ export const SECTIONS: Section[] = [
 export const SLOTS: Slot[] = SECTIONS.flatMap(sectionBays)
 
 /**
- * Made-up regos only, with a mix of statuses. Kept in step with private.seed_cars() in
- * supabase/migrations/20261202000000_two_yards.sql (a test checks they match).
+ * A dealership's yard holds its own brand's cars, so the sample cars are one brand's models.
+ * The pitch demo picks the brand with VITE_DEMO_BRAND.
  */
-export const CARS: Car[] = [
-  { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'moorhouse', slot: 'L-1', status: 'ready' },
-  { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'needs_groom' },
-  { rego: 'GBA303', make: 'Toyota Hilux', colour: 'Black', yardId: 'moorhouse', slot: 'R2-4', status: 'sold' },
-  { rego: 'GBA414', make: 'Toyota C-HR', colour: 'White', yardId: 'moorhouse', slot: 'L-3', status: 'ready' },
-  { rego: 'GBA525', make: 'Toyota Highlander', colour: 'Grey', yardId: 'st-david', slot: 'M2-3', status: 'on_hold' },
-  { rego: 'GBB404', make: 'Toyota Yaris', colour: 'Blue', yardId: 'moorhouse', slot: 'M1-1', status: 'needs_groom' },
-  { rego: 'GBB505', make: 'Toyota Land Cruiser', colour: 'Silver', yardId: 'moorhouse', slot: 'R1-3', status: 'ready' },
-  { rego: 'GBB616', make: 'Toyota Prius', colour: 'Silver', yardId: 'moorhouse', slot: 'R2-2', status: 'needs_groom' },
-  { rego: 'GBC606', make: 'Toyota Camry', colour: 'Grey', yardId: 'st-david', slot: 'R1-2', status: 'ready' },
-  { rego: 'GBC727', make: 'Toyota Hiace', colour: 'White', yardId: 'st-david', slot: 'M1-1', status: 'sold' },
-  { rego: 'GBC838', make: 'Toyota bZ4X', colour: 'Blue', yardId: 'st-david', slot: 'R1-5', status: 'needs_groom' },
+export const BRAND_MODELS = {
+  Toyota: ['RAV4', 'Corolla', 'Hilux', 'C-HR', 'Highlander', 'Yaris', 'Land Cruiser', 'Prius', 'Camry', 'Hiace', 'bZ4X'],
+  Kia: ['Sportage', 'Cerato', 'Tasman', 'Stonic', 'Sorento', 'Picanto', 'Carnival', 'Niro', 'Seltos', 'PV5', 'EV6'],
+  Hyundai: ['Tucson', 'i30', 'Santa Fe', 'Kona', 'Palisade', 'i20', 'Ioniq 6', 'Venue', 'Inster', 'Staria', 'Ioniq 5'],
+  Mazda: ['CX-5', 'Mazda3', 'BT-50', 'CX-30', 'CX-90', 'Mazda2', 'CX-60', 'MX-5', 'Mazda6', 'CX-80', 'CX-3'],
+  Ford: ['Escape', 'Puma', 'Ranger', 'Everest', 'Ranger Raptor', 'Mustang', 'F-150', 'Mustang Mach-E', 'Bronco', 'Transit', 'Transit Custom'],
+  BMW: ['X3', '3 Series', 'X5', 'X1', 'X7', '1 Series', '5 Series', 'i4', '7 Series', 'iX3', 'iX'],
+} satisfies Record<string, string[]>
+
+export type Brand = keyof typeof BRAND_MODELS
+
+const pickBrand = (name: string | undefined): Brand => (name && name in BRAND_MODELS ? (name as Brand) : 'Kia')
+
+/** The demo's brand: VITE_DEMO_BRAND if it is one of BRAND_MODELS, else Kia. */
+export const DEMO_BRAND: Brand = pickBrand(import.meta.env.VITE_DEMO_BRAND)
+
+const PARKED: Omit<Car, 'make'>[] = [
+  { rego: 'GBA101', colour: 'White', yardId: 'moorhouse', slot: 'L-1', status: 'ready' },
+  { rego: 'GBA202', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'needs_groom' },
+  { rego: 'GBA303', colour: 'Black', yardId: 'moorhouse', slot: 'R2-4', status: 'sold' },
+  { rego: 'GBA414', colour: 'White', yardId: 'moorhouse', slot: 'L-3', status: 'ready' },
+  { rego: 'GBA525', colour: 'Grey', yardId: 'st-david', slot: 'M2-3', status: 'on_hold' },
+  { rego: 'GBB404', colour: 'Blue', yardId: 'moorhouse', slot: 'M1-1', status: 'needs_groom' },
+  { rego: 'GBB505', colour: 'Silver', yardId: 'moorhouse', slot: 'R1-3', status: 'ready' },
+  { rego: 'GBB616', colour: 'Silver', yardId: 'moorhouse', slot: 'R2-2', status: 'needs_groom' },
+  { rego: 'GBC606', colour: 'Grey', yardId: 'st-david', slot: 'R1-2', status: 'ready' },
+  { rego: 'GBC727', colour: 'White', yardId: 'st-david', slot: 'M1-1', status: 'sold' },
+  { rego: 'GBC838', colour: 'Blue', yardId: 'st-david', slot: 'R1-5', status: 'needs_groom' },
 ]
+
+/**
+ * Made-up regos only, with a mix of statuses. The live sample data (private.seed_cars() in
+ * supabase/migrations/20261202000000_two_yards.sql) is carsFor('Toyota'), and a test checks they match.
+ */
+export const carsFor = (brand: Brand): Car[] => PARKED.map((car, i) => ({ ...car, make: `${brand} ${BRAND_MODELS[brand][i]}` }))
+
+export const CARS: Car[] = carsFor(DEMO_BRAND)
 
 /** A finished job from the past week: [days ago, asked at (hh:mm), wait min, work min, type, priority, asked by, rego, done by (min after asking), flag note]. */
 export type HistoryRow = [number, string, number, number, TaskType, Priority | null, string, string, number | null, string | null]

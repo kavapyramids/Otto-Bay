@@ -12,7 +12,7 @@ describe('slotLabel', () => {
 
 describe('carPlace', () => {
   it('names the yard and the bay', () => {
-    expect(carPlace({ yardId: 'moorhouse', slot: 'R2-4' }, YARDS)).toBe('Moorhouse, row 2, bay 4')
+    expect(carPlace({ yardId: 'moorhouse', slot: 'R2-4' }, YARDS)).toBe('Display, row 2, bay 4')
   })
 
   it('says when a car is not parked in a yard', () => {

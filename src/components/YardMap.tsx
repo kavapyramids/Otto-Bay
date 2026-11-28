@@ -187,7 +187,7 @@ const noteOf = (f: FormData) => String(f.get('note') ?? '').trim() || undefined
 /** The statuses a groomer sets by hand ("Being groomed" comes from the job in progress). */
 const SETTABLE: CarStatus[] = ['needs_groom', 'ready', 'sold', 'on_hold']
 
-/** Under the map: what each badge means, and each yard's counts ("Moorhouse: 1 ready, 2 need a groom"). */
+/** Under the map: what each badge means, and each yard's counts ("Display: 1 ready, 2 need a groom"). */
 function MapKey() {
   const { state } = useApp()
   return (
@@ -318,7 +318,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
         </label>
         <label className="grid gap-1">
           <span className="label">Make and model</span>
-          <input name="make" defaultValue={car.make} required placeholder="Toyota RAV4" />
+          <input name="make" defaultValue={car.make} required placeholder="Make and model" />
         </label>
         <label className="grid gap-1">
           <span className="label">Colour</span>

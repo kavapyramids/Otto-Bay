@@ -6,7 +6,7 @@ import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
-const car = (over: Partial<Car> = {}): Car => ({ rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'st-david', slot: 'M1-2', status: 'needs_groom', ...over })
+const car = (over: Partial<Car> = {}): Car => ({ rego: 'GBA202', make: 'Kia Cerato', colour: 'Red', yardId: 'st-david', slot: 'M1-2', status: 'needs_groom', ...over })
 
 describe('car status (handoff Phase 5, task 2)', () => {
   it('shows Being groomed while a Groom job for that rego is in progress, and the stored status otherwise', () => {
@@ -68,8 +68,8 @@ describe('car status (handoff Phase 5, task 2)', () => {
 
 describe('Ready cars for sales (Phase 6, review finding e)', () => {
   const yards = [
-    { id: 'st-david', name: 'St David St' },
-    { id: 'moorhouse', name: 'Moorhouse' },
+    { id: 'st-david', name: 'Storage' },
+    { id: 'moorhouse', name: 'Display' },
   ]
 
   it('lists the cars that are Ready, yard by yard in map order, then by bay, with unparked ones last', () => {

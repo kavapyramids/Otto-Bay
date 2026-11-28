@@ -10,4 +10,6 @@ interface ImportMetaEnv {
   readonly VITE_TURNSTILE_SITE_KEY?: string
   /** Web Push VAPID public key. Unset: "Turn on alerts" only asks for notifications, no push when closed. */
   readonly VITE_VAPID_PUBLIC_KEY?: string
+  /** The demo's car brand, one of BRAND_MODELS in src/data/seed.ts. Unset or unknown: Kia. */
+  readonly VITE_DEMO_BRAND?: string
 }

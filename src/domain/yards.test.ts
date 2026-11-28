@@ -8,11 +8,11 @@ const fence: Section = { id: 's-l', yardId: 'moorhouse', name: 'Left fence', pre
 const middle: Section = { id: 's-m', yardId: 'moorhouse', name: 'Middle rows', prefix: 'M', rows: 2, bays: 2, facing: 'gate', x: 110, y: 60 }
 const layout = (): YardLayout => ({
   yardId: 'moorhouse',
-  name: 'Moorhouse',
+  name: 'Display',
   sections: [fence, middle],
   slots: [...sectionBays(fence), ...sectionBays(middle)],
 })
-const parked = (rego: string, slot: string): Car => ({ rego, make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot, status: 'ready' })
+const parked = (rego: string, slot: string): Car => ({ rego, make: 'Kia Cerato', colour: 'Red', yardId: 'moorhouse', slot, status: 'ready' })
 const codes = (l: YardLayout) => l.slots.map((s) => s.code)
 
 describe('sections make bays (Phase 6, task 1)', () => {
@@ -92,8 +92,8 @@ describe('editing a layout', () => {
   })
 
   it('layoutOf picks one yard out of the whole state', () => {
-    const l = layoutOf({ yards: [{ id: 'moorhouse', name: 'Moorhouse' }], sections: [fence, { ...middle, yardId: 'other' }], slots: sectionBays(fence) }, 'moorhouse')
-    expect(l).toEqual({ yardId: 'moorhouse', name: 'Moorhouse', sections: [fence], slots: sectionBays(fence) })
+    const l = layoutOf({ yards: [{ id: 'moorhouse', name: 'Display' }], sections: [fence, { ...middle, yardId: 'other' }], slots: sectionBays(fence) }, 'moorhouse')
+    expect(l).toEqual({ yardId: 'moorhouse', name: 'Display', sections: [fence], slots: sectionBays(fence) })
   })
 })
 

@@ -4,16 +4,17 @@ All notable changes to Ottobay (formerly Groomers Bay) are recorded in this file
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses [Semantic Versioning](https://semver.org/):
 - **0.x.x**: demo and pre-release builds
-- **1.0.0**: first live release at Miles Toyota
+- **1.0.0**: first live release at the first site
 - **Patch** (x.x.**1**): bug fixes · **Minor** (x.**1**.x): new features · **Major** (**1**.x.x): big or breaking changes
 
 ## [Unreleased]
 
 ### Ottobay rebrand (28 Nov 2026, PR #22 brand kit and the app rebrand PR, not yet merged)
-- **New name and look:** Groomers Bay is now **Ottobay**, with its own look so it works on any yard instead of Miles Toyota's colours. Teal on dark asphalt; Outfit, Inter and JetBrains Mono
+- **New name and look:** Groomers Bay is now **Ottobay**, with its own look so it works on any yard. Teal on dark asphalt; Outfit, Inter and JetBrains Mono
 - **New logo:** the Window line wordmark (the o's are wheels, one teal bar joins the t's), a new app icon, and the wheel as the browser tab icon
 - **Teal is the brand, red means a problem:** main buttons, the current tab, the picked bay, focus rings and Busy are teal. Errors, overdue times, flags, high priority, needs a groom and Cancel job stay red
 - **Dark mode:** the teal button has dark text; pop-ups stay lighter than the page; the phone's top bar is #111D24
+- **Our own app, for any yard:** the header shows only the Ottobay logo, with no site name. Sample cars are one brand's models, because a dealership's yard holds its own brand; the pitch demo picks the brand with `VITE_DEMO_BRAND` (Kia unless set). The sample yards are Display and Storage. The car box hint reads "Make and model"
 - **Everywhere a person sees the name:** tab titles, the sign-in screen, the home screen name and icons, notifications, error messages, the History CSV (`ottobay-history-<date>.csv`) and the email wording (live only after the Edge Functions are redeployed)
 - **Not renamed:** the web address, the Vercel and Supabase projects, the repo, database names and saved settings keys
 - **Tests:** 634 unit tests; 105 end-to-end tests passed, 4 skipped (one phone history test failed once on timing and passed 3 of 3 on re-run); every colour pair checked for contrast in both themes
@@ -29,7 +30,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Phase 13: admin login (live 27 Nov 2026, PR #18)
 - **A new `admin` role** for KP, set only from the database. It can do everything every role can (office, groomer, Map, Reports, Staff, the yard editor) and lands on Office. Nobody can change, reset, rename or turn off an admin from the app or the Edge Functions
-- **Hidden from Miles's board:** never in the Staff list, the "For" picker, a groomer column, the groomers panel or the by-groomer report. Jobs it does and its history entries read "Karlos (KP)". Staff names can't have brackets of any kind, so nobody else can pass as KP
+- **Hidden from the site's board:** never in the Staff list, the "For" picker, a groomer column, the groomers panel or the by-groomer report. Jobs it does and its history entries read "Karlos (KP)". Staff names can't have brackets of any kind, so nobody else can pass as KP
 - **Acts like a groomer too:** it can take an Any groomer job, start and finish it, with its own one-job lock, and add photos to its own job. Its finished jobs count in Today so far
 - **Locked down:** no work email and no Forgot PIN. Its PIN changes only through Change PIN on Profile, or by re-running the creation script
 - **`scripts/create-admin.mjs`:** Karlos runs it himself and types a fresh 8-number PIN at a hidden prompt. It refuses dates, repeats, runs and PINs already in use, and never prints the PIN
@@ -158,7 +159,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The v0.1.0 single-file demo moved to `legacy/index.html`
 
 ## [0.1.0] - 2026-11-20
-First demo, shown to Miles Toyota management.
+First demo, shown to the first site's management.
 
 ### Added
 - **Jobs page**

@@ -1,5 +1,5 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Miles Toyota – Groomer Hub</title>
+<title>Groomer Hub</title>
 <style>
 body{margin:0;font-family:system-ui,sans-serif;background:#f2f2f2;color:#222}
 header{background:#c00;color:#fff;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
@@ -18,7 +18,7 @@ main{padding:16px;max-width:900px;margin:auto}.card{background:#fff;border-radiu
 #modal{position:fixed;inset:0;background:#0006;display:none;align-items:center;justify-content:center}#modal .card{width:300px}
 label{display:block;margin-top:8px;font-size:13px}label input{width:100%;box-sizing:border-box}
 </style></head><body>
-<header><h1>Miles Toyota · Groomer Hub</h1>
+<header><h1>Groomer Hub</h1>
 <div>Viewing as: <select id="role" onchange="render()"><option value="groomer">Groomer (me)</option><option>Sam (Sales)</option><option>Priya (Sales)</option><option>Tom (Sales)</option></select></div></header>
 <nav><button id="t1" class="on" onclick="tab(1)">Jobs</button><button id="t2" onclick="tab(2)">Storage Yard</button></nav>
 <main><div id="jobs"></div><div id="yardwrap" style="display:none"><div class="card"><b>Storage yard (down the road)</b><div id="hint" style="font-size:13px;color:#555;margin:4px 0 10px"></div><div id="yard"></div><div class="gate">▼ GATE ▼</div></div></div></main>
@@ -26,10 +26,10 @@ label{display:block;margin-top:8px;font-size:13px}label input{width:100%;box-siz
 <script>
 let S=null;try{S=JSON.parse(localStorage.getItem('mt')||'null')}catch(e){}
 S=S||{active:null,queue:[],done:[],cars:{
-'L-1':{rego:'NKT482',make:'Toyota RAV4',color:'#e8e8e8',cname:'White'},
-'M1-2':{rego:'PLQ219',make:'Toyota Corolla',color:'#c00',cname:'Red'},
-'R2-4':{rego:'MZX903',make:'Toyota Hilux',color:'#333',cname:'Black'},
-'M3-1':{rego:'QRB771',make:'Toyota Yaris',color:'#1e5bc6',cname:'Blue'}}};
+'L-1':{rego:'NKT482',make:'Kia Sportage',color:'#e8e8e8',cname:'White'},
+'M1-2':{rego:'PLQ219',make:'Kia Cerato',color:'#c00',cname:'Red'},
+'R2-4':{rego:'MZX903',make:'Kia Tasman',color:'#333',cname:'Black'},
+'M3-1':{rego:'QRB771',make:'Kia Picanto',color:'#1e5bc6',cname:'Blue'}}};
 const save=()=>{try{localStorage.setItem('mt',JSON.stringify(S))}catch(e){}};
 const me=()=>document.getElementById('role').value, isG=()=>me()==='groomer';
 function tab(n){t1.className=n==1?'on':'';t2.className=n==2?'on':'';jobs.style.display=n==1?'':'none';yardwrap.style.display=n==2?'':'none';render()}

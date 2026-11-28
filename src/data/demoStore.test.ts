@@ -6,7 +6,7 @@ import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { ADMIN } from '../domain/fixtures.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
-import { CARS, CHARLIE_HISTORY, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
+import { BRAND_MODELS, type Brand, CARS, carsFor, CHARLIE_HISTORY, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import type { AppState, DataStore, TaskDraft } from './store.ts'
 
 /** In-memory stand-in for window.localStorage. */
@@ -54,7 +54,7 @@ describe('demo data', () => {
       'Eyad:groomer:0',
       'Charlie:groomer:0',
     ])
-    expect(state.yards.map((y) => y.name)).toEqual(['Moorhouse', 'St David St'])
+    expect(state.yards.map((y) => y.name)).toEqual(['Display', 'Storage'])
     expect(state.cars.length).toBeGreaterThanOrEqual(5)
   })
 
@@ -149,8 +149,14 @@ describe('sample data (what a reset sets up)', () => {
     expect(queueOrder(state.tasks.filter((t) => t.assignedTo === 'eyad'), state.staff)[0].id).toBe(taskId)
   })
 
+  it('every demo brand has a model for each sample car, and the demo shows Kia unless told otherwise', () => {
+    for (const brand of Object.keys(BRAND_MODELS) as Brand[])
+      expect(carsFor(brand).map((c) => c.make).every((m) => m.startsWith(`${brand} `) && !m.endsWith('undefined'))).toBe(true)
+    expect(CARS.every((c) => c.make.startsWith('Kia '))).toBe(true)
+  })
+
   it('the live reset (SQL migration) uses the same cars, jobs and log entries', () => {
-    for (const c of CARS) expect(sql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}')`)
+    for (const c of carsFor('Toyota')) expect(sql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}')`)
     for (const rego of ['GBA101', 'GBA303', 'GBB404']) expect(sql).toContain(`'${rego}'`)
     for (const [days, at, wait, work, type, priority, asker, rego, due, note] of [...HISTORY, ...CHARLIE_HISTORY])
       expect(sql).toContain(`(${[days, at, wait, work, type, priority, nameOf(asker), rego, due, note].map(sqlText).join(', ')})`)
@@ -298,7 +304,7 @@ describe('cars through the store', () => {
   it('Eyad can add a new car and remove one', async () => {
     const added = await store.saveCar(
       'eyad',
-      { rego: 'TST100', make: 'Toyota Prius', colour: 'Silver', yardId: null, slot: null, status: 'ready' },
+      { rego: 'TST100', make: 'Kia Niro', colour: 'Silver', yardId: null, slot: null, status: 'ready' },
       true,
     )
     // A new car always starts as Needs groom, whatever the form sent (same as save_car).
@@ -309,10 +315,10 @@ describe('cars through the store', () => {
 
   it('adding a car whose rego already exists fails, but editing that car still works', async () => {
     const { cars } = await store.load()
-    const copy = { ...cars[0], make: 'Toyota Prius', yardId: null, slot: null }
+    const copy = { ...cars[0], make: 'Kia Niro', yardId: null, slot: null }
     await expect(store.saveCar('eyad', copy, true)).rejects.toThrow('Rego already exists')
     const state = await store.saveCar('eyad', copy)
-    expect(state.cars.find((c) => c.rego === copy.rego)?.make).toBe('Toyota Prius')
+    expect(state.cars.find((c) => c.rego === copy.rego)?.make).toBe('Kia Niro')
   })
 })
 
@@ -380,9 +386,9 @@ describe('yard layouts (Phase 6)', () => {
   it('Tracy saves a renamed yard with one more bay as one batch, logged as yard_edited', async () => {
     const before = await store.load()
     const fence = before.sections.find((s) => s.yardId === 'moorhouse' && s.prefix === 'L')!
-    const next = { ...addBay(moorhouse(before), fence.id), name: 'Moorhouse display yard' }
+    const next = { ...addBay(moorhouse(before), fence.id), name: 'Main display' }
     const state = await store.saveYardLayout('tracy', next)
-    expect(state.yards.find((y) => y.id === 'moorhouse')?.name).toBe('Moorhouse display yard')
+    expect(state.yards.find((y) => y.id === 'moorhouse')?.name).toBe('Main display')
     expect(state.slots.filter((s) => s.yardId === 'moorhouse')).toHaveLength(before.slots.filter((s) => s.yardId === 'moorhouse').length + 1)
     expect(state.slots.some((s) => s.yardId === 'moorhouse' && s.code === 'L-5')).toBe(true)
     // Other yards are untouched.

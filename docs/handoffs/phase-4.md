@@ -129,7 +129,7 @@ Phase 5 (notifications, car status and search) follows straight after.
 ## Later (write these down, don't do them now)
 - Rotate the PINs or delete the demo logins.
 - Vercel Pro and Supabase Pro if a trial starts.
-- The IP and ownership email from Miles.
+- The IP and ownership email from the first site.
 - Before real regos go in: private Realtime channels (DELETE events reach signed-out listeners), and CAPTCHA if not done.
 - Delete the `.claude/worktrees/phase-3-supabase` worktree (it has local copies of `.env.local` and the PIN file).
 

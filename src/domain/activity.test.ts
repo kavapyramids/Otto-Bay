@@ -57,8 +57,8 @@ describe('activityLines', () => {
   })
 
   it('covers car actions with the note', () => {
-    const lines = activityLines([entry({ action: 'car_saved', taskId: null, note: 'Moved to Moorhouse' })], [], STAFF, 'tracy', 5)
-    expect(lines[0]).toMatchObject({ before: 'Kiz updated ', rego: 'GBA202', note: 'Moved to Moorhouse' })
+    const lines = activityLines([entry({ action: 'car_saved', taskId: null, note: 'Moved to Display' })], [], STAFF, 'tracy', 5)
+    expect(lines[0]).toMatchObject({ before: 'Kiz updated ', rego: 'GBA202', note: 'Moved to Display' })
     expect(text([entry({ action: 'car_removed', taskId: null })], [])).toEqual(['Kiz removed GBA202 from the yard'])
   })
 

@@ -7,7 +7,7 @@ Read these first:
 - every handoff's "done" note, especially Phase 7's "Not done / later" list.
 
 ## Goal
-Before Miles relies on Groomers Bay every day:
+Before the first site relies on Groomers Bay every day:
 - **audit the whole app** for security, data and code-quality risks;
 - **fix them**;
 - **make database changes go live from GitHub** instead of by hand.
@@ -82,7 +82,7 @@ Ask Karlos before each step:
 
 ## Later (not Phase 11)
 - More branches and app store versions (parked).
-- Supabase Pro (branching, backups) and Vercel Pro once Miles uses it daily.
+- Supabase Pro (branching, backups) and Vercel Pro once the first site uses it daily.
 
 ## Found during Phase 8 (21 Nov 2026)
 - The storage policy "the groomer uploads job photos" lets any groomer upload a file into any job's folder in the `job-photos` bucket. It can't be attached to a job without `add_task_photo` (which now checks the job is theirs), so it would sit unused. Tighten the policy to the groomer's own jobs.
@@ -135,7 +135,7 @@ Ask Karlos before each step:
 ### High
 - **H1. A 6-number PIN can be guessed through PIN-only sign-in.** One guess is checked against every active login. The limits allow 2,400 wrong tries a day shop-wide (100 an hour, 5 addresses needed). With 9 logins on 6 numbers that is about a 2% chance a day of signing in as somebody, about 50% in a month. With every PIN at 8 numbers it is about 0.02% a day. *Show it:* `pin_sign_in.sql:137-143`, `guard.ts:16`; five addresses each sending 5 wrong PINs every 15 minutes are never stopped. *Fix:* reset everyone to 8 numbers, then raise `SIGN_IN_PIN_MIN` to 8; add a daily PIN-only budget (for example 30 an hour and 150 a day).
 - **H2. A login still on its old raw PIN can be guessed straight through Supabase Auth's own password sign-in,** which has no per-person lockout. Six logins on live today. Turning `LEGACY_RAW_PINS` off does not close it; only a sign-in or a reset of each login does. *Show it:* `POST /auth/v1/token?grant_type=password` with a login's email and a 6-number guess. *Fix:* reset the six logins now; add an Auth hook that refuses every password sign-in (the app never uses one), proved on the local stack first.
-- **H3. "Reset demo data" wipes the real board.** A GM's button (`OfficeDashboard.tsx:325`) and `reset_demo` delete every job, car and job-history row and leave the photo files behind. `check-live.mjs` calls it six times, and also turns Jean off and on and hides Charlie. Fine while the board holds sample data; data loss once Miles uses it. *Fix:* a database switch (demo mode on or off) that `reset_demo` checks; hide the button when it is off; `check-live.mjs` refuses to reset unless told to, and signs its nine sessions out at the end.
+- **H3. "Reset demo data" wipes the real board.** A GM's button (`OfficeDashboard.tsx:325`) and `reset_demo` delete every job, car and job-history row and leave the photo files behind. `check-live.mjs` calls it six times, and also turns Jean off and on and hides Charlie. Fine while the board holds sample data; data loss once the first site uses it. *Fix:* a database switch (demo mode on or off) that `reset_demo` checks; hide the button when it is off; `check-live.mjs` refuses to reset unless told to, and signs its nine sessions out at the end.
 - **H4. A save that worked can be reported as failed.** Every write is "call the function, then reload everything" (`supabaseStore.ts:101-160`); if the reload fails, the person sees an error and the old screen. Send a job again and it is created twice; Start again and the groomer is told they already have a job. *Show it:* block `rest/v1/tasks` in devtools after pressing Send. *Fix:* tell a failed reload apart from a failed save, and reload again when a write throws.
 - **H5. Finishing a job with photos can lose the photos.** If the upload fails after the finish worked (`GroomerDashboard.tsx:66-86`), the job is done, the dialog closes on the next reload, and there is nowhere to add photos later. *Fix:* keep the dialog on a "Retry photos" step.
 - **H6. When the robot check can't load, Sign in is greyed out with no reason given** (`Captcha.tsx:66` drops the error). Likely on workshop wifi. *Fix:* show a message and a Try again button.
@@ -259,5 +259,5 @@ Each live step waits for Karlos's OK, in this order:
 9. **Karlos's dashboard checklist** (the "For Karlos to read off the dashboards" list above).
 
 Later, each with its own OK:
-- **Demo mode off** (`update private.settings set demo_mode = false;`) before Miles uses the board for real.
+- **Demo mode off** (`update private.settings set demo_mode = false;`) before the first site uses the board for real.
 - **The migration-history repair**, then **the GitHub integration** with config sync off (tasks 3.1 and 3.2 above). `supabase/config.toml` is never pushed to live.

@@ -108,8 +108,8 @@ for (const [name, width, height] of [
     await page.goto('/yards?yard=moorhouse&car=GBA303')
     const sheet = page.getByRole('region', { name: 'Car details' })
     await expect(sheet).toBeVisible()
-    const bay = page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: /^GBA303/ }).locator('rect')
-    const mapBox = page.getByRole('group', { name: 'Moorhouse yard map' })
+    const bay = page.getByRole('group', { name: 'Display yard map' }).getByRole('button', { name: /^GBA303/ }).locator('rect')
+    const mapBox = page.getByRole('group', { name: 'Display yard map' })
     // The bay settles after the first measurement of the box, so poll until it is where it should be.
     await expect
       .poll(async () => {
