@@ -5,12 +5,15 @@
 //   node scripts/check-car-note-files.mjs
 // It reads the local URL and keys from `supabase status` and refuses anything that isn't 127.0.0.1 or localhost. It makes
 // its own throwaway logins (first names, .test emails) and a made-up rego, never prints a key, and removes everything it
-// made at the end. It switches car notes on while it runs and off again at the end, even when a step fails.
+// made at the end. It switches car notes on while it runs and off again at the end, even when a step fails or it is
+// stopped with Ctrl-C (the same clean-up runs).
 // Part B drops the guard for a moment (as the local superuser) to show what gets through without it, then puts it back
-// by applying the migration file again. Job photos are run through the same flow without and with the guard.
+// by applying the committed migration (git show HEAD:, so commit it first). Job photos are run through the same flow
+// without and with the guard, including copies and moves between job-photos and a throwaway bucket.
+// Re-run this after any Storage upgrade before relying on the guard: it leans on how Storage writes its rows.
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 
 const status = spawnSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8' });
@@ -28,11 +31,20 @@ if (!['127.0.0.1', 'localhost'].includes(host) || !env.SERVICE_ROLE_KEY || !env.
   process.exit(1);
 }
 const DB = 'supabase_db_groomers-bay';
-const GUARD_SQL = readFileSync(new URL('../supabase/migrations/20261207000100_car_note_file_guard.sql', import.meta.url), 'utf8');
+const guardFile = spawnSync('git', ['show', 'HEAD:supabase/migrations/20261207000100_car_note_file_guard.sql'],
+  { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) });
+if (guardFile.status !== 0 || !guardFile.stdout.includes('create trigger car_note_file_guard')) {
+  console.error('Could not read the guard migration from git (HEAD).');
+  process.exit(1);
+}
+const GUARD_SQL = guardFile.stdout;
 const BUCKET = 'car-note-photos';
 const JOBS = 'job-photos';
 
-function psqlAs(user, sql) {
+// Once clean-up has started (Ctrl-C), nothing else may touch the database.
+let stopping = false;
+function psqlAs(user, sql, force = false) {
+  if (stopping && !force) throw new Error('stopping');
   const r = spawnSync('docker', ['exec', '-i', DB, 'psql', '-U', user, '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-X', '-q', '-At'],
     { input: sql, encoding: 'utf8' });
   if (r.status !== 0) throw new Error(r.stderr || `psql exited ${r.status}`);
@@ -61,6 +73,9 @@ function note(through, label, detail = '') {
 
 const tag = randomBytes(3).toString('hex');
 const rego = `ZQ${tag.slice(0, 4).toUpperCase()}`;
+// A throwaway bucket (no policies) for job photos to be copied and moved out of and back into, by the service role.
+const OTHER = `zz-proof-${tag}`;
+let otherMade = false;
 const made = [];
 async function makeLogin(name, role, rank) {
   const first = name.toLowerCase();
@@ -112,11 +127,17 @@ async function download(who, name) {
   return Buffer.from(await data.arrayBuffer());
 }
 
-// The job-photo flow (unchanged by the guard): returns one line describing every outcome, compared before and after.
-async function jobPhotoFlow(groomer, sales, manager) {
+// A finished job for the groomer, made by the sales login, as the job-photo policy needs.
+function doneTask(groomer, sales) {
   const task = randomUUID();
   psql(`insert into public.tasks (id, type, created_by, assigned_to, status, finished_at)
         values ('${task}', 'Other', '${sales.id}', '${groomer.id}', 'done', now());`);
+  return task;
+}
+
+// The job-photo flow (unchanged by the guard): returns one line describing every outcome, compared before and after.
+async function jobPhotoFlow(groomer, sales, manager) {
+  const task = doneTask(groomer, sales);
   const name = `${task}/${randomUUID()}.jpg`;
   const out = [];
   const jobs = (who) => who.c.storage.from(JOBS);
@@ -131,6 +152,15 @@ async function jobPhotoFlow(groomer, sales, manager) {
   const second = `${task}/${randomUUID()}.jpg`;
   const link = await jobs(groomer).createSignedUploadUrl(second);
   out.push(`signedUpload:${link.error ? 'mint refused' : (await jobs(groomer).uploadToSignedUrl(second, link.data.token, jpeg(), opts)).error ? 'refused' : 'ok'}`);
+  // Copies and moves between job-photos and another bucket, both ways (the service role, as the Storage service would).
+  const third = `${task}/${randomUUID()}.jpg`;
+  out.push(`third:${(await jobs(groomer).upload(third, jpeg(), opts)).error ? 'refused' : 'ok'}`);
+  const result = (r) => (r.error ? 'refused' : 'ok');
+  out.push(`copyOut:${result(await admin.storage.from(JOBS).copy(third, `c/${third}`, { destinationBucket: OTHER }))}`);
+  out.push(`moveOut:${result(await admin.storage.from(JOBS).move(third, `m/${third}`, { destinationBucket: OTHER }))}`);
+  out.push(`copyIn:${result(await admin.storage.from(OTHER).copy(`c/${third}`, `${task}/${randomUUID()}.jpg`, { destinationBucket: JOBS }))}`);
+  out.push(`moveIn:${result(await admin.storage.from(OTHER).move(`m/${third}`, third, { destinationBucket: JOBS }))}`);
+  out.push(`otherLeft:${(await admin.storage.from(OTHER).list(`c/${task}`)).data?.length ?? 'error'}`);
   out.push(`groomerDelete:${(await jobs(groomer).remove([name])).data?.length ?? 'error'}`);
   out.push(`managerDelete:${(await jobs(manager).remove([name, second])).data?.length ?? 'error'}`);
   out.push(`listAfter:${(await jobs(sales).list(task)).data?.length ?? 'error'}`);
@@ -139,6 +169,61 @@ async function jobPhotoFlow(groomer, sales, manager) {
 
 let carNotesOnDef = null;
 let swapped = false;
+
+// Puts everything back: car_notes_on, the guard (from git), the switch off, and every login, file, note, job, car and
+// bucket this run made. Runs once, at the end or on Ctrl-C, and nothing else touches the database after it starts.
+let cleaning = null;
+function cleanUp() {
+  stopping = true;
+  cleaning ??= (async () => {
+    const sql = (q) => psqlAs('postgres', q, true);
+    const guardBack = () => sql(`select count(*) from pg_trigger where tgrelid = 'storage.objects'::regclass and tgname = 'car_note_file_guard'`) === '1';
+    try {
+      if (swapped && carNotesOnDef) sql(carNotesOnDef);
+      if (!guardBack()) {
+        psqlAs('supabase_admin', 'drop function if exists private.car_note_file_guard();', true);
+        sql(`begin;\n${GUARD_SQL}\ncommit;`);
+      }
+    } catch (e) {
+      failed += 1;
+      console.log(`FAIL: could not put the guard back (${e instanceof Error ? e.message.split('\n')[0] : 'error'})`);
+    }
+    try {
+      sql('update private.settings set car_notes = false;');
+      const list = made.map((x) => `'${x}'`).join(', ') || "''";
+      const leftovers = sql(`select bucket_id || '|' || name from storage.objects where coalesce(owner_id, owner::text) in (${list})
+        or name like any (select t.id::text || '/%' from public.tasks t where t.created_by in (${list}))
+        or name like any (select c.id::text || '/%' from public.car_notes c where c.created_by in (${list}))
+        or bucket_id = '${OTHER}'`).split('\n').filter(Boolean);
+      for (const bucket of [BUCKET, JOBS, OTHER]) {
+        const names = leftovers.filter((l) => l.startsWith(`${bucket}|`)).map((l) => l.slice(bucket.length + 1));
+        if (names.length) await admin.storage.from(bucket).remove(names);
+      }
+      if (otherMade) await admin.storage.deleteBucket(OTHER);
+      sql(`delete from public.car_notes where created_by in (${list});
+        delete from public.task_photos where uploaded_by in (${list});
+        delete from public.task_log where staff_id in (${list});
+        delete from public.tasks where created_by in (${list});
+        delete from public.cars where rego = '${rego}';
+        delete from auth.users where id in (${list});`);
+      const left = sql(`select count(*) from storage.objects where coalesce(owner_id, owner::text) in (${list}) or bucket_id = '${OTHER}'`);
+      const bucketLeft = sql(`select count(*) from storage.buckets where id = '${OTHER}'`);
+      console.log(`Clean-up: ${made.length} test logins and their files removed${left === '0' ? '' : ` (${left} files left!)`};`
+        + ` throwaway bucket ${bucketLeft === '0' ? 'removed' : 'LEFT'}; car notes switched off; guard ${guardBack() ? 'in place' : 'MISSING'}.`);
+    } catch (e) {
+      failed += 1;
+      console.log(`FAIL: clean-up (${e instanceof Error ? e.message.split('\n')[0] : 'error'})`);
+    }
+  })();
+  return cleaning;
+}
+for (const signal of ['SIGINT', 'SIGTERM']) {
+  process.on(signal, () => {
+    console.log(`Stopped (${signal}): cleaning up.`);
+    cleanUp().finally(() => process.exit(130));
+  });
+}
+
 try {
   const jess = await makeLogin('Jess', 'groomer', 0);
   const kim = await makeLogin('Kim', 'groomer', 0);
@@ -146,6 +231,9 @@ try {
   const mia = await makeLogin('Mia', 'manager', 2);
   psql(`insert into public.cars (rego, make, colour) values ('${rego}', 'Toyota', 'Silver');`);
   setSwitch(true);
+  const otherBucket = await admin.storage.createBucket(OTHER, { public: false });
+  if (otherBucket.error) throw new Error(`createBucket (${otherBucket.error.message})`);
+  otherMade = true;
   check(guardPresent(), 'setup: the guard trigger is in place (from the migrations)');
 
   // ---- Part B: without the guard (dropped as the local superuser) ----------------------------------------------------
@@ -218,14 +306,47 @@ try {
   note(!copyTry.error || !moveTry.error, 'a copy or a move into a full folder',
     `copy ${copyTry.error ? 'refused' : 'landed'}, move ${moveTry.error ? 'refused' : 'landed'}; the policies stop both without the guard`);
 
+  // A copy goes round the bucket's own 2 MB and JPEG-only limits.
+  const bigJob = `${doneTask(kim, sam)}/${randomUUID()}.jpg`;
+  const bigUp = await kim.c.storage.from(JOBS).upload(bigJob, jpeg(2.5 * 1024 * 1024), opts);
+  const bigNote = await addNote(kim, 'B big copy');
+  const bigCopy = await kim.c.storage.from(JOBS).copy(bigJob, fileName(bigNote), { destinationBucket: BUCKET });
+  note(!bigUp.error && !bigCopy.error && filesIn(bigNote) === 1, 'a 2.5 MB job photo copied into a note\'s folder',
+    bigUp.error?.message ?? bigCopy.error?.message ?? 'it landed');
+  const pngNote = await addNote(kim, 'B PNG copy');
+  const pngCopy = await kim.c.storage.from(BUCKET).copy(src, fileName(pngNote), { copyMetadata: false, metadata: { mimetype: 'image/png' } });
+  note(!pngCopy.error && filesIn(pngNote) === 1, 'a copy into a note\'s folder that says it is a PNG', pngCopy.error?.message ?? 'it landed');
+
   // Put the guard back exactly as the migration makes it.
   psql(carNotesOnDef);
   swapped = false;
   psql(`begin;\n${GUARD_SQL}\ncommit;`);
-  check(guardPresent(), 'B: the guard is back, from the migration file');
+  check(guardPresent(), 'B: the guard is back, from the committed migration (git show HEAD)');
 
   // ---- Part A: with the guard ------------------------------------------------------------------------------------------
   check((await jess.c.rpc('car_notes_enabled')).data === true, 'A: with the switch on and the guard in place, car_notes_enabled() is true');
+  // Disabled rather than dropped (only the table's owner or a superuser can do that, so not in pgTAP). Rolled back.
+  const kinds = psqlAs('supabase_admin', `begin;
+    alter table storage.objects disable trigger car_note_file_guard; select private.car_notes_on();
+    alter table storage.objects enable replica trigger car_note_file_guard; select private.car_notes_on();
+    alter table storage.objects enable always trigger car_note_file_guard; select private.car_notes_on();
+    rollback;`).split('\n').filter((l) => /^[tf]$/.test(l)).join(',');
+  check(kinds === 'f,f,t', 'A: the guard trigger disabled, or set to fire only for replicas, reads as off; set to always fire, on',
+    `got ${kinds}`);
+  // Job photos never depend on the car-notes tables: in a new session (so the guard is compiled fresh) with
+  // public.car_notes renamed away, a job-photos insert and update still go through. Rolled back.
+  let freshJobs = '';
+  try {
+    freshJobs = psql(`begin;
+      alter table public.car_notes rename to car_notes_gone;
+      insert into storage.objects (bucket_id, name) values ('${JOBS}', 'zz-proof-${tag}.jpg');
+      update storage.objects set version = 'v2' where bucket_id = '${JOBS}' and name = 'zz-proof-${tag}.jpg';
+      select count(*) from storage.objects where bucket_id = '${JOBS}' and name = 'zz-proof-${tag}.jpg' and version = 'v2';
+      rollback;`);
+  } catch (e) {
+    freshJobs = e instanceof Error ? e.message.split('\n')[0] : 'error';
+  }
+  check(freshJobs === '1', 'A: with public.car_notes gone, a fresh session still inserts and updates a job photo', freshJobs);
 
   const n1 = await addNote(jess, 'Dent on rear door');
   const p1 = fileName(n1);
@@ -306,6 +427,16 @@ try {
   const move2 = await jess.c.storage.from(BUCKET).move(srcA, fileName(n9));
   check(Boolean(move1.error) && Boolean(move2.error) && filesIn(n8) === 4 && filesIn(n9) === 1,
     'A: a move into the full folder, or a rename inside its own folder, is refused', `${move1.error?.message}; ${move2.error?.message}`);
+  const bigJobA = `${doneTask(jess, sam)}/${randomUUID()}.jpg`;
+  const bigUpA = await jess.c.storage.from(JOBS).upload(bigJobA, jpeg(2.5 * 1024 * 1024), opts);
+  const n11 = await addNote(jess, 'Big copy');
+  const bigCopyA = await jess.c.storage.from(JOBS).copy(bigJobA, fileName(n11), { destinationBucket: BUCKET });
+  check(!bigUpA.error && Boolean(bigCopyA.error) && filesIn(n11) === 0,
+    'A: a 2.5 MB job photo copied into a note\'s folder is refused (a copy goes round the bucket\'s 2 MB limit)',
+    bigUpA.error?.message ?? bigCopyA.error?.message);
+  const pngCopyA = await jess.c.storage.from(BUCKET).copy(srcA, fileName(n11), { copyMetadata: false, metadata: { mimetype: 'image/png' } });
+  check(Boolean(pngCopyA.error) && filesIn(n11) === 0, 'A: a copy that says it is a PNG is refused (and round the JPEG-only rule)',
+    pngCopyA.error?.message);
 
   const samTry = await upload(sam, fileName(n1));
   let samMint = 'refused';
@@ -350,37 +481,12 @@ try {
   check(jobsAfter === jobsBefore && jobsAfter.startsWith('upload:ok attach:ok list:1'),
     'A: job photos upload, list and delete exactly as they did without the guard');
 } catch (e) {
-  failed += 1;
-  console.log(`FAIL: stopped early (${e instanceof Error ? e.message.split('\n')[0] : 'error'})`);
-} finally {
-  try {
-    if (swapped && carNotesOnDef) psql(carNotesOnDef);
-    if (!guardPresent()) {
-      psqlAs('supabase_admin', 'drop function if exists private.car_note_file_guard();');
-      psql(`begin;\n${GUARD_SQL}\ncommit;`);
-    }
-  } catch (e) {
+  if (!stopping) {
     failed += 1;
-    console.log(`FAIL: could not put the guard back (${e instanceof Error ? e.message.split('\n')[0] : 'error'})`);
+    console.log(`FAIL: stopped early (${e instanceof Error ? e.message.split('\n')[0] : 'error'})`);
   }
-  setSwitch(false);
-  const list = made.map((x) => `'${x}'`).join(', ') || "''";
-  const leftovers = psql(`select bucket_id || '|' || name from storage.objects where coalesce(owner_id, owner::text) in (${list})
-    or name like any (select t.id::text || '/%' from public.tasks t where t.created_by in (${list}))
-    or name like any (select c.id::text || '/%' from public.car_notes c where c.created_by in (${list}))`).split('\n').filter(Boolean);
-  for (const bucket of [BUCKET, JOBS]) {
-    const names = leftovers.filter((l) => l.startsWith(`${bucket}|`)).map((l) => l.slice(bucket.length + 1));
-    if (names.length) await admin.storage.from(bucket).remove(names);
-  }
-  psql(`delete from public.car_notes where created_by in (${list});
-    delete from public.task_photos where uploaded_by in (${list});
-    delete from public.task_log where staff_id in (${list});
-    delete from public.tasks where created_by in (${list});
-    delete from public.cars where rego = '${rego}';
-    delete from auth.users where id in (${list});`);
-  const left = psql(`select count(*) from storage.objects where coalesce(owner_id, owner::text) in (${list})`);
-  console.log(`Clean-up: ${made.length} test logins and their files removed${left === '0' ? '' : ` (${left} files left!)`}; car notes switched off;`
-    + ` guard ${guardPresent() ? 'in place' : 'MISSING'}.`);
+} finally {
+  await cleanUp();
 }
 console.log(`${passed} passed, ${failed} failed. Without the guard, ${seen.filter(Boolean).length} of ${seen.length} attempts got through.`);
 process.exit(failed ? 1 : 0);
