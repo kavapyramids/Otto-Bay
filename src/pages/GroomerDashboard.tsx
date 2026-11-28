@@ -39,8 +39,8 @@ export default function GroomerDashboard() {
   const [finishingId, setFinishingId] = useState<string | null>(null)
   // A finished job whose photos haven't all gone up: the dialog stays on "Retry photos" so none are lost silently.
   const [pending, setPending] = useState<PendingPhotos | null>(null)
-  const current = nowTask(state.tasks, state.staff, me.id)
-  const upNext = queue(state.tasks, state.staff, me.id).filter((t) => t.id !== current?.id)
+  const current = nowTask(state.tasks, state.staff, me.id, now)
+  const upNext = queue(state.tasks, state.staff, me.id, now).filter((t) => t.id !== current?.id)
   const done = doneToday(state.tasks, now, me.id)
   const isGroomer = can(me, 'startTask')
   const day = {

@@ -34,3 +34,13 @@ describe('rego search (handoff Phase 5, task 3)', () => {
     expect(openJob([done], 'GBA202')).toBeUndefined()
   })
 })
+
+describe('openJob and booked jobs (Phase 14)', () => {
+  const NOW = new Date('2026-11-28T20:00:00Z') // 29 Nov, 9am at the yard
+  it('ignores a job booked for a later day, offers it from its day', () => {
+    const booked = makeTask({ id: 'b', rego: 'GBA202', scheduledFor: '2026-11-30' })
+    expect(openJob([booked], 'GBA202', NOW)).toBeUndefined()
+    expect(openJob([{ ...booked, scheduledFor: '2026-11-29' }], 'GBA202', NOW)?.id).toBe('b')
+    expect(openJob([{ ...booked, scheduledFor: null }], 'GBA202', NOW)?.id).toBe('b')
+  })
+})

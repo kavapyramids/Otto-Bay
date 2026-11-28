@@ -2,7 +2,7 @@ import { startOfWeek, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
 import { inYard, lateMinutes, yardHour, yardMidnight } from '../lib/time.ts'
 import { isAdmin, staffName } from './permissions.ts'
-import { doneToday } from './queue.ts'
+import { doneToday, isLive } from './queue.ts'
 import type { Staff, Task } from './types.ts'
 
 /** The managers' report (Phase 4). Pure, so demo and live data give the same numbers. */
@@ -139,11 +139,11 @@ export interface TodaySummary {
 
 const JOB_STATUS: Partial<Record<Task['status'], JobStatus>> = { queued: 'waiting', in_progress: 'on_the_go', done: 'done' }
 
-/** Today's work in asked order: jobs still open (queued or on the go) and jobs finished since NZ midnight. */
+/** Today's work in asked order: jobs still open (queued, from their day, or on the go) and jobs finished since NZ midnight. */
 export function todayJobs(tasks: Task[], staff: Staff[], now: Date): JobRow[] {
   const finished = new Set(doneSince(tasks, yardMidnight(now).getTime()).map((t) => t.id))
   return tasks
-    .filter((t) => (t.status === 'done' ? finished.has(t.id) : t.status === 'queued' || t.status === 'in_progress'))
+    .filter((t) => (t.status === 'done' ? finished.has(t.id) : t.status === 'in_progress' || (t.status === 'queued' && isLive(t, now))))
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
     .map((t) => {
       return {

@@ -1,3 +1,4 @@
+import { format, parseISO } from 'date-fns'
 import type { JobRow } from '../domain/reports.ts'
 import { isBusy, upNext } from '../domain/queue.ts'
 import type { Role, Staff, Task } from '../domain/types.ts'
@@ -43,9 +44,12 @@ const ordinal = (n: number) => {
   return `${n}${suffix}`
 }
 
-/** A job's 0-based place in a named groomer's Up next, so Any-groomer jobs waiting ahead of it count. */
-export const placeInUpNext = (tasks: Task[], staff: Staff[], groomerId: string, taskId: string): number =>
-  upNext(tasks, staff, groomerId).findIndex((t) => t.id === taskId)
+/** A job's 0-based place in a named groomer's Up next (-1 for a job booked for a later day), so Any-groomer jobs waiting ahead of it count. */
+export const placeInUpNext = (tasks: Task[], staff: Staff[], groomerId: string, taskId: string, now: Date = new Date()): number =>
+  upNext(tasks, staff, groomerId, now).findIndex((t) => t.id === taskId)
+
+/** "Booked for Tue 1 Dec": the plain label for a job whose day hasn't come (the yard date, 'YYYY-MM-DD'). */
+export const bookedLabel = (scheduledFor: string): string => `Booked for ${format(parseISO(scheduledFor), 'EEE d MMM')}`
 
 /** After an edit: where the job now sits. `place` is its 0-based spot in upNext() (placeInUpNext); `busy` is a job in progress. */
 export function updatedMessage(name: string, place: number, busy: boolean): string {
