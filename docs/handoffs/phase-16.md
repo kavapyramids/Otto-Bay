@@ -1,6 +1,6 @@
 # Handoff: Phase 16 (car photos on notes, switched off)
 
-**Status: draft.** Written 26 Nov 2026. Refresh at the start of the phase. Loop rules: `loop-phases-12-19.md`.
+**Status: in progress** on branch `phase-16-car-notes`, started 28 Nov 2026. Loop rules: `loop-phases-12-19.md`.
 
 ## Goal
 When a groomer notes a dent or a scratch on a car, the app asks "Add a photo?" and the photo stays with that car's note, so it can go to the mechanic.
