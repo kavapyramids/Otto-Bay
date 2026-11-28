@@ -8,7 +8,7 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run",
+    "test": "vitest run && node --test scripts/create-admin.test.mjs",
     "test:watch": "vitest",
     "typecheck": "tsc -b",
     "test:e2e": "playwright test"

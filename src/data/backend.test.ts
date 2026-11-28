@@ -76,5 +76,12 @@ describe('demoAdmin (?admin, Phase 13)', () => {
     expect(demoAdmin({}, '?admin')).toBe(true)
     expect(demoAdmin({}, '')).toBe(false)
     expect(demoAdmin({ PROD: true }, '?admin')).toBe(false)
+    expect(demoAdmin({ PROD: true, VITE_DEMO_ADMIN: 'no' }, '?admin')).toBe(false)
+    // Only the end-to-end build sets this flag; without ?admin it still adds nothing.
+    expect(demoAdmin({ PROD: true, VITE_DEMO_ADMIN: 'yes' }, '?admin')).toBe(true)
+    expect(demoAdmin({ PROD: true, VITE_DEMO_ADMIN: 'yes' }, '')).toBe(false)
+    // A stray value is not the flag: only the exact 'yes' counts.
+    expect(demoAdmin({ PROD: true, VITE_DEMO_ADMIN: 'true' }, '?admin')).toBe(false)
+    expect(demoAdmin({ PROD: true, VITE_DEMO_ADMIN: 'YES' }, '?admin')).toBe(false)
   })
 })

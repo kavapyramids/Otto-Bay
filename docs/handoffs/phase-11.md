@@ -261,3 +261,12 @@ Each live step waits for Karlos's OK, in this order:
 Later, each with its own OK:
 - **Demo mode off** (`update private.settings set demo_mode = false;`) before Miles uses the board for real.
 - **The migration-history repair**, then **the GitHub integration** with config sync off (tasks 3.1 and 3.2 above). `supabase/config.toml` is never pushed to live.
+
+## Update, 29 Nov 2026 (Phase 17 check against the code)
+The "Not fixed" lists above are left as written on 22 Nov. Checked against the code on 29 Nov, these are in fact done:
+- **`task_log` has no index on `at`:** done. `supabase/migrations/20261201000000_audit_hardening.sql` creates `task_log_at` on `task_log (at desc)`.
+- **A production build falling back to demo mode:** done. `pickDataSource` in `src/data/backend.ts` throws "Ottobay is missing its Supabase settings, so it will not start." when `PROD` is set and the settings are missing (tested in `src/data/backend.test.ts`).
+- **The phone map:** done in Phase 12 (the map fits the screen and zooms).
+- **The SQL rules have no CI test, CI actions pinned by tag, the stale Phase 9 mock-up, the stale `docs/plan.md` section 2:** done in Phase 17, PR A (`phase-17-tests-ci`).
+
+Still open and where they go: `docs/handoffs/phase-17.md`.

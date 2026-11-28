@@ -17,7 +17,7 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 
 ## What Ottobay does
 
-**Finding your way round.** The tabs depend on who you are: the office sees **Office**, **Map** and **Calendar** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map**, **Calendar** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel. Your name at the top right opens a small menu: a groomer's shift status, **Profile**, **Send feedback** (Phase 15, not live yet) and **Sign out**.
+**Finding your way round.** The tabs depend on who you are: the office sees **Office**, **Map** and **Calendar** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map**, **Calendar** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel. Your name at the top right opens a small menu: a groomer's shift status, **Profile**, **Send feedback** and **Sign out**.
 
 **For the office (sales and managers)**
 - **Today so far** sits at the top of the Office page: jobs done, on the go and waiting as a row of squares, with the average wait, the average job time and how many finished on time. Tap it to drop down the **job chart**: one line per job, pale for the wait and dark for the job, with a Now line.
@@ -109,7 +109,13 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 8 | More groomers: jobs for a named groomer or Any groomer, "I'm on it", a Groomers panel, car notes | Done |
 | Phase 9 | A clearer layout: the Map tab, tabs by role, the Office board by groomer, Today so far with a job chart, Send a job panel, folded sections, recent activity, My jobs and a phone tab bar | Done |
 | Phase 10 | Profile page with Appearance (light, dark or match the device), work emails, PIN-only sign-in with 8-number PINs, Forgot PIN and "car is ready" emails (emails off until the email service is set up) | Done |
-| Phase 11 | Security audit and fixes: tighter sign-in limits, a demo switch for "Reset demo data", safer scripts, saves and photos that don't get lost, confirmations, an error screen, accessibility fixes (a phone-friendly map and database deploys from GitHub still to come) | In development |
+| Phase 11 | Security audit and fixes: tighter sign-in limits, a demo switch for "Reset demo data", safer scripts, saves and photos that don't get lost, confirmations, an error screen, accessibility fixes | Done |
+| Phase 12 | Ready for the iPad trial: a map that fits the screen and zooms, two yards, an empty live board | Done |
+| Phase 13 | A hidden admin login for KP that can do everything and edit everything | Done |
+| Phase 14 | Booked jobs: a Calendar tab, and a job joins the board on its day | Done |
+| Phase 15 | Feedback from the name menu, named or anonymous, with replies | Done |
+| Phase 16 | Damage notes with photos on cars, built in full but switched off until the paid Supabase plan | Done (switched off) |
+| Phase 17 | Clean-up and hardening: tests and CI first, then app and database fixes | In development |
 | Later | More branches, iPhone and Android apps | Later |
 
 The live app is at **https://groomers-bay.vercel.app** (also served at https://ottobay.vercel.app; sign in on the first address until the second is added to the robot check): each person enters their own PIN (or their work email and PIN), and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.

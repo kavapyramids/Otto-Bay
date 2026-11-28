@@ -10,4 +10,6 @@ interface ImportMetaEnv {
   readonly VITE_TURNSTILE_SITE_KEY?: string
   /** Web Push VAPID public key. Unset: "Turn on alerts" only asks for notifications, no push when closed. */
   readonly VITE_VAPID_PUBLIC_KEY?: string
+  /** 'yes' lets ?admin add the demo admin in a production build. Test builds only (npm run test:e2e); never set it in Vercel. */
+  readonly VITE_DEMO_ADMIN?: string
 }

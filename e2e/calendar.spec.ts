@@ -76,6 +76,8 @@ test('a booked job is in the Calendar, off the board, then lands on its day and 
   // Past yard midnight on its day: on the board, in Up next, and startable.
   await page.clock.fastForward(justAfterYardMidnight(day) - Date.now())
   await openTab(page, 'Office')
+  // On a phone the Any groomer column is folded, and the fold opens by itself only if the job was already live when the page drew.
+  await lane(page, 'Any groomer')
   await expect(cardIn(page, 'GBZ901').first()).toBeVisible()
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
@@ -105,7 +107,8 @@ test('a booked job can be cancelled from the Calendar, after being asked', async
   const ask = page.getByRole('group', { name: 'Are you sure?' })
   await expect(ask).toBeVisible()
   await ask.getByRole('button', { name: 'Cancel job' }).click()
-  await expect(page.getByText('GBZ902')).toHaveCount(0)
+  // The card is gone. (Not getByText: the "Cancelled Groom car GBZ902." message names the rego too, so that count depends on timing.)
+  await expect(page.getByRole('button', { name: 'Cancel Groom car GBZ902' })).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('Cancelled')
 })
 

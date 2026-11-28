@@ -2,6 +2,8 @@
 
 > **Note (22 Nov 2026):** this is the original plan, kept for the rules in section 2. The product has grown since (more than one groomer, Phases 1 to 10 live, Phase 11 in progress): the handoffs in `docs/handoffs/` are the current record, and `docs/handoffs/session-notes.md` holds the decisions.
 
+> **Note (29 Nov 2026, Phase 17):** section 2 was checked against `queueOrder` and `upNext` in `supabase/functions/_shared/alertRules.ts` and still matches the app (one queue and lock per groomer, Any-groomer jobs first in Up next). The line above is out of date: Phases 1 to 16 are done (Phase 16 switched off) and Phase 17 is in progress. Booked jobs (Phase 14) also stay off the board until their day, which section 2 does not mention. The other sections are the original plan and were not re-read.
+
 Last updated: 20 November 2026 (**v4, final, ready to build**)
 Owner: **KP Enterprise**, a partnership (not a company) between Karlos (developer) and Eyad (marketing, sales and voice of the app)
 Code: GitHub `kavapyramids/Groomers-Bay`, KP Enterprise's GitHub account. It stays there.

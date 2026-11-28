@@ -8,12 +8,14 @@ on:
 permissions:
   contents: read
 
+# Every action is pinned to a full commit SHA (the tag it came from is in the comment), so a moved tag can't change what runs.
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm
@@ -24,3 +26,28 @@ jobs:
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  # The database rules (pgTAP) and the Storage proof, on a throwaway local Supabase stack. No secrets: the stack makes its
+  # own keys. Nothing here touches the live project.
+  # Needs the full checkout with HEAD: the car-note proof restores a trigger with `git show HEAD:`. Keep it the last step.
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      # Pinned to the exact CLI the Storage proof was written against: the CLI decides which Storage and Postgres images
+      # start. Raise it on purpose, then re-run the proof (scripts/check-car-note-files.mjs says why).
+      - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
+        with:
+          version: 2.122.0
+      # Only what the tests use: Postgres, Auth, the REST API, Storage and the gateway in front of them.
+      - run: supabase start -x studio,imgproxy,mailpit,logflare,vector,edge-runtime,postgres-meta,realtime
+      - run: supabase test db
+      - run: node scripts/check-claim-race.mjs
+      # Last: it briefly drops and puts back the car-note file guard trigger (it reads the migration from git HEAD).
+      - run: npm ci
+      - run: node scripts/check-car-note-files.mjs
