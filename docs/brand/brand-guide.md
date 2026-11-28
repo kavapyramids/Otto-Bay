@@ -70,7 +70,7 @@ Free is a leafy green so it never reads as teal.
 - **Outfit** (`display`) for screen titles, the groomer's current task and big numbers. Round and open, like the logo.
 - **Inter** (`sans`) for everything else.
 - **JetBrains Mono** (`mono`) for regos, times and countdowns, so characters line up and an O never looks like a 0. Regos are always upper case: `PLQ219`.
-- All three load from Google Fonts.
+- All three are served from the site itself (`public/fonts`, Latin subset, SIL Open Font Licence; see the README there). Nothing loads from Google.
 
 ## Shape and spacing
 

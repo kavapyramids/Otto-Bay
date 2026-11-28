@@ -218,7 +218,7 @@ Worked out from the git log and diff on `phase-11-security-audit` (`9a030b1..HEA
 | M8 | Fixed | `create-logins.mjs` needs `--project <ref>`, skips turned-off logins, makes 8-number PINs. Script header and the `--project` check in the script; no automated test. |
 | M9 | Fixed | Sign-out always unsubscribes locally. Unit test (`notify.test.ts`). |
 | M10 | Fixed | Only SQLSTATE `P0001`, `22023` and `42501` with a written message are shown; anything else is "Something went wrong. Try again." Unit tests (`words.test.ts`, `supabaseStore.test.ts`). |
-| M11 | Not fixed | Fonts still load from Google. Self-hosting the three families and dropping Google from the CSP is still to do. |
+| M11 | Fixed 29 Nov 2026 (Phase 17, PR B) | Fonts are served from `public/fonts` and Google is out of the CSP. Was: fonts loaded from Google. |
 | M12 | Fixed | The car form is keyed on the car's bay, colour and make. Unit test (`YardMap.test.tsx`). |
 | M13 | Fixed | Cancel job, Put back in queue and Give to another groomer ask first. Unit tests (`OfficeDashboard.test.tsx`). |
 | M14 | Fixed | `ErrorScreen.tsx` error boundary and a catch-all route. Unit test (`Frame.test.tsx` renders a crashing page inside `ErrorScreen` as the router's error boundary). |
@@ -226,7 +226,7 @@ Worked out from the git log and diff on `phase-11-security-audit` (`9a030b1..HEA
 | M16 | Partly | Photo links are signed again when a tab comes back to the front after 50 minutes (`PhotoThumbs.test.tsx`). **Not fixed:** thumbnails still download the full 1600px photo. |
 | M17 | Fixed | The finish note is capped at 500 characters on screen and in the demo store (`cleanFinishNote`). Unit test (`queue.test.ts`). |
 | M18 | Fixed (suspected bug) | "Show older jobs" drops rows it already has. Unit test (`History.test.tsx`); the original repeat was never reproduced. |
-| M19 | Partly | Fixed: placeholder contrast, empty bay outline colour, Grey car colour (white text now 4.76:1), alert banner (pauses on hover or focus, 44px close button), result messages announced and focus to a failed form, skip link, a title per page. **Not done:** arrow-key movement on the map (the bays handle Enter and Space only, so it is still about 40 tab stops). **Not checked:** whether the Grey car now passes 4.5:1 for white text, and the rego search tap on a real iPhone (the code now closes on an outside tap; Karlos to try it). |
+| M19 | Partly | Fixed: placeholder contrast, empty bay outline colour, Grey car colour (white text now 4.76:1), alert banner (pauses on hover or focus, 44px close button), result messages announced and focus to a failed form, skip link, a title per page. **Done 29 Nov 2026 (Phase 17, PR B):** the map is one tab stop with arrow keys, Home and End; white on the Grey car is 4.76:1, which passes 4.5:1. **Not checked:** the rego search tap on a real iPhone (the code now closes on an outside tap; Karlos to try it). |
 
 ### Review rounds (22 Nov 2026)
 Three reviewers who wrote none of the code read the fixes, then round-2 fixes went in (`44fb13e`, `92dc84d`, merged in `b718f50`).

@@ -141,7 +141,7 @@ VITE_DATA_SOURCE=demo npm run build
 npm run preview
 ```
 
-Open the address it prints (http://localhost:4173). Everything works from the laptop, with the sample week of jobs; RJ's **Reset demo data** puts it back. On Windows PowerShell, set the variable first with `$env:VITE_DATA_SOURCE = "demo"`, then run `npm run build`. The fonts need internet, so offline it falls back to the system font.
+Open the address it prints (http://localhost:4173). Everything works from the laptop, with the sample week of jobs; RJ's **Reset demo data** puts it back. On Windows PowerShell, set the variable first with `$env:VITE_DATA_SOURCE = "demo"`, then run `npm run build`. The fonts are served from `public/fonts`, so it looks the same offline.
 
 | Command | What it does |
 |---|---|
