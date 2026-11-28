@@ -1,7 +1,8 @@
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { photoProblem } from '../domain/photos.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
@@ -24,6 +25,30 @@ const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false }
 function checkBookedDay(day: string, now: Date): void {
   const problem = bookedDayProblem(day, yardDate(now))
   if (problem) throw new Error(problem)
+}
+
+/**
+ * Feedback (Phase 15) is kept under its own key, apart from the sample data, so Reset demo data leaves it alone.
+ * An anonymous item has no staffId and no time, and the daily count has only the person and the day, never an item.
+ */
+export const FEEDBACK_KEY = 'groomers-bay-demo-feedback-v1'
+/** Besides the admin, the sample people who read feedback (the database flags them in private.feedback_readers). */
+const DEMO_FEEDBACK_READERS = ['eyad']
+
+interface StoredFeedback {
+  id: string
+  body: string
+  kind: FeedbackKind | null
+  status: FeedbackStatus
+  day: string
+  at: string | null
+  staffId: string | null
+  replies: { id: string; body: string; at: string; authorId: string; seenAt: string | null }[]
+}
+interface StoredFeedbackBook {
+  items: StoredFeedback[]
+  /** Sends today per person: { day, n }. Past days are dropped on each send. */
+  sends: Record<string, { day: string; n: number }>
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -142,6 +167,52 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     const task = state.tasks.find((t) => t.id === taskId)
     if (!task) throw new Error(`Unknown task: ${taskId}`)
     return task
+  }
+
+  function readFeedbackBook(): StoredFeedbackBook {
+    try {
+      const book = JSON.parse(storage.getItem(FEEDBACK_KEY) ?? 'null') as StoredFeedbackBook | null
+      if (book && Array.isArray(book.items) && book.sends) return book
+    } catch {
+      // Deliberate: unreadable demo feedback counts as none.
+    }
+    return { items: [], sends: {} }
+  }
+
+  const writeFeedbackBook = (book: StoredFeedbackBook) => storage.setItem(FEEDBACK_KEY, JSON.stringify(book))
+
+  const readsFeedback = (me: Staff): boolean => isAdmin(me) || DEMO_FEEDBACK_READERS.includes(me.id)
+
+  /** Same refusal as the feedback functions in the database. */
+  function requireReader(me: Staff): void {
+    if (!readsFeedback(me)) throw new Error('Only feedback readers can do that.')
+  }
+
+  /** The stored book as the app sees it for `me`: a reader sees all of it, anyone else only their own named feedback. */
+  function feedbackFor(me: Staff, onlyMine: boolean): FeedbackItem[] {
+    const state = read()
+    const name = (id: string) => displayName(state.staff.find((s) => s.id === id) ?? { name: 'Someone', role: 'sales' })
+    const visible = readFeedbackBook().items.filter((f) => (readsFeedback(me) && !onlyMine) || f.staffId === me.id)
+    const items = visible.map((f): FeedbackItem => ({
+      id: f.id,
+      body: f.body,
+      kind: f.kind,
+      status: f.status,
+      day: f.day,
+      at: f.at,
+      anonymous: f.staffId === null,
+      mine: f.staffId !== null && f.staffId === me.id,
+      senderName: f.staffId === null ? null : name(f.staffId),
+      replies: f.replies.map((r) => ({ id: r.id, body: r.body, at: r.at, seen: r.seenAt !== null, mine: f.staffId === me.id, authorName: name(r.authorId) })),
+    }))
+    // Newest day first, then newest time; anonymous rows (no time) last within a day.
+    return items.sort((a, b) => b.day.localeCompare(a.day) || (b.at ?? '').localeCompare(a.at ?? ''))
+  }
+
+  function findFeedback(book: StoredFeedbackBook, id: string): StoredFeedback {
+    const item = book.items.find((f) => f.id === id)
+    if (!item) throw new Error('Unknown feedback.')
+    return item
   }
 
   function checkParking(state: AppState, car: Car): void {
@@ -403,6 +474,67 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     // Demo mode has no push service: alerts reach an open app or a background tab only.
     async savePushDevice() {},
     async removePushDevice() {},
+
+    async canReadFeedback(staffId) {
+      return readsFeedback(actor(read(), staffId))
+    },
+
+    async sendFeedback(staffId, { body, anonymous, kind }) {
+      const me = actor(read(), staffId)
+      refuse(feedbackProblem(body))
+      if (kind !== null && !KINDS.includes(kind)) throw new Error('Pick Bug, Idea or Like, or leave it blank.')
+      const book = readFeedbackBook()
+      const day = yardDate(now())
+      const before = book.sends[me.id]
+      const n = (before?.day === day ? before.n : 0) + 1
+      if (n > FEEDBACK_PER_DAY) throw new Error(DAILY_LIMIT_WORDS)
+      const item: StoredFeedback = {
+        id: crypto.randomUUID(),
+        body: body.trim(),
+        kind,
+        status: 'received',
+        day,
+        at: anonymous ? null : now().toISOString(),
+        staffId: anonymous ? null : me.id,
+        replies: [],
+      }
+      writeFeedbackBook({ items: [...book.items, item], sends: { ...book.sends, [me.id]: { day, n } } })
+    },
+
+    async myFeedback(staffId) {
+      return feedbackFor(actor(read(), staffId), true)
+    },
+
+    async feedbackInbox(staffId) {
+      return feedbackFor(actor(read(), staffId), false)
+    },
+
+    async replyFeedback(staffId, feedbackId, body) {
+      const me = actor(read(), staffId)
+      requireReader(me)
+      refuse(feedbackProblem(body))
+      const book = readFeedbackBook()
+      const target = findFeedback(book, feedbackId)
+      if (target.staffId === null) throw new Error("We can't reply to anonymous feedback.")
+      const reply = { id: crypto.randomUUID(), body: body.trim(), at: now().toISOString(), authorId: me.id, seenAt: null }
+      writeFeedbackBook({ ...book, items: book.items.map((f) => (f === target ? { ...f, replies: [...f.replies, reply] } : f)) })
+    },
+
+    async setFeedbackStatus(staffId, feedbackId, status) {
+      requireReader(actor(read(), staffId))
+      if (!STATUSES.includes(status)) throw new Error('Pick Received, Working on it or Fixed.')
+      const book = readFeedbackBook()
+      const target = findFeedback(book, feedbackId)
+      writeFeedbackBook({ ...book, items: book.items.map((f) => (f === target ? { ...f, status } : f)) })
+    },
+
+    async markFeedbackSeen(staffId) {
+      const me = actor(read(), staffId)
+      const seenAt = now().toISOString()
+      const book = readFeedbackBook()
+      const items = book.items.map((f) => (f.staffId === me.id ? { ...f, replies: f.replies.map((r) => ({ ...r, seenAt: r.seenAt ?? seenAt })) } : f))
+      writeFeedbackBook({ ...book, items })
+    },
 
     async demoMode() {
       return true

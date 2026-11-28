@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest'
+import { FEEDBACK_MAX, feedbackProblem, inboxOrder, STATUS_WORDS, KIND_WORDS, unseenCount, type FeedbackItem, type FeedbackReply } from './feedback.ts'
+
+const reply = (over: Partial<FeedbackReply> = {}): FeedbackReply => ({ id: 'r1', body: 'Thanks', at: '2026-11-28T10:00:00Z', seen: false, mine: true, authorName: 'Eyad', ...over })
+const item = (over: Partial<FeedbackItem> = {}): FeedbackItem => ({
+  id: 'f1', body: 'The map is slow', kind: null, status: 'received', day: '2026-11-28', at: '2026-11-28T09:00:00Z',
+  anonymous: false, mine: true, senderName: 'Rosie', replies: [], ...over,
+})
+
+describe('feedbackProblem: the same words as the database', () => {
+  it('a blank or spaces-only text is refused', () => {
+    expect(feedbackProblem('')).toBe('Write something first.')
+    expect(feedbackProblem(' \n\t ')).toBe('Write something first.')
+  })
+  it('over 1000 characters after trimming is refused; exactly 1000 is fine', () => {
+    expect(feedbackProblem('a'.repeat(FEEDBACK_MAX))).toBeNull()
+    expect(feedbackProblem(`  ${'a'.repeat(FEEDBACK_MAX)}  `)).toBeNull()
+    expect(feedbackProblem('a'.repeat(FEEDBACK_MAX + 1))).toBe('Keep it to 1000 characters or fewer.')
+  })
+  it('counts characters, not UTF-16 units', () => {
+    expect(feedbackProblem('😀'.repeat(FEEDBACK_MAX))).toBeNull()
+  })
+})
+
+describe('words', () => {
+  it('statuses and kinds', () => {
+    expect(STATUS_WORDS).toEqual({ received: 'Received', working: 'Working on it', fixed: 'Fixed' })
+    expect(KIND_WORDS).toEqual({ bug: 'Bug', idea: 'Idea', like: 'Like' })
+  })
+})
+
+describe('unseenCount', () => {
+  it('counts replies to my feedback that I have not seen', () => {
+    const items = [item({ replies: [reply(), reply({ id: 'r2', seen: true })] }), item({ id: 'f2', replies: [reply({ id: 'r3' })] })]
+    expect(unseenCount(items)).toBe(2)
+  })
+  it('ignores replies that are not to my feedback (a reader sees all of them)', () => {
+    expect(unseenCount([item({ mine: false, replies: [reply({ mine: false })] })])).toBe(0)
+  })
+  it('is 0 for nothing', () => expect(unseenCount([])).toBe(0))
+})
+
+describe('inboxOrder', () => {
+  it('puts unanswered named feedback first, then the newest', () => {
+    const answered = item({ id: 'a', day: '2026-11-28', at: '2026-11-28T12:00:00Z', replies: [reply()] })
+    const olderUnanswered = item({ id: 'b', day: '2026-11-26', at: '2026-11-26T09:00:00Z' })
+    const newerUnanswered = item({ id: 'c', day: '2026-11-27', at: '2026-11-27T09:00:00Z' })
+    const anon = item({ id: 'd', anonymous: true, mine: false, senderName: null, at: null, day: '2026-11-28' })
+    expect(inboxOrder([answered, olderUnanswered, anon, newerUnanswered]).map((i) => i.id)).toEqual(['c', 'b', 'a', 'd'])
+  })
+  it('within a day, named rows go by time and anonymous rows (no time) go last, in the order given', () => {
+    const named = item({ id: 'n', replies: [reply()], at: '2026-11-28T08:00:00Z' })
+    const a1 = item({ id: 'a1', anonymous: true, at: null, replies: [] })
+    const a2 = item({ id: 'a2', anonymous: true, at: null, replies: [] })
+    expect(inboxOrder([a1, named, a2]).map((i) => i.id)).toEqual(['n', 'a1', 'a2'])
+  })
+  it('does not change the list it is given', () => {
+    const list = [item({ id: 'x', replies: [reply()] }), item({ id: 'y' })]
+    inboxOrder(list)
+    expect(list.map((i) => i.id)).toEqual(['x', 'y'])
+  })
+})

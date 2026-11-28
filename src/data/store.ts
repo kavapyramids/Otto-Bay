@@ -2,6 +2,7 @@ import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
 import type { Car, CarStatus, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Yard } from '../domain/types.ts'
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
+import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
 
 /**
  * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
@@ -91,6 +92,13 @@ export interface MyProfile {
   emailReadyAlerts: boolean
 }
 
+/** What the feedback form sends. `kind` is null when the sender picked none. */
+export interface FeedbackDraft {
+  body: string
+  anonymous: boolean
+  kind: FeedbackKind | null
+}
+
 export interface DataStore {
   load(): Promise<AppState>
   /** When the groomer it's for is busy, `choice` is required (the one-job lock). Any groomer never needs one. */
@@ -157,6 +165,24 @@ export interface DataStore {
   savePushDevice(staffId: string, device: PushDevice): Promise<void>
   /** Stop push alerts to this device. No-op in demo mode. */
   removePushDevice(staffId: string, endpoint: string): Promise<void>
+  /**
+   * Feedback (Phase 15) is fetched when a screen needs it: never in AppState, not on Realtime.
+   * Whether the signed-in person reads all feedback (the admin, and people flagged in the database). A fact from
+   * can_read_feedback(), not a role rule.
+   */
+  canReadFeedback(staffId: string): Promise<boolean>
+  /** Sends feedback with the person's name or anonymously (anonymous keeps no sender and no time). Refused after 10 a day. */
+  sendFeedback(staffId: string, draft: FeedbackDraft): Promise<void>
+  /** The person's own named feedback with its replies, newest first. Anonymous feedback is never listed: nothing ties it to them. */
+  myFeedback(staffId: string): Promise<FeedbackItem[]>
+  /** Everything, with its replies, newest first. Readers only (anyone else would get just their own). */
+  feedbackInbox(staffId: string): Promise<FeedbackItem[]>
+  /** A reader replies to named feedback. */
+  replyFeedback(staffId: string, feedbackId: string, body: string): Promise<void>
+  /** A reader sets Received, Working on it or Fixed. */
+  setFeedbackStatus(staffId: string, feedbackId: string, status: FeedbackStatus): Promise<void>
+  /** The person has looked at My feedback: every reply to their own feedback is now seen (the dot goes). */
+  markFeedbackSeen(staffId: string): Promise<void>
   /** Whether this board still holds sample data, so the GM may reset it (public.demo_mode; always true in demo mode). */
   demoMode(staffId: string): Promise<boolean>
   /** Restores the starting demo data. */

@@ -1,9 +1,11 @@
 import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
+import type { FeedbackItem } from '../domain/feedback.ts'
 import { HISTORY_PAGE } from '../domain/history.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
 import { rangeStart } from '../domain/reports.ts'
 import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
+import { toFeedbackItems } from './feedbackRows.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type MyProfile } from './store.ts'
 
@@ -119,6 +121,20 @@ export function createSupabaseStore(db: Db): DataStore {
     const { data: row, error } = await db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle()
     if (error) throw new Error(dbErrorWords(error))
     return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false }
+  }
+
+  /**
+   * Feedback and its replies, newest day first (named rows by time, anonymous rows last).
+   * ponytail: the first 1000 rows of each (the project's max rows); page it when feedback passes that.
+   */
+  async function readFeedback(onlyMine: boolean): Promise<FeedbackItem[]> {
+    const list = db.from('feedback_list').select('*')
+    const replies = db.from('feedback_reply_list').select('*')
+    const [rows, answers] = await Promise.all([
+      (onlyMine ? list.eq('mine', true) : list).order('created_on', { ascending: false }).order('created_at', { ascending: false, nullsFirst: false }),
+      (onlyMine ? replies.eq('mine', true) : replies).order('created_at'),
+    ])
+    return toFeedbackItems(check(rows), check(answers))
   }
 
   return {
@@ -273,6 +289,30 @@ export function createSupabaseStore(db: Db): DataStore {
     },
     async removePushDevice(_staffId, endpoint) {
       check(await db.rpc('remove_push_subscription', { p_endpoint: endpoint }))
+    },
+
+    // Feedback is read on demand (never in load()); each write acts for the signed-in person only.
+    async canReadFeedback() {
+      return check(await db.rpc('can_read_feedback')) === true
+    },
+
+    async sendFeedback(_staffId, { body, anonymous, kind }) {
+      check(await db.rpc('send_feedback', { p_body: body, p_anonymous: anonymous, ...(kind && { p_kind: kind }) }))
+    },
+
+    myFeedback: () => readFeedback(true),
+    feedbackInbox: () => readFeedback(false),
+
+    async replyFeedback(_staffId, feedbackId, body) {
+      check(await db.rpc('reply_feedback', { p_feedback: feedbackId, p_body: body }))
+    },
+
+    async setFeedbackStatus(_staffId, feedbackId, status) {
+      check(await db.rpc('set_feedback_status', { p_feedback: feedbackId, p_status: status }))
+    },
+
+    async markFeedbackSeen() {
+      check(await db.rpc('mark_feedback_seen'))
     },
 
     async demoMode() {
