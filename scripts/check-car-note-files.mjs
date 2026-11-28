@@ -101,6 +101,11 @@ async function mint(who, name, upsert = false) {
   return data.token;
 }
 const useLink = (who, name, token, blob = jpeg()) => who.c.storage.from(BUCKET).uploadToSignedUrl(name, token, blob, opts);
+// Removes a folder's files (service role), so a Part B attempt doesn't use up the next one's daily allowance.
+async function clearFolder(folder) {
+  const names = psql(`select name from storage.objects where bucket_id = '${BUCKET}' and name like '${folder}/%'`).split('\n').filter(Boolean);
+  if (names.length) await admin.storage.from(BUCKET).remove(names);
+}
 async function download(who, name) {
   const { data, error } = await who.c.storage.from(BUCKET).download(name);
   if (error) return null;
@@ -163,12 +168,14 @@ try {
   const raceNote = await addNote(kim, 'B race');
   await Promise.all(Array.from({ length: 10 }, () => upload(kim, fileName(raceNote))));
   note(filesIn(raceNote) > 4, '10 uploads at once into one folder', `${filesIn(raceNote)} landed, the cap is 4`);
+  await clearFolder(raceNote);
 
   const linkNote = await addNote(kim, 'B links');
   const linkNames = Array.from({ length: 10 }, () => fileName(linkNote));
   const tokens = await Promise.all(linkNames.map((nm) => mint(kim, nm)));
   await Promise.all(linkNames.map((nm, i) => useLink(kim, nm, tokens[i])));
   note(filesIn(linkNote) > 4, '10 signed upload links made inside the window, then used', `${filesIn(linkNote)} landed`);
+  await clearFolder(linkNote);
 
   const lateNote = await addNote(kim, 'B late');
   const lateName = fileName(lateNote);
