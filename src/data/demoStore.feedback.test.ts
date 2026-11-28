@@ -66,7 +66,7 @@ describe('sending', () => {
     expect(ids).toEqual([...ids].sort())
   })
 
-  it('cleans invisible characters like the database', async () => {
+  it('trims invisible characters off both ends like the database', async () => {
     await expect(send('rosie', '\u200B\uFEFF')).rejects.toThrow('Write something first.')
     await send('rosie', '\u200BThe map\u00A0')
     expect((await store.myFeedback('rosie'))[0].body).toBe('The map')
@@ -228,5 +228,13 @@ describe('reader logins (advisor default)', () => {
     await store.resetPin('karlos', 'eyad')
     await store.setWorkEmail('karlos', 'eyad', 'eyad@example.com')
     await store.resetPin('tracy', 'charlie')
+  })
+
+  it('a reader who is a general manager still sets their own work email; a manager still cannot set it', async () => {
+    await store.updateStaff('rj', 'eyad', { name: 'Eyad', role: 'gm' })
+    await store.setWorkEmail('eyad', 'eyad', 'eyad@example.com')
+    expect((await store.myProfile('eyad')).workEmail).toBe('eyad@example.com')
+    await expect(store.setWorkEmail('tracy', 'eyad', 'boss@example.com')).rejects.toThrow('Only a general manager can change or appoint managers.')
+    await expect(store.setWorkEmail('rj', 'eyad', 'boss@example.com')).rejects.toThrow('This login is managed by KP Enterprise.')
   })
 })

@@ -41,7 +41,7 @@ describe('words', () => {
   it('the form, the inbox and the shop limit', () => {
     expect(SENT_THANKS).toBe("Thanks. We've got it. Replies to named feedback show under My feedback on your Profile.")
     expect(ANONYMOUS_NOTICE).toBe(
-      "Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you.",
+      "Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you. The people who run Ottobay's servers could still work out when it was sent and who sent it.",
     )
     expect(INBOX_ANONYMOUS_NOTE).toBe("Anonymous feedback shows here the day after it's sent.")
     expect(SHOP_LIMIT_WORDS).toBe("That's enough anonymous feedback for today. Send it with your name, or try again tomorrow.")

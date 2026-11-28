@@ -43,7 +43,7 @@ describe('the feedback form', () => {
     const { store, user } = await open()
     expect(screen.queryByText(/Anonymous feedback is saved/)).toBeNull()
     await user.click(screen.getByRole('checkbox', { name: 'Keep it anonymous' }))
-    expect(screen.getByText("Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you.")).toBeTruthy()
+    expect(screen.getByText("Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you. The people who run Ottobay's servers could still work out when it was sent and who sent it.")).toBeTruthy()
     await user.type(screen.getByLabelText('Your feedback'), 'Quietly')
     await user.click(screen.getByRole('button', { name: 'Send feedback' }))
     await waitFor(() => expect(screen.getByRole('status').textContent).toBe("Thanks. We've got it. Replies to named feedback show under My feedback on your Profile."))

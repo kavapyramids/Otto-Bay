@@ -193,6 +193,8 @@ select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*
   'a reader doesn''t see today''s anonymous feedback');
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_items(false)'),
   (select count(*)::text from public.feedback where staff_id is not null), 'but sees today''s named feedback at once');
+select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000009', 'select count(*)::text from public.feedback_items(false) where anonymous'), '0',
+  'nor does the admin see today''s anonymous feedback');
 update public.feedback set created_on = created_on - 1 where staff_id is null;
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_items(false) where anonymous'),
   (select count(*)::text from public.feedback where staff_id is null), 'and sees yesterday''s anonymous feedback');
@@ -207,6 +209,8 @@ select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005',
   $$select row(anonymous, mine, sender_name)::text from public.feedback_items(false) where body = 'Ed''s anonymous note'$$),
   '(t,f,)', 'a reader''s own anonymous send is not theirs: not mine, no name');
 select is(pg_temp.body_set('cccccccc-1500-4000-8000-000000000005', true), '', 'and is not in their own list');
+select is(pg_temp.body_set('cccccccc-1500-4000-8000-000000000009', null), 'Karlos''s own note',
+  'p_mine null reads like true: the admin gets only their own feedback');
 
 -- No direct reads: not the rows, not the system columns (xmin, ctid, tableoid would hint at when a row was sent).
 select is(pg_temp.try_as(w, format('select %s from %s', c, t)), '42501: permission denied for table ' || split_part(t, '.', 2),
@@ -295,6 +299,25 @@ select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*
   'a reader sees every reply');
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_reply_items(false) where mine'), '0',
   'none of them marked as replies to the reader''s own feedback');
+select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_reply_items(null)'), '0',
+  'p_mine null reads like true: a reader gets only replies to their own feedback');
+
+-- An anonymous row the readers can't see yet (sent today) is unknown to reply_feedback and set_feedback_status too.
+select is(pg_temp.send('cccccccc-1500-4000-8000-000000000003', 'Fresh anonymous note', true), 'ok', 'Sal sends one anonymously today');
+select is(pg_temp.try_as(w, format('select public.reply_feedback(%L, %L)', pg_temp.fid('Fresh anonymous note'), 'Thanks')),
+  'P0001: Unknown feedback.', 'a reply to today''s anonymous row is unknown feedback, for the ' || n)
+from (values ('cccccccc-1500-4000-8000-000000000005'::uuid, 'reader'), ('cccccccc-1500-4000-8000-000000000009'::uuid, 'admin')) v (w, n);
+select is(pg_temp.try_as(w, format('select public.set_feedback_status(%L, %L)', pg_temp.fid('Fresh anonymous note'), 'fixed')),
+  'P0001: Unknown feedback.', 'so is setting its status, for the ' || n)
+from (values ('cccccccc-1500-4000-8000-000000000005'::uuid, 'reader'), ('cccccccc-1500-4000-8000-000000000009'::uuid, 'admin')) v (w, n);
+select is((select status::text from public.feedback where body = 'Fresh anonymous note'), 'received', 'and its status is unchanged');
+update public.feedback set created_on = created_on - 1 where body = 'Fresh anonymous note';
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000005',
+  format('select public.set_feedback_status(%L, %L)', pg_temp.fid('Fresh anonymous note'), 'working')), 'ok',
+  'from the next yard day the reader sets its status');
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000005',
+  format('select public.reply_feedback(%L, %L)', pg_temp.fid('Fresh anonymous note'), 'Thanks')),
+  'P0001: We can''t reply to anonymous feedback.', 'and gets the ordinary anonymous refusal for a reply');
 
 -- A reply you wrote to your own feedback is not new to you.
 select is(pg_temp.send('cccccccc-1500-4000-8000-000000000005', 'Ed''s named note', false), 'ok', 'the reader sends one with his name');
@@ -385,6 +408,27 @@ from (values ('anon'), ('authenticated'), ('public')) w (r),
      (values ('delete'), ('truncate'), ('trigger')) p (p);
 select ok(has_table_privilege('service_role', t, 'select'), 'the service role can read ' || t || ' (for a later email function)')
 from (values ('public.feedback'), ('public.feedback_replies')) v (t);
+select ok(not has_table_privilege('service_role', t, p), 'the service role has no ' || p || ' on ' || t)
+from (values ('public.feedback'), ('public.feedback_replies')) v (t),
+     (values ('insert'), ('update'), ('delete'), ('truncate'), ('references'), ('trigger')) p (p);
+create function pg_temp.try_service(p_sql text) returns text language plpgsql as $$
+begin
+  execute 'set local role service_role';
+  begin
+    execute p_sql;
+  exception when others then
+    execute 'reset role';
+    return sqlstate || ': ' || sqlerrm;
+  end;
+  execute 'reset role';
+  return 'ok';
+end $$;
+select is(pg_temp.try_service($$insert into public.feedback (body, created_on) values ('Service', current_date)$$),
+  '42501: permission denied for table feedback', 'the service role can''t insert feedback');
+select is(pg_temp.try_service($$update public.feedback set status = 'fixed'$$),
+  '42501: permission denied for table feedback', 'nor update it');
+select is(pg_temp.try_service($$delete from public.feedback_replies$$),
+  '42501: permission denied for table feedback_replies', 'nor delete replies');
 create function pg_temp.count_as_service(p_table text) returns bigint language plpgsql as $$
 declare
   v bigint;
@@ -472,6 +516,23 @@ select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.
   'a manager still resets a groomer who isn''t a reader');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000007'', ''ann@example.test'')'), 'ok',
   'and sets their work email');
+-- A general manager who is a reader (Gil): their own work email is under the ordinary rules, and a caller who
+-- couldn't manage them anyway gets the ordinary refusal, so it doesn't learn that they read feedback.
+insert into auth.users (id, email, created_at) values ('cccccccc-1500-4000-8000-00000000000a', 'fgmreader@groomersbay.test', now());
+insert into public.staff (id, login, name, role, rank) values ('cccccccc-1500-4000-8000-00000000000a', 'fgmreader', 'Gil', 'gm', 3);
+insert into private.feedback_readers (staff_id) values ('cccccccc-1500-4000-8000-00000000000a');
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-00000000000a', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''gil@example.test'')'), 'ok',
+  'a general manager who is a reader sets their own work email');
+select is((select work_email from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-00000000000a'), 'gil@example.test', 'and it is stored');
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.log_pin_reset(''cccccccc-1500-4000-8000-00000000000a'')'),
+  'P0001: Only a general manager can reset a manager''s PIN.', 'a manager resetting a reader who is a general manager gets the ordinary rank refusal');
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''boss@example.test'')'),
+  'P0001: Only a general manager can change or appoint managers.', 'and setting their work email gets the ordinary refusal too');
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.log_pin_reset(''cccccccc-1500-4000-8000-00000000000a'')'),
+  '42501: This login is managed by KP Enterprise.', 'another general manager still can''t reset their PIN');
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''boss@example.test'')'),
+  '42501: This login is managed by KP Enterprise.', 'nor set their work email');
+select is((select work_email from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-00000000000a'), 'gil@example.test', 'which is unchanged');
 select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r || ' keeps its execute right on ' || f)
 from (values ('anon'), ('authenticated')) w (r), (values ('public.log_pin_reset(uuid)'), ('public.set_work_email(uuid, text)')) v (f);
 

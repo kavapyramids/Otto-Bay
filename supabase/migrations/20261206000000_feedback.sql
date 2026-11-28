@@ -55,7 +55,8 @@ create table private.feedback_anonymous_sends (
 
 revoke all on public.feedback, public.feedback_replies, private.feedback_readers, private.feedback_anonymous_sends
   from public, anon, authenticated;
--- For a later email function (service role, which bypasses row-level security).
+-- For a later email function (service role, which bypasses row-level security): it reads, and writes nothing.
+revoke all on public.feedback, public.feedback_replies from service_role;
 grant select on public.feedback, public.feedback_replies to service_role;
 alter table public.feedback enable row level security;
 alter table public.feedback_replies enable row level security;
@@ -71,8 +72,8 @@ language sql stable security definer set search_path = '' as $$
      and private.session_live();
 $$;
 
--- Feedback and reply text: trimmed of spaces, new lines and invisible characters (zero-width, joiners, the byte order
--- mark, blank fillers), not blank, at most 1000 characters. Input over 16000 bytes is refused before the regex runs.
+-- Feedback and reply text: spaces, new lines and invisible characters (zero-width, joiners, the byte order mark, blank
+-- fillers) trimmed off both ends (the middle is left alone), not blank, at most 1000 characters. Input over 16000 bytes is refused before the regex runs.
 create function private.clean_feedback_text(p_text text) returns text
 language plpgsql immutable set search_path = '' as $$
 declare
@@ -143,7 +144,10 @@ begin
     raise exception 'Only feedback readers can do that.' using errcode = '42501';
   end if;
   v_body := private.clean_feedback_text(p_body);
-  select staff_id into v_sender from public.feedback where id = p_feedback;
+  select staff_id into v_sender from public.feedback where id = p_feedback
+    -- ADVISOR DEFAULT (anonymous delay): an anonymous row readers can't see yet is unknown here too. Remove the line under this one.
+    and (staff_id is not null or created_on < private.yard_today())
+  ;
   if not found then raise exception 'Unknown feedback.'; end if;
   if v_sender is null then raise exception 'We can''t reply to anonymous feedback.'; end if;
   insert into public.feedback_replies (feedback_id, body, author_id) values (p_feedback, v_body, me.id);
@@ -165,7 +169,10 @@ begin
     v_status := null;
   end;
   if v_status is null then raise exception 'Pick Received, Working on it or Fixed.'; end if;
-  update public.feedback set status = v_status where id = p_feedback;
+  update public.feedback set status = v_status where id = p_feedback
+    -- ADVISOR DEFAULT (anonymous delay): an anonymous row readers can't see yet is unknown here too. Remove the line under this one.
+    and (staff_id is not null or created_on < private.yard_today())
+  ;
   if not found then raise exception 'Unknown feedback.'; end if;
 end $$;
 
@@ -198,7 +205,8 @@ language sql stable security definer set search_path = '' as $$
   where (select private.is_staff())
     and (f.staff_id = (select auth.uid()) or (not coalesce(p_mine, true) and (select public.can_read_feedback())))
     -- ADVISOR DEFAULT (anonymous delay), awaiting Karlos: anonymous rows reach the readers from the yard day after they
-    -- were sent, so watching the inbox can't time them. Remove this one line to show them at once.
+    -- were sent, so watching the inbox can't time them. Remove this one line, and the marked line in reply_feedback
+    -- and in set_feedback_status, to show them at once.
     and (f.staff_id is not null or f.created_on < private.yard_today())
   order by f.created_on desc, f.created_at desc nulls last, f.id;
 $$;
@@ -240,7 +248,9 @@ grant execute on function public.feedback_reply_items(boolean) to authenticated;
 -- ADVISOR DEFAULT (reader logins), awaiting Karlos: a manager or general manager could take over a reader's login (reset
 -- their PIN, or point their work email at themselves and use Forgot PIN or an emailed code) and then read every piece
 -- of feedback. So only the admin resets a reader's PIN or sets their work email; anyone else gets the admin refusal.
--- A reader still changes their own PIN with Change PIN, and Forgot PIN works with the work email they have. Both bodies
+-- A reader still changes their own PIN with Change PIN, sets their own work email under the ordinary rules (a general
+-- manager can), and Forgot PIN works with the work email they have. The check comes after the rank checks, so a caller
+-- who couldn't manage that person anyway gets the ordinary refusal and doesn't learn who reads feedback. Both bodies
 -- are the latest ones (20261204000000_email_sign_in_code.sql) with only the four ADVISOR DEFAULT lines added;
 -- create or replace keeps their grants. To undo: remove those four lines from each.
 create or replace function public.set_work_email(p_staff uuid, p_email text) returns void
@@ -264,11 +274,11 @@ begin
   if t.id = me.id and me.role = 'manager' then
     raise exception 'Ask RJ to change your own work email.';
   end if;
+  perform private.check_staff_change(me, t, t.role, t.active);
   -- ADVISOR DEFAULT (reader logins): only the admin changes a feedback reader's login. To undo, remove this line and the three under it.
-  if me.role <> 'admin' and exists (select 1 from private.feedback_readers r where r.staff_id = t.id) then
+  if me.role <> 'admin' and t.id <> me.id and exists (select 1 from private.feedback_readers r where r.staff_id = t.id) then
     raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
   end if;
-  perform private.check_staff_change(me, t, t.role, t.active);
   select * into v_old from public.staff_emails where staff_id = p_staff;
   begin
     insert into public.staff_emails (staff_id, work_email, self_set_at)
@@ -304,12 +314,12 @@ begin
   if t.role = 'admin' then
     raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
   end if;
+  if not private.outranks(me.role, t.role) then
+    raise exception 'Only a general manager can reset a manager''s PIN.';
+  end if;
   -- ADVISOR DEFAULT (reader logins): only the admin changes a feedback reader's login. To undo, remove this line and the three under it.
   if me.role <> 'admin' and exists (select 1 from private.feedback_readers r where r.staff_id = t.id) then
     raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
-  end if;
-  if not private.outranks(me.role, t.role) then
-    raise exception 'Only a general manager can reset a manager''s PIN.';
   end if;
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'pin_reset', p_staff);
 end $$;

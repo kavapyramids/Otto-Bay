@@ -64,7 +64,7 @@ test('an anonymous send shows the notice and the same thanks, is not in the send
   await menuLink(page, 'Send feedback')
   await page.getByLabel('Your feedback').fill('Please tell us sooner when the yard changes')
   await page.getByRole('checkbox', { name: 'Keep it anonymous' }).check()
-  await expect(page.getByText("Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you.")).toBeVisible()
+  await expect(page.getByText("Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you. The people who run Ottobay's servers could still work out when it was sent and who sent it.")).toBeVisible()
   await page.getByRole('button', { name: 'Send feedback' }).click()
   await expect(page.getByRole('status')).toHaveText("Thanks. We've got it. Replies to named feedback show under My feedback on your Profile.")
   await expect(page.getByRole('link', { name: 'See My feedback' })).toBeVisible()

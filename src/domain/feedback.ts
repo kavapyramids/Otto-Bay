@@ -17,7 +17,7 @@ const FEEDBACK_MAX_BYTES = 16_000
 export const DAILY_LIMIT_WORDS = "That's 10 for today. You can send more tomorrow."
 export const SHOP_LIMIT_WORDS = "That's enough anonymous feedback for today. Send it with your name, or try again tomorrow."
 export const ANONYMOUS_NOTICE =
-  "Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you."
+  "Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you. The people who run Ottobay's servers could still work out when it was sent and who sent it."
 /** One confirmation for both kinds of send, so the next person at a shared iPad can't tell which it was. */
 export const SENT_THANKS = "Thanks. We've got it. Replies to named feedback show under My feedback on your Profile."
 export const INBOX_ANONYMOUS_NOTE = "Anonymous feedback shows here the day after it's sent."

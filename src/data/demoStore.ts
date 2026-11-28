@@ -181,9 +181,12 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
   const writeFeedbackBook = ({ items }: StoredFeedbackBook) =>
     storage.setItem(FEEDBACK_KEY, JSON.stringify({ items: [...items].sort((a, b) => a.id.localeCompare(b.id)) }))
 
-  /** Same as the database: only the admin changes a feedback reader's login (advisor default, reader logins). */
+  /**
+   * Same as the database: only the admin changes a feedback reader's login (advisor default, reader logins). Your own
+   * login is under the ordinary rules. Called after the rank checks, so it never tells an outranked caller who reads.
+   */
   function refuseReaderLogin(me: Staff, targetId: string): void {
-    if (!isAdmin(me) && DEMO_FEEDBACK_READERS.includes(targetId)) throw new Error(ADMIN_PROBLEM)
+    if (!isAdmin(me) && targetId !== me.id && DEMO_FEEDBACK_READERS.includes(targetId)) throw new Error(ADMIN_PROBLEM)
   }
 
   const readsFeedback = (me: Staff): boolean => isAdmin(me) || DEMO_FEEDBACK_READERS.includes(me.id)
