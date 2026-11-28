@@ -17,7 +17,7 @@ const JOB_STATE = { queued: 'queued', in_progress: 'in progress' } as const
  * A result opens that yard's map with the car picked (the same ?yard=&car= links the task cards use).
  */
 export default function RegoSearch({ me }: { me: Staff }) {
-  const { state } = useApp()
+  const { state, now } = useApp()
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const q = tidyRego(query)
@@ -67,7 +67,7 @@ export default function RegoSearch({ me }: { me: Staff }) {
           {results.length ? (
             <ul aria-label="Matching cars">
               {results.map((car) => {
-                const job = openJob(state.tasks, car.rego)
+                const job = openJob(state.tasks, car.rego, now)
                 const search = car.yardId ? `?yard=${car.yardId}&car=${car.rego}` : `?car=${car.rego}`
                 return (
                   <li key={car.rego} className="flex items-start gap-1">

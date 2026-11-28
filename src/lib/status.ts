@@ -1,6 +1,6 @@
 import { dayLabel } from '../domain/calendar.ts'
 import type { JobRow } from '../domain/reports.ts'
-import { isBusy, upNext } from '../domain/queue.ts'
+import { isBooked, isBusy, upNext } from '../domain/queue.ts'
 import type { Role, Staff, Task } from '../domain/types.ts'
 
 /** What each role is called on screen (sign-in picker, Staff page). */
@@ -50,6 +50,13 @@ export const placeInUpNext = (tasks: Task[], staff: Staff[], groomerId: string, 
 
 /** "Booked for Tue 1 Dec": the plain label for a job whose day hasn't come (the yard date, 'YYYY-MM-DD'). */
 export const bookedLabel = (scheduledFor: string): string => `Booked for ${dayLabel(scheduledFor)}`
+
+/** What to say after a job is sent or saved with a day that hasn't come, or null when it is on the board. */
+export const bookedMessage = (t: Task | undefined, now: Date): string | null =>
+  t?.scheduledFor && isBooked(t, now) ? `${bookedLabel(t.scheduledFor)}. It joins the board that morning.` : null
+
+/** The "are you sure" for cancelling a job (the Office board and the Calendar). */
+export const cancelQuestion = (jobName: string): string => `Cancel ${jobName}? It leaves the queue and can't be brought back.`
 
 /** After an edit: where the job now sits. `place` is its 0-based spot in upNext() (placeInUpNext); `busy` is a job in progress. */
 export function updatedMessage(name: string, place: number, busy: boolean): string {
