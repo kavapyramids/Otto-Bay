@@ -91,6 +91,30 @@ test('macrons are drawn in the app fonts (the Latin-extended files), and only do
   expect([...files].filter((f) => f.includes('latin-ext'))).toEqual([])
 
   const text = 'Tāmati Hōhepa Pūkeko Īhaka Ēnoka'
+
+  // Real page text in each app font, nothing forced: Chrome reports the fonts that actually drew it, and none is a system font.
+  // (Chromium draws a macron from the Latin file's combining macron, U+0304, so it may not need the extended file at all.)
+  await page.evaluate((t) => {
+    for (const [i, family] of ['Outfit', 'Inter', 'JetBrains Mono'].entries()) {
+      const p = document.createElement('p')
+      p.id = `macron-${i}`
+      p.style.fontFamily = `"${family}", serif`
+      p.style.fontWeight = i === 0 ? '700' : i === 1 ? '400' : '600'
+      p.textContent = t
+      document.body.append(p)
+    }
+  }, text)
+  await page.evaluate(() => document.fonts.ready)
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('DOM.enable')
+  await cdp.send('CSS.enable')
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 })
+  for (const [i, family] of ['Outfit', 'Inter', 'JetBrains Mono'].entries()) {
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: `#macron-${i}` })
+    const used = (await cdp.send('CSS.getPlatformFontsForNode', { nodeId })).fonts
+    expect(used.length, `${family} fonts used`).toBeGreaterThan(0)
+    expect(used.every((f) => f.isCustomFont), `${family} drew everything with its own font, not a system fallback`).toBe(true)
+  }
   const widths = await page.evaluate(async (t) => {
     const measure = (family: string, weight: number) => {
       const span = document.createElement('span')

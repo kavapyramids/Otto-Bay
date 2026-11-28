@@ -29,9 +29,9 @@ Close what Phase 11 left open and what Phases 12 to 16 handed on, so the base is
 Status words: **done already** (cited), **PR A**, **PR B**, **PR C**, **deferred** (with the reason), **Karlos** (his to do or decide), **open** (no decision yet).
 
 ### From Phase 11 (`phase-11.md`, "Not fixed")
-- M11, fonts from Google: **PR B, built** (29 Nov 2026): the three families are in `public/fonts`, Google is out of the CSP, `e2e/csp.spec.ts` checks no request goes to a Google host and each weight loads from `/fonts/`; 25 of 28 before and after screenshots byte-identical, the rest differ by the typing caret only.
+- M11, fonts from Google: **PR B, built** (29 Nov 2026): the three families are in `public/fonts`, Google is out of the CSP, `e2e/csp.spec.ts` checks no request goes to a Google host and each weight loads from `/fonts/`; 25 of 28 before and after screenshots byte-identical, the rest differ by the typing caret only. Review fix: the Latin-extended subset is shipped too (not preloaded; downloads only when a page needs it), tested in `e2e/csp.spec.ts`; Chromium draws macrons from the Latin file's combining macron, so the extended files are a safety net there.
 - M16, real thumbnails (photo links re-signing is done in Phase 11): **deferred**, paid plan.
-- M19, arrow keys on the map: **PR B, built** (one tab stop, arrows by drawn position, Home and End, pans a far bay into view; `bayNav.test.ts`, `BayMap.test.tsx`, `e2e/map-keys.spec.ts`). Grey car contrast: **PR B, checked**, white on `#737370` is 4.76:1 (passes 4.5:1), no change. Rego search tap on a real iPhone: **Karlos** to try.
+- M19, arrow keys on the map: **PR B, built** (one tab stop, arrows by drawn position, Home and End, pans a far bay into view, a screen-reader hint on the group and on the first-focused bay; `bayNav.test.ts`, `BayMap.test.tsx`, `e2e/map-keys.spec.ts`). Grey car contrast: **PR B, checked**, white on `#737370` is 4.76:1 (passes 4.5:1), no change. Rego search tap on a real iPhone: **Karlos** to try.
 - `task_log` has no index on `at`: **done already**, `supabase/migrations/20261201000000_audit_hardening.sql` line 603 (`task_log_at`).
 - A production build falling back to demo mode: **done already**, `src/data/backend.ts` (`pickDataSource` throws when `PROD` and the Supabase settings are missing; test in `backend.test.ts`).
 - CI actions pinned by tag: **PR A**.

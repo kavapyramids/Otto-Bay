@@ -114,4 +114,48 @@ describe('keyboard on the drawn yard map', () => {
     document.activeElement!.dispatchEvent(press)
     expect(press.defaultPrevented).toBe(true)
   })
+
+  it('leaves Ctrl, Alt and Meta with an arrow alone (browser and screen reader shortcuts)', async () => {
+    const user = userEvent.setup()
+    show()
+    await user.tab()
+    await user.tab()
+    for (const mod of ['ctrlKey', 'altKey', 'metaKey']) {
+      const press = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true, [mod]: true })
+      document.activeElement!.dispatchEvent(press)
+      expect(press.defaultPrevented, mod).toBe(false)
+      expect(focused()).toBe('M1-1')
+    }
+  })
+
+  it('leaves other keys alone', async () => {
+    const user = userEvent.setup()
+    const { onPick } = show()
+    await user.tab()
+    await user.tab()
+    for (const key of ['a', 'x', 'PageDown', 'Escape']) {
+      const press = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
+      document.activeElement!.dispatchEvent(press)
+      expect(press.defaultPrevented, key).toBe(false)
+    }
+    expect(focused()).toBe('M1-1')
+    expect(onPick).not.toHaveBeenCalled()
+  })
+
+  it('describes the keys to a screen reader: on the map, and on the bay Tab lands on until a key is used', async () => {
+    const user = userEvent.setup()
+    const { bays } = show()
+    const hint = screen.getByText(/Arrow keys move between bays/)
+    expect(hint.textContent).toBe('Arrow keys move between bays. Home and End go to the first and last bay. Enter or Space opens a bay.')
+    expect(hint.className).toContain('sr-only')
+    expect(screen.getByRole('group', { name: 'Test yard map' }).getAttribute('aria-describedby')).toBe(hint.id)
+    expect(bays()[0].getAttribute('aria-describedby')).toBe(hint.id)
+    expect(bays()[1].getAttribute('aria-describedby')).toBeNull()
+    // Once the keys are in use it is not read again on every arrow press.
+    await user.tab()
+    await user.tab()
+    await user.keyboard('{ArrowRight}')
+    expect(bays().map((b) => b.getAttribute('aria-describedby'))).toEqual([null, null, null, null, null, null])
+    expect(screen.getByRole('group', { name: 'Test yard map' }).getAttribute('aria-describedby')).toBe(hint.id)
+  })
 })
