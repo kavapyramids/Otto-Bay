@@ -5,12 +5,14 @@ import { staffName } from '../domain/permissions.ts'
 import type { LockChoice } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Priority, type Staff, type Task, type TaskType } from '../domain/types.ts'
 import { boardLanes, MARKER, markerWord, type Lane } from '../lib/lanes.ts'
-import { nextAt } from '../lib/time.ts'
+import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
+import { bookedDayProblem, lastBookableDay } from '../domain/calendar.ts'
+import { nextAt, yardAt, yardClock } from '../lib/time.ts'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 interface TaskFormProps {
   /** The question to ask before sending to the picked groomer (see lockQuestion), or null to send straight away. */
-  askFor: (assignedTo: string | null) => string | null
+  askFor: (assignedTo: string | null, scheduledFor: string | null) => string | null
   /** Everyone on the board; the "For" list shows the active groomers. */
   staff: Staff[]
   /** The jobs on the board, for each groomer's status and how many are waiting for them. */
@@ -31,22 +33,31 @@ interface TaskFormProps {
   busy?: boolean
 }
 
-/** "HH:mm" for the time input from a task's Start by or Done by. */
-const timeOf = (iso: string | null) => (iso ? format(new Date(iso), 'HH:mm') : '')
+/** "HH:mm" for the time input from a task's Start by or Done by. A booked job's time is read at the yard, otherwise on the device. */
+const timeOf = (iso: string | null, booked = false) => (iso ? (booked ? yardClock(iso) : format(new Date(iso), 'HH:mm')) : '')
 
-function readDraft(form: HTMLFormElement, assignedTo: string | null, editing?: Task): TaskDraft {
+/** Why the picked day is refused, or null. A booked job being edited may keep the day it already has. */
+const dayProblem = (day: string, today: string, editing?: Task): string | null =>
+  !day || day === editing?.scheduledFor ? null : bookedDayProblem(day, today)
+
+function readDraft(form: HTMLFormElement, day: string, assignedTo: string | null, editing?: Task): TaskDraft {
   const f = new FormData(form)
   const rego = String(f.get('rego') ?? '').trim().toUpperCase()
   const time = String(f.get('time') ?? '')
   const byDone = f.get('timeKind') === 'doneBy'
+  // A picked day is sent as picked (today is simply live); the database and the demo decide what has passed.
+  const scheduledFor = day || null
+  const oldDay = editing?.scheduledFor ?? null
   // Edit mode shows one time: Start by if there is one, else Done by. Left untouched, it keeps its exact stored
   // value (an overdue job stays overdue), and a Done by the form doesn't show is kept as it was.
   const shownKind = editing?.startBy ? 'startBy' : 'doneBy'
   const shown = editing?.startBy ?? editing?.doneBy ?? null
-  const untouched = editing !== undefined && (byDone ? 'doneBy' : 'startBy') === shownKind && time === timeOf(shown)
-  // No date picker: a new time already gone today means tomorrow (00:30 typed at 11pm).
-  const when = untouched ? shown : time ? nextAt(time, new Date()) : null
-  const hiddenDoneBy = editing?.startBy && editing.doneBy ? editing.doneBy : null
+  const untouched = editing !== undefined && scheduledFor === oldDay && (byDone ? 'doneBy' : 'startBy') === shownKind && time === timeOf(shown, oldDay !== null)
+  // A booked day puts the time on that day at the yard. With no day, a time already gone today means tomorrow (00:30 typed at 11pm).
+  const at = (hhmm: string) => (scheduledFor ? yardAt(scheduledFor, hhmm) : nextAt(hhmm, new Date()))
+  const when = untouched ? shown : time ? at(time) : null
+  // A Done by the form doesn't show moves with the job when its day changes, at the same clock time.
+  const hiddenDoneBy = editing?.startBy && editing.doneBy ? (scheduledFor === oldDay ? editing.doneBy : at(timeOf(editing.doneBy, oldDay !== null))) : null
   return {
     type: editing?.type ?? (String(f.get('type')) as TaskType),
     details: String(f.get('details') ?? '').trim(),
@@ -55,6 +66,7 @@ function readDraft(form: HTMLFormElement, assignedTo: string | null, editing?: T
     startBy: byDone ? null : when,
     doneBy: byDone ? when : hiddenDoneBy,
     assignedTo,
+    scheduledFor,
   }
 }
 
@@ -63,7 +75,16 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
   const formRef = useRef<HTMLFormElement>(null)
   const [asking, setAsking] = useState(false)
   const [forId, setForId] = useState<string | null>(editing ? editing.assignedTo : assignedTo)
-  const ask = askFor(forId)
+  const [day, setDay] = useState(editing?.scheduledFor ?? '')
+  // The limits are read when the form opens (ponytail: a form left open past yard midnight keeps yesterday's limit).
+  const [{ today, last }] = useState(() => {
+    const today = yardDate(new Date())
+    return { today, last: lastBookableDay(today) }
+  })
+  const problem = dayProblem(day, today, editing)
+  const future = day > today && !problem
+  const dayWords = future ? format(new Date(`${day}T00:00:00`), 'EEEE d MMMM') : ''
+  const ask = askFor(forId, future ? day : null)
   const forName = staffName(staff, forId, 'Any groomer')
   // Any groomer first, then each active groomer with their status word and how many are waiting for them.
   const lanes = boardLanes(staff, tasks)
@@ -83,12 +104,16 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
 
   async function send(choice?: LockChoice) {
     const form = formRef.current!
-    if ((await onSubmit(readDraft(form, forId, editing), choice)) && !editing) form.reset()
+    if ((await onSubmit(readDraft(form, day, forId, editing), choice)) && !editing) {
+      form.reset()
+      setDay('')
+    }
     setAsking(false)
   }
 
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
+    if (problem) return
     if (ask && !editing) setAsking(true)
     else void send()
   }
@@ -138,14 +163,33 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
             <option value="low">Low</option>
           </select>
         </label>
+        <div className="grid gap-1">
+          <label className="grid gap-1">
+            <span className="label">Day (optional)</span>
+            <input
+              type="date"
+              name="day"
+              value={day}
+              min={editing?.scheduledFor && editing.scheduledFor < today ? editing.scheduledFor : today}
+              max={last}
+              onChange={(e) => setDay(e.target.value)}
+              aria-describedby={`${headingId}-day-note`}
+              aria-invalid={problem ? true : undefined}
+              className="min-w-0 max-w-full font-mono"
+            />
+          </label>
+          <p id={`${headingId}-day-note`} role={problem ? 'alert' : undefined} className={`text-sm ${problem ? 'text-alert' : 'text-ink-muted'}`}>
+            {problem ?? (future ? `Shows on the board on ${dayWords}. It's in the Calendar until then.` : null)}
+          </p>
+        </div>
         <fieldset className="grid gap-1">
-          <legend className="label mb-1">Time today (optional)</legend>
+          <legend className="label mb-1">{future ? `Time on ${dayWords} (optional)` : 'Time today (optional)'}</legend>
           <div className="flex gap-2">
             <select name="timeKind" aria-label="Time kind" defaultValue={editing?.startBy ? 'startBy' : 'doneBy'}>
               <option value="doneBy">Done by</option>
               <option value="startBy">Start by</option>
             </select>
-            <input type="time" name="time" aria-label="Time" defaultValue={timeOf(editing?.startBy ?? editing?.doneBy ?? null)} className="min-w-0 flex-1 font-mono" />
+            <input type="time" name="time" aria-label="Time" defaultValue={timeOf(editing?.startBy ?? editing?.doneBy ?? null, editing?.scheduledFor != null)} className="min-w-0 flex-1 font-mono" />
           </div>
         </fieldset>
       </div>

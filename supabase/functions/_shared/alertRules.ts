@@ -20,6 +20,8 @@ export interface QueueTask {
   doneBy: string | null
   /** The groomer it's for (staff id), or null for Any groomer. */
   assignedTo: string | null
+  /** The booked day at the yard, 'YYYY-MM-DD', or null for ready now (Phase 14). See isLive. */
+  scheduledFor: string | null
 }
 
 /** What the alert text reads from a task. */
@@ -61,17 +63,18 @@ export function dueTime(task: Pick<QueueTask, 'startBy' | 'doneBy'>): string | n
 }
 
 /**
- * Queued tasks in the order the groomer works them. Each rule only breaks ties left by the one before:
+ * Live queued tasks (isLive) in the order the groomer works them. Each rule only breaks ties left by the one before:
  * 1. priority (blank counts as Medium), 2. asker's rank, 3. timed tasks first, earliest first, 4. oldest first.
+ * `now` defaults to the clock so callers that only order today's jobs needn't pass it.
  */
-export function queueOrder<T extends QueueTask>(tasks: readonly T[], staff: readonly Pick<AlertStaff, 'id' | 'rank'>[]): T[] {
+export function queueOrder<T extends QueueTask>(tasks: readonly T[], staff: readonly Pick<AlertStaff, 'id' | 'rank'>[], now: Date = new Date()): T[] {
   const rank = (task: T) => staff.find((s) => s.id === task.createdBy)?.rank ?? 0
   const time = (task: T) => {
     const due = dueTime(task)
     return due === null ? Infinity : Date.parse(due)
   }
   return tasks
-    .filter((t) => t.status === 'queued')
+    .filter((t) => t.status === 'queued' && isLive(t, now))
     .sort(
       (a, b) =>
         PRIORITY_ORDER[a.priority ?? 'medium'] - PRIORITY_ORDER[b.priority ?? 'medium'] ||
@@ -83,8 +86,13 @@ export function queueOrder<T extends QueueTask>(tasks: readonly T[], staff: read
 }
 
 /** One groomer's "Up next" (Phase 8): the Any-groomer jobs (the shared list) first, then their own, each in queueOrder. */
-export function upNext<T extends QueueTask>(tasks: readonly T[], staff: readonly Pick<AlertStaff, 'id' | 'rank'>[], groomerId: string): T[] {
-  const queueFor = (id: string | null) => queueOrder(tasks.filter((t) => t.assignedTo === id), staff)
+export function upNext<T extends QueueTask>(
+  tasks: readonly T[],
+  staff: readonly Pick<AlertStaff, 'id' | 'rank'>[],
+  groomerId: string,
+  now: Date = new Date(),
+): T[] {
+  const queueFor = (id: string | null) => queueOrder(tasks.filter((t) => t.assignedTo === id), staff, now)
   return [...queueFor(null), ...queueFor(groomerId)]
 }
 
@@ -114,6 +122,21 @@ export function nzTime(iso: string, now: Date): string {
     Number(due.year) === tomorrow.getUTCFullYear() && Number(due.month) === tomorrow.getUTCMonth() + 1 && Number(due.day) === tomorrow.getUTCDate()
   return `${due.hour}:${due.minute} ${due.dayPeriod.toLowerCase()}${isTomorrow ? ' tomorrow' : ''}`
 }
+
+/** The date at the yard (NZ) when `date` happens, as 'YYYY-MM-DD'. The same day as yardMidnight in src/lib/time.ts. */
+export function yardDate(date: Date): string {
+  const { year, month, day } = nzParts(date)
+  return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
+}
+
+/**
+ * Phase 14, the one "is this job live yet" rule: a job with no booked day is ready now; a booked job is live from
+ * midnight at the yard on its day. Until then it is only on the calendar: no queue, no Now, no start, no push.
+ */
+export const isLive = (task: Pick<QueueTask, 'scheduledFor'>, now: Date): boolean => task.scheduledFor === null || task.scheduledFor <= yardDate(now)
+
+/** Booked for a later day at the yard: the calendar's jobs. */
+export const isBooked = (task: Pick<QueueTask, 'scheduledFor'>, now: Date): boolean => !isLive(task, now)
 
 /** Same for the same change on every device and the server: the in-app banner id and the push tag, so the OS replaces instead of doubling. */
 export const entryId = (e: AlertEntry): string => `${e.at}|${e.staffId}|${e.action}|${e.taskId ?? ''}`
@@ -164,18 +187,20 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   const mine = task.createdBy === me.id
   const say = (text: string): AlertText => ({ text, sound: groomer })
 
-  if (e.action === 'created' && groomer && forMe) {
+  // No pushes for booked jobs for now (Karlos, 28 Nov 2026): nothing at booking, nothing on the day.
+  if (e.action === 'created' && groomer && forMe && isLive(task, input.now)) {
     const [kind, when] = task.startBy ? ['start by', task.startBy] : task.doneBy ? ['done by', task.doneBy] : [null, null]
     const timed = kind && when ? `, ${kind} ${nzTime(when, input.now)}` : ''
     return say(`${task.priority === 'high' ? 'Urgent job' : 'New job'} from ${actor}: ${title(task)}${timed}`)
   }
   if (e.action === 'edited' && groomer && task.priority === 'high') {
-    const topNow = upNext(input.tasks, input.staff, me.id)[0]?.id === task.id
+    const topNow = upNext(input.tasks, input.staff, me.id, input.now)[0]?.id === task.id
     return topNow && !input.topBefore ? say(`${actor} moved ${title(task)} to the top of your queue`) : null
   }
   if (e.action === 'started' && mine) return say(`${actor} started ${title(task)}`)
   if (e.action === 'claimed' && mine) return say(`${actor}'s on ${task.rego ?? task.type}`)
-  if (e.action === 'reassigned' && mine) return say(`${jobName(task)} moved to Any groomer${e.note ? `: ${e.note}` : ''}.`)
+  // A booked job moved before its day (Hide, a turned-off login) is no push either.
+  if (e.action === 'reassigned' && mine && isLive(task, input.now)) return say(`${jobName(task)} moved to Any groomer${e.note ? `: ${e.note}` : ''}.`)
   if (e.action === 'released' && mine) {
     return say(`${jobName(task)} is back in the queue for ${task.assignedTo === null ? 'Any groomer' : name(task.assignedTo)}.`)
   }

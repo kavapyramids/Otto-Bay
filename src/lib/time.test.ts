@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
 import { makeTask } from '../domain/fixtures.ts'
-import { lateMinutes, nextAt, timeLabel, timedLabel } from './time.ts'
+import { lateMinutes, nextAt, timeLabel, timedLabel, yardAt, yardClock } from './time.ts'
+
+describe('yardAt (a booked job\'s time on its yard day)', () => {
+  it('reads the clock at the yard, not the device: 00:30 in NZ in summer is the day before in UTC', () => {
+    expect(yardAt('2026-12-01', '00:30')).toBe('2026-11-30T11:30:00.000Z')
+  })
+
+  it('uses winter time in winter (UTC+12)', () => {
+    expect(yardAt('2027-07-01', '08:00')).toBe('2027-06-30T20:00:00.000Z')
+  })
+
+  it('round-trips with yardClock', () => {
+    expect(yardClock(yardAt('2026-12-01', '15:45'))).toBe('15:45')
+  })
+})
 
 describe('timeLabel', () => {
   const now = new Date('2026-11-24T10:00:00')

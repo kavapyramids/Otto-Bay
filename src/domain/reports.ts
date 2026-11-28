@@ -1,8 +1,8 @@
 import { startOfWeek, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
-import { inYard, lateMinutes, yardHour, yardMidnight } from '../lib/time.ts'
+import { inYard, lateMinutes, yardAt, yardHour, yardMidnight } from '../lib/time.ts'
 import { isAdmin, staffName } from './permissions.ts'
-import { doneToday } from './queue.ts'
+import { doneToday, isLive } from './queue.ts'
 import type { Staff, Task } from './types.ts'
 
 /** The managers' report (Phase 4). Pure, so demo and live data give the same numbers. */
@@ -51,6 +51,16 @@ export function rangeStart(range: ReportRange, now: Date): Date {
 
 const minutes = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 60_000
 
+/**
+ * When a job was asked for, for waits and asked hours: when it was made, or for a booked job the later of that and
+ * midnight at the yard on its day (Phase 14), so a job booked a week ahead doesn't wait a week.
+ */
+function askedAt(t: Task): string {
+  if (t.scheduledFor === null) return t.createdAt
+  const live = yardAt(t.scheduledFor, '00:00')
+  return Date.parse(live) > Date.parse(t.createdAt) ? live : t.createdAt
+}
+
 function average(values: number[]): number | null {
   return values.length ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) : null
 }
@@ -77,7 +87,7 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
   // The admin's jobs count in every total, but it never gets a groomer row (Phase 13).
   const groomed = done.filter((t) => !staff.some((s) => s.id === t.assignedTo && isAdmin(s)))
   const jobMin = (t: Task) => minutes(t.startedAt!, t.finishedAt!)
-  const hours = done.map((t) => yardHour(t.createdAt))
+  const hours = done.map((t) => yardHour(askedAt(t)))
   const first = Math.min(...hours)
   const byHour = hours.length
     ? Array.from({ length: Math.max(...hours) - first + 1 }, (_, i) => ({ hour: first + i, count: hours.filter((h) => h === first + i).length }))
@@ -85,7 +95,7 @@ export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], rang
 
   return {
     jobsDone: done.length,
-    avgWaitMin: average(done.map((t) => minutes(t.createdAt, t.startedAt!))),
+    avgWaitMin: average(done.map((t) => minutes(askedAt(t), t.startedAt!))),
     avgJobMin: average(done.map(jobMin)),
     late: done.filter((t) => t.doneBy !== null && Date.parse(t.finishedAt!) > Date.parse(t.doneBy)).length,
     flagged: done.filter((t) => t.flagged).length,
@@ -139,18 +149,18 @@ export interface TodaySummary {
 
 const JOB_STATUS: Partial<Record<Task['status'], JobStatus>> = { queued: 'waiting', in_progress: 'on_the_go', done: 'done' }
 
-/** Today's work in asked order: jobs still open (queued or on the go) and jobs finished since NZ midnight. */
+/** Today's work in asked order: jobs still open (queued, from their day, or on the go) and jobs finished since NZ midnight. */
 export function todayJobs(tasks: Task[], staff: Staff[], now: Date): JobRow[] {
   const finished = new Set(doneSince(tasks, yardMidnight(now).getTime()).map((t) => t.id))
   return tasks
-    .filter((t) => (t.status === 'done' ? finished.has(t.id) : t.status === 'queued' || t.status === 'in_progress'))
-    .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
+    .filter((t) => (t.status === 'done' ? finished.has(t.id) : t.status === 'in_progress' || (t.status === 'queued' && isLive(t, now))))
+    .sort((a, b) => Date.parse(askedAt(a)) - Date.parse(askedAt(b)))
     .map((t) => {
       return {
         id: t.id,
         label: t.rego ?? t.type,
         who: staffName(staff, t.assignedTo, 'Any groomer'),
-        askedAt: t.createdAt,
+        askedAt: askedAt(t),
         startedAt: t.startedAt,
         finishedAt: t.finishedAt,
         status: JOB_STATUS[t.status]!,
@@ -174,7 +184,7 @@ export function todaySummary(tasks: Task[], staff: Staff[], now: Date): TodaySum
     done: done.length,
     onTheGo: rows.filter((r) => r.status === 'on_the_go').length,
     waiting: rows.filter((r) => r.status === 'waiting').length,
-    avgWaitMin: average(timed.map((t) => minutes(t.createdAt, t.startedAt!))),
+    avgWaitMin: average(timed.map((t) => minutes(askedAt(t), t.startedAt!))),
     avgJobMin: average(timed.map(jobMin)),
     onTime: withDoneBy.filter((t) => lateMinutes(t.doneBy, t.finishedAt!) === null).length,
     onTimeOf: withDoneBy.length,

@@ -240,11 +240,29 @@ describe('Off and Hide move queued jobs to Any groomer', () => {
       makeTask({ id: 'done', status: 'done' }),
     ]
     const before = JSON.stringify(tasks)
-    const result = moveQueuedToAny(tasks, 'eyad')
+    const result = moveQueuedToAny(tasks, 'eyad', null)
     expect(result.moved).toEqual(['q1', 'q2'])
     expect(result.tasks.filter((t) => t.assignedTo === null).map((t) => t.id)).toEqual(['q1', 'q2'])
     expect(result.tasks.find((t) => t.id === 'now')?.assignedTo).toBe('eyad')
     expect(JSON.stringify(tasks)).toBe(before)
+  })
+
+  // NOW is 24 Nov at the yard. Off passes the time: a job booked for a later day stays with the groomer it names.
+  it('Off moves only live jobs; a job booked for a later day stays with its groomer', () => {
+    const tasks = [
+      makeTask({ id: 'ready' }),
+      makeTask({ id: 'today', scheduledFor: '2026-11-24' }),
+      makeTask({ id: 'past', scheduledFor: '2026-11-20' }),
+      makeTask({ id: 'later', scheduledFor: '2026-11-25' }),
+    ]
+    const result = moveQueuedToAny(tasks, 'eyad', NOW)
+    expect(result.moved).toEqual(['ready', 'today', 'past'])
+    expect(result.tasks.find((t) => t.id === 'later')?.assignedTo).toBe('eyad')
+  })
+
+  it('Hide and turning a login off (no time) move booked jobs too: the person is gone', () => {
+    const result = moveQueuedToAny([makeTask({ id: 'later', scheduledFor: '2026-11-25' })], 'eyad', null)
+    expect(result.moved).toEqual(['later'])
   })
 })
 
@@ -359,7 +377,7 @@ describe('doneToday', () => {
 
 describe('editTask', () => {
   const now = new Date('2026-11-24T10:00:00')
-  const changes = { details: 'Pickup moved to 4pm', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: '2026-11-24T16:00:00.000Z', assignedTo: 'eyad' }
+  const changes = { details: 'Pickup moved to 4pm', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: '2026-11-24T16:00:00.000Z', assignedTo: 'eyad', scheduledFor: null }
 
   it('changes a queued task, keeps its type and marks it edited', () => {
     const [t] = editTask([makeTask({ id: 'a', type: 'Airport pickup' })], CREW, 'a', changes, now, null)
@@ -412,5 +430,72 @@ describe('the KP admin works jobs but is never a groomer on the board (Phase 13)
   it('a job can never be sent "For" the admin, and it is never the default', () => {
     expect(() => placeRequest([], staff, makeTask({ assignedTo: 'karlos' }))).toThrow("Pick a groomer who's on the board")
     expect(defaultFor([STAFF.find((s) => s.id === 'eyad')!, ADMIN])).toBe('eyad')
+  })
+})
+
+describe('booked jobs (Phase 14): live from midnight at the yard on their day', () => {
+  const EVE = new Date('2026-11-28T10:59:00Z') // 11:59 pm, Sat 28 Nov at the yard (NZDT)
+  const MIDNIGHT = new Date('2026-11-28T11:00:00Z') // 12:00 am, Sun 29 Nov at the yard
+  const HALF_PAST = new Date('2026-11-28T11:30:00Z') // still the 28th in UTC, already the 29th at the yard
+  const booked = makeTask({ id: 'booked', priority: 'high', scheduledFor: '2026-11-29' })
+  const anyBooked = makeTask({ id: 'any-booked', assignedTo: null, scheduledFor: '2026-11-29' })
+  const ready = makeTask({ id: 'ready' })
+  const tasks = [booked, anyBooked, ready]
+  const NOT_YET = "This job is booked for Sunday 29 November. It can't be started before then."
+
+  it('is left out of the queue, Up next and Now before its day', () => {
+    expect(ids(queueOrder(tasks, STAFF, EVE))).toEqual(['ready'])
+    expect(ids(upNext(tasks, CREW, 'eyad', EVE))).toEqual(['ready'])
+    expect(upNext(tasks, CREW, 'charlie', EVE)).toEqual([])
+    expect(nowTask(tasks, CREW, 'eyad', EVE)?.id).toBe('ready')
+    expect(nowTask(tasks, CREW, 'charlie', EVE)).toBeUndefined()
+  })
+
+  it('appears at yard midnight, even while it is still the day before in UTC', () => {
+    for (const at of [MIDNIGHT, HALF_PAST]) {
+      expect(ids(queueOrder(tasks, STAFF, at))).toEqual(['booked', 'any-booked', 'ready'])
+      expect(ids(upNext(tasks, CREW, 'eyad', at))).toEqual(['any-booked', 'booked', 'ready'])
+      expect(ids(upNext(tasks, CREW, 'charlie', at))).toEqual(['any-booked'])
+      expect(nowTask(tasks, CREW, 'eyad', at)?.id).toBe('any-booked')
+    }
+  })
+
+  it('stays live after its day', () => {
+    expect(ids(queueOrder([makeTask({ id: 'late', scheduledFor: '2026-11-20' })], STAFF, EVE))).toEqual(['late'])
+  })
+
+  it('appears at midnight across a daylight saving change', () => {
+    const spring = [makeTask({ id: 's', scheduledFor: '2026-09-28' })] // the day after NZDT starts (UTC+13)
+    expect(queueOrder(spring, STAFF, new Date('2026-09-27T10:59:59Z'))).toEqual([])
+    expect(ids(queueOrder(spring, STAFF, new Date('2026-09-27T11:00:00Z')))).toEqual(['s'])
+    const autumn = [makeTask({ id: 'a', scheduledFor: '2027-04-05' })] // the day after NZST starts (UTC+12)
+    expect(queueOrder(autumn, STAFF, new Date('2027-04-04T11:59:59Z'))).toEqual([])
+    expect(ids(queueOrder(autumn, STAFF, new Date('2027-04-04T12:00:00Z')))).toEqual(['a'])
+  })
+
+  it("can't be started or claimed before its day, and can be on it", () => {
+    expect(() => startTask(tasks, 'eyad', 'booked', EVE)).toThrow(NOT_YET)
+    expect(() => claimTask(tasks, CREW, 'charlie', 'any-booked', EVE)).toThrow(NOT_YET)
+    expect(startTask(tasks, 'eyad', 'booked', MIDNIGHT).find((t) => t.id === 'booked')?.status).toBe('in_progress')
+    expect(claimTask(tasks, CREW, 'charlie', 'any-booked', MIDNIGHT).find((t) => t.id === 'any-booked')).toMatchObject({
+      status: 'in_progress',
+      assignedTo: 'charlie',
+    })
+  })
+
+  it('never asks the busy question for a future day, but does on the day', () => {
+    const working = makeTask({ id: 'current', status: 'in_progress' })
+    const later = makeTask({ id: 'new', scheduledFor: '2026-11-29' })
+    const result = placeRequest([working], CREW, later, undefined, EVE)
+    expect(result.outcome).toBe('queued')
+    expect(result.tasks.find((t) => t.id === 'new')).toMatchObject({ status: 'queued', scheduledFor: '2026-11-29', assignedTo: 'eyad' })
+    expect(() => placeRequest([working], CREW, later, undefined, MIDNIGHT)).toThrow(/Eyad is busy/)
+  })
+
+  it('editing sends the booked day: the same day keeps it, another changes it, null clears it', () => {
+    const changes = { details: 'Wash only', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'eyad', scheduledFor: '2026-11-29' as string | null }
+    expect(editTask([booked], CREW, 'booked', changes, EVE, null)[0].scheduledFor).toBe('2026-11-29')
+    expect(editTask([booked], CREW, 'booked', { ...changes, scheduledFor: '2026-12-01' }, EVE, null)[0].scheduledFor).toBe('2026-12-01')
+    expect(editTask([booked], CREW, 'booked', { ...changes, scheduledFor: null }, EVE, null)[0].scheduledFor).toBeNull()
   })
 })

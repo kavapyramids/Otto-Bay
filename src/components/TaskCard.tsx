@@ -3,9 +3,11 @@ import { Clock, Flag, MapPin, User } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { nameIs, staffName } from '../domain/permissions.ts'
+import { isBooked } from '../domain/queue.ts'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { jobCardId } from '../lib/focus.ts'
+import { bookedLabel } from '../lib/status.ts'
 import { carPlace } from '../lib/slots.ts'
 import { timedLabel } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -84,6 +86,9 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
             <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted" title={`Changed at ${format(new Date(task.editedAt), 'h:mm aaa')}`}>
               Edited
             </span>
+          )}
+          {task.status === 'queued' && task.scheduledFor !== null && isBooked(task, now) && (
+            <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">{bookedLabel(task.scheduledFor)}</span>
           )}
           {task.status === 'queued' && task.assignedTo === null && (
             <span className="rounded-full border border-ink px-2 text-xs font-semibold">Any groomer</span>

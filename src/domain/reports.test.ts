@@ -241,3 +241,41 @@ describe('the KP admin in the reports (Phase 13)', () => {
     expect(todayJobs([mine], staff, NOW)[0].who).toBe('Karlos (KP)')
   })
 })
+
+describe('booked jobs in today at the yard (Phase 14)', () => {
+  it('leaves a future-day job out of the chart and the waiting count, then counts it from its day', () => {
+    const booked = makeTask({ id: 'b', createdAt: '2026-11-25T08:00:00', scheduledFor: '2026-11-26' })
+    expect(todayJobs([booked], STAFF, NOW)).toEqual([])
+    expect(todaySummary([booked], STAFF, NOW).waiting).toBe(0)
+    const onDay = { ...booked, scheduledFor: '2026-11-25' }
+    expect(todayJobs([onDay], STAFF, NOW).map((r) => r.id)).toEqual(['b'])
+    expect(todaySummary([onDay], STAFF, NOW).waiting).toBe(1)
+  })
+})
+
+describe('a booked job waits from midnight at the yard on its day, not from when it was booked (Phase 14)', () => {
+  // 25 Nov at the yard starts at 24 Nov 11:00 UTC (NZDT). Booked a week ahead, started 30 minutes after midnight.
+  const now = new Date('2026-11-25T00:00:00Z')
+  const booked = makeTask({
+    id: 'booked',
+    status: 'done',
+    scheduledFor: '2026-11-25',
+    createdAt: '2026-11-18T01:00:00Z',
+    startedAt: '2026-11-24T11:30:00Z',
+    finishedAt: '2026-11-24T12:00:00Z',
+  })
+  // Booked for today after midnight: the later time, when it was asked, still counts.
+  const sameDay = { ...booked, id: 'same-day', createdAt: '2026-11-24T20:00:00Z', startedAt: '2026-11-24T20:10:00Z', finishedAt: '2026-11-24T20:40:00Z' }
+
+  it('the report averages from the later of booking and its day, and counts the hour it went live', () => {
+    const r = buildReport([booked, sameDay], [], STAFF, 'today', now)
+    expect(r.avgWaitMin).toBe(20) // (30 + 10) / 2
+    expect(r.byHour[0]).toEqual({ hour: 0, count: 1 })
+  })
+
+  it('today at the yard and the job chart do the same', () => {
+    expect(todaySummary([booked, sameDay], STAFF, now).avgWaitMin).toBe(20)
+    expect(todayJobs([booked], STAFF, now)[0].askedAt).toBe('2026-11-24T11:00:00.000Z')
+    expect(todayJobs([sameDay], STAFF, now)[0].askedAt).toBe(sameDay.createdAt)
+  })
+})

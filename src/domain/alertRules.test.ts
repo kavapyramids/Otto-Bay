@@ -3,7 +3,10 @@ import { describe, expect, it } from 'vitest'
 import {
   alertFor,
   entryId,
+  isBooked,
+  isLive,
   nzTime,
+  yardDate,
   readyEmail,
   readyEmailTo,
   resetPinEmail,
@@ -12,6 +15,7 @@ import {
   type ReadyEmailInput,
 } from '../../supabase/functions/_shared/alertRules.ts'
 import { STAFF } from '../data/seed.ts'
+import { yardMidnight } from '../lib/time.ts'
 import { makeTask } from './fixtures.ts'
 import type { Task } from './types.ts'
 
@@ -57,11 +61,51 @@ describe('nzTime: alert times are always NZ time, printed like date-fns h:mm aaa
   })
 })
 
+describe('isLive: a booked job is live from midnight at the yard on its day (Phase 14)', () => {
+  it('a job with no booked day is always live', () => {
+    expect(isLive({ scheduledFor: null }, NOW)).toBe(true)
+    expect(isBooked({ scheduledFor: null }, NOW)).toBe(false)
+  })
+
+  it('goes live at yard midnight, not UTC midnight', () => {
+    const job = { scheduledFor: '2026-11-29' }
+    expect(isLive(job, new Date('2026-11-28T10:59:59Z'))).toBe(false) // 11:59 pm on the 28th at the yard
+    expect(isBooked(job, new Date('2026-11-28T10:59:59Z'))).toBe(true)
+    expect(isLive(job, new Date('2026-11-28T11:00:00Z'))).toBe(true) // midnight on the 29th at the yard
+    expect(isLive(job, new Date('2026-11-28T11:30:00Z'))).toBe(true) // still the 28th in UTC
+    expect(isLive(job, new Date('2026-12-05T00:00:00Z'))).toBe(true) // and stays live after its day
+  })
+
+  it('goes live at midnight on both sides of a daylight saving change', () => {
+    expect(isLive({ scheduledFor: '2026-09-28' }, new Date('2026-09-27T10:59:59Z'))).toBe(false) // NZDT, UTC+13
+    expect(isLive({ scheduledFor: '2026-09-28' }, new Date('2026-09-27T11:00:00Z'))).toBe(true)
+    expect(isLive({ scheduledFor: '2027-04-05' }, new Date('2027-04-04T11:59:59Z'))).toBe(false) // NZST, UTC+12
+    expect(isLive({ scheduledFor: '2027-04-05' }, new Date('2027-04-04T12:00:00Z'))).toBe(true)
+  })
+
+  it("yardDate agrees with the app's yardMidnight every half hour around both changes (the tests run in NZ time)", () => {
+    for (const start of ['2026-09-25T00:00:00Z', '2027-04-02T00:00:00Z']) {
+      for (let i = 0; i < 4 * 48; i++) {
+        const at = new Date(Date.parse(start) + i * 30 * 60_000)
+        expect(yardDate(at)).toBe(format(yardMidnight(at), 'yyyy-MM-dd'))
+      }
+    }
+  })
+})
+
 describe('alertFor: one rule for the in-app banners and the pushes', () => {
   it('a new job goes to the groomer only, with the NZ time and a sound', () => {
     const timed = { ...job, startBy: '2026-11-24T01:30:00Z' }
     expect(heard(entry('rosie', 'created'), input([timed]))).toEqual({ eyad: 'New job from Rosie: Groom car GBA202, start by 2:30 pm' })
     expect(alertFor(STAFF.find((s) => s.id === 'eyad')!, entry('rosie', 'created'), input([timed]))?.sound).toBe(true)
+  })
+
+  it('no push for a job booked for a later day, for a named groomer or Any groomer (Phase 14)', () => {
+    for (const assignedTo of ['eyad', null]) {
+      const later = { ...job, assignedTo, scheduledFor: '2026-11-25' } // NOW is 24 Nov at the yard
+      expect(heard(entry('rosie', 'created'), input([later]))).toEqual({})
+    }
+    expect(heard(entry('rosie', 'created'), input([{ ...job, scheduledFor: '2026-11-24' }]))).toEqual({ eyad: 'New job from Rosie: Groom car GBA202' })
   })
 
   it('started and finished go to the asker only, without a sound', () => {
@@ -155,6 +199,12 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
       expect(heard(entry('tracy', 'reassigned', 'g1', 'Eyad is no longer on the board'), crewInput([{ ...moved, rego: null }]), crew)).toEqual({
         rosie: 'Your Groom car job moved to Any groomer: Eyad is no longer on the board.',
       })
+    })
+
+    it('no push when a job booked for a later day is moved (Hide or turning a login off, Phase 14)', () => {
+      const later = { ...job, assignedTo: null, scheduledFor: '2026-11-25' } // NOW is 24 Nov at the yard
+      expect(heard(entry('tracy', 'reassigned', 'g1', 'Eyad is no longer on the board'), crewInput([later]), crew)).toEqual({})
+      expect(heard(entry('tracy', 'reassigned', 'g1', 'Eyad is no longer on the board'), crewInput([{ ...later, scheduledFor: '2026-11-24' }]), crew)).toHaveProperty('rosie')
     })
 
     it('reassigned with no note just says where it went', () => {

@@ -22,7 +22,7 @@ import type { Priority, Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
 import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
 import { focusJob as focusCard, useFocusJob } from '../lib/focus.ts'
-import { lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
+import { bookedMessage, cancelQuestion, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
 import { useStatus } from '../lib/useStatus.ts'
@@ -97,7 +97,7 @@ export default function OfficeDashboard() {
 
   const queuedAll = state.tasks.filter((t) => t.status === 'queued')
   const editing = panel && panel !== 'new' ? queuedAll.find((t) => t.id === panel) : undefined
-  const lanes = boardLanes(state.staff, state.tasks)
+  const lanes = boardLanes(state.staff, state.tasks, now)
   const summary = todaySummary(state.tasks, state.staff, now)
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
@@ -109,7 +109,7 @@ export default function OfficeDashboard() {
   /** "Sent to Eyad. It's number 2 in Eyad's queue." Any groomer has no queue of its own, so no place is given. */
   function placeMessage(tasks: Task[], taskId: string, id: string | null, sentence: (name: string, place: number, busy: boolean) => string) {
     if (id === null) return null
-    const place = placeInUpNext(tasks, state.staff, id, taskId)
+    const place = placeInUpNext(tasks, state.staff, id, taskId, now)
     return sentence(nameOf(id), place, isBusy(tasks, id))
   }
 
@@ -134,11 +134,12 @@ export default function OfficeDashboard() {
     } else if (!taskId) {
       say("Logged: you're sorting it yourself.")
     } else {
+      const booked = bookedMessage(next.tasks.find((x) => x.id === taskId), now)
       const msg = placeMessage(next.tasks, taskId, draft.assignedTo, (name, place, busy) => {
         const first = place === 0 ? (busy ? `It's next in ${name}'s queue.` : "It's up now.") : `It's number ${place + 1} in ${name}'s queue.`
         return `Sent to ${name}. ${first}`
       })
-      say(msg ?? 'Sent to Any groomer. Any groomer can take it.')
+      say(booked ?? msg ?? 'Sent to Any groomer. Any groomer can take it.')
     }
     setPanel(null)
     return true
@@ -149,7 +150,7 @@ export default function OfficeDashboard() {
     if (!next) return false
     // A priority tap on another card leaves an open edit panel alone.
     if (task.id === panel) setPanel(null)
-    say(placeMessage(next.tasks, task.id, changes.assignedTo, (name, place, busy) => updatedMessage(name, place, busy)) ?? "Updated. It's for Any groomer.")
+    say(bookedMessage(next.tasks.find((x) => x.id === task.id), now) ?? placeMessage(next.tasks, task.id, changes.assignedTo, (name, place, busy) => updatedMessage(name, place, busy)) ?? "Updated. It's for Any groomer.")
     return true
   }
 
@@ -160,6 +161,7 @@ export default function OfficeDashboard() {
     startBy: t.startBy,
     doneBy: t.doneBy,
     assignedTo: t.assignedTo,
+    scheduledFor: t.scheduledFor,
   })
 
   async function reset() {
@@ -215,7 +217,7 @@ export default function OfficeDashboard() {
     canCancel(me, t) && (
       <More label={jobName(t)}>
         <button type="button" className={`${BTN_44} border-alert text-alert`} onClick={() =>
-            setAsking({ id: t.id, text: `Cancel ${jobName(t)}? It leaves the queue and can't be brought back.`, yes: 'Cancel job', go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
+            setAsking({ id: t.id, text: cancelQuestion(jobName(t)), yes: 'Cancel job', go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
           }
         >
           Cancel job
@@ -413,7 +415,7 @@ export default function OfficeDashboard() {
             <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} busy={busy} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
           ) : (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} askFor={(id) => lockQuestion(state.staff, state.tasks, id)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
+            <TaskForm key={prefill ?? ''} askFor={(id, day) => lockQuestion(state.staff, state.tasks, id, day, now)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
           )}
         </Drawer>
       ) : null}

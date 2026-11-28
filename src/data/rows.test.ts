@@ -3,7 +3,7 @@ import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, toCar, toLog, toSectio
 
 describe('update_task arguments', () => {
   it('sends every field, so a cleared time or rego is cleared in the database', () => {
-    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null }, null)).toEqual({
+    expect(updateTaskArgs('t1', { details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null, scheduledFor: null }, null)).toEqual({
       p_task: 't1',
       p_details: '',
       p_rego: null,
@@ -12,11 +12,12 @@ describe('update_task arguments', () => {
       p_done_by: null,
       p_expected_edited_at: null,
       p_assigned_to: null,
+      p_scheduled_for: null,
     })
   })
 
   it('sends the version the person was looking at, so the database can refuse a stale change', () => {
-    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null, assignedTo: null }
+    const changes = { details: '', rego: null, priority: 'high' as const, startBy: null, doneBy: null, assignedTo: null, scheduledFor: null }
     expect(updateTaskArgs('t1', changes, '2026-11-24T09:30:00.123456+00:00').p_expected_edited_at).toBe('2026-11-24T09:30:00.123456+00:00')
   })
 })
@@ -41,6 +42,7 @@ describe('database rows to app shapes', () => {
         flagged: false,
         edited_at: '2026-11-24T01:30:00+00:00',
         assigned_to: 'u-eyad',
+        scheduled_for: null,
       }),
     ).toEqual({
       id: 'a1',
@@ -59,7 +61,13 @@ describe('database rows to app shapes', () => {
       flagged: false,
       editedAt: '2026-11-24T01:30:00+00:00',
       assignedTo: 'u-eyad',
+      scheduledFor: null,
     })
+  })
+
+  it('a task row without scheduled_for (a database before Phase 14) reads as ready now, never as booked', () => {
+    const row = { id: 'a1', type: 'Groom car', details: '', rego: null, priority: null, start_by: null, done_by: null, created_by: 'u', created_at: '2026-11-24T01:00:00+00:00', status: 'queued', started_at: null, finished_at: null, finish_note: null, flagged: false, edited_at: null, assigned_to: null }
+    expect(toTask(row as unknown as Parameters<typeof toTask>[0]).scheduledFor).toBeNull()
   })
 
   it('maps staff, cars, slots and log rows', () => {
@@ -100,7 +108,7 @@ describe('database rows to app shapes', () => {
 
 describe('app shapes to function arguments', () => {
   it('leaves out blank fields so the database defaults apply', () => {
-    expect(createTaskArgs({ type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null })).toEqual({
+    expect(createTaskArgs({ type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null, scheduledFor: null })).toEqual({
       p_type: 'Other',
       p_details: '',
     })
@@ -108,14 +116,14 @@ describe('app shapes to function arguments', () => {
 
   it('passes every field that is set, plus the lock choice', () => {
     const args = createTaskArgs(
-      { type: 'Groom car', details: 'x', rego: 'GBA101', priority: 'high', startBy: null, doneBy: '2026-11-24T02:00:00.000Z', assignedTo: null },
+      { type: 'Groom car', details: 'x', rego: 'GBA101', priority: 'high', startBy: null, doneBy: '2026-11-24T02:00:00.000Z', assignedTo: null, scheduledFor: null },
       'queue',
     )
     expect(args).toEqual({ p_type: 'Groom car', p_details: 'x', p_rego: 'GBA101', p_priority: 'high', p_done_by: '2026-11-24T02:00:00.000Z', p_choice: 'queue' })
   })
 
   it('sends who the job is for, and a car note, only when set', () => {
-    const draft = { type: 'Other' as const, details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'u-eyad' }
+    const draft = { type: 'Other' as const, details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'u-eyad', scheduledFor: null }
     expect(createTaskArgs(draft).p_assigned_to).toBe('u-eyad')
     const car = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' as const }
     expect(saveCarArgs(car, false, 'Moved for the weekend').p_note).toBe('Moved for the weekend')
@@ -155,5 +163,29 @@ describe('yard layouts', () => {
       p_sections: [{ id: 's1', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 }],
       p_slots: [{ code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' }],
     })
+  })
+})
+
+describe('booked day (Phase 14)', () => {
+  const base = { type: 'Other' as const, details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null }
+  const row = {
+    id: 'a1', type: 'Other' as const, details: '', rego: null, priority: null, start_by: null, done_by: null, created_by: 'u1',
+    created_at: '2026-11-24T01:00:00+00:00', status: 'queued' as const, started_at: null, finished_at: null, finish_note: null,
+    flagged: false, edited_at: null, assigned_to: null,
+  }
+
+  it('reads scheduled_for as scheduledFor', () => {
+    expect(toTask({ ...row, scheduled_for: '2026-12-01' }).scheduledFor).toBe('2026-12-01')
+    expect(toTask({ ...row, scheduled_for: null }).scheduledFor).toBeNull()
+  })
+
+  it('create sends the day only when booked', () => {
+    expect(createTaskArgs({ ...base, scheduledFor: '2026-12-01' }).p_scheduled_for).toBe('2026-12-01')
+    expect(createTaskArgs({ ...base, scheduledFor: null })).not.toHaveProperty('p_scheduled_for')
+  })
+
+  it('update sends the full value: the day, or null to clear it', () => {
+    expect(updateTaskArgs('t1', { ...base, scheduledFor: '2026-12-01' }, null).p_scheduled_for).toBe('2026-12-01')
+    expect(updateTaskArgs('t1', { ...base, scheduledFor: null }, null).p_scheduled_for).toBeNull()
   })
 })

@@ -1,5 +1,6 @@
+import { format, parseISO } from 'date-fns'
 import { yardMidnight } from '../lib/time.ts'
-import { dueTime, queueOrder, upNext } from '../../supabase/functions/_shared/alertRules.ts'
+import { dueTime, isBooked, isLive, queueOrder, upNext } from '../../supabase/functions/_shared/alertRules.ts'
 import { nameIs, staffName } from './permissions.ts'
 import type { Staff, Task } from './types.ts'
 
@@ -11,10 +12,16 @@ import type { Staff, Task } from './types.ts'
 
 // The queue order and Up next live with the alert rules so the send-alerts Edge Function uses the same ones.
 // Re-exported here so every existing import keeps working.
-export { dueTime, queueOrder, upNext }
+export { dueTime, isBooked, isLive, queueOrder, upNext }
 
 const BUSY = 'You already have a job in progress. Finish it first.'
 const NOT_ON_BOARD = "Pick a groomer who's on the board, or Any groomer."
+
+/** Start and claim refuse a booked job before its day (the database says the same). "Sunday 29 November". */
+function checkLive(t: Task, now: Date): void {
+  if (t.scheduledFor !== null && !isLive(t, now))
+    throw new Error(`This job is booked for ${format(parseISO(t.scheduledFor), 'EEEE d MMMM')}. It can't be started before then.`)
+}
 
 const nameOf = (staff: Staff[], id: string | null) => staffName(staff, id, 'Someone')
 const isActiveGroomer = (staff: Staff[], id: string) => staff.some((s) => s.id === id && s.role === 'groomer' && s.active)
@@ -29,8 +36,8 @@ export function isBusy(tasks: Task[], groomerId: string): boolean {
 }
 
 /** A groomer's "Now" card: their job in progress, or else the top of their Up next (Any-groomer jobs first). */
-export function nowTask(tasks: Task[], staff: Staff[], groomerId: string): Task | undefined {
-  return tasks.find((t) => t.status === 'in_progress' && t.assignedTo === groomerId) ?? upNext(tasks, staff, groomerId)[0]
+export function nowTask(tasks: Task[], staff: Staff[], groomerId: string, now: Date = new Date()): Task | undefined {
+  return tasks.find((t) => t.status === 'in_progress' && t.assignedTo === groomerId) ?? upNext(tasks, staff, groomerId, now)[0]
 }
 
 /** The "For" picker's default: that groomer when exactly one active groomer isn't Off, else Any groomer (null). */
@@ -44,11 +51,17 @@ export type LockChoice = 'queue' | 'self'
 /**
  * The one-job lock, per groomer. A job for a free groomer, or for Any groomer, is queued straight away. When the
  * named groomer has a job in progress the asker must choose "Add to queue" or "I'll sort it myself" (which adds
- * nothing; the caller logs it).
+ * nothing; the caller logs it). A job booked for a later day never asks: the lock is about now.
  */
-export function placeRequest(tasks: Task[], staff: Staff[], task: Task, choice?: LockChoice): { tasks: Task[]; outcome: LockChoice | 'queued' } {
+export function placeRequest(
+  tasks: Task[],
+  staff: Staff[],
+  task: Task,
+  choice?: LockChoice,
+  now: Date = new Date(),
+): { tasks: Task[]; outcome: LockChoice | 'queued' } {
   checkFor(staff, task.assignedTo)
-  if (task.assignedTo !== null && isBusy(tasks, task.assignedTo) && !choice)
+  if (task.assignedTo !== null && isLive(task, now) && isBusy(tasks, task.assignedTo) && !choice)
     throw new Error(`${nameOf(staff, task.assignedTo)} is busy: choose "Add to queue" or "I'll sort it myself".`)
   if (choice === 'self') return { tasks, outcome: 'self' }
   return { tasks: [...tasks, { ...task, status: 'queued' }], outcome: 'queued' }
@@ -70,6 +83,7 @@ export function startTask(tasks: Task[], groomerId: string, id: string, now: Dat
     (t) => {
       if (t.status !== 'queued') throw new Error('Only a queued task can be started.')
       if (t.assignedTo !== groomerId) throw new Error("That job isn't in your queue.")
+      checkLive(t, now)
     },
     { status: 'in_progress', startedAt: now.toISOString() },
   )
@@ -88,6 +102,7 @@ export function claimTask(tasks: Task[], staff: Staff[], groomerId: string, id: 
       if (t.status === 'in_progress') throw new Error(`${nameIs(nameOf(staff, t.assignedTo))} already on it.`)
       if (t.status !== 'queued') throw new Error('This task is already over.')
       if (t.assignedTo !== null) throw new Error(`That job is for ${nameOf(staff, t.assignedTo)}.`)
+      checkLive(t, now)
     },
     { status: 'in_progress', assignedTo: groomerId, startedAt: now.toISOString() },
   )
@@ -109,9 +124,13 @@ export function releaseTask(tasks: Task[], staff: Staff[], id: string, to: strin
   )
 }
 
-/** Off and Hide: that groomer's queued jobs move to Any groomer. Jobs in progress stay. `moved` is for the log. */
-export function moveQueuedToAny(tasks: Task[], groomerId: string): { tasks: Task[]; moved: string[] } {
-  const moves = (t: Task) => t.status === 'queued' && t.assignedTo === groomerId
+/**
+ * Off and Hide: that groomer's queued jobs move to Any groomer. Jobs in progress stay. `moved` is for the log.
+ * Going Off passes `liveAt` (now): a job booked for a later day stays with the groomer it names (Karlos). Hide and
+ * a turned-off login pass null and move every queued job: the person is gone. The database does the same.
+ */
+export function moveQueuedToAny(tasks: Task[], groomerId: string, liveAt: Date | null): { tasks: Task[]; moved: string[] } {
+  const moves = (t: Task) => t.status === 'queued' && t.assignedTo === groomerId && (liveAt === null || isLive(t, liveAt))
   return {
     tasks: tasks.map((t) => (moves(t) ? { ...t, assignedTo: null } : t)),
     moved: tasks.filter(moves).map((t) => t.id),
@@ -150,8 +169,8 @@ export function finishTask(tasks: Task[], groomerId: string, id: string, now: Da
   )
 }
 
-/** What the office can change on a queued task, "For" included. The type stays: a different job is a new task. */
-export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'>
+/** What the office can change on a queued task, "For" and the booked day included (the full value: null makes it ready now). The type stays: a different job is a new task. */
+export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo' | 'scheduledFor'>
 
 export const STALE_EDIT = 'Someone just changed this job. Check it and try again.'
 

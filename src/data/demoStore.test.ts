@@ -27,6 +27,7 @@ const draft: TaskDraft = {
   startBy: null,
   doneBy: null,
   assignedTo: 'eyad',
+  scheduledFor: null,
 }
 
 const byId = (state: AppState, id: string) => state.tasks.find((t) => t.id === id)!
@@ -205,7 +206,7 @@ describe('tasks through the store', () => {
 })
 
 describe('editing a queued task', () => {
-  const changes = { details: 'Now for a 4pm pickup', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: null, assignedTo: 'eyad' }
+  const changes = { details: 'Now for a 4pm pickup', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: null, assignedTo: 'eyad', scheduledFor: null }
 
   it('the asker can change it; it is marked edited, logged, and re-sorted', async () => {
     const { taskId } = await store.createTask('rosie', draft)
@@ -635,7 +636,7 @@ describe('more than one groomer (Phase 8)', () => {
     const { state, taskId } = await store.createTask('rosie', { ...draft, assignedTo: null })
     expect(byId(state, taskId!).assignedTo).toBeNull()
     await expect(store.createTask('rosie', { ...draft, assignedTo: 'rosie' })).rejects.toThrow("Pick a groomer who's on the board, or Any groomer.")
-    const edited = await store.updateTask('rosie', taskId!, { ...draft, assignedTo: 'charlie' }, null)
+    const edited = await store.updateTask('rosie', taskId!, { ...draft, assignedTo: 'charlie', scheduledFor: null }, null)
     expect(byId(edited, taskId!).assignedTo).toBe('charlie')
   })
 
@@ -715,5 +716,72 @@ describe('the demo admin (Phase 13)', () => {
     await expect(admin.reset('tracy')).rejects.toThrow('You are not allowed to do that.')
     await expect(admin.reset(ADMIN.id)).resolves.toBeTruthy()
     await expect(admin.reset('rj')).resolves.toBeTruthy()
+  })
+})
+
+describe('booked jobs (Phase 14)', () => {
+  const tomorrow = '2026-11-25'
+  const book = (day: string | null) => store.createTask('rosie', { ...draft, scheduledFor: day })
+  const changes = { details: 'x', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'eyad', scheduledFor: tomorrow as string | null }
+
+  it('stores the booked day and refuses a start before its day', async () => {
+    const { state, taskId } = await book(tomorrow)
+    expect(byId(state, taskId!).scheduledFor).toBe(tomorrow)
+    await expect(store.startTask('eyad', taskId!)).rejects.toThrow(/booked for Wednesday 25 November/)
+    const onTheDay = createDemoStore(storage, () => new Date('2026-11-25T00:30:00'))
+    expect(byId(await onTheDay.startTask('eyad', taskId!), taskId!).status).toBe('in_progress')
+  })
+
+  it('does not ask the busy question for a booked job', async () => {
+    const first = await store.createTask('rosie', draft)
+    await store.startTask('eyad', first.taskId!)
+    await expect(book(null)).rejects.toThrow(/busy/)
+    await expect(book(tomorrow)).resolves.toMatchObject({ taskId: expect.any(String) })
+  })
+
+  it('refuses a past day and more than 90 days ahead; allows today and day 90', async () => {
+    await expect(book('2026-11-23')).rejects.toThrow("A job can't be booked for a day that has passed.")
+    await expect(book('2027-02-23')).rejects.toThrow('A job can be booked up to 90 days ahead.')
+    await expect(book('2027-02-22')).resolves.toBeDefined()
+    await expect(book('2026-11-24')).resolves.toBeDefined()
+  })
+
+  it('edit keeps the day when it is sent back as it was, changes it, clears it, and checks only a changed day', async () => {
+    const { taskId } = await book(tomorrow)
+    let state = await store.updateTask('rosie', taskId!, changes, null)
+    expect(byId(state, taskId!).scheduledFor).toBe(tomorrow)
+    state = await store.updateTask('rosie', taskId!, { ...changes, scheduledFor: '2026-11-30' }, byId(state, taskId!).editedAt)
+    expect(byId(state, taskId!).scheduledFor).toBe('2026-11-30')
+    await expect(store.updateTask('rosie', taskId!, { ...changes, scheduledFor: '2026-11-01' }, byId(state, taskId!).editedAt)).rejects.toThrow(/passed/)
+    state = await store.updateTask('rosie', taskId!, { ...changes, scheduledFor: null }, byId(state, taskId!).editedAt)
+    expect(byId(state, taskId!).scheduledFor).toBeNull()
+  })
+
+  it('re-saving an unchanged day that has since passed is allowed', async () => {
+    const { taskId } = await book(tomorrow)
+    const later = createDemoStore(storage, () => new Date('2026-11-27T09:00:00'))
+    expect(byId(await later.updateTask('rosie', taskId!, { ...changes, scheduledFor: tomorrow }, null), taskId!).details).toBe('x')
+  })
+
+  it('going Off leaves a booked job with the groomer it names; Hide and a role change still move it', async () => {
+    const { taskId } = await store.createTask('rosie', { ...draft, assignedTo: 'charlie', scheduledFor: tomorrow })
+    let state = await store.setShiftStatus('charlie', 'off')
+    expect(byId(state, taskId!).assignedTo).toBe('charlie')
+    expect(state.log.some((e) => e.action === 'reassigned' && e.taskId === taskId)).toBe(false)
+    expect(byId(state, 'today-4').assignedTo).toBeNull()
+    state = await store.setStaffActive('tracy', 'charlie', false)
+    expect(byId(state, taskId!).assignedTo).toBeNull()
+    expect(state.log.find((e) => e.action === 'reassigned' && e.taskId === taskId)).toMatchObject({ note: 'Charlie is no longer on the board' })
+    const second = await store.createTask('rosie', { ...draft, assignedTo: 'eyad', scheduledFor: tomorrow })
+    state = await store.updateStaff('rj', 'eyad', { name: 'Eyad', role: 'sales' })
+    expect(byId(state, second.taskId!).assignedTo).toBeNull()
+  })
+
+  it('demo data saved before Phase 14 (no booked day) reads as ready now', async () => {
+    const { taskId } = await book(null)
+    const raw = JSON.parse(storage.getItem(DEMO_KEY)!) as AppState
+    for (const t of raw.tasks) delete (t as Partial<typeof t>).scheduledFor
+    storage.setItem(DEMO_KEY, JSON.stringify(raw))
+    expect(byId(await store.load(), taskId!).scheduledFor).toBeNull()
   })
 })

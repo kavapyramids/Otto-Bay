@@ -1,3 +1,5 @@
+import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
+import { bookedDayProblem } from '../domain/calendar.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
 import { can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
@@ -17,6 +19,12 @@ const KEY = DEMO_KEY
 /** Work emails and email switches, by staff id (Phase 10). Kept apart from the rest, like the staff_emails table. */
 const EMAILS_KEY = `${DEMO_KEY}-emails`
 const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false }
+
+/** Same rule and words as create_task and update_task in the database. */
+function checkBookedDay(day: string, now: Date): void {
+  const problem = bookedDayProblem(day, yardDate(now))
+  if (problem) throw new Error(problem)
+}
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
@@ -46,7 +54,9 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     if (raw) {
       try {
         const state = JSON.parse(raw) as AppState
-        if (Array.isArray(state.tasks) && Array.isArray(state.staff)) return withAdminOnlyIfAsked({ ...state, photos })
+        // Demo data saved before Phase 14 has no booked day: a missing one reads as null (ready now).
+        if (Array.isArray(state.tasks) && Array.isArray(state.staff))
+          return withAdminOnlyIfAsked({ ...state, tasks: state.tasks.map((t) => ({ ...t, scheduledFor: t.scheduledFor ?? null })), photos })
       } catch {
         // Deliberate: unreadable demo data falls back to the seed, the same as pressing reset.
       }
@@ -100,7 +110,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     const changed = withLog({ ...state, staff }, staffId, action, {})
     // Hiding a groomer, or changing their role, sends their queued jobs to Any groomer (same as the database).
     const leaves = target?.role === 'groomer' && target.active && (next.role !== 'groomer' || !next.active)
-    return write(leaves ? sendToAny(changed, staffId, target.id, `${target.name} is no longer on the board`) : changed)
+    return write(leaves ? sendToAny(changed, staffId, target.id, `${target.name} is no longer on the board`, null) : changed)
   }
 
   const withRole = (draft: StaffDraft) => ({ name: draft.name.trim(), role: draft.role, rank: rankForRole(draft.role) })
@@ -119,9 +129,12 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     return { ...state, log: [...state.log, entry] }
   }
 
-  /** Queued jobs of one groomer go to Any groomer, one `reassigned` log row each with the reason (private.move_to_any). */
-  function sendToAny(state: AppState, byId: string, groomerId: string, reason: string): AppState {
-    const { tasks, moved } = moveQueuedToAny(state.tasks, groomerId)
+  /**
+   * Queued jobs of one groomer go to Any groomer, one `reassigned` log row each with the reason. `liveAt` (going Off)
+   * moves only jobs live then, like set_shift_status; null (Hide, role change) moves them all, like private.move_to_any.
+   */
+  function sendToAny(state: AppState, byId: string, groomerId: string, reason: string, liveAt: Date | null): AppState {
+    const { tasks, moved } = moveQueuedToAny(state.tasks, groomerId, liveAt)
     return moved.reduce((s, id) => withLog(s, byId, 'reassigned', { taskId: id, rego: findTask(s, id).rego, note: reason }), { ...state, tasks })
   }
 
@@ -166,8 +179,10 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         flagged: false,
         editedAt: null,
         assignedTo: draft.assignedTo,
+        scheduledFor: draft.scheduledFor ?? null,
       }
-      const placed = placeRequest(state.tasks, state.staff, task, choice)
+      if (task.scheduledFor !== null) checkBookedDay(task.scheduledFor, now())
+      const placed = placeRequest(state.tasks, state.staff, task, choice, now())
       const taskId = placed.outcome === 'self' ? null : task.id
       const next = write(
         withLog({ ...state, tasks: placed.tasks }, staffId, taskId ? 'created' : 'sorted_myself', { taskId, rego: draft.rego }),
@@ -218,6 +233,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const state = read()
       allow(canEdit(actor(state, staffId), findTask(state, taskId)))
       // Tidied the same way as update_task in the database.
+      const day = changes.scheduledFor
+      if (day !== null && day !== findTask(state, taskId).scheduledFor) checkBookedDay(day, now())
       const tidy = { ...changes, details: changes.details.trim(), rego: changes.rego?.trim().toUpperCase() || null }
       const tasks = editTask(state.tasks, state.staff, taskId, tidy, now(), expectedEditedAt)
       return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))
@@ -230,7 +247,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       if (me.shiftStatus === status) return state
       const staff = state.staff.map((s) => (s.id === staffId ? { ...s, shiftStatus: status } : s))
       const changed = withLog({ ...state, staff }, staffId, 'shift_changed', {})
-      return write(status === 'off' ? sendToAny(changed, staffId, staffId, `${me.name} is off`) : changed)
+      return write(status === 'off' ? sendToAny(changed, staffId, staffId, `${me.name} is off`, now()) : changed)
     },
 
     async saveCar(staffId, car, isNew = false, note) {

@@ -17,7 +17,7 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 
 ## What Ottobay does
 
-**Finding your way round.** The tabs depend on who you are: the office sees **Office** and **Map** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel. Your name at the top right opens a small menu: a groomer's shift status, **Profile** and **Sign out**.
+**Finding your way round.** The tabs depend on who you are: the office sees **Office**, **Map** and **Calendar** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map**, **Calendar** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel. Your name at the top right opens a small menu: a groomer's shift status, **Profile** and **Sign out**.
 
 **For the office (sales and managers)**
 - **Today so far** sits at the top of the Office page: jobs done, on the go and waiting as a row of squares, with the average wait, the average job time and how many finished on time. Tap it to drop down the **job chart**: one line per job, pale for the wait and dark for the job, with a Now line.
@@ -28,10 +28,11 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 - Send a task to a named groomer or to **Any groomer**: groom a car, move it to a storage yard, drop it off for work, an airport pickup, or customer pickup prep.
 - Add an optional **priority** (Low, Medium, High) and an optional **Start by** or **Done by** time.
 - See at a glance who is **free, on a job or on a break**, what they're on, and how many jobs are waiting for Any groomer.
-- **The one-job lock:** if the groomer you pick is busy, on a break or off, choose to **add it to their queue** or **sort it yourself**. Any groomer never asks: the job waits on the shared list for the first groomer free. Many of these jobs belong to sales anyway.
+- **The one-job lock:** if the groomer you pick is busy, on a break or off, choose to **add it to their queue** or **sort it yourself** (a job booked for a later day never asks). Any groomer never asks: the job waits on the shared list for the first groomer free. Many of these jobs belong to sales anyway.
 - **Change a queued job:** the person who asked, the branch manager or the general manager can change its details, rego, priority, time or who it's for. Managers can bump a job's priority with one tap. The queue re-sorts straight away, and the card shows "Edited".
 - **Groomers panel (managers only, in a fold under the board):** each active groomer with their status and current job, **Add a groomer** and **Hide**. A hidden groomer's queued jobs move to Any groomer.
 - **Put a job back (managers only):** a job left In progress stays with its groomer until someone puts it back in the queue, or gives it to another groomer or Any groomer.
+- **Booked jobs** (Phase 14, not live yet): Send a job has an optional **Day** box, up to 90 days ahead. A booked job waits in the **Calendar** tab (a week at a time, or a day list on a phone) and joins the board at midnight on its day. It sends no push.
 - **Ready cars** are on the Map tab: the cars the groomers have cleaned and marked Ready, each linking to its bay.
 - **Reports (managers only):** jobs done, average wait and job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with breakdowns by job type, by who asked, by the hour the jobs came in and by groomer (jobs done and average job time).
 
