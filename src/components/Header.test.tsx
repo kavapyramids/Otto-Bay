@@ -10,7 +10,7 @@ import Header from './Header.tsx'
 
 afterEach(cleanup)
 
-async function tabsFor(who: string): Promise<string[]> {
+function renderHeader(who: string) {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
   const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
@@ -22,6 +22,10 @@ async function tabsFor(who: string): Promise<string[]> {
       </MemoryRouter>
     </AppProvider>,
   )
+}
+
+async function tabsFor(who: string): Promise<string[]> {
+  renderHeader(who)
   const nav = await screen.findByRole('navigation', { name: 'Dashboards' })
   return [...nav.querySelectorAll('a')].map((a) => a.textContent ?? '')
 }
@@ -35,5 +39,15 @@ describe('the Calendar tab', () => {
     expect(await tabsFor('tracy')).toContain('Calendar')
     cleanup()
     expect(await tabsFor('rosie')).toEqual(['Office', 'Map', 'Calendar'])
+  })
+})
+
+describe('the logo', () => {
+  it('has no site name beside it', async () => {
+    renderHeader('rj')
+    await screen.findByRole('navigation', { name: 'Dashboards' })
+    const logo = document.querySelector('header a[href="/"]')
+    expect(logo?.textContent).toBe('')
+    expect([...(logo?.children ?? [])].map((c) => c.tagName)).toEqual(['IMG', 'IMG'])
   })
 })
