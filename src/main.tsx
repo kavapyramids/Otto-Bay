@@ -4,6 +4,7 @@ import { createBrowserRouter, Navigate } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import './index.css'
 import App from './App.tsx'
+import Calendar from './pages/Calendar.tsx'
 import ErrorScreen from './components/ErrorScreen.tsx'
 import GroomerDashboard from './pages/GroomerDashboard.tsx'
 import History from './pages/History.tsx'
@@ -35,6 +36,7 @@ const router = createBrowserRouter([
       { index: true, Component: Home },
       { path: 'office', Component: OfficeDashboard },
       { path: 'groomer', Component: GroomerDashboard },
+      { path: 'calendar', Component: Calendar },
       { path: 'reports', Component: Reports },
       { path: 'yards', Component: Yards },
       { path: 'yards/edit', Component: YardEditor },
