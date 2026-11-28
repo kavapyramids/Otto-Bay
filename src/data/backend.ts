@@ -14,6 +14,8 @@ interface Env {
   VITE_SUPABASE_PUBLISHABLE_KEY?: string
   /** Vite sets this in production builds. */
   PROD?: boolean
+  /** `yes` only in the end-to-end test build (playwright.config.ts), so the demo admin works in a built bundle. */
+  VITE_DEMO_ADMIN?: string
 }
 
 /** VITE_DATA_SOURCE=supabase|demo. Without it: Supabase when its settings exist, else the offline demo store. */
@@ -229,8 +231,12 @@ export function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
   }
 }
 
-/** `?admin` on the first page load adds the demo admin, for looking at the admin screens. Never in a production build. */
-export const demoAdmin = (env: Env, search: string): boolean => !env.PROD && new URLSearchParams(search).has('admin')
+/**
+ * `?admin` on the first page load adds the demo admin, for looking at the admin screens. Never in a production build,
+ * except the end-to-end test build, which sets VITE_DEMO_ADMIN=yes (and only the demo store reads this).
+ */
+export const demoAdmin = (env: Env, search: string): boolean =>
+  (!env.PROD || env.VITE_DEMO_ADMIN === 'yes') && new URLSearchParams(search).has('admin')
 
 let backend: Backend | undefined
 
