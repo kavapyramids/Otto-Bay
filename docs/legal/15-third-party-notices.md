@@ -1,8 +1,8 @@
 > **DRAFT for review by a New Zealand lawyer. Not legal advice. Not signed or in force.**
 
-# Groomers Bay: Third-Party Notices
+# Ottobay: Third-Party Notices
 
-Groomers Bay is made by KP Enterprise, a partnership of Karlos Hennings and [EYAD FULL LEGAL NAME], who own it. It includes open-source software made by others. This page lists that software, its licence and its copyright notice, as those licences require.
+Ottobay is made by KP Enterprise, a partnership of Karlos Hennings and [EYAD FULL LEGAL NAME], who own it. It includes open-source software made by others. This page lists that software, its licence and its copyright notice, as those licences require.
 
 **About this file**
 
@@ -49,11 +49,11 @@ These fonts are loaded from Google Fonts (fonts.googleapis.com and fonts.gstatic
 
 | Font | Licence | Copyright notice |
 |---|---|---|
-| Barlow | SIL Open Font License 1.1 | Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow) |
-| Barlow Semi Condensed | SIL Open Font License 1.1 | Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow) |
-| IBM Plex Mono | SIL Open Font License 1.1 | Copyright © 2017 IBM Corp. with Reserved Font Name "Plex" |
+| Outfit | SIL Open Font License 1.1 | Copyright 2021 The Outfit Project Authors (https://github.com/Outfitio/Outfit-Fonts) |
+| Inter | SIL Open Font License 1.1 | Copyright 2020 The Inter Project Authors (https://github.com/rsms/inter) |
+| JetBrains Mono | SIL Open Font License 1.1 | Copyright 2020 The JetBrains Mono Project Authors (https://github.com/JetBrains/JetBrainsMono) |
 
-Confirmed against the OFL.txt files in Google's public google/fonts repository on 2026-11-27. The full licence text is at https://openfontlicense.org.
+Confirmed against the OFL.txt files in Google's public google/fonts repository on 2026-11-28. The full licence text is at https://openfontlicense.org.
 
 ## 3. Licence texts
 

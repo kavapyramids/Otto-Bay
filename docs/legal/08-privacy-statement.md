@@ -1,28 +1,28 @@
 > **DRAFT for review by a New Zealand lawyer. Not legal advice. Not signed or in force.**
 
-# Groomers Bay privacy statement
+# Ottobay privacy statement
 
 Last updated: [DATE]
 
-This statement explains how Groomers Bay handles personal information. It is for the people who use Groomers Bay at work and for anyone who opens the app.
+This statement explains how Ottobay handles personal information. It is for the people who use Ottobay at work and for anyone who opens the app.
 
 ## 1. Who we are
 
-1.1 Groomers Bay is a web app that helps car dealership groomers and office staff share jobs and find cars in the storage yard. It runs at https://groomers-bay.vercel.app.
+1.1 Ottobay is a web app that helps car dealership groomers and office staff share jobs and find cars in the storage yard. It runs at https://groomers-bay.vercel.app.
 
-1.2 Groomers Bay is made and run by KP Enterprise, a partnership of Karlos Hennings and [EYAD FULL LEGAL NAME] in Christchurch, New Zealand ("KP", "we", "us"). Our address is [POSTAL ADDRESS].
+1.2 Ottobay is made and run by KP Enterprise, a partnership of Karlos Hennings and [EYAD FULL LEGAL NAME] in Christchurch, New Zealand ("KP", "we", "us"). Our address is [POSTAL ADDRESS].
 
-1.3 Karlos and Eyad own Groomers Bay. Dealerships rent it from us on a subscription.
+1.3 Karlos and Eyad own Ottobay. Dealerships rent it from us on a subscription.
 
 1.4 Our privacy officer is Karlos Hennings. You can contact him at [PRIVACY OFFICER EMAIL].
 
 ## 2. Your workplace is responsible for your information
 
-2.1 If you use Groomers Bay at work, your employer (the dealership) chose to use it and is responsible for your information under the Privacy Act 2020.
+2.1 If you use Ottobay at work, your employer (the dealership) chose to use it and is responsible for your information under the Privacy Act 2020.
 
-2.2 We look after that information for your dealership so we can run Groomers Bay for them. We do not use it for our own purposes. We do not sell it, use it for advertising, or share it with other dealerships.
+2.2 We look after that information for your dealership so we can run Ottobay for them. We do not use it for our own purposes. We do not sell it, use it for advertising, or share it with other dealerships.
 
-2.3 Your dealership should have given you a notice before you started using Groomers Bay. If you have questions about how your workplace uses your information, start with your manager.
+2.3 Your dealership should have given you a notice before you started using Ottobay. If you have questions about how your workplace uses your information, start with your manager.
 
 ## 3. Where your information comes from
 
@@ -38,7 +38,7 @@ This statement explains how Groomers Bay handles personal information. It is for
 - sign you in and keep your login safe;
 - send you the alerts and emails you have turned on, and the Forgot PIN emails you ask for;
 - show managers reports, so they can plan and manage work;
-- help you, fix problems and keep Groomers Bay secure.
+- help you, fix problems and keep Ottobay secure.
 
 ## 5. What we keep, for how long, and how it's deleted
 
@@ -90,7 +90,7 @@ These records are cleared the next time someone signs in or asks for a PIN reset
 
 ### On your device
 
-5.17 Groomers Bay does not set cookies. To work, it keeps a few small items in your browser on your own device:
+5.17 Ottobay does not set cookies. To work, it keeps a few small items in your browser on your own device:
 
 | Name | What it does |
 |---|---|
@@ -108,23 +108,23 @@ These records are cleared the next time someone signs in or asks for a PIN reset
 
 5.20 Our providers keep their own records for a short time, for example logs of visits that include internet addresses. We do not set those periods [check]. If our database provider keeps backups, deleted information stays in a backup until it expires, after at most [BACKUP PERIOD] [check]. We will not restore or use it.
 
-### When your dealership stops using Groomers Bay
+### When your dealership stops using Ottobay
 
-5.21 If your dealership asks within [30] days, we give it a copy of its information. We then delete the information from Groomers Bay and from our providers' live systems within [30] days. Backup copies go when the backups expire. We will confirm the deletion in writing if your dealership asks.
+5.21 If your dealership asks within [30] days, we give it a copy of its information. We then delete the information from Ottobay and from our providers' live systems within [30] days. Backup copies go when the backups expire. We will confirm the deletion in writing if your dealership asks.
 
 ## 6. What we don't keep
 
 - We don't keep your PIN, only a one-way scrambled form that cannot be turned back.
-- Groomers Bay's own records hold no readable internet addresses. Our sign-in safety records keep them only in scrambled form, for 1 hour to 30 days. (Our providers may still see your address: see section 7.)
+- Ottobay's own records hold no readable internet addresses. Our sign-in safety records keep them only in scrambled form, for 1 hour to 30 days. (Our providers may still see your address: see section 7.)
 - We don't track your location. The app is blocked from asking for it, and it removes location from photos before they are uploaded.
-- Groomers Bay has no place for information about the dealership's customers (car buyers). Please don't type customer names or contact details into job details or notes.
-- There are no cookies, analytics, advertising or tracking in Groomers Bay, and it is set up so tracking scripts cannot run.
+- Ottobay has no place for information about the dealership's customers (car buyers). Please don't type customer names or contact details into job details or notes.
+- There are no cookies, analytics, advertising or tracking in Ottobay, and it is set up so tracking scripts cannot run.
 - You sign in with your PIN, not your email. Your work email, if you have one, is used only for the emails described above.
 - We send alerts and emails but don't keep copies of them.
 
 ## 7. Who we share it with
 
-7.1 We use these providers to run Groomers Bay. Each one handles information to provide its service to us:
+7.1 We use these providers to run Ottobay. Each one handles information to provide its service to us:
 
 | Provider | What it does | Where |
 |---|---|---|
@@ -135,7 +135,7 @@ These records are cleared the next time someone signs in or asks for a PIN reset
 | Google, Apple, Mozilla, Microsoft | Deliver alerts to your phone or browser, depending on which one you use | United States and worldwide [check] |
 | Google Fonts | Supplies the app's typefaces | United States and worldwide [check] |
 
-7.2 When you open Groomers Bay, your browser fetches the typefaces from Google Fonts, so Google receives your internet address and browser details. [BUILD BEFORE PUBLISHING: we plan to host the typefaces ourselves. Once that is done, remove this paragraph and the Google Fonts row.]
+7.2 When you open Ottobay, your browser fetches the typefaces from Google Fonts, so Google receives your internet address and browser details. [BUILD BEFORE PUBLISHING: we plan to host the typefaces ourselves. Once that is done, remove this paragraph and the Google Fonts row.]
 
 7.3 The robot check runs in your browser, so Cloudflare receives your internet address and some details about your browser to tell people from bots.
 
@@ -178,7 +178,7 @@ These records are cleared the next time someone signs in or asks for a PIN reset
 
 ## 12. Changes to this statement
 
-12.1 We may update this statement when Groomers Bay changes or the law changes. We will post the new version on this page with a new date. If a change is important, we will also tell the dealerships that use Groomers Bay.
+12.1 We may update this statement when Ottobay changes or the law changes. We will post the new version on this page with a new date. If a change is important, we will also tell the dealerships that use Ottobay.
 
 ---
 
@@ -189,7 +189,7 @@ These records are cleared the next time someone signs in or asks for a PIN reset
 3. **[BUILD BEFORE PUBLISHING] tags.** Each one marks a deletion rule that is not built yet (see document 14, section 9). Before publishing, either build it and remove the tag, or delete the bracketed sentence. Until a clean-up runs, 5.13 must stay as worded ("kept until they are deleted").
 4. **Supabase Auth records (5.4).** Supabase's sign-in service, as standard, records the internet address and browser type with each session and may keep a sign-in audit log [check]. Karlos to confirm on the live project. If confirmed, 5.4 stays; if he turns the audit log off, shorten it.
 5. **Scrambled addresses (5.6, section 6).** These are keyed hashes. KP holds the key, so they are still personal information in law, just not readable. "Cannot be read back" is accurate; please confirm it is not misleading.
-6. **No cookies.** Groomers Bay itself sets no cookies. The Cloudflare Turnstile widget runs in a frame from Cloudflare and may store its own items there [check]. 5.17 may need "Groomers Bay itself does not set cookies" if so.
+6. **No cookies.** Ottobay itself sets no cookies. The Cloudflare Turnstile widget runs in a frame from Cloudflare and may store its own items there [check]. 5.17 may need "Ottobay itself does not set cookies" if so.
 7. **Overseas (IPP 12).** 8.2 depends on the providers acting only as agents. Turnstile, Resend and Google Fonts may use some data for their own purposes. See the notes to document 06.
 8. **Backups and provider logs (5.20).** The live database is on Supabase's Free plan. [BACKUP PERIOD] must match document 06 clause 11.3(c). Provider log periods are [check].
 9. **Deletion on request (5.13).** "Within [30] days" matches document 06 clause 11.2. Today deletion is done by hand by Karlos.

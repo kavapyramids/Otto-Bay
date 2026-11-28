@@ -1,16 +1,16 @@
 > **DRAFT for review by a New Zealand lawyer. Not legal advice. Not signed or in force.**
 
-# Groomers Bay terms of use
+# Ottobay terms of use
 
 Last updated: [DATE]
 
-These terms apply to everyone who signs in to or uses Groomers Bay. By signing in, you agree to them.
+These terms apply to everyone who signs in to or uses Ottobay. By signing in, you agree to them.
 
-## 1. Who provides Groomers Bay
+## 1. Who provides Ottobay
 
-1.1 Groomers Bay is made and run by KP Enterprise, a partnership of Karlos Hennings and [EYAD FULL LEGAL NAME] ("**KP**", "**we**", "**us**"). The two partners own Groomers Bay. Your employer rents it from them.
+1.1 Ottobay is made and run by KP Enterprise, a partnership of Karlos Hennings and [EYAD FULL LEGAL NAME] ("**KP**", "**we**", "**us**"). The two partners own Ottobay. Your employer rents it from them.
 
-1.2 We provide Groomers Bay to your employer (the dealership) under an agreement with them. You use it because your employer has asked you to, as part of your work.
+1.2 We provide Ottobay to your employer (the dealership) under an agreement with them. You use it because your employer has asked you to, as part of your work.
 
 1.3 Our privacy statement explains how your information is handled: [PRIVACY STATEMENT LINK].
 
@@ -26,7 +26,7 @@ These terms apply to everyone who signs in to or uses Groomers Bay. By signing i
 
 ## 3. Use it only for work
 
-3.1 Use Groomers Bay only for your work at the dealership: requesting, doing and tracking grooming jobs, and finding cars.
+3.1 Use Ottobay only for your work at the dealership: requesting, doing and tracking grooming jobs, and finding cars.
 
 3.2 Keep what you type and upload about the job and the car.
 
@@ -42,11 +42,11 @@ These terms apply to everyone who signs in to or uses Groomers Bay. By signing i
 
 (d) use another person's login, or try to see information your role does not allow;
 
-(e) try to break, overload, slow down or get around the security of Groomers Bay, including the robot check and the PIN limits;
+(e) try to break, overload, slow down or get around the security of Ottobay, including the robot check and the PIN limits;
 
-(f) probe, scan or test Groomers Bay for weaknesses, except as allowed in section 8;
+(f) probe, scan or test Ottobay for weaknesses, except as allowed in section 8;
 
-(g) copy, scrape or download information from Groomers Bay in bulk, or use automated tools on it; or
+(g) copy, scrape or download information from Ottobay in bulk, or use automated tools on it; or
 
 (h) copy the app, its design or its code, or use it to build something that competes with it.
 
@@ -58,9 +58,9 @@ These terms apply to everyone who signs in to or uses Groomers Bay. By signing i
 
 ## 6. The app itself
 
-6.1 Groomers Bay may sometimes be unavailable or have faults. If the app is down, follow your workplace's usual processes.
+6.1 Ottobay may sometimes be unavailable or have faults. If the app is down, follow your workplace's usual processes.
 
-6.2 Any promises about how Groomers Bay works are made to your employer in its agreement with us. These terms do not create any extra promises from us to you.
+6.2 Any promises about how Ottobay works are made to your employer in its agreement with us. These terms do not create any extra promises from us to you.
 
 6.3 Nothing in these terms limits any rights you have under New Zealand law that cannot be limited.
 
@@ -70,7 +70,7 @@ These terms apply to everyone who signs in to or uses Groomers Bay. By signing i
 
 ## 8. Reporting a security issue
 
-8.1 If you find a security weakness in Groomers Bay, please tell us at [SECURITY EMAIL]. Include what you found, how to repeat it, and how to contact you.
+8.1 If you find a security weakness in Ottobay, please tell us at [SECURITY EMAIL]. Include what you found, how to repeat it, and how to contact you.
 
 8.2 We welcome reports made in good faith. We will reply within [5] working days, keep you updated, and will not take legal action against you for research that follows these rules: [check]
 
