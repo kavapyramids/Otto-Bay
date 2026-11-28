@@ -53,12 +53,18 @@ insert into auth.users (id, email, created_at) values
   ('bbbbbbbb-1400-4000-8000-000000000001', 'bgm@groomersbay.test', now()),
   ('bbbbbbbb-1400-4000-8000-000000000003', 'bsales@groomersbay.test', now()),
   ('bbbbbbbb-1400-4000-8000-000000000004', 'bgroomer@groomersbay.test', now()),
-  ('bbbbbbbb-1400-4000-8000-000000000005', 'bgroomertwo@groomersbay.test', now());
+  ('bbbbbbbb-1400-4000-8000-000000000005', 'bgroomertwo@groomersbay.test', now()),
+  ('bbbbbbbb-1400-4000-8000-000000000002', 'bmanager@groomersbay.test', now()),
+  ('bbbbbbbb-1400-4000-8000-000000000006', 'bsalestwo@groomersbay.test', now()),
+  ('bbbbbbbb-1400-4000-8000-000000000009', 'badmin@groomersbay.test', now());
 insert into public.staff (id, login, name, role, rank) values
   ('bbbbbbbb-1400-4000-8000-000000000001', 'bgm', 'Gee', 'gm', 3),
   ('bbbbbbbb-1400-4000-8000-000000000003', 'bsales', 'Sal', 'sales', 1),
   ('bbbbbbbb-1400-4000-8000-000000000004', 'bgroomer', 'Gus', 'groomer', 0),
-  ('bbbbbbbb-1400-4000-8000-000000000005', 'bgroomertwo', 'Gil', 'groomer', 0);
+  ('bbbbbbbb-1400-4000-8000-000000000005', 'bgroomertwo', 'Gil', 'groomer', 0),
+  ('bbbbbbbb-1400-4000-8000-000000000002', 'bmanager', 'Mae', 'manager', 2),
+  ('bbbbbbbb-1400-4000-8000-000000000006', 'bsalestwo', 'Sue', 'sales', 1),
+  ('bbbbbbbb-1400-4000-8000-000000000009', 'badmin', 'Kay', 'admin', 4);
 
 -- 1. The column ------------------------------------------------------------------------------------------------------
 select has_column('public', 'tasks', 'scheduled_for', 'tasks has scheduled_for');
@@ -123,8 +129,66 @@ select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000003', (select id fro
   'an edit can clear the day');
 select is((select scheduled_for from public.tasks where id = (select id from booked where name = 'week')), null::date,
   'the job is ready now');
+select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000003', (select id from booked where name = 'week'), pg_temp.d(90)), 'ok',
+  'an edit can move the day to exactly 90 days ahead');
 select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000003', (select id from booked where name = 'week'), pg_temp.d(7)), 'ok',
   'and can book it again');
+
+-- Who may change the day through the 9-argument update_task: the asker and Tracy or RJ, not another sales person or a groomer.
+select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000006', (select id from booked where name = 'week'), pg_temp.d(8)),
+  '42501: You are not allowed to do that.', 'a sales person can''t change the day on someone else''s job');
+select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000004', (select id from booked where name = 'week'), pg_temp.d(8)),
+  '42501: You are not allowed to do that.', 'a groomer can''t change the day');
+select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000002', (select id from booked where name = 'week'), pg_temp.d(8)), 'ok',
+  'a manager can change the day on someone else''s job');
+select is((select scheduled_for from public.tasks where id = (select id from booked where name = 'week')), pg_temp.d(8), 'the manager''s day is kept');
+select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000003', (select id from booked where name = 'week'), pg_temp.d(7)), 'ok',
+  'the asker moves it back');
+
+-- Only a queued job's day can change: not one in progress, done or cancelled.
+insert into public.tasks (id, type, created_by, assigned_to, status, started_at, finished_at, scheduled_for) values
+  ('dddddddd-1400-4000-8000-000000000031', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', 'in_progress', now(), null, pg_temp.d(0)),
+  ('dddddddd-1400-4000-8000-000000000032', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', 'done', now(), now(), pg_temp.d(0)),
+  ('dddddddd-1400-4000-8000-000000000033', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', null, 'cancelled', null, null, pg_temp.d(5));
+select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000003', ('dddddddd-1400-4000-8000-00000000003' || i)::uuid, pg_temp.d(9)),
+  'P0001: Only a queued task can be changed.', 'a job that is ' || w || ' keeps its day')
+from (values (1, 'in progress'), (2, 'done'), (3, 'cancelled')) v (i, w);
+select is((select count(*)::int from public.tasks where id::text like 'dddddddd-1400-4000-8000-00000000003%' and scheduled_for = pg_temp.d(9)), 0,
+  'none of them moved');
+delete from public.tasks where id::text like 'dddddddd-1400-4000-8000-00000000003%';
+
+-- The 8-argument wrapper keeps every check of the full update_task.
+create function pg_temp.old_update(p_who uuid, p_task uuid) returns text language plpgsql as $$
+begin
+  return pg_temp.try_as(p_who, format('select public.update_task(%L, %L, null, null, null, null, %L, null)', p_task, 'Old app',
+    (select edited_at from public.tasks where id = p_task)));
+end $$;
+select is(pg_temp.old_update('bbbbbbbb-1400-4000-8000-000000000006', (select id from booked where name = 'week')),
+  '42501: You are not allowed to do that.', 'the 8-argument update_task refuses another sales person');
+select is(pg_temp.old_update('bbbbbbbb-1400-4000-8000-000000000004', (select id from booked where name = 'week')),
+  '42501: You are not allowed to do that.', 'the 8-argument update_task refuses a groomer');
+select is(pg_temp.old_update('bbbbbbbb-1400-4000-8000-000000000003', 'dddddddd-1400-4000-8000-0000000000ff'),
+  'P0001: Unknown task: dddddddd-1400-4000-8000-0000000000ff', 'the 8-argument update_task refuses an unknown task');
+
+-- Calls in named form (as supabase-js sends them) reach the right signature: 8 names keep the day, 9 names set it.
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format(
+  'select public.update_task(p_task => %L, p_details => %L, p_rego => null, p_priority => null, p_start_by => null, p_done_by => null, p_expected_edited_at => %L, p_assigned_to => null)',
+  (select id from booked where name = 'week'), 'Named, 8', (select edited_at from public.tasks where id = (select id from booked where name = 'week')))),
+  'ok', 'update_task with 8 names resolves');
+select is((select row(details, scheduled_for)::text from public.tasks where id = (select id from booked where name = 'week')),
+  row('Named, 8', pg_temp.d(7))::text, 'and keeps the booked day');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format(
+  'select public.update_task(p_task => %L, p_details => %L, p_rego => null, p_priority => null, p_start_by => null, p_done_by => null, p_expected_edited_at => %L, p_assigned_to => null, p_scheduled_for => %L)',
+  (select id from booked where name = 'week'), 'Named, 9', (select edited_at from public.tasks where id = (select id from booked where name = 'week')), pg_temp.d(6))),
+  'ok', 'update_task with 9 names resolves');
+select is((select row(details, scheduled_for)::text from public.tasks where id = (select id from booked where name = 'week')),
+  row('Named, 9', pg_temp.d(6))::text, 'and sets the booked day');
+insert into booked values ('named', pg_temp.val_as('bbbbbbbb-1400-4000-8000-000000000003', format(
+  'select public.create_task(p_type => %L, p_details => %L, p_scheduled_for => %L)', 'Groom car', 'Named create', pg_temp.d(4)))::uuid);
+select is((select scheduled_for from public.tasks where id = (select id from booked where name = 'named')), pg_temp.d(4),
+  'create_task in named form stores the booked day');
+select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000003', (select id from booked where name = 'week'), pg_temp.d(7)), 'ok',
+  'back to a week ahead');
 
 -- A job whose day has come (or gone) while it waited can still be edited without changing the day.
 insert into public.tasks (id, type, created_by, scheduled_for) values
@@ -150,17 +214,17 @@ select is(to_regprocedure('public.create_task(public.task_type, text, text, publ
 
 -- 5. claim_task and start_task refuse a job before its day ----------------------------------------------------------
 insert into public.tasks (id, type, created_by, assigned_to, scheduled_for) values
-  ('dddddddd-1400-4000-8000-000000000011', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', null, '2030-01-01'),
+  ('dddddddd-1400-4000-8000-000000000011', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', null, '2099-12-01'),
   ('dddddddd-1400-4000-8000-000000000012', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', null, pg_temp.d(1)),
   ('dddddddd-1400-4000-8000-000000000013', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', null, pg_temp.d(0)),
   ('dddddddd-1400-4000-8000-000000000014', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', null, pg_temp.d(-1)),
-  ('dddddddd-1400-4000-8000-000000000021', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', '2030-01-01'),
+  ('dddddddd-1400-4000-8000-000000000021', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', '2099-12-01'),
   ('dddddddd-1400-4000-8000-000000000022', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', pg_temp.d(1)),
   ('dddddddd-1400-4000-8000-000000000023', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', pg_temp.d(0)),
   ('dddddddd-1400-4000-8000-000000000024', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', pg_temp.d(-1));
 
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000004', $$select public.claim_task('dddddddd-1400-4000-8000-000000000011')$$),
-  'P0001: This job is booked for Tuesday 1 January. It can''t be started before then.', 'claim refuses a booked job, with the app''s words');
+  'P0001: This job is booked for Tuesday 1 December. It can''t be started before then.', 'claim refuses a booked job, with the app''s words');
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000004', $$select public.claim_task('dddddddd-1400-4000-8000-000000000012')$$),
   format('P0001: This job is booked for %s. It can''t be started before then.', to_char(pg_temp.d(1), 'FMDay FMDD FMMonth')),
   'claim refuses a job booked for tomorrow');
@@ -168,6 +232,8 @@ select is((select row(status, assigned_to)::text from public.tasks where id = 'd
   'the booked job is still queued for Any groomer');
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000004', $$select public.start_task('dddddddd-1400-4000-8000-000000000022')$$),
   'P0001: That job isn''t in your queue.', 'another groomer''s booked job is still "not in your queue"');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000004', $$select public.claim_task('dddddddd-1400-4000-8000-000000000022')$$),
+  'P0001: That job is for Gil.', 'claiming another groomer''s booked job names them first, as the app does');
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000004', $$select public.claim_task('dddddddd-1400-4000-8000-000000000013')$$), 'ok',
   'claim takes a job booked for today');
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000004', $$select public.finish_task('dddddddd-1400-4000-8000-000000000013')$$), 'ok',
@@ -176,7 +242,7 @@ select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000004', $$select public
   'claim takes a job booked for yesterday');
 
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000005', $$select public.start_task('dddddddd-1400-4000-8000-000000000021')$$),
-  'P0001: This job is booked for Tuesday 1 January. It can''t be started before then.', 'start refuses a booked job, with the app''s words');
+  'P0001: This job is booked for Tuesday 1 December. It can''t be started before then.', 'start refuses a booked job, with the app''s words');
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000005', $$select public.start_task('dddddddd-1400-4000-8000-000000000022')$$),
   format('P0001: This job is booked for %s. It can''t be started before then.', to_char(pg_temp.d(1), 'FMDay FMDD FMMonth')),
   'start refuses a job booked for tomorrow');
@@ -186,6 +252,32 @@ select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000005', $$select public
   'and it can be finished');
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000005', $$select public.start_task('dddddddd-1400-4000-8000-000000000024')$$), 'ok',
   'start takes a job booked for yesterday');
+
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000004', $$select public.finish_task('dddddddd-1400-4000-8000-000000000014')$$), 'ok',
+  'Gus finishes yesterday''s job');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000005', $$select public.finish_task('dddddddd-1400-4000-8000-000000000024')$$), 'ok',
+  'Gil finishes yesterday''s job');
+
+-- The admin (Phase 13) claims and starts like a groomer: not before the job's day, and on it.
+insert into public.tasks (id, type, created_by, assigned_to, scheduled_for) values
+  ('dddddddd-1400-4000-8000-000000000041', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', null, pg_temp.d(1)),
+  ('dddddddd-1400-4000-8000-000000000042', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', null, pg_temp.d(0)),
+  ('dddddddd-1400-4000-8000-000000000043', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000009', pg_temp.d(1)),
+  ('dddddddd-1400-4000-8000-000000000044', 'Groom car', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000009', pg_temp.d(0));
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000009', $$select public.claim_task('dddddddd-1400-4000-8000-000000000041')$$),
+  format('P0001: This job is booked for %s. It can''t be started before then.', to_char(pg_temp.d(1), 'FMDay FMDD FMMonth')),
+  'the admin can''t claim a job before its day');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000009', $$select public.start_task('dddddddd-1400-4000-8000-000000000043')$$),
+  format('P0001: This job is booked for %s. It can''t be started before then.', to_char(pg_temp.d(1), 'FMDay FMDD FMMonth')),
+  'the admin can''t start its own job before its day');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000009', $$select public.claim_task('dddddddd-1400-4000-8000-000000000042')$$), 'ok',
+  'the admin claims a job on its day');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000009', $$select public.finish_task('dddddddd-1400-4000-8000-000000000042')$$), 'ok',
+  'and finishes it');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000009', $$select public.start_task('dddddddd-1400-4000-8000-000000000044')$$), 'ok',
+  'the admin starts its own job on its day');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000009', $$select public.finish_task('dddddddd-1400-4000-8000-000000000044')$$), 'ok',
+  'and finishes it');
 
 -- 6. No push for a booked job's "created" row; everything else as before -----------------------------------------------
 -- private.push_alert queues the call to send-alerts with pg_net, which only sends after commit, so the queue row is
@@ -208,6 +300,36 @@ insert into public.task_log (staff_id, action, task_id) values
   ('bbbbbbbb-1400-4000-8000-000000000003', 'edited', 'dddddddd-1400-4000-8000-000000000011');
 select is((select count(*) from net.http_request_queue), (select n + 3 from queued_before),
   'other rows are unchanged (send-alerts decides who hears about them)');
+insert into public.task_log (staff_id, action, task_id) values
+  ('bbbbbbbb-1400-4000-8000-000000000003', 'created', 'dddddddd-1400-4000-8000-000000000013');
+select is((select count(*) from net.http_request_queue), (select n + 4 from queued_before), 'a job booked for today sends its "created" push');
+
+-- 6b. Going Off, Hide and a role change, with a job booked for a later day that names the groomer --------------------
+-- Off moves only live jobs: the booked one stays with Gil (no row, no push). Hide (turning a login off) and a role
+-- change move every queued job, and the booked one's "reassigned" row sends no push.
+insert into public.tasks (id, type, rego, created_by, assigned_to, scheduled_for) values
+  ('dddddddd-1400-4000-8000-000000000051', 'Groom car', 'GBZ151', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', null),
+  ('dddddddd-1400-4000-8000-000000000052', 'Groom car', 'GBZ152', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', pg_temp.d(0)),
+  ('dddddddd-1400-4000-8000-000000000053', 'Groom car', 'GBZ153', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', pg_temp.d(3)),
+  ('dddddddd-1400-4000-8000-000000000054', 'Groom car', 'GBZ154', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000004', pg_temp.d(3));
+create temp table off_before as select count(*) as n from net.http_request_queue;
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000005', $$select public.set_shift_status('off')$$), 'ok', 'Gil goes Off');
+select is((select string_agg(rego || '=' || coalesce(s.name, 'Any groomer'), ', ' order by rego)
+           from public.tasks t left join public.staff s on s.id = t.assigned_to where rego in ('GBZ151', 'GBZ152', 'GBZ153')),
+  'GBZ151=Any groomer, GBZ152=Any groomer, GBZ153=Gil',
+  'Off moves the ready-now job and the one booked for today, and leaves the one booked for a later day with Gil');
+select is((select string_agg(rego || ': ' || note, ', ' order by rego) from public.task_log where action = 'reassigned' and rego like 'GBZ15%'),
+  'GBZ151: Gil is off, GBZ152: Gil is off', 'one reassigned row for each job that moved, none for the booked one');
+select is((select count(*) from net.http_request_queue), (select n + 2 from off_before), 'the two moved live jobs each queue a push');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000001', $$select public.set_staff_active('bbbbbbbb-1400-4000-8000-000000000005', false)$$), 'ok',
+  'RJ hides Gil (turns the login off)');
+select is((select assigned_to from public.tasks where rego = 'GBZ153'), null::uuid, 'Hide moves the booked job to Any groomer');
+select is((select note from public.task_log where action = 'reassigned' and rego = 'GBZ153'), 'Gil is no longer on the board', 'with its reason');
+select is((select count(*) from net.http_request_queue), (select n + 2 from off_before), 'and no push for the booked job');
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000001', $$select public.update_staff('bbbbbbbb-1400-4000-8000-000000000004', 'Gus', 'sales')$$), 'ok',
+  'RJ makes Gus a sales person');
+select is((select assigned_to from public.tasks where rego = 'GBZ154'), null::uuid, 'a role change moves the booked job too');
+select is((select count(*) from net.http_request_queue), (select n + 2 from off_before), 'still no push for a booked job');
 
 -- 7. Execute rights are as before -------------------------------------------------------------------------------------
 select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute ' || f)
@@ -219,6 +341,8 @@ from (values ('public'), ('anon'), ('authenticated')) w (r),
   ('public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz)'),
   ('public.claim_task(uuid)'),
   ('public.start_task(uuid)')) v (f);
+select ok(not has_table_privilege('authenticated', 'public.tasks', p), 'authenticated has no ' || p || ' on public.tasks')
+from (values ('insert'), ('update'), ('delete')) v (p);
 select ok(not has_function_privilege(r, f, 'execute'), r || ' can''t execute ' || f)
 from (values ('private.yard_today()'), ('private.check_booked_day(date)')) v (f),
      (values ('public'), ('anon'), ('authenticated')) w (r);

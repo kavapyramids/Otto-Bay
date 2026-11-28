@@ -1,5 +1,5 @@
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
-import { BOOKING_DAYS_AHEAD, lastBookableDay } from '../domain/calendar.ts'
+import { bookedDayProblem } from '../domain/calendar.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
 import { can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
@@ -20,14 +20,10 @@ const KEY = DEMO_KEY
 const EMAILS_KEY = `${DEMO_KEY}-emails`
 const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false }
 
-/** Same words as create_task and update_task in the database. */
-const BOOKED_PAST = "A job can't be booked for a day that has passed."
-const BOOKED_TOO_FAR = `A job can be booked up to ${BOOKING_DAYS_AHEAD} days ahead.`
-
+/** Same rule and words as create_task and update_task in the database. */
 function checkBookedDay(day: string, now: Date): void {
-  const today = yardDate(now)
-  if (day < today) throw new Error(BOOKED_PAST)
-  if (day > lastBookableDay(today)) throw new Error(BOOKED_TOO_FAR)
+  const problem = bookedDayProblem(day, yardDate(now))
+  if (problem) throw new Error(problem)
 }
 
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
@@ -114,7 +110,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     const changed = withLog({ ...state, staff }, staffId, action, {})
     // Hiding a groomer, or changing their role, sends their queued jobs to Any groomer (same as the database).
     const leaves = target?.role === 'groomer' && target.active && (next.role !== 'groomer' || !next.active)
-    return write(leaves ? sendToAny(changed, staffId, target.id, `${target.name} is no longer on the board`) : changed)
+    return write(leaves ? sendToAny(changed, staffId, target.id, `${target.name} is no longer on the board`, null) : changed)
   }
 
   const withRole = (draft: StaffDraft) => ({ name: draft.name.trim(), role: draft.role, rank: rankForRole(draft.role) })
@@ -133,9 +129,12 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     return { ...state, log: [...state.log, entry] }
   }
 
-  /** Queued jobs of one groomer go to Any groomer, one `reassigned` log row each with the reason (private.move_to_any). */
-  function sendToAny(state: AppState, byId: string, groomerId: string, reason: string): AppState {
-    const { tasks, moved } = moveQueuedToAny(state.tasks, groomerId)
+  /**
+   * Queued jobs of one groomer go to Any groomer, one `reassigned` log row each with the reason. `liveAt` (going Off)
+   * moves only jobs live then, like set_shift_status; null (Hide, role change) moves them all, like private.move_to_any.
+   */
+  function sendToAny(state: AppState, byId: string, groomerId: string, reason: string, liveAt: Date | null): AppState {
+    const { tasks, moved } = moveQueuedToAny(state.tasks, groomerId, liveAt)
     return moved.reduce((s, id) => withLog(s, byId, 'reassigned', { taskId: id, rego: findTask(s, id).rego, note: reason }), { ...state, tasks })
   }
 
@@ -248,7 +247,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       if (me.shiftStatus === status) return state
       const staff = state.staff.map((s) => (s.id === staffId ? { ...s, shiftStatus: status } : s))
       const changed = withLog({ ...state, staff }, staffId, 'shift_changed', {})
-      return write(status === 'off' ? sendToAny(changed, staffId, staffId, `${me.name} is off`) : changed)
+      return write(status === 'off' ? sendToAny(changed, staffId, staffId, `${me.name} is off`, now()) : changed)
     },
 
     async saveCar(staffId, car, isNew = false, note) {

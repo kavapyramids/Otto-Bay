@@ -75,7 +75,8 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   flagged: r.flagged,
   editedAt: r.edited_at,
   assignedTo: r.assigned_to,
-  scheduledFor: r.scheduled_for,
+  // A row from a database without the column (before Phase 14) is ready now, never booked.
+  scheduledFor: r.scheduled_for ?? null,
 })
 
 export const toLog = (r: Row<'task_log'>): LogEntry => ({

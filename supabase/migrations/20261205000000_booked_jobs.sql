@@ -152,12 +152,13 @@ begin
     if not found then raise exception 'Unknown task: %', p_task; end if;
     if v_status = 'in_progress' then raise exception '%''s already on it.', v_owner; end if;
     if v_status <> 'queued' then raise exception 'This task is already over.'; end if;
+    -- The same order as claimTask in the app: whose job it is comes before its day.
+    if v_owner is not null then raise exception 'That job is for %.', v_owner; end if;
     if v_day > private.yard_today() then
       raise exception 'This job is booked for %. It can''t be started before then.', to_char(v_day, 'FMDay FMDD FMMonth');
     end if;
     -- Released to Any groomer between the update and this look: there's no one to name.
-    if v_owner is null then raise exception 'That job just changed. Try again.'; end if;
-    raise exception 'That job is for %.', v_owner;
+    raise exception 'That job just changed. Try again.';
   end if;
   insert into public.task_log (staff_id, action, task_id, rego) values (me.id, 'claimed', p_task, v_rego);
 end $$;
@@ -192,9 +193,36 @@ begin
   insert into public.task_log (staff_id, action, task_id) values (me.id, 'started', p_task);
 end $$;
 
--- No push when a booked job is created (Karlos, 28 Nov 2026): nothing at booking, nothing on the day. A job booked
--- for today is live and still pushes. send-alerts applies the same rule (alertRules.ts); this saves the call.
--- Otherwise the same as 20261127000000_more_groomers.sql.
+-- Going Off moves only the groomer's live queued jobs to Any groomer: a job booked for a later day stays with the
+-- groomer it names (Karlos, 28 Nov 2026), and goes live in their queue on its day. Hiding a groomer, a role change
+-- and turning a login off still call private.move_to_any, which moves every queued job: the person is gone. The same
+-- rule as moveQueuedToAny in src/domain/queue.ts. Otherwise the same as 20261203000100_admin_role.sql (grants stay).
+create or replace function public.set_shift_status(p_status public.shift_status) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me public.staff := private.caller();
+begin
+  if me.role not in ('groomer', 'admin') then perform private.deny(); end if;
+  -- Only a real change is written and logged, so tapping the current status again adds nothing.
+  update public.staff set shift_status = p_status where id = me.id and shift_status is distinct from p_status;
+  if found then
+    insert into public.task_log (staff_id, action) values (me.id, 'shift_changed');
+    if p_status = 'off' then
+      with moved as (
+        update public.tasks set assigned_to = null
+        where assigned_to = me.id and status = 'queued'
+          and (scheduled_for is null or scheduled_for <= private.yard_today())
+        returning id, rego
+      )
+      insert into public.task_log (staff_id, action, task_id, rego, note)
+      select me.id, 'reassigned', id, rego, me.name || ' is off' from moved;
+    end if;
+  end if;
+end $$;
+
+-- No push when a booked job is created or moved before its day (Karlos, 28 Nov 2026): nothing at booking, nothing
+-- on the day, nothing when Hide moves it. A job booked for today is live and still pushes. send-alerts applies the
+-- same rule (alertRules.ts); this saves the call. Otherwise the same as 20261127000000_more_groomers.sql.
 create or replace function private.push_alert() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -203,7 +231,7 @@ declare
 begin
   if new.action not in ('created', 'edited', 'started', 'finished', 'claimed', 'reassigned', 'released')
      or new.at < now() - interval '2 minutes'
-     or (new.action = 'created'
+     or (new.action in ('created', 'reassigned')
          and exists (select 1 from public.tasks t where t.id = new.task_id and t.scheduled_for > private.yard_today())) then
     return new;
   end if;

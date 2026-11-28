@@ -255,4 +255,38 @@ describe('TaskForm booked day (Phase 14)', () => {
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ scheduledFor: day, startBy: booked.startBy, doneBy: booked.doneBy }), undefined)
   })
+
+  // Booked for today with Start by midnight (always passed): only the details change, so day and times go back as they were.
+  async function editTodayDetails() {
+    const today = ahead(0)
+    const booked = makeTask({ scheduledFor: today, startBy: yardAt(today, '00:00'), doneBy: yardAt(today, '00:05') })
+    const { onSubmit, user } = setup(booked)
+    fireEvent.change(screen.getByLabelText('Details'), { target: { value: 'New details' } })
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+    expect(onSubmit).toHaveBeenCalledWith(
+      expect.objectContaining({ details: 'New details', scheduledFor: today, startBy: booked.startBy, doneBy: booked.doneBy }),
+      undefined,
+    )
+  }
+
+  it('editing a job booked for today, after its time has passed, keeps its day and times', editTodayDetails)
+
+  it('the same on a device that is not set to NZ time', async () => {
+    vi.stubEnv('TZ', 'America/Los_Angeles')
+    try {
+      await editTodayDetails()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  it('a picked today is sent as picked, with the time on today at the yard', async () => {
+    const { onSubmit, user } = setup()
+    const today = ahead(0)
+    fireEvent.change(dayBox(), { target: { value: today } })
+    fireEvent.change(screen.getByLabelText('Time kind'), { target: { value: 'startBy' } })
+    fireEvent.change(screen.getByLabelText('Time'), { target: { value: '23:59' } })
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ scheduledFor: today, startBy: yardAt(today, '23:59'), doneBy: null }), undefined)
+  })
 })

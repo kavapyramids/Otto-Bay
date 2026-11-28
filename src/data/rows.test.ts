@@ -65,6 +65,11 @@ describe('database rows to app shapes', () => {
     })
   })
 
+  it('a task row without scheduled_for (a database before Phase 14) reads as ready now, never as booked', () => {
+    const row = { id: 'a1', type: 'Groom car', details: '', rego: null, priority: null, start_by: null, done_by: null, created_by: 'u', created_at: '2026-11-24T01:00:00+00:00', status: 'queued', started_at: null, finished_at: null, finish_note: null, flagged: false, edited_at: null, assigned_to: null }
+    expect(toTask(row as unknown as Parameters<typeof toTask>[0]).scheduledFor).toBeNull()
+  })
+
   it('maps staff, cars, slots and log rows', () => {
     expect(toStaff({ id: 'u1', name: 'Eyad', role: 'groomer', rank: 0, shift_status: 'on_break', login: 'eyad', active: false })).toEqual({
       id: 'u1',

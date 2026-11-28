@@ -124,9 +124,13 @@ export function releaseTask(tasks: Task[], staff: Staff[], id: string, to: strin
   )
 }
 
-/** Off and Hide: that groomer's queued jobs move to Any groomer. Jobs in progress stay. `moved` is for the log. */
-export function moveQueuedToAny(tasks: Task[], groomerId: string): { tasks: Task[]; moved: string[] } {
-  const moves = (t: Task) => t.status === 'queued' && t.assignedTo === groomerId
+/**
+ * Off and Hide: that groomer's queued jobs move to Any groomer. Jobs in progress stay. `moved` is for the log.
+ * Going Off passes `liveAt` (now): a job booked for a later day stays with the groomer it names (Karlos). Hide and
+ * a turned-off login pass null and move every queued job: the person is gone. The database does the same.
+ */
+export function moveQueuedToAny(tasks: Task[], groomerId: string, liveAt: Date | null): { tasks: Task[]; moved: string[] } {
+  const moves = (t: Task) => t.status === 'queued' && t.assignedTo === groomerId && (liveAt === null || isLive(t, liveAt))
   return {
     tasks: tasks.map((t) => (moves(t) ? { ...t, assignedTo: null } : t)),
     moved: tasks.filter(moves).map((t) => t.id),

@@ -763,6 +763,20 @@ describe('booked jobs (Phase 14)', () => {
     expect(byId(await later.updateTask('rosie', taskId!, { ...changes, scheduledFor: tomorrow }, null), taskId!).details).toBe('x')
   })
 
+  it('going Off leaves a booked job with the groomer it names; Hide and a role change still move it', async () => {
+    const { taskId } = await store.createTask('rosie', { ...draft, assignedTo: 'charlie', scheduledFor: tomorrow })
+    let state = await store.setShiftStatus('charlie', 'off')
+    expect(byId(state, taskId!).assignedTo).toBe('charlie')
+    expect(state.log.some((e) => e.action === 'reassigned' && e.taskId === taskId)).toBe(false)
+    expect(byId(state, 'today-4').assignedTo).toBeNull()
+    state = await store.setStaffActive('tracy', 'charlie', false)
+    expect(byId(state, taskId!).assignedTo).toBeNull()
+    expect(state.log.find((e) => e.action === 'reassigned' && e.taskId === taskId)).toMatchObject({ note: 'Charlie is no longer on the board' })
+    const second = await store.createTask('rosie', { ...draft, assignedTo: 'eyad', scheduledFor: tomorrow })
+    state = await store.updateStaff('rj', 'eyad', { name: 'Eyad', role: 'sales' })
+    expect(byId(state, second.taskId!).assignedTo).toBeNull()
+  })
+
   it('demo data saved before Phase 14 (no booked day) reads as ready now', async () => {
     const { taskId } = await book(null)
     const raw = JSON.parse(storage.getItem(DEMO_KEY)!) as AppState

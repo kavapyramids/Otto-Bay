@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, bookedByDay, canStepBack, canStepForward, dayLabel, lastBookableDay, stepWeek, weekOf } from './calendar.ts'
+import { addDays, BOOKED_PAST, BOOKED_TOO_FAR, bookedByDay, bookedDayProblem, canStepBack, canStepForward, dayLabel, lastBookableDay, stepWeek, weekOf } from './calendar.ts'
 import { makeTask } from './fixtures.ts'
+
+describe('bookedDayProblem: the one rule for the form and the demo (the database keeps its own copy)', () => {
+  it('refuses a day that has passed and one more than 90 days ahead, with the same words as the database', () => {
+    expect(BOOKED_PAST).toBe("A job can't be booked for a day that has passed.")
+    expect(BOOKED_TOO_FAR).toBe('A job can be booked up to 90 days ahead.')
+    expect(bookedDayProblem('2026-11-23', '2026-11-24')).toBe(BOOKED_PAST)
+    expect(bookedDayProblem('2027-02-23', '2026-11-24')).toBe(BOOKED_TOO_FAR)
+  })
+
+  it('takes today and day 90', () => {
+    expect(bookedDayProblem('2026-11-24', '2026-11-24')).toBeNull()
+    expect(bookedDayProblem('2027-02-22', '2026-11-24')).toBeNull()
+  })
+})
 
 describe('weekOf', () => {
   it('runs Monday to Sunday whichever day inside it you start from', () => {

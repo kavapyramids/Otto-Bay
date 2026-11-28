@@ -240,11 +240,29 @@ describe('Off and Hide move queued jobs to Any groomer', () => {
       makeTask({ id: 'done', status: 'done' }),
     ]
     const before = JSON.stringify(tasks)
-    const result = moveQueuedToAny(tasks, 'eyad')
+    const result = moveQueuedToAny(tasks, 'eyad', null)
     expect(result.moved).toEqual(['q1', 'q2'])
     expect(result.tasks.filter((t) => t.assignedTo === null).map((t) => t.id)).toEqual(['q1', 'q2'])
     expect(result.tasks.find((t) => t.id === 'now')?.assignedTo).toBe('eyad')
     expect(JSON.stringify(tasks)).toBe(before)
+  })
+
+  // NOW is 24 Nov at the yard. Off passes the time: a job booked for a later day stays with the groomer it names.
+  it('Off moves only live jobs; a job booked for a later day stays with its groomer', () => {
+    const tasks = [
+      makeTask({ id: 'ready' }),
+      makeTask({ id: 'today', scheduledFor: '2026-11-24' }),
+      makeTask({ id: 'past', scheduledFor: '2026-11-20' }),
+      makeTask({ id: 'later', scheduledFor: '2026-11-25' }),
+    ]
+    const result = moveQueuedToAny(tasks, 'eyad', NOW)
+    expect(result.moved).toEqual(['ready', 'today', 'past'])
+    expect(result.tasks.find((t) => t.id === 'later')?.assignedTo).toBe('eyad')
+  })
+
+  it('Hide and turning a login off (no time) move booked jobs too: the person is gone', () => {
+    const result = moveQueuedToAny([makeTask({ id: 'later', scheduledFor: '2026-11-25' })], 'eyad', null)
+    expect(result.moved).toEqual(['later'])
   })
 })
 

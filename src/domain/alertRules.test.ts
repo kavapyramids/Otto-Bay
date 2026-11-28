@@ -201,6 +201,12 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
       })
     })
 
+    it('no push when a job booked for a later day is moved (Hide or turning a login off, Phase 14)', () => {
+      const later = { ...job, assignedTo: null, scheduledFor: '2026-11-25' } // NOW is 24 Nov at the yard
+      expect(heard(entry('tracy', 'reassigned', 'g1', 'Eyad is no longer on the board'), crewInput([later]), crew)).toEqual({})
+      expect(heard(entry('tracy', 'reassigned', 'g1', 'Eyad is no longer on the board'), crewInput([{ ...later, scheduledFor: '2026-11-24' }]), crew)).toHaveProperty('rosie')
+    })
+
     it('reassigned with no note just says where it went', () => {
       expect(heard(entry('eyad', 'reassigned'), crewInput([{ ...job, assignedTo: null }]), crew)).toEqual({
         rosie: "GBA202's job moved to Any groomer.",
