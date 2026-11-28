@@ -1,6 +1,6 @@
 # Handoff: Phase 15 (feedback)
 
-**Status: draft.** Written 26 Nov 2026. Refresh at the start of the phase. Loop rules: `loop-phases-12-19.md`.
+**Status: in progress** on branch `phase-15-feedback`, started 28 Nov 2026. Loop rules: `loop-phases-12-19.md`.
 
 ## Goal
 Anyone signed in sends feedback (a bug, a change, something they dislike or like) from the name menu, and Karlos and Eyad read and answer it.
