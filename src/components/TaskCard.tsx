@@ -16,7 +16,7 @@ const CARD: Record<UrgencyColour, { card: string; stripe: string; text: string }
   white: { card: 'bg-surface', stripe: 'border-l-ink-muted', text: 'text-ink-muted' },
   yellow: { card: 'bg-soon-tint', stripe: 'border-l-soon', text: 'text-soon' },
   orange: { card: 'bg-close-tint', stripe: 'border-l-close', text: 'text-close' },
-  red: { card: 'bg-overdue-tint', stripe: 'border-l-red-text', text: 'text-red-text' },
+  red: { card: 'bg-overdue-tint', stripe: 'border-l-alert', text: 'text-alert' },
 }
 
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
@@ -37,7 +37,7 @@ export function RegoPlate({ rego }: { rego: string }) {
 
 function PriorityChip({ priority }: { priority: Priority | null }) {
   const p = priority ?? 'medium'
-  const style = p === 'high' ? 'border-red-text text-red-text' : 'border-line text-ink-muted'
+  const style = p === 'high' ? 'border-alert text-alert' : 'border-line text-ink-muted'
   return <span className={`rounded-full border px-2 text-xs font-semibold ${style}`}>{capitalise(p)}</span>
 }
 
@@ -74,7 +74,7 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
         <Heading className={`font-display font-bold ${big ? 'text-[28px] leading-8' : 'text-lg leading-6'}`}>{task.type}</Heading>
         <span className="flex gap-1">
           {task.flagged && (
-            <span className="flex items-center gap-1 rounded-full border border-red-text px-2 text-xs font-semibold text-red-text">
+            <span className="flex items-center gap-1 rounded-full border border-alert px-2 text-xs font-semibold text-alert">
               <Flag className="size-3" aria-hidden />
               Flagged
             </span>
@@ -138,5 +138,5 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
 }
 
 /** Brand buttons: red for the one main action on a screen, outline for the rest. */
-export const BTN_MAIN = 'rounded-sm bg-red px-4 py-2 font-semibold text-white hover:bg-red-deep disabled:opacity-50'
+export const BTN_MAIN = 'rounded-sm bg-brand px-4 py-2 font-semibold text-on-brand hover:bg-brand-deep disabled:opacity-50'
 export const BTN = 'rounded-sm border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-ink disabled:opacity-50'

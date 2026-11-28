@@ -1,4 +1,4 @@
-# Groomers Bay: decisions, direction and plans
+# Ottobay (formerly Groomers Bay): decisions, direction and plans
 
 The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 28 Nov 2026: Phases 1 to 13 merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; the emailed sign-in code is built and reviewed locally on `email-code-sign-in`, not pushed.
 
@@ -9,6 +9,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Open item found on live:** an older 7-argument `public.update_task` still exists next to the 8-argument one, signed-in users can run it, and it has no admin case. Candidate to drop in a later migration (Phase 17).
 - **Emailed sign-in code (28 Nov 2026):** built and reviewed locally on branch `email-code-sign-in`; **not pushed, no PR, nothing applied or deployed.** Waiting on Karlos for the push and PR (`PR #<number> - Feature: sign in with an emailed code`). A follow-up review of its fix commits was still running. Detail in `email-code-sign-in.md`.
 - **Next:** after the emailed sign-in code (Karlos's push and PR), Eyad's trial fixes (27 Nov, their own piece of work), then Phase 14.
+- **Ottobay rebrand (28 Nov 2026):** PR 1 brand kit ([PR #22](https://github.com/kavapyramids/Groomers-Bay/pull/22)) and PR 2 app rebrand (branch `feat/ottobay-app`) are open for Karlos to merge. It goes before Phase 14; Karlos folds it into the Phase 14 handoff from the Phase 14 session.
 - **Overview page** for Karlos and Eyad: https://claude.ai/artifact/F5b2oB3eBNf7ynfoqSRvdo, updated after each phase.
 
 ## How Karlos wants the work done
@@ -135,6 +136,16 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Checks (local):** 633 unit tests, 106 end-to-end passed (4 skipped), 279 pgTAP, proof script 36 of 36. Security, database and code reviews found no critical or high issues; the fixes are in. A follow-up review of the fix commits was still running.
 - **Accepted risks:** whoever reads a work mailbox can sign in as that person, so each work email must be a mailbox only that person reads; anyone who knows a work email can use up that person's hourly code and Forgot PIN requests or kill a live code with 3 wrong tries (PIN sign-in is unaffected); the history row isn't visible in the app yet (a staff-history view is a later-phase candidate); a person who changes network within the 10 minutes can't get a fresh code until the first expires.
 - **Still for Karlos:** the push and PR; then the live steps in `email-code-sign-in.md` (compare migration history, apply the migration from an LF copy, deploy `forgot-pin` only, production deploy through the Vercel API), each with his OK. The admin login still needs Karlos to run `scripts/create-admin.mjs --new` himself.
+
+## Ottobay rebrand (Karlos, 28 Nov 2026)
+- **New name: Ottobay** (from "auto bay"). "Ottobay" in sentences; the logo is lower case. Never "OttoBay", "Otto Bay" or "OTTOBAY".
+- **Colour: Polished teal.** Teal is the brand (buttons, tabs, selection, focus, Busy); red (`alert`) only ever means a problem (errors, overdue, flags, high priority, needs a groom, destructive buttons). Busy is teal because being on a job is normal.
+- **Logo: Window line.** The o's are wheels with a teal hub, one teal bar joins the t's. Below about 40px the browser tab uses the wheel.
+- **Type:** Outfit, Inter, JetBrains Mono.
+- **Two PRs:** the brand kit first, then the app. Before Phase 14.
+- **Not renamed:** the web address, Vercel and Supabase projects, repo, database names and saved settings keys, until there is an Ottobay domain. Email wording changes go live only on an Edge Function redeploy, with Karlos's OK; the `EMAIL_FROM` display name is his to change.
+- Design: `docs/superpowers/specs/2026-11-28-ottobay-rebrand-design.md`. Private design canvas: https://claude.ai/artifact/YSFvNsmKRCmnEorNVC9ga5
+- The pitch voice paragraph moved to the private business docs (`Groomers Bay Private/pitch-voice.md`).
 
 ## Pitch demo site (22 Nov 2026)
 - **Address:** https://groomers-bay-pitch-q7m4x.vercel.app. A second Vercel project, `groomers-bay-pitch-q7m4x` (team KP Enterprise, Hobby, free), built with `VITE_DATA_SOURCE=demo`. Pick a person, no PIN; sample data kept in each visitor's own browser; no live keys in its files and no link to the live database.

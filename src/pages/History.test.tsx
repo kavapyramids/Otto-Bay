@@ -66,7 +66,7 @@ describe('History (Phase 11)', () => {
     const loadHistory = async () => (++calls === 1 ? { rows: [row(1)], more: false } : Promise.reject(new TypeError('Failed to fetch')))
     setup('rj', { loadHistory } as never)
     await userEvent.click(await screen.findByRole('button', { name: 'Download CSV' }))
-    expect((await screen.findByText(/couldn't download/)).textContent).toBe("The CSV couldn't download. Couldn't reach Groomers Bay. Check your connection and try again.")
+    expect((await screen.findByText(/couldn't download/)).textContent).toBe("The CSV couldn't download. Couldn't reach Ottobay. Check your connection and try again.")
   })
 
   it("a car's history that fails to load says so, rather than showing an empty list", async () => {

@@ -49,11 +49,11 @@ export const canNotify = (): boolean => typeof Notification !== 'undefined'
  */
 export async function systemNotify(text: string, tag: string): Promise<void> {
   if (!canNotify() || Notification.permission !== 'granted' || document.visibilityState === 'visible') return
-  const options: NotificationOptions = { body: text, tag, icon: '/brand/icon-192.png', badge: '/brand/icon-192.png' }
+  const options: NotificationOptions = { body: text, tag, icon: '/brand/ottobay-icon-192.png', badge: '/brand/ottobay-icon-192.png' }
   try {
     const reg = await navigator.serviceWorker?.getRegistration()
-    if (reg) return await reg.showNotification('Groomers Bay', options)
-    new Notification('Groomers Bay', options)
+    if (reg) return await reg.showNotification('Ottobay', options)
+    new Notification('Ottobay', options)
   } catch {
     // The browser refused (e.g. permission revoked meanwhile): the banner still shows when they come back.
   }

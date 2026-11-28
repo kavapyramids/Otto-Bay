@@ -8,7 +8,7 @@ export default function ErrorScreen() {
   return (
     <main id="main" role="alert" className="mx-auto max-w-sm space-y-3 p-4">
       <h1 className="font-display text-[28px] leading-8 font-bold">That page broke</h1>
-      <p>Groomers Bay hit a problem showing it. Try again. If it keeps happening, sign out and back in.</p>
+      <p>Ottobay hit a problem showing it. Try again. If it keeps happening, sign out and back in.</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" onClick={() => window.location.reload()} className={BTN}>
           Try again

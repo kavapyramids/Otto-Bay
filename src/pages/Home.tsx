@@ -100,7 +100,7 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
   }
 
   const problemLine = problem && (
-    <p id="code-problem" role="alert" className="font-semibold text-red-text">
+    <p id="code-problem" role="alert" className="font-semibold text-alert">
       {problem}
     </p>
   )
@@ -217,7 +217,7 @@ function ForgotPin({ onBack }: { onBack: () => void }) {
             </label>
             <Captcha onToken={setToken} resetKey={tries} />
             {problem && (
-              <p role="alert" className="font-semibold text-red-text">
+              <p role="alert" className="font-semibold text-alert">
                 {problem}
               </p>
             )}
@@ -318,7 +318,7 @@ function SignInForm({ onForgot, onCode }: { onForgot: () => void; onCode: (email
         )}
         <Captcha onToken={setToken} resetKey={tries} />
         {message && (
-          <p id="sign-in-problem" role="alert" className="font-semibold text-red-text">
+          <p id="sign-in-problem" role="alert" className="font-semibold text-alert">
             {message}
           </p>
         )}
@@ -394,7 +394,7 @@ function PickPerson() {
 
   return (
     <section className="mx-auto max-w-xl space-y-6">
-      <PageHead title="Who's using Groomers Bay?" note="Pick yourself. You can switch person from your name menu at any time." />
+      <PageHead title="Who's using Ottobay?" note="Pick yourself. You can switch person from your name menu at any time." />
       {GROUPS.filter((group) => people.some((s) => group.roles.includes(s.role))).map((group) => (
         <div key={group.title} className="space-y-2">
           <h2 className="label">{group.title}</h2>

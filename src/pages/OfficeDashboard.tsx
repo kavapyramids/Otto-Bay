@@ -214,7 +214,7 @@ export default function OfficeDashboard() {
   const cancelMore = (t: Task) =>
     canCancel(me, t) && (
       <More label={jobName(t)}>
-        <button type="button" className={`${BTN_44} border-red-text text-red-text`} onClick={() =>
+        <button type="button" className={`${BTN_44} border-alert text-alert`} onClick={() =>
             setAsking({ id: t.id, text: `Cancel ${jobName(t)}? It leaves the queue and can't be brought back.`, yes: 'Cancel job', go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
           }
         >

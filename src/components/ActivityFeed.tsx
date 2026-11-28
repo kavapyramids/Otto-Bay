@@ -30,7 +30,7 @@ export default function ActivityFeed({ lines, now, bare = false }: { lines: Acti
                 {l.before}
                 {l.rego && <span className={`${PLATE} !text-sm`}>{l.rego}</span>}
                 {l.after}
-                {l.late && <span className="text-red-text">, {l.late}</span>}
+                {l.late && <span className="text-alert">, {l.late}</span>}
                 {l.note && <q className="block text-ink-muted">{l.note}</q>}
               </span>
             </li>

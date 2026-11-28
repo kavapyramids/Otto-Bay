@@ -6,7 +6,7 @@ import { STATUS_LABEL, type ShownStatus } from '../domain/cars.ts'
  * Colours are brand tokens: red for work to do, the amber "soon" while it's being done, green for ready.
  */
 const STATUS_LOOK: Record<ShownStatus, { Icon: LucideIcon; text: string; stroke: string }> = {
-  needs_groom: { Icon: Droplets, text: 'text-red-text', stroke: 'var(--color-red-text)' },
+  needs_groom: { Icon: Droplets, text: 'text-alert', stroke: 'var(--color-alert)' },
   being_groomed: { Icon: Sparkles, text: 'text-soon', stroke: 'var(--color-soon)' },
   ready: { Icon: CircleCheck, text: 'text-free', stroke: 'var(--color-free)' },
   sold: { Icon: Tag, text: 'text-ink', stroke: 'var(--color-ink)' },

@@ -29,7 +29,7 @@ function tabsFor(me: Staff): Tab[] {
 const tab = ({ isActive }: { isActive: boolean }) =>
   `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold sm:min-h-0 sm:pointer-coarse:min-h-11 sm:flex-none sm:-mb-px sm:flex-row sm:gap-2 sm:border-b-2 sm:px-3 sm:py-2 sm:font-display sm:text-base ${
     isActive
-      ? 'text-ink before:absolute before:inset-x-1/4 before:top-0 before:h-[3px] before:rounded-b-sm before:bg-red sm:border-red sm:before:hidden'
+      ? 'text-ink before:absolute before:inset-x-1/4 before:top-0 before:h-[3px] before:rounded-b-sm before:bg-brand sm:border-brand sm:before:hidden'
       : 'text-ink-muted hover:text-ink sm:border-transparent'
   }`
 
@@ -48,8 +48,8 @@ export default function Header() {
     <header className="border-b border-line bg-surface px-4 md:px-8">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:pb-0">
         <Link to="/" className="flex items-center gap-3 pointer-coarse:min-h-11">
-          <img src="/brand/groomers-bay-logo.svg" alt="Groomers Bay" width={150} height={29} className="logo-light" />
-          <img src="/brand/groomers-bay-logo-reversed.svg" alt="Groomers Bay" width={150} height={29} className="logo-dark" />
+          <img src="/brand/ottobay-logo.svg" alt="Ottobay" width={110} height={33} className="logo-light" />
+          <img src="/brand/ottobay-logo-reversed.svg" alt="Ottobay" width={110} height={33} className="logo-dark" />
           <span className="hidden text-sm text-ink-muted sm:inline">Miles Toyota CBD</span>
         </Link>
         {me && (

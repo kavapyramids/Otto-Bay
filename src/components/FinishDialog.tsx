@@ -19,7 +19,7 @@ interface FinishDialogProps {
   onClose: () => void
 }
 
-const LABEL_BTN = 'inline-flex cursor-pointer items-center gap-2 rounded-sm border border-line bg-surface px-3 py-2 text-sm font-semibold hover:border-ink has-focus-visible:outline-2 has-focus-visible:outline-red'
+const LABEL_BTN = 'inline-flex cursor-pointer items-center gap-2 rounded-sm border border-line bg-surface px-3 py-2 text-sm font-semibold hover:border-ink has-focus-visible:outline-2 has-focus-visible:outline-brand-text'
 
 /** Finishing a task: an optional note, a "Flag a problem" tick and up to 3 photos. Mount it to open it. */
 export default function FinishDialog({ title, error, demo = false, busy = false, retryPhotos, onDone, onClose }: FinishDialogProps) {
@@ -64,7 +64,7 @@ export default function FinishDialog({ title, error, demo = false, busy = false,
               : `The job is finished, but ${count} ${count === 1 ? 'photo' : 'photos'} didn't upload.`}
           </p>
           {error && (
-            <p role="alert" className="text-sm text-red-text">
+            <p role="alert" className="text-sm text-alert">
               {error}
             </p>
           )}
@@ -94,7 +94,7 @@ export default function FinishDialog({ title, error, demo = false, busy = false,
           <textarea name="note" rows={3} maxLength={FINISH_NOTE_MAX} />
         </label>
         <label className="flex items-start gap-2">
-          <input type="checkbox" name="flagged" className="mt-1 size-5 accent-red" />
+          <input type="checkbox" name="flagged" className="mt-1 size-5 accent-alert" />
           <span>
             Flag a problem
             <span className="block text-sm text-ink-muted">For example, car not where the map says.</span>
@@ -126,7 +126,7 @@ export default function FinishDialog({ title, error, demo = false, busy = false,
           {demo && <p className="text-sm text-ink-muted">Photos aren't saved in demo mode.</p>}
         </fieldset>
         {error && (
-          <p role="alert" className="text-sm text-red-text">
+          <p role="alert" className="text-sm text-alert">
             {error}
           </p>
         )}

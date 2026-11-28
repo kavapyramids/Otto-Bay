@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/brand/groomers-bay-logo.svg" alt="Groomers Bay" width="320">
+  <img src="public/brand/ottobay-logo.svg" alt="Ottobay" width="320">
 </p>
 
 <p align="center"><b>The task board and yard map for dealership groomers.</b><br>
@@ -15,7 +15,7 @@ At a car dealership, the groomer cleans and prepares cars for customers. They al
 
 At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers able to join, and seven people in the office who can give them jobs: five salespeople, a branch manager and a general manager. Today those jobs arrive by phone, often several at once, with no shared view of what each groomer is already doing, what's urgent, or where a car is parked across two yards.
 
-## What Groomers Bay does
+## What Ottobay does
 
 **Finding your way round.** The tabs depend on who you are: the office sees **Office** and **Map** (managers also get **Reports** and **Staff**), and a groomer sees **My jobs**, **Map** and **Office**. Each tab has an icon and a word. On a phone the tabs sit in a bar along the bottom, with **Send a job** floating just above it. Open **History** from the Recent activity panel. Your name at the top right opens a small menu: a groomer's shift status, **Profile** and **Sign out**.
 
@@ -75,7 +75,7 @@ The current task is never interrupted.
 
 The **Profile** page also has an email switch: **Email me when a car I asked for is ready**. When a groomer finishes a Groom job and the car becomes Ready, the person who asked for that job gets one email with the car, its yard and bay, and a link to the map, if they have a work email and the switch on. A car made Ready with the Cleaned button has no job behind it, so it sends no email. These emails are built but off until the email service is set up (see Using it for real).
 
-Tap **Turn on alerts** on your Profile page to allow notifications on that device, and **Turn off alerts on this device** to stop them. On iPhone, add Groomers Bay to the Home Screen first (Share, then Add to Home Screen) and turn alerts on from there. When the app is open and on screen you get the banner only, never a double.
+Tap **Turn on alerts** on your Profile page to allow notifications on that device, and **Turn off alerts on this device** to stop them. On iPhone, add Ottobay to the Home Screen first (Share, then Add to Home Screen) and turn alerts on from there. When the app is open and on screen you get the banner only, never a double.
 
 **Staff and PINs (branch manager and general manager).** The **Staff** page (`/staff`) adds someone (first name and role), renames them, changes their role, turns a login off or back on, and resets a PIN, without a developer. A new or reset PIN shows once on screen, hidden until tapped, to hand over in person; it's never stored or logged. A turned-off login can't sign in, and its history stays. There's always at least one active general manager, nobody can turn off their own login, and a groomer can't be hidden or change role while they have a job in progress. They also add each person's **work email** there (see Profile below). A new or reset PIN is 8 numbers, and nobody else has the same one.
 
@@ -151,7 +151,7 @@ GitHub Actions runs the typecheck, lint, tests, build and end-to-end tests on ev
 | Part | Tools |
 |---|---|
 | App | React 19, TypeScript, Vite, React Router |
-| Styling | Tailwind CSS 4, with the Groomers Bay brand tokens |
+| Styling | Tailwind CSS 4, with the Ottobay brand tokens |
 | Dates and icons | date-fns, lucide-react |
 | Data | A `DataStore` interface with two versions: Supabase (Postgres, Auth, Realtime; Sydney region) and a browser demo version |
 | Hosting | Vercel |
@@ -175,7 +175,7 @@ legacy/        the v0.1.0 single-file demo
 
 ## Brand
 
-Groomers Bay uses the Miles Toyota colours (Toyota red and near-black) so it feels at home at the dealership, with its own name, logo and type. The Toyota and Miles logos are never used inside the app's branding. See `docs/brand/brand-guide.md`.
+Ottobay (formerly Groomers Bay) has its own look so it works on any yard: teal on dark asphalt, with Outfit, Inter and JetBrains Mono. In the logo the two o's are the wheels and the t's are the body. Teal is the brand; red only ever means a problem. No car maker's or dealership's logo is used inside the app's branding. See `docs/brand/brand-guide.md`.
 
 ## Using it for real
 

@@ -1,4 +1,4 @@
-// Groomers Bay service worker: system notifications (Android Chrome needs a service worker for them) and Web Push,
+// Ottobay service worker: system notifications (Android Chrome needs a service worker for them) and Web Push,
 // so alerts still arrive when the app is closed or the phone is locked. The pushes come from the send-alerts
 // Edge Function. No caching: the app always loads fresh.
 
@@ -23,11 +23,11 @@ self.addEventListener('push', (event) => {
   event.waitUntil(
     windows().then((open) => {
       if (open.some((w) => w.visibilityState === 'visible' && w.focused)) return
-      return self.registration.showNotification(alert.title || 'Groomers Bay', {
+      return self.registration.showNotification(alert.title || 'Ottobay', {
         body: alert.body,
         tag: alert.tag,
-        icon: '/brand/icon-192.png',
-        badge: '/brand/icon-192.png',
+        icon: '/brand/ottobay-icon-192.png',
+        badge: '/brand/ottobay-icon-192.png',
         data: { url },
       })
     }),

@@ -35,7 +35,7 @@ export default function YardEditor() {
             type="button"
             aria-pressed={y.id === yardId}
             onClick={() => setParams({ yard: y.id }, { replace: true })}
-            className={`-mb-px min-h-11 border-b-2 px-3 py-2 font-semibold ${y.id === yardId ? 'border-red text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
+            className={`-mb-px min-h-11 border-b-2 px-3 py-2 font-semibold ${y.id === yardId ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
           >
             {y.name}
           </button>
@@ -104,7 +104,7 @@ function LayoutForm({ yardId }: { yardId: string }) {
 
         <div className="space-y-2 border-t border-line pt-4">
           {problem && (
-            <p role="alert" className="font-semibold text-red-text">
+            <p role="alert" className="font-semibold text-alert">
               {problem}
             </p>
           )}

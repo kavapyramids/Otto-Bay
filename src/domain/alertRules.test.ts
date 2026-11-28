@@ -261,7 +261,7 @@ describe('resetPinEmail: the Forgot PIN email', () => {
   it('has the link (token in the fragment), says it lasts 30 minutes and can be ignored, and names nobody', () => {
     const email = resetPinEmail(token, 'https://groomers-bay.vercel.app/')
     const link = `https://groomers-bay.vercel.app/reset-pin#${token}`
-    expect(email.subject).toBe('Reset your Groomers Bay PIN')
+    expect(email.subject).toBe('Reset your Ottobay PIN')
     expect(email.text).toContain(link)
     expect(email.text).toContain('30 minutes')
     expect(email.text).toMatch(/didn't ask/)

@@ -119,7 +119,7 @@ export default function YardMap() {
             type="button"
             aria-pressed={y.id === yardId}
             onClick={() => pick({ yard: y.id })}
-            className={`-mb-px border-b-2 px-3 py-2 font-semibold ${y.id === yardId ? 'border-red text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
+            className={`-mb-px border-b-2 px-3 py-2 font-semibold ${y.id === yardId ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
           >
             {y.name}
           </button>
@@ -145,7 +145,7 @@ export default function YardMap() {
               ))}
             </div>
             {me && canEditYards(me) && (
-              <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-red-text">
+              <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-brand-text">
                 Edit yard layouts
               </Link>
             )}
@@ -156,7 +156,7 @@ export default function YardMap() {
             <BayMap key={yardId} fill slots={slots} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick}>
               {selected && (
                 <div role="region" aria-label="Car details" className="absolute inset-x-0 bottom-0 z-10 flex max-h-1/2 flex-col rounded-t-md border border-b-0 border-line bg-surface shadow-lg">
-                  <button type="button" aria-label="Close details" onClick={close} className="absolute top-0 right-0 z-10 grid min-h-11 min-w-11 place-items-center hover:text-red-text">
+                  <button type="button" aria-label="Close details" onClick={close} className="absolute top-0 right-0 z-10 grid min-h-11 min-w-11 place-items-center hover:text-brand-text">
                     <X className="size-5" aria-hidden />
                   </button>
                   <div className="min-h-0 overflow-y-auto overscroll-contain p-2 pr-11">{details}</div>
@@ -367,7 +367,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
 /** Opens the car's past jobs and status changes. */
 function HistoryLink({ rego }: { rego: string }) {
   return (
-    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-red-text">
+    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-brand-text">
       History
     </Link>
   )
