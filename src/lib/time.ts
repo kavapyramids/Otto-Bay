@@ -1,5 +1,6 @@
 import { TZDate, tz } from '@date-fns/tz'
 import { addDays, format, isSameDay, startOfDay } from 'date-fns'
+import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import type { Task } from '../domain/types.ts'
 
 /** The yard's clock. Day and week boundaries (Done today, reports, history) use it, whatever the device is set to. */
@@ -35,6 +36,19 @@ export function nextAt(hhmm: string, now: Date): string {
   d.setHours(h, m, 0, 0)
   return (d < now ? addDays(d, 1) : d).toISOString()
 }
+
+/** The yard date 'YYYY-MM-DD' that is `days` after the yard's today (`now`). */
+export const yardDateAhead = (now: Date, days: number): string => yardDate(new Date(addDays(new TZDate(now, YARD_TZ), days).getTime()))
+
+/** "HH:MM" on the yard day 'YYYY-MM-DD' (a booked job's time) as an ISO time, in the yard's timezone whatever the device is set to. */
+export function yardAt(day: string, hhmm: string): string {
+  const [y, mo, d] = day.split('-').map(Number)
+  const [h, m] = hhmm.split(':').map(Number)
+  return new Date(new TZDate(y, mo - 1, d, h, m, 0, 0, YARD_TZ).getTime()).toISOString()
+}
+
+/** "HH:MM" at the yard when `iso` happens (the time box for a booked job). */
+export const yardClock = (iso: string): string => format(new TZDate(iso, YARD_TZ), 'HH:mm')
 
 /** "Start by 2:00 pm" or "Done by 12:30 am tomorrow" for a card, or null when the task has no time. */
 export function timedLabel(task: Task, now: Date): string | null {
