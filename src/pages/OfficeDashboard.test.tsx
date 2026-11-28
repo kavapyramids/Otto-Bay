@@ -120,11 +120,11 @@ describe('the admin on the Office page', () => {
     expect(screen.queryByRole('button', { name: 'Reset demo data' })).toBeNull()
   })
 
-  it('has the five tabs, in order, and no board column of its own', async () => {
+  it('has the six tabs, in order, and no board column of its own', async () => {
     open({}, 'karlos', withAdmin)
     await screen.findByRole('button', { name: 'Reset demo data' })
     const tabs = within(screen.getByRole('navigation', { name: 'Dashboards' })).getAllByRole('link')
-    expect(tabs.map((t) => t.textContent)).toEqual(['My jobs', 'Map', 'Office', 'Reports', 'Staff'])
+    expect(tabs.map((t) => t.textContent)).toEqual(['My jobs', 'Map', 'Calendar', 'Office', 'Reports', 'Staff'])
     expect(screen.queryByRole('region', { name: /Karlos/ })).toBeNull()
   })
 
