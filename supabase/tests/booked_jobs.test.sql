@@ -321,15 +321,18 @@ select is((select string_agg(rego || '=' || coalesce(s.name, 'Any groomer'), ', 
 select is((select string_agg(rego || ': ' || note, ', ' order by rego) from public.task_log where action = 'reassigned' and rego like 'GBZ15%'),
   'GBZ151: Gil is off, GBZ152: Gil is off', 'one reassigned row for each job that moved, none for the booked one');
 select is((select count(*) from net.http_request_queue), (select n + 2 from off_before), 'the two moved live jobs each queue a push');
+insert into public.tasks (id, type, rego, created_by, assigned_to, scheduled_for) values
+  ('dddddddd-1400-4000-8000-000000000055', 'Groom car', 'GBZ155', 'bbbbbbbb-1400-4000-8000-000000000003', 'bbbbbbbb-1400-4000-8000-000000000005', null);
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000001', $$select public.set_staff_active('bbbbbbbb-1400-4000-8000-000000000005', false)$$), 'ok',
   'RJ hides Gil (turns the login off)');
 select is((select assigned_to from public.tasks where rego = 'GBZ153'), null::uuid, 'Hide moves the booked job to Any groomer');
 select is((select note from public.task_log where action = 'reassigned' and rego = 'GBZ153'), 'Gil is no longer on the board', 'with its reason');
-select is((select count(*) from net.http_request_queue), (select n + 2 from off_before), 'and no push for the booked job');
+select is((select assigned_to from public.tasks where rego = 'GBZ155'), null::uuid, 'Hide moves a ready-now job to Any groomer too');
+select is((select count(*) from net.http_request_queue), (select n + 3 from off_before), 'one more push for the live job, none for the booked one');
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000001', $$select public.update_staff('bbbbbbbb-1400-4000-8000-000000000004', 'Gus', 'sales')$$), 'ok',
   'RJ makes Gus a sales person');
 select is((select assigned_to from public.tasks where rego = 'GBZ154'), null::uuid, 'a role change moves the booked job too');
-select is((select count(*) from net.http_request_queue), (select n + 2 from off_before), 'still no push for a booked job');
+select is((select count(*) from net.http_request_queue), (select n + 3 from off_before), 'still no push for a booked job');
 
 -- 7. Execute rights are as before -------------------------------------------------------------------------------------
 select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute ' || f)
