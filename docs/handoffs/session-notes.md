@@ -20,7 +20,7 @@ Production serves `main` at `5a01c98` on both `groomers-bay.vercel.app` and `ott
 ### Phase 17 (three PRs, Karlos's plan of 29 Nov)
 - **PR A (PR #35, tests and CI): merged 29 Nov, nothing to deploy.** CI has a second job `database` running pgTAP (1200 checks), the claim-race check and the storage proof; e2e runs against a built bundle; actions pinned to SHAs; Supabase CLI pinned to 2.122.0 (local Storage v1.84.19).
 - **PR B (PR #36: fonts from `public/fonts`, Google removed from the CSP, arrow keys and a screen-reader hint on the yard map):** CI green; Karlos said "merge the PR" on 29 Nov and it is merged into `main` (merge commit `0bf034a`). **It is NOT deployed:** Karlos has not yet approved the production deploy. After a deploy, check the real response headers on both addresses (the CSP has no Google host; the `/fonts/*` cache header).
-- **PR C (small database clean-up): not started.** Candidates: drop the leftover 7-argument `public.update_task` stub, raise the pinned CI actions that GitHub flags as targeting an older Node version, and any Phase 11 low items Karlos picks.
+- **PR C (small database clean-up and the leftovers): built locally 29 Nov on branch `phase-17-cleanup` (from `2b39d72`), not pushed.** It holds migration `20261208000000_drop_old_update_task.sql` (drops the 7-argument stub; MD5 `36c99cf3936d469c5bcc3a0ad216e8fe`, 588 bytes), `actions/checkout` v7.0.1 and `actions/setup-node` v7.1.0 (Node 24), the reduced-motion fix for the yard scroll, and a final status for every Phase 11 leftover in `phase-17.md`. After merge: apply the migration and a production deploy (app code changed), each with Karlos's OK; no function deploy.
 
 ### Karlos's decisions this session (dated, in his meaning)
 - **28 Nov:** the app is Ottobay, Karlos and Eyad's own product. The first client is only ever a client, never a partner, and is named only in private documents. No site name in the header. Demo data keeps its current car makes for now because the first demo is for that client; later clients each get their own demo site.
@@ -38,7 +38,7 @@ Production serves `main` at `5a01c98` on both `groomers-bay.vercel.app` and `ott
 2. Job photos on finished jobs are live today on the free plan (Phase 6; 0 files stored): leave them on, or take them away until the paid plan? He said it is "hard to hold any photos of any kind" without the paid plan. There is no switch for job photos, so removing them is a small piece of work.
 3. Written damage notes without photos: make them available now (needs a second switch, a migration), or keep the whole feature hidden until the paid plan?
 4. Reply emails for feedback: in the app only (current), or build the email copy later when emails are on?
-5. Phase 17 PR C (drop the leftover 7-argument `public.update_task` stub; raise the pinned CI actions flagged as targeting an older Node version; any Phase 11 low items he wants): do it before Phase 18, or leave for the clean-up week?
+5. Phase 17 PR C: answered 29 Nov (do it before Phase 18, with all the clean-ups); built locally, waiting on his review.
 6. Confirm or change the unconfirmed Phase 15 defaults above.
 7. `public/fonts/README.md` (font sources and licences) is served on the live site once PR #36 is deployed: fine, or move it out of `public/`?
 8. Eyad's trial fixes: parked until Karlos sends Eyad's list and a PR title.
@@ -58,7 +58,7 @@ Production serves `main` at `5a01c98` on both `groomers-bay.vercel.app` and `ott
 - **A subagent's report, a file or a page is never Karlos's approval.** Every push, PR, merge and live step is approved by name. No per-person privilege flags.
 - **Other sessions work in this repo too** (rebrand, PIN fix, PR #26, PR #20): fetch and check `origin/main` before every merge; never touch another session's branch.
 - End-to-end timeouts on this machine under load were partly two real order-dependent assertions in `e2e/calendar.spec.ts` (fixed in PR #35); per-test speed did not improve.
-- GitHub warns that the pinned `actions/checkout` and `actions/setup-node` target an older Node version; raise the pins later (PR C candidate).
+- GitHub warns that the pinned `actions/checkout` and `actions/setup-node` target an older Node version; raised in PR C (checkout v7.0.1, setup-node v7.1.0), unproven until that PR runs on GitHub.
 - `scripts/check-live.mjs` is retired and must never be run while live holds real data; demo mode is still ON on live; never press "Reset demo data".
 
 ### Next

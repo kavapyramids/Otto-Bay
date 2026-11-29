@@ -270,3 +270,6 @@ The "Not fixed" lists above are left as written on 22 Nov. Checked against the c
 - **The SQL rules have no CI test, CI actions pinned by tag, the stale Phase 9 mock-up, the stale `docs/plan.md` section 2:** done in Phase 17, PR A (`phase-17-tests-ci`).
 
 Still open and where they go: `docs/handoffs/phase-17.md`.
+
+## Update, 29 Nov 2026 (Phase 17, PR C)
+Every item in the "Not fixed" lists and the low list above now has a final status in `docs/handoffs/phase-17.md` ("Status of every leftover (final)"): done (with the file or PR), fixed in PR C (smooth scroll and reduced motion), deferred with its reason and where it will be picked up, or Karlos's. Checked against the code on 29 Nov and found already done: the drawer closing on a drag, `no-store` on `manage-staff`, and the CSV export gate.
