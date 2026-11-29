@@ -1,6 +1,6 @@
 # Handoff: Phase 17 (clean-up and hardening)
 
-**Status: in progress on `phase-17-tests-ci` (PR A), started 29 Nov 2026.** Refreshed from the 26 Nov draft. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`.
+**Status (29 Nov 2026): PR A merged (PR #35, nothing to deploy). PR B merged (PR #36, merge commit `0bf034a`, CI green, Karlos said "merge the PR"); it is NOT deployed, because Karlos has not yet approved the production deploy (after a deploy, check the real response headers on both addresses: the CSP has no Google host, and the `/fonts/*` cache header). PR C not started.** Open for Karlos: do PR C before Phase 18 or leave it for the clean-up week; keep `public/fonts/README.md` in `public/` (it is served on the live site once deployed) or move it out. PR C candidates: drop the 7-argument `update_task` stub; raise the pinned `actions/checkout` and `actions/setup-node` that GitHub flags as targeting an older Node version; any Phase 11 low items he picks. Refreshed from the 26 Nov draft. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`.
 
 ## What Phase 17 is
 Close what Phase 11 left open and what Phases 12 to 16 handed on, so the base is clean before the icons (Phase 18) and the native apps (Phase 19). It is three pull requests, in this order, each reviewed and merged by Karlos before the next starts.

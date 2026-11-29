@@ -4,6 +4,8 @@ Written 28 Nov 2026. Karlos gave these three ideas and said plainly they are for
 
 **Nothing here is scheduled, decided or approved.** Each idea is a proposal in Karlos's meaning. Anything marked "Advisor and worker notes" is a suggestion from the advisor and the worker who wrote this file, not a decision. No existing phase (14 to 19) is changed by this file.
 
+**Update 29 Nov 2026:** still nothing here is scheduled. Karlos asked to be reminded to add everyone's work emails before the onboarding phase; clearing everyone's PINs happens only at that phase's release, with his OK by name. There is one admin login (a single super admin known only to Karlos and Eyad), set up by hand in the database, outside the email flow. The three ideas (first sign-in by emailed code then "create a PIN you'll remember", the walkthrough guide, the chatbot with text first and voice later) are unchanged.
+
 Today's sign-in, for reference: PIN only; work email and PIN; an emailed 8-number one-time code (live but sends nothing until the email secrets are set); Forgot PIN; the Staff page and `manage-staff`; and a PIN-only admin role with no work email. See `email-code-sign-in.md`, `phase-13.md` and `CLAUDE.md`.
 
 ---
