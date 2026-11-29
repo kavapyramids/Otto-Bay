@@ -1,6 +1,6 @@
 # Handoff: Phase 17 (clean-up and hardening)
 
-**Status (29 Nov 2026): PR A merged (PR #35, nothing to deploy). PR B merged (PR #36, merge commit `0bf034a`); it was deployed to production on 29 Nov 2026 with Karlos's OK (deployment `dpl_28no8DKiB3TiWK1bTmdS5yR7u1fo`, `main` at `2b39d72`, both addresses; real headers checked: no Google host in the CSP, `font-src 'self'`, all six security headers match `vercel.json`, font files match their SHA-256 values and carry the cache header). PR C built locally on branch `phase-17-cleanup` (from `2b39d72`), not pushed; it needs Karlos's review, a PR, green CI and his merge, then one live step (below).** No "Phase 17 done" note yet: that waits for PR C to be merged and its migration applied. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`.
+**Status (29 Nov 2026): DONE and live. PR A merged (PR #35, nothing to deploy). PR B merged (PR #36, merge commit `0bf034a`) and deployed (`dpl_28no8DKiB3TiWK1bTmdS5yR7u1fo`). PR C merged (PR #38, merge commit `f6cc8a3`); its migration is applied on live and production serves `main` at `f6cc8a3` (`dpl_6NXxZoheBKDD3jvgN7tsnpaREdTX`). See "Phase 17 done" at the bottom.** Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`.
 
 ## What Phase 17 is
 Close what Phase 11 left open and what Phases 12 to 16 handed on, so the base is clean before the icons (Phase 18) and the native apps (Phase 19). It is three pull requests, in this order, each reviewed and merged by Karlos before the next starts.
@@ -24,15 +24,15 @@ Close what Phase 11 left open and what Phases 12 to 16 handed on, so the base is
 
 **PR B: app-only hardening** (PR #36, merged 29 Nov, merge commit `0bf034a`; deployed 29 Nov as `dpl_28no8DKiB3TiWK1bTmdS5yR7u1fo`): self-hosted fonts and Google out of the CSP in `vercel.json` (M11); arrow keys, Home and End on the map (M19); Grey car contrast checked (4.76:1, no change).
 
-**PR C: small database clean-up and the leftovers** (branch `phase-17-cleanup`, built locally 29 Nov, not pushed):
+**PR C: small database clean-up and the leftovers** (PR #38, branch `phase-17-cleanup`, merged 29 Nov as `f6cc8a3`; migration applied and deployed, see "Phase 17 done"):
 - **Migration `supabase/migrations/20261208000000_drop_old_update_task.sql`** drops the leftover 7-argument stub `public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz)` (signature read from the local catalogue with `pg_get_function_identity_arguments`). It only raised "Refresh the page" since `20261127000000_more_groomers.sql`. Pure ASCII, LF endings, 588 bytes, MD5 `36c99cf3936d469c5bcc3a0ad216e8fe` (of `git show HEAD:` the file). `set local lock_timeout = '5s'` first. Callers searched across the app, tests, scripts and Edge Functions: the app sends 9 arguments (`updateTaskArgs` in `src/data/rows.ts`); the only 7-argument caller was the retired `scripts/check-live.mjs`, whose one line now expects "Could not find the function" (not run: the script is retired).
 - **pgTAP** in `supabase/tests/booked_jobs.test.sql`: the 7-argument version is gone (`to_regprocedure` is null), only the 8- and 9-argument versions are left and neither has a default, their execute rights are unchanged (authenticated only), and a 7-argument call, in place or with the 7 names as supabase-js sends them, gets 42883 "function does not exist" and changes nothing. Checked through the local REST API too: a 7-name call to `/rest/v1/rpc/update_task` gets 404 `PGRST202` "Could not find the function". The written-first checks failed 4 of 122 before the migration and pass after.
-- **CI pins raised** (both v4.4.0 pins run on `node20`, which GitHub flags): `actions/checkout` to v7.0.1 (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `actions/setup-node` to v7.1.0 (`949feb2413d6458794dcd2491c4babbbce0c15c1`), both `node24`. `supabase/setup-cli` stays at v3.2.0 (`689adcfb80d947100a1eab127289b97d1fb07b13`), the newest release: a composite action whose own steps are `actions/setup-node` v7.1.0 and `oven-sh/setup-bun` v2.2.0, both `node24`. Looked up with `gh api` (`repos/<repo>/commits/<tag>` and the tags list, which give the commit an annotated tag points at; both agree) and each version's `action.yml` (`runs.using`). Release notes read for checkout v5, v6, v7 and setup-node v5, v6, v7: nothing this workflow relies on changed. `fetch-depth` still defaults to 1 with HEAD checked out (the car-note proof's `git show HEAD:` needs only that); v6 moves the saved credentials to a separate file; v7 blocks fork code only on `pull_request_target` and `workflow_run`, which this workflow does not use. setup-node still takes `node-version` and `cache`; v5's automatic cache applies only with a `packageManager` field (there is none, and `cache: npm` is set anyway); v7 stops exporting a dummy `NODE_AUTH_TOKEN` (nothing here publishes). **Unproven until the PR runs on GitHub.**
+- **CI pins raised** (both v4.4.0 pins run on `node20`, which GitHub flags): `actions/checkout` to v7.0.1 (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `actions/setup-node` to v7.1.0 (`949feb2413d6458794dcd2491c4babbbce0c15c1`), both `node24`. `supabase/setup-cli` stays at v3.2.0 (`689adcfb80d947100a1eab127289b97d1fb07b13`), the newest release: a composite action whose own steps are `actions/setup-node` v7.1.0 and `oven-sh/setup-bun` v2.2.0, both `node24`. Looked up with `gh api` (`repos/<repo>/commits/<tag>` and the tags list, which give the commit an annotated tag points at; both agree) and each version's `action.yml` (`runs.using`). Release notes read for checkout v5, v6, v7 and setup-node v5, v6, v7: nothing this workflow relies on changed. `fetch-depth` still defaults to 1 with HEAD checked out (the car-note proof's `git show HEAD:` needs only that); v6 moves the saved credentials to a separate file; v7 blocks fork code only on `pull_request_target` and `workflow_run`, which this workflow does not use. setup-node still takes `node-version` and `cache`; v5's automatic cache applies only with a `packageManager` field (there is none, and `cache: npm` is set anyway); v7 stops exporting a dummy `NODE_AUTH_TOKEN` (nothing here publishes). They ran clean on GitHub (see "Phase 17 done").
 - **Smooth scroll respects reduced motion** (Phase 11 low): the scroll to a car from a search link in `src/components/YardMap.tsx` glided even with reduced motion on; both yard scrolls now use one check (`glide`). Test in `src/components/YardMap.test.tsx`, failed first.
-- App code changed (`YardMap.tsx`), so a production deploy of `main` is needed after the merge (see "The live steps PR C needs").
+- App code changed (`YardMap.tsx`), so a production deploy of `main` was needed after the merge (done, see "The live steps PR C needed").
 
 ## Status of every leftover (final)
-Status words: **done** (with the PR or the file that shows it), **PR C** (done in this PR), **deferred** (reason and where it will be picked up), **Karlos** (his to do or decide), **dropped**.
+Status words: **done** (with the PR or the file that shows it), **PR C** (done in PR #38), **deferred** (reason and where it will be picked up), **Karlos** (his to do or decide), **dropped**.
 
 ### From Phase 11 (`phase-11.md`, "Not fixed" and the low list)
 | Item | Status |
@@ -91,9 +91,9 @@ Run one at a time, after rebuilding the local database from scratch (`supabase d
 - `npm run test`: 876 of 876 in 71 files, plus 7 of 7 in `scripts/create-admin.test.mjs`; the same with `TZ=UTC`.
 - `npm run typecheck`: clean. `npm run lint`: 0 errors, the 2 known warnings in `src/state.tsx`. `npm run build`: built (the known large-chunk warning).
 - `npm run test:e2e`: 131 passed, 7 skipped (2.3 minutes).
-- Not run here: GitHub Actions itself (the new pins are unproven until the PR runs).
+- GitHub Actions itself ran on the PR and on `main`: both jobs green, and the raised pins ran clean.
 
-## The live steps PR C needs (each with Karlos's OK, after the merge)
+## The live steps PR C needed (each with Karlos's OK, after the merge; all done, see "Phase 17 done")
 1. **Apply `20261208000000_drop_old_update_task.sql`** through the Supabase CLI or MCP. First compare the text the database will receive with the repo file: MD5 `36c99cf3936d469c5bcc3a0ad216e8fe`, 588 bytes; stop if they differ. It gives up after 5 seconds waiting on a lock: if so, apply it again. Afterwards `select to_regprocedure('public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz)')` is null and the 8- and 9-argument versions remain.
 2. **No Edge Function deploy** (no function code changed).
 3. **A production deploy of `main`** through the Vercel API (see `CLAUDE.md`), because `src/components/YardMap.tsx` changed. The app does not depend on the migration (it never called the 7-argument form), so the order of steps 1 and 3 does not matter. Then check `/`, `/office` and `/groomer` load.
@@ -105,3 +105,26 @@ Measured on this laptop (8 cores): with the dev server, 130 tests (125 pass, 5 s
 - Supabase CLI pinned to 2.122.0. It starts Storage `v1.84.19` and Postgres `17.11.0.006`, the versions the storage proof was written against.
 - `supabase start -x studio,imgproxy,mailpit,logflare,vector,edge-runtime,postgres-meta,realtime` starts five containers (Postgres, Auth, REST, Storage, the gateway) in about 40 seconds.
 - `scripts/check-email-code.mjs` is left out: it needs `supabase functions serve` and a scratch env file with test secrets.
+
+## Phase 17 done (live 29 Nov 2026)
+Phase 17 is done and live. Three PRs, plus two docs PRs in between (#34 and #37).
+- **PR #35 (PR A):** database tests in CI, steadier end-to-end tests, docs. Merged; nothing to deploy.
+- **PR #36 (PR B):** fonts served from `public/fonts`, Google removed from the Content-Security-Policy, arrow keys and a screen-reader hint on the yard map. Merged as `0bf034a`, deployed as `dpl_28no8DKiB3TiWK1bTmdS5yR7u1fo` at `2b39d72`; real headers and font fingerprints checked on both addresses.
+- **PR #38 (PR C):** database clean-up and the leftovers closed out. Merged as `f6cc8a3`.
+
+**PR #38's live steps, each with Karlos's OK:**
+1. Migration `drop_old_update_task` applied once, after a fingerprint check: the text the database received matched the repo file (MD5 `36c99cf3936d469c5bcc3a0ad216e8fe`, 588 bytes). Recorded on live as version 20261129021650. The 7-argument `public.update_task` is gone; only the 8- and 9-argument forms remain, unchanged.
+2. Production deployment `dpl_6NXxZoheBKDD3jvgN7tsnpaREdTX` of `main` at `f6cc8a3`, serving both addresses. `/`, `/office`, `/groomer`, `/calendar`, `/feedback` and `/yards` returned 200 on both. The CSP still lists no Google host.
+3. No Edge Function deployed. `private.settings.car_notes` is still false, demo mode is still on, and no data was written.
+
+**Checks.** CI on `main` at `f6cc8a3`: both jobs green (`check` and `database`). Final local checks on that code: 876 unit tests (also in UTC) plus 7 script tests, 131 end-to-end passed with 7 skipped, 1204 pgTAP checks in six files, the claim-race check, the storage proof 33 of 33, typecheck, lint (2 known warnings) and build clean. The raised action pins (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0) ran clean and the older-Node-runtime warning is gone. `scripts/check-live.mjs` now refuses to run at all (retired).
+
+**Not verified by anyone:** a real iPhone, Safari or Firefox for the self-hosted fonts; a screen reader on the yard map; a real job-photo upload and delete on live since the Phase 16 file guard went onto `storage.objects`.
+
+**Leftovers.** Every remaining leftover has a final status above: done already, fixed, or deferred to the clean-up week after Phase 19, the onboarding phase, or the paid plan.
+
+**Open with Karlos (unchanged):** job photos on finished jobs (leave on, or take away until the paid plan); written damage notes without photos (now, or hidden until the paid plan); reply emails for feedback; confirming the Phase 15 defaults he was shown; whether `public/fonts/README.md` stays in `public/`; Eyad's trial fixes (parked until he sends the list); the docs-only scrub of the first client's name from old docs.
+
+**Only Karlos can do:** run `scripts/create-admin.mjs --new` (one admin login, shared only between Karlos and Eyad); the address switch for `ottobay.vercel.app` (Turnstile widget hostname in Cloudflare, then the `TURNSTILE_HOSTNAMES` secret, then sign in himself); ask staff to reload open tabs; the reminder to add everyone's work emails before the onboarding phase.
+
+**Next:** Karlos runs `/compact`, then Phase 18 (car icons: a car with no photo shows an icon of its body type in its paint colour). Its handoff is a draft from 26 Nov, so the first step is a refreshed plan and decisions for Karlos before any edits. A known decision: where a car's body type comes from (a field on the car form, or worked out from the make and model text).

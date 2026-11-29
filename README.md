@@ -115,7 +115,7 @@ The app is built in phases, each one a set of features. Each phase is one pull r
 | Phase 14 | Booked jobs: a Calendar tab, and a job joins the board on its day | Done |
 | Phase 15 | Feedback from the name menu, named or anonymous, with replies | Done |
 | Phase 16 | Damage notes with photos on cars, built in full but switched off until the paid Supabase plan | Done (switched off) |
-| Phase 17 | Clean-up and hardening: tests and CI first, then app and database fixes | In development |
+| Phase 17 | Clean-up and hardening: tests and CI first, then app and database fixes | Done |
 | Later | More branches, iPhone and Android apps | Later |
 
 The live app is at **https://groomers-bay.vercel.app** (also served at https://ottobay.vercel.app; sign in on the first address until the second is added to the robot check): each person enters their own PIN (or their work email and PIN), and changes show on every device straight away. It runs on **live data by default**, with a **demo mode** (data stored in your browser) as the fallback. Staff PINs are handed out separately, never in this repo.
