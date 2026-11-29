@@ -19,7 +19,7 @@ Production serves `main` at `5a01c98` on both `groomers-bay.vercel.app` and `ott
 
 ### Phase 17 (three PRs, Karlos's plan of 29 Nov)
 - **PR A (PR #35, tests and CI): merged 29 Nov, nothing to deploy.** CI has a second job `database` running pgTAP (1200 checks), the claim-race check and the storage proof; e2e runs against a built bundle; actions pinned to SHAs; Supabase CLI pinned to 2.122.0 (local Storage v1.84.19).
-- **PR B (PR #36: fonts from `public/fonts`, Google removed from the CSP, arrow keys and a screen-reader hint on the yard map):** CI green; Karlos said "merge the PR" on 29 Nov and it is being merged now. **It is NOT deployed:** Karlos has not yet approved the production deploy. After a deploy, check the real response headers on both addresses (the CSP has no Google host; the `/fonts/*` cache header).
+- **PR B (PR #36: fonts from `public/fonts`, Google removed from the CSP, arrow keys and a screen-reader hint on the yard map):** CI green; Karlos said "merge the PR" on 29 Nov and it is merged into `main` (merge commit `0bf034a`). **It is NOT deployed:** Karlos has not yet approved the production deploy. After a deploy, check the real response headers on both addresses (the CSP has no Google host; the `/fonts/*` cache header).
 - **PR C (small database clean-up): not started.** Candidates: drop the leftover 7-argument `public.update_task` stub, raise the pinned CI actions that GitHub flags as targeting an older Node version, and any Phase 11 low items Karlos picks.
 
 ### Karlos's decisions this session (dated, in his meaning)
