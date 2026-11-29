@@ -81,9 +81,9 @@ describe('the yard list', () => {
   })
 
   it.each([
-    [false, 'smooth'],
-    [true, 'auto'],
-  ] as const)('scrolls to the car from a link without gliding when reduced motion is %s', async (still, behavior) => {
+    ['with a smooth scroll', false, 'smooth'],
+    ['without gliding', true, 'auto'],
+  ] as const)('scrolls to the car from a link %s when reduced motion is %s', async (_name, still, behavior) => {
     vi.stubGlobal('matchMedia', (query: string) => ({
       matches: query.includes('prefers-reduced-motion') ? still : false,
       addEventListener: () => {},

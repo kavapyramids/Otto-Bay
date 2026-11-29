@@ -6,7 +6,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 Written just before Karlos compacts the session. A fresh session with no memory should be able to carry on from here.
 
 ### What is live
-Production serves `main` at `5a01c98` on both `groomers-bay.vercel.app` and `ottobay.vercel.app` (unless Karlos has since approved another deploy). Phases 1 to 16 are in `main`; Phase 17 is partly merged (below). Demo mode is still ON on live; never press "Reset demo data" and never run `scripts/check-live.mjs` (retired).
+Production serves `main` at `2b39d72` (deployed 29 Nov 2026) on both `groomers-bay.vercel.app` and `ottobay.vercel.app` (unless Karlos has since approved another deploy). Phases 1 to 16 are in `main`; Phase 17 is partly merged (below). Demo mode is still ON on live; never press "Reset demo data" and never run `scripts/check-live.mjs` (retired).
 - **Phase 13 (admin role):** live, but the admin login does NOT exist on live yet. Karlos must run `scripts/create-admin.mjs --new` himself in PowerShell. Until then nobody can read feedback on live.
 - **Emailed sign-in code (PR #21):** live 28 Nov; sends nothing until `RESEND_API_KEY` and `EMAIL_FROM` are set.
 - **Ottobay rebrand (PR #22 brand kit, PR #23 app) and the PIN box width fix (PR #25):** live, done by another session.
@@ -19,7 +19,7 @@ Production serves `main` at `5a01c98` on both `groomers-bay.vercel.app` and `ott
 
 ### Phase 17 (three PRs, Karlos's plan of 29 Nov)
 - **PR A (PR #35, tests and CI): merged 29 Nov, nothing to deploy.** CI has a second job `database` running pgTAP (1200 checks), the claim-race check and the storage proof; e2e runs against a built bundle; actions pinned to SHAs; Supabase CLI pinned to 2.122.0 (local Storage v1.84.19).
-- **PR B (PR #36: fonts from `public/fonts`, Google removed from the CSP, arrow keys and a screen-reader hint on the yard map):** CI green; Karlos said "merge the PR" on 29 Nov and it is merged into `main` (merge commit `0bf034a`). **It is NOT deployed:** Karlos has not yet approved the production deploy. After a deploy, check the real response headers on both addresses (the CSP has no Google host; the `/fonts/*` cache header).
+- **PR B (PR #36: fonts from `public/fonts`, Google removed from the CSP, arrow keys and a screen-reader hint on the yard map):** CI green; Karlos said "merge the PR" on 29 Nov and it is merged into `main` (merge commit `0bf034a`). **Deployed to production on 29 Nov 2026 with Karlos's OK:** deployment `dpl_28no8DKiB3TiWK1bTmdS5yR7u1fo` of `main` at `2b39d72`, serving both addresses. Real headers checked on both: the CSP lists no Google host and has `font-src 'self'`; all six security headers match `vercel.json`; the six font files match their recorded SHA-256 values and carry the cache header.
 - **PR C (small database clean-up and the leftovers): built locally 29 Nov on branch `phase-17-cleanup` (from `2b39d72`), not pushed.** It holds migration `20261208000000_drop_old_update_task.sql` (drops the 7-argument stub; MD5 `36c99cf3936d469c5bcc3a0ad216e8fe`, 588 bytes), `actions/checkout` v7.0.1 and `actions/setup-node` v7.1.0 (Node 24), the reduced-motion fix for the yard scroll, and a final status for every Phase 11 leftover in `phase-17.md`. After merge: apply the migration and a production deploy (app code changed), each with Karlos's OK; no function deploy.
 
 ### Karlos's decisions this session (dated, in his meaning)
@@ -34,7 +34,7 @@ Production serves `main` at `5a01c98` on both `groomers-bay.vercel.app` and `ott
 - **Later ideas** (in `future-ideas.md`, not scheduled): first sign-in by work email with an emailed code, then "create a PIN you'll remember", then a walkthrough guide; admin logins set up by hand in the database; everyone else's work emails loaded by Karlos and Eyad; clearing everyone's PINs only at that phase's release, with his OK by name; a chatbot (text first, voice later) that fills forms and asks for confirmation. **Karlos asked to be REMINDED to add everyone's work emails before the onboarding phase.**
 
 ### Open with Karlos (ask again; none decided)
-1. Approve the production deploy for PR #36 (fonts and map keys)?
+1. ~~Approve the production deploy for PR #36 (fonts and map keys)?~~ Done 29 Nov 2026 (`dpl_28no8DKiB3TiWK1bTmdS5yR7u1fo`).
 2. Job photos on finished jobs are live today on the free plan (Phase 6; 0 files stored): leave them on, or take them away until the paid plan? He said it is "hard to hold any photos of any kind" without the paid plan. There is no switch for job photos, so removing them is a small piece of work.
 3. Written damage notes without photos: make them available now (needs a second switch, a migration), or keep the whole feature hidden until the paid plan?
 4. Reply emails for feedback: in the app only (current), or build the email copy later when emails are on?

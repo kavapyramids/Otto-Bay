@@ -6,12 +6,10 @@
 // listener gets no car or task data). Ends with RJ's reset, so the board is clean afterwards, and signs every session it
 // made out again.
 //
-// It RESETS THE BOARD (RJ's "Reset demo data": every job, car and job-history row is replaced by the sample data) and
-// turns Jean and Charlie off and on, so it refuses to run unless you say so:
-//
-//   CHECK_LIVE_RESETS_BOARD=yes node --env-file=.env.local scripts/check-live.mjs
-//
-// Once demo mode is off (private.settings), the reset is refused and so is this check.
+// RETIRED: this script refuses to run, always (see CLAUDE.md). Live holds real data, and the script resets the board
+// (RJ's "Reset demo data": every job, car and job-history row is replaced by the sample data) and turns Jean and Charlie
+// off and on. Prove changes on the local Supabase stack, then take a read-only look at live. The rest of this file is
+// kept for reference only.
 //
 // Needs VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY and SUPABASE_SERVICE_ROLE_KEY (secret, .env.local only).
 // Sign-in has a robot check (Turnstile) a script can't pass, so it signs each person in with a one-time
@@ -21,11 +19,8 @@
 import { createClient } from '@supabase/supabase-js'
 import assert from 'node:assert/strict'
 
-if (process.env.CHECK_LIVE_RESETS_BOARD !== 'yes') {
-  console.error('check-live.mjs resets the board (every job, car and job-history row goes back to the sample data) and turns Jean and Charlie off and on.')
-  console.error('Run it only on a board with sample data, with CHECK_LIVE_RESETS_BOARD=yes set.')
-  process.exit(1)
-}
+console.error('check-live.mjs is retired and never runs: it resets the board and live holds real data. See CLAUDE.md.')
+process.exit(1)
 
 const url = process.env.VITE_SUPABASE_URL
 const key = process.env.VITE_SUPABASE_PUBLISHABLE_KEY
