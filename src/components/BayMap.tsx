@@ -1,8 +1,9 @@
 import { Minus, Plus } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { STATUS_LABEL, shownStatus } from '../domain/cars.ts'
 import type { Car, Slot, Task } from '../domain/types.ts'
-import { centerOn, clampView, fitView, MAX_ZOOM, panBy, zoomAt, type View } from '../lib/mapZoom.ts'
+import { centerOn, clampView, fitView, MAX_ZOOM, panBy, showsRect, zoomAt, type View } from '../lib/mapZoom.ts'
+import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { paint } from '../lib/paint.ts'
 import { slotLabel } from '../lib/slots.ts'
 import { StatusBadge } from './CarStatus.tsx'
@@ -141,8 +142,38 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
     // Again when the fit changes: the first real measurement of the box, and a rotation.
   }, [picked, fill, fit])
 
+  // Keyboard: the map is one tab stop (roving tabindex). `active` is the bay that holds it: the last one focused or clicked.
+  const [active, setActive] = useState(0)
+  // The key instructions are read once: on the map, and on the bay Tab lands on until the arrow keys are first used.
+  const hintId = useId()
+  const [keysUsed, setKeysUsed] = useState(false)
+  const stop = Math.min(active, slots.length - 1)
+  const moveTo = (index: number) => {
+    const s = slots[index]
+    if (!s) return
+    setActive(index)
+    box.current?.querySelector<SVGGElement>(`[data-i="${index}"]`)?.focus({ preventScroll: true })
+    // Pan (never zoom) only if the bay is off screen, with a little room round it.
+    const { w, h } = size(s)
+    update((v) => (showsRect(v, { x: s.x, y: s.y, w, h }, PAD) ? v : centerOn(v, fit, s.x + w / 2, s.y + h / 2, 0.5, 0.5, 1)))
+  }
+  const onBayKey = (e: KeyboardEvent<SVGGElement>, index: number, select: () => void) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      select()
+    } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key) && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault()
+      setKeysUsed(true)
+      setKeysUsed(true)
+      moveTo(nextBayIndex(slots, index, e.key as BayKey))
+    }
+  }
+
   return (
     <div className="relative">
+      <p id={hintId} className="sr-only">
+        Arrow keys move between bays. Home and End go to the first and last bay. Enter or Space opens a bay.
+      </p>
       <div
         ref={box}
         onPointerDown={onPointerDown}
@@ -160,7 +191,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
         style={{ touchAction: 'none', aspectRatio: fill ? undefined : width / height }}
         className={`overflow-hidden rounded-md border border-line bg-surface-alt select-none ${fill ? 'h-[calc(100dvh-21rem)] min-h-72 sm:h-[calc(100dvh-20rem)]' : 'max-h-[70vh] w-full'}`}
       >
-        <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label}>
+        <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
           {slots.map((s, i) => {
             const car = cars.find((c) => c.yardId === s.yardId && c.slot === s.code)
             const { w, h } = size(s)
@@ -173,17 +204,15 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
                 key={`${s.code}:${i}`}
                 data-bay={s.code}
                 role="button"
-                tabIndex={0}
+                data-i={i}
+                tabIndex={i === stop ? 0 : -1}
+                onFocus={() => setActive(i)}
                 aria-label={car ? `${car.rego}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, tasks)]}` : `Empty, ${slotLabel(s.code)}`}
                 aria-pressed={isPicked}
+                aria-describedby={i === stop && !keysUsed ? hintId : undefined}
                 className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-brand-text [&:focus-visible>rect]:stroke-3"
                 onClick={select}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault()
-                    select()
-                  }
-                }}
+                onKeyDown={(e) => onBayKey(e, i, select)}
               >
                 <rect
                   x={s.x}

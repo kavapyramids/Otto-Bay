@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_ZOOM, centerOn, clampView, fitView, panBy, zoomAt, type View } from './mapZoom.ts'
+import { MAX_ZOOM, centerOn, clampView, fitView, panBy, showsRect, zoomAt, type View } from './mapZoom.ts'
 
 const content: View = { x: 0, y: 0, w: 200, h: 100 }
 const zoomOf = (v: View, fit: View) => fit.w / v.w
@@ -85,5 +85,18 @@ describe('centerOn', () => {
   })
   it('stays at the fit view when no zoom is asked and it is not zoomed', () => {
     expect(centerOn(fit, fit, 10, 10, 0.5, 0.5, 1)).toEqual(fit)
+  })
+})
+
+describe('showsRect', () => {
+  const view: View = { x: 0, y: 0, w: 100, h: 50 }
+  it('is true for a rectangle wholly inside, with room to spare', () => {
+    expect(showsRect(view, { x: 10, y: 10, w: 44, h: 26 }, 10)).toBe(true)
+  })
+  it('is false when any edge is outside or too close for the margin', () => {
+    expect(showsRect(view, { x: 80, y: 10, w: 44, h: 26 })).toBe(false)
+    expect(showsRect(view, { x: -1, y: 10, w: 44, h: 26 })).toBe(false)
+    expect(showsRect(view, { x: 5, y: 10, w: 44, h: 26 }, 10)).toBe(false)
+    expect(showsRect(view, { x: 10, y: 30, w: 44, h: 26 })).toBe(false)
   })
 })
