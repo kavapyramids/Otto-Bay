@@ -26,6 +26,9 @@ function readView(): View {
   }
 }
 
+/** Scrolls glide unless the person asked their device for reduced motion. */
+const glide = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
+
 /**
  * The yard maps: one tab per yard, bays drawn from the slots and filled with the car's paint colour.
  * The drawn map fills the tab and zooms (BayMap); a List / Map toggle swaps it for the bays listed by section.
@@ -60,7 +63,7 @@ export default function YardMap() {
   useEffect(() => {
     if (!focusRego) return
     const row = asList ? ref.current?.querySelector('[aria-pressed="true"][data-bay]') : null
-    ;(row ?? ref.current)?.scrollIntoView({ block: row ? 'center' : 'start', behavior: 'smooth' })
+    ;(row ?? ref.current)?.scrollIntoView({ block: row ? 'center' : 'start', behavior: glide() })
   }, [focusRego, asList])
 
   // After a bay or car is picked on the map, the panel scrolls into view and takes focus (the first render is left alone:
@@ -72,9 +75,8 @@ export default function YardMap() {
       firstPick.current = false
       return
     }
-    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     // Over the map the sheet is already in view; under the list it may not be.
-    if (asList) panel.current?.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' })
+    if (asList) panel.current?.scrollIntoView({ block: 'nearest', behavior: glide() })
     panel.current?.focus({ preventScroll: true })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new pick should move focus, not a List / Map switch
   }, [focusRego, focusSlot])

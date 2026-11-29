@@ -80,6 +80,23 @@ describe('the yard list', () => {
     expect((await screen.findByRole('button', { name: /GBA303/ })).getAttribute('aria-pressed')).toBe('true')
   })
 
+  it.each([
+    ['with a smooth scroll', false, 'smooth'],
+    ['without gliding', true, 'auto'],
+  ] as const)('scrolls to the car from a link %s when reduced motion is %s', async (_name, still, behavior) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query.includes('prefers-reduced-motion') ? still : false,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }))
+    const scrolls: ScrollIntoViewOptions[] = []
+    window.HTMLElement.prototype.scrollIntoView = (o?: boolean | ScrollIntoViewOptions) => void scrolls.push(o as ScrollIntoViewOptions)
+    open('/yards?car=GBA303')
+    await screen.findByRole('button', { name: /GBA303/ })
+    await waitFor(() => expect(scrolls.length).toBeGreaterThan(0))
+    expect(scrolls.every((o) => o.behavior === behavior)).toBe(true)
+  })
+
   it('switches between List and Map, and remembers the choice', async () => {
     open('/yards?yard=moorhouse')
     await screen.findByRole('group', { name: 'Moorhouse yard bays' })

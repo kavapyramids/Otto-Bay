@@ -198,7 +198,7 @@ select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000003', 'dddddddd-1400
 select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000003', 'dddddddd-1400-4000-8000-000000000002', pg_temp.d(-1)),
   'P0001: A job can''t be booked for a day that has passed.', 'but moving it to another past day is refused');
 
--- The old signatures: 8 arguments (an open tab on the old app) keeps the day; 7 arguments still asks for a refresh.
+-- The old signatures: 8 arguments (an open tab on the old app) keeps the day; the 7-argument stub is gone (Phase 17).
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format('select public.update_task(%L, %L, null, null, null, null, %L, null)',
     (select id from booked where name = 'week'), 'Changed on the old app', (select edited_at from public.tasks where id = (select id from booked where name = 'week')))),
   'ok', 'the 8-argument update_task still works');
@@ -207,8 +207,25 @@ select is((select row(details, scheduled_for)::text from public.tasks where id =
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format('select public.update_task(%L, %L, null, null, null, null, %L, null)',
     (select id from booked where name = 'week'), 'Stale', '2000-01-01')),
   'P0001: Someone just changed this job. Check it and try again.', 'the 8-argument update_task still checks for a stale edit');
+select is(to_regprocedure('public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz)'), null,
+  'the 7-argument update_task is dropped');
+select is(count(*)::int, 2, 'update_task has two versions left, with 8 and 9 arguments')
+from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs in (8, 9);
+select is(count(*)::int, 0, 'and no other update_task')
+from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs not in (8, 9);
+-- A 7-argument call, in place or with the 7 names as supabase-js sends them, finds no function: neither remaining
+-- version has a default, so it can't land on the 8- or 9-argument one by accident.
 select ok(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format('select public.update_task(%L, %L, null, null, null, null, null)',
-    (select id from booked where name = 'week'), 'Very old app')) like 'P0001: %Refresh the page%', 'the 7-argument update_task still asks for a refresh');
+    (select id from booked where name = 'week'), 'Very old app')) like '42883: function public.update_task(%) does not exist',
+  'a 7-argument call finds no function');
+select ok(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format(
+    'select public.update_task(p_task => %L, p_details => %L, p_rego => null, p_priority => null, p_start_by => null, p_done_by => null, p_expected_edited_at => null)',
+    (select id from booked where name = 'week'), 'Very old app, named')) like '42883: function public.update_task(%) does not exist',
+  'a call with the 7 names finds no function');
+select is((select details from public.tasks where id = (select id from booked where name = 'week')), 'Changed on the old app',
+  'and the job is unchanged');
+select is(pronargdefaults::int, 0, 'the ' || pronargs || '-argument update_task has no defaults')
+from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task';
 select is(to_regprocedure('public.create_task(public.task_type, text, text, public.task_priority, timestamptz, timestamptz, text, uuid)'), null,
   'the 8-argument create_task is replaced (its calls reach the new one through the default)');
 
@@ -341,7 +358,6 @@ from (values ('public'), ('anon'), ('authenticated')) w (r),
   ('public.create_task(public.task_type, text, text, public.task_priority, timestamptz, timestamptz, text, uuid, date)'),
   ('public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz, uuid, date)'),
   ('public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz, uuid)'),
-  ('public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz)'),
   ('public.claim_task(uuid)'),
   ('public.start_task(uuid)')) v (f);
 select ok(not has_table_privilege('authenticated', 'public.tasks', p), 'authenticated has no ' || p || ' on public.tasks')
