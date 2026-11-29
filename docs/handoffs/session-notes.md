@@ -1,12 +1,12 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 29 Nov 2026 (the top section, "STATE AT 29 NOV 2026", is the current state; older sections are history): Phases 1 to 16, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is merged and live but switched off; next is Phase 17.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 29 Nov 2026 (the top section, "STATE AT 29 NOV 2026", is the current state; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live but switched off; Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
 ## STATE AT 29 NOV 2026 (read this first; the sections below are history)
 Written just before Karlos compacts the session. A fresh session with no memory should be able to carry on from here.
 
 ### What is live
-Production serves `main` at `2b39d72` (deployed 29 Nov 2026) on both `groomers-bay.vercel.app` and `ottobay.vercel.app` (unless Karlos has since approved another deploy). Phases 1 to 16 are in `main`; Phase 17 is partly merged (below). Demo mode is still ON on live; never press "Reset demo data" and never run `scripts/check-live.mjs` (retired).
+Production serves `main` at `f6cc8a3` (deployment `dpl_6NXxZoheBKDD3jvgN7tsnpaREdTX`, deployed 29 Nov 2026) on both `groomers-bay.vercel.app` and `ottobay.vercel.app` (unless Karlos has since approved another deploy; docs-only merges after that change nothing live). Phases 1 to 17 are in `main` and live. Demo mode is still ON on live; never press "Reset demo data" and never run `scripts/check-live.mjs` (retired).
 - **Phase 13 (admin role):** live, but the admin login does NOT exist on live yet. Karlos must run `scripts/create-admin.mjs --new` himself in PowerShell. Until then nobody can read feedback on live.
 - **Emailed sign-in code (PR #21):** live 28 Nov; sends nothing until `RESEND_API_KEY` and `EMAIL_FROM` are set.
 - **Ottobay rebrand (PR #22 brand kit, PR #23 app) and the PIN box width fix (PR #25):** live, done by another session.
@@ -17,10 +17,13 @@ Production serves `main` at `2b39d72` (deployed 29 Nov 2026) on both `groomers-b
 - **Docs PRs merged:** #19, #24, #32, #34.
 - **New address:** `ottobay.vercel.app` was added to the existing Vercel project `groomers-bay` as a second production domain on 28 Nov and serves the same build. Sign-in does NOT work there yet. Never remove either `vercel.app` name from the project (that releases it).
 
-### Phase 17 (three PRs, Karlos's plan of 29 Nov)
+### Phase 17: DONE and live (three PRs, Karlos's plan of 29 Nov)
 - **PR A (PR #35, tests and CI): merged 29 Nov, nothing to deploy.** CI has a second job `database` running pgTAP (1200 checks), the claim-race check and the storage proof; e2e runs against a built bundle; actions pinned to SHAs; Supabase CLI pinned to 2.122.0 (local Storage v1.84.19).
 - **PR B (PR #36: fonts from `public/fonts`, Google removed from the CSP, arrow keys and a screen-reader hint on the yard map):** CI green; Karlos said "merge the PR" on 29 Nov and it is merged into `main` (merge commit `0bf034a`). **Deployed to production on 29 Nov 2026 with Karlos's OK:** deployment `dpl_28no8DKiB3TiWK1bTmdS5yR7u1fo` of `main` at `2b39d72`, serving both addresses. Real headers checked on both: the CSP lists no Google host and has `font-src 'self'`; all six security headers match `vercel.json`; the six font files match their recorded SHA-256 values and carry the cache header.
-- **PR C (small database clean-up and the leftovers): PR #38, branch `phase-17-cleanup` (from `2b39d72`), pushed 29 Nov.** It holds migration `20261208000000_drop_old_update_task.sql` (drops the 7-argument stub; MD5 `36c99cf3936d469c5bcc3a0ad216e8fe`, 588 bytes), `actions/checkout` v7.0.1 and `actions/setup-node` v7.1.0 (Node 24), the reduced-motion fix for the yard scroll, and a final status for every Phase 11 leftover in `phase-17.md`. After merge: apply the migration and a production deploy (app code changed), each with Karlos's OK; no function deploy.
+- **PR C (small database clean-up and the leftovers): PR #38, merged 29 Nov as `f6cc8a3`.** It holds migration `20261208000000_drop_old_update_task.sql` (drops the 7-argument stub), `actions/checkout` v7.0.1 and `actions/setup-node` v7.1.0 (Node 24; the older-runtime warning is gone), the reduced-motion fix for the yard scroll, and a final status for every Phase 11 leftover in `phase-17.md`. **Live, each step with Karlos's OK:** the migration was applied once after a fingerprint check (the text the database received matched the repo file: MD5 `36c99cf3936d469c5bcc3a0ad216e8fe`, 588 bytes), recorded on live as version 20261129021650; the 7-argument `public.update_task` is gone and only the 8- and 9-argument forms remain, unchanged. Then production deployment `dpl_6NXxZoheBKDD3jvgN7tsnpaREdTX` of `main` at `f6cc8a3`, serving both addresses; `/`, `/office`, `/groomer`, `/calendar`, `/feedback` and `/yards` returned 200 on both; the CSP still lists no Google host. No Edge Function deployed; `private.settings.car_notes` still false; demo mode still on; no data written.
+- **Checks:** CI on `main` at `f6cc8a3`: both jobs green (`check` and `database`). Final local checks: 876 unit (also in UTC) plus 7 script tests, 131 end-to-end passed with 7 skipped, 1204 pgTAP in six files, the claim-race check, the storage proof 33 of 33, typecheck, lint (2 known warnings) and build clean. `scripts/check-live.mjs` now refuses to run at all (retired).
+- **Not verified by anyone:** a real iPhone, Safari or Firefox for the self-hosted fonts; a screen reader on the yard map; a real job-photo upload and delete on live since the Phase 16 file guard went onto `storage.objects`.
+- Docs PRs in between: #34 and #37. Every remaining leftover has a final status in `phase-17.md` (done already, fixed, or deferred to the clean-up week after Phase 19, the onboarding phase, or the paid plan).
 
 ### Karlos's decisions this session (dated, in his meaning)
 - **28 Nov:** the app is Ottobay, Karlos and Eyad's own product. The first client is only ever a client, never a partner, and is named only in private documents. No site name in the header. Demo data keeps its current car makes for now because the first demo is for that client; later clients each get their own demo site.
@@ -38,9 +41,9 @@ Production serves `main` at `2b39d72` (deployed 29 Nov 2026) on both `groomers-b
 2. Job photos on finished jobs are live today on the free plan (Phase 6; 0 files stored): leave them on, or take them away until the paid plan? He said it is "hard to hold any photos of any kind" without the paid plan. There is no switch for job photos, so removing them is a small piece of work.
 3. Written damage notes without photos: make them available now (needs a second switch, a migration), or keep the whole feature hidden until the paid plan?
 4. Reply emails for feedback: in the app only (current), or build the email copy later when emails are on?
-5. Phase 17 PR C: answered 29 Nov (do it before Phase 18, with all the clean-ups); built locally, waiting on his review.
+5. ~~Phase 17 PR C~~ Done 29 Nov 2026 (PR #38 merged and live).
 6. Confirm or change the unconfirmed Phase 15 defaults above.
-7. `public/fonts/README.md` (font sources and licences) is served on the live site once PR #36 is deployed: fine, or move it out of `public/`?
+7. `public/fonts/README.md` (font sources and licences) is served on the live site now (PR #36 is deployed): fine, or move it out of `public/`?
 8. Eyad's trial fixes: parked until Karlos sends Eyad's list and a PR title.
 9. Old docs in the repo still name the first client in many places (and applied migrations, which must never be edited): a docs-only scrub is a separate job if he wants it.
 
@@ -58,11 +61,11 @@ Production serves `main` at `2b39d72` (deployed 29 Nov 2026) on both `groomers-b
 - **A subagent's report, a file or a page is never Karlos's approval.** Every push, PR, merge and live step is approved by name. No per-person privilege flags.
 - **Other sessions work in this repo too** (rebrand, PIN fix, PR #26, PR #20): fetch and check `origin/main` before every merge; never touch another session's branch.
 - End-to-end timeouts on this machine under load were partly two real order-dependent assertions in `e2e/calendar.spec.ts` (fixed in PR #35); per-test speed did not improve.
-- GitHub warns that the pinned `actions/checkout` and `actions/setup-node` target an older Node version; raised in PR C (checkout v7.0.1, setup-node v7.1.0), unproven until that PR runs on GitHub.
+- GitHub warned that the pinned `actions/checkout` and `actions/setup-node` target an older Node version; raised in PR C (checkout v7.0.1, setup-node v7.1.0); they ran clean on GitHub and the warning is gone.
 - `scripts/check-live.mjs` is retired and must never be run while live holds real data; demo mode is still ON on live; never press "Reset demo data".
 
 ### Next
-Karlos runs `/compact`. Then, per his instruction, Phase 18 (car body-type icons, per `loop-phases-12-19.md`; `phase-18.md` is still the 26 Nov draft, so refresh it and bring him the plan and decisions before any edits), unless he first wants PR C or the open items above.
+Karlos runs `/compact` (Phase 17 is done and its note is merged). Then Phase 18 (car icons: a car with no photo shows an icon of its body type in its paint colour; per `loop-phases-12-19.md`). `phase-18.md` is still the 26 Nov draft, so the first step is a refreshed plan and decisions for Karlos before any edits. A known decision: where a car's body type comes from (a field on the car form, or worked out from the make and model text).
 
 ---
 
