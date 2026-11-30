@@ -1,10 +1,10 @@
-import { bodyTypeOf, BODY_TYPE_LABEL, type CarShape } from '../domain/bodyType.ts'
+import { bodyTypeOf, type CarShape } from '../domain/bodyType.ts'
 import type { Car } from '../domain/types.ts'
+import { carIconName, CAR_ICON_ASPECT } from '../lib/carIcon.ts'
 import { paint } from '../lib/paint.ts'
 
 /** The icon's drawing box: side view, nose to the right. Width over height. */
 const BOX = { x: 0, y: 3, w: 48, h: 20 }
-export const CAR_ICON_ASPECT = BOX.w / BOX.h
 
 /** Body outlines and window panes, original shapes. Wheels are drawn on top, same for every shape. */
 const SHAPES: Record<CarShape, { body: string; windows: string[]; pillars?: string; tray?: string; wheel: number }> = {
@@ -46,13 +46,6 @@ const SHAPES: Record<CarShape, { body: string; windows: string[]; pillars?: stri
     windows: [],
     wheel: 3.4,
   },
-}
-
-/** "White ute", "Silver SUV", "Red car" when the shape isn't known. */
-export function carIconName(car: Pick<Car, 'make' | 'colour' | 'bodyType'>): string {
-  const shape = bodyTypeOf(car)
-  const word = shape === 'unknown' ? 'car' : shape === 'suv' ? 'SUV' : BODY_TYPE_LABEL[shape].toLowerCase()
-  return `${car.colour} ${word}`
 }
 
 interface CarIconProps {

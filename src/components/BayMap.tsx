@@ -6,7 +6,8 @@ import { centerOn, clampView, fitView, MAX_ZOOM, panBy, showsRect, zoomAt, type 
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { paint } from '../lib/paint.ts'
 import { slotLabel } from '../lib/slots.ts'
-import CarIcon, { CAR_ICON_ASPECT, carIconName } from './CarIcon.tsx'
+import { CAR_ICON_ASPECT, carIconName } from '../lib/carIcon.ts'
+import CarIcon from './CarIcon.tsx'
 import { StatusBadge } from './CarStatus.tsx'
 import { BTN } from './TaskCard.tsx'
 

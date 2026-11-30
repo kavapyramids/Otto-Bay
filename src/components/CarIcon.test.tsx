@@ -3,7 +3,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BODY_TYPES } from '../domain/bodyType.ts'
 import { paint } from '../lib/paint.ts'
-import CarIcon, { carIconName } from './CarIcon.tsx'
+import { carIconName } from '../lib/carIcon.ts'
+import CarIcon from './CarIcon.tsx'
 
 afterEach(cleanup)
 
