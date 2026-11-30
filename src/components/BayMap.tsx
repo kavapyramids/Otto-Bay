@@ -32,9 +32,27 @@ const PICK_AT = 0.3
  */
 const BAY_ICON_H = 13
 const BAY_ICON_TOP = 1
+/** The rego sits this far below the bay's middle when the icon is shown (above it on a vertical bay: see iconAbove). */
+const REGO_DROP = 7.5
 const MIN_ICON_PX = 10
 /** Screen pixels per map unit at or above which a bay draws its icon. Exported for the tests. */
-export const ICON_MIN_SCALE = MIN_ICON_PX / BAY_ICON_H
+const ICON_MIN_SCALE = MIN_ICON_PX / BAY_ICON_H
+
+/**
+ * Icon and rego are drawn in a landscape frame that a vertical bay turns a quarter turn, which carries the status badge from
+ * the frame's top right corner round to its bottom right. So a vertical bay mirrors the frame's layout top to bottom, rego above
+ * the icon, and the last character of a long rego stays clear of the badge.
+ */
+function iconLayout(vertical: boolean, hasIcon: boolean) {
+  const sign = vertical ? -1 : 1
+  const top = BAY_ICON_TOP - BAY_SHORT / 2
+  return {
+    /** The icon's top, from the bay's middle, in the frame. */
+    iconTop: vertical ? -(top + BAY_ICON_H) : top,
+    /** The rego's middle, from the bay's middle. */
+    regoDy: hasIcon ? sign * REGO_DROP : 0,
+  }
+}
 
 const size = (s: Slot) => (s.vertical ? { w: BAY_SHORT, h: BAY_LONG } : { w: BAY_LONG, h: BAY_SHORT })
 const ZOOM_BTN = `${BTN} grid min-h-11 min-w-11 place-items-center px-0!`
@@ -65,6 +83,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
   const width = Math.max(...slots.map((s) => s.x + size(s).w)) + PAD - left
   const height = Math.max(...slots.map((s) => s.y + size(s).h)) + PAD - top
   const box = useRef<HTMLDivElement>(null)
+  const parked = useMemo(() => new Map([...cars].reverse().map((c) => [`${c.yardId}:${c.slot}`, c])), [cars])
 
   // The box's shape (width over height); the view is always this shape so the yard is never stretched.
   const [aspect, setAspect] = useState(width / height)
@@ -213,13 +232,14 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
           {slots.map((s, i) => {
-            const car = cars.find((c) => c.yardId === s.yardId && c.slot === s.code)
+            const car = parked.get(`${s.yardId}:${s.code}`)
             const { w, h } = size(s)
             const isPicked = s.code === picked
             const ink = car ? paint(car.colour) : null
             // Text and icon outline against the paint: dark on the light colours, white on the dark ones.
             const edge = ink?.light ? '#1d1d1b' : '#ffffff'
             const select = () => onPick(s, car)
+            const layout = iconLayout(!!s.vertical, !!car && showIcons)
             return (
               <g
                 // Position too: a layout being edited can repeat a code until it is fixed (saving refuses it).
@@ -250,13 +270,13 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
                 {/* Icon and rego share one frame, turned together on a vertical bay. The icon is decorative: the bay's label says the colour and type. */}
                 <g className="pointer-events-none" transform={s.vertical ? `rotate(-90 ${s.x + w / 2} ${s.y + h / 2})` : undefined}>
                   {car && showIcons && (
-                    <g transform={`translate(${s.x + w / 2 - (BAY_ICON_H * CAR_ICON_ASPECT) / 2} ${s.y + (h - BAY_SHORT) / 2 + BAY_ICON_TOP})`}>
+                    <g transform={`translate(${s.x + w / 2 - (BAY_ICON_H * CAR_ICON_ASPECT) / 2} ${s.y + h / 2 + layout.iconTop})`}>
                       <CarIcon car={car} size={BAY_ICON_H} decorative edge={edge} />
                     </g>
                   )}
                   <text
                     x={s.x + w / 2}
-                    y={s.y + h / 2 + (car && showIcons ? 7.5 : 0)}
+                    y={s.y + h / 2 + layout.regoDy}
                     textAnchor="middle"
                     dominantBaseline="central"
                     fontSize={11}
