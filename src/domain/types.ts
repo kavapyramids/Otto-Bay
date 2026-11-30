@@ -105,7 +105,12 @@ export interface Car {
   slot: string | null
   /** A new car starts as needs_groom. Saving or moving a car leaves its status alone. */
   status: CarStatus
+  /** A correction staff made on the car form (Phase 18). Null or missing: the icon uses the guess (domain/bodyType.ts). */
+  bodyType?: BodyType | null
 }
+
+/** Same six values as the cars body_type check in the database. */
+export type BodyType = 'hatch' | 'sedan' | 'suv' | 'ute' | 'van' | 'people_mover'
 
 /** A photo a groomer added when finishing or flagging a job (Phase 6). The file lives in private storage at `path`. */
 export interface TaskPhoto {

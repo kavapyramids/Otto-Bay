@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
+import type { Car } from '../domain/types.ts'
 import { AppProvider } from '../state.tsx'
 import YardMap from './YardMap.tsx'
 
@@ -15,7 +16,12 @@ function open(entry: string) {
   let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [] }
   let changed: () => void = () => {}
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb('eyad'), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
-  const store = { load: async () => state, subscribe: (cb: () => void) => ((changed = cb), () => {}) } as unknown as DataStore
+  const saved: Car[] = []
+  const store = {
+    load: async () => state,
+    subscribe: (cb: () => void) => ((changed = cb), () => {}),
+    saveCar: async (_staffId: string, car: Car) => (saved.push(car), state),
+  } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
     <AppProvider backend={backend}>
@@ -25,6 +31,7 @@ function open(entry: string) {
     </AppProvider>,
   )
   return {
+    saved,
     someoneElseSets: (rego: string, change: Partial<AppState['cars'][number]>) => {
       state = { ...state, cars: state.cars.map((c) => (c.rego === rego ? { ...c, ...change } : c)) }
       changed()
@@ -193,5 +200,45 @@ describe('the car panel on the yard map', () => {
     expect(colour.value).toBe('Red')
     act(() => other.someoneElseSets('GBA202', { colour: 'Blue' }))
     await waitFor(() => expect((screen.getByLabelText('Colour') as HTMLSelectElement).value).toBe('Blue'))
+  })
+})
+
+describe('the body type on the car form (Phase 18)', () => {
+  const bodyType = async () => (await screen.findByLabelText('Body type')) as HTMLSelectElement
+  const optionTexts = (select: HTMLSelectElement) => [...select.options].map((o) => o.text)
+
+  it('starts on Auto, showing the guess from the make and model, then lists the six types', async () => {
+    open('/yards?yard=moorhouse&car=GBA202')
+    const select = await bodyType()
+    expect(select.value).toBe('')
+    expect(optionTexts(select)).toEqual(['Auto (guessed: Hatch)', 'Hatch', 'Sedan', 'SUV', 'Ute', 'Van', 'People mover'])
+  })
+
+  it('updates the guess as the make and model are typed', async () => {
+    open('/yards?yard=moorhouse&car=GBA202')
+    const make = await screen.findByLabelText('Make and model')
+    await userEvent.clear(make)
+    expect((await bodyType()).options[0].text).toBe('Auto (guessed: not sure)')
+    await userEvent.type(make, 'Ford Ranger')
+    expect((await bodyType()).options[0].text).toBe('Auto (guessed: Ute)')
+  })
+
+  it('saves a chosen type, and Auto saves null (back to the guess)', async () => {
+    const yard = open('/yards?yard=moorhouse&car=GBA202')
+    await userEvent.selectOptions(await bodyType(), 'SUV')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(yard.saved.at(-1)?.bodyType).toBe('suv'))
+    await userEvent.selectOptions(await bodyType(), 'Auto (guessed: Hatch)')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(yard.saved).toHaveLength(2))
+    expect(yard.saved[1].bodyType).toBeNull()
+  })
+
+  it('shows a stored correction, and resets when someone else changes it', async () => {
+    const other = open('/yards?yard=moorhouse&car=GBA202')
+    act(() => other.someoneElseSets('GBA202', { bodyType: 'van' }))
+    await waitFor(async () => expect((await bodyType()).value).toBe('van'))
+    act(() => other.someoneElseSets('GBA202', { bodyType: null }))
+    await waitFor(async () => expect((await bodyType()).value).toBe(''))
   })
 })

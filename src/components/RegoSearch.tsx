@@ -7,6 +7,7 @@ import type { Staff } from '../domain/types.ts'
 import { carPlace } from '../lib/slots.ts'
 import { findCars, openJob, tidyRego } from '../lib/search.ts'
 import { useApp } from '../state.tsx'
+import CarIcon from './CarIcon.tsx'
 import { StatusTag } from './CarStatus.tsx'
 
 const MAX_REGO = 8
@@ -74,7 +75,8 @@ export default function RegoSearch({ me }: { me: Staff }) {
                     <Link to={`/yards${search}`} onClick={done} className="block flex-1 rounded-sm p-2 hover:bg-surface-alt focus-visible:bg-surface-alt">
                       <span className="flex flex-wrap items-center gap-x-2">
                         <span className="rounded-sm border border-ink px-1.5 font-mono font-semibold">{car.rego}</span>
-                        <span className="text-sm text-ink-muted">
+                        <span className="inline-flex items-center gap-1.5 text-sm text-ink-muted">
+                          <CarIcon car={car} size={20} decorative />
                           {car.colour} {car.make}
                         </span>
                       </span>

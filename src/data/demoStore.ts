@@ -1,5 +1,6 @@
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
+import { isBodyType } from '../domain/bodyType.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
 import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
@@ -372,13 +373,16 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const state = read()
       allow(can(actor(state, staffId), 'editCars'))
       const kept = cleanNote(note)
+      // Same words as save_car; null (or none sent) means the icon uses the guess.
+      if (car.bodyType != null && !isBodyType(car.bodyType)) throw new Error('Pick a body type from the list.')
       const exists = state.cars.some((c) => c.rego === car.rego)
       if (isNew && exists) throw new Error('Rego already exists')
       checkParking(state, car)
+      const saved = { ...car, bodyType: car.bodyType ?? null }
       // Saving or moving a car never changes its status; a new car starts as Needs groom (same as save_car).
       const cars = exists
-        ? state.cars.map((c) => (c.rego === car.rego ? { ...car, status: c.status } : c))
-        : [...state.cars, { ...car, status: 'needs_groom' as const }]
+        ? state.cars.map((c) => (c.rego === car.rego ? { ...saved, status: c.status } : c))
+        : [...state.cars, { ...saved, status: 'needs_groom' as const }]
       return write(withLog({ ...state, cars }, staffId, 'car_saved', { rego: car.rego, note: kept }))
     },
 

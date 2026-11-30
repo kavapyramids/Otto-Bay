@@ -280,7 +280,29 @@ describe('cars through the store', () => {
     const { cars } = await store.load()
     const moved = { ...cars[0], yardId: 'st-david', slot: 'M2-1' }
     const state = await store.saveCar('eyad', moved)
-    expect(state.cars.find((c) => c.rego === moved.rego)).toEqual(moved)
+    expect(state.cars.find((c) => c.rego === moved.rego)).toEqual({ ...moved, bodyType: null })
+  })
+
+  it('saves a body type correction, and null goes back to the guess (same as save_car)', async () => {
+    const { cars } = await store.load()
+    const bodyOf = (state: AppState) => state.cars.find((c) => c.rego === cars[0].rego)?.bodyType
+    expect(bodyOf(await store.saveCar('eyad', { ...cars[0], bodyType: 'ute' }))).toBe('ute')
+    expect(bodyOf(await store.saveCar('eyad', { ...cars[0], bodyType: null }))).toBeNull()
+    expect(bodyOf(await store.saveCar('eyad', { ...cars[0], bodyType: 'van' }))).toBe('van')
+    // A car saved without one (an older open tab) is back on the guess, as in the database.
+    expect(bodyOf(await store.saveCar('eyad', { ...cars[0], bodyType: undefined }))).toBeNull()
+  })
+
+  it('refuses a body type not in the list in the same words as the database, and changes nothing', async () => {
+    const { cars } = await store.load()
+    const bad = { ...cars[0], make: 'Changed', bodyType: 'wagon' as never }
+    await expect(store.saveCar('eyad', bad)).rejects.toThrow('Pick a body type from the list.')
+    await expect(store.saveCar('eyad', { ...bad, rego: 'TST101' }, true)).rejects.toThrow('Pick a body type from the list.')
+    const after = await store.load()
+    expect(after.cars.find((c) => c.rego === cars[0].rego)?.make).toBe(cars[0].make)
+    expect(after.cars.some((c) => c.rego === 'TST101')).toBe(false)
+    // Someone who may not edit cars hears that first, as in the database.
+    await expect(store.saveCar('rj', bad)).rejects.toThrow(/not allowed/)
   })
 
   it('office staff cannot edit cars', async () => {

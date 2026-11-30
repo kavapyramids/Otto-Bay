@@ -18,6 +18,7 @@ export type Database = {
     Tables: {
       cars: {
         Row: {
+          body_type: string | null
           colour: string
           make: string
           rego: string
@@ -26,6 +27,7 @@ export type Database = {
           yard_id: string | null
         }
         Insert: {
+          body_type?: string | null
           colour: string
           make: string
           rego: string
@@ -34,6 +36,7 @@ export type Database = {
           yard_id?: string | null
         }
         Update: {
+          body_type?: string | null
           colour?: string
           make?: string
           rego?: string
@@ -528,6 +531,7 @@ export type Database = {
       }
       save_car: {
         Args: {
+          p_body_type?: string
           p_colour: string
           p_is_new?: boolean
           p_make: string

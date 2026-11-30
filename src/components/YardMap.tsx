@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
+import { BODY_TYPES, BODY_TYPE_LABEL, guessBodyType, isBodyType } from '../domain/bodyType.ts'
 import { NOTE_MAX, SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
 import { can, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
@@ -10,6 +11,7 @@ import { carPlace, slotLabel } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import BayList from './BayList.tsx'
 import BayMap from './BayMap.tsx'
+import CarIcon from './CarIcon.tsx'
 import CarNotes from './CarNotes.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
@@ -96,7 +98,7 @@ export default function YardMap() {
     <div ref={panel} tabIndex={-1} className="outline-none">
       {focusCar ? (
         // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change.
-        <CarPanel key={[focusCar.rego, focusCar.yardId, focusCar.slot, focusCar.colour, focusCar.make].join('|')} car={focusCar} editable={editable} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
+        <CarPanel key={[focusCar.rego, focusCar.yardId, focusCar.slot, focusCar.colour, focusCar.make, focusCar.bodyType].join('|')} car={focusCar} editable={editable} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
       ) : (
         <CarPanel
           key={`${yardId}-${focusSlot}`}
@@ -226,6 +228,9 @@ interface CarPanelProps {
 function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
   const { state, me, act, busy, now } = useApp()
   const [params, setParams] = useSearchParams()
+  // What "Auto" would show, kept up to date as the make and model are typed.
+  const [makeText, setMakeText] = useState(car.make)
+  const guess = guessBodyType(makeText)
 
   const shown = shownStatus(car, state.tasks)
   const setStatus = (status: CarStatus) => act((store) => store.setCarStatus(me!.id, car.rego, status))
@@ -235,7 +240,8 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
       <div className="space-y-2 rounded-md border border-line bg-surface p-4">
         <p className="flex flex-wrap items-center gap-2">
           <RegoPlate rego={car.rego} />
-          <span>
+          <span className="inline-flex items-center gap-1.5">
+            <CarIcon car={car} size={24} decorative />
             {car.colour} {car.make}
           </span>
         </p>
@@ -285,6 +291,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
     e.preventDefault()
     const f = new FormData(e.currentTarget)
     const [yardId, slot] = String(f.get('place')).split('|')
+    const bodyType = f.get('bodyType')
     const next: Car = {
       rego: String(f.get('rego')).trim().toUpperCase(),
       make: String(f.get('make')).trim(),
@@ -293,6 +300,8 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
       slot: slot || null,
       // Saving never changes the status (the store and save_car keep it); this just fills the shape.
       status: car.status,
+      // Auto (empty) saves null: the icon goes back to the guess.
+      bodyType: isBodyType(bodyType) ? bodyType : null,
     }
     if (await act((store) => store.saveCar(me!.id, next, isNew, noteOf(f)))) onMoved(next)
   }
@@ -314,7 +323,10 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
 
   return (
     <form onSubmit={save} className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <h3 className="font-display text-lg font-semibold">{isNew ? `Add a car, ${carPlace(car, state.yards)}` : `Edit or move ${car.rego}`}</h3>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-display text-lg font-semibold">{isNew ? `Add a car, ${carPlace(car, state.yards)}` : `Edit or move ${car.rego}`}</h3>
+        {!isNew && <CarIcon car={car} size={24} />}
+      </div>
       {statusButtons}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1">
@@ -323,13 +335,24 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
         </label>
         <label className="grid gap-1">
           <span className="label">Make and model</span>
-          <input name="make" defaultValue={car.make} required placeholder="Make and model" />
+          <input name="make" defaultValue={car.make} required placeholder="Make and model" onChange={(e) => setMakeText(e.target.value)} />
         </label>
         <label className="grid gap-1">
           <span className="label">Colour</span>
           <select name="colour" defaultValue={car.colour}>
             {Object.keys(PAINT).map((c) => (
               <option key={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          <span className="label">Body type</span>
+          <select name="bodyType" defaultValue={car.bodyType ?? ''}>
+            <option value="">Auto (guessed: {guess === 'unknown' ? 'not sure' : BODY_TYPE_LABEL[guess]})</option>
+            {BODY_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {BODY_TYPE_LABEL[t]}
+              </option>
             ))}
           </select>
         </label>

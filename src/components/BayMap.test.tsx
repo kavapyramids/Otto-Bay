@@ -3,6 +3,7 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Slot } from '../domain/types.ts'
+import type { Car } from '../domain/types.ts'
 import BayMap from './BayMap.tsx'
 
 afterEach(cleanup)
@@ -158,4 +159,108 @@ describe('keyboard on the drawn yard map', () => {
     expect(bays().map((b) => b.getAttribute('aria-describedby'))).toEqual([null, null, null, null, null, null])
     expect(screen.getByRole('group', { name: 'Test yard map' }).getAttribute('aria-describedby')).toBe(hint.id)
   })
+})
+
+const PARKED: Car = { rego: 'GBA101', make: 'Toyota Hilux', colour: 'White', yardId: 'y', slot: 'M1-1', status: 'needs_groom' }
+
+/** happy-dom has no layout: give the map's box a width so the icons' size threshold can be worked out. */
+function withBoxWidth(px: number) {
+  const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+  const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => px })
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => px / 2 })
+  return () => {
+    if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width)
+    if (height) Object.defineProperty(HTMLElement.prototype, 'clientHeight', height)
+  }
+}
+
+describe('car icons in the bays', () => {
+  const drawn = () => document.querySelectorAll('svg svg[data-shape]').length
+  const showCar = () => render(<BayMap slots={SLOTS} cars={[PARKED]} tasks={[]} label="Test yard map" picked={null} onPick={vi.fn()} />)
+
+  it('are left out while the map is too small, and drawn once the Zoom in button has made them big enough', async () => {
+    const restore = withBoxWidth(100) // a fitted view is wider still: under 0.7 px a unit, so under 10px tall
+    try {
+      showCar()
+      expect(drawn()).toBe(0)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+      expect(drawn()).toBe(0) // one step is not enough yet
+      await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+      expect(drawn()).toBe(1)
+    } finally {
+      restore()
+    }
+  })
+
+  it('are drawn once zoomed enough, only in occupied bays, hidden from screen readers, with the rego still there', () => {
+    const restore = withBoxWidth(600)
+    try {
+      showCar()
+      expect(drawn()).toBe(1)
+      const bay = screen.getByRole('button', { name: /^GBA101, White ute, middle row 1, bay 1/ })
+      expect(bay.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+      expect(bay.querySelector('text')!.textContent).toBe('GBA101')
+      expect(bay.querySelector('svg[role="img"]')).toBeNull()
+    } finally {
+      restore()
+    }
+  })
+
+  it('are not drawn when the map has not been measured, and the bay still shows its rego', () => {
+    showCar()
+    expect(drawn()).toBe(0)
+    expect(screen.getByRole('button', { name: /^GBA101,/ }).querySelector('text')!.textContent).toBe('GBA101')
+  })
+})
+
+/** The frame the icon and rego are drawn in is turned a quarter turn on a vertical bay: undo that to compare with the badge. */
+function inFrame(bay: Element, at: { x: number; y: number }) {
+  const turn = bay.children[1].getAttribute('transform')?.match(/^rotate\(-90 ([\d.]+) ([\d.]+)\)$/)
+  if (!turn) return at
+  const [cx, cy] = [Number(turn[1]), Number(turn[2])]
+  return { x: cx - (at.y - cy), y: cy + (at.x - cx) }
+}
+const gap = (p: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }) =>
+  Math.hypot(Math.max(r.x - p.x, 0, p.x - (r.x + r.w)), Math.max(r.y - p.y, 0, p.y - (r.y + r.h)))
+
+describe('the rego and icon stay clear of the status badge', () => {
+  const BADGE_R = 7
+  const regos = ['GBA101', 'GBA1012', 'GBA10123']
+  const layoutOf = (vertical: boolean, rego: string) => {
+    const slot: Slot = { ...bay('V1', 0, 0), vertical }
+    const car: Car = { ...PARKED, rego, slot: 'V1' }
+    render(<BayMap slots={[slot]} cars={[car]} tasks={[]} label="Test yard map" picked={null} onPick={vi.fn()} />)
+    const el = screen.getByRole('button', { name: new RegExp(`^${rego},`) })
+    const badge = el.children[2].querySelector('circle')!
+    const text = el.querySelector('text')!
+    const [tx, ty] = [Number(text.getAttribute('x')), Number(text.getAttribute('y'))]
+    const half = (rego.length * 6.6) / 2 // 11px mono: 0.6em a character
+    const icon = el.querySelector('svg[data-shape]')?.parentElement?.getAttribute('transform')?.match(/translate\(([-\d.]+) ([-\d.]+)\)/)
+    return {
+      badge: inFrame(el, { x: Number(badge.getAttribute('cx')), y: Number(badge.getAttribute('cy')) }),
+      rego: { x: tx - half, y: ty - 5.5, w: 2 * half, h: 11 },
+      icon: icon ? { x: Number(icon[1]), y: Number(icon[2]), w: 13 * (48 / 20), h: 13 } : null,
+    }
+  }
+
+  for (const vertical of [false, true]) {
+    for (const px of [100, 600]) {
+      for (const rego of regos) {
+        it(`${rego} on a ${vertical ? 'vertical' : 'flat'} bay, icon ${px === 600 ? 'shown' : 'hidden'}`, () => {
+          const restore = withBoxWidth(px === 600 ? 600 : 50) // 50: too small for icons even zoomed out
+          try {
+            const l = layoutOf(vertical, rego)
+            expect(l.icon !== null).toBe(px === 600)
+            expect(gap(l.badge, l.rego)).toBeGreaterThanOrEqual(BADGE_R)
+            // The icon's box corner may brush the badge's edge (the car's nose is not at the corner), no more.
+            if (l.icon) expect(gap(l.badge, l.icon)).toBeGreaterThanOrEqual(BADGE_R - 1)
+          } finally {
+            restore()
+          }
+        })
+      }
+    }
+  }
 })

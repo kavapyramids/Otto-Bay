@@ -23,7 +23,7 @@ test('Tracy adds a bay and renames the yard; a bay with a car in it cannot be re
   await expectNoSidewaysScroll(page)
 
   const preview = page.getByRole('group', { name: 'Preview of Moorhouse' })
-  await preview.getByRole('button', { name: /^GBA202, middle row 1, bay 2/ }).click()
+  await preview.getByRole('button', { name: /^GBA202, Red hatch, middle row 1, bay 2/ }).click()
   await page.getByRole('button', { name: 'Remove this bay' }).click()
   await expect(page.getByRole('status')).toHaveText('Move GBA202 out of bay M1-2 first.')
 
