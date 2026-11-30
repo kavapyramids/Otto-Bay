@@ -147,8 +147,10 @@ export interface DataStore {
   /** Links to show photos to signed-in staff (signed and short-lived in Supabase), by path. */
   photoUrls(paths: string[]): Promise<Record<string, string>>
   /**
-   * Tracy, RJ and the admin delete a job photo (canDeleteTaskPhoto). The photo is gone from the job once this returns; a
-   * file that wouldn't delete from storage is handed back by path, not thrown (like deleteCarNote). The caller reloads.
+   * Tracy, RJ and the admin delete a job photo (canDeleteTaskPhoto). The photo is gone from the job once this returns.
+   * Its file is removed from storage, with any leftover files in that job's folder the database lists (an earlier delete
+   * whose file stayed, a failed upload); a file that wouldn't delete is handed back by path, not thrown (like
+   * deleteCarNote). The caller reloads.
    */
   deleteTaskPhoto(staffId: string, path: string): Promise<{ notRemoved: string[] }>
   /** Tries again to remove job photo files a delete left behind; returns the paths still there. Never throws. */

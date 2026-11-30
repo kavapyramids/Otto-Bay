@@ -248,9 +248,10 @@ export function createSupabaseStore(db: Db): DataStore {
     photoUrls: (paths) => signedUrls(PHOTO_BUCKET, paths),
 
     async deleteTaskPhoto(_staffId, path) {
-      const stored = check(await db.rpc('delete_task_photo', { p_path: path }))
+      // Its file first, then the job folder's leftovers (files an earlier delete or upload left behind).
+      const paths = check(await db.rpc('delete_task_photo', { p_path: path })) ?? []
       // The photo is already gone from the job: a file that won't delete is handed back, never thrown.
-      return { notRemoved: await removeTaskPhotoFiles([stored]) }
+      return { notRemoved: await removeTaskPhotoFiles(paths) }
     },
 
     removeTaskPhotoFiles,

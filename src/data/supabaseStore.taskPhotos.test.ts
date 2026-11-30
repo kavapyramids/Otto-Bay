@@ -29,16 +29,23 @@ function fakeDb(opts: { rpc?: Record<string, { data?: unknown; error?: Err }>; r
 
 describe('supabaseStore deleteTaskPhoto', () => {
   it('deletes the row, then removes the file the database named from the job-photos bucket', async () => {
-    const { store, calls, removed } = fakeDb({ rpc: { delete_task_photo: { data: PATH } } })
+    const { store, calls, removed } = fakeDb({ rpc: { delete_task_photo: { data: [PATH] } } })
     expect(await store.deleteTaskPhoto('tracy', PATH)).toEqual({ notRemoved: [] })
     expect(calls).toEqual([['delete_task_photo', { p_path: PATH }]])
     expect(removed).toEqual([{ bucket: 'job-photos', paths: [PATH] }])
   })
 
+  it('also removes the leftover files the database listed in that job folder, in the same call', async () => {
+    const files = [PATH, 'job-1/old.jpg', 'job-1/older.jpg']
+    const { store, removed } = fakeDb({ rpc: { delete_task_photo: { data: files } } })
+    expect(await store.deleteTaskPhoto('tracy', PATH)).toEqual({ notRemoved: [] })
+    expect(removed).toEqual([{ bucket: 'job-photos', paths: files }])
+  })
+
   it('a file that will not delete is handed back, not thrown: the photo is already gone from the job', async () => {
-    const failed = fakeDb({ rpc: { delete_task_photo: { data: PATH } }, removeResult: { data: null, error: { message: 'bucket offline' } } })
-    expect(await failed.store.deleteTaskPhoto('tracy', PATH)).toEqual({ notRemoved: [PATH] })
-    const missing = fakeDb({ rpc: { delete_task_photo: { data: PATH } }, removeResult: { data: [], error: null } })
+    const failed = fakeDb({ rpc: { delete_task_photo: { data: [PATH, 'job-1/old.jpg'] } }, removeResult: { data: null, error: { message: 'bucket offline' } } })
+    expect(await failed.store.deleteTaskPhoto('tracy', PATH)).toEqual({ notRemoved: [PATH, 'job-1/old.jpg'] })
+    const missing = fakeDb({ rpc: { delete_task_photo: { data: [PATH] } }, removeResult: { data: [], error: null } })
     expect(await missing.store.deleteTaskPhoto('tracy', PATH)).toEqual({ notRemoved: [PATH] })
   })
 
