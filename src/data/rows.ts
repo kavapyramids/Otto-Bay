@@ -1,3 +1,4 @@
+import { isBodyType } from '../domain/bodyType.ts'
 import type { LockChoice, TaskChanges } from '../domain/queue.ts'
 import type { Car, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
 import type { HistoryKind, HistoryRow } from '../domain/history.ts'
@@ -55,7 +56,16 @@ export function saveYardLayoutArgs(layout: YardLayout): Args<'save_yard_layout'>
   }
 }
 
-export const toCar = (r: Row<'cars'>): Car => ({ rego: r.rego, make: r.make, colour: r.colour, yardId: r.yard_id, slot: r.slot, status: r.status })
+/** A body type this app doesn't know (or none, or a database from before Phase 18) is null: the icon uses the guess. */
+export const toCar = (r: Row<'cars'>): Car => ({
+  rego: r.rego,
+  make: r.make,
+  colour: r.colour,
+  yardId: r.yard_id,
+  slot: r.slot,
+  status: r.status,
+  bodyType: isBodyType(r.body_type) ? r.body_type : null,
+})
 
 /** The database keeps 'Move to main yard' in its job type list but no row has it (20261202000000_two_yards.sql). */
 export const toTask = (r: Row<'tasks'>): Task => ({
@@ -122,6 +132,7 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEdi
   } as Args<'update_task'>
 }
 
+/** The body type is always sent: null saves "back to the guess" (the generated type has no null, hence the cast). */
 export function saveCarArgs(car: Car, isNew: boolean, note?: string): Args<'save_car'> {
   return {
     p_rego: car.rego,
@@ -130,5 +141,6 @@ export function saveCarArgs(car: Car, isNew: boolean, note?: string): Args<'save
     ...(car.yardId && car.slot && { p_yard: car.yardId, p_slot: car.slot }),
     p_is_new: isNew,
     ...(note && { p_note: note }),
-  }
+    p_body_type: car.bodyType ?? null,
+  } as Args<'save_car'>
 }

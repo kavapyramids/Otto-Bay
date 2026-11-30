@@ -79,14 +79,20 @@ describe('database rows to app shapes', () => {
       shiftStatus: 'on_break',
       active: false,
     })
-    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'sold' })).toEqual({
+    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'sold', body_type: 'van' })).toEqual({
       rego: 'GBA101',
       make: 'Toyota RAV4',
       colour: 'White',
       yardId: 'moorhouse',
       slot: 'L-1',
       status: 'sold',
+      bodyType: 'van',
     })
+    const row = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: null, slot: null, status: 'sold' as const }
+    // No correction stored (or a database from before Phase 18, or a value this app doesn't know): the icon uses the guess.
+    expect(toCar({ ...row, body_type: null }).bodyType).toBeNull()
+    expect(toCar(row as Parameters<typeof toCar>[0]).bodyType).toBeNull()
+    expect(toCar({ ...row, body_type: 'hovercraft' }).bodyType).toBeNull()
     expect(toSlot({ yard_id: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' })).toEqual({
       yardId: 'moorhouse',
       code: 'L-1',
@@ -138,13 +144,22 @@ describe('app shapes to function arguments', () => {
       p_yard: 'moorhouse',
       p_slot: 'L-1',
       p_is_new: true,
+      p_body_type: null,
     })
     expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' }, false)).toEqual({
       p_rego: 'GBA101',
       p_make: 'Toyota RAV4',
       p_colour: 'White',
       p_is_new: false,
+      p_body_type: null,
     })
+  })
+
+  it('always sends the body type, so going back to the guess (null) is saved too', () => {
+    const car = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' as const }
+    expect(saveCarArgs({ ...car, bodyType: 'ute' }, false).p_body_type).toBe('ute')
+    expect(saveCarArgs({ ...car, bodyType: null }, false)).toHaveProperty('p_body_type', null)
+    expect(saveCarArgs(car, false)).toHaveProperty('p_body_type', null)
   })
 })
 
