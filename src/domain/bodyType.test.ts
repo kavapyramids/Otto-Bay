@@ -70,6 +70,28 @@ describe('body type (Phase 18)', () => {
     expect(guessBodyType('people mover')).toBe('people_mover')
   })
 
+  it('ignores a year in the text unless nothing else matches', () => {
+    expect(guessBodyType('2008 Toyota Corolla')).toBe('hatch')
+    expect(guessBodyType('Toyota Corolla 2008')).toBe('hatch')
+    expect(guessBodyType('2019 Mazda CX-5')).toBe('suv')
+    expect(guessBodyType('Peugeot 2008')).toBe('suv')
+    expect(guessBodyType('Peugeot', '2008')).toBe('suv')
+    expect(guessBodyType('1899 thing')).toBe('unknown')
+  })
+
+  it('when two model names appear, the later one wins', () => {
+    expect(guessBodyType('Subaru Legacy Outback')).toBe('suv')
+    expect(guessBodyType('Toyota Corolla Cross')).toBe('suv')
+    expect(guessBodyType('Toyota Land Cruiser Prado')).toBe('suv')
+  })
+
+  it('reads accented names', () => {
+    expect(guessBodyType('Renault Mégane')).toBe('hatch')
+    expect(guessBodyType('Škoda Kodiaq')).toBe('suv')
+    expect(guessBodyType('Citroën C-Élysée Sedan')).toBe('sedan')
+    expect(guessBodyType('Kía Sportagé')).toBe('suv')
+  })
+
   it('says "unknown" when unsure, and never throws on empty or missing text', () => {
     expect(guessBodyType('Toyota')).toBe('unknown')
     expect(guessBodyType('Test car')).toBe('unknown')

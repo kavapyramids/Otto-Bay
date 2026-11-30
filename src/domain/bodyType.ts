@@ -79,23 +79,47 @@ const lookup = (table: Record<BodyType, string[]>) =>
 const WORD_TYPE = lookup(BODY_WORDS)
 const MODEL_TYPE = lookup(MODELS)
 
-/** Whole words, then pairs and triples of them run together, longest first ("Corolla Cross" before "Corolla"). */
-function phrases(text: string): string[] {
-  const words = text.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+/** Lower case, accents stripped ("Mégane" is "megane"), then split into words. */
+const wordsOf = (text: string): string[] =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+
+/** A year in the text ("2008 Toyota Corolla") is not a model, unless it is all there is ("Peugeot 2008"). */
+const isYear = (word: string) => /^(19|20)\d\d$/.test(word)
+
+/** Pairs and triples of words run together too, longest first ("Corolla Cross" before "Corolla"), and later words first ("Legacy Outback" is an Outback). */
+function phrases(words: string[]): string[] {
   const out: string[] = []
-  for (let n = 3; n >= 1; n--) for (let i = 0; i + n <= words.length; i++) out.push(words.slice(i, i + n).join(''))
+  for (let n = 3; n >= 1; n--) for (let i = words.length - n; i >= 0; i--) out.push(words.slice(i, i + n).join(''))
   return out
 }
 
-export function guessBodyType(make: string | null | undefined, model?: string | null): CarShape {
-  const all = phrases(`${make ?? ''} ${model ?? ''}`)
-  for (const table of [WORD_TYPE, MODEL_TYPE]) {
-    for (const p of all) {
-      const type = table.get(p)
-      if (type) return type
+const GUESSES = new Map<string, CarShape>()
+const GUESS_LIMIT = 500
+
+function guess(text: string): CarShape {
+  const words = wordsOf(text)
+  for (const list of [words.filter((w) => !isYear(w)), words]) {
+    const all = phrases(list)
+    for (const table of [WORD_TYPE, MODEL_TYPE]) {
+      for (const p of all) {
+        const type = table.get(p)
+        if (type) return type
+      }
     }
   }
   return 'unknown'
+}
+
+/** Remembered by text: the yard map asks for every bay on every pan and zoom. */
+export function guessBodyType(make: string | null | undefined, model?: string | null): CarShape {
+  const text = `${make ?? ''} ${model ?? ''}`
+  let shape = GUESSES.get(text)
+  if (!shape) {
+    shape = guess(text)
+    if (GUESSES.size >= GUESS_LIMIT) GUESSES.clear()
+    GUESSES.set(text, shape)
+  }
+  return shape
 }
 
 /** What a car's icon shows: the stored correction if there is one, else the guess from its make and model. */
