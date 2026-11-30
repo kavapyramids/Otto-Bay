@@ -88,3 +88,10 @@ Like Uber's car pictures: show a small drawn icon of a car's body type, in its p
 
 ## Next
 Karlos reviews the branch and the PR. Straight after Phase 18 Karlos approved building **in-app delete for job photos** (managers, general managers and the admin); there is none today (deferred since Phase 6). See `session-notes.md` for the queue.
+
+## Phase 18 done (1 Dec 2026)
+- PR #40 merged into `main` as `614cc63`. CI on the PR: `check` and `database` passed; the red `Vercel` check is the Hobby-plan block, not a build failure.
+- Migration `20261208000100_car_body_type.sql` applied to live as version `20261130210459`. Fingerprint matched the committed file: MD5 `8ca616e50b086ad61e2933f30fbdbc2c`, 3871 bytes.
+- Production deployment `dpl_FgVvu4KymZR8zn46zCwiUzUBUdcs` of `main` at `614cc63`, created 1 Dec 2026 through the Vercel API, state READY. It holds `ottobay.vercel.app` and `groomers-bay.vercel.app`; `/`, `/office` and `/groomer` return 200 on both. The served bundle changed from `index-BmEZoHaU.js` to `index-Bc5OLUJc.js` and contains the car icon code; the manifest is still Ottobay and the CSP header is present. The automatic deployment of the merge was BLOCKED as expected (Hobby plan). Previous production deployment: `dpl_6NXxZoheBKDD3jvgN7tsnpaREdTX`.
+- CI on the merge commit: `check` passed first time. The `database` job first failed at `supabase start` (runner port 54322 already in use; no tests ran) and passed on one re-run with all steps green.
+- Known limit: not yet seen with real cars on live, because the live board has none.
