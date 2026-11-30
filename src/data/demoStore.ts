@@ -5,7 +5,7 @@ import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
 import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
-import { photoProblem } from '../domain/photos.ts'
+import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
 import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOT_AUTHOR_WORDS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, PHOTO_WINDOW_MS, PHOTO_WINDOW_WORDS, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
@@ -427,8 +427,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const existing = state.photos.filter((p) => p.taskId === taskId).length
       const problem = photoProblem(actor(state, staffId), findTask(state, taskId), existing, blobs.length)
       if (problem) throw new Error(problem)
-      const added = blobs.map((blob, i): TaskPhoto => {
-        const path = `${taskId}/${now().getTime().toString(36)}-${existing + i}.jpg`
+      const added = blobs.map((blob): TaskPhoto => {
+        const path = `${taskId}/${crypto.randomUUID()}.jpg`
         files.set(path, blob)
         return { taskId, path, uploadedBy: staffId, uploadedAt: now().toISOString() }
       })
@@ -436,6 +436,24 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     },
 
     photoUrls: localUrls,
+
+    async deleteTaskPhoto(staffId, path) {
+      const state = read()
+      allow(canDeleteTaskPhoto(actor(state, staffId)))
+      const photo = state.photos.find((p) => p.path === path)
+      if (!photo) throw new Error('Unknown photo.')
+      files.delete(path)
+      const url = urls.get(path)
+      if (url) URL.revokeObjectURL(url)
+      urls.delete(path)
+      write(withLog({ ...state, photos: state.photos.filter((p) => p !== photo) }, staffId, 'photo_removed', { taskId: photo.taskId }))
+      return { notRemoved: [] }
+    },
+
+    // Demo files go with the photo, so there is never anything left to remove.
+    async removeTaskPhotoFiles() {
+      return []
+    },
 
     async addStaff(staffId, draft) {
       refuse(staffNameProblem(draft.name))

@@ -138,11 +138,11 @@ export function createSupabaseStore(db: Db): DataStore {
     return out
   }
 
-  /** Removes car-note files; never throws. Returns the paths that are still there. */
-  async function removeCarNoteFiles(paths: string[]): Promise<string[]> {
+  /** Removes files from a private bucket; never throws. Returns the paths that are still there. */
+  async function removeFiles(bucket: string, paths: string[]): Promise<string[]> {
     if (!paths.length) return []
     try {
-      const { data, error } = await db.storage.from(CAR_NOTE_BUCKET).remove(paths)
+      const { data, error } = await db.storage.from(bucket).remove(paths)
       if (error || !data) return paths
       const gone = new Set(data.map((f) => f.name))
       return paths.filter((p) => !gone.has(p))
@@ -150,6 +150,9 @@ export function createSupabaseStore(db: Db): DataStore {
       return paths
     }
   }
+
+  const removeCarNoteFiles = (paths: string[]) => removeFiles(CAR_NOTE_BUCKET, paths)
+  const removeTaskPhotoFiles = (paths: string[]) => removeFiles(PHOTO_BUCKET, paths)
 
   async function myProfile(staffId: string): Promise<MyProfile> {
     const { data: row, error } = await db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle()
@@ -243,6 +246,14 @@ export function createSupabaseStore(db: Db): DataStore {
     },
 
     photoUrls: (paths) => signedUrls(PHOTO_BUCKET, paths),
+
+    async deleteTaskPhoto(_staffId, path) {
+      const stored = check(await db.rpc('delete_task_photo', { p_path: path }))
+      // The photo is already gone from the job: a file that won't delete is handed back, never thrown.
+      return { notRemoved: await removeTaskPhotoFiles([stored]) }
+    },
+
+    removeTaskPhotoFiles,
 
     // Adding someone, turning a login off or on, and new PINs need the Auth admin API, so they go through
     // the manage-staff Edge Function; it has the database check the rules as the signed-in manager first.

@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Delete a job photo (branch `job-photo-delete`, not yet merged)
+- **Tracy, RJ and the admin can delete a job photo.** Open a photo from a job card (Done today, Flagged, Reports or History) and press Delete photo. It asks "Delete this photo?" first, with Keep it and Delete photo. The photo leaves the job at once, with no reload, and a message says "Photo deleted." Groomers and sales see no delete control. Damage-note photos are unchanged
+- **The delete is logged** as "Tracy removed a photo from GBA202" in the job's history and sends no alert. A deleted photo frees its place, so the groomer can add another while the upload window is open
+- **If the file can't be removed from storage** the photo is already gone from the job, so no error shows. The message says "Photo deleted. The file couldn't be removed from storage." with a Try removing the file again button (same as damage notes)
+- **Database** (migration `20261209000000_task_photo_delete.sql`): `delete_task_photo(p_path)` for manager, general manager and admin only. It must be applied to live before the app is deployed. Detail in `docs/handoffs/job-photo-delete.md`
+- **Demo mode** now names each photo with a random id (as live does), so a new photo can't take the name of one still there after a delete
+
 - **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026; live 28 Nov 2026, PR #29)
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
 

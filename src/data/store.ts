@@ -146,6 +146,13 @@ export interface DataStore {
   addTaskPhotos(staffId: string, taskId: string, photos: Blob[]): Promise<AppState>
   /** Links to show photos to signed-in staff (signed and short-lived in Supabase), by path. */
   photoUrls(paths: string[]): Promise<Record<string, string>>
+  /**
+   * Tracy, RJ and the admin delete a job photo (canDeleteTaskPhoto). The photo is gone from the job once this returns; a
+   * file that wouldn't delete from storage is handed back by path, not thrown (like deleteCarNote). The caller reloads.
+   */
+  deleteTaskPhoto(staffId: string, path: string): Promise<{ notRemoved: string[] }>
+  /** Tries again to remove job photo files a delete left behind; returns the paths still there. Never throws. */
+  removeTaskPhotoFiles(paths: string[]): Promise<string[]>
   /** One page (HISTORY_PAGE rows, newest first) of finished, cancelled and sorted-myself jobs. */
   loadHistory(query: HistoryQuery, page: number): Promise<{ rows: HistoryRow[]; more: boolean }>
   /** A car's history log entries (CAR_ACTIONS: status changes, moves and removals with their notes), newest first. */
