@@ -34,6 +34,8 @@ const BAY_ICON_H = 13
 const BAY_ICON_TOP = 1
 /** The rego sits this far below the bay's middle when the icon is shown (above it on a vertical bay: see iconAbove). */
 const REGO_DROP = 7.5
+/** A rego is drawn at 11px, or smaller so that it fits in this many map units (a bay is 44 long): 7 and 8 character regos shrink a little. */
+const REGO_FIT = 40
 const MIN_ICON_PX = 10
 /** Screen pixels per map unit at or above which a bay draws its icon. Exported for the tests. */
 const ICON_MIN_SCALE = MIN_ICON_PX / BAY_ICON_H
@@ -279,7 +281,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
                     y={s.y + h / 2 + layout.regoDy}
                     textAnchor="middle"
                     dominantBaseline="central"
-                    fontSize={11}
+                    fontSize={car ? Math.min(11, REGO_FIT / (0.6 * car.rego.length)) : 11}
                     className="font-mono"
                     fill={car ? edge : 'var(--color-ink-muted)'}
                   >
