@@ -1,16 +1,20 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 1 Dec 2026 ("UPDATE OF 1 DEC 2026" is newest, then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live but switched off; Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 1 Dec 2026 ("UPDATE OF 1 DEC 2026" is newest, then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
 ## UPDATE OF 1 DEC 2026 (newer than the state section below; where they differ, this wins)
-Facts as Karlos reported or as checked on the Phase 18 branch. The Phase 18 branch `phase-18-car-icons` is built and checked but not pushed, not merged and not live (`phase-18.md`).
+Facts as Karlos reported or as checked on the Phase 18 branch. Phase 18 (PR #40, `614cc63`) is merged and its migration is applied to live; see the Phase 18 release line below and `phase-18.md`.
 
 ### What changed on live and in Karlos's setup (1 Dec 2026)
 - **`ottobay.vercel.app` now works for sign-in.** The Turnstile widget and the `TURNSTILE_HOSTNAMES` secret hold both addresses.
 - **`PIN_PEPPER` was replaced on 1 Dec** because the saved copy was lost. Karlos holds the new copy outside Supabase. The SHA-256 digest of the new value starts `328a290d` (digest only; the value is never written anywhere in the repo or chat).
 - **The admin login `kpadmin` was made by Karlos and has signed in.**
-- **RJ, Tracy, Eyad and Martin were reset by Karlos from the Staff page.** Not re-verified on live by a worker.
-- **Damage notes with photos are switched ON on live** (`private.settings.car_notes = true`). Karlos proved upload and viewing on two devices. A job photo also uploads and displays with the file guard in place (this closes the "not verified on live" item from 29 Nov).
+- **RJ, Tracy, Eyad and Martin were reset by `kpadmin` from the Staff page.** Confirmed in the live staff history on 1 Dec 2026 (read-only check): all four PIN resets are there.
+- **Damage notes with photos are switched ON on live** (`private.settings.car_notes = true`, since 1 Dec 2026), but they are still **UNTESTED on live**. The live board has had no cars since the planned Phase 12 clean-out on 26 Nov ("the live board starts empty"), and `add_car_note` refuses a rego that is not on the board, so live has never stored a car note or a car-note photo (0 rows, 0 objects; checked read-only on 1 Dec). To test: a groomer or the admin first adds a car on the Map, then adds a note with a photo, views it on a second device, and a manager deletes it.
+- **What WAS proven on live on 1 Dec 2026: a job photo.** RJ created a job, Eyad finished it with a photo, RJ saw it (1 object in `job-photos`), with the `car_note_file_guard` trigger in place. This closes the "not verified on live" item from 29 Nov for upload and display; delete is still not possible in the app.
+- **Demo mode is still ON on live**, so "Reset demo data" would put 11 sample cars and sample jobs back. Turn it off before a yard uses the board for real.
+- **A job can name a rego with no car on the board** (by design so far).
+- **Phase 18 release (1 Dec 2026):** PR #40 merged as `614cc63`. Migration `20261208000100_car_body_type.sql` applied to live as version `20261130210459`; the fingerprint matched the committed file (MD5 `8ca616e50b086ad61e2933f30fbdbc2c`, 3871 bytes). CI on the PR: `check` and `database` passed; the red `Vercel` check is the Hobby-plan block. Production deploy: see the Phase 18 done note (`phase-18.md`).
 - **There is no in-app delete for job photos** (deferred since Phase 6). Karlos approved building one for managers, general managers and the admin straight after Phase 18.
 - **Home-screen icons were checked and are already Ottobay.**
 - **Supabase CLI:** Karlos's PC now has v3.4.0 on PATH, while CI and the local proofs still use 2.122.0 (kept at `~/scoop/apps/supabase/2.122.0`). Moving to v3 is a queued job.
@@ -67,7 +71,7 @@ Production serves `main` at `f6cc8a3` (deployment `dpl_6NXxZoheBKDD3jvgN7tsnpaRE
 ### Open with Karlos (ask again; none decided)
 1. ~~Approve the production deploy for PR #36 (fonts and map keys)?~~ Done 29 Nov 2026 (`dpl_28no8DKiB3TiWK1bTmdS5yR7u1fo`).
 2. Job photos on finished jobs are live today on the free plan (Phase 6; 0 files stored): leave them on, or take them away until the paid plan? He said it is "hard to hold any photos of any kind" without the paid plan. There is no switch for job photos, so removing them is a small piece of work.
-3. ~~Written damage notes without photos~~ Damage notes with photos were switched ON on live by 1 Dec 2026 and proved on two devices; the paid-plan storage question remains.
+3. ~~Written damage notes without photos~~ Damage notes with photos were switched ON on live on 1 Dec 2026 but are still untested on live (no cars on the board yet); the paid-plan storage question remains.
 4. Reply emails for feedback: in the app only (current). Email is parked until Karlos has a domain (1 Dec 2026).
 5. ~~Phase 17 PR C~~ Done 29 Nov 2026 (PR #38 merged and live).
 6. Confirm or change the unconfirmed Phase 15 defaults above.
@@ -78,7 +82,7 @@ Production serves `main` at `f6cc8a3` (deployment `dpl_6NXxZoheBKDD3jvgN7tsnpaRE
 ### Things only Karlos can do
 - ~~Run `scripts/create-admin.mjs --new` (the admin login).~~ Done by Karlos (`kpadmin`, 1 Dec 2026).
 - **Address switch (steps 1 to 3 done 1 Dec 2026; the rest is queued, see "UPDATE OF 1 DEC 2026"):** (1) add `ottobay.vercel.app` to the Turnstile widget's hostname list in Cloudflare (keep the old host); (2) set the `TURNSTILE_HOSTNAMES` secret in Supabase to `groomers-bay.vercel.app,ottobay.vercel.app` with no spaces; (3) sign in himself on the new address and once on the old one. After that: a small code PR for the `PRODUCTION` constant in `forgot-pin` and `VAPID_SUBJECT` in `send-alerts`, set `APP_URL`, redeploys, and a temporary redirect of the old address one to two weeks later. Staff must sign in again on the new address, re-add the home-screen app and alerts, and sign out on the old icon first or they get every alert twice.
-- **Verified on live 1 Dec 2026 (Karlos proved a job photo uploads and displays):** since the Phase 16 file guard went onto `storage.objects`, nobody has uploaded or deleted a job photo on live. A groomer should finish a job with a photo and a manager delete one. If it fails: `update private.settings set car_notes = false;` (already false) then `drop trigger car_note_file_guard on storage.objects;`. (If he chooses to take job photos away, this check is moot.)
+- **Verified on live 1 Dec 2026 (job photo upload and display; delete is not possible in the app):** RJ created a job, Eyad finished it with a photo and RJ saw it, with the Phase 16 file guard on `storage.objects`. A manager deleting one is still untested. If it fails: `update private.settings set car_notes = false;` (already false) then `drop trigger car_note_file_guard on storage.objects;`. (If he chooses to take job photos away, this check is moot.)
 - Ask staff to reload open tabs.
 - **Before the car-notes switch is ever turned on:** compare the live Storage version with local v1.84.19 and re-run `scripts/check-car-note-files.mjs` on a matching version; the guard migration must be on live (it is); one real upload, one refused overwrite, one delete.
 

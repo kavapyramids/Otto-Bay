@@ -115,11 +115,11 @@ Phase 17 is done and live. Three PRs, plus two docs PRs in between (#34 and #37)
 **PR #38's live steps, each with Karlos's OK:**
 1. Migration `drop_old_update_task` applied once, after a fingerprint check: the text the database received matched the repo file (MD5 `36c99cf3936d469c5bcc3a0ad216e8fe`, 588 bytes). Recorded on live as version 20261129021650. The 7-argument `public.update_task` is gone; only the 8- and 9-argument forms remain, unchanged.
 2. Production deployment `dpl_6NXxZoheBKDD3jvgN7tsnpaREdTX` of `main` at `f6cc8a3`, serving both addresses. `/`, `/office`, `/groomer`, `/calendar`, `/feedback` and `/yards` returned 200 on both. The CSP still lists no Google host.
-3. No Edge Function deployed. `private.settings.car_notes` is still false, demo mode is still on, and no data was written.
+3. No Edge Function deployed. `private.settings.car_notes` was still false at that point (switched on 1 Dec 2026, still untested on live because there are no cars), demo mode is still on, and no data was written.
 
 **Checks.** CI on `main` at `f6cc8a3`: both jobs green (`check` and `database`). Final local checks on that code: 876 unit tests (also in UTC) plus 7 script tests, 131 end-to-end passed with 7 skipped, 1204 pgTAP checks in six files, the claim-race check, the storage proof 33 of 33, typecheck, lint (2 known warnings) and build clean. The raised action pins (`actions/checkout` v7.0.1, `actions/setup-node` v7.1.0) ran clean and the older-Node-runtime warning is gone. `scripts/check-live.mjs` now refuses to run at all (retired).
 
-**Not verified by anyone:** a real iPhone, Safari or Firefox for the self-hosted fonts; a screen reader on the yard map; a real job-photo upload and delete on live since the Phase 16 file guard went onto `storage.objects`.
+**Not verified by anyone:** a real iPhone, Safari or Firefox for the self-hosted fonts; a screen reader on the yard map; ~~a real job-photo upload and delete on live since the Phase 16 file guard went onto `storage.objects`~~ (upload and display verified on live 1 Dec 2026; delete is not possible in the app).
 
 **Leftovers.** Every remaining leftover has a final status above: done already, fixed, or deferred to the clean-up week after Phase 19, the onboarding phase, or the paid plan.
 

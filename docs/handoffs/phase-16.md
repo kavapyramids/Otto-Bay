@@ -1,6 +1,6 @@
 # Handoff: Phase 16 (damage notes with photos on cars, switched off)
 
-**Status: merged (PR #33, `5a01c98`) and live since 29 Nov 2026, switched off.** Started 28 Nov 2026. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`. See "Phase 16 done" at the bottom; one live check (job photos) is still open.
+**Status: merged (PR #33, `5a01c98`) and live since 29 Nov 2026, switched off.** Started 28 Nov 2026. Loop rules: `loop-phases-12-19.md`, `loop-advisor-fable.md`. See "Phase 16 done" at the bottom; the job-photo live check was done on 1 Dec 2026; damage notes themselves are still untested on live (no cars).
 
 ## Goal
 When a groomer sees a dent or a scratch on a car, they write a short damage note and add photos, so it can go to the mechanic and stays with that car.
@@ -160,7 +160,7 @@ Worker reports of 29 Nov 2026 NZ time; the live versions are stamped 28 Nov UTC.
 
 **State on live after release:** `private.settings.car_notes` is false and `private.car_notes_on()` is false; 0 damage notes; the private bucket `car-note-photos` exists (2 MB, JPEG only, versioning off) and is empty; the trigger `car_note_file_guard` is on `storage.objects`, enabled and of the right kind; the three job-photo storage policies and the other triggers are byte-identical to before; the `job-photos` bucket holds 0 files.
 
-**Open check, and it matters: job photos on live.** The guard is on the same table as job photos, so every job-photo write now passes through its bucket test. Locally job photos behaved identically with and without it, but on live nobody has uploaded or deleted a job photo since it was applied (the bucket was empty). Karlos has been asked to have a groomer finish a job with a photo and a manager delete one. If either fails, use the emergency steps above: the feature is already off, so run `drop trigger car_note_file_guard on storage.objects;` (with Karlos's OK) and stop.
+**Job photos on live (verified 1 Dec 2026: upload and display; delete still not possible in the app).** The guard is on the same table as job photos, so every job-photo write now passes through its bucket test. Locally job photos behaved identically with and without it, but on live nobody has uploaded or deleted a job photo since it was applied (the bucket was empty). Karlos has been asked to have a groomer finish a job with a photo and a manager delete one. If either fails, use the emergency steps above: the feature is already off, so run `drop trigger car_note_file_guard on storage.objects;` (with Karlos's OK) and stop.
 
 **Before the switch is ever turned on:** compare the live Storage version with the local one (v1.84.19; live has versioning, lifecycle and archive columns, and its version is not known), and re-run `scripts/check-car-note-files.mjs` locally on a matching version. Then the checks in "Before switching it on, check" above.
 

@@ -88,3 +88,9 @@ Like Uber's car pictures: show a small drawn icon of a car's body type, in its p
 
 ## Next
 Karlos reviews the branch and the PR. Straight after Phase 18 Karlos approved building **in-app delete for job photos** (managers, general managers and the admin); there is none today (deferred since Phase 6). See `session-notes.md` for the queue.
+
+## Phase 18 done (1 Dec 2026)
+- PR #40 merged into `main` as `614cc63`. CI on the PR: `check` and `database` passed; the red `Vercel` check is the Hobby-plan block, not a build failure.
+- Migration `20261208000100_car_body_type.sql` applied to live as version `20261130210459`. Fingerprint matched the committed file: MD5 `8ca616e50b086ad61e2933f30fbdbc2c`, 3871 bytes.
+- Production deployment of `main`: deployment id and checks: to be filled in by the release worker.
+- Known limit: not yet seen with real cars on live, because the live board has none.
