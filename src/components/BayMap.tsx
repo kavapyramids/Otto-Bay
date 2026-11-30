@@ -29,8 +29,8 @@ const PICK_AT = 0.3
  * covers the rego. It is only drawn when it would be at least MIN_ICON_PX tall on screen: smaller than that the shapes blur
  * into one smudge (12px is about the least where a ute still reads as a ute), so the bay shows just its colour and rego.
  */
-const BAY_ICON_H = 12
-const BAY_ICON_TOP = 1.5
+const BAY_ICON_H = 13
+const BAY_ICON_TOP = 1
 const MIN_ICON_PX = 10
 /** Screen pixels per map unit at or above which a bay draws its icon. Exported for the tests. */
 export const ICON_MIN_SCALE = MIN_ICON_PX / BAY_ICON_H
@@ -255,7 +255,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
                   )}
                   <text
                     x={s.x + w / 2}
-                    y={s.y + h / 2 + (car && showIcons ? 7 : 0)}
+                    y={s.y + h / 2 + (car && showIcons ? 7.5 : 0)}
                     textAnchor="middle"
                     dominantBaseline="central"
                     fontSize={11}
