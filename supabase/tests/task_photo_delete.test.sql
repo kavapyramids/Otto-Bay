@@ -77,6 +77,23 @@ create function pg_temp.add(p_task int, p_file int) returns text language sql as
     split_part(pg_temp.pth(p_task, p_file), '/', 1), pg_temp.pth(p_task, p_file)));
 $$;
 
+-- Deletes a photo as p_who and returns what the function hands back (the files for the app to remove).
+create function pg_temp.del_files(p_who uuid, p_path text) returns text[] language plpgsql as $$
+declare
+  v text[];
+begin
+  perform set_config('request.jwt.claims', jsonb_build_object('sub', p_who, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  v := public.delete_task_photo(p_path);
+  execute 'reset role';
+  return v;
+end $$;
+
+-- Puts a file straight into a bucket, made p_age ago: a file the app left behind.
+create function pg_temp.leftover(p_bucket text, p_name text, p_age interval) returns void language sql as $$
+  insert into storage.objects (bucket_id, name, created_at) values (p_bucket, p_name, now() - p_age);
+$$;
+
 create function pg_temp.photos(p_task int) returns integer language sql as $$
   select count(*)::integer from public.task_photos where task_id = split_part(pg_temp.pth(p_task, 0), '/', 1)::uuid;
 $$;
@@ -106,7 +123,8 @@ insert into public.tasks (id, type, rego, created_by, assigned_to, status, start
 
 -- 1. What the migration adds ------------------------------------------------------------------------------------------
 select has_function('public', 'delete_task_photo', array['text'], 'public.delete_task_photo(text) exists');
-select is(pg_get_function_result('public.delete_task_photo(text)'::regprocedure), 'text', 'it returns the deleted photo''s path');
+select is(pg_get_function_result('public.delete_task_photo(text)'::regprocedure), 'text[]',
+  'it returns the files to remove: the deleted photo''s first, then any leftovers');
 select ok((select prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = 'public.delete_task_photo(text)'::regprocedure),
   'it runs as its owner with an empty search_path');
 select ok('photo_removed' = any(enum_range(null::public.log_action)::text[]), 'job history has a photo_removed action');
@@ -118,12 +136,26 @@ select is(pg_temp.try_as('cccccccc-1900-4000-8000-000000000001', format('select 
     'dddddddd-1900-4000-8000-000000000001', pg_temp.pth(1, 5))),
   'P0001: Up to 3 photos a job.', 'setup: job 1 is full');
 create temp table log_before on commit drop as select count(*) as n, max(id) as last_id from public.task_log;
+-- The four photos were taken an hour ago.
+update storage.objects set created_at = now() - interval '1 hour' where bucket_id = 'job-photos' and name like 'dddddddd-1900-%';
+-- Files on no job: in job 1's folder one from 10 minutes ago (an upload whose attach failed) and one from 4 minutes 59
+-- seconds ago (an upload that may still be attached); one in job 2's folder; and one with job 1's folder name in
+-- another bucket.
+insert into storage.buckets (id, name) values ('pgtap-other', 'pgtap-other');
+select pg_temp.leftover('job-photos', pg_temp.pth(1, 6), '10 minutes');
+select pg_temp.leftover('job-photos', pg_temp.pth(1, 7), '4 minutes 59 seconds');
+select pg_temp.leftover('job-photos', pg_temp.pth(2, 8), '10 minutes');
+select pg_temp.leftover('pgtap-other', pg_temp.pth(1, 10), '1 hour');
 
 -- 3. Who can't delete ---------------------------------------------------------------------------------------------------
 select is(pg_temp.del(who, pg_temp.pth(1, 1)), '42501: You are not allowed to do that.', label || ' can''t delete a job photo')
 from (values ('cccccccc-1900-4000-8000-000000000001'::uuid, 'the groomer who took it'),
              ('cccccccc-1900-4000-8000-000000000007', 'another groomer'),
              ('cccccccc-1900-4000-8000-000000000002', 'sales')) v (who, label);
+-- The role is checked before the photo is looked up: a made-up path gets the same answer, so nothing is learnt.
+select is(pg_temp.del('cccccccc-1900-4000-8000-000000000001', p), '42501: You are not allowed to do that.',
+  'a groomer deleting ' || label || ' gets the same refusal')
+from (values (pg_temp.pth(1, 9), 'a photo that isn''t there'), ('not a path', 'a made-up path')) v (p, label);
 select is(pg_temp.try_anon(format('select public.delete_task_photo(%L)', pg_temp.pth(1, 1))),
   '42501: permission denied for function delete_task_photo', 'a signed-out visitor can''t delete a job photo');
 select is(pg_temp.del('cccccccc-1900-4000-8000-000000000006', pg_temp.pth(1, 1)),
@@ -151,8 +183,10 @@ where not exists (select 1 from vault.secrets where name = 'send_alerts_url');
 select vault.create_secret('test-only-not-a-secret', 'send_alerts_secret')
 where not exists (select 1 from vault.secrets where name = 'send_alerts_secret');
 create temp table queued_before on commit drop as select count(*) as n from net.http_request_queue;
-select is(pg_temp.val_as('cccccccc-1900-4000-8000-000000000003', format('select public.delete_task_photo(%L)', pg_temp.pth(1, 1))),
-  pg_temp.pth(1, 1), 'a manager deletes a job photo and gets its path back');
+-- Returns the deleted photo's file, then the 10-minute-old leftover. Not the job's listed photos, not the upload from
+-- 4 minutes 59 seconds ago, not job 2's files and not the other bucket's.
+select is(pg_temp.del_files('cccccccc-1900-4000-8000-000000000003', pg_temp.pth(1, 1)),
+  array[pg_temp.pth(1, 1), pg_temp.pth(1, 6)], 'a manager deletes a job photo and gets its file and the old leftover back');
 select is(pg_temp.photos(1), 2, 'job 1 has two photos left');
 select is((select count(*)::int from public.task_photos where path = pg_temp.pth(1, 1)), 0, 'the deleted one is gone');
 select is(pg_temp.photos(2), 1, 'job 2 is untouched');
@@ -160,8 +194,15 @@ select is((select count(*)::int from storage.objects where bucket_id = 'job-phot
   'the file stays in the bucket for the app to delete with the path it got back');
 select is(pg_temp.del('cccccccc-1900-4000-8000-000000000003', pg_temp.pth(1, 1)), 'P0001: Unknown photo.',
   'deleting the same photo again gets the plain refusal');
-select is(pg_temp.del('cccccccc-1900-4000-8000-000000000004', pg_temp.pth(1, 2)), 'ok', 'a general manager deletes a job photo');
-select is(pg_temp.del('cccccccc-1900-4000-8000-000000000005', pg_temp.pth(2, 4)), 'ok', 'the admin deletes a job photo');
+-- The app's remove didn't happen (the tab closed): the next delete on the job hands those files back again, oldest first.
+select is(pg_temp.del_files('cccccccc-1900-4000-8000-000000000004', pg_temp.pth(1, 2)),
+  array[pg_temp.pth(1, 2), pg_temp.pth(1, 1), pg_temp.pth(1, 6)],
+  'a general manager deletes a job photo and also gets back the earlier delete''s file and the leftover');
+-- Gus uploads to job 2 and hasn't listed it yet: never swept, however the clock reads.
+select is(pg_temp.try_as('cccccccc-1900-4000-8000-000000000001', format('insert into storage.objects (bucket_id, name) values (%L, %L)',
+  'job-photos', pg_temp.pth(2, 9))), 'ok', 'setup: Gus uploads a photo to job 2 and has not listed it yet');
+select is(pg_temp.del_files('cccccccc-1900-4000-8000-000000000005', pg_temp.pth(2, 4)),
+  array[pg_temp.pth(2, 4), pg_temp.pth(2, 8)], 'the admin deletes a job photo; Gus''s new upload is not in the list');
 select is(pg_temp.photos(1) + pg_temp.photos(2), 1, 'one photo is left across both jobs');
 select is((select count(*) from public.task_log), (select n + 3 from log_before),
   'each of the three deletes writes one history row, and the repeat delete none');
@@ -183,12 +224,19 @@ select is((select count(*) from net.http_request_queue), (select n + 1 from queu
 select is(pg_temp.add(1, 5), 'ok ok', 'Gus adds a photo to job 1 again');
 select is(pg_temp.photos(1), 2, 'job 1 has two photos');
 
--- 7. Rights ---------------------------------------------------------------------------------------------------------------
+-- 7. The age rule: a file on no photo is swept once it is more than 5 minutes old -------------------------------------
+update storage.objects set created_at = now() - interval '5 minutes 1 second' where bucket_id = 'job-photos' and name = pg_temp.pth(1, 7);
+select is(pg_temp.del_files('cccccccc-1900-4000-8000-000000000003', pg_temp.pth(1, 3)),
+  array[pg_temp.pth(1, 3), pg_temp.pth(1, 1), pg_temp.pth(1, 2), pg_temp.pth(1, 6), pg_temp.pth(1, 7)],
+  'past 5 minutes the unlisted upload is swept too; Gus''s photo just listed is not');
+select is(pg_temp.photos(1), 1, 'job 1 keeps the photo Gus just listed');
+
+-- 8. Rights ---------------------------------------------------------------------------------------------------------------
 select is(has_function_privilege(r, 'public.delete_task_photo(text)', 'execute'), r = 'authenticated',
   r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute delete_task_photo')
 from (values ('public'), ('anon'), ('authenticated'), ('service_role')) w (r);
 
--- 8. The stored function body is pure ASCII ----------------------------------------------------------------------------
+-- 9. The stored function body is pure ASCII ----------------------------------------------------------------------------
 select ok((select prosrc !~ '[^\x01-\x7f]' from pg_proc where oid = 'public.delete_task_photo(text)'::regprocedure),
   'delete_task_photo is pure ASCII');
 
