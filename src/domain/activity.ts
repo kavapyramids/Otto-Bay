@@ -42,6 +42,7 @@ const SHOWN: Partial<Record<Action, { verb: string; tail?: string; withType?: bo
   edited: { verb: 'edited', withType: true },
   released: { verb: 'put', tail: ' back in the queue' },
   photo_added: { verb: 'added a photo to' },
+  photo_removed: { verb: 'removed a photo from' },
   car_saved: { verb: 'updated' },
   car_removed: { verb: 'removed', tail: ' from the yard' },
   car_status: { verb: 'changed the status of' },

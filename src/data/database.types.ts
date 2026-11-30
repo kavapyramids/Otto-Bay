@@ -580,6 +580,7 @@ export type Database = {
         | "reassigned"
         | "released"
         | "code_sign_in"
+        | "photo_removed"
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
       facing: "gate" | "left" | "right"
       feedback_kind: "bug" | "idea" | "like"

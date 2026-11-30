@@ -38,6 +38,7 @@ export interface LogEntry {
     | 'car_status'
     | 'yard_edited'
     | 'photo_added'
+    | 'photo_removed'
     | 'staff_added'
     | 'staff_changed'
     | 'pin_reset'

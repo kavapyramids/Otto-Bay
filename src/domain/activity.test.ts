@@ -15,6 +15,8 @@ describe('activityLines', () => {
     expect(text([entry({ action: 'cancelled', staffId: 'rosie' })])).toEqual(['Rosie cancelled GBA202 Groom car'])
     expect(text([entry({ action: 'claimed', staffId: 'charlie' })])).toEqual(["Charlie's on GBA202"])
     expect(text([entry({ action: 'released', staffId: 'rj' })])).toEqual(['RJ put GBA202 back in the queue'])
+    expect(text([entry({ action: 'photo_added', staffId: 'eyad' })])).toEqual(['Eyad added a photo to GBA202'])
+    expect(text([entry({ action: 'photo_removed', staffId: 'tracy' })], [task()], 'rj')).toEqual(['Tracy removed a photo from GBA202'])
   })
 
   it('says Any groomer when the job is for nobody in particular, and you for the viewer', () => {
