@@ -109,6 +109,7 @@ select has_function('public', 'delete_task_photo', array['text'], 'public.delete
 select is(pg_get_function_result('public.delete_task_photo(text)'::regprocedure), 'text', 'it returns the deleted photo''s path');
 select ok((select prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = 'public.delete_task_photo(text)'::regprocedure),
   'it runs as its owner with an empty search_path');
+select ok('photo_removed' = any(enum_range(null::public.log_action)::text[]), 'job history has a photo_removed action');
 
 -- 2. Setup: three photos on job 1, one on job 2, through the app's own path ----------------------------------------------
 select is(pg_temp.add(1, n), 'ok ok', 'Gus adds photo ' || n || ' to job 1') from generate_series(1, 3) n;
@@ -116,6 +117,7 @@ select is(pg_temp.add(2, 4), 'ok ok', 'Gus adds a photo to job 2');
 select is(pg_temp.try_as('cccccccc-1900-4000-8000-000000000001', format('select public.add_task_photo(%L, %L)',
     'dddddddd-1900-4000-8000-000000000001', pg_temp.pth(1, 5))),
   'P0001: Up to 3 photos a job.', 'setup: job 1 is full');
+create temp table log_before on commit drop as select count(*) as n, max(id) as last_id from public.task_log;
 
 -- 3. Who can't delete ---------------------------------------------------------------------------------------------------
 select is(pg_temp.del(who, pg_temp.pth(1, 1)), '42501: You are not allowed to do that.', label || ' can''t delete a job photo')
@@ -139,9 +141,16 @@ select is(pg_temp.try_as('cccccccc-1900-4000-8000-000000000003', 'delete from pu
 -- 4. Unknown photos -------------------------------------------------------------------------------------------------------
 select is(pg_temp.del('cccccccc-1900-4000-8000-000000000003', p), 'P0001: Unknown photo.', 'a manager gets a plain refusal for ' || label)
 from (values (pg_temp.pth(1, 9), 'a photo that isn''t there'), ('not a path', 'a made-up path'), (null, 'no path')) v (p, label);
+select is((select count(*) from public.task_log), (select n from log_before), 'a refused delete writes no history row');
 
 -- 5. Managers, general managers and the admin delete -------------------------------------------------------------------
-create temp table log_before on commit drop as select count(*) as n from public.task_log;
+-- private.push_alert queues the call to send-alerts with pg_net (which only sends after commit), so the queue row is
+-- what shows a push (and any ready email send-alerts would send) was asked for. Point it somewhere that answers nothing.
+select vault.create_secret('http://127.0.0.1:9/send-alerts', 'send_alerts_url')
+where not exists (select 1 from vault.secrets where name = 'send_alerts_url');
+select vault.create_secret('test-only-not-a-secret', 'send_alerts_secret')
+where not exists (select 1 from vault.secrets where name = 'send_alerts_secret');
+create temp table queued_before on commit drop as select count(*) as n from net.http_request_queue;
 select is(pg_temp.val_as('cccccccc-1900-4000-8000-000000000003', format('select public.delete_task_photo(%L)', pg_temp.pth(1, 1))),
   pg_temp.pth(1, 1), 'a manager deletes a job photo and gets its path back');
 select is(pg_temp.photos(1), 2, 'job 1 has two photos left');
@@ -154,7 +163,21 @@ select is(pg_temp.del('cccccccc-1900-4000-8000-000000000003', pg_temp.pth(1, 1))
 select is(pg_temp.del('cccccccc-1900-4000-8000-000000000004', pg_temp.pth(1, 2)), 'ok', 'a general manager deletes a job photo');
 select is(pg_temp.del('cccccccc-1900-4000-8000-000000000005', pg_temp.pth(2, 4)), 'ok', 'the admin deletes a job photo');
 select is(pg_temp.photos(1) + pg_temp.photos(2), 1, 'one photo is left across both jobs');
-select is((select count(*) from public.task_log), (select n from log_before), 'a delete writes no history row');
+select is((select count(*) from public.task_log), (select n + 3 from log_before),
+  'each of the three deletes writes one history row, and the repeat delete none');
+-- Shaped like the photo_added row: who, which job, nothing else (no rego, note or staff target).
+select results_eq(
+  format($$select staff_id, action::text, task_id, rego, note, target_staff_id from public.task_log where id > %s order by id$$,
+    (select last_id from log_before)),
+  $$values ('cccccccc-1900-4000-8000-000000000003'::uuid, 'photo_removed', 'dddddddd-1900-4000-8000-000000000001'::uuid, null::text, null::text, null::uuid),
+           ('cccccccc-1900-4000-8000-000000000004', 'photo_removed', 'dddddddd-1900-4000-8000-000000000001', null, null, null),
+           ('cccccccc-1900-4000-8000-000000000005', 'photo_removed', 'dddddddd-1900-4000-8000-000000000002', null, null, null)$$,
+  'each delete logs photo_removed with the remover and the job');
+select is((select count(*) from net.http_request_queue), (select n from queued_before), 'a removed photo sends no push or email');
+insert into public.task_log (staff_id, action, task_id) values
+  ('cccccccc-1900-4000-8000-000000000001', 'finished', 'dddddddd-1900-4000-8000-000000000001');
+select is((select count(*) from net.http_request_queue), (select n + 1 from queued_before),
+  'control: a finished row does queue one, so the push trigger was live');
 
 -- 6. A deleted photo frees its place: Gus can add a new one -------------------------------------------------------------
 select is(pg_temp.add(1, 5), 'ok ok', 'Gus adds a photo to job 1 again');
