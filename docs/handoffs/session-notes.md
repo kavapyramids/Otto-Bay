@@ -1,6 +1,6 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 1 Dec 2026 ("UPDATE OF 1 DEC 2026" is newest, then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 1 Dec 2026, after the Phase 18 release (production serves `main` at `614cc63`) ("UPDATE OF 1 DEC 2026" is newest, then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
 ## UPDATE OF 1 DEC 2026 (newer than the state section below; where they differ, this wins)
 Facts as Karlos reported or as checked on the Phase 18 branch. Phase 18 (PR #40, `614cc63`) is merged and its migration is applied to live; see the Phase 18 release line below and `phase-18.md`.
@@ -14,7 +14,7 @@ Facts as Karlos reported or as checked on the Phase 18 branch. Phase 18 (PR #40,
 - **What WAS proven on live on 1 Dec 2026: a job photo.** RJ created a job, Eyad finished it with a photo, RJ saw it (1 object in `job-photos`), with the `car_note_file_guard` trigger in place. This closes the "not verified on live" item from 29 Nov for upload and display; delete is still not possible in the app.
 - **Demo mode is still ON on live**, so "Reset demo data" would put 11 sample cars and sample jobs back. Turn it off before a yard uses the board for real.
 - **A job can name a rego with no car on the board** (by design so far).
-- **Phase 18 release (1 Dec 2026):** PR #40 merged as `614cc63`. Migration `20261208000100_car_body_type.sql` applied to live as version `20261130210459`; the fingerprint matched the committed file (MD5 `8ca616e50b086ad61e2933f30fbdbc2c`, 3871 bytes). CI on the PR: `check` and `database` passed; the red `Vercel` check is the Hobby-plan block. Production deploy: see the Phase 18 done note (`phase-18.md`).
+- **Phase 18 release (1 Dec 2026):** PR #40 merged as `614cc63`. Migration `20261208000100_car_body_type.sql` applied to live as version `20261130210459`; the fingerprint matched the committed file (MD5 `8ca616e50b086ad61e2933f30fbdbc2c`, 3871 bytes). CI on the PR: `check` and `database` passed; the red `Vercel` check is the Hobby-plan block. Production serves `main` at `614cc63` (deployment `dpl_FgVvu4KymZR8zn46zCwiUzUBUdcs`) since 1 Dec 2026; detail in the Phase 18 done note (`phase-18.md`). On the merge commit `check` passed first time; `database` failed once at `supabase start` (port 54322 in use, no tests ran) and passed on one re-run.
 - **There is no in-app delete for job photos** (deferred since Phase 6). Karlos approved building one for managers, general managers and the admin straight after Phase 18.
 - **Home-screen icons were checked and are already Ottobay.**
 - **Supabase CLI:** Karlos's PC now has v3.4.0 on PATH, while CI and the local proofs still use 2.122.0 (kept at `~/scoop/apps/supabase/2.122.0`). Moving to v3 is a queued job.
@@ -22,7 +22,7 @@ Facts as Karlos reported or as checked on the Phase 18 branch. Phase 18 (PR #40,
 - **Email is parked (Karlos, 1 Dec 2026).** He has signed up to Resend and wants emails sent from an Ottobay address with replies forwarded to their Gmail, but he owns no domain yet, so Resend setup (the domain, its DNS records, `RESEND_API_KEY`, `EMAIL_FROM` as an Ottobay sender, `APP_URL`, and forwarding replies to Gmail, for example with Cloudflare Email Routing) is "later down the line", not a queued next job. **Buying a domain is the first step and is Karlos's call.** Reply emails for feedback stay parked for the same reason.
 
 ### Queued follow-ups (in the order Karlos has approved, none started)
-1. Phase 18 review and release (migration first, then the app deploy, then staff reload; steps in `phase-18.md`).
+1. Phase 18 is released (1 Dec 2026). Still open: staff should reload open tabs; damage notes and car icons are not yet seen with real cars on live (the live board has none).
 2. In-app delete for job photos (manager, general manager, admin), straight after Phase 18.
 3. The `PRODUCTION` constant in `forgot-pin` and `VAPID_SUBJECT` in `send-alerts` changed to the new address (a small code PR and function redeploys); `APP_URL` is set with the email setup, so it waits for that.
 4. Moving the Supabase CLI and CI to v3 (re-run the local proofs on the new version).
@@ -38,7 +38,7 @@ Facts as Karlos reported or as checked on the Phase 18 branch. Phase 18 (PR #40,
 Written just before Karlos compacts the session. A fresh session with no memory should be able to carry on from here.
 
 ### What is live
-Production serves `main` at `f6cc8a3` (deployment `dpl_6NXxZoheBKDD3jvgN7tsnpaREdTX`, deployed 29 Nov 2026) on both `groomers-bay.vercel.app` and `ottobay.vercel.app` (unless Karlos has since approved another deploy; docs-only merges after that change nothing live). Phases 1 to 17 are in `main` and live. Demo mode is still ON on live; never press "Reset demo data" and never run `scripts/check-live.mjs` (retired).
+Production serves `main` at `614cc63` (deployment `dpl_FgVvu4KymZR8zn46zCwiUzUBUdcs`, deployed 1 Dec 2026; before that `f6cc8a3`, `dpl_6NXxZoheBKDD3jvgN7tsnpaREdTX`, 29 Nov) on both `groomers-bay.vercel.app` and `ottobay.vercel.app` (unless Karlos has since approved another deploy; docs-only merges after that change nothing live). Phases 1 to 18 are in `main` and live. Demo mode is still ON on live; never press "Reset demo data" and never run `scripts/check-live.mjs` (retired).
 - **Phase 13 (admin role):** live, but the admin login does NOT exist on live yet. Karlos must run `scripts/create-admin.mjs --new` himself in PowerShell. Until then nobody can read feedback on live.
 - **Emailed sign-in code (PR #21):** live 28 Nov; sends nothing until `RESEND_API_KEY` and `EMAIL_FROM` are set.
 - **Ottobay rebrand (PR #22 brand kit, PR #23 app) and the PIN box width fix (PR #25):** live, done by another session.
