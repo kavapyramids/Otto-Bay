@@ -43,7 +43,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   // The rego's location links to its bay on the yard map.
   await now.getByRole('link', { name: 'Moorhouse, middle row 1, bay 2' }).click()
   await expect(page.getByRole('button', { name: 'Moorhouse', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: 'GBA202, middle row 1, bay 2' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2' })).toHaveAttribute('aria-pressed', 'true')
 
   // 3. Rosie sends another while Eyad is busy: the one-job lock asks first.
   await signInAs(page, 'Rosie')

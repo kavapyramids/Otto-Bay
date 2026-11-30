@@ -31,7 +31,7 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
   await result.click()
   await expect(page).toHaveURL(/\/yards\?yard=moorhouse&car=GBB505$/)
   await expect(page.getByRole('button', { name: 'Moorhouse', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByRole('button', { name: /^GBB505, row 1, bay 3/ })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('button', { name: /^GBB505, Silver SUV, row 1, bay 3/ })).toHaveAttribute('aria-pressed', 'true')
 
   await findRego(page, 'zz 9')
   await expect(page.getByText('No car with that rego in the yards.')).toBeVisible()
@@ -53,7 +53,7 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   await status.getByRole('button', { name: 'On hold' }).click()
   await expect(status.getByRole('button', { name: 'On hold' })).toHaveAttribute('aria-pressed', 'true')
   await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 1 sold, awaiting pickup, 1 on hold')
-  await expect(page.getByRole('button', { name: 'GBA202, middle row 1, bay 2, On hold' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, On hold' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
   // The office can only mark it sold.
@@ -86,10 +86,10 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await groomer.getByRole('button', { name: 'Finish' }).click()
   await groomer.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(toasts.getByText('Eyad finished Groom car GBB616')).toBeVisible()
-  await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toHaveCount(0) // the office board has no map
+  await expect(office.getByRole('button', { name: 'GBB616, Silver hatch, row 2, bay 2, Ready' })).toHaveCount(0) // the office board has no map
   await openTab(office, 'Map')
   await office.getByRole('button', { name: 'Moorhouse', exact: true }).click()
-  await expect(office.getByRole('button', { name: 'GBB616, row 2, bay 2, Ready' })).toBeVisible()
+  await expect(office.getByRole('button', { name: 'GBB616, Silver hatch, row 2, bay 2, Ready' })).toBeVisible()
 
   await toasts.getByText('Eyad finished Groom car GBB616').locator('..').getByRole('button', { name: 'Dismiss alert' }).click()
   await expect(toasts.getByText('Eyad finished Groom car GBB616')).toHaveCount(0)
