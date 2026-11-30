@@ -6,6 +6,7 @@ import { centerOn, clampView, fitView, MAX_ZOOM, panBy, showsRect, zoomAt, type 
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { paint } from '../lib/paint.ts'
 import { slotLabel } from '../lib/slots.ts'
+import CarIcon, { CAR_ICON_ASPECT, carIconName } from './CarIcon.tsx'
 import { StatusBadge } from './CarStatus.tsx'
 import { BTN } from './TaskCard.tsx'
 
@@ -22,6 +23,17 @@ const BUTTON_STEP = 1.5
 /** Picking a bay on a filling map zooms in to at least this, and puts the bay this far down the box, clear of the details sheet. */
 const PICK_ZOOM = 2
 const PICK_AT = 0.3
+
+/**
+ * The car icon inside an occupied bay (Phase 18): drawn above the rego, in map units, so it zooms with the map and never
+ * covers the rego. It is only drawn when it would be at least MIN_ICON_PX tall on screen: smaller than that the shapes blur
+ * into one smudge (12px is about the least where a ute still reads as a ute), so the bay shows just its colour and rego.
+ */
+const BAY_ICON_H = 12
+const BAY_ICON_TOP = 1.5
+const MIN_ICON_PX = 10
+/** Screen pixels per map unit at or above which a bay draws its icon. Exported for the tests. */
+export const ICON_MIN_SCALE = MIN_ICON_PX / BAY_ICON_H
 
 const size = (s: Slot) => (s.vertical ? { w: BAY_SHORT, h: BAY_LONG } : { w: BAY_LONG, h: BAY_SHORT })
 const ZOOM_BTN = `${BTN} grid min-h-11 min-w-11 place-items-center px-0!`
@@ -55,10 +67,16 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
 
   // The box's shape (width over height); the view is always this shape so the yard is never stretched.
   const [aspect, setAspect] = useState(width / height)
+  // The box's width in screen pixels (0 until measured), for the car icons' size threshold.
+  const [boxPx, setBoxPx] = useState(0)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
-    const measure = () => el.clientWidth > 0 && el.clientHeight > 0 && setAspect(el.clientWidth / el.clientHeight)
+    const measure = () => {
+      if (el.clientWidth <= 0 || el.clientHeight <= 0) return
+      setAspect(el.clientWidth / el.clientHeight)
+      setBoxPx(el.clientWidth)
+    }
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const watch = new ResizeObserver(measure)
@@ -71,6 +89,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
   const [view, setView] = useState<View | null>(null)
   const current = view ? clampView(view, fit) : fit
   const zoom = fit.w / current.w
+  const showIcons = boxPx / current.w >= ICON_MIN_SCALE
   const update = useCallback((next: (v: View) => View) => setView((v) => next(v ? clampView(v, fit) : fit)), [fit])
   const zoomBy = (factor: number) => update((v) => zoomAt(v, fit, factor, 0.5, 0.5))
 
@@ -197,6 +216,8 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
             const { w, h } = size(s)
             const isPicked = s.code === picked
             const ink = car ? paint(car.colour) : null
+            // Text and icon outline against the paint: dark on the light colours, white on the dark ones.
+            const edge = ink?.light ? '#1d1d1b' : '#ffffff'
             const select = () => onPick(s, car)
             return (
               <g
@@ -207,7 +228,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
                 data-i={i}
                 tabIndex={i === stop ? 0 : -1}
                 onFocus={() => setActive(i)}
-                aria-label={car ? `${car.rego}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, tasks)]}` : `Empty, ${slotLabel(s.code)}`}
+                aria-label={car ? `${car.rego}, ${carIconName(car)}, ${slotLabel(s.code)}, ${STATUS_LABEL[shownStatus(car, tasks)]}` : `Empty, ${slotLabel(s.code)}`}
                 aria-pressed={isPicked}
                 aria-describedby={i === stop && !keysUsed ? hintId : undefined}
                 className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-brand-text [&:focus-visible>rect]:stroke-3"
@@ -225,18 +246,25 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
                   strokeWidth={isPicked ? 3 : 1.5}
                   strokeDasharray={car ? undefined : '3 2'}
                 />
-                <text
-                  x={s.x + w / 2}
-                  y={s.y + h / 2}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize={11}
-                  className="pointer-events-none font-mono"
-                  fill={car ? (ink!.light ? '#1d1d1b' : '#ffffff') : 'var(--color-ink-muted)'}
-                  transform={s.vertical ? `rotate(-90 ${s.x + w / 2} ${s.y + h / 2})` : undefined}
-                >
-                  {car ? car.rego : s.code}
-                </text>
+                {/* Icon and rego share one frame, turned together on a vertical bay. The icon is decorative: the bay's label says the colour and type. */}
+                <g className="pointer-events-none" transform={s.vertical ? `rotate(-90 ${s.x + w / 2} ${s.y + h / 2})` : undefined}>
+                  {car && showIcons && (
+                    <g transform={`translate(${s.x + w / 2 - (BAY_ICON_H * CAR_ICON_ASPECT) / 2} ${s.y + (h - BAY_SHORT) / 2 + BAY_ICON_TOP})`}>
+                      <CarIcon car={car} size={BAY_ICON_H} decorative edge={edge} />
+                    </g>
+                  )}
+                  <text
+                    x={s.x + w / 2}
+                    y={s.y + h / 2 + (car && showIcons ? 7 : 0)}
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    fontSize={11}
+                    className="font-mono"
+                    fill={car ? edge : 'var(--color-ink-muted)'}
+                  >
+                    {car ? car.rego : s.code}
+                  </text>
+                </g>
                 {car && <StatusBadge status={shownStatus(car, tasks)} cx={s.x + w} cy={s.y} />}
               </g>
             )

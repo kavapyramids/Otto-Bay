@@ -11,6 +11,7 @@ import { carPlace, slotLabel } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import BayList from './BayList.tsx'
 import BayMap from './BayMap.tsx'
+import CarIcon from './CarIcon.tsx'
 import CarNotes from './CarNotes.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
@@ -239,7 +240,8 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
       <div className="space-y-2 rounded-md border border-line bg-surface p-4">
         <p className="flex flex-wrap items-center gap-2">
           <RegoPlate rego={car.rego} />
-          <span>
+          <span className="inline-flex items-center gap-1.5">
+            <CarIcon car={car} size={24} />
             {car.colour} {car.make}
           </span>
         </p>
@@ -321,7 +323,10 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
 
   return (
     <form onSubmit={save} className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <h3 className="font-display text-lg font-semibold">{isNew ? `Add a car, ${carPlace(car, state.yards)}` : `Edit or move ${car.rego}`}</h3>
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-display text-lg font-semibold">{isNew ? `Add a car, ${carPlace(car, state.yards)}` : `Edit or move ${car.rego}`}</h3>
+        {!isNew && <CarIcon car={car} size={24} />}
+      </div>
       {statusButtons}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1">

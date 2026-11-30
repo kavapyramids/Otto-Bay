@@ -11,6 +11,7 @@ import { bookedLabel } from '../lib/status.ts'
 import { carPlace } from '../lib/slots.ts'
 import { timedLabel } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
+import CarIcon from './CarIcon.tsx'
 import PhotoThumbs from './PhotoThumbs.tsx'
 
 /** Card colours from the brand guide's time-warning table. The countdown is always written out too. */
@@ -101,7 +102,8 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
         <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           {task.rego && <RegoPlate rego={task.rego} />}
           {car && (
-            <span className="text-ink-muted">
+            <span className="inline-flex items-center gap-1.5 text-ink-muted">
+              <CarIcon car={car} size={20} />
               {car.colour} {car.make}
             </span>
           )}

@@ -2,6 +2,7 @@ import { shownStatus } from '../domain/cars.ts'
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
 import { slotLabel } from '../lib/slots.ts'
 import { StatusTag } from './CarStatus.tsx'
+import CarIcon from './CarIcon.tsx'
 import { PLATE } from './TaskCard.tsx'
 
 interface BayListProps {
@@ -49,7 +50,8 @@ export default function BayList({ slots, sections, cars, tasks, label, picked, o
                       {car && (
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className={PLATE}>{car.rego}</span>
-                          <span className="text-sm text-ink-muted">
+                          <span className="inline-flex items-center gap-1.5 text-sm text-ink-muted">
+                            <CarIcon car={car} size={20} />
                             {car.colour} {car.make}
                           </span>
                         </span>

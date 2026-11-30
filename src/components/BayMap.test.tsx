@@ -3,7 +3,8 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Slot } from '../domain/types.ts'
-import BayMap from './BayMap.tsx'
+import type { Car } from '../domain/types.ts'
+import BayMap, { ICON_MIN_SCALE } from './BayMap.tsx'
 
 afterEach(cleanup)
 
@@ -157,5 +158,54 @@ describe('keyboard on the drawn yard map', () => {
     await user.keyboard('{ArrowRight}')
     expect(bays().map((b) => b.getAttribute('aria-describedby'))).toEqual([null, null, null, null, null, null])
     expect(screen.getByRole('group', { name: 'Test yard map' }).getAttribute('aria-describedby')).toBe(hint.id)
+  })
+})
+
+const PARKED: Car = { rego: 'GBA101', make: 'Toyota Hilux', colour: 'White', yardId: 'y', slot: 'M1-1', status: 'needs_groom' }
+
+/** happy-dom has no layout: give the map's box a width so the icons' size threshold can be worked out. */
+function withBoxWidth(px: number) {
+  const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
+  const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
+  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => px })
+  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => px / 2 })
+  return () => {
+    if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width)
+    if (height) Object.defineProperty(HTMLElement.prototype, 'clientHeight', height)
+  }
+}
+
+describe('car icons in the bays', () => {
+  const drawn = () => document.querySelectorAll('svg svg[data-shape]').length
+  const showCar = () => render(<BayMap slots={SLOTS} cars={[PARKED]} tasks={[]} label="Test yard map" picked={null} onPick={vi.fn()} />)
+
+  it('are left out while the map is too small for a legible icon', () => {
+    const restore = withBoxWidth(100) // the fitted view is at least 160 units wide: under 0.7 px a unit
+    try {
+      showCar()
+      expect(100 / 160).toBeLessThan(ICON_MIN_SCALE)
+      expect(drawn()).toBe(0)
+    } finally {
+      restore()
+    }
+  })
+
+  it('are drawn once zoomed enough, only in occupied bays, hidden from screen readers, with the rego still there', () => {
+    const restore = withBoxWidth(600)
+    try {
+      showCar()
+      expect(drawn()).toBe(1)
+      const bay = screen.getByRole('button', { name: /^GBA101, White ute, middle row 1, bay 1/ })
+      expect(bay.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
+      expect(bay.querySelector('text')!.textContent).toBe('GBA101')
+      expect(bay.querySelector('svg[role="img"]')).toBeNull()
+    } finally {
+      restore()
+    }
+  })
+
+  it('are not drawn at all when the map has not been measured', () => {
+    showCar()
+    expect(drawn()).toBe(0)
   })
 })
