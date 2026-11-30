@@ -103,7 +103,7 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
           {task.rego && <RegoPlate rego={task.rego} />}
           {car && (
             <span className="inline-flex items-center gap-1.5 text-ink-muted">
-              <CarIcon car={car} size={20} />
+              <CarIcon car={car} size={20} decorative />
               {car.colour} {car.make}
             </span>
           )}

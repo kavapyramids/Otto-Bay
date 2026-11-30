@@ -8,15 +8,17 @@ async function signInAs(page: Page, name: string) {
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
-const ICON_NAME = /^(White|Silver|Grey|Black|Red|Blue) (hatch|sedan|SUV|ute|van|people mover|car)$/
+/** The icon beside "colour make" is decorative (the words already say it), so it is found by its shape, not a name. */
+const ICON = 'svg[data-shape]'
 
 test('a job card shows the car icon beside its colour and make', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
-  const card = page.getByRole('article').filter({ has: page.getByRole('img', { name: ICON_NAME }) }).first()
+  const card = page.getByRole('article').filter({ has: page.locator(ICON) }).first()
   await expect(card).toBeVisible()
-  await expect(card.getByRole('img', { name: ICON_NAME })).toBeVisible()
+  await expect(card.locator(ICON).first()).toBeVisible()
+  await expect(card.locator(ICON).first()).toHaveAttribute('aria-hidden', 'true')
 })
 
 test('the Ready list shows the icon with "colour make" in words', async ({ page }) => {
@@ -26,7 +28,7 @@ test('the Ready list shows the icon with "colour make" in words', async ({ page 
   const ready = page.getByRole('region', { name: /^Ready cars/ })
   const row = ready.getByRole('listitem').filter({ hasText: 'GBA101' })
   await expect(row).toContainText('White Toyota RAV4')
-  await expect(row.getByRole('img', { name: 'White SUV' })).toBeVisible()
+  await expect(row.locator('svg[data-shape="suv"]')).toBeVisible()
 })
 
 test('an occupied bay draws its icon once the map is zoomed, clear of the rego, and the bay stays one button', async ({ page }) => {

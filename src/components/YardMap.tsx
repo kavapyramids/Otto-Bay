@@ -241,7 +241,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
         <p className="flex flex-wrap items-center gap-2">
           <RegoPlate rego={car.rego} />
           <span className="inline-flex items-center gap-1.5">
-            <CarIcon car={car} size={24} />
+            <CarIcon car={car} size={24} decorative />
             {car.colour} {car.make}
           </span>
         </p>

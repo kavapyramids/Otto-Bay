@@ -76,7 +76,7 @@ export default function RegoSearch({ me }: { me: Staff }) {
                       <span className="flex flex-wrap items-center gap-x-2">
                         <span className="rounded-sm border border-ink px-1.5 font-mono font-semibold">{car.rego}</span>
                         <span className="inline-flex items-center gap-1.5 text-sm text-ink-muted">
-                          <CarIcon car={car} size={20} />
+                          <CarIcon car={car} size={20} decorative />
                           {car.colour} {car.make}
                         </span>
                       </span>

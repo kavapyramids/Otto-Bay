@@ -34,7 +34,7 @@ function ReadyCars() {
             <li key={c.rego} className="flex flex-wrap items-center gap-2 rounded-md border border-line bg-surface px-3 py-2">
               <RegoPlate rego={c.rego} />
               <span className="inline-flex items-center gap-1.5 text-sm">
-                <CarIcon car={c} size={20} />
+                <CarIcon car={c} size={20} decorative />
                 {c.colour} {c.make}
               </span>
               <span className="text-sm text-ink-muted">{carPlace(c, state.yards)}</span>
