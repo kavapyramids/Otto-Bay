@@ -1,4 +1,4 @@
--- Phase 18: a car's body type (null = use the guess), saved through save_car. pgTAP, run against the local stack only
+-- Phase 18: a car's body type (null = use the guess; left out = keep the stored one), saved through save_car. pgTAP, run against the local stack only
 -- (never live), all inside one transaction that is rolled back. Run with `supabase test db`.
 begin;
 create extension if not exists pgtap with schema extensions;
@@ -72,6 +72,9 @@ select hasnt_function('public', 'save_car', array['text', 'text', 'text', 'text'
   'the 7-argument save_car is gone');
 select is_definer('public', 'save_car', array['text', 'text', 'text', 'text', 'text', 'boolean', 'text', 'text'],
   'save_car runs as its owner');
+select ok((select proconfig = array['search_path=""'] from pg_proc
+  where oid = 'public.save_car(text, text, text, text, text, boolean, text, text)'::regprocedure),
+  'save_car runs with an empty search_path');
 select function_privs_are('public', 'save_car', array['text', 'text', 'text', 'text', 'text', 'boolean', 'text', 'text'],
   'authenticated', array['EXECUTE'], 'signed-in staff can run save_car');
 select function_privs_are('public', 'save_car', array['text', 'text', 'text', 'text', 'text', 'boolean', 'text', 'text'],
@@ -109,7 +112,47 @@ select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
 select is(pg_temp.body('TBT011'), '(null)', 'null is stored, meaning the guess');
 select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
   $$select public.save_car('TBT014', 'Test car', 'Red')$$), 'ok', 'a call without the body type still saves');
-select is(pg_temp.body('TBT014'), '(null)', 'and the car is on the guess');
+select is(pg_temp.body('TBT014'), '(null)', 'and a new car saved without one is on the guess');
+
+-- An open tab on an older app leaves the body type out: that keeps a stored correction. Only an explicit null clears it.
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car('TBT011', 'Ford Ranger', 'White', null, null, false, null, 'ute')$$), 'ok', 'a correction to keep');
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car('TBT011', 'Ford Ranger', 'Silver')$$), 'ok', 'an old-app edit without the body type saves');
+select is((select colour || ' ' || coalesce(body_type, '(null)') from public.cars where rego = 'TBT011'), 'Silver ute',
+  'the edit lands and the stored body type is kept');
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car(p_rego => 'TBT011', p_make => 'Ford Ranger', p_colour => 'White', p_is_new => false)$$), 'ok',
+  'an old-app edit with named arguments saves');
+select is(pg_temp.body('TBT011'), 'ute', 'and keeps it too');
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car('TBT011', 'Ford Ranger', 'White', null, null, false, null, 'keep')$$), 'ok',
+  'sending the keep marker on purpose does no harm');
+select is(pg_temp.body('TBT011'), 'ute', 'it keeps the stored value');
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car('TBT017', 'Test car', 'Red', null, null, true, null, 'keep')$$), 'ok',
+  'the keep marker on a new car saves');
+select is(pg_temp.body('TBT017'), '(null)', 'and that new car is on the guess');
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car('TBT018', 'Test car', 'Red', null, null, false, null, 'keep')$$), 'ok',
+  'the keep marker on a car added by an edit-style save');
+select is(pg_temp.body('TBT018'), '(null)', 'is on the guess too');
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car('TBT011', 'Ford Ranger', 'White', null, null, false, null, null)$$), 'ok',
+  'an explicit null after all that');
+select is(pg_temp.body('TBT011'), '(null)', 'still clears the stored value');
+select is((select count(*)::int from public.cars where body_type = 'keep'), 0, 'the keep marker is never stored');
+select throws_ok($$update public.cars set body_type = 'keep' where rego = 'TBT011'$$, '23514', null,
+  'and the check would refuse it anyway');
+
+-- The positional shapes other test files and scripts use (3 to 6 arguments) still work.
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car('TBT019', 'Test car', 'Red', null)$$), 'ok', 'four arguments');
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car('TBT019', 'Test car', 'Red', null, null)$$), 'ok', 'five arguments');
+select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
+  $$select public.save_car('TBT020', 'Test car', 'Red', null, null, true)$$), 'ok', 'six arguments');
+select is(pg_temp.body('TBT020'), '(null)', 'a six-argument new car is on the guess');
 select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
   $$select public.save_car(p_rego => 'TBT015', p_make => 'Test car', p_colour => 'Red', p_is_new => true, p_body_type => 'hatch')$$),
   'ok', 'named arguments, as the API sends them');
@@ -133,7 +176,7 @@ select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
   $$select public.save_car('TBT015', 'Test car', 'Red', null, null, true, null, 'van')$$),
   'P0001: Rego already exists', 'adding a rego that exists is still refused');
 select is(pg_temp.body('TBT015'), 'hatch', 'and keeps its body type');
-select is((select count(*)::int from public.task_log where rego like 'TBT01%' and action = 'car_saved'), 6,
+select is((select count(*)::int from public.task_log where rego like 'TBT01%' and action = 'car_saved'), 15,
   'each saved car is logged once, refusals are not');
 
 select * from finish();

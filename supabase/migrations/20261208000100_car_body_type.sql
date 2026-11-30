@@ -7,12 +7,14 @@ alter table public.cars add column body_type text
   constraint cars_body_type_check check (body_type in ('hatch', 'sedan', 'suv', 'ute', 'van', 'people_mover'));
 
 -- save_car takes the body type as an 8th argument. The 7-argument form is dropped so only one exists (it takes its
--- grants with it). An open tab on an older app still reaches this one by name, without p_body_type, which saves null
--- (back to the guess) until that tab is reloaded. Everything else is unchanged from 20261203000100_admin_role.sql.
+-- grants with it). An open tab on an older app still reaches this one by name, without p_body_type: the default 'keep'
+-- then leaves the stored body type as it is (a new car starts on the guess). The app always sends it, and an explicit
+-- null goes back to the guess. 'keep' is never stored (mapped to null on insert, and the check refuses it anyway).
+-- Everything else is unchanged from 20261203000100_admin_role.sql.
 drop function public.save_car(text, text, text, text, text, boolean, text);
 
 create function public.save_car(p_rego text, p_make text, p_colour text, p_yard text default null,
-  p_slot text default null, p_is_new boolean default false, p_note text default null, p_body_type text default null)
+  p_slot text default null, p_is_new boolean default false, p_note text default null, p_body_type text default 'keep')
 returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -24,7 +26,7 @@ declare
 begin
   if me.role not in ('groomer', 'admin') then perform private.deny(); end if;
   v_note := private.clean_note(p_note);
-  if p_body_type is not null and p_body_type not in ('hatch', 'sedan', 'suv', 'ute', 'van', 'people_mover') then
+  if p_body_type is not null and p_body_type not in ('hatch', 'sedan', 'suv', 'ute', 'van', 'people_mover', 'keep') then
     raise exception 'Pick a body type from the list.' using errcode = '22023';
   end if;
   if (p_yard is null) <> (p_slot is null) then raise exception 'A parked car needs both a yard and a slot.'; end if;
@@ -38,7 +40,7 @@ begin
   if p_is_new then
     begin
       insert into public.cars (rego, make, colour, yard_id, slot, body_type)
-      values (v_rego, trim(p_make), p_colour, p_yard, p_slot, p_body_type);
+      values (v_rego, trim(p_make), p_colour, p_yard, p_slot, nullif(p_body_type, 'keep'));
     exception when unique_violation then
       get stacked diagnostics v_constraint = constraint_name;
       if v_constraint = 'cars_pkey' then raise exception 'Rego already exists'; end if;
@@ -47,9 +49,10 @@ begin
   else
     begin
       insert into public.cars (rego, make, colour, yard_id, slot, body_type)
-      values (v_rego, trim(p_make), p_colour, p_yard, p_slot, p_body_type)
+      values (v_rego, trim(p_make), p_colour, p_yard, p_slot, nullif(p_body_type, 'keep'))
       on conflict (rego) do update set make = excluded.make, colour = excluded.colour, yard_id = excluded.yard_id,
-        slot = excluded.slot, body_type = excluded.body_type;
+        slot = excluded.slot,
+        body_type = case when p_body_type = 'keep' then public.cars.body_type else excluded.body_type end;
     exception when unique_violation then
       raise exception 'Slot % was just taken. Pick another bay.', p_slot;
     end;
