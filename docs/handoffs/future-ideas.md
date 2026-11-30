@@ -138,3 +138,6 @@ Start with a chatbot in the corner; voice comes later. The person tells it somet
 
 **Suggested place (suggestion only)**
 Advisor's view: after Phase 19 and the clean-up week, as its own phase, chatbot first and voice as a separate later step. Reason: it depends on stable forms and rules (Phases 14 to 17 change several), needs a paid AI service and an ongoing cost, and carries the most risk if it writes wrongly. Existing phases do not cover any part of it; Phase 15 (feedback) and Phase 16 (photos) are unrelated.
+
+## Email from an Ottobay address (Karlos, 1 Dec 2026: later down the line)
+Karlos has signed up to Resend and wants emails (reset links, sign-in codes, ready emails) sent from an Ottobay address, with replies forwarded to their Gmail. He owns no domain yet, so this is parked. Buying a domain is the first step and is Karlos's call. Then: add the domain to Resend and its DNS records, set `RESEND_API_KEY`, `EMAIL_FROM` (an Ottobay sender) and `APP_URL`, and forward replies to Gmail (for example with Cloudflare Email Routing). Replying to feedback by email stays parked for the same reason. Until then no emails are sent and Forgot PIN says to ask Tracy or RJ.
