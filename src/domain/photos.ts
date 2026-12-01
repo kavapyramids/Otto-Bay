@@ -1,4 +1,4 @@
-import { worksJobs } from './permissions.ts'
+import { isAdmin, worksJobs } from './permissions.ts'
 import type { Staff, Task, TaskPhoto } from './types.ts'
 
 /**
@@ -18,3 +18,6 @@ export function photoProblem(staff: Staff, task: Task, existing: number, adding:
 export function photosOf(photos: TaskPhoto[], taskId: string): TaskPhoto[] {
   return photos.filter((p) => p.taskId === taskId).sort((a, b) => Date.parse(a.uploadedAt) - Date.parse(b.uploadedAt))
 }
+
+/** Managers, general managers and the admin delete a job photo (same rule as delete_task_photo and the job-photos storage policy). */
+export const canDeleteTaskPhoto = (staff: Pick<Staff, 'role'>): boolean => staff.role === 'manager' || staff.role === 'gm' || isAdmin(staff)

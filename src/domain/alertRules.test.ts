@@ -122,7 +122,7 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
   })
 
   it('other actions tell nobody', () => {
-    for (const action of ['cancelled', 'sorted_myself', 'car_saved', 'photo_added']) expect(heard(entry('rosie', action), input([job]))).toEqual({})
+    for (const action of ['cancelled', 'sorted_myself', 'car_saved', 'photo_added', 'photo_removed']) expect(heard(entry('rosie', action), input([job]))).toEqual({})
   })
 
   it('the actor and turned-off logins never get one', () => {

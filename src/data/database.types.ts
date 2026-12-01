@@ -521,6 +521,7 @@ export type Database = {
         Args: { p_path: string; p_task: string }
         Returns: undefined
       }
+      delete_task_photo: { Args: { p_path: string }; Returns: string[] }
       save_yard_layout: {
         Args: { p_name: string; p_sections: Json; p_slots: Json; p_yard: string }
         Returns: undefined
@@ -579,6 +580,7 @@ export type Database = {
         | "reassigned"
         | "released"
         | "code_sign_in"
+        | "photo_removed"
       car_status: "needs_groom" | "ready" | "sold" | "on_hold"
       facing: "gate" | "left" | "right"
       feedback_kind: "bug" | "idea" | "like"
