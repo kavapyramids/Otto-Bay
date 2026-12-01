@@ -33,7 +33,7 @@ import { sendEmail } from '../_shared/email.ts'
 const MAX_AGE_MS = 2 * 60_000
 /** A push still undelivered after an hour (phone off) is dropped: the board shows it anyway. */
 const TTL_SECONDS = 3600
-const VAPID_SUBJECT = 'https://groomers-bay.vercel.app'
+const VAPID_SUBJECT = 'https://ottobay.vercel.app'
 const TASK_COLUMNS = 'id, type, rego, priority, start_by, done_by, created_by, assigned_to, created_at, status, flagged, finish_note, scheduled_for'
 
 type Row = Record<string, unknown>

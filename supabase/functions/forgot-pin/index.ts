@@ -30,7 +30,7 @@ import { CODE_WRONG, newResetToken, newSignInCode, readForgot, resetRefusal, sig
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
 
 /** Same as send-alerts: the production address when APP_URL isn't set. */
-const PRODUCTION = 'https://groomers-bay.vercel.app'
+const PRODUCTION = 'https://ottobay.vercel.app'
 const NOT_WORKING = { error: "Something went wrong and it didn't finish. Try again." }
 /** An alarm for Karlos, in the function's logs: no email, no address. Reset links and codes share the cap. */
 const SHOP_CAP = 'forgot-pin: 50 emails (reset links and sign-in codes) in the last 24 hours; no more go out until that falls'
