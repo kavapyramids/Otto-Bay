@@ -1,5 +1,6 @@
 import { Trash2, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { canDeleteTaskPhoto, photosOf } from '../domain/photos.ts'
 import type { Task } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
@@ -21,7 +22,11 @@ export default function PhotoThumbs({ task }: { task: Pick<Task, 'id' | 'type' |
             let notRemoved: string[] = []
             const next = await act(async (s) => {
               notRemoved = (await s.deleteTaskPhoto(me.id, path)).notRemoved
-              return s.load()
+              // Like every other write (refreshed in supabaseStore): the delete went through, so a failed reload
+              // is "saved, not refreshed", not a failed delete, and the file retry is still offered.
+              return s.load().catch(() => {
+                throw new SavedNotRefreshed()
+              })
             })
             return next ? notRemoved : null
           },
@@ -44,7 +49,10 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
   const key = paths.join('|')
   const [urls, setUrls] = useState<Record<string, string>>({})
   const [failed, setFailed] = useState(false)
-  const [open, setOpen] = useState<number | null>(null)
+  // The open photo, by path: a refresh from another device can change the list under it.
+  const [openPath, setOpenPath] = useState<string | null>(null)
+  const openIndex = openPath === null ? -1 : paths.indexOf(openPath)
+  const open = openIndex < 0 ? null : openIndex
   const dialog = useRef<HTMLDialogElement>(null)
 
   // Deleting (managers, GMs and the admin only, through `removal`).
@@ -86,6 +94,14 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
     if (open !== null && !dialog.current?.open) dialog.current?.showModal()
   }, [open])
 
+  // The open photo went (deleted on another device): close the view and drop the question.
+  useEffect(() => {
+    if (openPath !== null && openIndex < 0) {
+      setOpenPath(null)
+      setConfirming(false)
+    }
+  }, [openPath, openIndex])
+
   // The confirmation takes focus; Keep it gives focus back to Delete photo.
   const wasConfirming = useRef(false)
   useEffect(() => {
@@ -106,9 +122,10 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
     setDeleting(false)
     setConfirming(false)
     dialog.current?.close()
-    setOpen(null)
+    setOpenPath(null)
     if (notRemoved) {
-      setLeftover((list) => [...list, ...notRemoved])
+      // A later delete hands back files an earlier one left, so keep each path once.
+      setLeftover((list) => [...new Set([...list, ...notRemoved])])
       setStatus(notRemoved.length ? "Photo deleted. The file couldn't be removed from storage." : 'Photo deleted.')
     }
   }
@@ -143,7 +160,7 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
       <ul aria-label={`Photos for ${what}`} className="mt-2 flex gap-2">
         {photos.map((p, i) => (
           <li key={p.path}>
-            <button type="button" onClick={() => setOpen(i)} className="block overflow-hidden rounded-sm border border-line hover:border-ink" aria-label={`Open ${alt(i).toLowerCase()}`}>
+            <button type="button" onClick={() => setOpenPath(p.path)} className="block overflow-hidden rounded-sm border border-line hover:border-ink" aria-label={`Open ${alt(i).toLowerCase()}`}>
               {urls[p.path] ? (
                 <img src={urls[p.path]} alt="" width={64} height={64} loading="lazy" decoding="async" className="size-16 object-cover" />
               ) : (
@@ -154,8 +171,8 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
         ))}
       </ul>
       {showMessage && message}
-      {open !== null && photos[open] && (
-        <dialog ref={dialog} onClose={() => (setOpen(null), setConfirming(false))} aria-label={alt(open)} className="max-w-[min(96vw,64rem)] p-2">
+      {open !== null && (
+        <dialog ref={dialog} onClose={() => (setOpenPath(null), setConfirming(false))} aria-label={alt(open)} className="max-w-[min(96vw,64rem)] p-2">
           <img src={urls[photos[open].path]} alt={alt(open)} decoding="async" className="max-h-[80vh] w-auto" />
           {removal && (
             <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
