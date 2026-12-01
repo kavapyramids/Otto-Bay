@@ -59,6 +59,7 @@ export default function Header() {
               <button
                 type="button"
                 aria-label="Search"
+                data-tour="search"
                 aria-expanded={searchOpen}
                 onClick={() => setSearchPath(searchOpen ? null : pathname)}
                 className="grid size-11 place-items-center rounded-full border border-line hover:border-ink sm:hidden"
@@ -67,7 +68,7 @@ export default function Header() {
               </button>
               <AccountMenu me={me} />
             </div>
-            <div className={`${searchOpen ? 'order-last w-full' : 'hidden'} sm:order-none sm:ml-auto sm:block sm:w-64`}>
+            <div data-tour="search" className={`${searchOpen ? 'order-last w-full' : 'hidden'} sm:order-none sm:ml-auto sm:block sm:w-64`}>
               <RegoSearch me={me} />
             </div>
           </>
@@ -79,7 +80,7 @@ export default function Header() {
           className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] sm:static sm:mx-auto sm:max-w-6xl sm:gap-1 sm:border-t-0 sm:bg-transparent sm:pb-0"
         >
           {tabsFor(me).map(([to, label, Icon]) => (
-            <NavLink key={to} to={to} className={tab}>
+            <NavLink key={to} to={to} className={tab} data-tour={`tab-${label.toLowerCase().replace(' ', '-')}`}>
               <Icon className="size-5" aria-hidden />
               {label}
             </NavLink>
@@ -130,6 +131,7 @@ function AccountMenu({ me }: { me: Staff }) {
       <button
         ref={button}
         id="account-button"
+        data-tour="account"
         type="button"
         aria-haspopup="true"
         aria-expanded={open}

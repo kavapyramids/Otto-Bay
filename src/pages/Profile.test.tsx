@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN } from '../domain/fixtures.ts'
@@ -36,6 +36,7 @@ describe('Profile for the admin', () => {
     expect(screen.queryByText(/Ask Tracy or RJ/)).toBeNull()
     expect(screen.queryByText(/Email me when/)).toBeNull()
     expect(screen.getByRole('heading', { name: 'Change PIN' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Show me around' })).toBeNull()
   })
 })
 
@@ -48,5 +49,16 @@ describe('Profile work email note', () => {
   it('everyone else can ask Tracy or RJ', async () => {
     show('rosie')
     expect((await screen.findByText(/No work email yet/)).textContent).toBe('No work email yet. Ask Tracy or RJ.')
+  })
+})
+
+describe('Profile tour button', () => {
+  it('Show me around starts the tour for staff', async () => {
+    const heard = vi.fn()
+    window.addEventListener('gb-tour', heard)
+    show('eyad')
+    fireEvent.click(await screen.findByRole('button', { name: 'Show me around' }))
+    window.removeEventListener('gb-tour', heard)
+    expect(heard).toHaveBeenCalledOnce()
   })
 })

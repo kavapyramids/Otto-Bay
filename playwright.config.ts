@@ -4,7 +4,13 @@ import { defineConfig, devices } from '@playwright/test'
 export default defineConfig({
   testDir: 'e2e',
   // Christchurch time, like the real phones and laptops, so Done today and reports match on any CI machine.
-  use: { baseURL: 'http://localhost:5180', timezoneId: 'Pacific/Auckland', trace: 'retain-on-failure' },
+  use: {
+    baseURL: 'http://localhost:5180',
+    timezoneId: 'Pacific/Auckland',
+    trace: 'retain-on-failure',
+    // The first-time tour is off for every spec but e2e/tour.spec.ts, which clears this switch.
+    storageState: { cookies: [], origins: [{ origin: 'http://localhost:5180', localStorage: [{ name: 'gb-tour-off', value: '1' }] }] },
+  },
   // Two workers on a laptop (the default is half the cores, which starves each test when other work is running); CI picks its own.
   workers: process.env.CI ? undefined : 2,
   projects: [

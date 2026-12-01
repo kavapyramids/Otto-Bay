@@ -308,11 +308,11 @@ export default function OfficeDashboard() {
 
   const board = columns ? (
     // Four or more columns scroll sideways inside this box, never the page. Focusable so a keyboard can scroll it.
-    <section aria-label="Jobs by groomer" tabIndex={0} className="grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
+    <section aria-label="Jobs by groomer" data-tour="board" tabIndex={0} className="grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
       {lanes.map(lane)}
     </section>
   ) : (
-    <section aria-label="Jobs by groomer" className="grid grid-cols-[minmax(0,1fr)] gap-3">
+    <section aria-label="Jobs by groomer" data-tour="board" className="grid grid-cols-[minmax(0,1fr)] gap-3">
       {lanes.map((l) => (
         <Fold
           key={l.id ?? 'any'}
@@ -338,7 +338,7 @@ export default function OfficeDashboard() {
   const activity = activityLines(state.log, state.tasks, state.staff, me.id, 10)
 
   const sendButton = (className: string) => (
-    <button type="button" onClick={(e) => open('new', e)} className={`${BTN_MAIN} min-h-11 items-center gap-2 ${className}`}>
+    <button type="button" data-tour="send-job" onClick={(e) => open('new', e)} className={`${BTN_MAIN} min-h-11 items-center gap-2 ${className}`}>
       <Plus aria-hidden className="size-5" />
       Send a job
     </button>
