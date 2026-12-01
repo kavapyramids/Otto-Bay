@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { StrictMode, useState } from 'react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
@@ -38,7 +39,10 @@ beforeEach(() => {
   // The groomer tour's targets that live outside the Now page; Now itself is left out to prove a missing target is skipped.
   document.body.innerHTML = ['tab-my-jobs', 'tab-map', 'search', 'account'].map((id) => `<button data-tour="${id}">x</button>`).join('')
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const tourHeading = (name: string) => screen.findByRole('heading', { name })
 
@@ -81,7 +85,7 @@ describe('the tour', () => {
     await tourHeading('My jobs')
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     // Step 2 (Now) has no button on this page, so it waits a moment and moves on to step 3.
-    expect(await screen.findByRole('heading', { name: 'Your status' }, { timeout: 3000 })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Your status' }, { timeout: 6000 })).toBeTruthy()
     for (const next of ['Map', 'Find a rego', 'Your profile']) {
       fireEvent.click(screen.getByRole('button', { name: 'Next' }))
       expect(await tourHeading(next)).toBeTruthy()
@@ -96,5 +100,64 @@ describe('the tour', () => {
     await tourHeading('My jobs')
     act(() => void document.querySelector('dialog')!.dispatchEvent(new Event('close')))
     expect(document.querySelector('dialog')).toBeNull()
+  })
+
+  it('under StrictMode opens once, and is marked seen only after a step shows', async () => {
+    document.body.innerHTML = ''
+    render(
+      <StrictMode>
+        <AppProvider backend={backend('eyad')}>
+          <MemoryRouter>
+            <Tour />
+          </MemoryRouter>
+        </AppProvider>
+      </StrictMode>,
+    )
+    await act(async () => {})
+    expect(document.querySelectorAll('dialog')).toHaveLength(1)
+    expect(localStorage.getItem('gb-tours')).toBeNull()
+    document.body.insertAdjacentHTML('beforeend', '<button data-tour="tab-my-jobs">x</button>')
+    expect(await tourHeading('My jobs')).toBeTruthy()
+    expect(document.querySelectorAll('dialog')).toHaveLength(1)
+    expect(JSON.parse(localStorage.getItem('gb-tours')!)).toEqual({ eyad: true })
+  })
+
+  it('closes without marking it seen when no step has a target', async () => {
+    document.body.innerHTML = ''
+    vi.useFakeTimers()
+    show('eyad')
+    // Each skipped step starts its wait only after the last one re-rendered, so advance in small acts.
+    for (let i = 0; i < 400; i++) await act(async () => void (await vi.advanceTimersByTimeAsync(50)))
+    expect(document.querySelector('dialog')).toBeNull()
+    expect(localStorage.getItem('gb-tours')).toBeNull()
+  })
+
+  it('a parent re-render while a step waits does not restart the wait', async () => {
+    let bump = () => {}
+    function Parent() {
+      const [, set] = useState(0)
+      bump = () => set((n) => n + 1)
+      return <Tour />
+    }
+    render(
+      <AppProvider backend={backend('eyad')}>
+        <MemoryRouter>
+          <Parent />
+        </MemoryRouter>
+      </AppProvider>,
+    )
+    await tourHeading('My jobs')
+    vi.useFakeTimers()
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    // Step 2 (Now) goes to another page and has no button: it waits up to 4 seconds, then moves on.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(3000)
+    })
+    expect(screen.getByText('One moment')).toBeTruthy()
+    act(() => bump())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1200)
+    })
+    expect(screen.getByRole('heading', { name: 'Your status' })).toBeTruthy()
   })
 })

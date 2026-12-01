@@ -61,9 +61,11 @@ describe('seen', () => {
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
       throw new Error('denied')
     })
-    expect(hasSeenTour('a')).toBe(false)
-    expect(() => markTourSeen('a')).not.toThrow()
+    expect(hasSeenTour('z')).toBe(false)
+    expect(() => markTourSeen('z')).not.toThrow()
     expect(tourAutoOff()).toBe(false)
+    // Without storage the mark is still kept for the session, so the tour doesn't reopen on every page load.
+    expect(hasSeenTour('z')).toBe(true)
   })
 })
 

@@ -38,7 +38,7 @@ const TOURS: Partial<Record<Role, TourStep[]>> = {
   groomer: [
     { target: 'tab-my-jobs', title: 'My jobs', text: "My jobs shows the job you're on now and what's up next." },
     { target: 'now', title: 'Now', text: "Tap Start or I'm on it for the top job, then Finish when it's done.", path: '/groomer' },
-    { target: 'account', title: 'Your status', text: "Tap your name to go On shift, On break or Off. Any groomer jobs come to you while you're On shift." },
+    { target: 'account', title: 'Your status', text: "Tap your name to go On shift, On break or Off. Jobs for any groomer reach you while you're On shift." },
     map,
     search,
     account,
@@ -67,13 +67,17 @@ function readSeen(): Record<string, boolean> {
   }
 }
 
-export const hasSeenTour = (staffId: string): boolean => readSeen()[staffId] === true
+/** Who was marked seen while storage refused writes, so the tour doesn't reopen on every page load until the tab closes. */
+const seenInMemory = new Set<string>()
+
+export const hasSeenTour = (staffId: string): boolean => seenInMemory.has(staffId) || readSeen()[staffId] === true
 
 export function markTourSeen(staffId: string): void {
   try {
     localStorage.setItem(SEEN_KEY, JSON.stringify({ ...readSeen(), [staffId]: true }))
   } catch {
-    // Private browsing or a full disk: the tour may show again next time, which is harmless.
+    // Private browsing or a full disk: remember it for this session only. It may show again after a restart, which is harmless.
+    seenInMemory.add(staffId)
   }
 }
 

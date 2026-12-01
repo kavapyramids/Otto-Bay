@@ -4,8 +4,11 @@ import { findTarget, hasSeenTour, markTourSeen, placeCard, TOUR_EVENT, tourAutoO
 import { useApp } from '../state.tsx'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
-/** How long a step waits for its button to appear after a page change before it is skipped. */
+/** How long a step waits for its button to appear before it is skipped: longer when it first has to change page. */
 const WAIT_MS = 1500
+const WAIT_PAGE_MS = 4000
+/** A step that is still looking after this long shows a "One moment" card rather than a bare, dead page. */
+const SLOW_MS = 300
 const POLL_MS = 50
 /** Breathing room between the ring and the button it surrounds. */
 const RING_PAD = 4
@@ -32,25 +35,22 @@ export default function Tour() {
   const [open, setOpen] = useState(false)
   const meId = me?.id
   const role = me?.role
-  // Adjusting state while rendering: the first time a person is seen on this device, open their tour (and mark it seen).
-  const [checkedFor, setCheckedFor] = useState<string | null>(null)
-  if (meId && role && meId !== checkedFor) {
-    setCheckedFor(meId)
-    if (!tourAutoOff() && !hasSeenTour(meId) && toursFor(role).length > 0) {
-      markTourSeen(meId)
-      setOpen(true)
-    }
-  }
+  // The first time a person is seen on this device, open their tour. It is marked seen only once a step shows (see TourDialog).
+  useEffect(() => {
+    // oxlint-disable-next-line react/set-state-in-effect -- the check reads localStorage, which only exists after mount
+    if (meId && role && !tourAutoOff() && !hasSeenTour(meId) && toursFor(role).length > 0) setOpen(true)
+  }, [meId, role])
   useEffect(() => {
     const start = () => role && toursFor(role).length > 0 && setOpen(true)
     window.addEventListener(TOUR_EVENT, start)
     return () => window.removeEventListener(TOUR_EVENT, start)
   }, [role])
-  if (!open || !role) return null
-  return <TourDialog steps={toursFor(role)} onClose={() => setOpen(false)} />
+  const close = useCallback(() => setOpen(false), [])
+  if (!open || !role || !meId) return null
+  return <TourDialog key={role} staffId={meId} steps={toursFor(role)} onClose={close} />
 }
 
-function TourDialog({ steps, onClose }: { steps: TourStep[]; onClose: () => void }) {
+function TourDialog({ staffId, steps, onClose }: { staffId: string; steps: TourStep[]; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
@@ -58,12 +58,14 @@ function TourDialog({ steps, onClose }: { steps: TourStep[]; onClose: () => void
   const direction = useRef<1 | -1>(1)
   const [index, setIndex] = useState(0)
   const [ring, setRing] = useState<{ index: number; box: Box } | null>(null)
+  const [slow, setSlow] = useState(false)
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null)
   const navigate = useNavigate()
   const { pathname } = useLocation()
-  const here = useRef(pathname)
+  // Latest values for the step finder below, which must not restart when a parent re-renders or the route changes.
+  const latest = useRef({ pathname, navigate, onClose })
   useEffect(() => {
-    here.current = pathname
+    latest.current = { pathname, navigate, onClose }
   })
   const step = steps[index]
   const last = index === steps.length - 1
@@ -72,6 +74,7 @@ function TourDialog({ steps, onClose }: { steps: TourStep[]; onClose: () => void
   const moveTo = useCallback((to: number) => {
     setRing(null)
     setPos(null)
+    setSlow(false)
     setIndex(to)
   }, [])
 
@@ -84,7 +87,9 @@ function TourDialog({ steps, onClose }: { steps: TourStep[]; onClose: () => void
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const began = Date.now()
-    if (step.path && here.current !== step.path) void navigate(step.path)
+    const limit = step.path ? WAIT_PAGE_MS : WAIT_MS
+    const slowTimer = setTimeout(() => live && setSlow(true), SLOW_MS)
+    if (step.path && latest.current.pathname !== step.path) void latest.current.navigate(step.path)
     const look = () => {
       if (!live) return
       const el = findTarget(step.target)
@@ -92,10 +97,10 @@ function TourDialog({ steps, onClose }: { steps: TourStep[]; onClose: () => void
         target.current = el
         el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
         setRing({ index, box: measure(el) })
-      } else if (Date.now() - began < WAIT_MS) {
+      } else if (Date.now() - began < limit) {
         timer = setTimeout(look, POLL_MS)
       } else if (direction.current > 0 && index + 1 >= steps.length) {
-        onClose()
+        latest.current.onClose()
       } else if (direction.current < 0 && index === 0) {
         direction.current = 1
         moveTo(1)
@@ -107,8 +112,9 @@ function TourDialog({ steps, onClose }: { steps: TourStep[]; onClose: () => void
     return () => {
       live = false
       clearTimeout(timer)
+      clearTimeout(slowTimer)
     }
-  }, [index, step, steps.length, navigate, onClose, moveTo])
+  }, [index, step, steps.length, moveTo])
 
   // Keep the ring on its button while the page scrolls or resizes.
   useEffect(() => {
@@ -136,11 +142,13 @@ function TourDialog({ steps, onClose }: { steps: TourStep[]; onClose: () => void
     setPos(placeCard(ring.box, size, { width: window.innerWidth, height: window.innerHeight }, bottomLimit()))
   }, [ring])
 
-  // Each step starts with its heading focused, so a screen reader reads it.
+  // Each step starts with its heading focused, so a screen reader reads it. Showing a step is what counts as having seen the tour.
   const shownIndex = ring?.index
   useEffect(() => {
-    if (shownIndex !== undefined) heading.current?.focus()
-  }, [shownIndex])
+    if (shownIndex === undefined) return
+    heading.current?.focus()
+    markTourSeen(staffId)
+  }, [shownIndex, staffId])
 
   const go = (by: 1 | -1) => {
     direction.current = by
@@ -151,20 +159,30 @@ function TourDialog({ steps, onClose }: { steps: TourStep[]; onClose: () => void
   return (
     <dialog
       ref={dialog}
-      aria-labelledby="tour-title"
-      aria-describedby="tour-text"
+      aria-label={ring || slow ? undefined : 'Tour'}
+      aria-labelledby={ring || slow ? 'tour-title' : undefined}
+      aria-describedby={ring ? 'tour-text tour-count' : undefined}
       onClose={onClose}
       className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 text-ink backdrop:bg-transparent"
     >
+      {!ring && slow && (
+        <div className={`fixed top-1/2 left-1/2 w-[min(22rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-line bg-surface p-4 shadow-lg`}>
+          <h2 id="tour-title" className="font-display text-xl leading-6 font-bold">
+            One moment
+          </h2>
+        </div>
+      )}
       {ring && (
         <>
           <div
             aria-hidden
+            data-testid="tour-ring"
             className={`pointer-events-none fixed rounded-md border-[3px] border-brand shadow-[0_0_0_100vmax_rgb(0_0_0/0.5)] ${motion}`}
             style={{ top: ring.box.top - RING_PAD, left: ring.box.left - RING_PAD, width: ring.box.width + RING_PAD * 2, height: ring.box.height + RING_PAD * 2 }}
           />
           <div
             ref={card}
+            data-testid="tour-card"
             style={pos ?? { top: 0, left: 0, visibility: 'hidden' }}
             className={`fixed w-[min(22rem,calc(100vw-1rem))] space-y-3 rounded-md border border-line bg-surface p-4 shadow-lg ${motion}`}
           >
@@ -172,7 +190,7 @@ function TourDialog({ steps, onClose }: { steps: TourStep[]; onClose: () => void
               {steps[ring.index].title}
             </h2>
             <p id="tour-text">{steps[ring.index].text}</p>
-            <p className="text-sm text-ink-muted">
+            <p id="tour-count" className="text-sm text-ink-muted">
               Step {ring.index + 1} of {steps.length}
             </p>
             <div className="flex flex-wrap items-center gap-2">
