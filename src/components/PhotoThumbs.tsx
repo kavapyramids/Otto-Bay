@@ -61,6 +61,12 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
   const [status, setStatus] = useState('')
   /** Files a delete left in storage, kept so "Try removing the file again" can send just those. */
   const [leftover, setLeftover] = useState<string[]>([])
+  // The open photo went (deleted on another device): close the view and drop the question. Set during render, React's
+  // way to adjust state when the props change.
+  if (openPath !== null && openIndex < 0) {
+    setOpenPath(null)
+    setConfirming(false)
+  }
   const deleteButton = useRef<HTMLButtonElement>(null)
   const keepIt = useRef<HTMLButtonElement>(null)
   const statusBox = useRef<HTMLDivElement>(null)
@@ -93,14 +99,6 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
   useEffect(() => {
     if (open !== null && !dialog.current?.open) dialog.current?.showModal()
   }, [open])
-
-  // The open photo went (deleted on another device): close the view and drop the question.
-  useEffect(() => {
-    if (openPath !== null && openIndex < 0) {
-      setOpenPath(null)
-      setConfirming(false)
-    }
-  }, [openPath, openIndex])
 
   // The confirmation takes focus; Keep it gives focus back to Delete photo.
   const wasConfirming = useRef(false)
