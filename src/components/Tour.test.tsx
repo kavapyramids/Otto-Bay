@@ -160,4 +160,13 @@ describe('the tour', () => {
     })
     expect(screen.getByRole('heading', { name: 'Your status' })).toBeTruthy()
   })
+
+  it('Skip on the "One moment" card closes the tour without marking it seen', async () => {
+    document.body.innerHTML = ''
+    show('eyad')
+    await screen.findByText('One moment')
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }))
+    expect(document.querySelector('dialog')).toBeNull()
+    expect(localStorage.getItem('gb-tours')).toBeNull()
+  })
 })

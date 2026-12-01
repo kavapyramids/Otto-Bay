@@ -37,7 +37,7 @@ export default function Tour() {
   const role = me?.role
   // The first time a person is seen on this device, open their tour. It is marked seen only once a step shows (see TourDialog).
   useEffect(() => {
-    // oxlint-disable-next-line react/set-state-in-effect -- the check reads localStorage, which only exists after mount
+    // oxlint-disable-next-line react/set-state-in-effect -- hasSeenTour flips to true once the first step shows, so "should open" can't be derived during render
     if (meId && role && !tourAutoOff() && !hasSeenTour(meId) && toursFor(role).length > 0) setOpen(true)
   }, [meId, role])
   useEffect(() => {
@@ -47,7 +47,7 @@ export default function Tour() {
   }, [role])
   const close = useCallback(() => setOpen(false), [])
   if (!open || !role || !meId) return null
-  return <TourDialog key={role} staffId={meId} steps={toursFor(role)} onClose={close} />
+  return <TourDialog key={`${meId}:${role}`} staffId={meId} steps={toursFor(role)} onClose={close} />
 }
 
 function TourDialog({ staffId, steps, onClose }: { staffId: string; steps: TourStep[]; onClose: () => void }) {
@@ -94,6 +94,7 @@ function TourDialog({ staffId, steps, onClose }: { staffId: string; steps: TourS
       if (!live) return
       const el = findTarget(step.target)
       if (el) {
+        clearTimeout(slowTimer)
         target.current = el
         el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
         setRing({ index, box: measure(el) })
@@ -170,6 +171,9 @@ function TourDialog({ staffId, steps, onClose }: { staffId: string; steps: TourS
           <h2 id="tour-title" className="font-display text-xl leading-6 font-bold">
             One moment
           </h2>
+          <button type="button" onClick={() => dialog.current?.close()} className={`${BTN} mt-3 min-h-11`}>
+            Skip
+          </button>
         </div>
       )}
       {ring && (
