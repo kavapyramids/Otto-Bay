@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
-import { MAX_PHOTOS, photoProblem, photosOf } from './photos.ts'
+import { canDeleteTaskPhoto, MAX_PHOTOS, photoProblem, photosOf } from './photos.ts'
+import type { Role, Staff } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
 const done = makeTask({ id: 'a', status: 'done', flagged: true })
@@ -42,5 +43,12 @@ describe('photos on jobs (Phase 6, task 2)', () => {
   it('the KP admin adds photos like a groomer: its own finished job only (Phase 13)', () => {
     expect(photoProblem(ADMIN, { ...done, assignedTo: 'karlos' }, 0, 1)).toBeNull()
     expect(photoProblem(ADMIN, done, 0, 1)).toBe('You are not allowed to do that.')
+  })
+})
+
+describe('deleting a job photo', () => {
+  const person = (role: Role): Staff => ({ id: role, name: role, role, rank: 0, shiftStatus: 'on_shift', active: true })
+  it.each<[Role, boolean]>([['manager', true], ['gm', true], ['admin', true], ['groomer', false], ['sales', false]])('%s: %s', (role, ok) => {
+    expect(canDeleteTaskPhoto(person(role))).toBe(ok)
   })
 })
