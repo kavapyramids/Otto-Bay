@@ -21,6 +21,12 @@ Facts as Karlos reported or as checked on the Phase 18 branch. Phase 18 (PR #40,
 - **Live is missing `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL` and both VAPID keys**, so no emails and no pushes are sent.
 - **Email is parked (Karlos, 1 Dec 2026).** He has signed up to Resend and wants emails sent from an Ottobay address with replies forwarded to their Gmail, but he owns no domain yet, so Resend setup (the domain, its DNS records, `RESEND_API_KEY`, `EMAIL_FROM` as an Ottobay sender, `APP_URL`, and forwarding replies to Gmail, for example with Cloudflare Email Routing) is "later down the line", not a queued next job. **Buying a domain is the first step and is Karlos's call.** Reply emails for feedback stay parked for the same reason.
 
+### Order of work and decisions (1 Dec 2026, later in the day)
+- **Order, decided by Karlos:** Phase 20 (phone alerts on live plus a walkthrough tour) now, then a clean-up phase, and Phase 19 (native apps, Android first, then iPhone) last.
+- **PR #42 (job photo delete):** its migration was applied to live on 1 Dec 2026 and verified. The merge and the production deploy are still waiting.
+- **Clean-up phase list gains two items:** a line-by-line comparison of the live `audit_hardening` migration against the repo file (the live copy looks comment-stripped), and a note that live `feedback` and `gm_manages_managers` differ from the repo for known reasons.
+- **Tour decisions:** shown once to everyone, per device (not per account), with a replay from Profile ("Show me around"). Detail in `phase-20.md`.
+
 ### Queued follow-ups (in the order Karlos has approved, none started)
 1. Phase 18 is released (1 Dec 2026). Still open: staff should reload open tabs; damage notes and car icons are not yet seen with real cars on live (the live board has none).
 2. In-app delete for job photos (manager, general manager, admin), straight after Phase 18.
