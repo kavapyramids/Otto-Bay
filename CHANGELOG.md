@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026; live 28 Nov 2026, PR #29)
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
 
+### Phase 20: phone alerts on live and a first-time tour (built 1 Dec 2026 on branch `phase-20-alerts-tour`; not pushed, not live)
+- **A short tour shows the first time someone signs in on a device.** It is written per role (groomer, sales, branch manager, general manager; the admin gets none), points at the real buttons with a ring, and can be skipped, stepped back and closed with Escape. It is shown once per person per device (kept in the browser under `gb-tours`) and "Show me around" on Profile plays it again. If a step's button is not on the page it waits a few seconds, then skips the step. Works in dark mode, with reduced motion and on a phone (the card stays clear of the tab bar and of the button it points at)
+- **The two Edge Functions' fallback address is now `ottobay.vercel.app`:** the push contact in `send-alerts` and the link in `forgot-pin` emails. Both are used only while `APP_URL` is unset. Redeploy only those two functions, with `verify_jwt` still off. Detail in `docs/handoffs/phase-20.md`
+
 ### Delete a job photo (branch `job-photo-delete`, not yet merged)
 - **Tracy, RJ and the admin can delete a job photo.** Open a photo from a job card (Done today, Flagged, Reports or History) and press Delete photo. It asks "Delete this photo?" first, with Keep it and Delete photo. The photo leaves the job at once, with no reload, and a message says "Photo deleted." Groomers and sales see no delete control. Damage-note photos are unchanged
 - **The delete is logged** as "Tracy removed a photo from GBA202" in the job's history and sends no alert. A deleted photo frees its place, so the groomer can add another while the upload window is open

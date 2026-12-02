@@ -6,6 +6,7 @@ import PageHead from '../components/PageHead.tsx'
 import { BTN } from '../components/TaskCard.tsx'
 import type { MyProfile } from '../data/store.ts'
 import { isAdmin } from '../domain/permissions.ts'
+import { replayTour } from '../lib/tours.ts'
 import { readAppearance, saveAppearance, type Appearance } from '../lib/appearance.ts'
 import { words } from '../lib/words.ts'
 import { ROLE_NAME } from '../lib/status.ts'
@@ -163,6 +164,14 @@ export default function Profile() {
           {saved}
         </p>
       </Section>
+      {!isAdmin(me) && (
+        <Section id="tour" title="Tour">
+          <p className="text-sm text-ink-muted">A quick look at the buttons you will use.</p>
+          <button type="button" onClick={replayTour} className={`${BTN} min-h-11`}>
+            Show me around
+          </button>
+        </Section>
+      )}
       <Section id="appearance" title="Appearance">
         <fieldset className="space-y-1">
           <legend className="sr-only">Appearance</legend>

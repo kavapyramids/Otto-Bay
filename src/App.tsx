@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { AlertBanners } from './components/Alerts.tsx'
 import Header from './components/Header.tsx'
+import Tour from './components/Tour.tsx'
 import { useApp } from './state.tsx'
 
 /** The tab title for each address ("Office - Ottobay"); Home is just the name. */
@@ -34,6 +35,7 @@ export default function App() {
       </a>
       <Header />
       {me && <AlertBanners />}
+      {me && <Tour />}
       {error && (
         <div role="alert" className="app-error sticky top-0 z-40 flex items-start justify-between gap-3 bg-overdue-tint px-4 py-2 text-sm md:px-8">
           <span>{error}</span>

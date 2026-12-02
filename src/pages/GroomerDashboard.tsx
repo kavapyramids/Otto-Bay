@@ -136,7 +136,7 @@ export default function GroomerDashboard() {
           </p>
         )}
 
-        <section aria-labelledby="now-heading" className="space-y-3">
+        <section aria-labelledby="now-heading" data-tour="now" className="space-y-3">
           <h2 id="now-heading" className="label">
             Now
           </h2>
