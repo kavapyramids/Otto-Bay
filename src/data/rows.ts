@@ -11,6 +11,8 @@ import type { LogEntry, TaskDraft } from './store.ts'
 type Tables = Database['public']['Tables']
 type Row<T extends keyof Tables> = Tables[T]['Row']
 type Args<F extends keyof Database['public']['Functions']> = Database['public']['Functions'][F]['Args']
+// update_task has two overloads (the 8-argument one stays for tabs on an older app); the app calls the 9-argument one.
+type UpdateTaskArgs = Extract<Args<'update_task'>, { p_scheduled_for: unknown }>
 
 export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank, shiftStatus: r.shift_status, active: r.active })
 
@@ -117,7 +119,7 @@ export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'cre
  * Every field is sent, so clearing a time or a rego clears it in the database too. The type generator marks every
  * function argument non-null, but update_task takes null to clear a field (and null as "never edited"), hence the one cast.
  */
-export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEditedAt: string | null): Args<'update_task'> {
+export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEditedAt: string | null): UpdateTaskArgs {
   return {
     p_task: taskId,
     p_details: changes.details,
@@ -129,7 +131,7 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEdi
     p_assigned_to: changes.assignedTo,
     // update_task takes the full value: null clears the booked day.
     p_scheduled_for: changes.scheduledFor,
-  } as Args<'update_task'>
+  } as UpdateTaskArgs
 }
 
 /**
