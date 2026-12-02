@@ -7,7 +7,8 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - Order: Phase 23 (clean-up), then onboarding, then native apps (Android first, then iPhone). He mentioned Expo Go; the route is not decided.
 - The assistant comes much later, after the domain and both app builds.
 - The domain is not bought. Build around it.
-- Docker is no longer on his PC. Development moves to a remote dev server (details to come).
+- Docker is no longer on his PC. Development moves to a remote dev server (details to come). The local stack and the database proofs now run there, on Supabase CLI 3.5.0.
+- **Later answers, 3 Dec 2026:** fold choices stay after sign-out (no change). The stale "For" choice stays as it is. Knip was run once after all (a one-off, nothing added to the project). Native apps are on standby until he says. Onboarding is next.
 - Onboarding request: clear every PIN except the admin's, managers add work emails, each person sets up on first sign-in.
 - **Answers, his second message of 3 Dec 2026:**
   - Read-only comparison of the live migration history against the repo: approved, running.
@@ -51,7 +52,7 @@ Facts as Karlos reported or as checked on the Phase 18 branch. Phase 18 (PR #40,
 - **Phase 18 release (1 Dec 2026):** PR #40 merged as `614cc63`. Migration `20261208000100_car_body_type.sql` applied to live as version `20261130210459`; the fingerprint matched the committed file (MD5 `8ca616e50b086ad61e2933f30fbdbc2c`, 3871 bytes). CI on the PR: `check` and `database` passed; the red `Vercel` check is the Hobby-plan block. Production serves `main` at `614cc63` (deployment `dpl_FgVvu4KymZR8zn46zCwiUzUBUdcs`) since 1 Dec 2026; detail in the Phase 18 done note (`phase-18.md`). On the merge commit `check` passed first time; `database` failed once at `supabase start` (port 54322 in use, no tests ran) and passed on one re-run.
 - **There is no in-app delete for job photos** (deferred since Phase 6). Karlos approved building one for managers, general managers and the admin straight after Phase 18.
 - **Home-screen icons were checked and are already Ottobay.**
-- **Supabase CLI:** Karlos's PC now has v3.4.0 on PATH, while CI and the local proofs still use 2.122.0 (kept at `~/scoop/apps/supabase/2.122.0`). Moving to v3 is a queued job.
+- **Supabase CLI:** Karlos's PC now has v3.4.0 on PATH, while CI and the local proofs still use 2.122.0 (kept at `~/scoop/apps/supabase/2.122.0`). Moving to v3 is a queued job. **Update, 3 Dec 2026: done in Phase 23, pinned to 3.5.0 (CI and the dev server's local stack); the types file is regenerated and checked in CI.**
 - **Live is missing `RESEND_API_KEY`, `EMAIL_FROM`, `APP_URL` and both VAPID keys**, so no emails and no pushes are sent.
 - **Email is parked (Karlos, 1 Dec 2026).** He has signed up to Resend and wants emails sent from an Ottobay address with replies forwarded to their Gmail, but he owns no domain yet, so Resend setup (the domain, its DNS records, `RESEND_API_KEY`, `EMAIL_FROM` as an Ottobay sender, `APP_URL`, and forwarding replies to Gmail, for example with Cloudflare Email Routing) is "later down the line", not a queued next job. **Buying a domain is the first step and is Karlos's call.** Reply emails for feedback stay parked for the same reason.
 

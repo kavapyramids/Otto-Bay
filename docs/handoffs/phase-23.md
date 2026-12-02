@@ -43,6 +43,8 @@ Docker is gone from this Windows PC (the older alert-settings notes already say 
 **Needs the dev server:** yes for the preferred route (a local stack to generate from). The fallback is the `database` job itself: add the step with a temporary `cat` of the output and copy it from the Actions log, which works with no dev server but takes a push.
 **Needs a live step:** no (the MCP cross-check is read-only and optional; ask Karlos by name if used).
 
+**Done (3 Dec 2026).** Generated on the dev server with CLI 3.5.0, local stack with `postgres-meta` still excluded (the generator did not need it). `supabase gen types typescript` with no flags targets the local stack on v3 and was byte-identical between runs. The committed file is that output byte for byte: 648 lines, LF, starts with a blank line, trailing spaces kept (SHA-256 `a84a165ecd4bfd94b15704df50d62c99203215b59305633fa293fcba1a48ca4a`, checked with `git show HEAD:src/data/database.types.ts | sha256sum`). No `.gitattributes` was needed: the blob is LF already. It brought in `car_notes`, `car_note_photos`, `feedback`, `feedback_replies`, both `update_task` overloads and the PIN and sign-in functions. Typecheck gave five errors, all in tests, fixed in app code and not in the generated file: `feedbackRows.ts` widens `kind`, `created_at` and `sender_name` of a `feedback_items` row to nullable (anonymous feedback has no sender or time; kind is null when not picked), and `rows.ts` points `updateTaskArgs` at the 9-argument overload with `Extract<..., { p_scheduled_for: unknown }>`. No runtime change. CI's `database` job now runs `supabase gen types typescript` and `diff -u` against the committed file after `supabase start`. Not yet run on GitHub (needs a push).
+
 ---
 
 ## Item 2: Six live migrations differ (first thought to be seven) from the repo files; line-by-line check of `audit_hardening`
@@ -113,6 +115,8 @@ Docker is gone from this Windows PC (the older alert-settings notes already say 
 
 **Needs the dev server:** yes for the local run. The CI half can be tried on GitHub without it (a push with Karlos's OK), and is the fallback.
 **Needs a live step:** no for the pin change. The rewritten `functions deploy` line is documentation only; actually deploying with v3 would be a live step and is not part of this item.
+
+**Done (3 Dec 2026).** Proved on the dev server (local stack only, CLI 3.5.0): `supabase start -x studio,imgproxy,mailpit,logflare,vector,edge-runtime,postgres-meta,realtime` works unchanged (the exclude list is accepted and the same services start); `supabase test db` passes, 9 files, 1449 tests; `scripts/check-claim-race.mjs` 3 of 3; `scripts/check-car-note-files.mjs` 33 of 33; `scripts/check-email-code.mjs` 36 of 36. v3 starts Storage v1.103.0 and Postgres 17.12.0.006 (the car-note proof was written against v1.84.19 and 17.11.0.006 and still passes; its header comment now says so). `ci.yml` `database` job: `version: 3.5.0` (exact), setup-cli kept at the v3.2.0 SHA (it takes an exact version), comment updated, and no step uses `--local`, `--linked`, `--project-ref` or `--db-url`. `CLAUDE.md` has the pin, a "Regenerating the types" section, a "Supabase CLI v3" note, and the `functions deploy` line adjusted (`--yes`; live deploys still go through the MCP with Karlos's OK). The `database` job on GitHub has not run with the new pin yet.
 
 ---
 

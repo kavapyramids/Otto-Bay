@@ -12,6 +12,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026; live 28 Nov 2026, PR #29)
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
 
+### Phase 23: clean-up (in progress, 3 Dec 2026)
+- **Database types are regenerated and checked in CI.** `src/data/database.types.ts` is now the Supabase CLI's own output (it was a hand-kept subset): it adds car notes, feedback, the PIN and sign-in functions and both `update_task` overloads. CI's `database` job regenerates it and fails on any difference
+- **Supabase CLI moved from 2.122.0 to 3.5.0** in CI and for the local proofs (database tests 1449 checks in 9 files, claim race 3 of 3, car-note files 33 of 33, email code 36 of 36, all on the new CLI)
+- **The logo is drawn inline:** one fewer download on first load
+- **The fonts README is out of the public folder,** so it is no longer served on the site
+- **Nine unused exports dropped**
+- **Migration history compared with live:** 33 of 33 match by name, 27 byte-identical, six differ only in comments, a trailing newline or an equivalent escape (one applied in part on purpose); no differences in behaviour, no migration edited
+
 ### Phase 22: alert settings and reminders (merged and live 2 Dec 2026, PR #45 as `ebac8db`; migration `20261210000000_alert_settings` applied to live; `send-alerts` v18 and `forgot-pin` v13; production `dpl_FN9ReXmf1dGu9ftnb3q5hptSeqKx`)
 - **Settings has two clear cards: Phone notifications and Email notifications.** Phone: turn alerts on or off for this device, then a switch for each kind: New job for me (groomers), Car ready and updates on jobs I asked for (anyone who asks for jobs), A job is flagged (Tracy, RJ and the admin), Reminder: jobs booked for tomorrow. Email: Car I asked for is ready (the old switch), New job for me (groomers), Reminder. Only the switches for your role show. Phone ones start on, so nothing changes until you flip one; email ones start off. Phone switches wait until alerts are on for the device; email ones need a work email. The admin has no email card
 - **A switched-off phone alert stays quiet:** no push, and in an open app no sound or system notification (the banner still shows on the board)
