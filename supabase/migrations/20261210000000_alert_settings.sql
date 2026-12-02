@@ -9,10 +9,10 @@
 --
 -- Reminders: pg_cron runs private.send_reminders every 10 minutes from 04:00 to 05:50 UTC. Only the runs in the 5 pm hour
 -- at the yard (04:xx in daylight time, 05:xx in standard time) do anything: each posts the ids of the jobs booked for
--- tomorrow that are still to do and that nobody has claimed yet (at most 200) to send-alerts, with the same Vault
+-- tomorrow that are still to do and that nobody has claimed yet (at most 100) to send-alerts, with the same Vault
 -- address and secret as private.push_alert. send-alerts refuses reminders outside that hour, claims each job for its
 -- day through public.claim_reminders (service role only; a job is claimed once, so a replayed or doubled post sends
--- nothing twice) and sends only the jobs it won. A post that never arrived, or a 201st job, is picked up by the next
+-- nothing twice) and sends only the jobs it won. A post that never arrived, or a 101st job, is picked up by the next
 -- run in the hour. A claimed job whose send then fails is not retried: never twice beats maybe once. Until both Vault
 -- secrets exist nothing is posted or claimed. pg_cron must be available: if it can't be created this migration fails
 -- as a whole.
@@ -65,7 +65,7 @@ revoke execute on function public.set_alert_setting(text, boolean) from public, 
 grant execute on function public.set_alert_setting(text, boolean) to authenticated;
 
 -- Which jobs have had their reminder for which day (claimed by send-alerts). A row goes with its job; rows older than
--- 30 days are cleared by claim_reminders.
+-- 30 days are cleared by the next claim.
 create table private.reminders_sent (
   task_id uuid not null references public.tasks (id) on delete cascade,
   day date not null,
@@ -75,7 +75,8 @@ create table private.reminders_sent (
 alter table private.reminders_sent enable row level security;
 revoke all on private.reminders_sent from public, anon, authenticated, service_role;
 
--- The ids of tomorrow's jobs still to do that nobody has claimed yet, at most 200, oldest id first. Shared by the
+-- The ids of tomorrow's jobs still to do that nobody has claimed yet, at most 100, lowest id first (so send-alerts'
+-- follow-up read of them stays a short request). Shared by the
 -- cron post and the claim, so both read "tomorrow" and "still to do" the same way.
 create function private.reminder_jobs(p_day date, p_ids uuid[] default null) returns setof uuid
 language sql stable security definer set search_path = '' as $$
@@ -84,24 +85,24 @@ language sql stable security definer set search_path = '' as $$
     and (p_ids is null or t.id = any (p_ids))
     and not exists (select 1 from private.reminders_sent r where r.task_id = t.id and r.day = p_day)
   order by t.id
-  limit 200;
+  limit 100;
 $$;
 revoke execute on function private.reminder_jobs(date, uuid[]) from public, anon, authenticated, service_role;
 
 -- send-alerts claims the jobs it was posted before it sends anything, and gets back the ones it won: each job once a
--- day, however often the post is replayed. Only in the 5 pm hour at the yard, and only for jobs booked for tomorrow
--- that are still to do. p_now is only for the tests. The service role only: nobody signed in can call it.
-create function public.claim_reminders(p_task_ids uuid[], p_now timestamptz default now()) returns uuid[]
+-- day, however often the post is replayed. Only in the 5 pm hour at the yard (at p_now), and only for jobs booked for
+-- tomorrow that are still to do. The tests call this one with a fixed time; nobody else can call it.
+create function private.claim_reminders_at(p_task_ids uuid[], p_now timestamptz) returns uuid[]
 language plpgsql security definer set search_path = '' as $$
 declare
   v_day date := (p_now at time zone 'Pacific/Auckland')::date + 1;
   v_won uuid[];
 begin
-  if extract(hour from p_now at time zone 'Pacific/Auckland') <> 17 then
+  if extract(hour from p_now at time zone 'Pacific/Auckland') is distinct from 17 then
     raise exception 'Reminders go out at 5 pm at the yard.' using errcode = '22023';
   end if;
-  if p_task_ids is null or cardinality(p_task_ids) > 200 then
-    raise exception 'Send 1 to 200 job ids.' using errcode = '22023';
+  if coalesce(cardinality(p_task_ids), 0) not between 1 and 100 then
+    raise exception 'Send 1 to 100 job ids.' using errcode = '22023';
   end if;
   delete from private.reminders_sent where day < v_day - 31;
   with won as (
@@ -113,8 +114,15 @@ begin
   select coalesce(array_agg(task_id order by task_id), '{}') into v_won from won;
   return v_won;
 end $$;
-revoke execute on function public.claim_reminders(uuid[], timestamptz) from public, anon, authenticated;
-grant execute on function public.claim_reminders(uuid[], timestamptz) to service_role;
+revoke execute on function private.claim_reminders_at(uuid[], timestamptz) from public, anon, authenticated, service_role;
+
+-- What send-alerts calls: the claim, now. The service role only: nobody signed in can call it.
+create function public.claim_reminders(p_task_ids uuid[]) returns uuid[]
+language sql security definer set search_path = '' as $$
+  select private.claim_reminders_at(p_task_ids, now());
+$$;
+revoke execute on function public.claim_reminders(uuid[]) from public, anon, authenticated;
+grant execute on function public.claim_reminders(uuid[]) to service_role;
 
 -- Posts tomorrow's unclaimed jobs to send-alerts, in the 5 pm hour at the yard only. Claims nothing itself.
 -- p_now is only for the tests; pg_cron calls it with no argument.
@@ -125,7 +133,7 @@ declare
   v_secret text;
   v_ids uuid[];
 begin
-  if extract(hour from p_now at time zone 'Pacific/Auckland') <> 17 then return; end if;
+  if extract(hour from p_now at time zone 'Pacific/Auckland') is distinct from 17 then return; end if;
   select decrypted_secret into v_url from vault.decrypted_secrets where name = 'send_alerts_url';
   select decrypted_secret into v_secret from vault.decrypted_secrets where name = 'send_alerts_secret';
   if v_url is null or v_secret is null then return; end if;

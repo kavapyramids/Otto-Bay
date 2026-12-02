@@ -91,11 +91,12 @@ select has_table('public', 'alert_settings', 'public.alert_settings exists');
 select has_table('private', 'reminders_sent', 'private.reminders_sent exists');
 select has_function('public', 'set_alert_setting', array['text', 'boolean'], 'public.set_alert_setting(text, boolean) exists');
 select has_function('private', 'send_reminders', array['timestamp with time zone'], 'private.send_reminders(timestamptz) exists');
-select has_function('public', 'claim_reminders', array['uuid[]', 'timestamp with time zone'], 'public.claim_reminders(uuid[], timestamptz) exists');
+select has_function('public', 'claim_reminders', array['uuid[]'], 'public.claim_reminders(uuid[]) exists');
+select has_function('private', 'claim_reminders_at', array['uuid[]', 'timestamp with time zone'], 'private.claim_reminders_at(uuid[], timestamptz) exists');
 select has_function('private', 'reminder_jobs', array['date', 'uuid[]'], 'private.reminder_jobs(date, uuid[]) exists');
 select ok((select prosecdef and proconfig = array['search_path=""'] from pg_proc where oid = p::regprocedure),
   p || ' runs as its owner with an empty search_path')
-from (values ('public.set_alert_setting(text, boolean)'), ('public.claim_reminders(uuid[], timestamptz)'),
+from (values ('public.set_alert_setting(text, boolean)'), ('public.claim_reminders(uuid[])'), ('private.claim_reminders_at(uuid[], timestamptz)'),
              ('private.send_reminders(timestamptz)'), ('private.reminder_jobs(date, uuid[])')) v (p);
 select ok((select relrowsecurity from pg_class where oid = t::regclass), t || ' has row-level security on')
 from (values ('public.alert_settings'), ('private.reminders_sent')) v (t);
@@ -175,14 +176,21 @@ create function pg_temp.posted_after(p_after bigint) returns jsonb language sql 
   select convert_from(body, 'utf8')::jsonb -> 'reminder_task_ids' from net.http_request_queue where id > p_after order by id desc limit 1;
 $$;
 create function pg_temp.last_post() returns bigint language sql as $$ select coalesce(max(id), 0) from net.http_request_queue $$;
--- Claims jobs as the service role (what send-alerts does), at p_now. The ids it won, or the refusal.
+-- Claims jobs as send-alerts does (public.claim_reminders is this at now()), at p_now. The ids it won, or the refusal.
 create function pg_temp.claim(p_ids uuid[], p_now timestamptz) returns text language plpgsql as $$
+begin
+  return private.claim_reminders_at(p_ids, p_now)::text;
+exception when others then
+  return sqlstate || ': ' || sqlerrm;
+end $$;
+-- Calls public.claim_reminders as the service role (send-alerts' key). The ids it won, or the refusal.
+create function pg_temp.claim_as_service(p_ids uuid[]) returns text language plpgsql as $$
 declare
   v uuid[];
 begin
   execute 'set local role service_role';
   begin
-    v := public.claim_reminders(p_ids, p_now);
+    v := public.claim_reminders(p_ids);
   exception when others then
     execute 'reset role';
     return sqlstate || ': ' || sqlerrm;
@@ -204,7 +212,7 @@ $$;
 
 -- Jobs booked for 25 Nov (tomorrow at 5 pm on the 24th): two to do, one done, one cancelled; one for the 26th; one ready now.
 select pg_temp.book(1, '2026-11-25', 'queued', 'cccccccc-2000-4000-8000-000000000001');
-select pg_temp.book(2, '2026-11-25', 'in_progress');
+select pg_temp.book(2, '2026-11-25', 'in_progress', 'cccccccc-2000-4000-8000-000000000001');
 select pg_temp.book(3, '2026-11-25', 'done');
 select pg_temp.book(4, '2026-11-25', 'cancelled');
 select pg_temp.book(5, '2026-11-26');
@@ -240,7 +248,8 @@ select is(pg_temp.claim(array[pg_temp.job(1), pg_temp.job(2), pg_temp.job(3), pg
 select is(pg_temp.claim(array[pg_temp.job(1), pg_temp.job(2)]::uuid[], '2026-11-24 04:13 UTC'), '{}', 'a replay wins nothing');
 select is(pg_temp.claim(array[pg_temp.job(1)]::uuid[], '2026-11-24 05:13 UTC'), '22023: Reminders go out at 5 pm at the yard.',
   'a claim outside the 5 pm hour is refused');
-select is(pg_temp.claim(null, '2026-11-24 04:13 UTC'), '22023: Send 1 to 200 job ids.', 'a claim with no ids is refused');
+select is(pg_temp.claim(null, '2026-11-24 04:13 UTC'), '22023: Send 1 to 100 job ids.', 'a claim with no ids is refused');
+select is(pg_temp.claim('{}', '2026-11-24 04:13 UTC'), '22023: Send 1 to 100 job ids.', 'a claim with an empty list is refused');
 select results_eq($$select task_id, day from private.reminders_sent where task_id::text like 'dddddddd-2000-%' order by task_id$$,
   $$values ('dddddddd-2000-4000-8000-000000000001'::uuid, '2026-11-25'::date), ('dddddddd-2000-4000-8000-000000000002', '2026-11-25')$$,
   'both are marked as reminded for the 25th');
@@ -271,23 +280,29 @@ update mark set at = pg_temp.last_post();
 select lives_ok($$select private.send_reminders('2026-09-27 04:00 UTC')$$, '04:00 UTC on 27 Sep (5 pm)');
 select is(pg_temp.posted_after((select at from mark)), to_jsonb(array[pg_temp.job(11)]), 'posts the job booked for 28 Sep');
 
--- At most 200 jobs a post, lowest id first; once those are claimed, the next run in the hour posts the rest.
+-- At most 100 jobs a post, lowest id first; once those are claimed, the next run in the hour posts the next 100.
 select pg_temp.book(n, '2026-10-21') from generate_series(100, 304) n;
 update mark set at = pg_temp.last_post();
 select lives_ok($$select private.send_reminders('2026-10-20 17:00 Pacific/Auckland')$$, 'a run with 205 jobs for tomorrow');
-select is(jsonb_array_length(pg_temp.posted_after((select at from mark))), 200, 'posts 200');
-select is(pg_temp.posted_after((select at from mark)) ->> 199, pg_temp.job(299), 'the first 200 by id');
+select is(jsonb_array_length(pg_temp.posted_after((select at from mark))), 100, 'posts 100');
+select is(pg_temp.posted_after((select at from mark)) ->> 99, pg_temp.job(199), 'the first 100 by id');
 select is(cardinality(pg_temp.claim(array(select jsonb_array_elements_text(pg_temp.posted_after((select at from mark))))::uuid[],
-  '2026-10-20 17:01 Pacific/Auckland')::uuid[]), 200, 'send-alerts claims all 200');
+  '2026-10-20 17:01 Pacific/Auckland')::uuid[]), 100, 'send-alerts claims all 100');
 update mark set at = pg_temp.last_post();
 select lives_ok($$select private.send_reminders('2026-10-20 17:10 Pacific/Auckland')$$, 'the next run');
+select is(pg_temp.posted_after((select at from mark)), to_jsonb(array(select pg_temp.job(n) from generate_series(200, 299) n)),
+  'posts the next 100');
+select is(cardinality(pg_temp.claim(array(select jsonb_array_elements_text(pg_temp.posted_after((select at from mark))))::uuid[],
+  '2026-10-20 17:11 Pacific/Auckland')::uuid[]), 100, 'which are claimed too');
+update mark set at = pg_temp.last_post();
+select lives_ok($$select private.send_reminders('2026-10-20 17:20 Pacific/Auckland')$$, 'the run after');
 select is(pg_temp.posted_after((select at from mark)), to_jsonb(array(select pg_temp.job(n) from generate_series(300, 304) n)),
-  'posts the other 5');
-select is(pg_temp.claim(array(select pg_temp.job(n)::uuid from generate_series(1, 201) n), '2026-10-20 17:11 Pacific/Auckland'),
-  '22023: Send 1 to 200 job ids.', 'a claim of more than 200 ids is refused');
+  'posts the last 5');
+select is(pg_temp.claim(array(select pg_temp.job(n)::uuid from generate_series(1, 101) n), '2026-10-20 17:21 Pacific/Auckland'),
+  '22023: Send 1 to 100 job ids.', 'a claim of more than 100 ids is refused');
 
 -- Without both Vault secrets nothing is posted (or claimed: only send-alerts claims).
-delete from vault.secrets where name = 'send_alerts_secret';
+select vault.update_secret(id, decrypted_secret, 'send_alerts_secret_off') from vault.decrypted_secrets where name = 'send_alerts_secret';
 select pg_temp.book(12, '2026-12-11');
 update mark set at = pg_temp.last_post();
 select lives_ok($$select private.send_reminders('2026-12-10 17:00 Pacific/Auckland')$$, 'a 5 pm run with no secret');
@@ -298,14 +313,18 @@ select is((select count(*)::int from private.reminders_sent where task_id = pg_t
 select is(has_function_privilege(r, 'public.set_alert_setting(text, boolean)', 'execute'), r = 'authenticated',
   r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute set_alert_setting')
 from (values ('public'), ('anon'), ('authenticated'), ('service_role')) w (r);
-select is(has_function_privilege(r, 'public.claim_reminders(uuid[], timestamptz)', 'execute'), r = 'service_role',
+select is(has_function_privilege(r, 'public.claim_reminders(uuid[])', 'execute'), r = 'service_role',
   r || (case when r = 'service_role' then ' can' else ' can''t' end) || ' execute claim_reminders')
 from (values ('public'), ('anon'), ('authenticated'), ('service_role')) w (r);
 select is(has_function_privilege(r, f, 'execute'), false, r || ' can''t execute ' || f)
 from (values ('public'), ('anon'), ('authenticated'), ('service_role')) w (r),
-     (values ('private.send_reminders(timestamptz)'), ('private.reminder_jobs(date, uuid[])')) g (f);
+     (values ('private.send_reminders(timestamptz)'), ('private.reminder_jobs(date, uuid[])'), ('private.claim_reminders_at(uuid[], timestamptz)')) g (f);
 select is(pg_temp.try_as('cccccccc-2000-4000-8000-000000000003', format('select public.claim_reminders(array[%L]::uuid[])', pg_temp.job(1))),
   '42501: permission denied for function claim_reminders', 'a signed-in manager can''t claim reminders');
+-- The service role reaches the claim through the wrapper, at the real time: refused outside 5 pm at the yard, and job 1
+-- (booked for a past day) is never won.
+select ok(pg_temp.claim_as_service(array[pg_temp.job(1)]::uuid[]) in ('22023: Reminders go out at 5 pm at the yard.', '{}'),
+  'the service role can call claim_reminders, which claims at the current time');
 select is(has_table_privilege(r, 'public.alert_settings', p), r in ('authenticated', 'service_role') and p = 'select',
   r || ' ' || p || ' on alert_settings')
 from (values ('anon'), ('authenticated'), ('service_role')) w (r), (values ('select'), ('insert'), ('update'), ('delete')) q (p);
@@ -314,7 +333,7 @@ from (values ('anon'), ('authenticated'), ('service_role')) w (r);
 
 -- 7. The stored function bodies are pure ASCII ------------------------------------------------------------------------
 select ok((select prosrc !~ '[^\x01-\x7f]' from pg_proc where oid = p::regprocedure), p || ' is pure ASCII')
-from (values ('public.set_alert_setting(text, boolean)'), ('public.claim_reminders(uuid[], timestamptz)'),
+from (values ('public.set_alert_setting(text, boolean)'), ('public.claim_reminders(uuid[])'), ('private.claim_reminders_at(uuid[], timestamptz)'),
              ('private.send_reminders(timestamptz)'), ('private.reminder_jobs(date, uuid[])')) v (p);
 
 select * from finish();
