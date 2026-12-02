@@ -25,3 +25,19 @@ test('an address that does not exist goes to the start, with a skip link and a t
   await expect(page.getByRole('link', { name: 'Skip to content' })).toBeAttached()
   await expect(page).toHaveTitle('Ottobay')
 })
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`the header logo is named, follows the ${theme} theme and downloads no logo file`, async ({ page }) => {
+    const files: string[] = []
+    page.on('request', (r) => /ottobay-logo/.test(r.url()) && files.push(r.url()))
+    await page.addInitScript((t) => localStorage.setItem('gb-appearance', t), theme)
+    await page.goto('/')
+    await page.getByRole('button', { name: /^Eyad/ }).click()
+    const logo = page.locator('header').getByRole('img', { name: 'Ottobay' })
+    await expect(logo).toBeVisible()
+    // The "otto" letters: white on dark, the ink colour on light.
+    const letters = await logo.locator('.logo-ink').evaluate((el) => getComputedStyle(el).stroke)
+    expect(letters).toBe(theme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(14, 27, 36)')
+    expect(files).toEqual([])
+  })
+}

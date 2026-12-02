@@ -5,6 +5,7 @@ import { can, canManageStaff, isAdmin } from '../domain/permissions.ts'
 import type { ShiftStatus, Staff } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
 import { FeedbackInboxLink, NewReplyDot } from './FeedbackMenuBits.tsx'
+import Logo from './Logo.tsx'
 import RegoSearch from './RegoSearch.tsx'
 import { useFeedbackSignals } from '../lib/feedbackSignals.ts'
 
@@ -50,8 +51,7 @@ export default function Header() {
     <header className="border-b border-line bg-surface px-4 md:px-8">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:pb-0">
         <Link to="/" className="flex items-center gap-3 pointer-coarse:min-h-11">
-          <img src="/brand/ottobay-logo.svg" alt="Ottobay" width={110} height={33} className="logo-light" />
-          <img src="/brand/ottobay-logo-reversed.svg" alt="Ottobay" width={110} height={33} className="logo-dark" />
+          <Logo width={110} />
         </Link>
         {me && (
           <>

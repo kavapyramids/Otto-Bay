@@ -23,6 +23,7 @@ The wordmark is drawn with one stroke weight. The o's are wheels with a teal hub
 | `ottobay-apple-touch-icon.png` | 180px, square corners (iOS rounds it). |
 
 Rules:
+- In the app the wordmark is drawn inline (`src/components/Logo.tsx`, same paths, colours `--logo-ink` and `--logo-accent` in `src/index.css`, the two files' exact colours), so only one logo is ever fetched and it follows Light, Dark and Match my device. Keep it in step with the files above.
 - Keep clear space around the logo equal to one wheel's width.
 - Smallest sizes: wordmark 96px wide, wheel 16px.
 - Don't recolour, stretch, outline, add shadows or retype it. The files are drawn paths, not text.

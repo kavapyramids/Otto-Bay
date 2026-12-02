@@ -150,15 +150,23 @@
   --color-overdue-tint: #45161a;
   color-scheme: dark;
 }
-/* The header logo: the reversed one on dark. */
-.logo-dark {
-  display: none;
+/* The logo (components/Logo.tsx) is inline, coloured by these. They are the brand files' exact colours, not the UI tokens. */
+:root {
+  --logo-ink: #0e1b24;
+  --logo-accent: #0a7c86;
 }
-:root[data-theme='dark'] .logo-light {
-  display: none;
+:root[data-theme='dark'] {
+  --logo-ink: #ffffff;
+  --logo-accent: #3dd6d0;
 }
-:root[data-theme='dark'] .logo-dark {
-  display: inline;
+.logo-ink {
+  stroke: var(--logo-ink);
+}
+.logo-accent {
+  stroke: var(--logo-accent);
+}
+.logo-hub {
+  fill: var(--logo-accent);
 }
 
 @layer base {
