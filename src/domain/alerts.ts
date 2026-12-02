@@ -23,9 +23,10 @@ export const MAX_ALERTS = 3
 
 /**
  * The alerts for `me` from one reload. `before` is null on the first load, which never alerts. The banner always shows
- * (it's the board); the phone switches in `settings` decide the sound and the system notification.
+ * (it's the board); the phone switches in `settings` decide the sound and the system notification. Null (not loaded
+ * yet): quiet.
  */
-export function alertsFor(me: Staff, before: AppState | null, after: AppState, now: Date, settings: AlertSettings = DEFAULT_ALERT_SETTINGS): Alert[] {
+export function alertsFor(me: Staff, before: AppState | null, after: AppState, now: Date, settings: AlertSettings | null = DEFAULT_ALERT_SETTINGS): Alert[] {
   if (!before) return []
   const seen = new Set(before.log.map(entryId))
   const topBefore = upNext(before.tasks, before.staff, me.id, now)[0]?.id
@@ -34,7 +35,7 @@ export function alertsFor(me: Staff, before: AppState | null, after: AppState, n
     if (seen.has(entryId(e))) continue
     const alert = alertFor(me, e, { tasks: after.tasks, staff: after.staff, topBefore: e.taskId === topBefore, now })
     if (!alert) continue
-    const notify = pushWanted(settings, alert.kind)
+    const notify = settings !== null && pushWanted(settings, alert.kind)
     alerts.push({ id: entryId(e), text: alert.text, sound: alert.sound && notify, notify })
   }
   if (alerts.length <= MAX_ALERTS) return alerts

@@ -27,8 +27,19 @@ const valueOf = (p: MyProfile, s: Switch): boolean => (s === 'email_ready' ? p.e
 const withValue = (p: MyProfile, s: Switch, on: boolean): MyProfile =>
   s === 'email_ready' ? { ...p, emailReadyAlerts: on } : { ...p, alerts: { ...p.alerts, [s]: on } }
 
+interface ToggleProps {
+  id: string
+  label: string
+  on: boolean
+  disabled: boolean
+  /** Its save is in flight: taps are ignored until it lands. aria-disabled, not disabled, so keyboard focus stays on it. */
+  busy: boolean
+  note?: string
+  onFlip: (on: boolean) => void
+}
+
 /** An on/off switch: a checkbox with the switch role, 44px tall, with the word On or Off beside it. */
-function Toggle({ id, label, on, disabled, note, onFlip }: { id: string; label: string; on: boolean; disabled: boolean; note?: string; onFlip: (on: boolean) => void }) {
+function Toggle({ id, label, on, disabled, busy, note, onFlip }: ToggleProps) {
   return (
     <label htmlFor={id} className={`flex min-h-11 items-center justify-between gap-3 font-semibold ${disabled ? 'text-ink-muted' : ''}`}>
       <span>{label}</span>
@@ -42,9 +53,11 @@ function Toggle({ id, label, on, disabled, note, onFlip }: { id: string; label: 
           role="switch"
           checked={on}
           disabled={disabled}
+          aria-disabled={busy || undefined}
+          aria-busy={busy || undefined}
           aria-describedby={disabled ? note : undefined}
-          onChange={(e) => onFlip(e.target.checked)}
-          className="relative h-6 w-11 cursor-pointer appearance-none rounded-full border border-field bg-surface-alt transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4.5 before:rounded-full before:bg-field before:transition-transform before:content-[''] checked:border-brand checked:bg-brand checked:before:translate-x-5 checked:before:bg-on-brand disabled:cursor-not-allowed disabled:opacity-50"
+          onChange={(e) => !busy && onFlip(e.target.checked)}
+          className="relative h-6 w-11 cursor-pointer appearance-none rounded-full border border-field bg-surface-alt transition-colors before:absolute before:top-0.5 before:left-0.5 before:size-4.5 before:rounded-full before:bg-field before:transition-transform before:content-[''] checked:border-brand checked:bg-brand checked:before:translate-x-5 checked:before:bg-on-brand disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-wait aria-disabled:opacity-50"
         />
       </span>
     </label>
@@ -59,7 +72,9 @@ function Toggle({ id, label, on, disabled, note, onFlip }: { id: string; label: 
 export default function AlertCards() {
   const { me, store } = useApp()
   const { profile, setProfile, loadError, retry } = useMyProfile()
-  const [phoneOn, setPhoneOn] = useState(false)
+  // Null until AlertsSetup has said, so the "turn on alerts" note never flashes up on the way in.
+  const [phoneOn, setPhoneOn] = useState<boolean | null>(null)
+  const [saving, setSaving] = useState<ReadonlySet<Switch>>(new Set())
   const [problem, setProblem] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   if (!me) return null
@@ -70,6 +85,7 @@ export default function AlertCards() {
     if (!me) return
     // Only this switch moves, so two quick taps on different switches don't undo each other.
     setProfile((p) => p && withValue(p, s, on))
+    setSaving((old) => new Set(old).add(s))
     setProblem(null)
     setSaved(null)
     try {
@@ -80,24 +96,33 @@ export default function AlertCards() {
     } catch (e) {
       setProfile((p) => p && withValue(p, s, !on))
       setProblem(words(e))
+    } finally {
+      setSaving((old) => new Set([...old].filter((x) => x !== s)))
     }
   }
 
   const toggle = (s: Switch, disabled: boolean, note: string) =>
-    profile && <Toggle key={s} id={`switch-${s}`} label={SWITCHES[s].label} on={valueOf(profile, s)} disabled={disabled} note={note} onFlip={(on) => void flip(s, on)} />
+    profile && (
+      <Toggle key={s} id={`switch-${s}`} label={SWITCHES[s].label} on={valueOf(profile, s)} disabled={disabled} busy={saving.has(s)} note={note} onFlip={(on) => void flip(s, on)} />
+    )
+  const loading = !profile && !loadError && <p className="text-sm text-ink-muted">Getting your switches.</p>
 
   return (
     <>
       {/* id "alerts" keeps the old /profile#alerts links working. */}
       <Section id="alerts" title="Phone notifications">
-        <p className="text-sm text-ink-muted">Set for each phone or computer you use.</p>
+        <p className="text-sm text-ink-muted">
+          Set for each phone or computer you use. While the app is open, alerts always show on the board; these switches set the
+          sound and the phone notifications.
+        </p>
         <AlertsSetup onChange={setPhoneOn} />
+        {loading}
         {profile && (
           <div className="divide-y divide-line border-t border-line">
-            {switches.push.map((s) => toggle(s, !phoneOn, 'phone-off-note'))}
+            {switches.push.map((s) => toggle(s, phoneOn !== true, 'phone-off-note'))}
           </div>
         )}
-        {profile && !phoneOn && (
+        {profile && phoneOn === false && (
           <p id="phone-off-note" className="text-sm text-ink-muted">
             Turn on alerts for this device to choose which ones you get.
           </p>
@@ -105,6 +130,7 @@ export default function AlertCards() {
       </Section>
       {!isAdmin(me) && (
         <Section id="email-alerts" title="Email notifications">
+          {loading}
           {profile && (
             <div className="divide-y divide-line">{switches.email.map((s) => toggle(s, !workEmail, 'email-alerts-note'))}</div>
           )}

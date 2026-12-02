@@ -11,18 +11,18 @@ const BANNER_MS = 10_000
 /** Set when someone turned alerts off on this device, so they aren't quietly turned back on. */
 const PUSH_OFF_KEY = 'groomers-bay-push-off'
 
-/**
- * Watches every reload (Realtime, another tab, or the person's own write) and turns what changed into banners,
- * a chime for groomers, and a system notification when the app is in the background. The rules are in domain/alerts.ts.
- */
 /** Sent by the Settings page after a phone switch is saved, so the open app follows it straight away. */
 export const ALERT_SETTINGS_CHANGED = 'ottobay-alert-settings-changed'
 
-/** The signed-in person's phone switches. Until they load (or if they can't), the defaults: everything on, as before the switches. */
-function useAlertSettings(): AlertSettings {
+/**
+ * The signed-in person's phone switches, or null until they have loaded (the app stays quiet till then rather than guess).
+ * If they can't be read, the defaults (everything on, as before the switches), the same as send-alerts.
+ */
+function useAlertSettings(): AlertSettings | null {
   const { me, store } = useApp()
   const meId = me?.id
-  const [settings, setSettings] = useState<AlertSettings>(DEFAULT_ALERT_SETTINGS)
+  // Kept with whose they are, so a different person signing in on this device starts quiet again.
+  const [loaded, setLoaded] = useState<{ meId: string; settings: AlertSettings } | null>(null)
   useEffect(() => {
     if (!meId) return
     let live = true
@@ -30,10 +30,9 @@ function useAlertSettings(): AlertSettings {
       Promise.resolve()
         .then(() => store.myProfile(meId))
         .then(
-        (p) => live && setSettings(p.alerts),
-        // Deliberate: a failed load keeps the last switches; the banners still show either way.
-        () => {},
-      )
+          (p) => live && setLoaded({ meId, settings: p.alerts }),
+          () => live && setLoaded((old) => (old?.meId === meId ? old : { meId, settings: DEFAULT_ALERT_SETTINGS })),
+        )
     void load()
     window.addEventListener(ALERT_SETTINGS_CHANGED, load)
     return () => {
@@ -41,9 +40,14 @@ function useAlertSettings(): AlertSettings {
       window.removeEventListener(ALERT_SETTINGS_CHANGED, load)
     }
   }, [meId, store])
-  return settings
+  return loaded && loaded.meId === meId ? loaded.settings : null
 }
 
+/**
+ * Watches every reload (Realtime, another tab, or the person's own write) and turns what changed into banners,
+ * a chime for groomers, and a system notification when the app is in the background. The rules are in domain/alerts.ts;
+ * the person's phone switches decide the chime and the system notification, never the banner.
+ */
 export function AlertBanners() {
   const { state, me } = useApp()
   const settings = useAlertSettings()
@@ -52,7 +56,8 @@ export function AlertBanners() {
 
   useEffect(() => {
     if (!me) return
-    // A different person signing in on this device starts fresh: no alerts about what happened before.
+    // A different person signing in on this device starts fresh: no alerts about what happened before. A run for new
+    // switches only (same state) finds nothing new, so switches apply from the next change.
     const before = last.current?.meId === me.id ? last.current.state : null
     last.current = { meId: me.id, state }
     const fresh = alertsFor(me, before, state, new Date(), settings)
@@ -60,9 +65,7 @@ export function AlertBanners() {
     setShown((old) => [...old.filter((a) => !fresh.some((f) => f.id === a.id)), ...fresh].slice(-MAX_ALERTS))
     if (fresh.some((a) => a.sound)) chime()
     for (const a of fresh) if (a.notify) void systemNotify(a.text, a.id)
-    // Only a new state makes alerts; a change of switches applies from the next one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state, me])
+  }, [state, me, settings])
 
   const dismiss = (id: string) => setShown((old) => old.filter((a) => a.id !== id))
 

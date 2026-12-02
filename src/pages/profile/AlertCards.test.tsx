@@ -125,10 +125,35 @@ describe('Settings alert switches', () => {
     show('eyad', { store: { setAlertSetting } })
     await screen.findAllByRole('switch')
     await userEvent.setup().click(sw('Phone notifications', 'Reminder: jobs booked for tomorrow'))
-    // It follows the tap straight away.
-    expect(sw('Phone notifications', 'Reminder: jobs booked for tomorrow').checked).toBe(false)
+    // It follows the tap straight away, and ignores more taps until the save lands (it keeps focus: aria-disabled).
+    const box = sw('Phone notifications', 'Reminder: jobs booked for tomorrow')
+    expect(box.checked).toBe(false)
+    expect(box.getAttribute('aria-disabled')).toBe('true')
+    expect(box.disabled).toBe(false)
+    await userEvent.setup().click(box)
+    expect(setAlertSetting).toHaveBeenCalledOnce()
     fail(new Error('This login is turned off. Ask Tracy or RJ.'))
     expect((await screen.findByRole('alert')).textContent).toBe('This login is turned off. Ask Tracy or RJ.')
     await waitFor(() => expect(sw('Phone notifications', 'Reminder: jobs booked for tomorrow').checked).toBe(true))
+    expect(sw('Phone notifications', 'Reminder: jobs booked for tomorrow').hasAttribute('aria-disabled')).toBe(false)
+  })
+
+  it('says it is getting the switches until they arrive, with no empty box and no "turn on" note', async () => {
+    let arrive: (p: MyProfile) => void = () => {}
+    show('eyad', { phone: false, store: { myProfile: () => new Promise<MyProfile>((done) => (arrive = done)) } })
+    await waitFor(() => expect(within(card('Phone notifications')).getByText('Getting your switches.')).toBeTruthy())
+    expect(within(card('Email notifications')).getByText('Getting your switches.')).toBeTruthy()
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.queryByText(/Turn on alerts for this device/)).toBeNull()
+    arrive(PROFILE)
+    await screen.findAllByRole('switch')
+    expect(screen.queryByText('Getting your switches.')).toBeNull()
+    expect(screen.getByText('Turn on alerts for this device to choose which ones you get.')).toBeTruthy()
+  })
+
+  it('says the banners always show in the app and the switches set sound and phone notifications', async () => {
+    show('eyad')
+    await screen.findAllByRole('switch')
+    expect(within(card('Phone notifications')).getByText(/alerts always show on the board; these switches set the sound and the phone notifications/)).toBeTruthy()
   })
 })

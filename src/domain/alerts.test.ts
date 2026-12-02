@@ -129,6 +129,10 @@ describe('alertsFor and the phone switches (2 Dec 2026)', () => {
     expect(alert).toMatchObject({ text: 'New job from Rosie: Groom car GBA202, done by 3:00 pm', sound: false, notify: false })
   })
 
+  it('until the switches have loaded (null) the banner shows, quietly', () => {
+    expect(alertsFor(who('eyad'), base, created, NOW, null)[0]).toMatchObject({ sound: false, notify: false })
+  })
+
   it('another kind is not affected', () => {
     const started = after(created, { ...groom, status: 'in_progress' }, 'eyad', 'started', 2)
     expect(alertsFor(who('rosie'), created, started, NOW, offNewJobs)[0]).toMatchObject({ notify: true })
