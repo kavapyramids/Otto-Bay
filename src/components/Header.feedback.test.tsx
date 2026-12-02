@@ -17,18 +17,22 @@ async function openMenu(who: string, store: DataStore = sharedStore(undefined, {
 }
 
 describe('the name menu and feedback', () => {
-  it('everyone gets Send feedback; only the admin gets Feedback inbox', async () => {
+  it('everyone gets Profile, Settings and Sign out (no Send feedback); only the admin gets Feedback inbox', async () => {
     await openMenu('rosie')
-    expect(screen.getByRole('link', { name: 'Send feedback' }).getAttribute('href')).toBe('/feedback')
+    expect(screen.getByRole('link', { name: 'Profile' }).getAttribute('href')).toBe('/profile')
+    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/profile/settings')
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
+    expect(screen.getByRole('separator')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Send feedback' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Feedback inbox' })).toBeNull()
     cleanup()
     await openMenu('karlos')
     expect(await screen.findByRole('link', { name: 'Feedback inbox' })).toBeTruthy()
   })
 
-  it('Eyad, as a groomer, gets Send feedback but no Feedback inbox', async () => {
+  it('Eyad, as a groomer, gets his status buttons and Settings but no Feedback inbox', async () => {
     await openMenu('eyad')
-    expect(screen.getByRole('link', { name: 'Send feedback' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Feedback inbox' })).toBeNull()
   })
 
@@ -36,7 +40,7 @@ describe('the name menu and feedback', () => {
     const store = sharedStore(undefined, { admin: true })
     await store.sendFeedback('rosie', { body: 'Slow', anonymous: false, kind: null })
     await openMenu('rosie', store)
-    await screen.findByRole('link', { name: 'Send feedback' })
+    await screen.findByRole('link', { name: 'Settings' })
     expect(screen.queryByText('new reply to your feedback')).toBeNull()
     cleanup()
     const [{ id }] = await store.feedbackInbox('karlos')
@@ -46,7 +50,7 @@ describe('the name menu and feedback', () => {
     cleanup()
     await store.markFeedbackSeen('rosie')
     await openMenu('rosie', store)
-    await screen.findByRole('link', { name: 'Send feedback' })
+    await screen.findByRole('link', { name: 'Settings' })
     expect(screen.queryByText('new reply to your feedback')).toBeNull()
   })
 })
@@ -61,8 +65,8 @@ describe('the name menu after someone else signs in', () => {
     expect(await screen.findByRole('link', { name: 'Feedback inbox' })).toBeTruthy()
     switchTo('rosie')
     const rosie = await screen.findByRole('button', { name: /^Rosie/ })
-    if (!screen.queryByRole('link', { name: 'Send feedback' })) await user.click(rosie)
-    expect(screen.getByRole('link', { name: 'Send feedback' })).toBeTruthy()
+    if (!screen.queryByRole('link', { name: 'Settings' })) await user.click(rosie)
+    expect(screen.getByRole('link', { name: 'Settings' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Feedback inbox' })).toBeNull()
   })
 })

@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
 import { dayLabel } from '../domain/calendar.ts'
 import { unseenCount, type FeedbackItem } from '../domain/feedback.ts'
 import { FEEDBACK_SEEN_EVENT } from '../lib/feedbackSignals.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 import { KindChip, ReplyList, StatusChip } from './FeedbackBits.tsx'
-import { BTN } from './TaskCard.tsx'
 
 /**
  * The "My feedback" section on Profile: your own named feedback, its status and the replies. Opening it marks the
@@ -70,9 +68,6 @@ function MyFeedbackList() {
           ))}
         </ul>
       )}
-      <Link to="/feedback" className={`${BTN} inline-flex min-h-11 items-center`}>
-        Send feedback
-      </Link>
     </>
   )
 }

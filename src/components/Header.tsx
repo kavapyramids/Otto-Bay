@@ -1,10 +1,10 @@
-import { CalendarDays, ChartColumn, ChevronDown, LayoutDashboard, ListChecks, Map, Search, Users, type LucideIcon } from 'lucide-react'
+import { CalendarDays, ChartColumn, ChevronDown, LayoutDashboard, ListChecks, LogOut, Map, Search, SlidersHorizontal, User, Users, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { can, canManageStaff, isAdmin } from '../domain/permissions.ts'
 import type { ShiftStatus, Staff } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
-import { FeedbackMenuLinks, NewReplyDot } from './FeedbackMenuBits.tsx'
+import { FeedbackInboxLink, NewReplyDot } from './FeedbackMenuBits.tsx'
 import RegoSearch from './RegoSearch.tsx'
 import { useFeedbackSignals } from '../lib/feedbackSignals.ts'
 
@@ -91,7 +91,7 @@ export default function Header() {
   )
 }
 
-/** The name button (initial, name, a groomer's status) and its small menu: shift status, Profile, Sign out or Switch person. */
+/** The name button (initial, name, a groomer's status) and its small menu: shift status, Profile, Settings, Sign out or Switch person. */
 function AccountMenu({ me }: { me: Staff }) {
   const { authKind, signOut, act } = useApp()
   const [open, setOpen] = useState(false)
@@ -171,11 +171,18 @@ function AccountMenu({ me }: { me: Staff }) {
             </div>
           )}
           <Link to="/profile" onClick={close} className={item}>
+            <User className="mr-3 size-5 text-ink-muted" aria-hidden />
             Profile
             {unseen > 0 && <NewReplyDot className="ml-2" />}
           </Link>
-          <FeedbackMenuLinks canRead={canRead} close={close} className={item} />
+          <Link to="/profile/settings" onClick={close} className={item}>
+            <SlidersHorizontal className="mr-3 size-5 text-ink-muted" aria-hidden />
+            Settings
+          </Link>
+          <FeedbackInboxLink canRead={canRead} close={close} className={item} />
+          <div role="separator" className="my-1 border-t border-line" />
           <button type="button" onClick={() => void signOut()} className={item}>
+            <LogOut className="mr-3 size-5 text-ink-muted" aria-hidden />
             {authKind === 'pin' ? 'Sign out' : 'Switch person'}
           </button>
         </div>

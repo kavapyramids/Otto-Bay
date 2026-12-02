@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { justAfterYardMidnight, openAccountMenu, switchPerson, yardDayAhead } from './helpers.ts'
+import { justAfterYardMidnight, openAccountMenu, openProfilePage, switchPerson, yardDayAhead } from './helpers.ts'
 
 /** Phase 15: feedback (demo store). Rosie sends, the demo admin (Karlos, signed in as the admin, opened with ?admin) reads and replies. Eyad is a plain groomer and reads nothing. */
 
@@ -20,8 +20,8 @@ const dot = (page: Page) => page.locator('#account-button').getByText('new reply
 test('a named send, a reply and a status from a reader, and the sender sees the dot, the reply and the status', async ({ page }) => {
   await page.goto('/?admin')
   await signInAs(page, 'Rosie')
-  await menuLink(page, 'Send feedback')
-  await expect(page.getByRole('heading', { name: 'Send feedback', level: 1 })).toBeVisible()
+  await openProfilePage(page, 'Feedback')
+  await expect(page.getByRole('heading', { name: 'Send feedback', level: 2 })).toBeVisible()
   await page.getByRole('radio', { name: 'Bug' }).check()
   await page.getByLabel('Your feedback').fill('The map is slow on my phone')
   await expect(page.getByText('27 / 1000')).toBeVisible()
@@ -45,7 +45,7 @@ test('a named send, a reply and a status from a reader, and the sender sees the 
 
   await signInAs(page, 'Rosie')
   await expect(dot(page)).toHaveCount(1)
-  await menuLink(page, 'Profile')
+  await openProfilePage(page, 'Feedback')
   const mine = page.locator('#my-feedback')
   await expect(mine.getByText('The map is slow on my phone')).toBeVisible()
   await expect(mine.getByText('Working on it', { exact: true })).toBeVisible()
@@ -61,7 +61,7 @@ test('an anonymous send shows the notice and the same thanks, is not in the send
   await page.clock.install({ time: Date.now() })
   await page.goto('/?admin')
   await signInAs(page, 'Martin')
-  await menuLink(page, 'Send feedback')
+  await openProfilePage(page, 'Feedback')
   await page.getByLabel('Your feedback').fill('Please tell us sooner when the yard changes')
   await page.getByRole('checkbox', { name: 'Keep it anonymous' }).check()
   await expect(page.getByText("Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you. The people who run Ottobay's servers could still work out when it was sent and who sent it.")).toBeVisible()
@@ -69,7 +69,7 @@ test('an anonymous send shows the notice and the same thanks, is not in the send
   await expect(page.getByRole('status')).toHaveText("Thanks. We've got it. Replies to named feedback show under My feedback on your Profile.")
   await expect(page.getByRole('link', { name: 'See My feedback' })).toBeVisible()
 
-  await menuLink(page, 'Profile')
+  await openProfilePage(page, 'Feedback')
   await expect(page.locator('#my-feedback').getByText("Nothing sent yet. Anonymous feedback isn't listed here.")).toBeVisible()
 
   // The same yard day: the reader doesn't see it yet, and the inbox says when it will show.
@@ -94,7 +94,8 @@ test('only the admin reads feedback: Eyad and Rosie have no inbox link and are s
   for (const name of ['Rosie', 'Eyad']) {
     await signInAs(page, name)
     await openAccountMenu(page)
-    await expect(page.locator('#account-menu').getByRole('link', { name: 'Send feedback' })).toBeVisible()
+    await expect(page.locator('#account-menu').getByRole('link', { name: 'Settings' })).toBeVisible()
+    await expect(page.locator('#account-menu').getByRole('link', { name: 'Send feedback' })).toHaveCount(0)
     await expect(page.locator('#account-menu').getByRole('link', { name: 'Feedback inbox' })).toHaveCount(0)
     await page.goto('/feedback/inbox')
     await expect(page).not.toHaveURL(/feedback\/inbox/)

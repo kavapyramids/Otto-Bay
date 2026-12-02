@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Navigate } from 'react-router'
+import { Navigate, useLocation } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
@@ -8,6 +8,7 @@ import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
 import { ROLE_NAME } from '../lib/status.ts'
+import { safeReturnPath } from '../lib/returnPath.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 
@@ -17,7 +18,9 @@ import { useApp } from '../state.tsx'
  */
 export default function Home() {
   const { me, authKind } = useApp()
-  if (me) return <Navigate to={me.role === 'groomer' ? '/yards' : '/office'} replace />
+  const { state } = useLocation() as { state: { from?: unknown } | null }
+  // A signed-out link (like the ready email's) comes back here after sign-in, but only to a path inside the app.
+  if (me) return <Navigate to={safeReturnPath(state?.from) ?? (me.role === 'groomer' ? '/yards' : '/office')} replace />
   return authKind === 'pin' ? <PinSignIn /> : <PickPerson />
 }
 

@@ -1,9 +1,10 @@
 import { X } from 'lucide-react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { AlertBanners } from './components/Alerts.tsx'
 import Header from './components/Header.tsx'
 import Tour from './components/Tour.tsx'
+import { clearSessionEnded, markSessionEnded, sessionEnded } from './lib/sessionEnded.ts'
 import { useApp } from './state.tsx'
 
 /** The tab title for each address ("Office - Ottobay"); Home is just the name. */
@@ -16,17 +17,33 @@ const TITLES: Record<string, string> = {
   '/history': 'History',
   '/staff': 'Staff',
   '/profile': 'Profile',
+  '/profile/you': 'Profile',
+  '/profile/settings': 'Settings',
+  '/profile/feedback': 'Feedback',
+  '/profile/about': 'About',
   '/reset-pin': 'Choose a new PIN',
 }
 
 export default function App() {
   const { me, error, clearError } = useApp()
-  const { pathname } = useLocation()
+  const { pathname, search, hash } = useLocation()
+  // True once someone has been signed in on this screen. A person who signs out is not sent back to where they were.
+  const [hadMe, setHadMe] = useState(false)
+  if (me && !hadMe) setHadMe(true)
+  // The same fact for a shared tablet that was reloaded since: kept in sessionStorage, cleared by the next sign-in.
   useEffect(() => {
-    document.title = TITLES[pathname] ? `${TITLES[pathname]} - Ottobay` : 'Ottobay'
-  }, [pathname])
-  // The Forgot PIN link's page is for people who can't sign in.
-  if (!me && pathname !== '/' && pathname !== '/reset-pin') return <Navigate to="/" replace />
+    if (me) clearSessionEnded()
+    else if (hadMe) markSessionEnded()
+  }, [me, hadMe])
+  const title = TITLES[pathname.replace(/\/+$/, '') || '/']
+  useEffect(() => {
+    document.title = title ? `${title} - Ottobay` : 'Ottobay'
+  }, [title])
+  // The Forgot PIN link's page is for people who can't sign in. (Its route is case-sensitive, so /Reset-Pin is not exempt.)
+  if (!me && pathname !== '/' && pathname !== '/reset-pin') {
+    const remember = !hadMe && !sessionEnded()
+    return <Navigate to="/" replace state={remember ? { from: `${pathname}${search}${hash}` } : null} />
+  }
 
   return (
     <div className="flex min-h-screen flex-col">

@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openTab, switchPerson } from './helpers.ts'
+import { openProfilePage, openTab, switchPerson } from './helpers.ts'
 
 /** Phase 13: the KP admin (demo store only, switched on with ?admin on the first page load). */
 
@@ -23,8 +23,7 @@ test('the admin has six tabs, works an Any groomer job, and no manager can see i
   await expect(page.getByRole('heading', { name: /^Done today/ })).toBeVisible()
 
   // Its profile says who manages it.
-  await page.locator('#account-button').click()
-  await page.getByRole('link', { name: 'Profile' }).click()
+  await openProfilePage(page, 'Profile')
   await expect(page.getByText('This login is managed by KP Enterprise. Change your PIN below.')).toBeVisible()
 
   // A manager sees no admin on the Staff page or in the For picker. (The Profile page has its own Switch person button, so leave it first.)
