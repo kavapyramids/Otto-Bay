@@ -26,7 +26,7 @@ import { emailSetUp, sendEmail } from '../_shared/email.ts'
 import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { CODE_WRONG, newResetToken, newSignInCode, readForgot, resetRefusal, signInCodeEmail, tokenHash } from './logic.ts'
 
-/** Lets the email go out after the reply, so a known email takes no longer to answer than an unknown one. */
+/** Supabase's hook for finishing work after the reply; not there when the code runs outside Supabase (tests, local checks). */
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
 
 /** Same as send-alerts: the production address when APP_URL isn't set. */
