@@ -4,7 +4,7 @@ import { unseenCount } from '../domain/feedback.ts'
 import type { Staff } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
 
-/** Profile sends this once it has marked replies seen, so the name menu dot goes without waiting for the next refresh. */
+/** My feedback (Profile > Feedback) sends this once it has marked replies seen, so the name menu dot goes without waiting for the next refresh. */
 export const FEEDBACK_SEEN_EVENT = 'ottobay:feedback-seen'
 
 const NONE = { canRead: false, unseen: 0 }
@@ -17,8 +17,8 @@ export interface FeedbackSignals {
 }
 
 /**
- * The name menu two feedback facts: whether to show Feedback inbox, and how many replies are unseen (the dot).
- * Loaded on sign-in, on window focus, on each route change and when Profile marks replies seen. No polling.
+ * The name menu's two feedback facts: whether to show Feedback inbox, and how many replies are unseen (the dot).
+ * Loaded on sign-in, on window focus, on each route change and when My feedback marks replies seen. No polling.
  * A failed load leaves the last answer: the dot is a convenience, so it never shows an error.
  */
 export function useFeedbackSignals(me: Staff): FeedbackSignals {

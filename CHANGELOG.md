@@ -17,6 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **The name menu** is now your shift status (groomers), Profile, Settings, a divider and Sign out. "Send feedback" moved into the Profile nav. Feedback inbox stays for readers. The new-reply dot shows on the Feedback item
 - **Old links still work:** `/feedback`, `/pin`, `/profile#change-pin`, `#my-feedback`, `#alerts`, `#appearance`, `#tour`. The Change PIN link on the Staff page now shows only for real (PIN) sign-ins
 - **A signed-out link comes back after sign-in:** open `/yards?car=REGO` while signed out, sign in, and you land on that page. Only a path inside the app is accepted
+- **Return after sign-in is stricter:** the saved address is refused if it is the Forgot PIN page by any spelling (case, percent-encoding, trailing slash), has dot segments, a bad percent-encoding, or any space or control character. The Forgot PIN route is case-sensitive. After a sign-out or an expired session on a screen (kept in `sessionStorage`, survives a reload) no address is saved until the next sign-in, so the next person never lands on the last person's page
+- The page heading on a laptop is now the page name (Settings, Feedback, About), as on a phone. Moving between Profile pages puts focus on the heading and scrolls to the top. "Need help? Ask Tracy or RJ." on About shows only to groomers and sales
 - No database or Edge Function change. Detail in `docs/handoffs/profile-settings.md`
 
 ### Phase 20: phone alerts on live and a first-time tour (built 1 Dec 2026 on branch `phase-20-alerts-tour`; not pushed, not live)

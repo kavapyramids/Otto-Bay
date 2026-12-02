@@ -1,6 +1,6 @@
 import { ArrowLeft, ChevronRight, Info, LogOut, MessageSquare, SlidersHorizontal, User, type LucideIcon } from 'lucide-react'
-import { useEffect } from 'react'
-import { Link, NavLink, Navigate, Outlet, useLocation } from 'react-router'
+import { useEffect, useRef } from 'react'
+import { Link, NavLink, Navigate, Outlet, useLocation, useOutletContext } from 'react-router'
 import { NewReplyDot } from '../../components/FeedbackMenuBits.tsx'
 import PageHead from '../../components/PageHead.tsx'
 import { BTN } from '../../components/TaskCard.tsx'
@@ -107,10 +107,15 @@ export function ProfileIndex() {
   return me ? <Index me={me} /> : null
 }
 
+/** What the layout hands its pages: the count of unseen feedback replies (loaded once, in the layout). */
+interface ProfileContext {
+  unseen: number
+}
+
 function Index({ me }: { me: Staff }) {
   const { hash } = useLocation()
   const wide = useMedia(WIDE)
-  const { unseen } = useFeedbackSignals(me)
+  const { unseen } = useOutletContext<ProfileContext>()
   const moved = legacyProfilePath(hash)
   if (moved) return <Navigate to={moved} replace />
   if (wide) return <YouPage />
@@ -140,8 +145,18 @@ function Layout({ me }: { me: Staff }) {
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
   }, [pathname, hash, wide])
-  const atList = pathname.replace(/\/+$/, '') === '/profile'
-  const title = wide || atList ? 'Profile' : (ITEMS.find((i) => i.to === pathname)?.label ?? 'Profile')
+  // Moving to another Profile page (not the first draw, not a #section link) starts at its title, for a keyboard or screen reader user too.
+  const lastPath = useRef(pathname)
+  useEffect(() => {
+    if (lastPath.current === pathname) return
+    lastPath.current = pathname
+    if (hash) return
+    window.scrollTo(0, 0)
+    document.querySelector<HTMLElement>('h1')?.focus()
+  }, [pathname, hash])
+  const path = pathname.replace(/\/+$/, '')
+  const atList = path === '/profile'
+  const title = ITEMS.find((i) => i.to === path)?.label ?? 'Profile'
 
   return (
     <div className="mx-auto max-w-4xl space-y-4">
@@ -155,7 +170,7 @@ function Layout({ me }: { me: Staff }) {
       <div className="sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-start sm:gap-6">
         {wide && <SideNav unseen={unseen} />}
         <div className="min-w-0 sm:max-w-xl">
-          <Outlet />
+          <Outlet context={{ unseen } satisfies ProfileContext} />
         </div>
       </div>
     </div>

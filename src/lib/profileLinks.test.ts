@@ -8,6 +8,6 @@ describe('legacyProfilePath', () => {
   })
 
   it('leaves Change PIN, no hash and unknown hashes on Profile itself', () => {
-    for (const hash of ['#change-pin', '', '#', '#nope']) expect(legacyProfilePath(hash), hash).toBeNull()
+    for (const hash of ['#change-pin', '', '#', '#nope', '#constructor', '#__proto__', '#toString', '#hasOwnProperty']) expect(legacyProfilePath(hash), hash).toBeNull()
   })
 })

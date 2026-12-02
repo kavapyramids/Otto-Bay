@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, useRoutes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../../data/backend.ts'
@@ -20,10 +21,12 @@ beforeEach(() => {
 
 type Kind = 'pin' | 'pick'
 
-function backend(who: string, kind: Kind): Backend {
+type Overrides = Partial<DataStore>
+
+function backend(who: string, kind: Kind, overrides: Overrides = {}): Backend {
   const state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
   const auth = { kind, watch: (cb: (id: string | null) => void) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signOut: async () => {} } as unknown as Auth
-  const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => ({ workEmail: null, emailReadyAlerts: false }), canReadFeedback: async () => false, myFeedback: async () => [] } as unknown as DataStore
+  const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => ({ workEmail: null, emailReadyAlerts: false }), canReadFeedback: async () => false, myFeedback: async () => [], ...overrides } as unknown as DataStore
   return { source: 'supabase', store, auth }
 }
 
@@ -37,10 +40,10 @@ function Routes() {
 }
 
 /** Renders the Profile pages at `path`, as `who`, on a laptop-wide or phone-wide screen. */
-function show(who: string, path = '/profile', size: 'wide' | 'phone' = 'wide', kind: Kind = 'pin') {
+function show(who: string, path = '/profile', size: 'wide' | 'phone' = 'wide', kind: Kind = 'pin', overrides: Overrides = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('min-width') ? size === 'wide' : false, addEventListener: () => {}, removeEventListener: () => {} }))
   return render(
-    <AppProvider backend={backend(who, kind)}>
+    <AppProvider backend={backend(who, kind, overrides)}>
       <MemoryRouter initialEntries={[path]}>
         <Routes />
         <Where />
@@ -108,6 +111,15 @@ describe('Settings', () => {
   })
 })
 
+describe('Settings when your work email will not load', () => {
+  it('shows the error line with Try again instead of the email switch', async () => {
+    show('rosie', '/profile/settings', 'wide', 'pin', { myProfile: () => Promise.reject(new Error('offline')) })
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Couldn't load your work email\./)
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+    expect(screen.queryByRole('checkbox', { name: /Email me when/ })).toBeNull()
+  })
+})
+
 describe('About', () => {
   it('says what the app is, its major.minor version and who made it', async () => {
     show('rosie', '/profile/about')
@@ -116,6 +128,18 @@ describe('About', () => {
     expect(screen.getByText('Made by KP Enterprise')).toBeTruthy()
     expect(screen.getByText('Need help? Ask Tracy or RJ.')).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Groomers Bay|Miles/)
+  })
+
+  it('the help line is for groomers and sales only, not for managers, general managers or the admin', async () => {
+    show('eyad', '/profile/about')
+    expect(await screen.findByText('Need help? Ask Tracy or RJ.')).toBeTruthy()
+    cleanup()
+    for (const who of ['tracy', 'rj', 'karlos']) {
+      show(who, '/profile/about')
+      await screen.findByText(/^Version/)
+      expect(screen.queryByText(/Need help/), who).toBeNull()
+      cleanup()
+    }
   })
 })
 
@@ -128,7 +152,15 @@ describe('the laptop nav', () => {
     expect(within(nav).getByRole('link', { name: 'Profile' }).getAttribute('aria-current')).toBeNull()
     expect(within(nav).queryByRole('button')).toBeNull()
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Profile', level: 1 })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Settings', level: 1 })).toBeTruthy()
+  })
+
+  it('the page title is the page name on every page, with or without a trailing slash', async () => {
+    for (const [path, title] of [['/profile/feedback', 'Feedback'], ['/profile/about/', 'About'], ['/profile/', 'Profile']]) {
+      show('rosie', path)
+      expect((await screen.findByRole('heading', { level: 1 })).textContent).toBe(title)
+      cleanup()
+    }
   })
 
   it('Profile is current on /profile, and /profile/you goes back to /profile', async () => {
@@ -141,6 +173,38 @@ describe('the laptop nav', () => {
   it('says Switch person for a demo sign-in', async () => {
     show('rosie', '/profile', 'wide', 'pick')
     expect(await screen.findByRole('button', { name: 'Switch person' })).toBeTruthy()
+  })
+})
+
+describe('moving between Profile pages', () => {
+  it('puts focus on the new page title and scrolls to the top, but not on the first draw or a #section link', async () => {
+    const scrolled = vi.fn()
+    vi.stubGlobal('scrollTo', scrolled)
+    show('rosie', '/profile')
+    const nav = await screen.findByRole('navigation', { name: 'Profile' })
+    expect(document.activeElement).toBe(document.body)
+    await userEvent.setup().click(within(nav).getByRole('link', { name: 'Settings' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { level: 1, name: 'Settings' })))
+    expect(scrolled).toHaveBeenCalledWith(0, 0)
+    cleanup()
+    scrolled.mockClear()
+    show('rosie', '/profile#my-feedback')
+    await screen.findByRole('heading', { name: 'My feedback' })
+    expect(document.activeElement).toBe(document.body)
+    expect(scrolled).not.toHaveBeenCalled()
+  })
+})
+
+describe('the unseen-reply count', () => {
+  it('is loaded once for the whole Profile area on each page change, not once per piece', async () => {
+    const myFeedback = vi.fn(async () => [])
+    show('rosie', '/profile', 'wide', 'pin', { myFeedback })
+    const nav = await screen.findByRole('navigation', { name: 'Profile' })
+    await waitFor(() => expect(myFeedback).toHaveBeenCalled())
+    const before = myFeedback.mock.calls.length
+    await userEvent.setup().click(within(nav).getByRole('link', { name: 'Settings' }))
+    await screen.findByRole('heading', { name: 'Appearance' })
+    await waitFor(() => expect(myFeedback.mock.calls.length).toBe(before + 1))
   })
 })
 
