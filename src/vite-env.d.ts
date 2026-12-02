@@ -13,3 +13,6 @@ interface ImportMetaEnv {
   /** 'yes' lets ?admin add the demo admin in a production build. Test builds only (npm run test:e2e); never set it in Vercel. */
   readonly VITE_DEMO_ADMIN?: string
 }
+
+/** "0.2": package.json's version, major.minor only (set in vite.config.ts). */
+declare const __APP_VERSION__: string

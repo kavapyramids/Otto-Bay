@@ -12,6 +12,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026; live 28 Nov 2026, PR #29)
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
 
+### Profile settings (branch `profile-settings`, not pushed)
+- **Profile is a small area with a left-hand nav:** Profile (details and Change PIN), Settings (alerts, the car-ready email switch, appearance, and a Tutorial card with "Show me around again"), Feedback (send form with My feedback under it) and About (logo, what Ottobay is, version 0.2, made by KP Enterprise). Sign out sits apart at the bottom. On a phone `/profile` is a list of four big rows with Sign out under it, and each page has a back link
+- **The name menu** is now your shift status (groomers), Profile, Settings, a divider and Sign out. "Send feedback" moved into the Profile nav. Feedback inbox stays for readers. The new-reply dot shows on the Feedback item
+- **Old links still work:** `/feedback`, `/pin`, `/profile#change-pin`, `#my-feedback`, `#alerts`, `#appearance`, `#tour`. The Change PIN link on the Staff page now shows only for real (PIN) sign-ins
+- **A signed-out link comes back after sign-in:** open `/yards?car=REGO` while signed out, sign in, and you land on that page. Only a path inside the app is accepted
+- No database or Edge Function change. Detail in `docs/handoffs/profile-settings.md`
+
 ### Phase 20: phone alerts on live and a first-time tour (built 1 Dec 2026 on branch `phase-20-alerts-tour`; not pushed, not live)
 - **A short tour shows the first time someone signs in on a device.** It is written per role (groomer, sales, branch manager, general manager; the admin gets none), points at the real buttons with a ring, and can be skipped, stepped back and closed with Escape. It is shown once per person per device (kept in the browser under `gb-tours`) and "Show me around" on Profile plays it again. If a step's button is not on the page it waits a few seconds, then skips the step. Works in dark mode, with reduced motion and on a phone (the card stays clear of the tab bar and of the button it points at)
 - **The two Edge Functions' fallback address is now `ottobay.vercel.app`:** the push contact in `send-alerts` and the link in `forgot-pin` emails. Both are used only while `APP_URL` is unset. Redeploy only those two functions, with `verify_jwt` still off. Detail in `docs/handoffs/phase-20.md`

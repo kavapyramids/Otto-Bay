@@ -20,7 +20,7 @@ const OFF_KEY = 'gb-tour-off'
 export const TOUR_EVENT = 'gb-tour'
 
 const search: TourStep = { target: 'search', title: 'Find a rego', text: 'Type a rego here to find a car from any page.' }
-const account: TourStep = { target: 'account', title: 'Your profile', text: 'Open Profile from here to turn on phone alerts or replay this tour.' }
+const account: TourStep = { target: 'account', title: 'Your profile', text: 'Open Settings from here to turn on phone alerts or replay this tour.' }
 const send: TourStep = { target: 'send-job', title: 'Send a job', text: "Send a job here: the rego, how urgent it is and who it's for.", path: '/office' }
 const board = (text: string): TourStep => ({ target: 'board', title: 'The board', text, path: '/office' })
 const map: TourStep = { target: 'tab-map', title: 'Map', text: "Map shows every car's bay. Tap a bay to add, move or check a car." }
@@ -89,7 +89,7 @@ export function tourAutoOff(): boolean {
   }
 }
 
-/** Starts the tour for whoever is signed in (Profile's "Show me around"). */
+/** Starts the tour for whoever is signed in (Settings' "Show me around again"). */
 export const replayTour = (): void => void window.dispatchEvent(new Event(TOUR_EVENT))
 
 /** The first element carrying `data-tour="<id>"` that is on screen, so a phone and a laptop version of one control can share an id. */

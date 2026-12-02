@@ -5,14 +5,13 @@ import { RouterProvider } from 'react-router/dom'
 import './index.css'
 import App from './App.tsx'
 import Calendar from './pages/Calendar.tsx'
-import Feedback from './pages/Feedback.tsx'
 import FeedbackInbox from './pages/FeedbackInbox.tsx'
 import ErrorScreen from './components/ErrorScreen.tsx'
 import GroomerDashboard from './pages/GroomerDashboard.tsx'
 import History from './pages/History.tsx'
 import Home from './pages/Home.tsx'
 import OfficeDashboard from './pages/OfficeDashboard.tsx'
-import Profile from './pages/Profile.tsx'
+import { profileRoute } from './pages/profile/routes.tsx'
 import Reports from './pages/Reports.tsx'
 import ResetPin from './pages/ResetPin.tsx'
 import Staff from './pages/Staff.tsx'
@@ -44,9 +43,9 @@ const router = createBrowserRouter([
       { path: 'yards/edit', Component: YardEditor },
       { path: 'history', Component: History },
       { path: 'staff', Component: Staff },
-      { path: 'feedback', Component: Feedback },
+      { path: 'feedback', element: <Navigate to="/profile/feedback" replace /> },
       { path: 'feedback/inbox', Component: FeedbackInbox },
-      { path: 'profile', Component: Profile },
+      profileRoute,
       { path: 'reset-pin', Component: ResetPin },
       { path: 'pin', element: <Navigate to="/profile#change-pin" replace /> },
       // Any other address goes to the start (which sends a signed-in person to their dashboard).

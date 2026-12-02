@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openAccountMenu, switchPerson } from './helpers.ts'
+import { openAccountMenu, openProfilePage, switchPerson } from './helpers.ts'
 
 /** Phase 10: the Profile page (demo store, so no PINs) and the Appearance choice. */
 
@@ -9,31 +9,33 @@ async function signInAs(page: Page, name: string) {
 }
 
 async function openProfile(page: Page) {
-  await openAccountMenu(page)
-  await page.getByRole('link', { name: 'Profile' }).click()
+  await openProfilePage(page, 'Profile')
   await expect(page.getByRole('heading', { name: 'Profile', level: 1 })).toBeVisible()
+}
+
+async function openSettings(page: Page) {
+  await openProfilePage(page, 'Settings')
+  await expect(page.getByRole('heading', { name: 'Alerts', level: 2 })).toBeVisible()
 }
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
 
-test('Profile opens from the name menu and shows who you are, alerts and appearance', async ({ page }) => {
+test('Profile opens from the name menu and shows who you are; Settings has alerts and appearance', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Tracy')
   await openProfile(page)
   await expect(page.getByText('No work email yet. Ask RJ.')).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Alerts', level: 2 })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible()
-  // The demo has no PINs, so no Change PIN section; /pin still lands here.
+  // The demo has no PINs, so no Change PIN section.
   await expect(page.getByRole('heading', { name: 'Change PIN' })).toHaveCount(0)
-  await page.goto('/pin')
-  await expect(page).toHaveURL(/\/profile/)
+  await openSettings(page)
+  await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
 
 test('Tracy adds a work email; that person sees it on Profile and switches the car-ready email on', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
-  await openProfile(page)
+  await openSettings(page)
   const emails = page.getByRole('checkbox', { name: 'Email me when a car I asked for is ready' })
   await expect(emails).toBeDisabled()
   await expect(page.getByText('This needs a work email. Ask Tracy or RJ to add yours.')).toBeVisible()
@@ -51,6 +53,7 @@ test('Tracy adds a work email; that person sees it on Profile and switches the c
   await signInAs(page, 'Rosie')
   await openProfile(page)
   await expect(page.getByText('rosie@example.co.nz')).toBeVisible()
+  await openSettings(page)
   await expect(emails).not.toBeChecked()
   await emails.check()
   await expect(page.getByRole('status').filter({ hasText: 'Car-ready emails are on.' })).toBeVisible()
@@ -64,7 +67,7 @@ test('Match my device follows the device, and an explicit choice beats it, even 
   await signInAs(page, 'Tracy')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   const dark = await background(page)
-  await openProfile(page)
+  await openSettings(page)
   await expect(page.getByRole('radio', { name: 'Match my device' })).toBeChecked()
 
   // The device switches while Match my device is chosen: the page follows.
@@ -89,7 +92,9 @@ test('Match my device follows the device, and an explicit choice beats it, even 
 test('Switch person on the Profile page goes back to the picker', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Tracy')
-  await openProfile(page)
-  await page.getByRole('button', { name: 'Switch person' }).last().click()
+  // Sign out sits under the nav (laptop) or the list of pages (phone), both at /profile.
+  await openAccountMenu(page)
+  await page.locator('#account-menu').getByRole('link', { name: 'Profile' }).click()
+  await page.getByRole('main').getByRole('button', { name: 'Switch person' }).click()
   await expect(page.getByRole('button', { name: /^Tracy/ })).toBeVisible()
 })

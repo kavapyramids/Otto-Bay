@@ -87,3 +87,13 @@ export function justAfterYardMidnight(day: string): number {
   while (yardDay(t) < day) t += 600_000
   return t + 300_000
 }
+
+/**
+ * Opens one of the Profile pages (Profile, Settings, Feedback, About) from the name menu: Profile first, then the left-hand
+ * nav on a laptop or the list of pages on a phone.
+ */
+export async function openProfilePage(page: Page, name: string) {
+  await openAccountMenu(page)
+  await page.locator('#account-menu').getByRole('link', { name: 'Profile' }).click()
+  await page.getByRole('navigation', { name: 'Profile' }).getByRole('link', { name: new RegExp(`^${name}`) }).click()
+}

@@ -10,7 +10,7 @@ afterEach(cleanup)
 async function open(who = 'rosie') {
   const store = sharedStore()
   renderAs(who, store, <Feedback />)
-  await screen.findByRole('heading', { name: 'Send feedback', level: 1 })
+  await screen.findByRole('heading', { name: 'Send feedback', level: 2 })
   return { store, user: userEvent.setup() }
 }
 
@@ -21,7 +21,7 @@ describe('the feedback form', () => {
     await user.type(screen.getByLabelText('Your feedback'), 'The map is slow')
     await user.click(screen.getByRole('button', { name: 'Send feedback' }))
     expect((await screen.findByRole('status')).textContent).toBe("Thanks. We've got it. Replies to named feedback show under My feedback on your Profile.")
-    expect(screen.getByRole('link', { name: 'See My feedback' }).getAttribute('href')).toBe('/profile#my-feedback')
+    expect(screen.getByRole('link', { name: 'See My feedback' }).getAttribute('href')).toBe('/profile/feedback#my-feedback')
     expect(document.activeElement).toBe(screen.getByRole('status'))
     expect((screen.getByLabelText('Your feedback') as HTMLTextAreaElement).value).toBe('')
     expect((screen.getByRole('radio', { name: 'Bug' }) as HTMLInputElement).checked).toBe(false)

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
-import PageHead from '../components/PageHead.tsx'
 import { BTN_MAIN } from '../components/TaskCard.tsx'
 import { ANONYMOUS_NOTICE, FEEDBACK_MAX, KINDS, KIND_WORDS, SENT_THANKS, feedbackLength, feedbackProblem, type FeedbackKind } from '../domain/feedback.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
+import Section from './profile/Section.tsx'
 
-/** Send feedback (Phase 15): an optional type, the text, and whether to put your name on it. */
+/** The send-feedback card on Profile > Feedback (Phase 15): an optional type, the text, and whether to put your name on it. */
 export default function Feedback() {
   const { me, store } = useApp()
   const [kind, setKind] = useState<FeedbackKind | null>(null)
@@ -52,19 +52,19 @@ export default function Feedback() {
   }
 
   return (
-    <div className="mx-auto max-w-xl space-y-4">
-      <PageHead title="Send feedback" note="A bug, an idea, or something you like." />
+    <Section id="send-feedback" title="Send feedback">
+      <p className="text-sm text-ink-muted">A bug, an idea, or something you like.</p>
       <p ref={thanksRef} role="status" tabIndex={-1} className="font-semibold text-free outline-none empty:hidden">
         {thanks && SENT_THANKS}
       </p>
       {thanks && (
         <p>
-          <Link to="/profile#my-feedback" className="font-semibold text-brand-text underline">
+          <Link to="/profile/feedback#my-feedback" className="font-semibold text-brand-text underline">
             See My feedback
           </Link>
         </p>
       )}
-      <form onSubmit={submit} aria-label="Send feedback" className="space-y-4 rounded-md border border-line bg-surface p-4">
+      <form onSubmit={submit} aria-label="Send feedback" className="space-y-4">
         <fieldset className="space-y-1">
           <legend className="label">Type (optional)</legend>
           <div className="flex flex-wrap gap-x-5">
@@ -113,6 +113,6 @@ export default function Feedback() {
           {busy ? 'Sending…' : 'Send feedback'}
         </button>
       </form>
-    </div>
+    </Section>
   )
 }

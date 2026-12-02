@@ -177,7 +177,7 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
 type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-reset'
 
 function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Person; email: string | null; emailsReady: boolean; pinShown: boolean; onPin: (shown: ShownPin) => void }) {
-  const { state, act, busy } = useApp()
+  const { state, act, busy, authKind } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
   const [problem, setProblem] = useState<string | null>(null)
@@ -268,9 +268,12 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
             {person.active ? (
               <>
                 {isMe ? (
-                  <Link to="/profile#change-pin" className={ROW_BTN}>
-                    Change PIN
-                  </Link>
+                  // Change PIN exists only for real (PIN) sign-ins; the demo's pick-a-person has none.
+                  authKind === 'pin' && (
+                    <Link to="/profile#change-pin" className={ROW_BTN}>
+                      Change PIN
+                    </Link>
+                  )
                 ) : (
                   <button type="button" className={ROW_BTN} disabled={pinShown} onClick={askReset} aria-label={`Reset ${person.name}'s PIN`}>
                     Reset PIN

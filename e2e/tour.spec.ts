@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openAccountMenu } from './helpers.ts'
+import { openAccountMenu, openProfilePage } from './helpers.ts'
 
 /** Phase 20: the first-time tour. These specs turn auto-start back on (the config switches it off for the rest). */
 test.use({ storageState: { cookies: [], origins: [] } })
@@ -25,14 +25,13 @@ test('starts by itself the first time, then not after a reload', async ({ page }
   await expect(dialog(page)).toHaveCount(0)
 })
 
-test('Escape closes it and Show me around replays it from Profile', async ({ page }) => {
+test('Escape closes it and Show me around again replays it from Settings', async ({ page }) => {
   await signIn(page, 'Rosie')
   await expect(heading(page, 'Send a job')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(dialog(page)).toHaveCount(0)
-  await openAccountMenu(page)
-  await page.getByRole('link', { name: 'Profile' }).click()
-  await page.getByRole('button', { name: 'Show me around' }).click()
+  await openProfilePage(page, 'Settings')
+  await page.getByRole('button', { name: 'Show me around again' }).click()
   await expect(heading(page, 'Send a job')).toBeVisible()
   // Walk it to the end: Next on every step, Done on the last.
   for (let i = 0; i < 5; i++) await next(page).click()
@@ -100,7 +99,7 @@ test('the admin gets no tour and no Show me around button', async ({ page }) => 
   await expect(page.locator('#account-button')).toBeVisible()
   await expect(dialog(page)).toHaveCount(0)
   await openAccountMenu(page)
-  await page.getByRole('link', { name: 'Profile' }).click()
-  await expect(page.getByRole('heading', { name: 'Profile', level: 1 })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Show me around' })).toHaveCount(0)
+  await page.locator('#account-menu').getByRole('link', { name: 'Settings' }).click()
+  await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show me around again' })).toHaveCount(0)
 })
