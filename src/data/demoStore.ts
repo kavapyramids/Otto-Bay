@@ -61,7 +61,7 @@ interface StoredFeedbackBook {
  * Damage notes (Phase 16) are kept under their own key, apart from the sample data, so Reset demo data leaves them
  * alone, like feedback. Their photos live in memory for the session only. The daily limit is counted from the notes.
  */
-export const CAR_NOTES_KEY = 'groomers-bay-demo-car-notes-v1'
+const CAR_NOTES_KEY = 'groomers-bay-demo-car-notes-v1'
 
 interface StoredCarNote {
   id: string

@@ -172,7 +172,7 @@ export function finishTask(tasks: Task[], groomerId: string, id: string, now: Da
 /** What the office can change on a queued task, "For" and the booked day included (the full value: null makes it ready now). The type stays: a different job is a new task. */
 export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo' | 'scheduledFor'>
 
-export const STALE_EDIT = 'Someone just changed this job. Check it and try again.'
+const STALE_EDIT = 'Someone just changed this job. Check it and try again.'
 
 /**
  * Who may edit is permissions.ts's call; this only refuses tasks that have started or are over, a "For" that isn't

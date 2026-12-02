@@ -11,7 +11,7 @@ export type Action = 'createTask' | 'startTask' | 'claimTask' | 'finishTask' | '
 export const isAdmin = (staff: Pick<Staff, 'role'>): boolean => staff.role === 'admin'
 
 /** Refused for any change, PIN reset or work email aimed at an admin. Same words as the database. */
-export const ADMIN_PROBLEM = 'This login is managed by KP Enterprise.'
+const ADMIN_PROBLEM = 'This login is managed by KP Enterprise.'
 
 /**
  * The people a list shows to `viewer` (null when nobody is signed in): an admin is hidden from everyone but an admin.
@@ -161,7 +161,7 @@ export function workEmailProblem(email: string): string | null {
  * Same as the database: only a general manager may set their own work email; others ask RJ. The admin has no work
  * email at all (no Forgot PIN). An admin as someone else's target is refused by staffChangeProblem.
  */
-export const OWN_EMAIL_PROBLEM = 'Ask RJ to change your own work email.'
+const OWN_EMAIL_PROBLEM = 'Ask RJ to change your own work email.'
 export function ownWorkEmailProblem(me: Staff, targetId: string): string | null {
   if (me.id !== targetId || me.role === 'gm') return null
   return isAdmin(me) ? ADMIN_PROBLEM : OWN_EMAIL_PROBLEM

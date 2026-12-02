@@ -7,7 +7,7 @@ import type { DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 
 /** Test helper: in-memory storage for the demo store. */
-export function memoryStorage() {
+function memoryStorage() {
   const items = new Map<string, string>()
   return {
     getItem: (key: string) => items.get(key) ?? null,

@@ -98,7 +98,7 @@ export interface MyProfile {
 }
 
 /** What the feedback form sends. `kind` is null when the sender picked none. */
-export interface FeedbackDraft {
+interface FeedbackDraft {
   body: string
   anonymous: boolean
   kind: FeedbackKind | null
