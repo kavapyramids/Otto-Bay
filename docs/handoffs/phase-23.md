@@ -45,7 +45,7 @@ Docker is gone from this Windows PC (the older alert-settings notes already say 
 
 ---
 
-## Item 2: Seven live migrations differ from the repo files; line-by-line check of `audit_hardening`
+## Item 2: Six live migrations differ (first thought to be seven) from the repo files; line-by-line check of `audit_hardening`
 
 **What is wrong today.**
 - `session-notes.md` (2 Dec, "Found during the go-live") says seven older migrations on live differ from the repo files "in small ways: trailing newlines, stripped header comments, `feedback` applied from before the ASCII commit, and `gm_manages_managers` applied only in part on purpose." It does not name all seven, and the live `audit_hardening` copy "looks comment-stripped" (1 Dec list). So the first job is to **name the seven**.
@@ -64,6 +64,21 @@ Docker is gone from this Windows PC (the older alert-settings notes already say 
 
 **Needs the dev server:** only for the "database built from the repo" half of the fingerprint comparison (it needs a local database from the migrations). The textual half needs only git and live read-only SQL. If the dev server is not ready, do the textual half first.
 **Needs a live step:** read-only SQL on live, with Karlos's OK by name ("read-only comparison of the live migration history"). No writes.
+
+**Result (3 Dec 2026, read-only on live, approved by Karlos).**
+- Live has 33 migrations and the repo 33 files; names match one for one. Versions all differ because live records the apply time; match by name.
+- Two pairs were applied in a different order on live (`yard_layouts` before `stale_edit_guard`; `more_groomers` before `gm_manages_managers`); the end state is the same.
+- 27 of 33 are byte-identical (MD5 and length, repo text from `git show HEAD:`).
+- **Six, not seven,** differ, and none in behaviour:
+  - `realtime_log_only`, `staff_management`, `push_alerts`: trailing newline missing on live.
+  - `audit_hardening`: live is the repo file minus 96 comment lines, one blank line and the trailing newline. All 506 live lines appear in the repo in order, with no replaced or deleted line, so no statement differs.
+  - `feedback`: repo lines 84 to 85 of `private.clean_feedback_text` write 24 characters as `\uXXXX` escapes; live has them literally. Equivalent to the regex engine.
+  - `gm_manages_managers`: the known partial apply. Live lacks repo lines 11 to 38 (`private.check_staff_change`), which `more_groomers` supersedes.
+  - `drop_old_update_task` now matches exactly.
+- The bodies of all 83 functions in `public` and `private` on live match the repo's last definition of each (except the equivalent `clean_feedback_text` case).
+- **Not checked:** grants and default privileges, RLS policies, triggers, indexes, column definitions, function attributes, the dashboard hook switch, and a fingerprint against a database built from the repo (needs the dev server).
+- **Decision:** no repo file is edited and no live repair is needed; the differences are recorded as known.
+- **Dev server facts for this phase** (from a read-only inventory, 3 Dec): the server has Docker and Node; it has no Supabase CLI, no Playwright browsers and no copy of this repo yet.
 
 ---
 
@@ -243,7 +258,7 @@ One branch and one PR per piece, as the project rules say; Karlos merges each be
 5. Is it fine to move `public/fonts/README.md` to `docs/brand/fonts.md` (item 6)?
 
 ## What could not be checked while writing this plan
-- Live: nothing (by rule). The seven differing migrations are not named in any file, and the first reminder run's result is unseen.
+- Live: nothing (by rule). The six differing migrations are now named (item 2, Result), and the first reminder run's result is unseen.
 - The local stack and every check that needs it (no Docker). Typecheck and tests were not run (docs-only change).
 - The exact list of generator-emitted functions and tables (item 1) is inferred by comparing migrations with the hand file; the generator may differ.
 - The Supabase CLI v3 behaviour of `start -x`, `test db` and the images started was not documented in the sources read; it is marked unverified above.

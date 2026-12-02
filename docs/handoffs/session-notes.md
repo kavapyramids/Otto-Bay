@@ -32,7 +32,7 @@ Phases 20, 21 and 22 and PR #42 are merged and live. `main` is at `ebac8db`.
 
 ### Found during the go-live, for Phase 23
 - **`src/data/database.types.ts` is a hand-kept subset** that no longer matches the type generator. It is missing `car_notes`, `car_note_photos`, `feedback`, `feedback_replies` and several functions. Live has two `update_task` overloads (8 and 9 arguments).
-- **Seven older migrations on live differ from the repo files in small ways:** trailing newlines, stripped header comments, `feedback` applied from before the ASCII commit, and `gm_manages_managers` applied only in part on purpose. Compare each before relying on either copy.
+- **Six older migrations on live differ from the repo files in small ways (checked read-only on 3 Dec: 27 of 33 are byte-identical; names `realtime_log_only`, `staff_management`, `push_alerts`, `audit_hardening`, `feedback`, `gm_manages_managers`; none differ in behaviour; no repo edit or live repair needed; grants, policies, triggers, indexes and columns not yet checked; detail in `phase-23.md`, item 2):** trailing newlines, stripped header comments, `feedback` applied from before the ASCII commit, and `gm_manages_managers` applied only in part on purpose. Compare each before relying on either copy.
 
 ---
 
