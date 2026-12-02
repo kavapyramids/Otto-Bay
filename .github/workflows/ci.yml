@@ -39,13 +39,20 @@ jobs:
         with:
           node-version: 22
           cache: npm
-      # Pinned to the exact CLI the Storage proof was written against: the CLI decides which Storage and Postgres images
-      # start. Raise it on purpose, then re-run the proof (scripts/check-car-note-files.mjs says why).
+      # Pinned to an exact CLI (3.5.0, proved on the local stack): the CLI decides which Storage and Postgres images start,
+      # and the types check below needs a stable generator. Raise it on purpose, then regenerate the types and re-run the
+      # proof (scripts/check-car-note-files.mjs says why).
       - uses: supabase/setup-cli@689adcfb80d947100a1eab127289b97d1fb07b13 # v3.2.0
         with:
-          version: 2.122.0
+          version: 3.5.0
       # Only what the tests use: Postgres, Auth, the REST API, Storage and the gateway in front of them.
       - run: supabase start -x studio,imgproxy,mailpit,logflare,vector,edge-runtime,postgres-meta,realtime
+      # src/data/database.types.ts must be the generator's untouched output for the migrations. If this fails, regenerate it
+      # (supabase gen types typescript > src/data/database.types.ts, never by hand) and commit the result.
+      - name: Database types match the migrations
+        run: |
+          supabase gen types typescript > /tmp/database.types.ts
+          diff -u src/data/database.types.ts /tmp/database.types.ts
       - run: supabase test db
       - run: node scripts/check-claim-race.mjs
       # Last: it briefly drops and puts back the car-note file guard trigger (it reads the migration from git HEAD).
