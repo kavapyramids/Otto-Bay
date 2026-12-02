@@ -347,7 +347,7 @@ export function remindersFor(tasks: readonly AlertTask[], staff: readonly AlertS
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /** More than a day's booked jobs at one yard. Same cap as private.send_reminders; keeps the job lookup's URL short. */
-export const MAX_REMINDER_JOBS = 200
+export const MAX_REMINDER_JOBS = 100
 
 /**
  * What a send-alerts request asks for, or an error to send back: one task_log row (the push trigger) or the day-before
@@ -427,17 +427,23 @@ export function eventSends(
   return { pushes, mails }
 }
 
-/** What goes out for the day-before reminders (`day` is tomorrow at the yard): pushes and emails by each person's reminder switches. */
+/**
+ * The push tag for one reminder post: tomorrow's date and the lowest job id it won. Its own for each post, so a later post
+ * in the hour (other jobs) shows as a new notification instead of silently replacing the earlier one.
+ */
+export const reminderTag = (day: string, wonIds: readonly string[]): string => `reminder|${day}|${[...wonIds].sort()[0] ?? ''}`
+
+/** What goes out for one reminder post (`tag` from reminderTag): pushes and emails by each person's reminder switches. */
 export function reminderSends(
   reminders: readonly Reminder[],
-  day: string,
+  tag: string,
   settings: SettingsLookup,
   emails: ReadonlyMap<string, string>,
   appUrl: string,
 ): { pushes: Push[]; mails: Mail[] } {
   const pushes = reminders
     .filter((r) => !settings || pushWanted(settings(r.staff.id), 'reminders'))
-    .map((r) => ({ staffId: r.staff.id, text: r.text, urgent: false, url: alertLink(r.staff.role), tag: `reminder|${day}` }))
+    .map((r) => ({ staffId: r.staff.id, text: r.text, urgent: false, url: alertLink(r.staff.role), tag }))
   const mails = reminders.flatMap((r) => {
     const to = mailTo(r.staff, settings, 'email_reminders', emails)
     const subject = r.lines.length === 1 ? r.text : `${r.lines.length} jobs booked for tomorrow`

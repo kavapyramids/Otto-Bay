@@ -12,6 +12,7 @@ import {
   isReminderHour,
   nextYardDay,
   reminderSends,
+  reminderTag,
   parseAlertsRequest,
   pushWanted,
   remindersFor,
@@ -440,8 +441,8 @@ describe('parseAlertsRequest: what send-alerts is asked to do', () => {
     expect(parseAlertsRequest({ log_id: 42, reminder_task_ids: [id] })).toHaveProperty('error')
   })
 
-  it('refuses anything but 1 to 200 job ids', () => {
-    for (const bad of [[], ['not-a-uuid'], [id, 7], `${id}`, null, Array(201).fill(id)])
+  it('refuses anything but 1 to 100 job ids', () => {
+    for (const bad of [[], ['not-a-uuid'], [id, 7], `${id}`, null, Array(101).fill(id)])
       expect(parseAlertsRequest({ reminder_task_ids: bad })).toHaveProperty('error')
   })
 })
@@ -499,30 +500,45 @@ describe('eventSends and reminderSends: what goes out, by the switches', () => {
     expect(sends.mails).toEqual([])
   })
 
+  it('a flagged job with "A job is flagged" off sends nothing', () => {
+    const flagged = { text: 'Eyad flagged GBA202', sound: false, kind: 'flagged' as const }
+    const tracy = who('tracy')
+    const finished = entry('eyad', 'finished')
+    expect(eventSends(finished, [{ staff: tracy, alert: flagged }], settingsOf({ tracy: { push_flagged: false } }), emails, URL)).toEqual({ pushes: [], mails: [] })
+    expect(eventSends(finished, [{ staff: tracy, alert: flagged }], settingsOf({}), emails, URL).pushes).toHaveLength(1)
+  })
+
+  const TAG = reminderTag('2026-11-25', ['dddddddd-0000-4000-8000-000000000009', 'dddddddd-0000-4000-8000-000000000002'])
+
+  it('each reminder post has its own tag, so a later post in the hour never replaces an earlier one on the phone', () => {
+    expect(TAG).toBe('reminder|2026-11-25|dddddddd-0000-4000-8000-000000000002')
+    expect(reminderTag('2026-11-25', ['dddddddd-0000-4000-8000-000000000101'])).not.toBe(TAG)
+  })
+
   const reminders = (staff: AlertStaff[]) => staff.map((s) => ({ staff: s, lines: ['Groom car GBA202, from Rosie'], text: 'Booked for tomorrow: Groom car GBA202, from Rosie' }))
 
   it('reminders: a push unless switched off, an email only when switched on with a work email', () => {
     const r = reminders([eyad, rosie])
     const s = settingsOf({ eyad: { push_reminders: false, email_reminders: true } })
-    const sends = reminderSends(r, '2026-11-25', s, emails, URL)
-    expect(sends.pushes).toEqual([{ staffId: 'rosie', text: r[1].text, urgent: false, url: '/office', tag: 'reminder|2026-11-25' }])
+    const sends = reminderSends(r, TAG, s, emails, URL)
+    expect(sends.pushes).toEqual([{ staffId: 'rosie', text: r[1].text, urgent: false, url: '/office', tag: TAG }])
     expect(sends.mails.map((m) => m.to)).toEqual(['eyad@example.com'])
     expect(sends.mails[0].content.text).toContain('Booked for tomorrow:\nGroom car GBA202, from Rosie')
-    expect(reminderSends(r, '2026-11-25', s, new Map(), URL).mails).toEqual([])
-    expect(reminderSends(r, '2026-11-25', null, emails, URL)).toMatchObject({ pushes: [{ staffId: 'eyad' }, { staffId: 'rosie' }], mails: [] })
+    expect(reminderSends(r, TAG, s, new Map(), URL).mails).toEqual([])
+    expect(reminderSends(r, TAG, null, emails, URL)).toMatchObject({ pushes: [{ staffId: 'eyad' }, { staffId: 'rosie' }], mails: [] })
   })
 
   it('a reminder email for several jobs says how many', () => {
     const r = [{ staff: eyad, lines: ['A', 'B'], text: '2 jobs booked for tomorrow: A; B' }]
-    const [mail] = reminderSends(r, '2026-11-25', settingsOf({ eyad: { email_reminders: true } }), emails, URL).mails
+    const [mail] = reminderSends(r, TAG, settingsOf({ eyad: { email_reminders: true } }), emails, URL).mails
     expect(mail.content.subject).toBe('2 jobs booked for tomorrow')
   })
 
   it('the admin is never emailed, even with a switch stored on and an address', () => {
     const on = settingsOf({ karlos: { email_new_job: true, email_reminders: true } })
     expect(eventSends(created, [{ staff: admin, alert: newJob }], on, emails, URL).mails).toEqual([])
-    expect(reminderSends(reminders([admin]), '2026-11-25', on, emails, URL).mails).toEqual([])
-    expect(reminderSends(reminders([admin]), '2026-11-25', on, emails, URL).pushes).toHaveLength(1)
+    expect(reminderSends(reminders([admin]), TAG, on, emails, URL).mails).toEqual([])
+    expect(reminderSends(reminders([admin]), TAG, on, emails, URL).pushes).toHaveLength(1)
   })
 })
 

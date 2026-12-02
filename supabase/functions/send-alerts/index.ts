@@ -30,6 +30,7 @@ import {
   readyEmail,
   readyEmailTo,
   reminderSends,
+  reminderTag,
   remindersFor,
   type AlertEntry,
   type AlertInput,
@@ -154,11 +155,18 @@ async function loadSettings(db: SupabaseClient, ids: string[]): Promise<Settings
   return (id) => byId.get(id) ?? alertSettings(null)
 }
 
-/** The work emails of these people, for those who have one. */
+/**
+ * The work emails of these people, for those who have one. If they can't be read: none, so the switch emails are skipped
+ * and the pushes still go. Logs a fixed line, never the error text.
+ */
 async function workEmails(db: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
   if (!ids.length) return new Map()
-  const rows = check(await db.from('staff_emails').select('staff_id, work_email').in('staff_id', ids).not('work_email', 'is', null)) as Row[]
-  return new Map(rows.map((r) => [String(r.staff_id), String(r.work_email)]))
+  const { data, error } = await db.from('staff_emails').select('staff_id, work_email').in('staff_id', ids).not('work_email', 'is', null)
+  if (error) {
+    console.error('send-alerts: could not read work emails; switch emails are skipped.')
+    return new Map()
+  }
+  return new Map((data as Row[]).map((r) => [String(r.staff_id), String(r.work_email)]))
 }
 
 /** Sends the pushes and the emails; one failing doesn't stop the other, and the first failure is thrown after both. */
@@ -208,8 +216,10 @@ async function sendHeard(db: SupabaseClient, entry: AlertEntry, input: AlertInpu
     return alert ? [{ staff: s, alert }] : []
   })
   if (!heard.length) return 0
-  const ids = heard.map((h) => h.staff.id)
-  const [settings, emails] = await Promise.all([loadSettings(db, ids), entry.action === 'created' ? workEmails(db, ids) : new Map<string, string>()])
+  const settings = await loadSettings(db, heard.map((h) => h.staff.id))
+  // Work emails only for the people who could get the "new job" email.
+  const mailable = entry.action === 'created' && settings ? heard.filter((h) => h.alert.kind === 'new_job' && settings(h.staff.id).email_new_job) : []
+  const emails = await workEmails(db, mailable.map((h) => h.staff.id))
   return (await deliver(db, eventSends(entry, heard, settings, emails, appUrl()))).sent
 }
 
@@ -229,9 +239,10 @@ async function sendReminders(taskIds: string[]): Promise<{ sent: number; emailed
   ])
   const now = new Date()
   const reminders = remindersFor((check(taskRows) as Row[]).map(toTask), (check(staffRows) as Row[]).map(toStaff), now)
-  const ids = reminders.map((r) => r.staff.id)
-  const [settings, emails] = await Promise.all([loadSettings(db, ids), workEmails(db, ids)])
-  return deliver(db, reminderSends(reminders, nextYardDay(now), settings, emails, appUrl()))
+  const settings = await loadSettings(db, reminders.map((r) => r.staff.id))
+  // Work emails only for the people who switched reminder emails on.
+  const emails = await workEmails(db, settings ? reminders.filter((r) => settings(r.staff.id).email_reminders).map((r) => r.staff.id) : [])
+  return deliver(db, reminderSends(reminders, reminderTag(nextYardDay(now), won), settings, emails, appUrl()))
 }
 
 /**
