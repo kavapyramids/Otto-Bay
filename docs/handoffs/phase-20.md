@@ -1,6 +1,6 @@
 # Handoff: Phase 20 (phone alerts on live and a first-time tour)
 
-**Status (1 Dec 2026): built locally on branch `phase-20-alerts-tour`; not pushed, no PR yet, nothing live.** Karlos reviews and merges before anything is released.
+**Status: merged (PR #43, `d619ee5`) and live 1 to 2 Dec 2026; see "Phase 20 done" at the bottom.** Originally built on branch `phase-20-alerts-tour` on 1 Dec 2026.
 
 ## Goal
 Get phone alerts working on live, and give every person a short first-time tour of the app.
@@ -44,3 +44,9 @@ A read-only check on 1 Dec 2026 found:
 
 ## Open risk
 Safari may cancel a push subscription if several pushes arrive while the app is in front without showing a notification (`public/sw.js`). Test on a real iPhone before relying on it.
+
+## Phase 20 done (1 to 2 Dec 2026)
+- PR #43 ("Phase 20: phone alerts on live and a first-time tour") merged into `main` as `d619ee5`.
+- Live 1 to 2 Dec 2026: `send-alerts` v17 and `forgot-pin` v12 deployed (the new `ottobay.vercel.app` fallback address), and production deployment `dpl_8jrh6MgtW9Cjn541Q4S4CfGZC4r8` of `main` at `d619ee5` through the Vercel API.
+- No migration and no new secrets in this phase. Still to do with Karlos: the real-phone test listed above, and confirming the VAPID and alerts secrets in the Supabase dashboard.
+- The next release (Phases 21 and 22, 2 Dec 2026) redeployed both functions again; see `alert-settings.md`.

@@ -1,6 +1,6 @@
 # Profile settings (branch `profile-settings`)
 
-Front end only. No migration, no Edge Function, no `sw.js`, no localStorage key changed. Not pushed, not live.
+Front end only. No migration, no Edge Function, no `sw.js`, no localStorage key changed. Merged and live 2 Dec 2026 (PR #44; see "Phase 21 done" at the bottom).
 
 ## What changed
 - `/profile` is a layout (`src/pages/profile/ProfileLayout.tsx`) with four pages: Profile (`/profile`), Settings, Feedback, About. The existing code was moved, not rewritten: `YouPage` (details, `ChangePin`), `SettingsPage` (Alerts with the same email-switch rules, Appearance, Tutorial), `FeedbackPage` (`Feedback.tsx` form plus `MyFeedback`), `AboutPage`.
@@ -29,3 +29,8 @@ Front end only. No migration, no Edge Function, no `sw.js`, no localStorage key 
 - `src/routes.tsx` is now the one route table (main.tsx and the tests use it); `src/routeTestKit.tsx` renders it on a fake backend.
 - Profile layout loads the unseen count once and passes it down by Outlet context; focus moves to the h1 on a page change (not on first draw or a `#section` link).
 - About's help line shows for groomers and sales only.
+
+## Phase 21 done (2 Dec 2026)
+- PR #44 ("Phase 21: Profile area with Settings, Feedback and About") merged into `main` as `b64f2fa` on 2 Dec 2026.
+- Front end only: no migration, no Edge Function change, no new secrets.
+- Live in the same go-live as Phase 22 (2 Dec 2026, from 8:20 pm NZDT): one production deployment of `main` at `ebac8db`. Details in `alert-settings.md`.

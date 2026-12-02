@@ -38,3 +38,8 @@ Migration `20261209000000_task_photo_delete.sql` adds `public.delete_task_photo(
 
 ## Checks
 Last run on the branch (1 Dec 2026, after the review fixes): pgTAP 1311 in 8 files (`supabase test db` on the local stack), 947 unit tests in 76 files, 139 end-to-end passed with 7 skipped, typecheck, lint (the 2 known warnings in `src/state.tsx`) and build clean. Tests: `supabase/tests/task_photo_delete.test.sql`, `e2e/job-photo-delete.spec.ts`, `src/domain/photos.test.ts`, `src/data/demoStore.taskPhotos.test.ts`, `src/data/supabaseStore.taskPhotos.test.ts`, `src/components/PhotoThumbs.delete.test.tsx`.
+
+## Job photo delete done (1 Dec 2026)
+- PR #42 ("Job photos: managers can delete a photo") merged into `main` as `4253ebe` on 1 Dec 2026 (22:07 UTC, 2 Dec NZ time).
+- Its migration `20261209000000_task_photo_delete.sql` was applied to live on 1 Dec 2026 before the merge (see `session-notes.md`). The app code reached production with the Phase 20 deployment, which is built from a `main` that contains this merge (see `phase-20.md`).
+- Delete is still unproved with a real photo on live; test it as Tracy with a test photo (steps above).

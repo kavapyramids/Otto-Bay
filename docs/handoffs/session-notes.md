@@ -1,6 +1,25 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 1 Dec 2026, after the Phase 18 release (production serves `main` at `614cc63`) ("UPDATE OF 1 DEC 2026" is newest, then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+
+## UPDATE OF 2 DEC 2026 (newest; where it differs from the sections below, this wins)
+Phases 20, 21 and 22 and PR #42 are merged and live. `main` is at `ebac8db`.
+
+### What is live (2 Dec 2026)
+- **PR #42 (job photo delete):** merged as `4253ebe`; its migration was applied to live on 1 Dec. **Phase 20** (tour and the `ottobay.vercel.app` fallback address): PR #43, `d619ee5`, live 1 to 2 Dec with `send-alerts` v17 and `forgot-pin` v12 (production `dpl_8jrh6MgtW9Cjn541Q4S4CfGZC4r8`).
+- **Phases 21 and 22** went live together on Wed 2 Dec from 8:20 pm NZDT. Phase 21 (PR #44, `b64f2fa`) is the Profile area, front end only. Phase 22 (PR #45, `ebac8db`) is the alert switches and day-before reminders: migration `20261210000000_alert_settings` applied once through the Supabase MCP (live version `20261202072705`, identical to the file), `send-alerts` v18, `forgot-pin` v13, production `dpl_FN9ReXmf1dGu9ftnb3q5hptSeqKx`. Detail, the post-apply checks and the first-reminder queries are in `alert-settings.md`.
+- **First reminder run: Thu 3 Dec 2026, 5:00 to 5:50 pm NZDT.** Check it that evening with the read-only queries in `alert-settings.md`.
+- **Open product questions for Karlos:** reminder phone alerts start on for everyone; a switched-off alert still shows its banner in the open app; a job booked for tomorrow after 5:50 pm gets no reminder; failed reminder sends are not retried.
+
+### Order from here (Karlos)
+- **Phase 23 (clean-up) next, then Phase 19 (native apps) last.**
+- Karlos is doing the old-address removal and the renaming himself. **`ottobay.vercel.app` must be in `TURNSTILE_HOSTNAMES` before the old address goes**, or sign-in stops working on the new one.
+
+### Found during the go-live, for Phase 23
+- **`src/data/database.types.ts` is a hand-kept subset** that no longer matches the type generator. It is missing `car_notes`, `car_note_photos`, `feedback`, `feedback_replies` and several functions. Live has two `update_task` overloads (8 and 9 arguments).
+- **Seven older migrations on live differ from the repo files in small ways:** trailing newlines, stripped header comments, `feedback` applied from before the ASCII commit, and `gm_manages_managers` applied only in part on purpose. Compare each before relying on either copy.
+
+---
 
 ## UPDATE OF 1 DEC 2026 (newer than the state section below; where they differ, this wins)
 Facts as Karlos reported or as checked on the Phase 18 branch. Phase 18 (PR #40, `614cc63`) is merged and its migration is applied to live; see the Phase 18 release line below and `phase-18.md`.
