@@ -12,6 +12,8 @@ Today's sign-in, for reference: PIN only; work email and PIN; an emailed 8-numbe
 
 ## Idea 1: first-time sign-in by work email (onboarding)
 
+Karlos's 3 Dec 2026 request and the open questions are in `session-notes.md`, section "Karlos, 3 Dec 2026".
+
 **Remind Karlos to add everyone's work emails before this phase is released.**
 
 ### What Karlos described

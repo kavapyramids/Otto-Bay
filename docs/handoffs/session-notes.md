@@ -2,7 +2,16 @@
 
 The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
-## UPDATE OF 2 DEC 2026 (newest; where it differs from the sections below, this wins)
+## Karlos, 3 Dec 2026
+- No separate PR for the Phases 20 to 22 docs: they ride in the Phase 23 PR.
+- Order: Phase 23 (clean-up), then onboarding, then native apps (Android first, then iPhone). He mentioned Expo Go; the route is not decided.
+- The assistant comes much later, after the domain and both app builds.
+- The domain is not bought. Build around it.
+- Docker is no longer on his PC. Development moves to a remote dev server (details to come).
+- Onboarding request: clear every PIN except the admin's, managers add work emails, each person sets up on first sign-in.
+- **Not decided yet:** how the first sign-in works without email (recommended: a single-use setup code a manager shows from the Staff page); when PINs are cleared (recommended: at that phase's release, with his OK by name); the Expo route.
+
+## UPDATE OF 2 DEC 2026 (newest before 3 Dec; where it differs from the sections below, this wins)
 Phases 20, 21 and 22 and PR #42 are merged and live. `main` is at `ebac8db`.
 
 ### What is live (2 Dec 2026)
@@ -49,7 +58,7 @@ Facts as Karlos reported or as checked on the Phase 18 branch. Phase 18 (PR #40,
 ### Queued follow-ups (in the order Karlos has approved, none started)
 1. Phase 18 is released (1 Dec 2026). Still open: staff should reload open tabs; damage notes and car icons are not yet seen with real cars on live (the live board has none).
 2. In-app delete for job photos (manager, general manager, admin), straight after Phase 18.
-3. The `PRODUCTION` constant in `forgot-pin` and `VAPID_SUBJECT` in `send-alerts` changed to the new address (a small code PR and function redeploys); `APP_URL` is set with the email setup, so it waits for that.
+3. ~~The `PRODUCTION` constant in `forgot-pin` and `VAPID_SUBJECT` in `send-alerts` changed to the new address.~~ Done in Phase 20 and live (`send-alerts` v18, `forgot-pin` v13). Only `APP_URL` is left; it is set with the email setup, so it waits for that.
 4. Moving the Supabase CLI and CI to v3 (re-run the local proofs on the new version).
 5. VAPID keys on live (needed for pushes).
 
@@ -191,7 +200,7 @@ Karlos runs `/compact` (Phase 17 is done and its note is merged). Then Phase 18 
 - **The PIN-only budget is split:** 30 wrong tries an hour or 150 a day for trusted addresses (at least two different active logins signed in from it in the last 30 days, such as the yard) and the same for all others, each closing only its own group. Right after a release nothing is trusted, so two different people sign in at the yard straight away. A trusted address gets 20 tries per 15 minutes; others 5; the unknown-address bucket 3. Sign-ins no longer queue behind each other at one address.
 - **Error text is filtered by database error code:** only `P0001`, `22023` and `42501` with a written message are shown; anything else says "Something went wrong. Try again."
 - `claude-security:scan` was **not run**: it only starts from its own menu (`/claude-security`). Karlos can run it for a second pass.
-- **Phone map: still waiting on Karlos.** The lead recommends a list of sections on phones with a List / Map toggle, because a map fitted to the width makes bays about 17 by 29px, too small to tap.
+- ~~**Phone map: still waiting on Karlos.** The lead recommends a list of sections on phones with a List / Map toggle, because a map fitted to the width makes bays about 17 by 29px, too small to tap.~~ Done in Phase 12: the map fits the screen and zooms, with a List / Map toggle. Karlos confirmed on 3 Dec 2026 that it fits.
 
 ## Plans for the phases ahead
 ### Phase 10: profile and account (`phase-10.md`)
@@ -323,7 +332,7 @@ Karlos runs `/compact` (Phase 17 is done and its note is merged). Then Phase 18 
 
 ## Still open with Karlos
 - **State of live on 22 Nov, after Karlos's own testing:** sign-in works on an iPhone for a manager, a groomer and a sales login (8 real sign-ins, no errors in the function logs). `address-check` is deleted. Karlos says the two Auth settings are set (not readable with the tools). Read from the database: 3 of 9 logins switched to the keyed-hash password, 6 still on a raw PIN (charlie, jean, kiz, rosie, tama, tracy), martin switched but still on a short PIN, and only 1 work email is set. So the work emails and the reset of every PIN to 8 numbers are still to do.
-- **New idea, filed in `phase-11.md`:** make the yard map fit a phone's width (Karlos, 22 Nov). Three options to show him before building.
+- ~~**New idea, filed in `phase-11.md`:** make the yard map fit a phone's width (Karlos, 22 Nov). Three options to show him before building.~~ Delivered in Phase 12; Karlos confirmed on 3 Dec 2026 that it fits.
 - **After the Phase 10 release (22 Nov):** a real sign-in on live has not been confirmed (Karlos tested on localhost only). Karlos still has to: turn on "Secure password change" and set minimum password length 8 in Supabase Auth; delete the emptied `address-check` Edge Function; get Tracy and RJ to add work emails and reset every PIN to 8 numbers. All 9 logins were still on a raw-PIN password at release; `check-live.mjs` prints the count. When it is 0, turn `LEGACY_RAW_PINS` off; when nobody has a short PIN, raise `SIGN_IN_PIN_MIN` to 8; redeploy the three PIN functions.
 - **`PIN_PEPPER`:** Karlos set it and must keep a copy outside Supabase. Losing it locks out every switched-over login; recovery is in CLAUDE.md.
 - **Emails are off** until Karlos buys `groomersbay.com` and sets `RESEND_API_KEY` and `EMAIL_FROM`. Forgot PIN shows "ask Tracy or RJ" until then.
