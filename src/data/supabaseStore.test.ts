@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { createSupabaseStore, functionError, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
 
 /** Just enough of the Supabase client to watch channels being opened and closed. */
@@ -126,6 +127,19 @@ describe('supabaseStore reads use the same rule', () => {
     const profile = (error: object) => createSupabaseStore(select(error) as never).myProfile('rj')
     await expect(profile({ code: '42501', message: 'permission denied for table staff_emails' })).rejects.toThrow('Something went wrong. Try again.')
     await expect(profile({ code: 'P0001', message: 'You are not allowed to do that.' })).rejects.toThrow('You are not allowed to do that.')
+  })
+
+  it('myProfile reads the alert switches, with the defaults when there is no row yet', async () => {
+    const rows: Record<string, object | null> = { staff_emails: { work_email: 'rj@example.com', email_ready_alerts: true }, alert_settings: { push_flagged: false } }
+    const db = (alerts: object | null) => ({
+      from: (table: string) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: table === 'alert_settings' ? alerts : rows[table], error: null }) }) }) }),
+    })
+    expect(await createSupabaseStore(db(rows.alert_settings) as never).myProfile('rj')).toEqual({
+      workEmail: 'rj@example.com',
+      emailReadyAlerts: true,
+      alerts: { ...DEFAULT_ALERT_SETTINGS, push_flagged: false },
+    })
+    expect((await createSupabaseStore(db(null) as never).myProfile('rj')).alerts).toEqual(DEFAULT_ALERT_SETTINGS)
   })
 })
 

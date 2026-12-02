@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../../data/backend.ts'
 import { STAFF } from '../../data/seed.ts'
 import { ADMIN } from '../../domain/fixtures.ts'
+import { DEFAULT_ALERT_SETTINGS } from '../../../supabase/functions/_shared/alertRules.ts'
 import type { AppState, DataStore } from '../../data/store.ts'
 import { AppProvider } from '../../state.tsx'
 import { profileRoute } from './routes.tsx'
@@ -26,7 +27,7 @@ type Overrides = Partial<DataStore>
 function backend(who: string, kind: Kind, overrides: Overrides = {}): Backend {
   const state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
   const auth = { kind, watch: (cb: (id: string | null) => void) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signOut: async () => {} } as unknown as Auth
-  const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => ({ workEmail: null, emailReadyAlerts: false }), canReadFeedback: async () => false, myFeedback: async () => [], ...overrides } as unknown as DataStore
+  const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => ({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }), canReadFeedback: async () => false, myFeedback: async () => [], ...overrides } as unknown as DataStore
   return { source: 'supabase', store, auth }
 }
 
@@ -64,10 +65,11 @@ describe('Profile for the admin', () => {
     expect(screen.getByRole('heading', { name: 'Change PIN' })).toBeTruthy()
   })
 
-  it('has no car-ready email switch and no tutorial on Settings', async () => {
+  it('has no email notifications card and no tutorial on Settings', async () => {
     show('karlos', '/profile/settings')
     await screen.findByRole('heading', { name: 'Appearance' })
-    expect(screen.queryByText(/Email me when/)).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Phone notifications' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Email notifications' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Show me around again' })).toBeNull()
   })
 })
@@ -91,11 +93,12 @@ describe('Profile work email note', () => {
 })
 
 describe('Settings', () => {
-  it('shows alerts, appearance and a tutorial card; the button starts the tour', async () => {
+  it('shows phone and email notifications, appearance and a tutorial card; the button starts the tour', async () => {
     const heard = vi.fn()
     window.addEventListener('gb-tour', heard)
     show('eyad', '/profile/settings')
-    expect(await screen.findByRole('heading', { name: 'Alerts' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Phone notifications' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Email notifications' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Appearance' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Tutorial' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Show me around again' }))
@@ -104,19 +107,20 @@ describe('Settings', () => {
   })
 
   it('the car-ready email switch is off and disabled without a work email', async () => {
-    show('eyad', '/profile/settings')
-    const box = await screen.findByRole('checkbox', { name: 'Email me when a car I asked for is ready' })
+    show('rosie', '/profile/settings')
+    const box = await screen.findByRole('switch', { name: 'Car I asked for is ready' })
+    expect((box as HTMLInputElement).checked).toBe(false)
     expect(box.hasAttribute('disabled')).toBe(true)
     expect(screen.getByText('This needs a work email. Ask Tracy or RJ to add yours.')).toBeTruthy()
   })
 })
 
-describe('Settings when your work email will not load', () => {
-  it('shows the error line with Try again instead of the email switch', async () => {
+describe('Settings when your details will not load', () => {
+  it('shows the error line with Try again instead of the switches', async () => {
     show('rosie', '/profile/settings', 'wide', 'pin', { myProfile: () => Promise.reject(new Error('offline')) })
-    expect((await screen.findByRole('alert')).textContent).toMatch(/^Couldn't load your work email\./)
+    expect((await screen.findByRole('alert')).textContent).toMatch(/^Couldn't load your details\./)
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
-    expect(screen.queryByRole('checkbox', { name: /Email me when/ })).toBeNull()
+    expect(screen.queryByRole('switch')).toBeNull()
   })
 })
 

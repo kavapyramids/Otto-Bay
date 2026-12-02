@@ -20,7 +20,7 @@ describe('alerts for the admin login', () => {
   })
 
   it('hears about a flagged job like Tracy and RJ, without a sound', () => {
-    expect(alertFor(admin, entry('eyad', 'finished'), input({ ...job, status: 'done', flagged: true }))).toEqual({ text: 'eyad flagged GBA202', sound: false })
+    expect(alertFor(admin, entry('eyad', 'finished'), input({ ...job, status: 'done', flagged: true }))).toEqual({ text: 'eyad flagged GBA202', sound: false, kind: 'flagged' })
   })
 
   it('opens the office from a push; a groomer opens My jobs', () => {

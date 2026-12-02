@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import type { AppState, LogEntry } from '../data/store.ts'
 import { STAFF } from '../data/seed.ts'
 import { alertsFor, MAX_ALERTS } from './alerts.ts'
@@ -112,5 +113,35 @@ describe('alertsFor: who hears about what (handoff Phase 5, task 1)', () => {
     const alerts = alertsFor(ADMIN, start, next, NOW)
     expect(alerts).toHaveLength(1)
     expect(alerts[0].sound).toBe(false)
+  })
+})
+
+describe('alertsFor and the phone switches (2 Dec 2026)', () => {
+  const created = after(base, groom, 'rosie', 'created')
+  const offNewJobs = { ...DEFAULT_ALERT_SETTINGS, push_new_job: false }
+
+  it('by default every alert makes its sound and a system notification, as before', () => {
+    expect(alertsFor(who('eyad'), base, created, NOW)[0]).toMatchObject({ sound: true, notify: true })
+  })
+
+  it('with the switch off the banner still shows, but quietly and with no system notification', () => {
+    const [alert] = alertsFor(who('eyad'), base, created, NOW, offNewJobs)
+    expect(alert).toMatchObject({ text: 'New job from Rosie: Groom car GBA202, done by 3:00 pm', sound: false, notify: false })
+  })
+
+  it('until the switches have loaded (null) the banner shows, quietly', () => {
+    expect(alertsFor(who('eyad'), base, created, NOW, null)[0]).toMatchObject({ sound: false, notify: false })
+  })
+
+  it('another kind is not affected', () => {
+    const started = after(created, { ...groom, status: 'in_progress' }, 'eyad', 'started', 2)
+    expect(alertsFor(who('rosie'), created, started, NOW, offNewJobs)[0]).toMatchObject({ notify: true })
+    expect(alertsFor(who('rosie'), created, started, NOW, { ...DEFAULT_ALERT_SETTINGS, push_my_requests: false })[0]).toMatchObject({ notify: false })
+  })
+
+  it('a summary is quiet only when every alert in it is', () => {
+    let state = base
+    for (let i = 0; i < MAX_ALERTS + 1; i++) state = after(state, makeTask({ id: `n${i}`, rego: `GBA10${i}` }), 'rosie', 'created', i)
+    expect(alertsFor(who('eyad'), base, state, NOW, offNewJobs)[0]).toMatchObject({ sound: false, notify: false })
   })
 })

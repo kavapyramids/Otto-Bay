@@ -1,5 +1,6 @@
 import { Bell, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { DEFAULT_ALERT_SETTINGS, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { AppState } from '../data/store.ts'
 import { alertsFor, MAX_ALERTS, type Alert } from '../domain/alerts.ts'
 import { canNotify, chime, forget, needsHomeScreen, remember, remembered, systemNotify, tryTurnOnPush, turnOffPush } from '../lib/notify.ts'
@@ -10,26 +11,61 @@ const BANNER_MS = 10_000
 /** Set when someone turned alerts off on this device, so they aren't quietly turned back on. */
 const PUSH_OFF_KEY = 'groomers-bay-push-off'
 
+/** Sent by the Settings page after a phone switch is saved, so the open app follows it straight away. */
+export const ALERT_SETTINGS_CHANGED = 'ottobay-alert-settings-changed'
+
+/**
+ * The signed-in person's phone switches, or null until they have loaded (the app stays quiet till then rather than guess).
+ * If they can't be read, the defaults (everything on, as before the switches), the same as send-alerts.
+ */
+function useAlertSettings(): AlertSettings | null {
+  const { me, store } = useApp()
+  const meId = me?.id
+  // Kept with whose they are, so a different person signing in on this device starts quiet again.
+  const [loaded, setLoaded] = useState<{ meId: string; settings: AlertSettings } | null>(null)
+  useEffect(() => {
+    if (!meId) return
+    let live = true
+    const load = () =>
+      Promise.resolve()
+        .then(() => store.myProfile(meId))
+        .then(
+          (p) => live && setLoaded({ meId, settings: p.alerts }),
+          () => live && setLoaded((old) => (old?.meId === meId ? old : { meId, settings: DEFAULT_ALERT_SETTINGS })),
+        )
+    void load()
+    window.addEventListener(ALERT_SETTINGS_CHANGED, load)
+    return () => {
+      live = false
+      window.removeEventListener(ALERT_SETTINGS_CHANGED, load)
+    }
+  }, [meId, store])
+  return loaded && loaded.meId === meId ? loaded.settings : null
+}
+
 /**
  * Watches every reload (Realtime, another tab, or the person's own write) and turns what changed into banners,
- * a chime for groomers, and a system notification when the app is in the background. The rules are in domain/alerts.ts.
+ * a chime for groomers, and a system notification when the app is in the background. The rules are in domain/alerts.ts;
+ * the person's phone switches decide the chime and the system notification, never the banner.
  */
 export function AlertBanners() {
   const { state, me } = useApp()
+  const settings = useAlertSettings()
   const last = useRef<{ meId: string; state: AppState } | null>(null)
   const [shown, setShown] = useState<Alert[]>([])
 
   useEffect(() => {
     if (!me) return
-    // A different person signing in on this device starts fresh: no alerts about what happened before.
+    // A different person signing in on this device starts fresh: no alerts about what happened before. A run for new
+    // switches only (same state) finds nothing new, so switches apply from the next change.
     const before = last.current?.meId === me.id ? last.current.state : null
     last.current = { meId: me.id, state }
-    const fresh = alertsFor(me, before, state, new Date())
+    const fresh = alertsFor(me, before, state, new Date(), settings)
     if (!fresh.length) return
     setShown((old) => [...old.filter((a) => !fresh.some((f) => f.id === a.id)), ...fresh].slice(-MAX_ALERTS))
     if (fresh.some((a) => a.sound)) chime()
-    for (const a of fresh) void systemNotify(a.text, a.id)
-  }, [state, me])
+    for (const a of fresh) if (a.notify) void systemNotify(a.text, a.id)
+  }, [state, me, settings])
 
   const dismiss = (id: string) => setShown((old) => old.filter((a) => a.id !== id))
 
@@ -77,7 +113,7 @@ export function Banner({ alert, onDismiss }: { alert: Alert; onDismiss: () => vo
  * whenever permission is already granted (after an update, or someone else signing in on this device), unless
  * someone turned alerts off here.
  */
-export function AlertsSetup() {
+export function AlertsSetup({ onChange }: { onChange?: (on: boolean) => void } = {}) {
   const { me, store } = useApp()
   const meId = me?.id
   const [permission, setPermission] = useState(() => (canNotify() ? Notification.permission : 'denied'))
@@ -85,6 +121,9 @@ export function AlertsSetup() {
   const [pushOn, setPushOn] = useState(false)
   const [pushFailed, setPushFailed] = useState(false)
   const button = 'flex min-h-11 items-center gap-2 rounded-sm border border-line px-3 font-semibold hover:border-ink'
+  // Alerts are on for this device: the Settings page's phone switches only work while they are.
+  const on = !needsHomeScreen() && permission === 'granted' && wantPush
+  useEffect(() => onChange?.(on), [on, onChange])
 
   useEffect(() => {
     if (!meId || permission !== 'granted' || !wantPush) return
@@ -121,7 +160,6 @@ export function AlertsSetup() {
     return <p className="text-ink-muted">Alerts are blocked, or this browser can't show them. Allow notifications for this site in your browser settings.</p>
   }
   // The text is in a live region, so turning alerts on or off is announced.
-  const on = permission === 'granted' && wantPush
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p role="status">

@@ -3,7 +3,7 @@ import type { MyProfile } from '../../data/store.ts'
 import { words } from '../../lib/words.ts'
 import { useApp } from '../../state.tsx'
 
-/** Your work email and email switch aren't in the app state (only you, Tracy and RJ may read them), so the pages that show them load them here. */
+/** Your work email and alert switches aren't in the app state (only you, Tracy and RJ may read them), so the pages that show them load them here. */
 export function useMyProfile() {
   const { me, store } = useApp()
   const [profile, setProfile] = useState<MyProfile | null>(null)
@@ -15,7 +15,7 @@ export function useMyProfile() {
     let live = true
     store.myProfile(meId).then(
       (p) => live && setProfile(p),
-      (e: unknown) => live && setLoadError(`Couldn't load your work email. ${words(e)}`),
+      (e: unknown) => live && setLoadError(`Couldn't load your details. ${words(e)}`),
     )
     return () => {
       live = false

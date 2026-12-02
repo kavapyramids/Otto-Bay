@@ -1,4 +1,5 @@
 import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
+import { alertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { FeedbackItem } from '../domain/feedback.ts'
 import { HISTORY_PAGE } from '../domain/history.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
@@ -155,9 +156,15 @@ export function createSupabaseStore(db: Db): DataStore {
   const removeTaskPhotoFiles = (paths: string[]) => removeFiles(PHOTO_BUCKET, paths)
 
   async function myProfile(staffId: string): Promise<MyProfile> {
-    const { data: row, error } = await db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle()
+    const [emails, alerts] = await Promise.all([
+      db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle(),
+      // No row yet: the defaults (alertSettings).
+      db.from('alert_settings').select('*').eq('staff_id', staffId).maybeSingle(),
+    ])
+    const error = emails.error ?? alerts.error
     if (error) throw new Error(dbErrorWords(error))
-    return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false }
+    const row = emails.data
+    return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false, alerts: alertSettings(alerts.data) }
   }
 
   /**
@@ -316,6 +323,11 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async setEmailReadyAlerts(staffId, on) {
       check(await db.rpc('set_email_ready_alerts', { p_on: on }))
+      return myProfile(staffId)
+    },
+
+    async setAlertSetting(staffId, setting, on) {
+      check(await db.rpc('set_alert_setting', { p_setting: setting, p_on: on }))
       return myProfile(staffId)
     },
 

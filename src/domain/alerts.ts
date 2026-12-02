@@ -1,4 +1,4 @@
-import { alertFor, entryId, upNext } from '../../supabase/functions/_shared/alertRules.ts'
+import { alertFor, DEFAULT_ALERT_SETTINGS, entryId, pushWanted, upNext, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { AppState } from '../data/store.ts'
 import type { Staff } from './types.ts'
 
@@ -12,15 +12,21 @@ export interface Alert {
   /** Stable for the same change, so a banner is never shown twice. Also the notification tag, same as the push's. */
   id: string
   text: string
-  /** Only a groomer's alerts make a sound. */
+  /** Only a groomer's alerts make a sound, and only when their phone switch for that kind is on. */
   sound: boolean
+  /** A system notification too (the app in the background), as a push would: only when the phone switch is on. */
+  notify: boolean
 }
 
 /** More than this at once (a phone waking up after a while) becomes one summary instead of a pile of banners. */
 export const MAX_ALERTS = 3
 
-/** The alerts for `me` from one reload. `before` is null on the first load, which never alerts. */
-export function alertsFor(me: Staff, before: AppState | null, after: AppState, now: Date): Alert[] {
+/**
+ * The alerts for `me` from one reload. `before` is null on the first load, which never alerts. The banner always shows
+ * (it's the board); the phone switches in `settings` decide the sound and the system notification. Null (not loaded
+ * yet): quiet.
+ */
+export function alertsFor(me: Staff, before: AppState | null, after: AppState, now: Date, settings: AlertSettings | null = DEFAULT_ALERT_SETTINGS): Alert[] {
   if (!before) return []
   const seen = new Set(before.log.map(entryId))
   const topBefore = upNext(before.tasks, before.staff, me.id, now)[0]?.id
@@ -28,8 +34,17 @@ export function alertsFor(me: Staff, before: AppState | null, after: AppState, n
   for (const e of after.log) {
     if (seen.has(entryId(e))) continue
     const alert = alertFor(me, e, { tasks: after.tasks, staff: after.staff, topBefore: e.taskId === topBefore, now })
-    if (alert) alerts.push({ id: entryId(e), ...alert })
+    if (!alert) continue
+    const notify = settings !== null && pushWanted(settings, alert.kind)
+    alerts.push({ id: entryId(e), text: alert.text, sound: alert.sound && notify, notify })
   }
   if (alerts.length <= MAX_ALERTS) return alerts
-  return [{ id: alerts.map((a) => a.id).join(','), text: `${alerts.length} new updates. Check the board.`, sound: me.role === 'groomer' }]
+  return [
+    {
+      id: alerts.map((a) => a.id).join(','),
+      text: `${alerts.length} new updates. Check the board.`,
+      sound: alerts.some((a) => a.sound),
+      notify: alerts.some((a) => a.notify),
+    },
+  ]
 }

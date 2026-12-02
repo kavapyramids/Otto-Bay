@@ -153,10 +153,55 @@ export interface AlertInput {
   now: Date
 }
 
+/** Which phone switch an alert sits under: a new job for a groomer, an update on a job you asked for, a flagged job. */
+export type AlertKind = 'new_job' | 'my_requests' | 'flagged'
+
 export interface AlertText {
   text: string
   /** Only the groomer's alerts make a sound (and go out as urgent pushes). */
   sound: boolean
+  kind: AlertKind
+}
+
+/** Each person's alert switches (the alert_settings table, one column each). */
+export const ALERT_SETTINGS = ['push_new_job', 'push_my_requests', 'push_flagged', 'push_reminders', 'email_new_job', 'email_reminders'] as const
+export type AlertSetting = (typeof ALERT_SETTINGS)[number]
+export type AlertSettings = Record<AlertSetting, boolean>
+
+/** No row yet: phone alerts on (as before the switches), emails off. Same as the column defaults. */
+export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
+  push_new_job: true,
+  push_my_requests: true,
+  push_flagged: true,
+  push_reminders: true,
+  email_new_job: false,
+  email_reminders: false,
+}
+
+/** A stored alert_settings row (or null for none) as switches. Anything that isn't a true or false is the default. */
+export function alertSettings(row: Record<string, unknown> | null | undefined): AlertSettings {
+  const pick = (k: AlertSetting) => (typeof row?.[k] === 'boolean' ? (row[k] as boolean) : DEFAULT_ALERT_SETTINGS[k])
+  return Object.fromEntries(ALERT_SETTINGS.map((k) => [k, pick(k)])) as AlertSettings
+}
+
+/** Whether this person wants a push (or an open app's notification) of this kind. */
+export const pushWanted = (s: AlertSettings, kind: AlertKind | 'reminders'): boolean => s[`push_${kind}`]
+
+/**
+ * The switches that can apply to someone with this role; Settings shows only these. Groomers get new jobs; everyone
+ * else asks for jobs; Tracy, RJ and the admin hear about flags. 'email_ready' is the car-ready email
+ * (staff_emails.email_ready_alerts). The admin login has no work email, so no email switches.
+ */
+export function alertSwitches(role: string): { push: AlertSetting[]; email: (AlertSetting | 'email_ready')[] } {
+  const groomer = role === 'groomer'
+  const boss = role === 'manager' || role === 'gm' || role === 'admin'
+  const push: AlertSetting[] = groomer
+    ? ['push_new_job', 'push_reminders']
+    : boss
+      ? ['push_my_requests', 'push_flagged', 'push_reminders']
+      : ['push_my_requests', 'push_reminders']
+  const email: (AlertSetting | 'email_ready')[] = role === 'admin' ? [] : groomer ? ['email_new_job', 'email_reminders'] : ['email_ready', 'email_reminders']
+  return { push, email }
 }
 
 const title = (t: AlertTask) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
@@ -185,29 +230,31 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   const groomer = me.role === 'groomer'
   const forMe = task.assignedTo === me.id || (task.assignedTo === null && me.shiftStatus === 'on_shift')
   const mine = task.createdBy === me.id
-  const say = (text: string): AlertText => ({ text, sound: groomer })
+  const say = (kind: AlertKind, text: string): AlertText => ({ text, sound: groomer, kind })
+  const update = (text: string) => say('my_requests', text)
 
   // No pushes for booked jobs for now (Karlos, 28 Nov 2026): nothing at booking, nothing on the day.
   if (e.action === 'created' && groomer && forMe && isLive(task, input.now)) {
     const [kind, when] = task.startBy ? ['start by', task.startBy] : task.doneBy ? ['done by', task.doneBy] : [null, null]
     const timed = kind && when ? `, ${kind} ${nzTime(when, input.now)}` : ''
-    return say(`${task.priority === 'high' ? 'Urgent job' : 'New job'} from ${actor}: ${title(task)}${timed}`)
+    return say('new_job', `${task.priority === 'high' ? 'Urgent job' : 'New job'} from ${actor}: ${title(task)}${timed}`)
   }
   if (e.action === 'edited' && groomer && task.priority === 'high') {
     const topNow = upNext(input.tasks, input.staff, me.id, input.now)[0]?.id === task.id
-    return topNow && !input.topBefore ? say(`${actor} moved ${title(task)} to the top of your queue`) : null
+    return topNow && !input.topBefore ? say('new_job', `${actor} moved ${title(task)} to the top of your queue`) : null
   }
-  if (e.action === 'started' && mine) return say(`${actor} started ${title(task)}`)
-  if (e.action === 'claimed' && mine) return say(`${actor}'s on ${task.rego ?? task.type}`)
+  if (e.action === 'started' && mine) return update(`${actor} started ${title(task)}`)
+  if (e.action === 'claimed' && mine) return update(`${actor}'s on ${task.rego ?? task.type}`)
   // A booked job moved before its day (Hide, a turned-off login) is no push either.
-  if (e.action === 'reassigned' && mine && isLive(task, input.now)) return say(`${jobName(task)} moved to Any groomer${e.note ? `: ${e.note}` : ''}.`)
+  if (e.action === 'reassigned' && mine && isLive(task, input.now)) return update(`${jobName(task)} moved to Any groomer${e.note ? `: ${e.note}` : ''}.`)
   if (e.action === 'released' && mine) {
-    return say(`${jobName(task)} is back in the queue for ${task.assignedTo === null ? 'Any groomer' : name(task.assignedTo)}.`)
+    return update(`${jobName(task)} is back in the queue for ${task.assignedTo === null ? 'Any groomer' : name(task.assignedTo)}.`)
   }
+  // Your own job flagged is an update on a job you asked for; anyone else's is under "A job is flagged".
   if (e.action === 'finished' && task.flagged && (mine || isBoss(me))) {
-    return say(`${actor} flagged ${task.rego ?? task.type}${task.finishNote ? `: ${task.finishNote}` : ''}`)
+    return say(mine ? 'my_requests' : 'flagged', `${actor} flagged ${task.rego ?? task.type}${task.finishNote ? `: ${task.finishNote}` : ''}`)
   }
-  if (e.action === 'finished' && mine) return say(`${actor} finished ${title(task)}`)
+  if (e.action === 'finished' && mine) return update(`${actor} finished ${title(task)}`)
   return null
 }
 
@@ -259,6 +306,150 @@ export function readyEmail(car: ReadyCar, appUrl: string): { subject: string; te
     text: `${lines.join('\n\n')}\n\nSee it on the map: ${link}\n`,
     html: `${lines.map((l) => `<p>${escapeHtml(l).replace('\n', '<br>')}</p>`).join('')}<p><a href="${escapeHtml(link)}">See it on the map</a></p>`,
   }
+}
+
+/** Tomorrow at the yard (NZ), as 'YYYY-MM-DD'. Date maths in UTC, so a daylight saving change never skips or repeats a day. */
+export function nextYardDay(now: Date): string {
+  const [y, m, d] = yardDate(now).split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
+}
+
+export interface Reminder {
+  staff: AlertStaff
+  /** One line a job: "Groom car GBA202, from Rosie" for the groomer, "..., for Eyad" for the person who asked. */
+  lines: string[]
+  text: string
+}
+
+/**
+ * The day-before reminders (sent at 5 pm at the yard): every job booked for tomorrow that is still to do, to the groomer
+ * it is for (not for an Any-groomer job) and to the person who asked. One reminder a person, listing all their jobs.
+ * Turned-off logins get none. There is no actor, so nobody is left out for having acted.
+ */
+export function remindersFor(tasks: readonly AlertTask[], staff: readonly AlertStaff[], now: Date): Reminder[] {
+  const day = nextYardDay(now)
+  const name = (id: string | null) => (id === null ? 'Any groomer' : (staff.find((s) => s.id === id)?.name ?? 'Someone'))
+  const lines = new Map<string, string[]>()
+  const add = (id: string, line: string) => lines.set(id, [...(lines.get(id) ?? []), line])
+  for (const t of tasks) {
+    if (t.scheduledFor !== day || t.status === 'done' || t.status === 'cancelled') continue
+    if (t.assignedTo !== null) add(t.assignedTo, `${title(t)}, from ${name(t.createdBy)}`)
+    if (t.createdBy !== t.assignedTo) add(t.createdBy, `${title(t)}, for ${name(t.assignedTo)}`)
+  }
+  return staff
+    .filter((s) => s.active && lines.has(s.id))
+    .map((s) => {
+      const mine = lines.get(s.id)!
+      const text = mine.length === 1 ? `Booked for tomorrow: ${mine[0]}` : `${mine.length} jobs booked for tomorrow: ${mine.join('; ')}`
+      return { staff: s, lines: mine, text }
+    })
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** More than a day's booked jobs at one yard. Same cap as private.send_reminders; keeps the job lookup's URL short. */
+export const MAX_REMINDER_JOBS = 100
+
+/**
+ * What a send-alerts request asks for, or an error to send back: one task_log row (the push trigger) or the day-before
+ * reminders for these jobs (private.send_reminders). The shared secret is checked before this.
+ */
+export function parseAlertsRequest(body: unknown): { logId: number } | { taskIds: string[] } | { error: string } {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
+  if ('reminder_task_ids' in b && 'log_id' in b) return { error: 'Send log_id or reminder_task_ids, not both.' }
+  if ('reminder_task_ids' in b) {
+    const ids = b.reminder_task_ids
+    const ok = Array.isArray(ids) && ids.length > 0 && ids.length <= MAX_REMINDER_JOBS && ids.every((id) => typeof id === 'string' && UUID.test(id))
+    return ok ? { taskIds: [...new Set((ids as string[]).map((id) => id.toLowerCase()))] } : { error: `reminder_task_ids must be 1 to ${MAX_REMINDER_JOBS} job ids.` }
+  }
+  const logId = Number(b.log_id)
+  return Number.isSafeInteger(logId) && logId > 0 ? { logId } : { error: 'log_id must be a task_log id.' }
+}
+
+/** The new-job and reminder emails: the alert's lines, then a link to the page (`path`, e.g. '/groomer'). */
+export function alertEmail(subject: string, lines: readonly string[], appUrl: string, path: string): { subject: string; text: string; html: string } {
+  const link = `${appUrl.replace(/\/+$/, '')}${path}`
+  return {
+    subject,
+    text: `${lines.join('\n')}\n\nOpen Ottobay: ${link}\n`,
+    html: `${lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}<p><a href="${escapeHtml(link)}">Open Ottobay</a></p>`,
+  }
+}
+
+const NZ_HOUR = new Intl.DateTimeFormat('en-US', { timeZone: 'Pacific/Auckland', hour: 'numeric', hourCycle: 'h23' })
+
+/** 5:00 to 5:59 pm at the yard: the only hour send-alerts takes reminders (same check as the database's claim_reminders). */
+export const isReminderHour = (now: Date): boolean => Number(NZ_HOUR.format(now)) === 17
+
+/** One push to one person's devices. */
+export interface Push {
+  staffId: string
+  text: string
+  urgent: boolean
+  /** The page it opens. */
+  url: string
+  /** The OS replaces a notification with the same tag instead of showing two. */
+  tag: string
+}
+
+export interface Mail {
+  to: string
+  content: { subject: string; text: string; html: string }
+}
+
+/** Each person's switches by staff id, or null when they couldn't be read: then pushes go as by default and no switch-governed email goes. */
+export type SettingsLookup = ((staffId: string) => AlertSettings) | null
+
+/** The work email for a switch-governed email, or null: never the admin, never without the switch on or an address. */
+function mailTo(s: AlertStaff, settings: SettingsLookup, key: 'email_new_job' | 'email_reminders', emails: ReadonlyMap<string, string>): string | null {
+  if (!settings || s.role === 'admin' || !settings(s.id)[key]) return null
+  return emails.get(s.id) ?? null
+}
+
+/**
+ * What goes out for one log entry, to the people alertFor picked (`heard`): a push for each whose switch for that kind
+ * is on, and the "new job" email for a created job (not an edit that moved one to the top) to groomers who switched it on.
+ */
+export function eventSends(
+  entry: AlertEntry,
+  heard: readonly { staff: AlertStaff; alert: AlertText }[],
+  settings: SettingsLookup,
+  emails: ReadonlyMap<string, string>,
+  appUrl: string,
+): { pushes: Push[]; mails: Mail[] } {
+  const tag = entryId(entry)
+  const pushes = heard
+    .filter((h) => !settings || pushWanted(settings(h.staff.id), h.alert.kind))
+    .map((h) => ({ staffId: h.staff.id, text: h.alert.text, urgent: h.alert.sound, url: alertLink(h.staff.role), tag }))
+  const mails = heard.flatMap((h) => {
+    const to = entry.action === 'created' && h.alert.kind === 'new_job' ? mailTo(h.staff, settings, 'email_new_job', emails) : null
+    return to ? [{ to, content: alertEmail(h.alert.text, [h.alert.text], appUrl, alertLink(h.staff.role)) }] : []
+  })
+  return { pushes, mails }
+}
+
+/**
+ * The push tag for one reminder post: tomorrow's date and the lowest job id it won. Its own for each post, so a later post
+ * in the hour (other jobs) shows as a new notification instead of silently replacing the earlier one.
+ */
+export const reminderTag = (day: string, wonIds: readonly string[]): string => `reminder|${day}|${[...wonIds].sort()[0] ?? ''}`
+
+/** What goes out for one reminder post (`tag` from reminderTag): pushes and emails by each person's reminder switches. */
+export function reminderSends(
+  reminders: readonly Reminder[],
+  tag: string,
+  settings: SettingsLookup,
+  emails: ReadonlyMap<string, string>,
+  appUrl: string,
+): { pushes: Push[]; mails: Mail[] } {
+  const pushes = reminders
+    .filter((r) => !settings || pushWanted(settings(r.staff.id), 'reminders'))
+    .map((r) => ({ staffId: r.staff.id, text: r.text, urgent: false, url: alertLink(r.staff.role), tag }))
+  const mails = reminders.flatMap((r) => {
+    const to = mailTo(r.staff, settings, 'email_reminders', emails)
+    const subject = r.lines.length === 1 ? r.text : `${r.lines.length} jobs booked for tomorrow`
+    return to ? [{ to, content: alertEmail(subject, ['Booked for tomorrow:', ...r.lines], appUrl, alertLink(r.staff.role)) }] : []
+  })
+  return { pushes, mails }
 }
 
 /**

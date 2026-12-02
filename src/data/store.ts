@@ -4,6 +4,7 @@ import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
 import type { CarNote } from '../domain/carNotes.ts'
+import type { AlertSetting, AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 
 /**
  * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
@@ -92,6 +93,8 @@ export interface PushDevice {
 export interface MyProfile {
   workEmail: string | null
   emailReadyAlerts: boolean
+  /** Their phone and email alert switches (alert_settings; only they read them). */
+  alerts: AlertSettings
 }
 
 /** What the feedback form sends. `kind` is null when the sender picked none. */
@@ -178,6 +181,8 @@ export interface DataStore {
   setWorkEmail(staffId: string, targetId: string, email: string | null): Promise<AppState>
   /** The signed-in person switches their own "car is ready" emails on or off. Returns their profile after the change. */
   setEmailReadyAlerts(staffId: string, on: boolean): Promise<MyProfile>
+  /** The signed-in person switches one of their own phone or email alerts. Returns their profile after the change. */
+  setAlertSetting(staffId: string, setting: AlertSetting, on: boolean): Promise<MyProfile>
   /** Alerts on this device reach this person when the app is closed (Web Push). No-op in demo mode. */
   savePushDevice(staffId: string, device: PushDevice): Promise<void>
   /** Stop push alerts to this device. No-op in demo mode. */
