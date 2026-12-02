@@ -21,7 +21,7 @@ describe('alert banners', () => {
 
   it('tidy themselves away after 10 seconds, but not while hovered or focused', () => {
     const onDismiss = vi.fn()
-    render(<Banner alert={{ id: 'a', text: 'Eyad sent a job', sound: false }} onDismiss={onDismiss} />)
+    render(<Banner alert={{ id: 'a', text: 'Eyad sent a job', sound: false, notify: true }} onDismiss={onDismiss} />)
     const text = screen.getByText('Eyad sent a job')
     fireEvent.mouseEnter(text.parentElement!)
     act(() => void vi.advanceTimersByTime(30_000))
@@ -35,7 +35,7 @@ describe('alert banners', () => {
 
   it('stays while the Dismiss button has focus', () => {
     const onDismiss = vi.fn()
-    render(<Banner alert={{ id: 'a', text: 'Eyad sent a job', sound: false }} onDismiss={onDismiss} />)
+    render(<Banner alert={{ id: 'a', text: 'Eyad sent a job', sound: false, notify: true }} onDismiss={onDismiss} />)
     fireEvent.focus(screen.getByRole('button', { name: 'Dismiss alert' }))
     act(() => void vi.advanceTimersByTime(30_000))
     expect(onDismiss).not.toHaveBeenCalled()

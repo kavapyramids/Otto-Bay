@@ -5,6 +5,7 @@ import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { ADMIN } from '../domain/fixtures.ts'
+import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
 import { CARS, CHARLIE_HISTORY, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import type { AppState, DataStore, TaskDraft } from './store.ts'
@@ -578,7 +579,7 @@ describe('staff and PINs (Phase 7)', () => {
 
 describe('work emails and the ready email switch (Phase 10)', () => {
   it('sample people have no email and the switch off', async () => {
-    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false })
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
     expect(await store.workEmails('rj')).toEqual({})
   })
 
@@ -586,9 +587,9 @@ describe('work emails and the ready email switch (Phase 10)', () => {
     const state = await store.setWorkEmail('tracy', 'rosie', ' Rosie@Example.com ')
     expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'staff_changed', note: null })
     expect(JSON.stringify(state)).not.toContain('example.com')
-    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: false })
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
     await store.setWorkEmail('tracy', 'rosie', '  ')
-    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false })
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
   })
 
   it('Tracy and RJ read everyone; anyone else reads only their own', async () => {
@@ -617,16 +618,52 @@ describe('work emails and the ready email switch (Phase 10)', () => {
 
   it('each person switches only their own ready emails, and the email stays', async () => {
     await store.setWorkEmail('rj', 'rosie', 'rosie@example.com')
-    expect(await store.setEmailReadyAlerts('rosie', true)).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: true })
-    expect(await store.myProfile('martin')).toEqual({ workEmail: null, emailReadyAlerts: false })
+    expect(await store.setEmailReadyAlerts('rosie', true)).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: true, alerts: DEFAULT_ALERT_SETTINGS })
+    expect(await store.myProfile('martin')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
     await store.setWorkEmail('rj', 'rosie', 'rosie2@example.com')
-    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie2@example.com', emailReadyAlerts: true })
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie2@example.com', emailReadyAlerts: true, alerts: DEFAULT_ALERT_SETTINGS })
   })
 
   it('a reset clears them', async () => {
     await store.setWorkEmail('rj', 'rosie', 'rosie@example.com')
     await store.reset('rj')
     expect(await store.workEmails('rj')).toEqual({})
+  })
+})
+
+describe('alert switches (2 Dec 2026)', () => {
+  it('each person switches only their own, and the others keep the defaults', async () => {
+    const after = await store.setAlertSetting('eyad', 'push_new_job', false)
+    expect(after.alerts).toEqual({ ...DEFAULT_ALERT_SETTINGS, push_new_job: false })
+    await store.setAlertSetting('eyad', 'email_reminders', true)
+    expect((await store.myProfile('eyad')).alerts).toEqual({ ...DEFAULT_ALERT_SETTINGS, push_new_job: false, email_reminders: true })
+    expect((await store.myProfile('charlie')).alerts).toEqual(DEFAULT_ALERT_SETTINGS)
+  })
+
+  it('keeps the work email and car-ready switch, and survives a work email change', async () => {
+    await store.setWorkEmail('rj', 'rosie', 'rosie@example.com')
+    await store.setEmailReadyAlerts('rosie', true)
+    await store.setAlertSetting('rosie', 'push_my_requests', false)
+    await store.setWorkEmail('rj', 'rosie', 'rosie2@example.com')
+    expect(await store.myProfile('rosie')).toEqual({
+      workEmail: 'rosie2@example.com',
+      emailReadyAlerts: true,
+      alerts: { ...DEFAULT_ALERT_SETTINGS, push_my_requests: false },
+    })
+  })
+
+  it('same refusals as the database: unknown switches, the admin email ones, turned-off logins', async () => {
+    await expect(store.setAlertSetting('rosie', 'push_everything' as never, true)).rejects.toThrow('Unknown alert setting.')
+    const admin = createDemoStore(storage, () => NOW, { admin: true })
+    await expect(admin.setAlertSetting(ADMIN.id, 'email_reminders', true)).rejects.toThrow('The admin login has no email alerts.')
+    expect((await admin.setAlertSetting(ADMIN.id, 'push_flagged', false)).alerts.push_flagged).toBe(false)
+    await store.setStaffActive('rj', 'martin', false)
+    await expect(store.setAlertSetting('martin', 'push_reminders', false)).rejects.toThrow('This login is turned off. Ask Tracy or RJ.')
+  })
+
+  it('a profile stored before the switches reads as the defaults', async () => {
+    storage.setItem(`${DEMO_KEY}-emails`, JSON.stringify({ rosie: { workEmail: 'rosie@example.com', emailReadyAlerts: true } }))
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: true, alerts: DEFAULT_ALERT_SETTINGS })
   })
 })
 

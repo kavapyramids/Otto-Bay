@@ -1,4 +1,4 @@
-import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
+import { ALERT_SETTINGS, alertSettings, DEFAULT_ALERT_SETTINGS, yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
@@ -21,7 +21,14 @@ export const DEMO_KEY = 'groomers-bay-demo-v7'
 const KEY = DEMO_KEY
 /** Work emails and email switches, by staff id (Phase 10). Kept apart from the rest, like the staff_emails table. */
 const EMAILS_KEY = `${DEMO_KEY}-emails`
-const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false }
+const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }
+
+/** One person's stored profile, with the defaults for anything not stored (profiles saved before the alert switches have none). */
+const profileOf = (emails: Record<string, Partial<MyProfile>>, id: string): MyProfile => ({
+  ...NO_PROFILE,
+  ...emails[id],
+  alerts: alertSettings(emails[id]?.alerts),
+})
 
 /** Same rule and words as create_task and update_task in the database. */
 function checkBookedDay(day: string, now: Date): void {
@@ -497,7 +504,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     // row-level security: your own, or everyone's for Tracy and RJ. Sample people have none.
     async myProfile(staffId) {
       actor(read(), staffId)
-      return readEmails()[staffId] ?? NO_PROFILE
+      return profileOf(readEmails(), staffId)
     },
 
     async workEmails(staffId) {
@@ -519,14 +526,26 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const emails = readEmails()
       if (clean && Object.entries(emails).some(([id, p]) => id !== targetId && p.workEmail === clean))
         throw new Error('Someone else already has that email.')
-      writeEmails({ ...emails, [targetId]: { ...(emails[targetId] ?? NO_PROFILE), workEmail: clean } })
+      writeEmails({ ...emails, [targetId]: { ...profileOf(emails, targetId), workEmail: clean } })
       return write(withLog(state, staffId, 'staff_changed', {}))
     },
 
     async setEmailReadyAlerts(staffId, on) {
       actor(read(), staffId)
       const emails = readEmails()
-      const mine = { ...(emails[staffId] ?? NO_PROFILE), emailReadyAlerts: on }
+      const mine = { ...profileOf(emails, staffId), emailReadyAlerts: on }
+      writeEmails({ ...emails, [staffId]: mine })
+      return mine
+    },
+
+    // Same rules and words as set_alert_setting in the database.
+    async setAlertSetting(staffId, setting, on) {
+      const me = actor(read(), staffId)
+      if (!(ALERT_SETTINGS as readonly string[]).includes(setting)) throw new Error('Unknown alert setting.')
+      if (isAdmin(me) && setting.startsWith('email_')) throw new Error('The admin login has no email alerts.')
+      const emails = readEmails()
+      const before = profileOf(emails, staffId)
+      const mine = { ...before, alerts: { ...before.alerts, [setting]: on } }
       writeEmails({ ...emails, [staffId]: mine })
       return mine
     },

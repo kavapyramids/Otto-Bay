@@ -5,6 +5,7 @@ import { STAFF } from './data/seed.ts'
 import type { AppState, DataStore } from './data/store.ts'
 import { routes } from './routes.tsx'
 import { AppProvider } from './state.tsx'
+import { DEFAULT_ALERT_SETTINGS } from '../supabase/functions/_shared/alertRules.ts'
 
 /**
  * Test helper: the app's real route table on a fake pick-a-person backend. `who` is signed in at the start (null: nobody).
@@ -23,7 +24,7 @@ export function renderApp(entry: InitialEntry, who: string | null = null) {
   const store = {
     load: async () => state,
     subscribe: () => () => {},
-    myProfile: async () => ({ workEmail: null, emailReadyAlerts: false }),
+    myProfile: async () => ({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }),
     canReadFeedback: async () => false,
     myFeedback: async () => [],
   } as unknown as DataStore

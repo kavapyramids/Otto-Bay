@@ -20,7 +20,7 @@ test('the four pages, each with its own content and no sideways scroll', async (
 
   await openProfilePage(page, 'Settings')
   await expect(page).toHaveURL(/\/profile\/settings$/)
-  for (const name of ['Alerts', 'Appearance', 'Tutorial']) await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible()
+  for (const name of ['Phone notifications', 'Email notifications', 'Appearance', 'Tutorial']) await expect(page.getByRole('heading', { name, level: 2 })).toBeVisible()
   expect(await noSideways(page)).toBe(true)
 
   await openProfilePage(page, 'Feedback')
@@ -78,7 +78,7 @@ test('the name menu has Profile, Settings and Sign out, and no Send feedback', a
 const OLD: [address: string, lands: RegExp, shows: (page: Page) => ReturnType<Page['locator']>][] = [
   ['/feedback', /\/profile\/feedback$/, (p) => p.getByRole('heading', { name: 'Send feedback', level: 2 })],
   ['/profile#my-feedback', /\/profile\/feedback#my-feedback$/, (p) => p.getByRole('heading', { name: 'My feedback', level: 2 })],
-  ['/profile#alerts', /\/profile\/settings#alerts$/, (p) => p.getByRole('heading', { name: 'Alerts', level: 2 })],
+  ['/profile#alerts', /\/profile\/settings#alerts$/, (p) => p.getByRole('heading', { name: 'Phone notifications', level: 2 })],
   ['/profile#appearance', /\/profile\/settings#appearance$/, (p) => p.getByRole('heading', { name: 'Appearance', level: 2 })],
   ['/profile#tour', /\/profile\/settings#tour$/, (p) => p.getByRole('heading', { name: 'Tutorial', level: 2 })],
 ]
