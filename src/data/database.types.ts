@@ -471,6 +471,7 @@ export type Database = {
         Args: { p_auth: string; p_device?: string; p_endpoint: string; p_p256dh: string }
         Returns: undefined
       }
+      claim_reminders: { Args: { p_now?: string; p_task_ids: string[] }; Returns: string[] }
       set_alert_setting: { Args: { p_on: boolean; p_setting: string }; Returns: undefined }
       set_email_ready_alerts: { Args: { p_on: boolean }; Returns: undefined }
       set_staff_active: { Args: { p_active: boolean; p_staff: string }; Returns: undefined }

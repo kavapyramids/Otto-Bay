@@ -8,7 +8,10 @@ import {
   alertSettings,
   alertSwitches,
   entryId,
+  eventSends,
+  isReminderHour,
   nextYardDay,
+  reminderSends,
   parseAlertsRequest,
   pushWanted,
   remindersFor,
@@ -21,6 +24,7 @@ import {
   resetPinEmail,
   type AlertEntry,
   type AlertInput,
+  type AlertStaff,
   type ReadyEmailInput,
 } from '../../supabase/functions/_shared/alertRules.ts'
 import { STAFF } from '../data/seed.ts'
@@ -428,9 +432,97 @@ describe('parseAlertsRequest: what send-alerts is asked to do', () => {
     expect(parseAlertsRequest({ reminder_task_ids: [id, id] })).toEqual({ taskIds: [id] })
   })
 
+  it('upper-case ids are read as the same jobs', () => {
+    expect(parseAlertsRequest({ reminder_task_ids: [id.toUpperCase(), id] })).toEqual({ taskIds: [id] })
+  })
+
+  it('refuses a request that asks for both', () => {
+    expect(parseAlertsRequest({ log_id: 42, reminder_task_ids: [id] })).toHaveProperty('error')
+  })
+
   it('refuses anything but 1 to 200 job ids', () => {
     for (const bad of [[], ['not-a-uuid'], [id, 7], `${id}`, null, Array(201).fill(id)])
       expect(parseAlertsRequest({ reminder_task_ids: bad })).toHaveProperty('error')
+  })
+})
+
+describe('isReminderHour: send-alerts takes reminders only in the 5 pm hour at the yard', () => {
+  it('5:00 to 5:59 pm NZ, in daylight and standard time', () => {
+    expect(isReminderHour(new Date('2026-11-24T04:00:00Z'))).toBe(true) // 5:00 pm NZDT
+    expect(isReminderHour(new Date('2026-11-24T04:59:59Z'))).toBe(true)
+    expect(isReminderHour(new Date('2026-11-24T05:00:00Z'))).toBe(false) // 6 pm
+    expect(isReminderHour(new Date('2026-11-24T03:59:59Z'))).toBe(false)
+    expect(isReminderHour(new Date('2026-06-15T05:00:00Z'))).toBe(true) // 5:00 pm NZST
+    expect(isReminderHour(new Date('2026-06-15T04:00:00Z'))).toBe(false)
+  })
+})
+
+describe('eventSends and reminderSends: what goes out, by the switches', () => {
+  const who = (id: string) => STAFF.find((s) => s.id === id)!
+  const eyad = who('eyad')
+  const rosie = who('rosie')
+  const admin = { ...rosie, id: 'karlos', name: 'Karlos', role: 'admin', rank: 4 }
+  const newJob = { text: 'New job from Rosie: Groom car GBA202', sound: true, kind: 'new_job' as const }
+  const update = { text: 'Eyad started Groom car GBA202', sound: false, kind: 'my_requests' as const }
+  const settingsOf = (over: Record<string, Partial<typeof DEFAULT_ALERT_SETTINGS>>) => (id: string) => ({ ...DEFAULT_ALERT_SETTINGS, ...over[id] })
+  const emails = new Map([['eyad', 'eyad@example.com'], ['rosie', 'rosie@example.com'], ['karlos', 'k@example.com']])
+  const URL = 'https://ottobay.vercel.app'
+  const created = entry('rosie', 'created')
+
+  it('pushes to everyone told, unless their switch for that kind is off', () => {
+    const heard = [{ staff: eyad, alert: newJob }, { staff: rosie, alert: update }]
+    const { pushes } = eventSends(created, heard, settingsOf({ rosie: { push_my_requests: false } }), emails, URL)
+    expect(pushes).toEqual([{ staffId: 'eyad', text: newJob.text, urgent: true, url: '/groomer', tag: entryId(created) }])
+    expect(eventSends(created, heard, settingsOf({}), emails, URL).pushes.map((p) => p.staffId)).toEqual(['eyad', 'rosie'])
+  })
+
+  it('emails a new job only when it was created, the switch is on and there is a work email', () => {
+    const heard = [{ staff: eyad, alert: newJob }]
+    const on = settingsOf({ eyad: { email_new_job: true } })
+    const { mails } = eventSends(created, heard, on, emails, URL)
+    expect(mails).toHaveLength(1)
+    expect(mails[0].to).toBe('eyad@example.com')
+    expect(mails[0].content.subject).toBe(newJob.text)
+    expect(mails[0].content.text).toContain(`${URL}/groomer`)
+    // An edit that moved a job to the top is not a new job.
+    expect(eventSends(entry('tracy', 'edited'), heard, on, emails, URL).mails).toEqual([])
+    expect(eventSends(created, heard, settingsOf({}), emails, URL).mails).toEqual([])
+    expect(eventSends(created, heard, on, new Map(), URL).mails).toEqual([])
+    // Only the new-job kind is emailed.
+    expect(eventSends(created, [{ staff: rosie, alert: { ...update } }], settingsOf({ rosie: { email_new_job: true } }), emails, URL).mails).toEqual([])
+  })
+
+  it('a failed settings load: pushes as by default, and no switch-governed emails', () => {
+    const heard = [{ staff: eyad, alert: newJob }]
+    const sends = eventSends(created, heard, null, emails, URL)
+    expect(sends.pushes.map((p) => p.staffId)).toEqual(['eyad'])
+    expect(sends.mails).toEqual([])
+  })
+
+  const reminders = (staff: AlertStaff[]) => staff.map((s) => ({ staff: s, lines: ['Groom car GBA202, from Rosie'], text: 'Booked for tomorrow: Groom car GBA202, from Rosie' }))
+
+  it('reminders: a push unless switched off, an email only when switched on with a work email', () => {
+    const r = reminders([eyad, rosie])
+    const s = settingsOf({ eyad: { push_reminders: false, email_reminders: true } })
+    const sends = reminderSends(r, '2026-11-25', s, emails, URL)
+    expect(sends.pushes).toEqual([{ staffId: 'rosie', text: r[1].text, urgent: false, url: '/office', tag: 'reminder|2026-11-25' }])
+    expect(sends.mails.map((m) => m.to)).toEqual(['eyad@example.com'])
+    expect(sends.mails[0].content.text).toContain('Booked for tomorrow:\nGroom car GBA202, from Rosie')
+    expect(reminderSends(r, '2026-11-25', s, new Map(), URL).mails).toEqual([])
+    expect(reminderSends(r, '2026-11-25', null, emails, URL)).toMatchObject({ pushes: [{ staffId: 'eyad' }, { staffId: 'rosie' }], mails: [] })
+  })
+
+  it('a reminder email for several jobs says how many', () => {
+    const r = [{ staff: eyad, lines: ['A', 'B'], text: '2 jobs booked for tomorrow: A; B' }]
+    const [mail] = reminderSends(r, '2026-11-25', settingsOf({ eyad: { email_reminders: true } }), emails, URL).mails
+    expect(mail.content.subject).toBe('2 jobs booked for tomorrow')
+  })
+
+  it('the admin is never emailed, even with a switch stored on and an address', () => {
+    const on = settingsOf({ karlos: { email_new_job: true, email_reminders: true } })
+    expect(eventSends(created, [{ staff: admin, alert: newJob }], on, emails, URL).mails).toEqual([])
+    expect(reminderSends(reminders([admin]), '2026-11-25', on, emails, URL).mails).toEqual([])
+    expect(reminderSends(reminders([admin]), '2026-11-25', on, emails, URL).pushes).toHaveLength(1)
   })
 })
 

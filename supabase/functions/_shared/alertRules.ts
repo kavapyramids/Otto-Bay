@@ -355,10 +355,11 @@ export const MAX_REMINDER_JOBS = 200
  */
 export function parseAlertsRequest(body: unknown): { logId: number } | { taskIds: string[] } | { error: string } {
   const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
+  if ('reminder_task_ids' in b && 'log_id' in b) return { error: 'Send log_id or reminder_task_ids, not both.' }
   if ('reminder_task_ids' in b) {
     const ids = b.reminder_task_ids
     const ok = Array.isArray(ids) && ids.length > 0 && ids.length <= MAX_REMINDER_JOBS && ids.every((id) => typeof id === 'string' && UUID.test(id))
-    return ok ? { taskIds: [...new Set(ids as string[])] } : { error: `reminder_task_ids must be 1 to ${MAX_REMINDER_JOBS} job ids.` }
+    return ok ? { taskIds: [...new Set((ids as string[]).map((id) => id.toLowerCase()))] } : { error: `reminder_task_ids must be 1 to ${MAX_REMINDER_JOBS} job ids.` }
   }
   const logId = Number(b.log_id)
   return Number.isSafeInteger(logId) && logId > 0 ? { logId } : { error: 'log_id must be a task_log id.' }
@@ -372,6 +373,77 @@ export function alertEmail(subject: string, lines: readonly string[], appUrl: st
     text: `${lines.join('\n')}\n\nOpen Ottobay: ${link}\n`,
     html: `${lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}<p><a href="${escapeHtml(link)}">Open Ottobay</a></p>`,
   }
+}
+
+const NZ_HOUR = new Intl.DateTimeFormat('en-US', { timeZone: 'Pacific/Auckland', hour: 'numeric', hourCycle: 'h23' })
+
+/** 5:00 to 5:59 pm at the yard: the only hour send-alerts takes reminders (same check as the database's claim_reminders). */
+export const isReminderHour = (now: Date): boolean => Number(NZ_HOUR.format(now)) === 17
+
+/** One push to one person's devices. */
+export interface Push {
+  staffId: string
+  text: string
+  urgent: boolean
+  /** The page it opens. */
+  url: string
+  /** The OS replaces a notification with the same tag instead of showing two. */
+  tag: string
+}
+
+export interface Mail {
+  to: string
+  content: { subject: string; text: string; html: string }
+}
+
+/** Each person's switches by staff id, or null when they couldn't be read: then pushes go as by default and no switch-governed email goes. */
+export type SettingsLookup = ((staffId: string) => AlertSettings) | null
+
+/** The work email for a switch-governed email, or null: never the admin, never without the switch on or an address. */
+function mailTo(s: AlertStaff, settings: SettingsLookup, key: 'email_new_job' | 'email_reminders', emails: ReadonlyMap<string, string>): string | null {
+  if (!settings || s.role === 'admin' || !settings(s.id)[key]) return null
+  return emails.get(s.id) ?? null
+}
+
+/**
+ * What goes out for one log entry, to the people alertFor picked (`heard`): a push for each whose switch for that kind
+ * is on, and the "new job" email for a created job (not an edit that moved one to the top) to groomers who switched it on.
+ */
+export function eventSends(
+  entry: AlertEntry,
+  heard: readonly { staff: AlertStaff; alert: AlertText }[],
+  settings: SettingsLookup,
+  emails: ReadonlyMap<string, string>,
+  appUrl: string,
+): { pushes: Push[]; mails: Mail[] } {
+  const tag = entryId(entry)
+  const pushes = heard
+    .filter((h) => !settings || pushWanted(settings(h.staff.id), h.alert.kind))
+    .map((h) => ({ staffId: h.staff.id, text: h.alert.text, urgent: h.alert.sound, url: alertLink(h.staff.role), tag }))
+  const mails = heard.flatMap((h) => {
+    const to = entry.action === 'created' && h.alert.kind === 'new_job' ? mailTo(h.staff, settings, 'email_new_job', emails) : null
+    return to ? [{ to, content: alertEmail(h.alert.text, [h.alert.text], appUrl, alertLink(h.staff.role)) }] : []
+  })
+  return { pushes, mails }
+}
+
+/** What goes out for the day-before reminders (`day` is tomorrow at the yard): pushes and emails by each person's reminder switches. */
+export function reminderSends(
+  reminders: readonly Reminder[],
+  day: string,
+  settings: SettingsLookup,
+  emails: ReadonlyMap<string, string>,
+  appUrl: string,
+): { pushes: Push[]; mails: Mail[] } {
+  const pushes = reminders
+    .filter((r) => !settings || pushWanted(settings(r.staff.id), 'reminders'))
+    .map((r) => ({ staffId: r.staff.id, text: r.text, urgent: false, url: alertLink(r.staff.role), tag: `reminder|${day}` }))
+  const mails = reminders.flatMap((r) => {
+    const to = mailTo(r.staff, settings, 'email_reminders', emails)
+    const subject = r.lines.length === 1 ? r.text : `${r.lines.length} jobs booked for tomorrow`
+    return to ? [{ to, content: alertEmail(subject, ['Booked for tomorrow:', ...r.lines], appUrl, alertLink(r.staff.role)) }] : []
+  })
+  return { pushes, mails }
 }
 
 /**

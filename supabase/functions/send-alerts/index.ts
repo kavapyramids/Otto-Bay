@@ -8,7 +8,8 @@
  *
  * Alert settings (20261210000000_alert_settings.sql): each person's switches (alert_settings, no row: the defaults) decide
  * which pushes they get, and whether a new job for them is also emailed. The day-before reminders come in as
- * { "reminder_task_ids": [...] } from private.send_reminders (pg_cron, 5 pm at the yard), with the same secret.
+ * { "reminder_task_ids": [...] } from private.send_reminders (pg_cron, in the 5 pm hour at the yard), with the same
+ * secret; they are refused outside that hour, and each job is claimed once (public.claim_reminders) before it is sent.
  *
  * Secrets (names only): ALERTS_SECRET (same value as the Vault secret send_alerts_secret), VAPID_PUBLIC_KEY (same as
  * the app's VITE_VAPID_PUBLIC_KEY), VAPID_PRIVATE_KEY; for the emails RESEND_API_KEY, EMAIL_FROM and APP_URL (the map
@@ -20,22 +21,23 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.1
 import { decodeBase64Url, encodeBase64Url } from 'jsr:@std/encoding@1.0.11/base64url'
 import * as webpush from 'jsr:@negrel/webpush@0.5.0'
 import {
-  alertEmail,
   alertFor,
-  alertLink,
   alertSettings,
-  entryId,
+  eventSends,
+  isReminderHour,
   nextYardDay,
   parseAlertsRequest,
-  pushWanted,
   readyEmail,
   readyEmailTo,
+  reminderSends,
   remindersFor,
   type AlertEntry,
   type AlertInput,
-  type AlertSettings,
   type AlertStaff,
   type AlertTask,
+  type Mail,
+  type Push,
+  type SettingsLookup,
 } from '../_shared/alertRules.ts'
 import { sendEmail } from '../_shared/email.ts'
 
@@ -135,23 +137,20 @@ async function push(db: SupabaseClient, vapid: CryptoKeyPair, sub: Row, payload:
   }
 }
 
-/** One push to one person's devices. */
-interface Outgoing {
-  staffId: string
-  text: string
-  urgent: boolean
-  /** The page it opens. */
-  url: string
-  /** The OS replaces a notification with the same tag instead of showing two. */
-  tag: string
-}
-
 const appUrl = () => Deno.env.get('APP_URL') || VAPID_SUBJECT
 
-/** Each person's alert switches (no row: the defaults), looked up by staff id. */
-async function loadSettings(db: SupabaseClient, ids: string[]): Promise<(id: string) => AlertSettings> {
-  const rows = ids.length ? (check(await db.from('alert_settings').select('*').in('staff_id', ids)) as Row[]) : []
-  const byId = new Map(rows.map((r) => [String(r.staff_id), alertSettings(r)]))
+/**
+ * Each person's alert switches (no row: the defaults), by staff id. If they can't be read: null, so pushes still go as by
+ * default and no switch-governed email goes (eventSends, reminderSends). Logs a fixed line, never the error text.
+ */
+async function loadSettings(db: SupabaseClient, ids: string[]): Promise<SettingsLookup> {
+  if (!ids.length) return () => alertSettings(null)
+  const { data, error } = await db.from('alert_settings').select('*').in('staff_id', ids)
+  if (error) {
+    console.error('send-alerts: could not read alert settings; pushes use the defaults and switch emails are skipped.')
+    return null
+  }
+  const byId = new Map((data as Row[]).map((r) => [String(r.staff_id), alertSettings(r)]))
   return (id) => byId.get(id) ?? alertSettings(null)
 }
 
@@ -162,11 +161,12 @@ async function workEmails(db: SupabaseClient, ids: string[]): Promise<Map<string
   return new Map(rows.map((r) => [String(r.staff_id), String(r.work_email)]))
 }
 
-/** Sends one email to each person who has a work email. Returns how many Resend took. */
-async function emailEach(db: SupabaseClient, mails: { staffId: string; content: Parameters<typeof sendEmail>[1] }[]): Promise<number> {
-  const to = await workEmails(db, mails.map((m) => m.staffId))
-  const sent = await Promise.all(mails.flatMap((m) => (to.has(m.staffId) ? [sendEmail(to.get(m.staffId)!, m.content)] : [])))
-  return sent.filter(Boolean).length
+/** Sends the pushes and the emails; one failing doesn't stop the other, and the first failure is thrown after both. */
+async function deliver(db: SupabaseClient, { pushes, mails }: { pushes: Push[]; mails: Mail[] }): Promise<{ sent: number; emailed: number }> {
+  const [sent, emailed] = await Promise.allSettled([pushTo(db, pushes), Promise.all(mails.map((m) => sendEmail(m.to, m.content)))])
+  const failed = [sent, emailed].find((r) => r.status === 'rejected')
+  if (failed) throw failed.reason
+  return { sent: sent.status === 'fulfilled' ? sent.value : 0, emailed: emailed.status === 'fulfilled' ? emailed.value.filter(Boolean).length : 0 }
 }
 
 const service = () => createClient(need('SUPABASE_URL'), adminKey(), { auth: { persistSession: false, autoRefreshToken: false } })
@@ -200,10 +200,7 @@ async function sendAlerts(logId: number): Promise<{ sent: number; emailed: boole
   return { sent: sent.status === 'fulfilled' ? sent.value : 0, emailed: emailed.status === 'fulfilled' && emailed.value }
 }
 
-/**
- * The pushes for one log row, to the people alertFor picks whose switch for that kind is on, and the new-job emails.
- * Returns how many pushes went.
- */
+/** The pushes (by each person's switches) and the new-job emails for one log row. Returns how many pushes went. */
 async function sendHeard(db: SupabaseClient, entry: AlertEntry, input: AlertInput): Promise<number> {
   // alertFor already leaves out the actor and turned-off logins.
   const heard = input.staff.flatMap((s) => {
@@ -211,44 +208,30 @@ async function sendHeard(db: SupabaseClient, entry: AlertEntry, input: AlertInpu
     return alert ? [{ staff: s, alert }] : []
   })
   if (!heard.length) return 0
-  const settings = await loadSettings(db, heard.map((h) => h.staff.id))
-  const tag = entryId(entry)
-  const pushes = heard
-    .filter((h) => pushWanted(settings(h.staff.id), h.alert.kind))
-    .map((h) => ({ staffId: h.staff.id, text: h.alert.text, urgent: h.alert.sound, url: alertLink(h.staff.role), tag }))
-  // "Email me when I get a job": a new job only, not an edit that moved one to the top.
-  const mails = heard
-    .filter((h) => entry.action === 'created' && h.alert.kind === 'new_job' && settings(h.staff.id).email_new_job)
-    .map((h) => ({ staffId: h.staff.id, content: alertEmail(h.alert.text, [h.alert.text], appUrl(), alertLink(h.staff.role)) }))
-  const [sent] = await Promise.all([pushTo(db, pushes), emailEach(db, mails)])
-  return sent
+  const ids = heard.map((h) => h.staff.id)
+  const [settings, emails] = await Promise.all([loadSettings(db, ids), entry.action === 'created' ? workEmails(db, ids) : new Map<string, string>()])
+  return (await deliver(db, eventSends(entry, heard, settings, emails, appUrl()))).sent
 }
 
 /**
- * The day-before reminders (private.send_reminders posts the ids of tomorrow's booked jobs at 5 pm at the yard). The jobs
- * are read again here, so one done or cancelled since, or no longer booked for tomorrow, is left out (remindersFor).
+ * The day-before reminders. private.send_reminders posts the ids of tomorrow's booked jobs nobody has claimed yet; only
+ * in the 5 pm hour at the yard. Each job is claimed for its day first (public.claim_reminders, exactly once even if the
+ * same post is replayed or two arrive together), and only the jobs this call won are sent. A claimed job whose send then
+ * fails is not sent again: never twice beats maybe once.
  */
 async function sendReminders(taskIds: string[]): Promise<{ sent: number; emailed: number }> {
   const db = service()
+  const won = (check(await db.rpc('claim_reminders', { p_task_ids: taskIds })) as string[] | null) ?? []
+  if (!won.length) return { sent: 0, emailed: 0 }
   const [taskRows, staffRows] = await Promise.all([
-    db.from('tasks').select(TASK_COLUMNS).in('id', taskIds),
+    db.from('tasks').select(TASK_COLUMNS).in('id', won),
     db.from('staff').select('id, name, role, rank, active, shift_status'),
   ])
   const now = new Date()
   const reminders = remindersFor((check(taskRows) as Row[]).map(toTask), (check(staffRows) as Row[]).map(toStaff), now)
-  const settings = await loadSettings(db, reminders.map((r) => r.staff.id))
-  const tag = `reminder|${nextYardDay(now)}`
-  const pushes = reminders
-    .filter((r) => pushWanted(settings(r.staff.id), 'reminders'))
-    .map((r) => ({ staffId: r.staff.id, text: r.text, urgent: false, url: alertLink(r.staff.role), tag }))
-  const mails = reminders
-    .filter((r) => settings(r.staff.id).email_reminders)
-    .map((r) => {
-      const subject = r.lines.length === 1 ? r.text : `${r.lines.length} jobs booked for tomorrow`
-      return { staffId: r.staff.id, content: alertEmail(subject, ['Booked for tomorrow:', ...r.lines], appUrl(), alertLink(r.staff.role)) }
-    })
-  const [sent, emailed] = await Promise.all([pushTo(db, pushes), emailEach(db, mails)])
-  return { sent, emailed }
+  const ids = reminders.map((r) => r.staff.id)
+  const [settings, emails] = await Promise.all([loadSettings(db, ids), workEmails(db, ids)])
+  return deliver(db, reminderSends(reminders, nextYardDay(now), settings, emails, appUrl()))
 }
 
 /**
@@ -282,7 +265,7 @@ async function sendReadyEmail(db: SupabaseClient, entry: AlertEntry, input: Aler
 }
 
 /** Sends each person's push to every device they turned alerts on for. Returns how many went. */
-async function pushTo(db: SupabaseClient, outgoing: Outgoing[]): Promise<number> {
+async function pushTo(db: SupabaseClient, outgoing: Push[]): Promise<number> {
   if (!outgoing.length) return 0
   const byId = new Map(outgoing.map((o) => [o.staffId, o]))
   const subs = check(await db.from('push_subscriptions').select('endpoint, staff_id, p256dh, auth').in('staff_id', [...byId.keys()])) as Row[]
@@ -314,6 +297,8 @@ Deno.serve(async (req) => {
     return json({ error: 'Send JSON: { "log_id": <id> } or { "reminder_task_ids": [<job id>, ...] }.' }, 400)
   }
   if ('error' in asked) return json({ error: asked.error }, 400)
+  // A replayed reminder post outside the 5 pm hour is refused; inside it, claim_reminders sends each job once at most.
+  if ('taskIds' in asked && !isReminderHour(new Date())) return json({ error: 'Reminders go out at 5 pm at the yard.' }, 409)
 
   try {
     return json('taskIds' in asked ? await sendReminders(asked.taskIds) : await sendAlerts(asked.logId))
