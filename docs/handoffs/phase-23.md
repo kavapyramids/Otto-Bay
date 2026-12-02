@@ -114,7 +114,7 @@ Everything below is read from `docs/handoffs/phase-17.md` ("Status of every left
 6. **Fold choices left in `localStorage` after sign-out**: needs a decision (clearing would forget each person's choices on a shared yard device).
 7. **Times shown in device time, alerts in NZ time**: day boundaries use yard time (`src/lib/time.ts`), but card times (`timedLabel`) use the device clock; wider than a small PR.
 8. **A stale "For" choice in Send a job**: if the chosen groomer leaves the board while the form is open, no option shows as picked and the database refuses; silently switching to Any groomer could mis-send, so it needs a decision.
-9. **Both logos download**: the fix is an inline logo (a `<picture>` media query cannot follow a hand-set `data-theme`); Phase 18 (icons) was the other candidate and did not take it.
+9. **Both logos download**: **done in Phase 23.** The logo is now one inline SVG (`src/components/Logo.tsx`, coloured by `--logo-ink` and `--logo-accent` in `src/index.css`, the two brand files' exact colours), used in the header and About. No logo file is fetched, and it keeps its Ottobay name. Checks: `Logo.test.tsx`, `Header.test.tsx` and two Playwright tests in `e2e/smoke.spec.ts` (light and dark, no `ottobay-logo` request). Screenshots in `docs/handoffs/screens/phase-23/`.
 10. **Unused exports**: finding them reliably needs a tool such as knip (a new dependency).
 11. **Hiding the admin's `staff` row at database level**: a design change (the app already hides it from lists, the picker, lanes and reports).
 

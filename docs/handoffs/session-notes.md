@@ -1,6 +1,6 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 3 Dec 2026 (his second message that day is in "Karlos, 3 Dec 2026"); the state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
 ## Karlos, 3 Dec 2026
 - No separate PR for the Phases 20 to 22 docs: they ride in the Phase 23 PR.
@@ -9,7 +9,13 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - The domain is not bought. Build around it.
 - Docker is no longer on his PC. Development moves to a remote dev server (details to come).
 - Onboarding request: clear every PIN except the admin's, managers add work emails, each person sets up on first sign-in.
-- **Not decided yet:** how the first sign-in works without email (recommended: a single-use setup code a manager shows from the Staff page); when PINs are cleared (recommended: at that phase's release, with his OK by name); the Expo route.
+- **Answers, his second message of 3 Dec 2026:**
+  - Read-only comparison of the live migration history against the repo: approved, running.
+  - Phase 17 deferrals: only the front-end ones go in Phase 23. The logo fix is being done (deferral 9). Fold choices after sign-out, device time against yard time and the stale "For" choice each need a decision from him first. Unused exports needs his OK for a one-off tool run.
+  - Phase 23: keep the rego behaviour and the four reminder defaults as they are.
+  - **Onboarding (the phase after 23):** first sign-in is by a single-use setup code that a manager (or the admin) shows from the Staff page, valid 30 minutes ("24 hours is a bit too long"). Emailed codes come later, when the domain exists. Everyone's PIN except the admin's is cleared at that phase's release, in step with the new sign-in, with his OK by name. Then native apps.
+  - **Native apps:** an Expo Go preview on his iPhone is fine, but the App Store and Google Play apps must be proper native builds. Android first.
+  - Dev server docs are in `C:\Users\karlo\Claude\Projects\Home Lab` (known to the lead; nothing is copied from there into this repo). If a CLI needs installing, ask him first; he installs it.
 
 ## UPDATE OF 2 DEC 2026 (newest before 3 Dec; where it differs from the sections below, this wins)
 Phases 20, 21 and 22 and PR #42 are merged and live. `main` is at `ebac8db`.
