@@ -6,6 +6,10 @@
  *
  * A finished job that made a car Ready also emails the person who asked (Phase 10, task 4), through ../_shared/email.ts.
  *
+ * Alert settings (20261210000000_alert_settings.sql): each person's switches (alert_settings, no row: the defaults) decide
+ * which pushes they get, and whether a new job for them is also emailed. The day-before reminders come in as
+ * { "reminder_task_ids": [...] } from private.send_reminders (pg_cron, 5 pm at the yard), with the same secret.
+ *
  * Secrets (names only): ALERTS_SECRET (same value as the Vault secret send_alerts_secret), VAPID_PUBLIC_KEY (same as
  * the app's VITE_VAPID_PUBLIC_KEY), VAPID_PRIVATE_KEY; for the emails RESEND_API_KEY, EMAIL_FROM and APP_URL (the map
  * link; the production address when unset). SUPABASE_URL and SUPABASE_SECRET_KEYS or SUPABASE_SERVICE_ROLE_KEY
@@ -16,16 +20,22 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2.1
 import { decodeBase64Url, encodeBase64Url } from 'jsr:@std/encoding@1.0.11/base64url'
 import * as webpush from 'jsr:@negrel/webpush@0.5.0'
 import {
+  alertEmail,
   alertFor,
   alertLink,
+  alertSettings,
   entryId,
+  nextYardDay,
+  parseAlertsRequest,
+  pushWanted,
   readyEmail,
   readyEmailTo,
+  remindersFor,
   type AlertEntry,
   type AlertInput,
+  type AlertSettings,
   type AlertStaff,
   type AlertTask,
-  type AlertText,
 } from '../_shared/alertRules.ts'
 import { sendEmail } from '../_shared/email.ts'
 
@@ -125,9 +135,45 @@ async function push(db: SupabaseClient, vapid: CryptoKeyPair, sub: Row, payload:
   }
 }
 
-/** Sends the pushes and the car-ready email for one log row. Either failing doesn't stop the other. */
+/** One push to one person's devices. */
+interface Outgoing {
+  staffId: string
+  text: string
+  urgent: boolean
+  /** The page it opens. */
+  url: string
+  /** The OS replaces a notification with the same tag instead of showing two. */
+  tag: string
+}
+
+const appUrl = () => Deno.env.get('APP_URL') || VAPID_SUBJECT
+
+/** Each person's alert switches (no row: the defaults), looked up by staff id. */
+async function loadSettings(db: SupabaseClient, ids: string[]): Promise<(id: string) => AlertSettings> {
+  const rows = ids.length ? (check(await db.from('alert_settings').select('*').in('staff_id', ids)) as Row[]) : []
+  const byId = new Map(rows.map((r) => [String(r.staff_id), alertSettings(r)]))
+  return (id) => byId.get(id) ?? alertSettings(null)
+}
+
+/** The work emails of these people, for those who have one. */
+async function workEmails(db: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+  if (!ids.length) return new Map()
+  const rows = check(await db.from('staff_emails').select('staff_id, work_email').in('staff_id', ids).not('work_email', 'is', null)) as Row[]
+  return new Map(rows.map((r) => [String(r.staff_id), String(r.work_email)]))
+}
+
+/** Sends one email to each person who has a work email. Returns how many Resend took. */
+async function emailEach(db: SupabaseClient, mails: { staffId: string; content: Parameters<typeof sendEmail>[1] }[]): Promise<number> {
+  const to = await workEmails(db, mails.map((m) => m.staffId))
+  const sent = await Promise.all(mails.flatMap((m) => (to.has(m.staffId) ? [sendEmail(to.get(m.staffId)!, m.content)] : [])))
+  return sent.filter(Boolean).length
+}
+
+const service = () => createClient(need('SUPABASE_URL'), adminKey(), { auth: { persistSession: false, autoRefreshToken: false } })
+
+/** Sends the pushes, the car-ready email and the new-job emails for one log row. One failing doesn't stop the others. */
 async function sendAlerts(logId: number): Promise<{ sent: number; emailed: boolean }> {
-  const db = createClient(need('SUPABASE_URL'), adminKey(), { auth: { persistSession: false, autoRefreshToken: false } })
+  const db = service()
   const log = check(await db.from('task_log').select('at, staff_id, action, task_id, note').eq('id', logId).maybeSingle()) as Row | null
   if (!log?.task_id || Date.now() - Date.parse(String(log.at)) > MAX_AGE_MS) return { sent: 0, emailed: false }
   const entry: AlertEntry = {
@@ -148,10 +194,61 @@ async function sendAlerts(logId: number): Promise<{ sent: number; emailed: boole
   // now on top of a groomer's Up next always alerts them (Karlos's call). Passing the old queue top in the log row would fix it.
   const input = { tasks: (check(taskRows) as Row[]).map(toTask), staff, topBefore: false, now: new Date() }
 
-  const [pushes, email] = await Promise.allSettled([sendPushes(db, entry, input), sendReadyEmail(db, entry, input)])
-  const failed = [pushes, email].find((r) => r.status === 'rejected')
+  const [sent, emailed] = await Promise.allSettled([sendHeard(db, entry, input), sendReadyEmail(db, entry, input)])
+  const failed = [sent, emailed].find((r) => r.status === 'rejected')
   if (failed) throw failed.reason
-  return { sent: pushes.status === 'fulfilled' ? pushes.value : 0, emailed: email.status === 'fulfilled' && email.value }
+  return { sent: sent.status === 'fulfilled' ? sent.value : 0, emailed: emailed.status === 'fulfilled' && emailed.value }
+}
+
+/**
+ * The pushes for one log row, to the people alertFor picks whose switch for that kind is on, and the new-job emails.
+ * Returns how many pushes went.
+ */
+async function sendHeard(db: SupabaseClient, entry: AlertEntry, input: AlertInput): Promise<number> {
+  // alertFor already leaves out the actor and turned-off logins.
+  const heard = input.staff.flatMap((s) => {
+    const alert = alertFor(s, entry, input)
+    return alert ? [{ staff: s, alert }] : []
+  })
+  if (!heard.length) return 0
+  const settings = await loadSettings(db, heard.map((h) => h.staff.id))
+  const tag = entryId(entry)
+  const pushes = heard
+    .filter((h) => pushWanted(settings(h.staff.id), h.alert.kind))
+    .map((h) => ({ staffId: h.staff.id, text: h.alert.text, urgent: h.alert.sound, url: alertLink(h.staff.role), tag }))
+  // "Email me when I get a job": a new job only, not an edit that moved one to the top.
+  const mails = heard
+    .filter((h) => entry.action === 'created' && h.alert.kind === 'new_job' && settings(h.staff.id).email_new_job)
+    .map((h) => ({ staffId: h.staff.id, content: alertEmail(h.alert.text, [h.alert.text], appUrl(), alertLink(h.staff.role)) }))
+  const [sent] = await Promise.all([pushTo(db, pushes), emailEach(db, mails)])
+  return sent
+}
+
+/**
+ * The day-before reminders (private.send_reminders posts the ids of tomorrow's booked jobs at 5 pm at the yard). The jobs
+ * are read again here, so one done or cancelled since, or no longer booked for tomorrow, is left out (remindersFor).
+ */
+async function sendReminders(taskIds: string[]): Promise<{ sent: number; emailed: number }> {
+  const db = service()
+  const [taskRows, staffRows] = await Promise.all([
+    db.from('tasks').select(TASK_COLUMNS).in('id', taskIds),
+    db.from('staff').select('id, name, role, rank, active, shift_status'),
+  ])
+  const now = new Date()
+  const reminders = remindersFor((check(taskRows) as Row[]).map(toTask), (check(staffRows) as Row[]).map(toStaff), now)
+  const settings = await loadSettings(db, reminders.map((r) => r.staff.id))
+  const tag = `reminder|${nextYardDay(now)}`
+  const pushes = reminders
+    .filter((r) => pushWanted(settings(r.staff.id), 'reminders'))
+    .map((r) => ({ staffId: r.staff.id, text: r.text, urgent: false, url: alertLink(r.staff.role), tag }))
+  const mails = reminders
+    .filter((r) => settings(r.staff.id).email_reminders)
+    .map((r) => {
+      const subject = r.lines.length === 1 ? r.text : `${r.lines.length} jobs booked for tomorrow`
+      return { staffId: r.staff.id, content: alertEmail(subject, ['Booked for tomorrow:', ...r.lines], appUrl(), alertLink(r.staff.role)) }
+    })
+  const [sent, emailed] = await Promise.all([pushTo(db, pushes), emailEach(db, mails)])
+  return { sent, emailed }
 }
 
 /**
@@ -179,30 +276,22 @@ async function sendReadyEmail(db: SupabaseClient, entry: AlertEntry, input: Aler
   const yard = car.yard_id ? (check(await db.from('yards').select('name').eq('id', car.yard_id).maybeSingle()) as Row | null) : null
   const content = readyEmail(
     { rego: String(car.rego), make: String(car.make), colour: String(car.colour), yard: yard ? String(yard.name) : null, bay: (car.slot as string | null) ?? null },
-    Deno.env.get('APP_URL') || VAPID_SUBJECT,
+    appUrl(),
   )
   return sendEmail(to, content)
 }
 
-/** Sends the pushes for one log row. Returns how many went. */
-async function sendPushes(db: SupabaseClient, entry: AlertEntry, input: AlertInput): Promise<number> {
-  const { staff } = input
-  // alertFor already leaves out the actor and turned-off logins.
-  const alerts = new Map<string, { alert: AlertText; role: string }>()
-  for (const s of staff) {
-    const alert = alertFor(s, entry, input)
-    if (alert) alerts.set(s.id, { alert, role: s.role })
-  }
-  if (!alerts.size) return 0
-
-  const subs = check(await db.from('push_subscriptions').select('endpoint, staff_id, p256dh, auth').in('staff_id', [...alerts.keys()])) as Row[]
+/** Sends each person's push to every device they turned alerts on for. Returns how many went. */
+async function pushTo(db: SupabaseClient, outgoing: Outgoing[]): Promise<number> {
+  if (!outgoing.length) return 0
+  const byId = new Map(outgoing.map((o) => [o.staffId, o]))
+  const subs = check(await db.from('push_subscriptions').select('endpoint, staff_id, p256dh, auth').in('staff_id', [...byId.keys()])) as Row[]
   if (!subs.length) return 0
   const vapid = await vapidKeys()
-  const tag = entryId(entry)
   const sent = await Promise.all(
     subs.map((sub) => {
-      const { alert, role } = alerts.get(String(sub.staff_id))!
-      return push(db, vapid, sub, JSON.stringify({ title: 'Ottobay', body: alert.text, tag, url: alertLink(role) }), alert.sound)
+      const o = byId.get(String(sub.staff_id))!
+      return push(db, vapid, sub, JSON.stringify({ title: 'Ottobay', body: o.text, tag: o.tag, url: o.url }), o.urgent)
     }),
   )
   return sent.filter(Boolean).length
@@ -215,18 +304,19 @@ Deno.serve(async (req) => {
     console.error('send-alerts: ALERTS_SECRET is not set.')
     return json({ error: 'Not set up.' }, 500)
   }
+  // Checked before the body is read, for both the push trigger and the reminders.
   if (!(await sameSecret(req.headers.get('x-alerts-secret') ?? '', secret))) return json({ error: 'Not allowed.' }, 401)
 
-  let logId: number
+  let asked: ReturnType<typeof parseAlertsRequest>
   try {
-    logId = Number((await req.json() as { log_id?: unknown }).log_id)
+    asked = parseAlertsRequest(await req.json())
   } catch {
-    return json({ error: 'Send JSON: { "log_id": <id> }.' }, 400)
+    return json({ error: 'Send JSON: { "log_id": <id> } or { "reminder_task_ids": [<job id>, ...] }.' }, 400)
   }
-  if (!Number.isSafeInteger(logId) || logId <= 0) return json({ error: 'log_id must be a task_log id.' }, 400)
+  if ('error' in asked) return json({ error: asked.error }, 400)
 
   try {
-    return json(await sendAlerts(logId))
+    return json('taskIds' in asked ? await sendReminders(asked.taskIds) : await sendAlerts(asked.logId))
   } catch (e) {
     console.error(`send-alerts: ${e instanceof Error ? e.message : 'failed'}`)
     return json({ error: 'Could not send alerts.' }, 500)
