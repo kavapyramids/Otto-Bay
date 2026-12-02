@@ -8,7 +8,7 @@ Close the small debts found during the go-lives of Phases 12 to 22, so the base 
 **Done when:** every item below is done or consciously deferred with a reason, and CI (typecheck, lint, test, build, e2e, and the `database` job) is green on the new CLI.
 
 ## Constraint for this phase: no Docker on this PC
-Docker is gone from this Windows PC (the older alert-settings notes already say Docker here was a remote engine at `ssh://dev-1`). Karlos now develops against a remote dev server whose details we do not have yet. So:
+Docker is gone from this Windows PC (the older alert-settings notes already say Docker here was a remote engine, the dev server). Karlos now develops against a remote dev server whose details we do not have yet. So:
 - Nothing here may run `supabase start`, `supabase test db`, `scripts/check-claim-race.mjs` or `scripts/check-car-note-files.mjs` on this PC.
 - Every item marked **needs the dev server** waits until Karlos gives us the server (how to reach it, whether Docker is there, and whether the Supabase CLI runs on it or on this PC against it).
 - GitHub Actions' `database` job is the one place the stack runs today with no dev server. It is the fallback proof for anything that only needs "the stack starts and the tests pass", at the cost of one push per try (so a push, which needs Karlos's OK).
@@ -207,7 +207,7 @@ Everything below is read from `docs/handoffs/phase-17.md` ("Status of every left
 **The statement (not run, not part of any code change):**
 `update private.settings set demo_mode = false;`
 
-**Plan.** It is a live step. Do it only when Karlos says, **by name: "turn off demo mode on live"**, before Miles's yard uses the board for real (the "Demo switch" rule in `CLAUDE.md`). Run it through the Supabase MCP, then confirm read-only: `select demo_mode from private.settings;` is false, and (as a staff login) `select public.demo_mode();` is false so the button is hidden. It is reversible only by another `update`; it does not delete anything. No repo change, no migration, no deploy.
+**Plan.** It is a live step. Do it only when Karlos says, **by name: "turn off demo mode on live"**, before the first yard uses the board for real (the "Demo switch" rule in `CLAUDE.md`). Run it through the Supabase MCP, then confirm read-only: `select demo_mode from private.settings;` is false, and (as a staff login) `select public.demo_mode();` is false so the button is hidden. It is reversible only by another `update`; it does not delete anything. No repo change, no migration, no deploy.
 
 **How it will be proved.** The two read-only queries above, and the GM's "Reset demo data" button gone on a signed-in phone.
 **Needs the dev server:** no. **Needs a live step:** yes, Karlos's OK by that name.

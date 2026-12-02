@@ -16,7 +16,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
   - Phase 23: keep the rego behaviour and the four reminder defaults as they are.
   - **Onboarding (the phase after 23):** first sign-in is by a single-use setup code that a manager (or the admin) shows from the Staff page, valid 30 minutes ("24 hours is a bit too long"). Emailed codes come later, when the domain exists. Everyone's PIN except the admin's is cleared at that phase's release, in step with the new sign-in, with his OK by name. Then native apps.
   - **Native apps:** an Expo Go preview on his iPhone is fine, but the App Store and Google Play apps must be proper native builds. Android first.
-  - Dev server docs are in `C:\Users\karlo\Claude\Projects\Home Lab` (known to the lead; nothing is copied from there into this repo). If a CLI needs installing, ask him first; he installs it.
+  - The dev server's notes are kept outside the repo (known to the lead; nothing is copied from them into this repo). If a CLI needs installing, ask him first; he installs it.
 
 ## UPDATE OF 2 DEC 2026 (newest before 3 Dec; where it differs from the sections below, this wins)
 Phases 20, 21 and 22 and PR #42 are merged and live. `main` is at `ebac8db`.
