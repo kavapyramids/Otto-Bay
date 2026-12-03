@@ -248,7 +248,8 @@ Before screenshots (375 by 812 phone unless named): `docs/handoffs/screens/phase
 - Check: a 1,000-bay test yard pans smoothly in Chrome with 4x CPU slowdown at 375px; note the result in the PR.
 
 ## Database
-- **No migration, no database function or policy change.** The stored shape (sections with rows, bays, facing, x and y; slots with code, x, y, vertical, section) is unchanged, `save_yard_layout` takes the same arguments, bay codes don't change, and the drawing change is client-side only. So every slice is sonnet.
+- **The yard map needs no migration.** The stored shape (sections with rows, bays, facing, x and y; slots with code, x, y, vertical, section) is unchanged, `save_yard_layout` takes the same arguments, bay codes don't change, and the drawing change is client-side only. So every map slice is sonnet.
+- **One migration for photos added later** (built after the rebase onto Phase 24): `20261213000000_note_photos_later.sql`. See "Build results: photos added to a note later" and its live steps below.
 - If Karlos wants free-text bay names (question 6), that would need a migration and an opus slice; it is not planned.
 
 ## Slices, in build order
@@ -365,21 +366,77 @@ Verdict: Approve, no critical or high findings. Fixed after review:
 - **Moves (medium).** The pointer and wheel gestures are `src/components/useMapGestures.ts`; the yard chip menu is `src/components/YardMenu.tsx`. Same behaviour, no logic change.
 - Local note: `e2e/map-keys.spec.ts` "one tab stop ... one Tab leaves" fails on the Windows PC both before and after these fixes; the full checks are the server's.
 
-## Held until Phase 24 is merged
+## Build results: photos added to a note later (4 Dec 2026)
 
-"Add photo to an existing damage note later" is designed but not built here. Its migration must replace `private.car_note_file_guard()`, and Phase 24's unapplied `20261212000000_remove_switches.sql` also replaces it, so building it now would make one overwrite the other. Decision: once Phase 24 is merged into `main`, rebase this branch onto it and build the feature then.
+Held until Phase 24 was merged (both replace `private.car_note_file_guard()`). The branch was rebased onto `main` at `cd18c28` (Phase 24) on 4 Dec 2026; the only conflicts were two in `CHANGELOG.md` (both sides' lines kept), and the full checks passed on the dev server before any of this was built.
 
-The design, so nothing is lost:
-- Migration `20261213000000_note_photos_later.sql`.
-- The uploader must be an active staff member instead of the note's author.
-- The 20-minute window is dropped.
-- Decided by Karlos on 4 Dec 2026: any staff member can add a note, or add a photo to any damage note, at any time.
-- The cap is 3 photos per note in total, not per person.
-- The limit of 20 photos a day per uploader stays as a planned abuse guard.
-- New `added_by` column on `car_note_photos`, filled for old rows from the note's author.
-- Read and delete rules stay as they are.
+**The rule, decided by Karlos on 4 Dec 2026:** "anyone can add a photo or add a note", "3 photos per note, not per user, just in total".
+- Anyone signed in (groomer, sales, manager, general manager, the admin) adds a photo to **any** damage note, at **any** time: no author check, no 15 or 20 minute window. A car that has left the yard keeps its notes, and they still take photos.
+- **At most 3 photos a note in total.** `add_car_note_photo` counts under the note's row lock, so two people listing the third photo at the same moment take turns: one gets it, the other is told "Up to 3 photos a note."
+- **20 files a person a yard day** stays (the file guard counts each person's files in the bucket).
+- **Each photo row records who added it** (`car_note_photos.added_by`, not null, a staff row). Old rows were filled from the note's author (only the author could add photos before). `car_notes_for` gives the names in photo order (`photo_added_by`; the admin's with " (KP)").
+- Reading and deleting are unchanged: live staff read every note and photo; managers, general managers and the admin delete notes and files. Nothing in SQL deletes a storage object.
 
-Nothing of this is built, and `CarNotes.tsx` is untouched.
+**The migration, in plain words** (`supabase/migrations/20261213000000_note_photos_later.sql`, one file, pure ASCII, not written to run twice, waits at most 5 seconds for a lock):
+1. Adds `added_by`, fills it from each note's author, then makes it required.
+2. Replaces the upload policy's check (`private.car_note_upload_ok`): the file name the app makes, a note that exists, the caller is live staff, the note has fewer than 3 listed photos, the caller has at most 1 unlisted file of their own in that note's folder, and fewer than 20 files today.
+3. Replaces the file guard (same function, same trigger) with the same rules, checked again under a lock as the file is written: the uploader is whoever owns the file (owner and owner_id must agree), must be a staff row and turned on; the note must exist. Updates and overwrites are still refused, and the 2 MB JPEG check is unchanged.
+4. Replaces `add_car_note_photo`: any live staff member, any note; at most 3; only a file **the caller** uploaded can be listed (so nobody lists someone else's leftover); records `added_by`.
+5. Makes `car_notes_for` again with the new `photo_added_by` column (a new column changes its result type), and gives back only `authenticated`'s right to run it.
+
+**Leftover files.** The old cap was 4 files a folder (3 photos and one retry). With anyone uploading, one person could fill that and block the note for everyone, so it is now **2 unlisted files a person a folder**: an upload whose listing failed, and one retry. A folder holds at most 3 listed photos plus 2 files for each person who tried. Leftovers go when a manager deletes the note, as before.
+
+**The upload policy keeps its old name**, "the author uploads car note photos": renaming a policy on `storage.objects` needs its owner, which a migration isn't. Its definition is unchanged (it calls the function, which now says who may upload).
+
+**App.**
+- Each damage note with fewer than 3 photos has an **Add photo** button (one button; the phone offers the camera or the gallery). The photos go through the same shrinking as the add form (`shrinkPicked` in `CarNotes.tsx`, now shared by both) and up straight away; only as many as the note has room for are sent. A failed photo waits for Retry or Skip, as after a new note ("1 photo didn't upload.").
+- At 3 the button is gone and a short line says "This note has 3 photos, the most it takes."
+- Under the photos: "Photos by Eyad, Rosie" (each name once, in photo order).
+- The demo store keeps the same rules (any staff, 3 a note, 20 a day counted by who added them) and records who added each photo.
+- Refusals are the database's own words (`P0001` and `42501` with a message), so they show through `dbErrorWords`.
+- `src/domain/carNotes.ts`: `notePhotoRoom`, `NOTE_FULL_WORDS`, `photoAddedBy` on `CarNote`; the window and author words are gone. `src/data/database.types.ts` regenerated on the dev server's local stack.
+
+**Checks (4 Dec 2026).**
+- Dev server's local stack (CLI 3.5.0): `supabase db reset` applied every migration; `supabase test db` 10 files, **1548 tests, all pass** (`car_notes.test.sql` and `car_note_file_guard.test.sql` rewritten for the new rules: author and non-author upload and listing for a groomer, sales, a manager, a general manager and the admin; no window on a 30-day-old note; a turned-off login on their own note and someone else's; a login with no staff row; the 3 cap; the 2-unlisted-a-person cap and that someone else's leftovers don't block; the 20-a-day cap; `added_by` recorded, required and back-filled by the migration's own statement; `photo_added_by` order and the admin's " (KP)"; read and delete policies unchanged; grants).
+- `check-car-note-files.mjs` **43 of 43** (Part C: ten rounds of two people listing the third photo at once, five with uploads then listings fired together and five as two chains: every round exactly 3 listed, the other told "Up to 3 photos a note."). `check-claim-race.mjs` 3 of 3. Not run: `check-setup-code.mjs`, `check-email-code.mjs` and `check-clear-pins.mjs` (they need the Edge Functions served with a scratch env file and test Phase 24's PIN code, which this change doesn't touch).
+- App, on the dev server at `731108b` (`check.sh phase-25-yard-map all`): typecheck PASS; lint PASS (0 errors, 6 warnings: the 2 known in `src/state.tsx` and 4 in the mock-up script `mockups/round-2/src/gen.mjs` from slice 6); unit PASS 1207 of 1207; build PASS; end-to-end PASS 208 passed, 8 skipped (including the new "anyone adds photos to someone else's note later" test).
+- Screenshots (phone 390 by 844, light, viewport only): `docs/handoffs/screens/phase-25/build/note-photo-add-phone-light.png` (Add photo on a note with room) and `docs/handoffs/screens/phase-25/build/note-photo-full-phone-light.png` (a full note: "Photos by" and the full line).
+
+## Live steps, in order (photos added later)
+Each step needs Karlos's OK **by the name in bold**, for that step only. Nothing here has been done. The migration goes in **before** the deploy: the new app reads `photo_added_by`, and the board's current app works unchanged on the new database (its authors still add their photos inside 15 minutes, which the new rules allow).
+
+| # | Say this to approve | What it does | Check afterwards |
+|---|---|---|---|
+| 1 | **"Read-only note photos check"** | The read-only query below, on live. Nothing changes. | `last_migration` is `20261212000000`, `added_by_column` 0, `guard` true, `upload_policy` 1, `notes_on` true, and `photos` equals `photos_with_note`. Anything else: stop and ask. |
+| 2 | **"Apply the note photos migration"** | `20261213000000_note_photos_later.sql`, once, MD5 `95f9e86af2a0cc9e61823dd175cfa2e7`, 10904 bytes, checked first against the repo file. | Step 3 at once. |
+| 3 | **"Read-only check after the note photos migration"** | The second read-only query below. | `without_added_by` 0, `not_author` 0, `reads_added_by` true, `staff_can_read` true, `anon_can_read` false, `notes_on` true. |
+| 4 | **"Merge and production deploy"** | Karlos merges the PR, then OKs the deploy through the Vercel API as usual (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, target `production`). | `/`, `/office`, `/groomer` load. On the Map, a car's Damage notes load; signed in as someone who didn't write a note, Add photo on it adds a photo and "Photos by" names them; a note with 3 photos says it is full. |
+
+Step 1 (read-only):
+```sql
+select (select max(version) from supabase_migrations.schema_migrations) as last_migration,
+       (select count(*) from information_schema.columns
+        where table_schema = 'public' and table_name = 'car_note_photos' and column_name = 'added_by') as added_by_column,
+       to_regprocedure('private.car_note_file_guard()') is not null as guard,
+       (select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects'
+        and policyname = 'the author uploads car note photos') as upload_policy,
+       private.car_notes_on() as notes_on,
+       (select count(*) from public.car_note_photos) as photos,
+       (select count(*) from public.car_note_photos p join public.car_notes n on n.id = p.note_id) as photos_with_note;
+```
+
+Step 3 (read-only):
+```sql
+select (select count(*) from public.car_note_photos where added_by is null) as without_added_by,
+       (select count(*) from public.car_note_photos p join public.car_notes n on n.id = p.note_id
+        where p.added_by <> n.created_by) as not_author,
+       pg_get_function_result('public.car_notes_for(text)'::regprocedure) like '%photo_added_by text[]%' as reads_added_by,
+       has_function_privilege('authenticated', 'public.car_notes_for(text)', 'execute') as staff_can_read,
+       has_function_privilege('anon', 'public.car_notes_for(text)', 'execute') as anon_can_read,
+       private.car_notes_on() as notes_on;
+```
+
+Rolling back: there is no down migration. If the app has to go back before the deploy, nothing needs undoing (the current app works on the new database). After the deploy, an earlier app build also works on it.
 
 ## Open points for Karlos (editor)
 
