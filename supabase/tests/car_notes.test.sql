@@ -571,8 +571,8 @@ select is((select string_agg(policyname || ' | ' || cmd || ' | ' || coalesce(qua
            from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like '%car note%'),
   'managers delete car note photos | DELETE | ((bucket_id = ''car-note-photos''::text) AND COALESCE(( SELECT car_notes_enabled() AS car_notes_enabled), false) AND (( SELECT private.my_role() AS my_role) = ANY (ARRAY[''manager''::staff_role, ''gm''::staff_role, ''admin''::staff_role]))) | -' || E'\n' ||
   'staff read car note photos | SELECT | ((bucket_id = ''car-note-photos''::text) AND COALESCE(( SELECT car_notes_enabled() AS car_notes_enabled), false)) | -' || E'\n' ||
-  'staff upload car note photos | INSERT | - | ((bucket_id = ''car-note-photos''::text) AND private.car_note_upload_ok(name))',
-  'the read and delete policies are unchanged, and the upload policy is renamed for who it is for now (20261213000000)');
+  'the author uploads car note photos | INSERT | - | ((bucket_id = ''car-note-photos''::text) AND private.car_note_upload_ok(name))',
+  'the three car-note file policies are unchanged (the upload one keeps its old name; its function says who may upload)');
 
 -- 10. The back-fill: the migration's own statement gives every photo row its note's author ---------------------------------
 -- Run again here on rows made without added_by, read from the record the CLI keeps of each applied migration.

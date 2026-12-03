@@ -17,7 +17,8 @@
 --
 -- The upload policy (private.car_note_upload_ok), the file guard trigger (private.car_note_file_guard) and
 -- add_car_note_photo agree: a file goes in only for a note that exists, from live staff, and is listed only by the person
--- who uploaded it. The policy is renamed to say who it is for now; its definition is unchanged (it calls the function).
+-- who uploaded it. The upload policy keeps its name ("the author uploads car note photos": renaming it needs the owner of
+-- storage.objects, which migrations are not) and its definition (it calls the function, which now says who may upload).
 -- Functions replaced in place keep their oid and grants, so the trigger and private.car_notes_on() are untouched.
 
 -- Applied while people use the board: wait at most 5 seconds for a lock, then fail (and apply again).
@@ -53,8 +54,6 @@ begin
          and coalesce(to_jsonb(o) ->> 'owner_id', to_jsonb(o) ->> 'owner') = v_me
          and o.created_at >= (private.yard_today()::timestamp at time zone 'Pacific/Auckland')) < 20;
 end $$;
-
-alter policy "the author uploads car note photos" on storage.objects rename to "staff upload car note photos";
 
 -- 3. The file guard, as in 20261212000000_remove_switches.sql with the author check and the window gone. The owner is
 -- whoever uploads (owner and owner_id must agree when both are there), and must be staff and turned on.
