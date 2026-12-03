@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { NEW_PIN_SHAPE, PIN_TAKEN, WEAK_PIN } from '../_shared/guard.ts'
-import { ADMIN_LOCKED, canManageStaff, freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, targetRefusal, uniquePin, WRONG_OLD_PIN } from './logic.ts'
+import { ADDED_NO_CODE, ADMIN_LOCKED, canManageStaff, firstCode, freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, targetRefusal, uniquePin, WRONG_OLD_PIN } from './logic.ts'
 
 describe('the admin login (Phase 13)', () => {
   it('is never a role anyone can give', () => {
@@ -139,5 +139,22 @@ describe('readRequest', () => {
     // The old action, which handed a manager a PIN the server made, is gone.
     expect(readRequest({ action: 'reset_pin', staffId: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f' })).toBe("That request didn't make sense.")
     expect(readRequest({ action: 'set_active', staffId: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f', active: 'no' })).toBe("That request didn't make sense.")
+  })
+})
+
+describe('firstCode (add, then the first setup code)', () => {
+  it('hands back the code when it comes through', async () => {
+    const logged: string[] = []
+    expect(await firstCode(async () => ({ code: 'ABCD-EFGH' }), (why) => logged.push(why))).toEqual({ code: 'ABCD-EFGH' })
+    expect(logged).toEqual([])
+  })
+
+  it('says the person was added when the code fails, and logs why without the code', async () => {
+    const logged: string[] = []
+    const out = await firstCode(async () => { throw new Error('issue_setup_code (57014)') }, (why) => logged.push(why))
+    expect(out).toEqual({ added: true })
+    expect(logged).toEqual(['issue_setup_code (57014)'])
+    expect(ADDED_NO_CODE).toMatch(/added/)
+    expect(ADDED_NO_CODE).toMatch(/Setup code/)
   })
 })

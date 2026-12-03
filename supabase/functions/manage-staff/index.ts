@@ -15,7 +15,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 // The shared CORS (any origin: the caller proves who they are with a bearer token, not cookies) and reply, which tells
 // no browser or proxy to keep a copy (a new PIN is in it).
 import { clientIp, CORS, envKey, keyedHash, legacyPin, newSetupCode, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, setupCodeHash, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { canManageStaff, freeLogin, readRequest, refusalWords, targetRefusal, WRONG_OLD_PIN, type Role } from './logic.ts'
+import { canManageStaff, firstCode, freeLogin, readRequest, refusalWords, targetRefusal, WRONG_OLD_PIN, type Role } from './logic.ts'
 
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
 const BAN_FOREVER = '876000h'
@@ -97,8 +97,8 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
       if (undo) console.error('manage-staff: could not remove a refused login', undo.message)
       throw e
     }
-    // The person is added now; if this fails, the Staff page shows them as Not set up and Setup code tries again.
-    return setupCode(user, id, adminKey)
+    // The person is added now; if their code fails, the reply says so and the Staff page shows them as Not set up.
+    return firstCode(() => setupCode(user, id, adminKey), (why) => console.error('manage-staff: added, but no setup code', why))
   }
   throw new Refused('Could not find a free login. Try a different name.')
 }

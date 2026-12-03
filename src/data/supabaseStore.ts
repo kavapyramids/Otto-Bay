@@ -5,6 +5,7 @@ import { HISTORY_PAGE } from '../domain/history.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
 import { rangeStart } from '../domain/reports.ts'
 import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib/words.ts'
+import { ADDED_NO_CODE } from '../../supabase/functions/manage-staff/logic.ts'
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
@@ -45,8 +46,8 @@ export interface SavedExtras {
 /** The write worked, but loading the screen afterwards didn't. Not a failed write: don't offer to do it again. */
 export class SavedNotRefreshed extends Error {
   saved: SavedExtras
-  constructor(saved: SavedExtras = {}) {
-    super("Saved, but the screen didn't refresh. Pull down or wait a moment.")
+  constructor(saved: SavedExtras = {}, message = "Saved, but the screen didn't refresh. Pull down or wait a moment.") {
+    super(message)
     this.saved = saved
   }
 }
@@ -88,15 +89,20 @@ export async function functionError(error: unknown): Promise<string> {
  * supabase/migrations (they check roles and the one-job lock); reads are plain selects under row-level security.
  */
 export function createSupabaseStore(db: Db): DataStore {
-  async function manageStaff(body: Record<string, unknown>): Promise<{ code?: string }> {
-    const { data, error } = await db.functions.invoke<{ code?: string }>(MANAGE_STAFF, { body })
+  async function manageStaff(body: Record<string, unknown>): Promise<{ code?: string; added?: boolean }> {
+    const { data, error } = await db.functions.invoke<{ code?: string; added?: boolean }>(MANAGE_STAFF, { body })
     if (error) throw new Error(await functionError(error))
     return data ?? {}
   }
 
-  /** A write that hands back a setup code: the code is shown once, so a failed reload still carries it (SavedNotRefreshed). */
+  /**
+   * A write that hands back a setup code: the code is shown once, so a failed reload still carries it (SavedNotRefreshed).
+   * An add that made the person but no code ({ added: true }) is a save too: act reloads the screen to show them, and
+   * the words say to tap Setup code (never "try again", which would add them twice).
+   */
   async function withCode(body: Record<string, unknown>): Promise<CodeResult> {
-    const { code } = await manageStaff(body)
+    const { code, added } = await manageStaff(body)
+    if (!code && added === true) throw new SavedNotRefreshed({}, ADDED_NO_CODE)
     if (!code) throw new Error(SOMETHING_WENT_WRONG)
     return { state: await refreshed({ code }), code }
   }

@@ -3,6 +3,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { SETUP_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
+import { ADDED_NO_CODE } from '../../supabase/functions/manage-staff/logic.ts'
 import { SOMETHING_WENT_WRONG } from '../lib/words.ts'
 import { createSupabaseStore, functionError, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
 
@@ -175,6 +176,14 @@ describe('supabaseStore staff writes (Phase 7)', () => {
   it('a reply with no code is a failure, not a blank code', async () => {
     const { store } = staffDb(async () => ({ data: {}, error: null }))
     await expect(store.setupCode('rj', 'id-1')).rejects.toThrow(SOMETHING_WENT_WRONG)
+  })
+
+  it('an add that made the person but no code is a save that says to tap Setup code, never a plain failure', async () => {
+    const { store } = staffDb(async () => ({ data: { added: true }, error: null }))
+    const failure = await store.addStaff('rj', { name: 'Ana', role: 'sales' }).catch((e: unknown) => e)
+    expect(failure).toBeInstanceOf(SavedNotRefreshed)
+    expect((failure as SavedNotRefreshed).message).toBe(ADDED_NO_CODE)
+    expect((failure as SavedNotRefreshed).saved.code).toBeUndefined()
   })
 
   it("shows the function's own words when it refuses", async () => {
