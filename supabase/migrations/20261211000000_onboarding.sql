@@ -13,6 +13,15 @@ set local lock_timeout = '5s';
 -- adds it (as 20261204000000_email_sign_in_code.sql). The app lists only the actions it knows, so it stays hidden.
 alter type public.log_action add value if not exists 'setup_code';
 
+-- A login has a PIN once a PIN function or script set one: a bcrypt password and the pin_hmac mark. A login made with no
+-- password gets a random bcrypt one from Auth (proved on the local stack) but no mark, so it counts as not set up.
+-- Only for the Staff page and the log label: every PIN check still looks at the password alone.
+create function private.has_pin(u auth.users) returns boolean
+language sql stable set search_path = '' as $$
+  select coalesce(u.encrypted_password, '') like '$2%' and coalesce(u.raw_app_meta_data, '{}'::jsonb) ? 'pin_hmac';
+$$;
+revoke all on function private.has_pin(auth.users) from public, anon, authenticated;
+
 -- Clears the person's PIN, ends their sessions, replaces their reset links and sign-in code with one setup code
 -- (p_code_hash: setupCodeHash in supabase/functions/_shared/guard.ts, 64 lower-case hex characters) for 30 minutes,
 -- and logs it. Same caller rules as public.log_pin_reset (20261206000000_feedback.sql): a live, signed-in manager,
@@ -20,6 +29,9 @@ alter type public.log_action add value if not exists 'setup_code';
 -- only the admin for a feedback reader. Run as the manager's own session, so these checks see the real caller.
 -- An empty encrypted_password means "no PIN": every PIN check looks only at passwords starting '$2' (bcrypt), and Auth
 -- refuses a password sign-in for an empty one (proved on the local stack, docs/handoffs/phase-24.md).
+-- "Had a PIN" (for the log label only) also needs the pin_hmac mark, which only the PIN functions and scripts set (in
+-- app_metadata, which only the service role can change): a login just made by manage-staff's add has a random bcrypt
+-- password from Auth and no mark, so its first code is a 'setup_code', not a 'pin_reset'.
 create function public.issue_setup_code(p_staff uuid, p_code_hash text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -54,7 +66,7 @@ begin
   if me.role <> 'admin' and exists (select 1 from private.feedback_readers r where r.staff_id = t.id) then
     raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
   end if;
-  select coalesce(u.encrypted_password, '') like '$2%' into v_had_pin from auth.users u where u.id = p_staff;
+  select private.has_pin(u) into v_had_pin from auth.users u where u.id = p_staff;
   update auth.users u
      set encrypted_password = '',
          raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'pin_hmac' - 'pin_short',
@@ -70,12 +82,12 @@ end $$;
 revoke all on function public.issue_setup_code(uuid, text) from public, anon;
 grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 
--- Who has no PIN, for the Staff page's "Not set up": every non-admin login (turned off ones too) whose Auth password
--- isn't a bcrypt hash. Empty for anyone who can't manage staff, on an ended session or signed out.
+-- Who has no PIN, for the Staff page's "Not set up": every non-admin login (turned off ones too) without one
+-- (private.has_pin). Empty for anyone who can't manage staff, on an ended session or signed out.
 create function public.staff_not_set_up() returns setof uuid
 language sql stable security definer set search_path = '' as $$
   select s.id from public.staff s join auth.users u on u.id = s.id
-  where s.role <> 'admin' and coalesce(u.encrypted_password, '') not like '$2%'
+  where s.role <> 'admin' and not private.has_pin(u)
     and private.my_role() in ('manager', 'gm', 'admin');
 $$;
 revoke all on function public.staff_not_set_up() from public, anon;
