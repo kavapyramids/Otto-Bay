@@ -1,4 +1,8 @@
+import { BAY_LONG, BAY_PITCH, BAY_SHORT, ROW_PITCH, type Rect } from '../lib/mapDraw.ts'
+import { FENCE, place } from './bayCode.ts'
 import type { Car, Section, Slot, Yard } from './types.ts'
+
+export { FENCE, place }
 
 /**
  * Yard layouts (Phase 6): sections make bays, and the editor changes a draft layout that saves as one batch
@@ -13,9 +17,6 @@ const COLUMN_GAP = 80
 
 export const MAX_ROWS = 20
 export const MAX_BAYS = 40
-
-/** The fence letter: a single line of bays numbered L-1, L-2 (the v0.1.0 scheme). Other letters number rows: M1-2. */
-export const FENCE = 'L'
 
 export interface YardLayout {
   yardId: string
@@ -77,12 +78,6 @@ export function removeBay(layout: YardLayout, bayCode: string): YardLayout {
   return { ...layout, slots: layout.slots.filter((b) => b.code !== bayCode) }
 }
 
-/** A row and bay number back out of a code: M2-3 is row 1, bay 2 (0-based); L-4 is row 0, bay 3. */
-export function place(bayCode: string): { row: number; bay: number } {
-  const [row, bay] = bayCode.split('-')
-  return { row: row.length > 1 ? Number(row.slice(1)) - 1 : 0, bay: Number(bay) - 1 }
-}
-
 /** One more bay at the end of the section's last row. */
 export function addBay(layout: YardLayout, sectionId: string): YardLayout {
   const section = layout.sections.find((s) => s.id === sectionId)
@@ -91,6 +86,23 @@ export function addBay(layout: YardLayout, sectionId: string): YardLayout {
   const row = Math.max(0, ...taken.map((p) => p.row))
   const bay = Math.max(-1, ...taken.filter((p) => p.row === row).map((p) => p.bay)) + 1
   return { ...layout, slots: [...layout.slots, bayAt(section, row, bay)] }
+}
+
+/** The space a section's bays are drawn in (the map's spacing, not the stored one), from its rows and bays, ignoring single bays taken out. */
+export function sectionRect(s: Section): Rect {
+  const along = (s.bays - 1) * BAY_PITCH + BAY_SHORT
+  const down = (s.rows - 1) * ROW_PITCH + BAY_LONG
+  return s.facing === 'gate' ? { x: s.x, y: s.y, w: along, h: down } : { x: s.x, y: s.y, w: down, h: along }
+}
+
+const crosses = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+/** The ids of the first two sections whose drawn space crosses, or null. Touching edges are fine. */
+export function overlappingSections(layout: Pick<YardLayout, 'sections'>): [string, string] | null {
+  const rects = layout.sections.map((s) => ({ id: s.id, rect: sectionRect(s) }))
+  for (let i = 0; i < rects.length; i++)
+    for (let j = i + 1; j < rects.length; j++) if (crosses(rects[i].rect, rects[j].rect)) return [rects[i].id, rects[j].id]
+  return null
 }
 
 /** A car parked in this yard in a bay the layout no longer has, or undefined. Bays with cars can't be removed. */
@@ -116,6 +128,7 @@ export function layoutProblem(layout: YardLayout, cars: Car[]): string | null {
   if (twice) return `Two sections use the letter ${twice}. Give each section its own letter.`
   const codes = new Set(layout.slots.map((b) => b.code))
   if (codes.size !== layout.slots.length) return 'Two bays have the same code.'
+  if (overlappingSections(layout)) return 'Two sections overlap. Move one of them.'
   const stranded = strandedCar(layout, cars)
   if (stranded) return moveFirst(stranded)
   return null

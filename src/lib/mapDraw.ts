@@ -1,4 +1,4 @@
-import { FENCE, place } from '../domain/yards.ts'
+import { FENCE, place } from '../domain/bayCode.ts'
 import type { Section, Slot } from '../domain/types.ts'
 
 /**

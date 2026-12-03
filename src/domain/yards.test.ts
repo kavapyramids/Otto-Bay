@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { CARS, SECTIONS, SLOTS } from '../data/seed.ts'
+import { CARS, SECTIONS, SLOTS, YARDS } from '../data/seed.ts'
 import { canEditYards } from './permissions.ts'
 import type { Car, Section, Staff } from './types.ts'
-import { addBay, layoutOf, layoutProblem, removeBay, removeSection, sectionBays, setSection, type YardLayout } from './yards.ts'
+import { addBay, layoutOf, layoutProblem, overlappingSections, removeBay, removeSection, sectionBays, sectionRect, setSection, type YardLayout } from './yards.ts'
 
 const fence: Section = { id: 's-l', yardId: 'moorhouse', name: 'Left fence', prefix: 'L', rows: 1, bays: 3, facing: 'left', x: 14, y: 30 }
 const middle: Section = { id: 's-m', yardId: 'moorhouse', name: 'Middle rows', prefix: 'M', rows: 2, bays: 2, facing: 'gate', x: 110, y: 60 }
@@ -122,6 +122,34 @@ describe('layout rules', () => {
     expect(layoutProblem(setSection(layout(), { ...middle, rows: 0 }), [])).toBe('Middle rows needs 1 to 20 rows and 1 to 40 bays a row.')
     expect(layoutProblem(setSection(layout(), { ...middle, bays: 41 }), [])).toBe('Middle rows needs 1 to 20 rows and 1 to 40 bays a row.')
     expect(layoutProblem(setSection(layout(), { ...fence, rows: 2 }), [])).toBe('The fence (L) is a single line of bays.')
+  })
+})
+
+describe('sections may not overlap (Phase 25)', () => {
+  it('a section covers the space its bays are drawn in (bays 28 apart, rows 70 apart)', () => {
+    expect(sectionRect(middle)).toEqual({ x: 110, y: 60, w: 54, h: 114 })
+    expect(sectionRect(fence)).toEqual({ x: 14, y: 30, w: 44, h: 82 })
+    expect(sectionRect({ ...middle, facing: 'right', rows: 2, bays: 3 })).toEqual({ x: 110, y: 60, w: 114, h: 82 })
+  })
+
+  it('the stand-in yards and the sample layout have no overlaps', () => {
+    for (const y of YARDS) expect(overlappingSections({ sections: SECTIONS.filter((s) => s.yardId === y.id) })).toBeNull()
+    expect(overlappingSections(layout())).toBeNull()
+  })
+
+  it('two sections that cross each other are refused with the editor words, naming neither letter', () => {
+    const clash = setSection(layout(), { ...middle, x: 40 })
+    expect(overlappingSections(clash)).toEqual(['s-l', 's-m'])
+    expect(layoutProblem(clash, [])).toBe('Two sections overlap. Move one of them.')
+  })
+
+  it('sections that only touch, or sit side by side, are fine', () => {
+    expect(overlappingSections(setSection(layout(), { ...middle, x: 58 }))).toBeNull()
+    expect(overlappingSections(setSection(layout(), { ...middle, x: 57 }))).toEqual(['s-l', 's-m'])
+  })
+
+  it('a layout with no sections has no overlap', () => {
+    expect(overlappingSections({ sections: [] })).toBeNull()
   })
 })
 
