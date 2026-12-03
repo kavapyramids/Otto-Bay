@@ -67,6 +67,16 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
     }
   })
 
+  it('Suggest a PIN fills both boxes, and that PIN is the one sent', async () => {
+    const resetPin = vi.fn<Auth['resetPin']>(async () => {})
+    open(`/reset-pin#${TOKEN}`, resetPin)
+    await userEvent.click(screen.getByRole('button', { name: 'Suggest a PIN' }))
+    const pin = (screen.getByLabelText('New PIN') as HTMLInputElement).value
+    expect((screen.getByLabelText('New PIN again') as HTMLInputElement).value).toBe(pin)
+    await userEvent.click(screen.getByRole('button', { name: 'Change PIN' }))
+    expect(resetPin).toHaveBeenCalledWith(TOKEN, pin, undefined)
+  })
+
   it('checks the two PINs match and are 8 numbers before asking the server', async () => {
     const resetPin = vi.fn<Auth['resetPin']>(async () => {})
     open(`/reset-pin#${TOKEN}`, resetPin)

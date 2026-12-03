@@ -37,6 +37,16 @@ export default function Home() {
   )
 }
 
+/** The First time here? link. It carries where the person was going (state.from), so after setting up and signing in they land there. */
+function SetUpLink() {
+  const { state } = useLocation() as { state: { from?: unknown } | null }
+  return (
+    <Link to="/setup" state={{ from: state?.from }} className={LINK_A}>
+      First time here?
+    </Link>
+  )
+}
+
 const LINK_BTN = 'min-h-11 text-sm font-semibold text-ink-muted underline underline-offset-4 hover:text-ink'
 const LINK_A = `inline-flex items-center ${LINK_BTN}`
 
@@ -359,9 +369,7 @@ function SignInForm({ onForgot, onCode }: { onForgot: () => void; onCode: (email
         <button type="button" onClick={onForgot} className={LINK_BTN}>
           Forgot your PIN?
         </button>
-        <Link to="/setup" className={LINK_A}>
-          First time here?
-        </Link>
+        <SetUpLink />
       </div>
     </section>
   )
@@ -434,9 +442,7 @@ function PickPerson() {
           </ul>
         </div>
       ))}
-      <Link to="/setup" className={LINK_A}>
-        First time here?
-      </Link>
+      <SetUpLink />
     </section>
   )
 }

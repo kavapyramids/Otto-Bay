@@ -95,3 +95,21 @@ test('Copy puts the setup code on the clipboard', async ({ page, context }) => {
   await expect(page.getByText('Copied')).toBeVisible()
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code)
 })
+
+test('Suggest a PIN fills both boxes with a PIN the person can read, and it sets up', async ({ page }) => {
+  await page.goto('/')
+  const code = await addPerson(page, 'Ana')
+  await switchPerson(page)
+  await page.getByRole('link', { name: 'First time here?' }).click()
+  await page.getByLabel('Setup code').fill(code)
+  await page.getByRole('button', { name: 'Suggest a PIN' }).click()
+  const said = page.getByText(/^Suggested PIN filled in:/)
+  await expect(said).toBeVisible()
+  const shown = ((await said.textContent()) ?? '').match(/(\d{4}) (\d{4})/)
+  const pin = shown ? shown[1] + shown[2] : ''
+  expect(pin).toMatch(/^\d{8}$/)
+  await expect(page.getByLabel('New PIN', { exact: true })).toHaveValue(pin)
+  await expect(page.getByLabel('New PIN again')).toHaveValue(pin)
+  await page.getByRole('button', { name: 'Set my PIN' }).click()
+  await expect(page.getByText('PIN set. Sign in with it now.')).toBeVisible()
+})

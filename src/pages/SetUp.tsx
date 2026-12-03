@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
+import { NewPinFields } from '../components/NewPinFields.tsx'
 import { BTN_MAIN } from '../components/TaskCard.tsx'
 import { newPinProblem } from '../domain/permissions.ts'
 import { captchaOn } from '../lib/captcha.ts'
@@ -22,8 +23,11 @@ export const SET_UP_DONE = 'PIN set. Sign in with it now.'
 export default function SetUp() {
   const { store } = useApp()
   const navigate = useNavigate()
+  // Where the person was going before sign-in (the sign-in screen's link passes it on), handed back with the notice.
+  const { state } = useLocation() as { state: { from?: unknown } | null }
   const [code, setCode] = useState('')
-  const [problem, setProblem] = useState<string | null>(null)
+  // An object, so the same words twice in a row still count as a new problem: read out and focused again.
+  const [problem, setProblem] = useState<{ text: string } | null>(null)
   const [busy, setBusy] = useState(false)
   const [captcha, setCaptcha] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
@@ -40,14 +44,14 @@ export default function SetUp() {
     const [newPin, again] = ['new', 'again'].map((n) => String(data.get(n) ?? ''))
     // No PIN now to compare with: '' never matches an 8-number PIN.
     const rule = readSetupCode(code) ? newPinProblem(newPin, again, '') : SETUP_WRONG
-    setProblem(rule)
+    setProblem(rule ? { text: rule } : null)
     if (rule) return
     setBusy(true)
     try {
       await store.setUp(code, newPin, captcha ?? undefined)
-      navigate('/', { replace: true, state: { notice: SET_UP_DONE } })
+      navigate('/', { replace: true, state: { notice: SET_UP_DONE, from: state?.from } })
     } catch (err) {
-      setProblem(words(err))
+      setProblem({ text: words(err) })
       // The code stays for another try (a taken or weak PIN); the PINs go.
       form.reset()
       // A robot-check token works once: each try gets a fresh check.
@@ -82,30 +86,11 @@ export default function SetUp() {
             className="w-full font-mono text-2xl tracking-[0.15em]"
           />
         </label>
-        {[
-          { name: 'new', label: 'New PIN' },
-          { name: 'again', label: 'New PIN again' },
-        ].map((f) => (
-          <label key={f.name} className="grid gap-1">
-            <span className="label">{f.label}</span>
-            <input
-              name={f.name}
-              type="password"
-              inputMode="numeric"
-              autoComplete="new-password"
-              pattern={`[0-9]{${PIN_LENGTH}}`}
-              minLength={PIN_LENGTH}
-              maxLength={PIN_LENGTH}
-              required
-              aria-describedby={problem ? 'set-up-problem' : undefined}
-              className="w-full font-mono text-2xl tracking-[0.3em]"
-            />
-          </label>
-        ))}
+        <NewPinFields describedBy={problem ? 'set-up-problem' : undefined} />
         <p className="text-sm text-ink-muted">{PIN_LENGTH} numbers that nobody else uses.</p>
         <Captcha onToken={setCaptcha} resetKey={tries} />
         <p id="set-up-problem" ref={problemRef} role="status" tabIndex={-1} className="font-semibold text-alert outline-none empty:hidden">
-          {problem}
+          {problem?.text}
         </p>
         <button type="submit" disabled={busy || (captchaOn && !captcha)} className={BTN_MAIN}>
           Set my PIN

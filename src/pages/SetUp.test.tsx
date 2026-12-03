@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -29,15 +29,20 @@ const auth = (kind: Auth['kind']): Auth => ({
 
 /** The sign-in screen's address stands in as a page that shows the notice it was sent with. */
 function Landing() {
-  const { state } = useLocation() as { state: { notice?: string } | null }
-  return <p>Signed-out start. {state?.notice}</p>
+  const { state } = useLocation() as { state: { notice?: string; from?: string } | null }
+  return (
+    <>
+      <p>Signed-out start. {state?.notice}</p>
+      {state?.from && <p>Then on to {state.from}</p>}
+    </>
+  )
 }
 
-function open(setUp: DataStore['setUp'], kind: Auth['kind'] = 'pin') {
+function open(setUp: DataStore['setUp'], kind: Auth['kind'] = 'pin', from?: string) {
   const backend: Backend = { source: kind === 'pin' ? 'supabase' : 'demo', store: { setUp } as unknown as DataStore, auth: auth(kind) }
   render(
     <AppProvider backend={backend}>
-      <MemoryRouter initialEntries={['/setup']}>
+      <MemoryRouter initialEntries={[{ pathname: '/setup', state: from ? { from } : null }]}>
         <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/setup" element={<SetUp />} />
@@ -137,6 +142,39 @@ describe('/setup: First time here?', () => {
     open(() => Promise.reject('boom'))
     await fill('K7QM3XWP', '58203917')
     expect(await screen.findByText('Something went wrong. Try again.')).toBeTruthy()
+  })
+
+  it('the same refusal twice is said, and focused, again', async () => {
+    open(async () => {
+      throw new Error('Choose a different PIN.')
+    })
+    await fill('K7QM3XWP', '58203917')
+    const line = await screen.findByText('Choose a different PIN.')
+    expect(document.activeElement).toBe(line)
+    screen.getByLabelText('Setup code').focus()
+    await fill('K7QM3XWP', '58203917')
+    expect(await screen.findByText('Choose a different PIN.')).toBe(line)
+    await waitFor(() => expect(document.activeElement).toBe(line))
+  })
+
+  it('passes on where the person was going, so sign-in can take them there', async () => {
+    open(async () => {}, 'pin', '/yards?car=GBA101')
+    await fill('K7QM3XWP', '58203917')
+    expect(await screen.findByText('Then on to /yards?car=GBA101')).toBeTruthy()
+  })
+
+  it('Suggest a PIN fills both boxes with one good PIN, shows it once, and that is the PIN sent', async () => {
+    const setUp = vi.fn<DataStore['setUp']>(async () => {})
+    open(setUp)
+    const user = instant()
+    await user.type(screen.getByLabelText('Setup code'), 'K7QM3XWP')
+    await user.click(screen.getByRole('button', { name: 'Suggest a PIN' }))
+    const [pin, again] = ['New PIN', 'New PIN again'].map((l) => (screen.getByLabelText(l, { exact: true }) as HTMLInputElement).value)
+    expect(pin).toMatch(/^[0-9]{8}$/)
+    expect(again).toBe(pin)
+    expect(screen.getByText(`${pin.slice(0, 4)} ${pin.slice(4)}`)).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Set my PIN' }))
+    expect(setUp).toHaveBeenCalledWith('K7QM-3XWP', pin, undefined)
   })
 
   it('works in the demo too (its codes are real, its sign-in is a name)', async () => {
