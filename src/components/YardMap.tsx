@@ -1,3 +1,4 @@
+import { MapPin } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
@@ -173,7 +174,7 @@ const SETTABLE: CarStatus[] = ['needs_groom', 'ready', 'sold', 'on_hold']
 
 /** Under the map: what each badge means, and each yard's counts ("Moorhouse: 1 ready, 2 need a groom"). */
 function MapKey() {
-  const { state } = useApp()
+  const { state, me } = useApp()
   return (
     <div className="space-y-2 text-sm">
       <ul aria-label="Map key" className="flex flex-wrap gap-x-4 gap-y-1">
@@ -182,6 +183,12 @@ function MapKey() {
             <StatusTag status={s} />
           </li>
         ))}
+        {me && (
+          <li className="inline-flex items-center gap-1 font-semibold text-brand-text">
+            <MapPin className="size-4 shrink-0" aria-hidden />
+            Your job
+          </li>
+        )}
       </ul>
       <ul aria-label="Cars in each yard" className="space-y-0.5 text-ink-muted">
         {state.yards.map((y) => (

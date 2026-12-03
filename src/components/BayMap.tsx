@@ -251,7 +251,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
           touchAction: touchActionFor(zoomed),
           aspectRatio: bounds.w / bounds.h,
         }}
-        className="max-h-[70vh] w-full overflow-hidden rounded-md border border-line bg-surface-alt select-none"
+        className="max-h-[calc(100dvh-26rem)] min-h-48 w-full overflow-hidden sm:max-h-[calc(100dvh-24rem)] rounded-md border border-line bg-surface-alt select-none"
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
           <LotDefs />
