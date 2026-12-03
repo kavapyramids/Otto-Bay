@@ -108,10 +108,10 @@ select ok(not has_function_privilege('authenticated', 'private.has_pin(auth.user
   and not has_function_privilege('anon', 'private.has_pin(auth.users)', 'execute'), 'nobody outside the database calls has_pin');
 
 -- 2. Not set up ----------------------------------------------------------------------------------------------------------
-select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated"}'), 'Neo,Nell,Nora,Una',
+select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated"}'), 'Nell,Neo,Nora,Una',
   'a manager sees every non-admin login with no PIN (empty, null, a bcrypt password no PIN function set, turned off too), never an admin');
-select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000001","role":"authenticated"}'), 'Neo,Nell,Nora,Una', 'so does the general manager');
-select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'), 'Neo,Nell,Nora,Una', 'so does the admin');
+select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000001","role":"authenticated"}'), 'Nell,Neo,Nora,Una', 'so does the general manager');
+select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'), 'Nell,Neo,Nora,Una', 'so does the admin');
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000004","role":"authenticated"}'), '', 'empty for a groomer');
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000005","role":"authenticated"}'), '', 'empty for sales');
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated","session_id":"cccccccc-2400-4000-8000-0000000000ee"}'), '',
@@ -247,7 +247,7 @@ select is((select count(*)::int from private.pin_tries where ip_hash in ('ob-ip-
 
 -- 9. After the codes: Not set up follows the passwords ------------------------------------------------------------------
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'),
-  'Fay,Gina,Max,Mia,Neo,Nell,Nora,Rhea,Rosie,Una', 'everyone given a code is Not set up until their PIN is set; the admins never');
+  'Fay,Gina,Max,Mia,Nell,Neo,Nora,Rhea,Rosie,Una', 'everyone given a code is Not set up until their PIN is set; the admins never');
 
 select * from finish();
 rollback;
