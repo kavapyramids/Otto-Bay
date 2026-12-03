@@ -29,9 +29,13 @@ test('the Map tab opens on the drawn map; List shows bays by section and a tappe
   if (isMobile) expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(43.5)
   await row.click()
   await expect(row).toHaveAttribute('aria-pressed', 'true')
-  const panel = page.getByRole('heading', { name: 'Edit or move GBA202' })
-  await expect(panel).toBeInViewport()
-  await expect(page.locator('div[tabindex="-1"]').filter({ has: panel })).toBeFocused()
+  // The same pop-up as on the map; its heading takes focus, and Escape puts focus back on the row.
+  const panel = page.getByRole('heading', { name: 'GBA202, bay M1-2' })
+  await expect(page.getByRole('dialog', { name: 'GBA202, bay M1-2' })).toBeVisible()
+  await expect(panel).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(row).toBeFocused()
 
   await page.getByRole('button', { name: 'Map', exact: true }).click()
   await expect(page.getByRole('group', { name: 'Moorhouse yard map' })).toBeVisible()

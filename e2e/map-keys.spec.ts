@@ -44,9 +44,9 @@ test('the map is one tab stop, arrows and Home/End move between bays, Enter open
 
   // Enter opens the bay under the focus; Escape closes it.
   await page.keyboard.press('Enter')
-  await expect(page.getByRole('region', { name: 'Car details' })).toBeVisible()
+  await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('region', { name: 'Car details' })).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // One Tab leaves the map; it does not walk through the other bays.
   await map.locator(`[data-bay="${moved}"]`).focus()

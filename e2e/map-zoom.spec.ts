@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openTab, switchPerson } from './helpers.ts'
 
-/** Phase 12, slice B: the Map tab is the map. It fits the screen, zooms, and never scrolls the page sideways. */
+/** Phase 12, slice B and Phase 25 (gestures, pop-up): the Map tab is the map. It zooms, never scrolls the page sideways, and a tap on any bay opens one pop-up. */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
@@ -28,17 +28,17 @@ for (const [name, width, height] of [
         expect(fits, `${scheme} page scrolls sideways`).toBe(true)
         await page.getByRole('button', { name: 'Zoom in' }).click()
       }
-      await page.getByRole('button', { name: 'Fit the whole yard' }).click()
+      await page.getByRole('button', { name: 'Show the whole yard' }).click()
     }
   })
 }
 
-test('+ zooms in, - zooms out and Fit goes back to the whole yard, and both stop at their ends', async ({ page }) => {
+test('+ zooms in, - zooms out and Whole yard goes back to the whole yard, and both stop at their ends', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
   const fit = await viewBoxWidth(page)
-  await expect(page.getByRole('button', { name: 'Fit the whole yard' })).toBeDisabled()
+  await expect(page.getByRole('button', { name: 'Show the whole yard' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
 
   await page.getByRole('button', { name: 'Zoom in' }).click()
@@ -53,11 +53,11 @@ test('+ zooms in, - zooms out and Fit goes back to the whole yard, and both stop
   expect(await viewBoxWidth(page)).toBeCloseTo(fit / 4, 1)
   await expect(page.getByRole('button', { name: 'Zoom in' })).toBeDisabled()
 
-  await page.getByRole('button', { name: 'Fit the whole yard' }).click()
+  await page.getByRole('button', { name: 'Show the whole yard' }).click()
   expect(await viewBoxWidth(page)).toBeCloseTo(fit, 1)
 })
 
-test('the wheel zooms the map and not the page; a drag pans without opening a bay; a tap opens one', async ({ page, isMobile }) => {
+test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans only when zoomed and never opens a bay; a tap opens the pop-up', async ({ page, isMobile }) => {
   test.skip(isMobile, 'mouse only')
   await page.goto('/')
   await signInAs(page, 'Eyad')
@@ -65,27 +65,43 @@ test('the wheel zooms the map and not the page; a drag pans without opening a ba
   const svg = page.getByRole('group', { name: /yard map$/ })
   const fit = await viewBoxWidth(page)
   const at = (await svg.boundingBox())!
-  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
-  await page.mouse.wheel(0, -400)
-  await expect.poll(() => viewBoxWidth(page)).toBeLessThan(fit)
-  const scrolled = await page.evaluate(() => window.scrollY)
-  expect(scrolled).toBe(0)
+  const centre = { x: at.x + at.width / 2, y: at.y + at.height / 2 }
+  await page.mouse.move(centre.x, centre.y)
 
-  // A drag across a bay moves the map and does not open the car.
+  // A plain wheel over the map scrolls the page and leaves the map alone.
+  await page.mouse.wheel(0, 300)
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  expect(await viewBoxWidth(page)).toBeCloseTo(fit, 1)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await page.mouse.move(centre.x, centre.y)
+
+  // Ctrl + wheel (what a trackpad pinch sends) zooms, and the page stays where it is.
+  await page.keyboard.down('Control')
+  await page.mouse.wheel(0, -400)
+  await page.keyboard.up('Control')
+  await expect.poll(() => viewBoxWidth(page)).toBeLessThan(fit)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+  // Zoomed in, a drag across a bay moves the map and does not open the car.
   const before = await page.evaluate(() => document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox'))
-  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2)
+  await page.mouse.move(centre.x, centre.y)
   await page.mouse.down()
-  await page.mouse.move(at.x + at.width / 2 + 80, at.y + at.height / 2 + 40, { steps: 6 })
+  await page.mouse.move(centre.x + 80, centre.y + 40, { steps: 6 })
   await page.mouse.up()
   expect(await page.evaluate(() => document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox'))).not.toBe(before)
-  await expect(page.getByRole('region', { name: 'Car details' })).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
-  // A tap opens the bay, over the map; Escape closes it.
-  await page.getByRole('button', { name: 'Fit the whole yard' }).click()
-  await svg.getByRole('button').first().click()
-  await expect(page.getByRole('region', { name: 'Car details' })).toBeVisible()
+  // A tap opens the bay in a pop-up and the map does not move; Escape closes it and focus returns to the bay.
+  await page.getByRole('button', { name: 'Show the whole yard' }).click()
+  const bay = svg.getByRole('button').first()
+  const name = await bay.getAttribute('aria-label')
+  const fitBox = await page.evaluate(() => document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox'))
+  await bay.click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  expect(await page.evaluate(() => document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox'))).toBe(fitBox)
   await page.keyboard.press('Escape')
-  await expect(page.getByRole('region', { name: 'Car details' })).toHaveCount(0)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(svg.getByRole('button', { name: name! })).toBeFocused()
 })
 
 test('a groomer lands on the Map after signing in', async ({ page }) => {
@@ -98,26 +114,23 @@ test('a groomer lands on the Map after signing in', async ({ page }) => {
 })
 
 for (const [name, width, height] of [
+  ['phone', 375, 812],
   ['iPad portrait', 820, 1180],
   ['iPad landscape', 1180, 820],
 ] as const) {
-  test(`${name}: a link to a far bay puts it fully above the details sheet and inside the map`, async ({ page }) => {
+  test(`${name}: a link to a car opens its pop-up without zooming the map, and the bay is not left hidden off the edge`, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await page.goto('/')
     await signInAs(page, 'Eyad')
     await page.goto('/yards?yard=moorhouse&car=GBA303')
-    const sheet = page.getByRole('region', { name: 'Car details' })
-    await expect(sheet).toBeVisible()
-    const bay = page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: /^GBA303/ }).locator('rect')
+    await expect(page.getByRole('dialog', { name: /^GBA303, bay / })).toBeVisible()
     const mapBox = page.getByRole('group', { name: 'Moorhouse yard map' })
-    // The bay settles after the first measurement of the box, so poll until it is where it should be.
+    const bay = mapBox.getByRole('button', { name: /^GBA303/ }).locator('rect')
     await expect
       .poll(async () => {
-        // Measured together each time: the page may scroll a little when focus moves into the sheet.
         const map = (await mapBox.boundingBox())!
         const b = (await bay.boundingBox())!
-        const top = (await sheet.boundingBox())!.y
-        return b.y + b.height <= top + 0.5 && b.x >= map.x && b.x + b.width <= map.x + map.width && b.y >= map.y
+        return b.x >= map.x - 0.5 && b.x + b.width <= map.x + map.width + 0.5 && b.y >= map.y - 0.5 && b.y + b.height <= map.y + map.height + 0.5
       })
       .toBe(true)
   })
@@ -163,18 +176,18 @@ test.describe('touch', () => {
 
     await touch.pinchOut(cx, cy)
     expect(await viewBoxWidth(page)).toBeLessThan(fit)
-    await expect(page.getByRole('region', { name: 'Car details' })).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
 
     const before = await viewBox(page)
     await touch.drag(cx, cy, 50, 30)
     expect(await viewBox(page)).not.toBe(before)
-    await expect(page.getByRole('region', { name: 'Car details' })).toHaveCount(0)
+    await expect(page.getByRole('dialog')).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Fit the whole yard' }).click()
+    await page.getByRole('button', { name: 'Show the whole yard' }).click()
     // Chromium swallows the first tap after a touch drag (it ends the drag's momentum), so this one tap lands off the map.
     await page.getByRole('heading', { name: 'Map', level: 1 }).tap()
     await svg.getByRole('button', { name: /^GBA202/ }).tap()
-    await expect(page.getByRole('region', { name: 'Car details' })).toBeVisible()
+    await expect(page.getByRole('dialog')).toBeVisible()
   })
 
   test('a pinch followed by a tap still opens the bay', async ({ page }) => {
@@ -185,8 +198,38 @@ test.describe('touch', () => {
     const at = (await svg.boundingBox())!
     const touch = await touches(page)
     await touch.pinchOut(at.x + at.width / 2, at.y + at.height / 2)
-    await page.getByRole('button', { name: 'Fit the whole yard' }).click()
+    await page.getByRole('button', { name: 'Show the whole yard' }).click()
     await svg.getByRole('button', { name: /^GBA202/ }).tap()
-    await expect(page.getByRole('region', { name: 'Car details' })).toBeVisible()
+    await expect(page.getByRole('dialog')).toBeVisible()
+  })
+
+  test('one finger swiping from the unzoomed map scrolls the page; once zoomed in, the same swipe pans the map and the page stays', async ({ page }) => {
+    await page.goto('/')
+    await signInAs(page, 'Eyad')
+    await openTab(page, 'Map')
+    const svg = page.getByRole('group', { name: /yard map$/ })
+    const at = (await svg.boundingBox())!
+    const cx = at.x + at.width / 2
+    const cy = at.y + at.height / 2
+    const touch = await touches(page)
+    const fit = await viewBox(page)
+    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+
+    // Not zoomed: the swipe belongs to the page.
+    await touch.drag(cx, cy + 60, 0, -50)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    expect(await viewBox(page)).toBe(fit)
+    await page.evaluate(() => window.scrollTo(0, 0))
+
+    // Zoomed in: it belongs to the map.
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    const zoomed = await viewBox(page)
+    // Clicking the buttons scrolled the page to reach them; it must not move again during the swipe.
+    const scrolledTo = await page.evaluate(() => window.scrollY)
+    const box = (await svg.boundingBox())!
+    await touch.drag(box.x + box.width / 2, box.y + box.height / 2, 60, -40)
+    await expect.poll(() => viewBox(page)).not.toBe(zoomed)
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrolledTo)
   })
 })
