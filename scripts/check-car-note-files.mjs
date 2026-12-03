@@ -11,7 +11,7 @@
 // flow without and with the guard, including copies and moves between job-photos and a throwaway bucket.
 // Car notes have no switch since 20261212000000_remove_switches.sql: they are on whenever the guard and the bucket are.
 // Re-run this after any Storage upgrade before relying on the guard: it leans on how Storage writes its rows.
-// Last proved 3 Dec 2026 (33 of 33) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
+// Last proved 3 Dec 2026 (32 of 32, with no car notes switch) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
 // first written against CLI 2.122.0 (Storage v1.84.19, Postgres 17.11.0.006).
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
