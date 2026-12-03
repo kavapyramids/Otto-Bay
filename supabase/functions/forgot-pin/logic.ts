@@ -1,11 +1,11 @@
 /**
- * The pure parts of forgot-pin: reading the four requests, making and hashing the link token, making the emailed
+ * The pure parts of forgot-pin: reading the five requests, making and hashing the link token, making the emailed
  * sign-in code and its email, and the words for each refusal. The limits are decided in the database
  * (public.pin_reset_request, public.pin_reset_use, public.sign_in_code_request, public.sign_in_code_use).
  * No Deno globals here, so Vitest tests it and the app imports the words from it.
  */
 
-import { isNewPin, NEW_PIN_SHAPE, PIN_TAKEN, readToken, readWorkEmail, TOO_MANY_TRIES } from '../_shared/guard.ts'
+import { isNewPin, isWeakPin, NEW_PIN_SHAPE, PIN_TAKEN, readSetupCode, readToken, readWorkEmail, TOO_MANY_TRIES, WEAK_PIN } from '../_shared/guard.ts'
 
 export type ForgotRequest =
   /** email: null when it can't be anyone's (it gets the same reply as an unknown one). */
@@ -13,6 +13,8 @@ export type ForgotRequest =
   | { action: 'reset'; token: string; newPin: string; captchaToken: string | null }
   | { action: 'send_code'; email: string | null; captchaToken: string | null }
   | { action: 'code_sign_in'; email: string; code: string; captchaToken: string | null }
+  /** code: the setup code's 8 symbols (readSetupCode), never shown back. */
+  | { action: 'setup'; code: string; newPin: string; captchaToken: string | null }
 
 const NONSENSE = "That request didn't make sense."
 /** The one reply for a link that is expired, used, voided by a newer one, or was never made. */
@@ -25,6 +27,11 @@ export const CODE_MINUTES = 10
 /** The one reply for a code that is wrong, expired, used, voided, for an unknown email, or the wrong shape. */
 export const CODE_WRONG = "That code didn't work. Check it, or ask for a new one."
 const CODE = new RegExp(`^[0-9]{${CODE_LENGTH}}$`)
+/**
+ * The one reply for a setup code that is wrong, expired, used, replaced, used up, for a turned-off login, or the wrong
+ * shape. It never says whether a login exists or is set up (the code is typed with no name beside it).
+ */
+export const SETUP_WRONG = "That code didn't work. Check it, or ask Tracy or RJ for a new one."
 
 /** 32 bytes in base64url with no padding is always 43 characters. */
 const TOKEN = /^[A-Za-z0-9_-]{43}$/
@@ -40,11 +47,19 @@ export function readForgot(body: unknown): ForgotRequest | string {
     if (!email || typeof b.code !== 'string' || !CODE.test(b.code)) return CODE_WRONG
     return { action: 'code_sign_in', email, code: b.code, captchaToken }
   }
+  if (b.action === 'setup') {
+    const code = readSetupCode(b.code)
+    if (!code) return SETUP_WRONG
+    const problem = newPinProblem(b.newPin)
+    return problem ?? { action: 'setup', code, newPin: b.newPin as string, captchaToken }
+  }
   if (b.action !== 'reset') return NONSENSE
   if (typeof b.token !== 'string' || !TOKEN.test(b.token)) return LINK_DONE
-  if (!isNewPin(b.newPin)) return NEW_PIN_SHAPE
-  return { action: 'reset', token: b.token, newPin: b.newPin, captchaToken }
+  return newPinProblem(b.newPin) ?? { action: 'reset', token: b.token, newPin: b.newPin as string, captchaToken }
 }
+
+/** The words for a new PIN that can't be one (not 8 numbers, or a date, repeat or run), or null. */
+const newPinProblem = (pin: unknown): string | null => (!isNewPin(pin) ? NEW_PIN_SHAPE : isWeakPin(pin) ? WEAK_PIN : null)
 
 /** 42 × 10^8: the largest multiple of 10^8 a Uint32 reaches, so every 8-number code is equally likely. */
 const CODE_DRAW_LIMIT = 4_200_000_000
@@ -87,6 +102,13 @@ export function newResetToken(): string {
 export async function tokenHash(token: string): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))
   return Array.from(digest, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
+/** Words for each refusal public.pin_reset_use can give for a setup code: all but two are SETUP_WRONG. */
+export function setupRefusal(outcome: string): string {
+  if (outcome === 'taken') return PIN_TAKEN
+  if (outcome === 'too_many') return TOO_MANY_TRIES
+  return SETUP_WRONG
 }
 
 /**

@@ -8,23 +8,20 @@
 export const PIN_LENGTH = 8
 
 /**
- * Sign-in also takes the 6-number PINs from before Phase 10, so nobody is locked out on release day.
- * Once Tracy and RJ have reset everyone to 8 numbers, drop the 6: set this to PIN_LENGTH. scripts/check-live.mjs counts
- * the upgraded logins whose PIN is shorter (app_metadata.pin_short); a login still on a raw PIN may be short too, so
- * wait for both counts to be 0. Independent of LEGACY_RAW_PINS below.
+ * The shortest PIN sign-in checks. It took the 6-number PINs from before Phase 10 until Phase 24, whose release clears
+ * every PIN but the admin's (made by create-admin.mjs, 8 numbers only); everyone then sets an 8-number PIN with a setup
+ * code, so there is nothing shorter left to take.
  */
-export const SIGN_IN_PIN_MIN = 6
+export const SIGN_IN_PIN_MIN = PIN_LENGTH
 
 /**
- * Logins set up before the PIN_PEPPER change have the raw PIN as their Auth password. While this is true, the PIN
- * checks also accept that raw form (the SQL functions' p_*_pin arguments), a sign-in that matches it sets the login to
- * the derived password straight away (pin-sign-in), and a new PIN must not match anyone's raw one either.
- * Set it to false once no login is left on a raw password (every one has signed in or had its PIN reset since the
- * release); scripts/check-live.mjs counts the logins still waiting. That's separate from the 6-number allowance above.
+ * Logins set up before the PIN_PEPPER change had the raw PIN as their Auth password, and the PIN checks took that raw
+ * form too. Off since Phase 24: its release clears every PIN but the admin's (always the derived password), so no raw
+ * one is left. The SQL functions keep their p_*_pin arguments for now; legacyPin sends null.
  */
-export const LEGACY_RAW_PINS = true
+export const LEGACY_RAW_PINS = false
 
-/** The raw PIN to send as the legacy argument, or null once LEGACY_RAW_PINS is off. */
+/** The raw PIN to send as the legacy argument: null, now LEGACY_RAW_PINS is off. Removed in a later tidy. */
 export const legacyPin = (pin: string): string | null => (LEGACY_RAW_PINS ? pin : null)
 
 /** PIN_PEPPER must be at least this long (a random 32+ character secret). */
@@ -62,7 +59,7 @@ export async function pinPassword(pin: string, pepper: string): Promise<string> 
  */
 export const pinMark = (pin: string) => ({ pin_hmac: true, pin_short: pin.length < PIN_LENGTH })
 
-/** A PIN that sign-in will check: 6 to 8 numbers during the changeover. */
+/** A PIN that sign-in will check: SIGN_IN_PIN_MIN to PIN_LENGTH numbers (exactly 8 since Phase 24). */
 export const isSignInPin = (pin: unknown): pin is string =>
   typeof pin === 'string' && new RegExp(`^[0-9]{${SIGN_IN_PIN_MIN},${PIN_LENGTH}}$`).test(pin)
 

@@ -1,4 +1,5 @@
-// forgot-pin (Phase 10, task 3): a PIN reset link, or a one-time sign-in code, by work email, before sign-in. Four actions:
+// forgot-pin (Phase 10, task 3): a PIN reset link, or a one-time sign-in code, by work email, before sign-in; and since
+// Phase 24 a first (or new) PIN with a setup code from a manager. Five actions:
 // - request { email, captchaToken }: the robot check (never skipped), then, if the email secrets are set, the limits and
 //   (for a known, active work email) a fresh link token in public.pin_reset_request. Only its SHA-256 is stored; the
 //   token itself goes in the email, in the link's fragment (#), which never reaches a server log or a Referer.
@@ -8,7 +9,11 @@
 //   and 3 taken PINs a link), uses up the link and logs the reset, all at once; then the PIN is set with the admin API
 //   and every session the person had is ended. It does not sign them in. The PIN is set and checked only as
 //   pinPassword(PIN, PIN_PEPPER) (see _shared/guard.ts; the raw PIN too during the changeover), so without PIN_PEPPER
-//   both actions are refused, like without the robot-check secret.
+//   both actions are refused, like without the robot-check secret. The new PIN is 8 numbers and not weak (isWeakPin).
+// - setup { code, newPin, captchaToken } (Phase 24): exactly reset, with the setup code's keyed hash (setupCodeHash,
+//   keyed with the service-role key) as the token hash; manage-staff's setup_code stored it. Not gated on email being
+//   set up. Every refusal but a taken PIN and too many tries is the one SETUP_WRONG reply, which never says whether a
+//   login exists or is set up; every wrong code counts as a try for the caller's address.
 // - send_code { email, captchaToken }: like request, but public.sign_in_code_request stores a fresh 8-number code (only
 //   its keyed hash) and the code is emailed. Same reply rules as request: always { status: 'sent' } once email is set up.
 //   The two share their limits and the shop's 50 emails a day (the same email and IP hashes).
@@ -23,8 +28,8 @@
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resetPinEmail } from '../_shared/alertRules.ts'
 import { emailSetUp, sendEmail } from '../_shared/email.ts'
-import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { CODE_WRONG, newResetToken, newSignInCode, readForgot, resetRefusal, signInCodeEmail, tokenHash } from './logic.ts'
+import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, reply, setupCodeHash, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { CODE_WRONG, newResetToken, newSignInCode, readForgot, resetRefusal, setupRefusal, signInCodeEmail, tokenHash } from './logic.ts'
 
 /** Supabase's hook for finishing work after the reply; not there when the code runs outside Supabase (tests, local checks). */
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
@@ -75,7 +80,8 @@ Deno.serve(async (req) => {
       return reply(200, { status: 'sent' })
     }
     if (request.action === 'code_sign_in') return await codeSignIn(admin, request.email, request.code, ipHash, ip === UNKNOWN_IP, adminKey)
-    return await resetPin(admin, request.token, request.newPin, ipHash, ip === UNKNOWN_IP, pepper)
+    if (request.action === 'setup') return await resetPin(admin, await setupCodeHash(request.code, adminKey), request.newPin, ipHash, ip === UNKNOWN_IP, pepper, setupRefusal)
+    return await resetPin(admin, await tokenHash(request.token), request.newPin, ipHash, ip === UNKNOWN_IP, pepper, resetRefusal)
   } catch (e) {
     // Only which step failed and its error code: never the email, token, PIN or a message that might hold them.
     console.error(`forgot-pin ${request.action} failed:`, e instanceof Error ? e.message : 'unknown error')
@@ -156,10 +162,14 @@ async function codeSignIn(admin: SupabaseClient, email: string, code: string, ip
   return reply(200, { token_hash: tokenHash })
 }
 
-async function resetPin(admin: SupabaseClient, token: string, newPin: string, ipHash: string, ipUnknown: boolean, pepper: string): Promise<Response> {
+/**
+ * Uses a reset link or a setup code (both rows in private.pin_reset_tokens, found by their hash) and sets the new PIN.
+ * refusal: the words for each refused outcome (a link's or a setup code's).
+ */
+async function resetPin(admin: SupabaseClient, hash: string, newPin: string, ipHash: string, ipUnknown: boolean, pepper: string, refusal: (outcome: string) => string): Promise<Response> {
   const password = await pinPassword(newPin, pepper)
   const { data, error } = await admin.rpc('pin_reset_use', {
-    p_token_hash: await tokenHash(token),
+    p_token_hash: hash,
     p_new_password: password,
     p_new_pin: legacyPin(newPin),
     p_ip_hash: ipHash,
@@ -168,7 +178,7 @@ async function resetPin(admin: SupabaseClient, token: string, newPin: string, ip
   if (error) throw new Error(`use link (${error.code ?? 'no code'})`)
   const row = (data as { outcome: string; staff_id: string | null }[] | null)?.[0]
   if (!row) throw new Error('use link (no row)')
-  if (row.outcome !== 'ok' || !row.staff_id) return reply(row.outcome === 'too_many' ? 429 : 400, { error: resetRefusal(row.outcome) })
+  if (row.outcome !== 'ok' || !row.staff_id) return reply(row.outcome === 'too_many' ? 429 : 400, { error: refusal(row.outcome) })
 
   // Belt and braces (Phase 13): a link is never redeemed for an admin login. Its PIN stays as it was; the reply is the
   // one for a used link. (The link is already used up by pin_reset_use.)
@@ -176,7 +186,7 @@ async function resetPin(admin: SupabaseClient, token: string, newPin: string, ip
   if (targetError) throw new Error(`read target (${targetError.code ?? 'no code'})`)
   if ((target as { role: string } | null)?.role === 'admin') {
     console.error('forgot-pin: refused a reset link for an admin login')
-    return reply(400, { error: resetRefusal('expired') })
+    return reply(400, { error: refusal('expired') })
   }
 
   const { error: setError } = await admin.auth.admin.updateUserById(row.staff_id, { password, app_metadata: pinMark(newPin) })

@@ -1,16 +1,17 @@
 /**
- * The pure parts of the manage-staff Edge Function: reading the request, making a login and a PIN.
+ * The pure parts of the manage-staff Edge Function: reading the request and making a login. newPin and uniquePin are
+ * no longer used here (a manager hands out setup codes, never a PIN, since Phase 24); scripts/recover-gm.mjs still uses them.
  * No Deno globals here, so Vitest tests it alongside the app.
  */
 
-import { isNewPin, isSignInPin, NEW_PIN_SHAPE, PIN_LENGTH, readToken } from '../_shared/guard.ts'
+import { isNewPin, isSignInPin, isWeakPin, NEW_PIN_SHAPE, PIN_LENGTH, readToken, WEAK_PIN } from '../_shared/guard.ts'
 
 export type Role = 'groomer' | 'sales' | 'manager' | 'gm'
 const ROLES: readonly string[] = ['groomer', 'sales', 'manager', 'gm']
 
 export type StaffRequest =
   | { action: 'add'; name: string; role: Role }
-  | { action: 'reset_pin'; staffId: string }
+  | { action: 'setup_code'; staffId: string }
   | { action: 'set_active'; staffId: string; active: boolean }
   | { action: 'change_pin'; oldPin: string; newPin: string; captchaToken: string | null }
 
@@ -34,9 +35,9 @@ export function readRequest(body: unknown): StaffRequest | string {
   if (typeof body !== 'object' || body === null) return NONSENSE
   const b = body as Record<string, unknown>
   if (b.action === 'change_pin') {
-    // The PIN they have now may still be one of the old 6-number ones; the new one must be 8 numbers.
     if (!isSignInPin(b.oldPin)) return WRONG_OLD_PIN
     if (!isNewPin(b.newPin)) return NEW_PIN_SHAPE
+    if (isWeakPin(b.newPin)) return WEAK_PIN
     return { action: 'change_pin', oldPin: b.oldPin, newPin: b.newPin, captchaToken: readToken(b.captchaToken) }
   }
   if (b.action === 'add') {
@@ -45,9 +46,9 @@ export function readRequest(body: unknown): StaffRequest | string {
     if (typeof b.role !== 'string' || !ROLES.includes(b.role)) return 'Pick a role.'
     return { action: 'add', name, role: b.role as Role }
   }
-  if (b.action !== 'reset_pin' && b.action !== 'set_active') return NONSENSE
+  if (b.action !== 'setup_code' && b.action !== 'set_active') return NONSENSE
   if (typeof b.staffId !== 'string' || !UUID.test(b.staffId)) return 'Unknown staff member.'
-  if (b.action === 'reset_pin') return { action: 'reset_pin', staffId: b.staffId }
+  if (b.action === 'setup_code') return { action: 'setup_code', staffId: b.staffId }
   if (typeof b.active !== 'boolean') return NONSENSE
   return { action: 'set_active', staffId: b.staffId, active: b.active }
 }
