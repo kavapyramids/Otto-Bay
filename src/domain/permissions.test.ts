@@ -243,8 +243,8 @@ describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
     expect(staffChangeProblem(rj, sam, { role: 'gm', active: false }, { staff: [...STAFF, sam], tasks: [] })).toBeNull()
   })
 
-  it("only a GM resets a manager's PIN; nobody resets a turned-off login", () => {
-    const MANAGER_PIN = "Only a general manager can reset a manager's PIN."
+  it("only a GM gives a manager a setup code; nobody gives a turned-off login one", () => {
+    const MANAGER_PIN = 'Only a general manager can give a manager a setup code.'
     expect(pinResetProblem(tracy, rj)).toBe(MANAGER_PIN)
     expect(pinResetProblem(tracy, kim)).toBe(MANAGER_PIN)
     expect(pinResetProblem(tracy, tracy)).toBe('Use Change PIN on your Profile.')

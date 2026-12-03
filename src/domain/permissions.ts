@@ -124,14 +124,14 @@ export function staffChangeProblem(
   return null
 }
 
-/** Same as log_pin_reset in the database: a reset PIN is a way into that login, so only for people you outrank. */
+/** Same as issue_setup_code in the database: a setup code is a way into that login, so only for people you outrank. */
 export function pinResetProblem(me: Staff, target: Staff | undefined): string | null {
   if (!isBoss(me)) return 'You are not allowed to do that.'
-  if (!target?.active) return 'Only an active login can get a new PIN.'
+  if (!target?.active) return 'Only an active login can get a setup code.'
   // Your own PIN changes with Change PIN, which asks for the old one: an unlocked screen isn't enough.
   if (target.id === me.id) return 'Use Change PIN on your Profile.'
   if (isAdmin(target)) return ADMIN_PROBLEM
-  if (!canActOn(me, target)) return "Only a general manager can reset a manager's PIN."
+  if (!canActOn(me, target)) return 'Only a general manager can give a manager a setup code.'
   return null
 }
 

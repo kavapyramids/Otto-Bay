@@ -77,10 +77,10 @@ export interface StaffDraft {
   role: Role
 }
 
-/** A new or reset PIN to show the manager once. Null in demo mode, which has no PINs. */
-interface PinResult {
+/** A setup code (XXXX-XXXX) to show the manager once, for a new person or a PIN reset. A manager never sees a PIN. */
+export interface CodeResult {
   state: AppState
-  pin: string | null
+  code: string
 }
 
 /** One device's Web Push subscription (PushSubscription.toJSON()), plus a label like "Android phone". */
@@ -164,14 +164,25 @@ export interface DataStore {
   loadHistory(query: HistoryQuery, page: number): Promise<{ rows: HistoryRow[]; more: boolean }>
   /** A car's history log entries (CAR_ACTIONS: status changes, moves and removals with their notes), newest first. */
   carStatusLog(rego: string): Promise<LogEntry[]>
-  /** Tracy or RJ add someone (staffChangeProblem decides). Supabase makes the login and a random PIN. */
-  addStaff(staffId: string, draft: StaffDraft): Promise<PinResult>
+  /** Tracy or RJ add someone (staffChangeProblem decides). The new person has no PIN yet: they get a setup code. */
+  addStaff(staffId: string, draft: StaffDraft): Promise<CodeResult>
   /** Tracy or RJ rename someone or change their role. */
   updateStaff(staffId: string, targetId: string, draft: StaffDraft): Promise<AppState>
   /** Tracy or RJ turn a login off (no sign-in, history stays) or back on. Hiding a groomer moves their queued jobs to Any groomer. */
   setStaffActive(staffId: string, targetId: string, active: boolean): Promise<AppState>
-  /** Tracy or RJ give someone a new random PIN. */
-  resetPin(staffId: string, targetId: string): Promise<PinResult>
+  /**
+   * Tracy or RJ give someone a setup code (Phase 24; pinResetProblem decides). It clears any PIN they have, so they are
+   * Not set up until they use the code: once, within 30 minutes, on the sign-in screen. Logged setup_code for a person
+   * with no PIN yet, pin_reset for one with a PIN.
+   */
+  setupCode(staffId: string, targetId: string): Promise<CodeResult>
+  /** The ids of people with no PIN yet (the Staff page's Not set up). Empty for anyone who can't manage staff. */
+  notSetUp(staffId: string): Promise<string[]>
+  /**
+   * Someone with no PIN uses their setup code to choose their first (or a new) PIN. Works signed out; doesn't sign in.
+   * Throws the server's words: one line for every wrong, used or expired code, and for a taken or weak PIN.
+   */
+  setUp(code: string, newPin: string, captchaToken?: string): Promise<void>
   /** The signed-in person's own work email and "car is ready" email switch (Profile page). */
   myProfile(staffId: string): Promise<MyProfile>
   /**
