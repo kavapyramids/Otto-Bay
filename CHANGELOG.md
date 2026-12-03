@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 - **Calendar is a month grid (Phase 26):** the Calendar tab shows the whole month, Monday to Sunday, with a job count on each day (priority dots from tablet width, a marker on days with a job for you). Tap a day to list its jobs under the grid, or in a panel beside it on a laptop; the day is kept in the address (`/calendar?day=...`). Month buttons and keys (arrows, Home, End, Page up and down) stop at this month and at the last bookable month. Edit and Cancel are unchanged. No database change. (Karlos, 3 Dec 2026)
+- **The Calendar's month grid is an inverted panel (Phase 26):** dark in light mode and pale in dark mode, so the calendar stands out; the heading, buttons and the day's list keep the normal theme. New `panel-inverse` colours in the brand guide and tokens. (Karlos, 4 Dec 2026)
 - **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026; live 28 Nov 2026, PR #29)
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
 - **Name menu tidied:** it holds only Profile, Settings and Sign out (or Switch person), plus a groomer's status. Feedback inbox moved to a row on Profile, shown only to the people who read feedback (no change to who that is)

@@ -17,7 +17,7 @@ import { BTN } from './TaskCard.tsx'
 
 const HEADS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const PRIORITIES: readonly Priority[] = ['high', 'medium', 'low']
-const DOT: Record<Priority, string> = { high: 'bg-alert', medium: 'bg-soon', low: 'bg-ink-muted' }
+const DOT: Record<Priority, string> = { high: 'bg-panel-inverse-high', medium: 'bg-panel-inverse-medium', low: 'bg-panel-inverse-muted' }
 const arrow = 'size-4'
 
 interface Props {
@@ -123,10 +123,10 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
         </div>
       </div>
 
-      <div ref={grid} role="grid" aria-label={monthLabel(day)} onKeyDown={onKeyDown} className="space-y-1">
+      <div ref={grid} role="grid" aria-label={monthLabel(day)} onKeyDown={onKeyDown} className="space-y-1 rounded-md border border-panel-inverse-line bg-panel-inverse p-2 text-panel-inverse-ink md:p-3">
         <div role="row" className="grid grid-cols-7 gap-1">
           {HEADS.map((h) => (
-            <div key={h} role="columnheader" className="text-center text-xs font-semibold text-ink-muted">
+            <div key={h} role="columnheader" className="text-center text-xs font-semibold text-panel-inverse-muted">
               {h}
             </div>
           ))}
@@ -140,7 +140,14 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
               const mine = meId ? jobs.filter((t) => t.assignedTo === meId).length : 0
               const isToday = d === today
               const selected = d === day
-              const tone = selected ? 'border-brand bg-brand text-on-brand' : !open ? 'border-transparent bg-surface-alt text-ink-muted' : d.slice(0, 7) === day.slice(0, 7) ? 'border-line bg-surface text-ink' : 'border-line bg-surface text-ink-muted'
+              // Selected: filled (Highlight in forced colours). Closed: no border, faded. Neighbouring month: muted words.
+              const tone = selected
+                ? 'border-panel-inverse-accent bg-panel-inverse-accent text-panel-inverse-on-accent forced-colors:border-4 forced-colors:bg-[Highlight] forced-colors:text-[HighlightText]'
+                : !open
+                  ? 'border-transparent text-panel-inverse-muted opacity-70'
+                  : `${isToday ? '' : 'border-panel-inverse-line'} hover:border-panel-inverse-accent ${d.slice(0, 7) === day.slice(0, 7) ? 'text-panel-inverse-ink' : 'text-panel-inverse-muted'}`
+              // Today: a thicker accent ring; when it is also the selected day the ring turns to the fill's text colour, inside the cell.
+              const ring = isToday ? (selected ? 'border-2 outline-2 -outline-offset-5 outline-panel-inverse-on-accent' : 'border-2 border-panel-inverse-accent') : ''
               return (
                 <div key={col} role="gridcell" aria-selected={selected}>
                   <button
@@ -151,12 +158,12 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
                     aria-current={isToday ? 'date' : undefined}
                     aria-label={dayLabelWords(d, today, jobs, mine, open)}
                     onClick={() => pick(d, false)}
-                    className={`relative flex min-h-14 w-full flex-col items-center justify-between rounded-md border p-1 md:min-h-20 md:items-start md:p-1.5 ${isToday ? 'border-2 border-brand' : ''} ${tone}`}
+                    className={`relative flex min-h-14 w-full flex-col items-center justify-between rounded-md border p-1 md:min-h-20 md:items-start md:p-1.5 focus-visible:outline-panel-inverse-accent ${tone} ${ring}`}
                   >
                     <span className="text-sm font-semibold">{Number(d.slice(8))}</span>
-                    {mine > 0 && <span data-testid="mine-marker" aria-hidden className={`absolute top-1 right-1 size-2.5 rounded-sm border ${selected ? 'border-brand bg-on-brand' : 'border-surface bg-brand'} md:size-3`} />}
+                    {mine > 0 && <span data-testid="mine-marker" aria-hidden className={`absolute top-1 right-1 size-2.5 rounded-sm border ${selected ? 'border-panel-inverse-accent bg-panel-inverse-on-accent' : 'border-panel-inverse bg-panel-inverse-accent'} forced-colors:border-[ButtonText] forced-colors:bg-[Highlight] md:size-3`} />}
                     {jobs.length > 0 && (
-                      <span aria-hidden className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-1.5 text-xs font-semibold text-ink">
+                      <span aria-hidden className="inline-flex items-center gap-1 rounded-full border border-panel-inverse-line bg-panel-inverse px-1.5 text-xs font-semibold text-panel-inverse-ink">
                         {jobs.length}
                         <span className="hidden gap-0.5 md:flex">
                           {PRIORITIES.filter((p) => jobs.some((t) => priorityOf(t) === p)).map((p) => (

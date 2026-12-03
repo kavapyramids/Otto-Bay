@@ -119,6 +119,15 @@
   --color-close: #a84300;
   --color-close-tint: #ffe7d4;
   --color-overdue-tint: #fde4e4;
+  /* Inverted panel (the calendar grid; the yard map's lot-slab is the same idea): dark in light mode, pale in dark mode, so it stands out from the page. Names are shared so the map can use them too. */
+  --color-panel-inverse: #0e1b24;
+  --color-panel-inverse-ink: #eaf2f4;
+  --color-panel-inverse-muted: #9db0b8;
+  --color-panel-inverse-line: #5a6f7a;
+  --color-panel-inverse-accent: #3cc8c4;
+  --color-panel-inverse-on-accent: #04262a;
+  --color-panel-inverse-high: #ff7a7a;
+  --color-panel-inverse-medium: #f5c542;
 
   --font-display: 'Outfit', system-ui, sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -148,6 +157,14 @@
   --color-close: #ff8a3d;
   --color-close-tint: #3b230f;
   --color-overdue-tint: #45161a;
+  --color-panel-inverse: #dce3e6;
+  --color-panel-inverse-ink: #0e1b24;
+  --color-panel-inverse-muted: #40525b;
+  --color-panel-inverse-line: #6b7f89;
+  --color-panel-inverse-accent: #075e66;
+  --color-panel-inverse-on-accent: #ffffff;
+  --color-panel-inverse-high: #c62828;
+  --color-panel-inverse-medium: #8a5f00;
   color-scheme: dark;
 }
 /*
