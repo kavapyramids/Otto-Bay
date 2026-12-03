@@ -14,6 +14,12 @@ async function menuLink(page: Page, name: string) {
   await page.locator('#account-menu').getByRole('link', { name }).click()
 }
 
+/** Feedback inbox is a row on Profile, not in the name menu. */
+async function openInbox(page: Page) {
+  await menuLink(page, 'Profile')
+  await page.getByRole('navigation', { name: 'Profile' }).getByRole('link', { name: /^Feedback inbox/ }).click()
+}
+
 const noSideways = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
 const dot = (page: Page) => page.locator('#account-button').getByText('new reply to your feedback')
 
@@ -32,7 +38,7 @@ test('a named send, a reply and a status from a reader, and the sender sees the 
   expect(await noSideways(page)).toBe(true)
 
   await signInAs(page, 'Karlos')
-  await menuLink(page, 'Feedback inbox')
+  await openInbox(page)
   await expect(page.getByRole('heading', { name: 'Feedback inbox', level: 1 })).toBeVisible()
   const item = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Rosie' }) })
   await expect(item.getByText('The map is slow on my phone')).toBeVisible()
@@ -74,14 +80,13 @@ test('an anonymous send shows the notice and the same thanks, is not in the send
 
   // The same yard day: the reader doesn't see it yet, and the inbox says when it will show.
   await signInAs(page, 'Karlos')
-  await menuLink(page, 'Feedback inbox')
+  await openInbox(page)
   await expect(page.getByText("Anonymous feedback shows here the day after it's sent.")).toBeVisible()
   await expect(page.getByText('Please tell us sooner when the yard changes')).toHaveCount(0)
 
   // Past yard midnight: there it is, as Anonymous, with no reply box.
   await page.clock.fastForward(justAfterYardMidnight(yardDayAhead(1)) - Date.now())
-  await menuLink(page, 'Profile')
-  await menuLink(page, 'Feedback inbox')
+  await openInbox(page)
   const item = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Anonymous' }) })
   await expect(item.getByText('Please tell us sooner when the yard changes')).toBeVisible()
   await expect(item.getByRole('button', { name: 'Send reply' })).toHaveCount(0)
@@ -97,6 +102,8 @@ test('only the admin reads feedback: Eyad and Rosie have no inbox link and are s
     await expect(page.locator('#account-menu').getByRole('link', { name: 'Settings' })).toBeVisible()
     await expect(page.locator('#account-menu').getByRole('link', { name: 'Send feedback' })).toHaveCount(0)
     await expect(page.locator('#account-menu').getByRole('link', { name: 'Feedback inbox' })).toHaveCount(0)
+    await page.locator('#account-menu').getByRole('link', { name: 'Profile' }).click()
+    await expect(page.getByRole('navigation', { name: 'Profile' }).getByRole('link', { name: /Feedback inbox/ })).toHaveCount(0)
     await page.goto('/feedback/inbox')
     await expect(page).not.toHaveURL(/feedback\/inbox/)
     await expect(page.getByRole('heading', { name: 'Feedback inbox' })).toHaveCount(0)
