@@ -12,6 +12,17 @@ import YardMap from './YardMap.tsx'
 
 afterEach(cleanup)
 
+// happy-dom has no modal dialogs: showModal just opens it, and close() fires the close event like the browser does.
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+})
+
 function open(entry: string) {
   let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [] }
   let changed: () => void = () => {}
@@ -75,11 +86,11 @@ describe('the yard list', () => {
     const row = await screen.findByRole('button', { name: /GBA202/ })
     expect(row.getAttribute('aria-pressed')).toBe('false')
     await userEvent.click(row)
-    expect(await screen.findByRole('heading', { name: 'Edit or move GBA202' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'GBA202, bay M1-2' })).toBeTruthy()
     expect(screen.getByRole('button', { name: /GBA202/ }).getAttribute('aria-pressed')).toBe('true')
     // An empty bay opens the add form.
     await userEvent.click(screen.getAllByText('Empty')[0].closest('button')!)
-    expect(await screen.findByRole('heading', { name: /^Add a car/ })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: /^Add a car, bay / })).toBeTruthy()
   })
 
   it('opens on the car from a link and marks its row', async () => {
@@ -132,9 +143,17 @@ describe('the yard map opens as the map on every screen', () => {
     expect(screen.getByRole('button', { name: 'Map' }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.queryByRole('group', { name: 'Moorhouse yard bays' })).toBeNull()
     expect(screen.queryByText(/Swipe it sideways/)).toBeNull()
-    for (const name of ['Zoom in', 'Zoom out', 'Fit the whole yard']) expect(screen.getByRole('button', { name })).toBeTruthy()
+    for (const name of ['Zoom in', 'Zoom out', 'Show the whole yard']) expect(screen.getByRole('button', { name })).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: 'List' }))
     expect(screen.getByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
+  })
+
+  it('shows the yard bay and car count beside Map and List, and Edit layout in the zoom row', async () => {
+    screenIs('wide')
+    open('/yards?yard=moorhouse')
+    const zoom = await screen.findByRole('group', { name: 'Zoom the map' })
+    expect(screen.getByText(/^\d+ bays?, \d+ cars?, \d+ free$/)).toBeTruthy()
+    expect(zoom.parentElement?.contains(screen.getByRole('link', { name: 'Edit layout' }))).toBe(true)
   })
 
   it('keeps a remembered List choice', async () => {
@@ -143,38 +162,54 @@ describe('the yard map opens as the map on every screen', () => {
     expect(await screen.findByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
   })
 
-  it('opens the car over the map; Escape closes it and puts focus back on the bay', async () => {
+  it('opens the car in a pop-up named by its heading; closing it puts focus back on the bay', async () => {
     open('/yards?yard=moorhouse')
     const bay = await screen.findByRole('button', { name: /^GBA202, / })
     await userEvent.click(bay)
-    const sheet = await screen.findByRole('region', { name: 'Car details' })
-    expect(within(sheet).getByRole('heading', { name: 'Edit or move GBA202' })).toBeTruthy()
-    await waitFor(() => expect(sheet.contains(document.activeElement)).toBe(true))
-    await userEvent.keyboard('{Escape}')
-    expect(screen.queryByRole('region', { name: 'Car details' })).toBeNull()
+    const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
+    // The heading takes focus (no keyboard pops up for an existing car).
+    await waitFor(() => expect(document.activeElement).toBe(within(popup).getByRole('heading', { name: 'GBA202, bay M1-2' })))
+    await userEvent.click(within(popup).getByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^GBA202, / }))
+  })
+
+  it('does not zoom the map when a bay is tapped', async () => {
+    open('/yards?yard=moorhouse')
+    const bay = await screen.findByRole('button', { name: /^GBA202, / })
+    const box = () => screen.getByRole('group', { name: 'Moorhouse yard map' }).getAttribute('viewBox')!.split(' ').map((n) => Math.round(Number(n)))
+    const before = box()
+    await userEvent.click(bay)
+    await screen.findByRole('dialog')
+    expect(box()).toEqual(before)
+  })
+
+  it('an empty bay opens "Add a car, bay <code>" with focus on Rego', async () => {
+    open('/yards?yard=moorhouse')
+    const empty = (await screen.findAllByRole('button', { name: /^Empty, / }))[0]
+    await userEvent.click(empty)
+    const popup = await screen.findByRole('dialog', { name: /^Add a car, bay [A-Z]+\d*-\d+$/ })
+    await waitFor(() => expect(document.activeElement).toBe(within(popup).getByLabelText('Rego')))
   })
 
   it('goes back to Fit when another yard is picked', async () => {
     open('/yards?yard=moorhouse')
     await userEvent.click(await screen.findByRole('button', { name: 'Zoom in' }))
-    expect((screen.getByRole('button', { name: 'Fit the whole yard' }) as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByRole('button', { name: 'Show the whole yard' }) as HTMLButtonElement).disabled).toBe(false)
     await userEvent.click(screen.getByRole('button', { name: 'St David St' }))
-    expect((screen.getByRole('button', { name: 'Fit the whole yard' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Show the whole yard' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('Escape in the car form does not close the sheet or lose what was typed', async () => {
+  it('a link with ?car= opens the pop-up on that car', async () => {
     open('/yards?yard=moorhouse&car=GBA202')
-    const note = await screen.findByPlaceholderText('Came back from the panel shop')
-    await userEvent.type(note, 'half typed{Escape}')
-    expect(screen.getByRole('region', { name: 'Car details' })).toBeTruthy()
-    expect((note as HTMLInputElement).value).toBe('half typed')
+    expect(await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })).toBeTruthy()
   })
 
-  it('the Close button closes the sheet too', async () => {
+  it('the Close button closes the pop-up and clears the pick', async () => {
     open('/yards?yard=moorhouse&car=GBA202')
-    await userEvent.click(await screen.findByRole('button', { name: 'Close details' }))
-    expect(screen.queryByRole('region', { name: 'Car details' })).toBeNull()
+    await userEvent.click(await screen.findByRole('button', { name: 'Close' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: /^GBA202, / }).getAttribute('aria-pressed')).toBe('false')
   })
 
   it('a tap on a bay still opens it by keyboard (Enter) as well', async () => {
@@ -182,18 +217,11 @@ describe('the yard map opens as the map on every screen', () => {
     const bay = await screen.findByRole('button', { name: /^GBA202, / })
     bay.focus()
     await userEvent.keyboard('{Enter}')
-    expect(await screen.findByRole('region', { name: 'Car details' })).toBeTruthy()
+    expect(await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })).toBeTruthy()
   })
 })
 
-describe('the car panel on the yard map', () => {
-  it('takes focus after a bay is picked', async () => {
-    open('/yards?yard=moorhouse')
-    await userEvent.click(await screen.findByRole('button', { name: /^GBA202, / }))
-    const heading = await screen.findByRole('heading', { name: 'Edit or move GBA202' })
-    await waitFor(() => expect(heading.closest('div[tabindex="-1"]')).toBe(document.activeElement))
-  })
-
+describe('the car pop-up on the yard map', () => {
   it('resets its form when someone else changes the car', async () => {
     const other = open('/yards?yard=moorhouse&car=GBA202')
     const colour = (await screen.findByLabelText('Colour')) as HTMLSelectElement
@@ -207,20 +235,19 @@ describe('the body type on the car form (Phase 18)', () => {
   const bodyType = async () => (await screen.findByLabelText('Body type')) as HTMLSelectElement
   const optionTexts = (select: HTMLSelectElement) => [...select.options].map((o) => o.text)
 
-  it('starts on Auto, showing the guess from the make and model, then lists the six types', async () => {
+  it('starts on Auto, then lists the six types', async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     const select = await bodyType()
     expect(select.value).toBe('')
-    expect(optionTexts(select)).toEqual(['Auto (guessed: Hatch)', 'Hatch', 'Sedan', 'SUV', 'Ute', 'Van', 'People mover'])
+    expect(optionTexts(select)).toEqual(['Auto', 'Hatch', 'Sedan', 'SUV', 'Ute', 'Van', 'People mover'])
   })
 
-  it('updates the guess as the make and model are typed', async () => {
+  it('reads just "Auto", never a bracketed guess, whatever the make and model', async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     const make = await screen.findByLabelText('Make and model')
     await userEvent.clear(make)
-    expect((await bodyType()).options[0].text).toBe('Auto (guessed: not sure)')
     await userEvent.type(make, 'Ford Ranger')
-    expect((await bodyType()).options[0].text).toBe('Auto (guessed: Ute)')
+    expect((await bodyType()).options[0].text).toBe('Auto')
   })
 
   it('saves a chosen type, and Auto saves null (back to the guess)', async () => {
@@ -228,7 +255,7 @@ describe('the body type on the car form (Phase 18)', () => {
     await userEvent.selectOptions(await bodyType(), 'SUV')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(yard.saved.at(-1)?.bodyType).toBe('suv'))
-    await userEvent.selectOptions(await bodyType(), 'Auto (guessed: Hatch)')
+    await userEvent.selectOptions(await bodyType(), 'Auto')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(yard.saved).toHaveLength(2))
     expect(yard.saved[1].bodyType).toBeNull()

@@ -105,6 +105,9 @@ test('a signed-out link comes back to the page it asked for after sign-in, and a
   await expect(page.getByRole('heading', { name: /Who's using Ottobay/ })).toBeVisible()
   await page.getByRole('button', { name: /^Rosie/ }).click()
   await expect(page).toHaveURL(/\/yards\?car=GBA303$/)
+  // The link opens the car's pop-up once the yard has loaded. Wait for it: one that opens after switchPerson has
+  // looked for it holds the header still, and the name menu can't be reached.
+  await expect(page.getByRole('dialog', { name: /^GBA303/ })).toBeVisible()
 
   // Signing out on purpose goes to the picker, and the next person starts at their own home.
   await switchPerson(page)

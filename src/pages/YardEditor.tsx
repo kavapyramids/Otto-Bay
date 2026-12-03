@@ -1,219 +1,260 @@
-import { useState } from 'react'
-import { Link, Navigate, useSearchParams } from 'react-router'
-import PageHead from '../components/PageHead.tsx'
+import { ChevronDown, ChevronUp, Hand, Plus, Undo2, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, Navigate, useBlocker, useNavigate, useSearchParams } from 'react-router'
 import BayMap from '../components/BayMap.tsx'
+import Drawer from '../components/Drawer.tsx'
+import SectionControls, { type Apply } from '../components/SectionControls.tsx'
+import SectionOutlines from '../components/SectionOutlines.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import YardMenu from '../components/YardMenu.tsx'
 import { canEditYards } from '../domain/permissions.ts'
-import type { Facing, Section } from '../domain/types.ts'
-import { FENCE, MAX_BAYS, MAX_ROWS, addBay, layoutOf, layoutProblem, moveFirst, removeBay, removeSection, setSection, strandedCar, type YardLayout } from '../domain/yards.ts'
+import { newSection, sectionSummary } from '../domain/yardEdit.ts'
+import { layoutOf, layoutProblem, moveFirst, sameLayout, setSection, strandedCar, type YardLayout } from '../domain/yards.ts'
+import type { Drawn } from '../lib/mapDraw.ts'
+import type { View } from '../lib/mapZoom.ts'
 import { useApp, useMe } from '../state.tsx'
 
-const FACING_LABELS: Record<Facing, string> = { gate: 'To the gate', left: 'Left (side-on)', right: 'Right (side-on)' }
-/** Letters offered for a new section; L is left out because it means the fence (one line of L-1, L-2 bays). */
-const NEW_LETTERS = 'ABCDEFGHIJKMNOPQRSTUVWXYZ'
+/** How many undo steps are kept. */
+const UNDO_STEPS = 50
+const SQUARE = 'grid min-h-11 min-w-11 place-items-center rounded-sm border border-line bg-surface hover:border-ink disabled:opacity-40'
 
-/** The yard layout editor (Phase 6), for the groomers, Tracy and RJ (Phase 12). Desktop-first; the rules are in src/domain/yards.ts. */
+/** A version 4 id from getRandomValues, which (unlike crypto.randomUUID) also works on a plain http test address. */
+function newId(): string {
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 0x0f) | 0x40
+  b[8] = (b[8] & 0x3f) | 0x80
+  const h = [...b].map((x) => x.toString(16).padStart(2, '0')).join('')
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`
+}
+
+interface Notice {
+  text: string
+  /** The car in the way, so the words can link to it on the map. */
+  rego?: string
+}
+
+/**
+ * The yard layout editor (Phase 25): a page of just editing, with no tabs (App hides the header on this address). The lot is drawn live
+ * from the draft with the same drawing as the Map tab. Phone: a bottom sheet for the picked section; laptop: a panel on the right.
+ * For the groomers, Tracy and RJ; sales are sent away. The rules are in src/domain/yards.ts and yardEdit.ts.
+ */
 export default function YardEditor() {
   const { state } = useApp()
   const me = useMe()
-  const [params, setParams] = useSearchParams()
+  const [params] = useSearchParams()
   if (!canEditYards(me)) return <Navigate to="/office" replace />
   const asked = params.get('yard')
   const yardId = state.yards.some((y) => y.id === asked) ? asked! : state.yards[0].id
-
-  return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <PageHead title="Yard layouts" note="Change where the bays are. Saving updates the map for everyone.">
-        <Link to={`/yards?yard=${encodeURIComponent(yardId)}`} className={`${BTN} inline-flex min-h-11 items-center`}>
-          Back to the map
-        </Link>
-      </PageHead>
-      <div role="group" aria-label="Pick a yard" className="flex gap-1 border-b border-line">
-        {state.yards.map((y) => (
-          <button
-            key={y.id}
-            type="button"
-            aria-pressed={y.id === yardId}
-            onClick={() => setParams({ yard: y.id }, { replace: true })}
-            className={`-mb-px min-h-11 border-b-2 px-3 py-2 font-semibold ${y.id === yardId ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
-          >
-            {y.name}
-          </button>
-        ))}
-      </div>
-      {/* A fresh draft for each yard. */}
-      <LayoutForm key={yardId} yardId={yardId} />
-    </div>
-  )
+  // A fresh draft for each yard.
+  return <LayoutEditor key={yardId} yardId={yardId} />
 }
 
-function LayoutForm({ yardId }: { yardId: string }) {
+function LayoutEditor({ yardId }: { yardId: string }) {
   const { state, act, busy } = useApp()
   const me = useMe()
+  const navigate = useNavigate()
   // ponytail: the draft is taken once; a save from another device while editing is overwritten by this one.
   const [draft, setDraft] = useState<YardLayout>(() => layoutOf(state, yardId))
-  const [picked, setPicked] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [past, setPast] = useState<YardLayout[]>([])
+  const [selected, setSelected] = useState<string | null>(null)
+  const [pickedBay, setPickedBay] = useState<string | null>(null)
+  const [notice, setNotice] = useState<Notice | null>(null)
+  const [open, setOpen] = useState(false)
+  const lastKey = useRef<string | null>(null)
+  const addButton = useRef<HTMLButtonElement>(null)
+  const nameInput = useRef<HTMLInputElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
+  const [focusName, setFocusName] = useState(false)
+
   const saved = layoutOf(state, yardId)
   const problem = layoutProblem(draft, state.cars)
-  const changed = JSON.stringify(draft) !== JSON.stringify(saved)
+  const changed = !sameLayout(draft, saved)
+  const section = draft.sections.find((s) => s.id === selected) ?? null
 
-  const change = (next: YardLayout) => {
+  // Leaving with unsaved changes asks first: Close, a yard switch and the back button (the router), a closed tab (the browser).
+  const blocker = useBlocker(() => changed)
+  useEffect(() => {
+    if (!changed) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [changed])
+  useEffect(() => {
+    if (focusName && open) {
+      nameInput.current?.focus()
+      setFocusName(false)
+    }
+  }, [focusName, open])
+
+  const keepPicks = (next: YardLayout) => {
+    if (selected && !next.sections.some((s) => s.id === selected)) {
+      setSelected(null)
+      setOpen(false)
+      addButton.current?.focus()
+    }
+    if (pickedBay && !next.slots.some((b) => b.code === pickedBay)) setPickedBay(null)
+  }
+  const apply: Apply = (next, how = {}) => {
+    // A bay or section with a car in it is refused straight away, not left for Save.
+    const car = how.guard ? strandedCar(next, state.cars) : undefined
+    if (car) return setNotice({ text: moveFirst(car), rego: car.rego })
+    if (!(how.coalesce && how.coalesce === lastKey.current)) setPast((p) => [...p.slice(-(UNDO_STEPS - 1)), draft])
+    lastKey.current = how.coalesce ?? null
     setDraft(next)
     setNotice(null)
+    keepPicks(next)
   }
-  // Removing a bay or a section with a car in it is refused straight away, not left for Save.
-  const remove = (next: YardLayout) => {
-    const car = strandedCar(next, state.cars)
-    if (car) setNotice(moveFirst(car))
-    else change(next)
+  const undo = () => {
+    const back = past.at(-1)
+    if (!back) return
+    setPast(past.slice(0, -1))
+    lastKey.current = null
+    setDraft(back)
+    setNotice(null)
+    keepPicks(back)
   }
-
   function addSection() {
-    const used = new Set(draft.sections.map((s) => s.prefix))
-    const prefix = [...NEW_LETTERS].find((p) => !used.has(p)) ?? 'A'
-    const bottom = Math.max(0, ...draft.slots.map((s) => s.y + 44))
-    const section: Section = { id: crypto.randomUUID(), yardId, name: 'New section', prefix, rows: 1, bays: 4, facing: 'gate', x: 14, y: bottom + 40 }
-    change(setSection(draft, section))
+    const s = newSection(draft, newId())
+    apply(setSection(draft, s))
+    setSelected(s.id)
+    setPickedBay(null)
+    setOpen(true)
+    setFocusName(true)
   }
-
+  const pick = (id: string | null, bay: string | null = null) => {
+    setSelected(id)
+    setPickedBay(bay)
+    setNotice(null)
+  }
   async function save() {
-    if (await act((store) => store.saveYardLayout(me.id, draft))) setNotice('Saved. The map is updated for everyone.')
+    if (await act((store) => store.saveYardLayout(me.id, draft))) setNotice({ text: 'Saved. The map is updated for everyone.' })
   }
+  const outlines = useCallback(
+    (drawn: Drawn, fit: View) => <SectionOutlines drawn={drawn} fit={fit} selected={selected} onSelect={(id) => pick(id)} />,
+    // pick only sets state, so it never needs to be a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [selected],
+  )
 
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)] gap-8 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
-      <div className="space-y-4">
-        <label className="grid gap-1">
-          <span className="label">Yard name</span>
-          <input value={draft.name} maxLength={30} onChange={(e) => change({ ...draft, name: e.target.value })} />
-        </label>
-
-        {draft.sections.map((s) => (
-          <SectionFields
-            key={s.id}
-            section={s}
-            onChange={(next) => change(setSection(draft, next))}
-            onAddBay={() => change(addBay(draft, s.id))}
-            onRemove={() => remove(removeSection(draft, s.id))}
-          />
-        ))}
-        <button type="button" className={BTN} onClick={addSection}>
-          Add a section
+    <div className="flex h-dvh flex-col bg-surface">
+      <header className="relative z-20 flex min-h-14 items-center gap-2 border-b border-line bg-surface px-3 pt-[env(safe-area-inset-top)]">
+        <Link to={`/yards?yard=${encodeURIComponent(yardId)}`} className="flex min-h-11 items-center gap-1.5 rounded-sm pr-2 font-semibold">
+          <X className="size-5" aria-hidden />
+          Close
+        </Link>
+        <h1 className="sr-only">Edit layout</h1>
+        <YardMenu
+          yards={state.yards}
+          yardId={yardId}
+          name={draft.name}
+          onRename={(name) => apply({ ...draft, name }, { coalesce: 'yard-name' })}
+          onSwitch={(id) => void navigate(`/yards/edit?yard=${encodeURIComponent(id)}`, { replace: true })}
+        />
+        <button type="button" aria-label="Undo" disabled={past.length === 0} onClick={undo} className={SQUARE}>
+          <Undo2 className="size-5" aria-hidden />
         </button>
+        <button type="button" className={`${BTN_MAIN} min-h-11`} disabled={busy || !changed || problem !== null} onClick={() => void save()}>
+          {busy ? 'Saving…' : 'Save'}
+        </button>
+      </header>
 
-        <div className="space-y-2 border-t border-line pt-4">
-          {problem && (
-            <p role="alert" className="font-semibold text-alert">
-              {problem}
+      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        <div className="relative min-h-0 flex-1">
+          {draft.slots.length ? (
+            <BayMap fill slots={draft.slots} sections={draft.sections} cars={state.cars} tasks={state.tasks} label={`Preview of ${draft.name}`} picked={pickedBay} onPick={(slot) => pick(slot.sectionId ?? null, slot.code)} underlay={outlines} />
+          ) : (
+            <p className="m-4 rounded-md border border-line bg-surface-alt p-4 text-ink-muted">No bays yet. Add a section.</p>
+          )}
+          {(problem || notice) && (
+            <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
+              <p
+                role={problem ? 'alert' : 'status'}
+                className={`pointer-events-auto max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold shadow-md ${problem && !notice ? 'border-alert text-alert' : 'border-line'}`}
+              >
+                {notice?.text ?? problem}
+                {notice?.rego && (
+                  <>
+                    {' '}
+                    <Link to={`/yards?yard=${encodeURIComponent(yardId)}&car=${encodeURIComponent(notice.rego)}`} className="underline">
+                      Open {notice.rego}
+                    </Link>
+                  </>
+                )}
+              </p>
+            </div>
+          )}
+          <button
+            ref={addButton}
+            type="button"
+            onClick={addSection}
+            className="absolute right-3 bottom-3 flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 font-semibold text-ink shadow-md hover:border-ink lg:right-auto lg:bottom-4 lg:left-4"
+          >
+            <Plus className="size-5" aria-hidden />
+            Add section
+          </button>
+        </div>
+
+        <section
+          aria-label="Section controls"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && open) {
+              setOpen(false)
+              toggle.current?.focus()
+            }
+          }}
+          className="max-h-[60dvh] shrink-0 overflow-y-auto rounded-t-2xl border-t border-line bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgb(0_0_0/0.12)] lg:max-h-none lg:w-90 lg:rounded-none lg:border-t-0 lg:border-l lg:pt-4 lg:shadow-none"
+        >
+          <div aria-hidden className="mx-auto mb-2 h-1 w-10 rounded-full bg-line lg:hidden" />
+          {section ? (
+            <div className="grid gap-4">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="label hidden lg:block">Selected section</p>
+                  <h2 className="truncate font-display text-xl font-semibold">{section.name || 'Unnamed section'}</h2>
+                  <p className="text-ink-muted">{sectionSummary(section)}</p>
+                </div>
+                <button
+                  ref={toggle}
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls="section-controls"
+                  aria-label={open ? 'Hide section controls' : 'Show section controls'}
+                  onClick={() => setOpen(!open)}
+                  className={`${SQUARE} lg:hidden`}
+                >
+                  {open ? <ChevronDown className="size-5" aria-hidden /> : <ChevronUp className="size-5" aria-hidden />}
+                </button>
+              </div>
+              <div id="section-controls" className={open ? '' : 'max-lg:hidden'}>
+                <SectionControls section={section} draft={draft} apply={apply} pickedBay={pickedBay} nameRef={nameInput} />
+              </div>
+            </div>
+          ) : (
+            <p className="flex min-h-11 items-center gap-3 text-ink-muted">
+              <Hand className="size-6 shrink-0" aria-hidden />
+              Tap a section on the map to edit it.
             </p>
           )}
-          <p role="status" className="font-semibold">
-            {notice}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} disabled={busy || !changed || problem !== null} onClick={() => void save()}>
-              {busy ? 'Saving…' : 'Save layout'}
+        </section>
+      </div>
+
+      {blocker.state === 'blocked' && (
+        <Drawer look="popup" labelledBy="leave-heading" onClose={() => blocker.reset()}>
+          <h2 id="leave-heading" className="font-display text-xl font-semibold">
+            Leave without saving?
+          </h2>
+          <p className="mt-2 text-ink-muted">Your changes to this layout are not saved yet.</p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <button type="button" data-autofocus className={`${BTN_MAIN} min-h-11`} onClick={() => blocker.reset()}>
+              Keep editing
             </button>
-            <button type="button" className={BTN} disabled={!changed} onClick={() => change(saved)}>
-              Undo changes
+            <button type="button" className={`${BTN} min-h-11`} onClick={() => blocker.proceed()}>
+              Leave
             </button>
           </div>
-        </div>
-      </div>
-
-      <section aria-labelledby="preview-heading" className="space-y-3">
-        <h2 id="preview-heading" className="font-display text-xl font-semibold">
-          Preview: {draft.name || 'this yard'} ({draft.slots.length} bays)
-        </h2>
-        {draft.slots.length ? (
-          <BayMap
-            slots={draft.slots}
-            cars={state.cars}
-            tasks={state.tasks}
-            label={`Preview of ${draft.name}`}
-            picked={picked}
-            onPick={(slot) => setPicked(slot.code)}
-          />
-        ) : (
-          <p className="rounded-md border border-line bg-surface-alt p-4 text-ink-muted">No bays yet. Add a section.</p>
-        )}
-        {picked && draft.slots.some((s) => s.code === picked) ? (
-          <p className="flex flex-wrap items-center gap-3">
-            <span>
-              Bay <span className="font-mono font-semibold">{picked}</span>
-            </span>
-            <button type="button" className={BTN} onClick={() => remove(removeBay(draft, picked))}>
-              Remove this bay
-            </button>
-          </p>
-        ) : (
-          <p className="text-sm text-ink-muted">Tap a bay in the preview to remove it.</p>
-        )}
-      </section>
+        </Drawer>
+      )}
     </div>
-  )
-}
-
-interface SectionFieldsProps {
-  section: Section
-  onChange: (section: Section) => void
-  onAddBay: () => void
-  onRemove: () => void
-}
-
-/** One section's settings. Number fields that are cleared count as 0, which the rules then explain. */
-function SectionFields({ section: s, onChange, onAddBay, onRemove }: SectionFieldsProps) {
-  const num = (field: 'rows' | 'bays' | 'x' | 'y') => (e: { target: { value: string } }) => onChange({ ...s, [field]: Math.trunc(Number(e.target.value)) || 0 })
-  const isFence = s.prefix === FENCE
-  return (
-    <fieldset className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <legend className="px-1 font-display text-lg font-semibold">{s.name || 'Unnamed section'}</legend>
-      <div className="grid grid-cols-2 gap-3">
-        <label className="col-span-2 grid gap-1">
-          <span className="label">Name</span>
-          <input value={s.name} maxLength={40} onChange={(e) => onChange({ ...s, name: e.target.value })} />
-        </label>
-        <label className="grid gap-1">
-          <span className="label">Letter</span>
-          <input value={s.prefix} maxLength={1} className="font-mono uppercase" onChange={(e) => onChange({ ...s, prefix: e.target.value.toUpperCase() })} />
-        </label>
-        <label className="grid gap-1">
-          <span className="label">Cars face</span>
-          <select value={s.facing} onChange={(e) => onChange({ ...s, facing: e.target.value as Facing })}>
-            {(Object.keys(FACING_LABELS) as Facing[]).map((f) => (
-              <option key={f} value={f}>
-                {FACING_LABELS[f]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="grid gap-1">
-          <span className="label">Rows</span>
-          <input type="number" min={1} max={isFence ? 1 : MAX_ROWS} value={s.rows} onChange={num('rows')} />
-        </label>
-        <label className="grid gap-1">
-          <span className="label">Bays a row</span>
-          <input type="number" min={1} max={MAX_BAYS} value={s.bays} onChange={num('bays')} />
-        </label>
-        <label className="grid gap-1">
-          <span className="label">From the left</span>
-          <input type="number" step={10} value={s.x} onChange={num('x')} />
-        </label>
-        <label className="grid gap-1">
-          <span className="label">From the top</span>
-          <input type="number" step={10} value={s.y} onChange={num('y')} />
-        </label>
-      </div>
-      <p className="text-sm text-ink-muted">Changing the size or place redraws this section's bays.</p>
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={BTN} onClick={onAddBay} aria-label={`Add a bay to ${s.name || 'this section'}`}>
-          Add a bay
-        </button>
-        <button type="button" className={BTN} onClick={onRemove} aria-label={`Remove section ${s.name || ''}`.trim()}>
-          Remove section
-        </button>
-      </div>
-    </fieldset>
   )
 }

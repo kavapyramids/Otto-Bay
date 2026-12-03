@@ -387,7 +387,7 @@ export function createSupabaseStore(db: Db): DataStore {
     // Damage notes (Phase 16) are read on demand (never in load()); each write acts for the signed-in person only.
     async carNotesFor(_staffId, rego) {
       const rows = check(await db.rpc('car_notes_for', { p_rego: rego }))
-      return rows.map((r) => ({ id: r.id, body: r.body, authorName: r.author_name, createdAt: new Date(r.created_at).toISOString(), mine: r.mine, photoPaths: r.photo_paths }))
+      return rows.map((r) => ({ id: r.id, body: r.body, authorName: r.author_name, createdAt: new Date(r.created_at).toISOString(), mine: r.mine, photoPaths: r.photo_paths, photoAddedBy: r.photo_added_by ?? [] }))
     },
 
     async addCarNote(_staffId, rego, body) {
@@ -408,7 +408,8 @@ export function createSupabaseStore(db: Db): DataStore {
         } catch (e) {
           failed.push(photo)
           error ??= words(e)
-          // Uploaded but not listed: take the file out again (best effort) so a retry leaves no unlisted file.
+          // Uploaded but not listed: try to take the file out again. Only managers may delete car-note files, so for
+          // everyone else it stays as an unlisted leftover; the database allows 2 of today's a person a note.
           if (uploaded) await removeCarNoteFiles([path])
         }
       }

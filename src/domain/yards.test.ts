@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { CARS, SECTIONS, SLOTS } from '../data/seed.ts'
+import { CARS, SECTIONS, SLOTS, YARDS } from '../data/seed.ts'
 import { canEditYards } from './permissions.ts'
 import type { Car, Section, Staff } from './types.ts'
-import { addBay, layoutOf, layoutProblem, removeBay, removeSection, sectionBays, setSection, type YardLayout } from './yards.ts'
+import { addBay, layoutOf, layoutProblem, overlappingSections, removeBay, removeSection, sameLayout, sectionBays, sectionAreas, sectionRect, setSection, type YardLayout } from './yards.ts'
 
 const fence: Section = { id: 's-l', yardId: 'moorhouse', name: 'Left fence', prefix: 'L', rows: 1, bays: 3, facing: 'left', x: 14, y: 30 }
 const middle: Section = { id: 's-m', yardId: 'moorhouse', name: 'Middle rows', prefix: 'M', rows: 2, bays: 2, facing: 'gate', x: 110, y: 60 }
@@ -122,6 +122,84 @@ describe('layout rules', () => {
     expect(layoutProblem(setSection(layout(), { ...middle, rows: 0 }), [])).toBe('Middle rows needs 1 to 20 rows and 1 to 40 bays a row.')
     expect(layoutProblem(setSection(layout(), { ...middle, bays: 41 }), [])).toBe('Middle rows needs 1 to 20 rows and 1 to 40 bays a row.')
     expect(layoutProblem(setSection(layout(), { ...fence, rows: 2 }), [])).toBe('The fence (L) is a single line of bays.')
+  })
+})
+
+describe('sections may not overlap (Phase 25)', () => {
+  it('a section covers the space its bays are drawn in (bays 28 apart, rows 70 apart)', () => {
+    expect(sectionRect(middle)).toEqual({ x: 110, y: 60, w: 54, h: 114 })
+    expect(sectionRect(fence)).toEqual({ x: 14, y: 30, w: 44, h: 82 })
+    expect(sectionRect({ ...middle, facing: 'right', rows: 2, bays: 3 })).toEqual({ x: 110, y: 60, w: 114, h: 82 })
+  })
+
+  it('the stand-in yards and the sample layout have no overlaps', () => {
+    for (const y of YARDS) expect(overlappingSections({ sections: SECTIONS.filter((s) => s.yardId === y.id) })).toBeNull()
+    expect(overlappingSections(layout())).toBeNull()
+  })
+
+  it('two sections that cross each other are refused with the editor words, naming neither letter', () => {
+    const clash = setSection(layout(), { ...middle, x: 40 })
+    expect(overlappingSections(clash)).toEqual(['s-l', 's-m'])
+    expect(layoutProblem(clash, [])).toBe('Two sections overlap. Move one of them.')
+  })
+
+  it('sections that only touch, or sit side by side with room for the row tag, are fine', () => {
+    // M2 is the widest row tag of the middle section: 5 units of gap plus two letters at 4.6 each.
+    expect(overlappingSections(setSection(layout(), { ...middle, x: 73 }))).toBeNull()
+    expect(overlappingSections(setSection(layout(), { ...middle, x: 72 }))).toEqual(['s-l', 's-m'])
+  })
+
+  it('a neighbour may not sit on a nose-in section name (21 units above its block)', () => {
+    const above: Section = { id: 's-a', yardId: 'moorhouse', name: 'Above', prefix: 'A', rows: 1, bays: 2, facing: 'gate', x: 110, y: 100 - 44 - 20 }
+    const below: Section = { ...middle, id: 's-b', x: 110, y: 100 }
+    expect(overlappingSections({ sections: [above, below] })).toEqual(['s-a', 's-b'])
+    expect(overlappingSections({ sections: [{ ...above, y: 100 - 44 - 21 }, below] })).toBeNull()
+  })
+
+  it('a neighbour may not sit on a side-on section name or its tags (29 units above its block)', () => {
+    const above: Section = { id: 's-a', yardId: 'moorhouse', name: 'Above', prefix: 'A', rows: 1, bays: 1, facing: 'gate', x: 400, y: 100 - 44 - 28 }
+    const side: Section = { ...fence, id: 's-s', x: 400, y: 100 }
+    expect(overlappingSections({ sections: [above, side] })).toEqual(['s-a', 's-s'])
+    expect(overlappingSections({ sections: [{ ...above, y: 100 - 44 - 29 }, side] })).toBeNull()
+  })
+
+  it('a long name that is drawn in full reaches past a narrow block, so the section beside it is refused', () => {
+    const narrow: Section = { ...middle, id: 's-n', name: 'Eight ch', rows: 1, bays: 1, x: 300, y: 100 }
+    const beside: Section = { ...middle, id: 's-c', rows: 1, bays: 1, x: 300 + 26 + 8, y: 100 - 44 - 5 }
+    expect(sectionAreas(narrow)[1].w).toBeGreaterThan(26)
+    expect(overlappingSections({ sections: [narrow, beside] })).toEqual(['s-n', 's-c'])
+  })
+
+  it('a layout with no sections has no overlap', () => {
+    expect(overlappingSections({ sections: [] })).toBeNull()
+  })
+})
+
+describe('sameLayout: an unsaved-changes check that ignores order and spaces', () => {
+  const shuffled = (): YardLayout => ({ ...layout(), sections: [...layout().sections].reverse(), slots: [...layout().slots].reverse() })
+
+  it('the same layout is the same', () => {
+    expect(sameLayout(layout(), layout())).toBe(true)
+  })
+
+  it('the same layout with its sections in another order is the same', () => {
+    expect(sameLayout(layout(), { ...layout(), sections: [...layout().sections].reverse() })).toBe(true)
+  })
+
+  it('the same layout with its bays in another order is the same', () => {
+    expect(sameLayout(layout(), { ...layout(), slots: [...layout().slots].reverse() })).toBe(true)
+    expect(sameLayout(layout(), shuffled())).toBe(true)
+  })
+
+  it('a trailing space in the name is not a change (the save trims it)', () => {
+    expect(sameLayout(layout(), { ...layout(), name: 'Moorhouse  ' })).toBe(true)
+  })
+
+  it('a changed name, section or bay is a change', () => {
+    expect(sameLayout(layout(), { ...layout(), name: 'Moorhouse 2' })).toBe(false)
+    expect(sameLayout(layout(), setSection(layout(), { ...middle, x: 120 }))).toBe(false)
+    expect(sameLayout(layout(), removeBay(layout(), 'M1-1'))).toBe(false)
+    expect(sameLayout(layout(), removeSection(layout(), 's-m'))).toBe(false)
   })
 })
 

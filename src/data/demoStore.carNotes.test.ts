@@ -122,19 +122,39 @@ describe('demo car note photos', () => {
     expect((await store.addCarNotePhotos('eyad', next, [jpeg()])).error).toBeNull()
   })
 
-  it('only the author adds photos', async () => {
+  it('anyone adds photos to any note, days later, and the note says who added each', async () => {
     const id = await store.addCarNote('eyad', 'GBA101', 'Dent')
-    const x = jpeg()
-    expect(await store.addCarNotePhotos('charlie', id, [x])).toEqual({ failed: [x], error: 'Only the person who wrote the note can add its photos.' })
+    clock = new Date('2026-12-02T09:00:00+13:00')
+    expect(await store.addCarNotePhotos('rosie', id, [jpeg()])).toEqual({ failed: [], error: null })
+    expect(await store.addCarNotePhotos('karlos', id, [jpeg()])).toEqual({ failed: [], error: null })
+    const [note] = await store.carNotesFor('eyad', 'GBA101')
+    expect(note.photoPaths).toHaveLength(2)
+    expect(note.photoAddedBy).toEqual(['Rosie', 'Karlos (KP)'])
   })
 
-  it('stops 15 minutes after the note was written', async () => {
+  it('3 photos a note in total, whoever adds them', async () => {
     const id = await store.addCarNote('eyad', 'GBA101', 'Dent')
-    clock = new Date(clock.getTime() + 14 * 60_000)
-    expect((await store.addCarNotePhotos('eyad', id, [jpeg()])).failed).toEqual([])
-    clock = new Date(clock.getTime() + 60_000)
+    await store.addCarNotePhotos('eyad', id, [jpeg(), jpeg()])
+    const two = [jpeg(), jpeg()]
+    expect(await store.addCarNotePhotos('charlie', id, two)).toEqual({ failed: [two[1]], error: 'Up to 3 photos a note.' })
+    expect((await store.carNotesFor('eyad', 'GBA101'))[0].photoAddedBy).toEqual(['Eyad', 'Eyad', 'Charlie'])
+  })
+
+  it('counts the 20 a day by who adds them, on anyone\'s notes', async () => {
+    for (let i = 0; i < 7; i += 1) {
+      const id = await store.addCarNote('eyad', 'GBA101', `Eyad's ${i}`)
+      await store.addCarNotePhotos('rosie', id, i < 6 ? [jpeg(), jpeg(), jpeg()] : [jpeg(), jpeg()])
+    }
+    const id = await store.addCarNote('eyad', 'GBA101', 'One more')
     const x = jpeg()
-    expect(await store.addCarNotePhotos('eyad', id, [x])).toEqual({ failed: [x], error: 'Photos can be added for 15 minutes after the note is written.' })
+    expect(await store.addCarNotePhotos('rosie', id, [x])).toEqual({ failed: [x], error: "That's 20 car note photos for today. You can add more tomorrow." })
+    expect((await store.addCarNotePhotos('eyad', id, [jpeg()])).error).toBeNull()
+  })
+
+  it('refuses a turned-off login', async () => {
+    const id = await store.addCarNote('eyad', 'GBA101', 'Dent')
+    await store.setStaffActive('tracy', 'rosie', false)
+    await expect(store.addCarNotePhotos('rosie', id, [jpeg()])).rejects.toThrow('This login is turned off. Ask Tracy or RJ.')
   })
 
   it('an unknown note is refused', async () => {

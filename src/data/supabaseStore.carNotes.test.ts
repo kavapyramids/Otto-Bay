@@ -50,15 +50,15 @@ describe('supabaseStore car notes', () => {
       rpc: {
         car_notes_for: {
           data: [
-            { id: 'n2', body: 'Scratch on bonnet', author_name: 'Karlos (KP)', created_at: '2026-11-28T09:00:00+00:00', mine: false, photo_paths: ['n2/a.jpg'] },
-            { id: 'n1', body: 'Dent on rear door', author_name: 'Eyad', created_at: '2026-11-27T01:00:00Z', mine: true, photo_paths: [] },
+            { id: 'n2', body: 'Scratch on bonnet', author_name: 'Karlos (KP)', created_at: '2026-11-28T09:00:00+00:00', mine: false, photo_paths: ['n2/a.jpg'], photo_added_by: ['Rosie'] },
+            { id: 'n1', body: 'Dent on rear door', author_name: 'Eyad', created_at: '2026-11-27T01:00:00Z', mine: true, photo_paths: [], photo_added_by: [] },
           ],
         },
       },
     })
     expect(await store.carNotesFor('eyad', 'GBA101')).toEqual([
-      { id: 'n2', body: 'Scratch on bonnet', authorName: 'Karlos (KP)', createdAt: '2026-11-28T09:00:00.000Z', mine: false, photoPaths: ['n2/a.jpg'] },
-      { id: 'n1', body: 'Dent on rear door', authorName: 'Eyad', createdAt: '2026-11-27T01:00:00.000Z', mine: true, photoPaths: [] },
+      { id: 'n2', body: 'Scratch on bonnet', authorName: 'Karlos (KP)', createdAt: '2026-11-28T09:00:00.000Z', mine: false, photoPaths: ['n2/a.jpg'], photoAddedBy: ['Rosie'] },
+      { id: 'n1', body: 'Dent on rear door', authorName: 'Eyad', createdAt: '2026-11-27T01:00:00.000Z', mine: true, photoPaths: [], photoAddedBy: [] },
     ])
     expect(calls).toEqual([['car_notes_for', { p_rego: 'GBA101' }]])
   })

@@ -1,4 +1,4 @@
-import type { Car, CarStatus, Task, Yard } from './types.ts'
+import type { Car, CarStatus, Slot, Task, Yard } from './types.ts'
 
 /**
  * Car status on the yard maps (Phase 5). Four statuses are stored; "Being groomed" is never stored, it's read
@@ -48,6 +48,14 @@ export function statusSummary(counts: Record<ShownStatus, number>): string {
   const order: ShownStatus[] = ['ready', 'needs_groom', 'being_groomed', 'sold', 'on_hold']
   const parts = order.filter((s) => counts[s] > 0).map((s) => COUNT_WORDS[s](counts[s]))
   return parts.length ? parts.join(', ') : 'No cars'
+}
+
+/** "22 bays, 7 cars, 15 free" for one yard's bays: only cars sitting in one of those bays count. */
+export function bayCountLine(slots: Slot[], cars: Car[]): string {
+  const codes = new Set(slots.map((s) => s.code))
+  const parked = cars.filter((c) => c.slot !== null && codes.has(c.slot)).length
+  const n = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`
+  return `${n(slots.length, 'bay')}, ${n(parked, 'car')}, ${slots.length - parked} free`
 }
 
 /**

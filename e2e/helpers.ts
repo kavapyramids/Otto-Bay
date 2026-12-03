@@ -1,13 +1,23 @@
 import type { Locator, Page } from '@playwright/test'
 
+/** A bay's pop-up holds the rest of the page still, so a person closes it (Escape) before going anywhere else. */
+export async function closePopup(page: Page) {
+  if (!(await page.locator('dialog[open]').count())) return
+  await page.keyboard.press('Escape')
+  // The page puts focus back on the bay as it closes: wait for that, or it steals focus from whatever is typed into next.
+  await page.locator('dialog').waitFor({ state: 'detached' })
+}
+
 /** Opens the header's name menu. */
 export async function openAccountMenu(page: Page) {
+  await closePopup(page)
   const button = page.locator('#account-button')
   if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click()
 }
 
 /** Types into Find a rego. On a phone the box is behind the search icon, so open that first. */
 export async function findRego(page: Page, text: string) {
+  await closePopup(page)
   const icon = page.getByRole('button', { name: 'Search', exact: true })
   if ((await icon.isVisible()) && (await icon.getAttribute('aria-expanded')) !== 'true') await icon.click()
   await page.getByRole('searchbox', { name: 'Search the yards' }).fill(text)

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { canMarkCleaned, cleanNote, readyAfterFinish, readyCars, shownStatus, statusSummary, yardCounts } from './cars.ts'
+import { bayCountLine, canMarkCleaned, cleanNote, readyAfterFinish, readyCars, shownStatus, statusSummary, yardCounts } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
@@ -97,5 +97,18 @@ describe('cleanNote', () => {
 
   it('treats a note of only control characters as none', () => {
     expect(cleanNote('\n\t')).toBeNull()
+  })
+})
+
+describe('bayCountLine (the count on the Map tab)', () => {
+  const bay = (code: string) => ({ yardId: 'st-david', code, x: 0, y: 0, vertical: false, sectionId: null })
+  const bays = [bay('M1-1'), bay('M1-2'), bay('M1-3')]
+  it('counts bays, parked cars and free bays', () => {
+    expect(bayCountLine(bays, [car({ slot: 'M1-2' })])).toBe('3 bays, 1 car, 2 free')
+    expect(bayCountLine(bays, [car({ slot: 'M1-1' }), car({ rego: 'B', slot: 'M1-3' })])).toBe('3 bays, 2 cars, 1 free')
+  })
+  it('ignores cars that are not in one of these bays, and reads 1 bay and 0 free', () => {
+    expect(bayCountLine([bay('M1-1')], [car({ slot: 'M1-1' }), car({ rego: 'B', slot: 'Z9' }), car({ rego: 'C', slot: null })])).toBe('1 bay, 1 car, 0 free')
+    expect(bayCountLine([], [])).toBe('0 bays, 0 cars, 0 free')
   })
 })

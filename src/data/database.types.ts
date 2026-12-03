@@ -45,17 +45,23 @@ isOneToOne: true
                   ]
                 },"car_note_photos": {
                   Row: {
-                    "created_at": string,"id": string,"note_id": string,"path": string
+                    "added_by": string,"created_at": string,"id": string,"note_id": string,"path": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"note_id": string,"path": string
+                    "added_by": string,"created_at"?: string,"id"?: string,"note_id": string,"path": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"note_id"?: string,"path"?: string
+                    "added_by"?: string,"created_at"?: string,"id"?: string,"note_id"?: string,"path"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "car_note_photos_added_by_fkey"
+      columns: ["added_by"]
+isOneToOne: false
+      referencedRelation: "staff"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "car_note_photos_note_id_fkey"
       columns: ["note_id"]
 isOneToOne: false
@@ -384,7 +390,7 @@ isOneToOne: false
                            },
 "car_notes_for":
 { Args: { "p_rego": string }; Returns: {
-              "author_name": string,"body": string,"created_at": string,"id": string,"mine": boolean,"photo_paths": (string)[]
+              "author_name": string,"body": string,"created_at": string,"id": string,"mine": boolean,"photo_added_by": (string)[],"photo_paths": (string)[]
             }[]
                            },
 "claim_reminders":

@@ -46,6 +46,15 @@ export default function App() {
     return <Navigate to="/" replace state={remember ? { from: `${pathname}${search}${hash}` } : null} />
   }
 
+  // The yard layout editor is a page of just editing: no header, tabs, tour or footer (it draws its own slim top bar).
+  if (me && pathname.replace(/\/+$/, '') === '/yards/edit') {
+    return (
+      <main id="main" tabIndex={-1} className="outline-none">
+        <Outlet />
+      </main>
+    )
+  }
+
   return (
     <div className="flex min-h-screen flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:rounded-sm focus:bg-surface focus:px-4 focus:py-2 focus:font-semibold">

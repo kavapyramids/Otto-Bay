@@ -66,6 +66,26 @@ Free is a leafy green so it never reads as teal.
 - **Form fields:** text boxes, drop-downs and text areas take a `field` border; cards and dividers keep `line`.
 - **Text contrast:** body text is `ink` on `surface` or `surface-alt`. Teal words use `brand-text`, never `brand`. Text on a teal button uses `on-brand`. White text only goes on `asphalt`.
 
+## Yard map lots
+
+The yard map is drawn on a lot that contrasts with the page, in the same drawing language both ways: slab with a little grain, worn painted bay lines, wheel stops, big painted bay numbers on free bays, cars seen from above in their own paint with the rego on them, a status disc, a teal ring (with a halo) on the selected bay and a pin on a car with the signed-in groomer's open job.
+
+- **Light mode shows the dark asphalt lot, dark mode shows the pale concrete lot.** The texture is decoration only (it is hidden in forced-colours mode); nothing on the map depends on it.
+- The colours are `--lot-*` custom properties in `src/index.css`, switched by `data-theme` like the other tokens. They are map-only: never use them outside the map.
+
+| Token | Dark lot (light mode) | Light lot (dark mode) | Used for |
+|---|---|---|---|
+| `lot-slab` | #0E1B24 | #DCE3E6 | The ground |
+| `lot-line` | #6F838C | #4E606A | Painted lines, wheel stops (4.41:1 and 5.05:1) |
+| `lot-label` | #9DB0B8 | #2F4049 | Bay numbers, row tags, arrows (7.77:1 and 8.29:1) |
+| `lot-name` | #FFFFFF | #0E1B24 | Section names, keyboard focus ring (17.49:1 and 13.47:1) |
+| `lot-select` | #3CC8C4 | #0A7C86 | Selected ring, Your job pin (8.54:1 and 3.81:1, with a halo) |
+| `lot-halo` | #0E1B24 | #FFFFFF | Outline of the ring and pin |
+| `lot-kerb` | #2F4450 | #B3C0C6 | Kerb line (decoration) |
+| `lot-edge-on-dark` / `lot-edge-on-light` | #FFFFFF / #1D1D1B | #0E1B24 / #0E1B24 | Car outline on a dark / light paint |
+
+A car's shape always holds against the lot by its paint or its outline (at least 3:1). The measured table for every pair is in `docs/handoffs/phase-25.md`.
+
 ## Type
 
 - **Outfit** (`display`) for screen titles, the groomer's current task and big numbers. Round and open, like the logo.
