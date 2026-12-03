@@ -2,7 +2,7 @@ import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { Camera, Images, Plus, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { canDeleteCarNote, CAR_NOTE_MAX, carNoteProblem, MAX_CAR_NOTE_PHOTOS, NOTE_HINT, type CarNote } from '../domain/carNotes.ts'
+import { canDeleteCarNote, CAR_NOTE_MAX, carNoteProblem, MAX_CAR_NOTE_PHOTOS, NOTE_FULL_WORDS, NOTE_HINT, notePhotoRoom, type CarNote } from '../domain/carNotes.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { shrinkPhoto } from '../lib/photos.ts'
 import { words } from '../lib/words.ts'
@@ -14,7 +14,27 @@ const when = (iso: string) => format(new TZDate(iso, YARD_TZ), 'EEE d MMM, h:mm 
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
 
 const KEEP_OPEN_WORDS = 'Keep this open until the photos finish.'
-const pendingWords = (n: number) => `The note is saved, but ${count(n, 'photo', 'photos')} didn't upload.`
+const pendingWords = (n: number, newNote: boolean) => `${newNote ? 'The note is saved, but ' : ''}${count(n, 'photo', 'photos')} didn't upload.`
+/** The names of who added a note's photos, each once, in photo order. */
+const addedByWords = (names: string[]) => `Photos by ${[...new Set(names)].join(', ')}`
+
+/**
+ * Shrinks picked photos one after another (memory on older phones), up to `room`, so one that can't be read is refused
+ * when it is picked. Shared by the add form and Add photo on a saved note.
+ */
+async function shrinkPicked(files: File[], room: number) {
+  const added: Blob[] = []
+  const refused: string[] = []
+  for (const file of files.slice(0, room)) {
+    try {
+      added.push(await shrinkPhoto(file))
+    } catch {
+      refused.push(file.name || 'A photo')
+    }
+  }
+  const extra = [files.length > room ? `Up to ${MAX_CAR_NOTE_PHOTOS} photos a note.` : '', ...refused.map((name) => `${name} couldn't be read. Try another.`)]
+  return { added, extra: extra.filter(Boolean) }
+}
 
 const LABEL_BTN =
   'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-sm border border-line bg-surface px-3 py-2 text-sm font-semibold hover:border-ink has-focus-visible:outline-2 has-focus-visible:outline-brand-text has-disabled:cursor-default has-disabled:opacity-50'
@@ -103,12 +123,30 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
   if (!me) return null
   if (hideWhenEmpty && notes?.length === 0 && !adding && !pending) return null
 
-  async function uploadPhotos(noteId: string, files: Blob[]) {
+  async function uploadPhotos(noteId: string, files: Blob[], newNote = true) {
     setStatus(KEEP_OPEN_WORDS)
     const result = await store.addCarNotePhotos(me!.id, noteId, files)
     setPending(result.failed.length ? { noteId, files: result.failed, error: result.error } : null)
-    if (result.failed.length) setStatus(pendingWords(result.failed.length))
+    if (result.failed.length) setStatus(pendingWords(result.failed.length, newNote))
     return result
+  }
+
+  /** Add photo on a saved note: anyone signed in, any note with room, any time (decided 4 Dec 2026). */
+  async function addLater(note: CarNote, files: File[]) {
+    setBusy(true)
+    setProblem(null)
+    try {
+      const { added, extra } = await shrinkPicked(files, notePhotoRoom(note))
+      const result = added.length ? await uploadPhotos(note.id, added, false) : { failed: [] }
+      if (!result.failed.length) setStatus([added.length ? `${count(added.length, 'photo', 'photos')} added.` : '', ...extra].filter(Boolean).join(' '))
+      await reload()
+      // The note filled up, so its Add photo went away: focus goes to the heading rather than nowhere.
+      if (added.length - result.failed.length >= notePhotoRoom(note)) heading.current?.focus()
+    } catch (err) {
+      setProblem(words(err))
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function save(e: FormEvent<HTMLFormElement>, shrunk: Blob[]) {
@@ -248,6 +286,8 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
                 {n.authorName}, {when(n.createdAt)}
               </p>
               {n.photoPaths.length > 0 && <PhotoStrip paths={n.photoPaths} what={`damage note on ${rego}`} sign={store.carNotePhotoUrls} />}
+              {n.photoAddedBy.length > 0 && <p className="text-sm text-ink-muted">{addedByWords(n.photoAddedBy)}</p>}
+              {!adding && !pending && (notePhotoRoom(n) > 0 ? <AddPhoto body={n.body} busy={busy} onPick={(files) => void addLater(n, files)} /> : <p className="text-sm text-ink-muted">{NOTE_FULL_WORDS}</p>)}
               {canDeleteCarNote(me) &&
                 (confirming === n.id ? (
                   <div role="group" aria-label="Delete this note?" className="flex flex-wrap items-center gap-2 pt-1">
@@ -299,29 +339,15 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
 
   /** Photos are shrunk one after another as they are picked (memory on older phones), so one that can't be read is refused here. */
   async function addPhotos(e: ChangeEvent<HTMLInputElement>) {
-    const room = MAX_CAR_NOTE_PHOTOS - picked.length
     const fresh = Array.from(e.target.files ?? [])
     e.target.value = ''
     setReading(true)
-    const added: { blob: Blob; url: string }[] = []
-    const refused: string[] = []
-    for (const file of fresh.slice(0, room)) {
-      try {
-        const blob = await shrinkPhoto(file)
-        added.push({ blob, url: URL.createObjectURL(blob) })
-      } catch {
-        refused.push(file.name || 'A photo')
-      }
-    }
-    const total = latest.current.length + added.length
-    setPicked((list) => [...list, ...added])
+    const { added, extra } = await shrinkPicked(fresh, MAX_CAR_NOTE_PHOTOS - picked.length)
+    const previews = added.map((blob) => ({ blob, url: URL.createObjectURL(blob) }))
+    const total = latest.current.length + previews.length
+    setPicked((list) => [...list, ...previews])
     setReading(false)
-    const lines = [
-      `${count(total, 'photo', 'photos')} added.`,
-      fresh.length > room ? `Up to ${MAX_CAR_NOTE_PHOTOS} photos a note.` : '',
-      ...refused.map((name) => `${name} couldn't be read. Try another.`),
-    ]
-    setPhotoNote(lines.filter(Boolean).join(' '))
+    setPhotoNote([`${count(total, 'photo', 'photos')} added.`, ...extra].join(' '))
   }
 
   function removePhoto(i: number) {
@@ -388,5 +414,24 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
         </button>
       </div>
     </form>
+  )
+}
+
+/**
+ * Add photo on a saved note with room for more. One button: the phone offers the camera or the gallery. The photos go
+ * through the same shrinking as the add form's, then up straight away.
+ */
+function AddPhoto({ body, busy, onPick }: { body: string; busy: boolean; onPick: (files: File[]) => void }) {
+  function picked(e: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(e.target.files ?? [])
+    e.target.value = ''
+    if (files.length) onPick(files)
+  }
+  return (
+    <label className={`${LABEL_BTN} mt-1`}>
+      <Camera className="size-5" aria-hidden />
+      <span>Add photo</span>
+      <input type="file" accept="image/*" multiple className="sr-only" aria-label={`Add photo to note: ${body.slice(0, 40)}`} onChange={picked} disabled={busy} />
+    </label>
   )
 }

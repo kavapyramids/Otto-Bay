@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_PHOTOS } from './photos.ts'
-import { canDeleteCarNote, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS } from './carNotes.ts'
+import { canDeleteCarNote, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOTE_FULL_WORDS, notePhotoRoom } from './carNotes.ts'
 import type { Role, Staff } from './types.ts'
 
 const person = (role: Role): Staff => ({ id: role, name: role, role, rank: 0, shiftStatus: 'on_shift', active: true })
@@ -30,6 +30,23 @@ describe('cleanCarNote', () => {
 describe('canDeleteCarNote', () => {
   it.each<[Role, boolean]>([['manager', true], ['gm', true], ['admin', true], ['groomer', false], ['sales', false]])('%s: %s', (role, ok) => {
     expect(canDeleteCarNote(person(role))).toBe(ok)
+  })
+})
+
+describe('notePhotoRoom', () => {
+  it.each([
+    [0, 3],
+    [2, 1],
+    [3, 0],
+    [4, 0],
+  ])('a note with %i photos has room for %i more', (have, room) => {
+    expect(notePhotoRoom({ photoPaths: Array.from({ length: have }, (_, i) => `n/${i}.jpg`) })).toBe(room)
+  })
+})
+
+describe('NOTE_FULL_WORDS', () => {
+  it('says the note is full and how many it takes', () => {
+    expect(NOTE_FULL_WORDS).toBe('This note has 3 photos, the most it takes.')
   })
 })
 

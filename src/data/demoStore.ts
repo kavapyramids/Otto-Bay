@@ -8,7 +8,7 @@ import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageS
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
-import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOT_AUTHOR_WORDS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, PHOTO_WINDOW_MS, PHOTO_WINDOW_WORDS, type CarNote } from '../domain/carNotes.ts'
+import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
@@ -99,8 +99,8 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
   let photos: TaskPhoto[] = []
   const files = new Map<string, Blob>()
   const urls = new Map<string, string>()
-  /** Photo paths by car note id: memory only, so a reload keeps the notes and loses the pictures. */
-  const notePhotos = new Map<string, string[]>()
+  /** Photos by car note id, oldest first, with who added each and when: memory only, so a reload keeps the notes and loses the pictures. */
+  const notePhotos = new Map<string, { path: string; by: string; at: string }[]>()
 
   /** The demo admin (Phase 13) is added only when asked for (`options.admin`); otherwise any admin in storage is dropped. */
   const withAdminOnlyIfAsked = (state: AppState): AppState => {
@@ -688,8 +688,12 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         .filter((n) => n.rego === key)
         .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
         .map((n): CarNote => {
-          const author = state.staff.find((s) => s.id === n.staffId)
-          return { id: n.id, body: n.body, authorName: author ? displayName(author) : 'Someone', createdAt: n.at, mine: n.staffId === staffId, photoPaths: notePhotos.get(n.id) ?? [] }
+          const name = (id: string) => {
+            const who = state.staff.find((s) => s.id === id)
+            return who ? displayName(who) : 'Someone'
+          }
+          const photos = notePhotos.get(n.id) ?? []
+          return { id: n.id, body: n.body, authorName: name(n.staffId), createdAt: n.at, mine: n.staffId === staffId, photoPaths: photos.map((p) => p.path), photoAddedBy: photos.map((p) => name(p.by)) }
         })
     },
 
@@ -713,17 +717,10 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const failed: Blob[] = []
       let error: string | null = null
       const today = yardDate(now())
-      // Photos this person added today, on notes still here (the database counts their files in the bucket).
-      let addedToday = readCarNotes()
-        .filter((n) => n.staffId === me.id && yardDate(new Date(n.at)) === today)
-        .reduce((sum, n) => sum + (notePhotos.get(n.id)?.length ?? 0), 0)
-      const refusal = !note
-        ? 'Unknown note.'
-        : note.staffId !== me.id
-          ? NOT_AUTHOR_WORDS
-          : now().getTime() - Date.parse(note.at) >= PHOTO_WINDOW_MS
-            ? PHOTO_WINDOW_WORDS
-            : null
+      // Photos this person added today, on any note still here (the database counts their files in the bucket).
+      let addedToday = [...notePhotos.values()].flat().filter((p) => p.by === me.id && yardDate(new Date(p.at)) === today).length
+      // Anyone who may write notes adds photos to any note, at any time (decided 4 Dec 2026).
+      const refusal = note ? null : 'Unknown note.'
       for (const blob of blobs) {
         const have = notePhotos.get(noteId) ?? []
         const problem =
@@ -740,7 +737,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
         }
         const path = `${noteId}/${crypto.randomUUID()}.jpg`
         files.set(path, blob)
-        notePhotos.set(noteId, [...have, path])
+        notePhotos.set(noteId, [...have, { path, by: me.id, at: now().toISOString() }])
         addedToday += 1
       }
       return { failed, error }
@@ -753,7 +750,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       const items = readCarNotes()
       if (!items.some((n) => n.id === noteId)) throw new Error('Unknown note.')
       writeCarNotes(items.filter((n) => n.id !== noteId))
-      for (const path of notePhotos.get(noteId) ?? []) {
+      for (const { path } of notePhotos.get(noteId) ?? []) {
         files.delete(path)
         const url = urls.get(path)
         if (url) URL.revokeObjectURL(url)

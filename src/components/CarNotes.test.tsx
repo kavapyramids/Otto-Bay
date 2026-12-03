@@ -27,7 +27,7 @@ afterEach(() => {
 })
 
 const STATE: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
-const note = (over: Partial<CarNote> = {}): CarNote => ({ id: 'n1', body: 'Dent on rear door', authorName: 'Eyad', createdAt: '2026-11-28T00:00:00Z', mine: true, photoPaths: [], ...over })
+const note = (over: Partial<CarNote> = {}): CarNote => ({ id: 'n1', body: 'Dent on rear door', authorName: 'Eyad', createdAt: '2026-11-28T00:00:00Z', mine: true, photoPaths: [], photoAddedBy: [], ...over })
 
 interface Options {
   who?: string
@@ -332,6 +332,65 @@ describe('CarNotes', () => {
     cleanup()
     setup({ inYard: false, hideWhenEmpty: true, notes: [note()] })
     expect(await screen.findByText('Dent on rear door')).toBeTruthy()
+  })
+
+  describe('Add photo on a saved note', () => {
+    it("anyone adds a photo to someone else's note: shrunk, sent straight away, and the list reloads", async () => {
+      const user = userEvent.setup()
+      const { store } = setup({ who: 'rosie', notes: [note({ mine: false, photoPaths: ['n1/a.jpg'], photoAddedBy: ['Eyad'] })] })
+      await user.upload(await screen.findByLabelText('Add photo to note: Dent on rear door'), jpeg('b.jpg'))
+      await waitFor(() => expect(store.addCarNotePhotos).toHaveBeenCalledTimes(1))
+      const [who, id, blobs] = store.addCarNotePhotos.mock.calls[0] as unknown as [string, string, Blob[]]
+      expect([who, id, blobs.length]).toEqual(['rosie', 'n1', 1])
+      expect(await blobs[0].text()).toBe('shrunk 1')
+      await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === '1 photo added.')).toBe(true))
+      expect(store.carNotesFor).toHaveBeenCalledTimes(2)
+    })
+
+    it('sends only as many as the note has room for, and says so', async () => {
+      const user = userEvent.setup()
+      const { store } = setup({ notes: [note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg'], photoAddedBy: ['Eyad', 'Eyad'] })] })
+      await user.upload(await screen.findByLabelText('Add photo to note: Dent on rear door'), [jpeg('c.jpg'), jpeg('d.jpg')])
+      await waitFor(() => expect(store.addCarNotePhotos).toHaveBeenCalledTimes(1))
+      expect((store.addCarNotePhotos.mock.calls[0] as unknown as [string, string, Blob[]])[2]).toHaveLength(1)
+      await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === '1 photo added. Up to 3 photos a note.')).toBe(true))
+    })
+
+    it('a full note has no Add photo, and a short line says it is full', async () => {
+      setup({ notes: [note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg', 'n1/c.jpg'], photoAddedBy: ['Eyad', 'Rosie', 'Eyad'] })] })
+      expect(await screen.findByText('This note has 3 photos, the most it takes.')).toBeTruthy()
+      expect(screen.queryByLabelText(/^Add photo to note/)).toBeNull()
+    })
+
+    it('names who added the photos, each once', async () => {
+      setup({ notes: [note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg', 'n1/c.jpg'], photoAddedBy: ['Eyad', 'Karlos (KP)', 'Eyad'] })] })
+      expect(await screen.findByText('Photos by Eyad, Karlos (KP)')).toBeTruthy()
+    })
+
+    it('a photo that fails waits for Retry or Skip, in words that fit a saved note', async () => {
+      const user = userEvent.setup()
+      const failedBlob = new Blob(['f'])
+      const { store } = setup({ notes: [note()], photoResults: [{ failed: [failedBlob], error: 'Up to 3 photos a note.' }, { failed: [], error: null }] })
+      await user.upload(await screen.findByLabelText('Add photo to note: Dent on rear door'), jpeg())
+      expect(await screen.findByText("1 photo didn't upload.")).toBeTruthy()
+      expect(screen.getByText('Up to 3 photos a note.')).toBeTruthy()
+      expect(screen.queryByLabelText(/^Add photo to note/)).toBeNull()
+      await user.click(screen.getByRole('button', { name: 'Retry photos' }))
+      await waitFor(() => expect(store.addCarNotePhotos.mock.calls[1]).toEqual(['eyad', 'n1', [failedBlob]]))
+    })
+
+    it('is there on a car that has left the yard too: a note takes photos at any time', async () => {
+      setup({ inYard: false, notes: [note()] })
+      expect(await screen.findByLabelText('Add photo to note: Dent on rear door')).toBeTruthy()
+    })
+
+    it('a photo that cannot be read sends nothing and names it', async () => {
+      const user = userEvent.setup()
+      const { store } = setup({ notes: [note()] })
+      await user.upload(await screen.findByLabelText('Add photo to note: Dent on rear door'), jpeg('holiday.heic'))
+      await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === "holiday.heic couldn't be read. Try another.")).toBe(true))
+      expect(store.addCarNotePhotos).not.toHaveBeenCalled()
+    })
   })
 
   it('says when the list could not load', async () => {

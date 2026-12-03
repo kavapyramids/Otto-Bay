@@ -92,6 +92,30 @@ test('a groomer and a sales person add damage notes, a manager deletes one, a gr
   await expectNoSidewaysScroll(page)
 })
 
+test("anyone adds photos to someone else's note later, up to 3 in total, and the note says who added them", async ({ page }) => {
+  await preferDrawnMap(page)
+  await page.goto('/')
+  const photo = (name: string) => ({ name, mimeType: 'image/png', buffer: Buffer.from(PNG_1PX, 'base64') })
+
+  // Eyad writes a note with one photo.
+  await signInAs(page, 'Eyad')
+  const mine = await openCar(page, 'GBA101')
+  const form = await addNote(mine, 'Dent on rear door', true)
+  await form.getByRole('button', { name: 'Save note' }).click()
+  await expect(mine.getByText('Photos by Eyad')).toBeVisible()
+
+  // Rosie (sales) adds two more to it later: the note is full and says so.
+  await signInAs(page, 'Rosie')
+  const rosies = await openCar(page, 'GBA101')
+  await rosies.getByLabel('Add photo to note: Dent on rear door').setInputFiles([photo('a.png'), photo('b.png')])
+  await expect(rosies.getByRole('status').first()).toHaveText('2 photos added.')
+  await expect(rosies.getByRole('button', { name: /^Open photo 3 of 3 for damage note on GBA101/i })).toBeVisible()
+  await expect(rosies.getByText('Photos by Eyad, Rosie')).toBeVisible()
+  await expect(rosies.getByText('This note has 3 photos, the most it takes.')).toBeVisible()
+  await expect(rosies.getByLabel('Add photo to note: Dent on rear door')).toHaveCount(0)
+  await expectNoSidewaysScroll(page)
+})
+
 test("searching one car and then another in History never shows the first car's note under the second", async ({ page }) => {
   await preferDrawnMap(page)
   await page.goto('/')

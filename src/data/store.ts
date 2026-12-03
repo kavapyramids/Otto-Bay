@@ -227,8 +227,9 @@ export interface DataStore {
   /** Anyone signed in adds a note to a car in the yard (carNoteProblem decides the text). Returns the new note's id. */
   addCarNote(staffId: string, rego: string, body: string): Promise<string>
   /**
-   * The author adds photos (already shrunk, JPEG) within 15 minutes of writing the note, up to 3. One at a time; a
-   * photo that fails stays in `failed` and the rest carry on. Never throws for a refused photo.
+   * Anyone signed in adds photos (already shrunk, JPEG) to any note, at any time, up to 3 a note in total and 20 a
+   * person a yard day. One at a time; a photo that fails stays in `failed` and the rest carry on. Never throws for a
+   * refused photo (the demo store throws for a turned-off login, like its other writes).
    */
   addCarNotePhotos(staffId: string, noteId: string, photos: Blob[]): Promise<CarNotePhotoResult>
   /** Links to show a note's photos to signed-in staff (signed and short-lived in Supabase), by path. */
