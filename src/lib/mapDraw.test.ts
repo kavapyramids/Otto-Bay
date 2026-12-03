@@ -197,6 +197,13 @@ describe('drawLayout bays and bounds', () => {
     expect(tags).toEqual(['L', 'M1', 'M2', 'R1', 'R2'])
   })
 
+  it('paints arrows in the aisles between rows', () => {
+    expect(drawLayout(yardOf('moorhouse').slots, yardOf('moorhouse').sections).arrows).toHaveLength(4)
+    expect(drawLayout(yardOf('st-david').slots, yardOf('st-david').sections).arrows).toHaveLength(1)
+    const a = drawLayout(yardOf('moorhouse').slots, yardOf('moorhouse').sections).arrows
+    expect(a.map((x) => x.dir)).toEqual(['right', 'right', 'down', 'down'])
+  })
+
   it('shortens a name that is wider than its block to the section letter', () => {
     const s: Section = { id: 'o', yardId: 'y', name: 'The very long name', prefix: 'O', rows: 1, bays: 1, facing: 'gate', x: 0, y: 0 }
     expect(drawLayout(sectionBays(s), [s]).blocks[0].label).toBe('O')
@@ -211,6 +218,7 @@ describe('drawLayout bays and bounds', () => {
     drawLayout(slots, sections)
     const t = performance.now()
     drawLayout(slots, sections)
-    expect(performance.now() - t).toBeLessThan(25)
+    const ms = performance.now() - t
+    expect(ms).toBeLessThan(25)
   })
 })

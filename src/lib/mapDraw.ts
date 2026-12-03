@@ -65,11 +65,20 @@ export interface DrawnBlock extends Rect {
   nameX: number
   nameY: number
   tags: RowTag[]
+  arrows: Arrow[]
+}
+
+/** A painted arrow in an aisle between two rows: along the aisle, pointing right (nose-in rows) or down (side-on columns). */
+export interface Arrow {
+  x: number
+  y: number
+  dir: 'right' | 'down'
 }
 
 export interface Drawn {
   bays: DrawnBay[]
   blocks: DrawnBlock[]
+  arrows: Arrow[]
   /** The whole drawn yard with its labels and a small margin: the box the map fits. */
   bounds: Rect
 }
@@ -80,6 +89,7 @@ interface Placed extends Rect {
   slot: Slot
   index: number
   number: number
+  row: number
   back: 'top' | 'left' | 'right'
   key: string
   section: Section | null
@@ -87,7 +97,7 @@ interface Placed extends Rect {
 
 function placeOne(slot: Slot, index: number, section: Section | undefined): Placed {
   const { w, h } = baySize(slot)
-  if (!section) return { slot, index, x: slot.x, y: slot.y, w, h, number: place(slot.code).bay + 1, back: 'top', key: slot.sectionId ?? slot.code, section: null }
+  if (!section) return { slot, index, x: slot.x, y: slot.y, w, h, number: place(slot.code).bay + 1, row: place(slot.code).row, back: 'top', key: slot.sectionId ?? slot.code, section: null }
   const { row, bay } = place(slot.code)
   const across = section.facing === 'gate'
   return {
@@ -98,6 +108,7 @@ function placeOne(slot: Slot, index: number, section: Section | undefined): Plac
     w,
     h,
     number: bay + 1,
+    row,
     back: across ? 'top' : section.facing === 'left' ? 'left' : 'right',
     key: section.id,
     section,
@@ -132,13 +143,17 @@ const union = (rects: Rect[]): Rect => {
 
 /** Turns stored slots and sections into drawn rectangles. Bays come back in the same order as `slots`. */
 export function drawLayout(slots: Slot[], sections: Section[]): Drawn {
-  if (!slots.length) return { bays: [], blocks: [], bounds: NO_BOUNDS }
+  if (!slots.length) return { bays: [], blocks: [], arrows: [], bounds: NO_BOUNDS }
   const byId = new Map(sections.map((s) => [s.id, s]))
   const placed = slots.map((s, i) => placeOne(s, i, s.sectionId ? byId.get(s.sectionId) : undefined))
 
   // One block per section (a slot with no section is its own block), anchored at its own top left.
   const groups = new Map<string, Placed[]>()
-  for (const p of placed) groups.set(p.key, [...(groups.get(p.key) ?? []), p])
+  for (const p of placed) {
+    const list = groups.get(p.key)
+    if (list) list.push(p)
+    else groups.set(p.key, [p])
+  }
   const rawBlocks = [...groups].map(([key, members]) => ({ key, members, rect: union(members) }))
 
   const shiftX = pullIn(rawBlocks.map((b) => ({ a: b.rect.x, b: b.rect.x + b.rect.w })), SECTION_GAP)
@@ -160,23 +175,39 @@ export function drawLayout(slots: Slot[], sections: Section[]): Drawn {
   return {
     bays,
     blocks,
+    arrows: blocks.flatMap((b) => b.arrows),
     bounds: { x: all.x - MARGIN_SIDE, y: all.y - MARGIN_TOP, w: all.w + 2 * MARGIN_SIDE, h: all.h + MARGIN_TOP + MARGIN_BOTTOM },
   }
 }
 
 function blockOf(key: string, section: Section | null, members: Placed[], rect: Rect, dx: number, dy: number): DrawnBlock {
-  if (!section) return { ...rect, key, section: null, label: '', nameX: rect.x, nameY: rect.y, tags: [] }
+  if (!section) return { ...rect, key, section: null, label: '', nameX: rect.x, nameY: rect.y, tags: [], arrows: [] }
   const across = section.facing === 'gate'
   const fits = section.name.length * NAME_CHAR <= rect.w + NAME_OVERHANG
-  const rows = [...new Set(members.map((m) => place(m.slot.code).row))].sort((a, b) => a - b)
+  const rows = [...new Set(members.map((m) => m.row))].sort((a, b) => a - b)
   const tags: RowTag[] = rows.map((row) => {
     const text = section.prefix === FENCE ? FENCE : `${section.prefix}${row + 1}`
-    const lead = members.find((m) => place(m.slot.code).row === row)!
+    const lead = members.find((m) => m.row === row)!
     return across
       ? { text, x: section.x + dx - 5, y: lead.y + dy + BAY_LONG / 2 + 3, anchor: 'end' as const }
       : { text, x: lead.x + dx + BAY_LONG / 2, y: section.y + dy - 4, anchor: 'middle' as const }
   })
-  return { ...rect, key, section, label: fits ? section.name : section.prefix, nameX: rect.x, nameY: rect.y - (across ? NAME_ABOVE_GATE : NAME_ABOVE_SIDE), tags }
+  return { ...rect, key, section, label: fits ? section.name : section.prefix, nameX: rect.x, nameY: rect.y - (across ? NAME_ABOVE_GATE : NAME_ABOVE_SIDE), tags, arrows: aisleArrows(across, rows, members, dx, dy) }
+}
+
+/** Arrows in the aisle after each row that has another row right behind it: two when the block is long enough, else one in the middle. */
+function aisleArrows(across: boolean, rows: number[], members: Placed[], dx: number, dy: number): Arrow[] {
+  const out: Arrow[] = []
+  rows.forEach((row, i) => {
+    if (rows[i + 1] !== row + 1) return
+    const inRow = members.filter((m) => m.row === row)
+    const from = Math.min(...inRow.map((m) => (across ? m.x + dx : m.y + dy)))
+    const to = Math.max(...inRow.map((m) => (across ? m.x + dx + m.w : m.y + dy + m.h)))
+    const aisle = (across ? inRow[0].y + dy : inRow[0].x + dx) + BAY_LONG + (ROW_PITCH - BAY_LONG) / 2
+    const stops = to - from >= 90 ? [from + 26, to - 28] : [(from + to) / 2]
+    for (const along of stops) out.push(across ? { x: along, y: aisle, dir: 'right' } : { x: aisle, y: along, dir: 'down' })
+  })
+  return out
 }
 
 const labelRect = (b: DrawnBlock): Rect => ({ x: b.nameX, y: b.nameY - 12, w: b.label.length * NAME_CHAR, h: 12 })
