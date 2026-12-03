@@ -79,7 +79,7 @@ test('on a phone the whole yard fits the screen with no swipe hint, and a car fa
   // The drawn map is the whole yard, inside its box.
   const inside = await page.evaluate(() => {
     const box = document.querySelector('svg[aria-label="Moorhouse yard map"]')!.getBoundingClientRect()
-    return [...document.querySelectorAll('svg[aria-label="Moorhouse yard map"] rect')].every((r) => {
+    return [...document.querySelectorAll('svg[aria-label="Moorhouse yard map"] [data-bay]')].every((r) => {
       const b = r.getBoundingClientRect()
       return b.left >= box.left - 1 && b.right <= box.right + 1
     })

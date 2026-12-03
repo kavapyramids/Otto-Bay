@@ -70,7 +70,16 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   const [view, setView] = useState<View | null>(null)
   const current = view ? clampView(view, fit) : fit
   const zoom = fit.w / current.w
-  const update = useCallback((next: (v: View) => View) => setView((v) => next(v ? clampView(v, fit) : fit)), [fit])
+  const update = useCallback(
+    (next: (v: View) => View) =>
+      setView((v) => {
+        const base = v ? clampView(v, fit) : fit
+        const moved = next(base)
+        // Nothing to change (a bay already in view): keep the state as it is, so Fit stays exactly Fit.
+        return moved === base ? v : moved
+      }),
+    [fit],
+  )
   const zoomBy = (factor: number) => update((v) => zoomAt(v, fit, factor, 0.5, 0.5))
 
   const zoomed = isZoomed(current, fit)
