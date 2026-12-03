@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
 - **Name menu tidied:** it holds only Profile, Settings and Sign out (or Switch person), plus a groomer's status. Feedback inbox moved to a row on Profile, shown only to the people who read feedback (no change to who that is)
 - **No more switches on the live board:** the demo switch and RJ's "Reset demo data" are gone from the live database (the pitch demo site keeps its own sample data and reset), and car damage notes are always on, with no on and off switch. Migration `20261212000000_remove_switches.sql`; `scripts/check-live.mjs` is deleted (Phase 24 slice 7, not live yet)
+- **Yard layout editor is a page of just editing (Phase 25, slice 5):** no tabs, a slim top bar, the lot drawn live, a bottom sheet on a phone and a side panel on a laptop; sections may not overlap; leaving with unsaved changes asks first
 
 ### Phase 24: first-time sign-in with a setup code (built 3 Dec 2026 evening, not merged, nothing live)
 - **Setup codes:** a manager or the admin shows a single-use code (30 minutes) from the Staff page; the person makes their own 8-number PIN at `/setup`. Managers never see a PIN. A small Copy button sits beside the code.

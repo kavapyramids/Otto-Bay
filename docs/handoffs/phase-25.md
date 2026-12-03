@@ -307,3 +307,51 @@ Every car's edge holds at 3:1 or more against the slab by its paint or its outli
 **Performance, 300 bays** (10 blocks of 3 rows by 10 bays, 100 cars): 1,745 SVG nodes under the map (300 bay buttons), 22 bays in Moorhouse for comparison. In Chrome with 4x CPU slowdown, 390 and 1280 wide: median frame 16.7 ms (60 fps) panning and zooming, with the odd 100 to 130 ms frame under the slowdown. Switching the texture off, or the wear mask off, changed nothing, so the decoration is not the cost. Texture is tiled patterns defined once, the wear is one mask, there are no per-bay filters and the words sit outside the mask. A pan only changes the `viewBox`; the ground and the bays are memoised. Not measured at 1,000 bays (drawLayout alone takes about 12 ms for that).
 
 Screenshots: `docs/handoffs/screens/phase-25/build/` (map, a bay's pop-up free and taken, map-stdavid, selected, and `big-*` for the 300-bay yard).
+
+## Build results: slice 5 (the layout editor as a focus page)
+
+**What it does.** `/yards/edit` is a page of just editing: no header, tabs, tour or footer (`App.tsx` returns only the page). A slim top bar holds Close (back to the Map), a chip with the yard name that opens a menu to switch yard or rename it, Undo (one step, 50 kept) and Save (off until something changes). The lot fills the rest of the screen, drawn live from the draft by the same `drawLayout` and look as the Map tab (`BayMap` got a `fill` mode and an `underlay` slot; `SectionOutlines.tsx` draws the focusable section outlines and name chips over a dot grid). A tap on a section, or on any bay in it, selects it; a selected section has a solid teal stroke and a filled name chip, so it is not marked by colour alone.
+
+- **Phone:** a bottom sheet, folded to one line (name and "2 rows, 4 bays each. Nose in.") with a toggle. Open it shows Name and Remove section, Bays face (Nose in / Side on), Rows and Bays steppers ("Fewer rows" / "More rows", value read out politely), four move arrows (off when the move would change nothing or overlap), bay remove / put back, and a closed "More" holding the section letter. Escape folds it. With nothing selected: "Tap a section on the map to edit it." and an Add section button.
+- **Laptop (from 1024px):** the lot on the left and one 360px panel on the right with the same controls, always open.
+- **Leaving:** "Leave without saving?" (Keep editing / Leave) on Close, a yard switch and the browser back button (`useBlocker`); a closed tab gets the browser's own prompt (`beforeunload`).
+- **Rules kept:** who may edit (`canEditYards`, sales go to Office), row and bay limits, a change that would strand a car is refused at once with an "Open REGO" link, and every save still goes through `layoutProblem`.
+- **New rule: sections may not overlap** (`overlappingSections` in `src/domain/yards.ts`, tests first). Each section is a rectangle at its drawn spacing (bays 28 apart, rows 70 apart, bay 44 by 26); two that cross are refused with "Two sections overlap. Move one of them." Pure helpers are in `src/domain/yardEdit.ts` (`moveSection`, `stepSection`, `nextLetter`, `newSection`, `sectionSummary`, `setFace`, `removedBays`). A move of one bay (28 units) is off when it would overlap or would change nothing once sections are pulled together.
+
+**Visible controls at 390px** (buttons, links, inputs and summaries in the viewport, not counting the bays; the map's three section outlines, which are also buttons, are shown separately). Mock-up counts are in brackets.
+
+| State | Controls | Section outlines | Mock-up |
+|---|---|---|---|
+| Idle | 5 | 3 | 4 |
+| Section selected, sheet folded | 6 | 3 | 5 |
+| Sheet open | 19 | 3 | about 17 |
+
+The extras over the mock-up are the yard chip (switching yard and renaming live there) and the "More" fold.
+
+**Checks.** `tsc -b` clean, lint 0 errors (the 2 known warnings in `state.tsx`), Vitest 1107 tests (12 new in `src/pages/YardEditor.test.tsx`, plus the overlap and helper tests), `vite build` ok, Playwright full suite 190 passed and 8 skipped (phone-only or desktop-only), none failed. The editor spec has 8 tests on each of the desktop and phone projects.
+
+**Departures from the mock-ups.**
+- The yard is centred in the lot instead of sitting at the top, so a small yard on a tall phone leaves space above and below.
+- The yard chip menu also switches yard and renames it, which the mock-up did not show.
+- The phone sheet is in the page flow (the lot shrinks) rather than floating over it.
+- Save is off until something changes.
+- The refusal and "Saved." messages float at the top of the lot.
+- Add section is bottom-right on a phone and bottom-left on a laptop.
+- The outlines sit under the bays, so a tap on a bay picks its section (and marks that bay); the outline and chip are reached by keyboard and by tapping the gaps.
+
+Screenshots: `docs/handoffs/screens/phase-25/build/editor-phone-{light,dark}-{idle,selected,expanded}.png` (390 by 844) and `editor-laptop-{light,dark}-{idle,selected}.png` (1280 by 800).
+
+## Held until Phase 24 is merged
+
+"Add photo to an existing damage note later" is designed but not built here. Its migration must replace `private.car_note_file_guard()`, and Phase 24's unapplied `20261212000000_remove_switches.sql` also replaces it, so building it now would make one overwrite the other. Decision: once Phase 24 is merged into `main`, rebase this branch onto it and build the feature then.
+
+The design, so nothing is lost:
+- Migration `20261213000000_note_photos_later.sql`.
+- The uploader must be an active staff member instead of the note's author.
+- The 20-minute window is dropped.
+- The limits stay: 3 photos a note and 20 a day per uploader.
+- New `added_by` column on `car_note_photos`, filled for old rows from the note's author.
+- Read and delete rules stay as they are.
+- Assumption (Karlos to confirm): any staff member who may write notes may add a photo to any note at any time.
+
+Nothing of this is built, and `CarNotes.tsx` is untouched.

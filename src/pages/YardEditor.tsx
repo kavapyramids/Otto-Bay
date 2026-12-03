@@ -150,7 +150,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
             aria-controls="yard-menu"
             aria-label={`${draft.name || 'This yard'}, change yard`}
             onClick={() => setMenu(!menu)}
-            className="flex min-h-11 max-w-full items-center gap-2 rounded-sm text-left lg:flex-row lg:items-baseline"
+            className="flex min-h-11 max-w-full items-center gap-2 rounded-sm text-left"
           >
             <span className="grid min-w-0 lg:flex lg:items-baseline lg:gap-3" aria-hidden>
               <span className="font-display text-base leading-5 font-semibold lg:text-lg">Edit layout</span>
