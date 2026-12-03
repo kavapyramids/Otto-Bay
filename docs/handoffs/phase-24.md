@@ -178,44 +178,138 @@ Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a
 - **e2e (demo store):** sign-in shows no setup link in the demo; Staff page Setup code shows the demo note.
 
 ## Live steps, in order
-Each step needs Karlos's OK **by the name in bold**, given for that step only. Nothing here has been done.
+Each step needs Karlos's OK **by the name in bold**, given for that step only. Nothing here has been done. Steps 6 to 10 run in one sitting; 8, 9 and 10 back to back.
 
 | # | Say this to approve | What it does | Check afterwards |
 |---|---|---|---|
-| 1 | **"Read-only onboarding counts"** | One select on live (below). Nothing changes. | The admin row: `with_pin` 1, `short_pin` 0, `raw_or_unmarked` 0. Otherwise the clearing step waits (open question 1). |
-| 2 | **"Apply the onboarding migration"** | `20261211000000_onboarding.sql`, once, after comparing its MD5 and byte length with the repo file. | `to_regprocedure('public.issue_setup_code(uuid,text)')` and `public.staff_not_set_up()` exist. |
+| 1 | **"Read-only onboarding checks"** | The read-only checks below (A to E), on live, as the role that will apply the migrations. Nothing changes. | A: every column true. B: no job mentions `reset_demo`, `demo_mode`, `private.settings` or `log_pin_reset`. C: only the functions listed there. D: all 6 columns and the table are there. E: exactly one `admin` row, with `with_pin` 1, `short_pin` 0, `raw_or_unmarked` 0. Anything else: stop and ask. |
+| 2 | **"Apply the onboarding migration"** | `20261211000000_onboarding.sql`, once, after comparing its MD5 and byte length with the repo file. | `to_regprocedure('public.issue_setup_code(uuid,text)')`, `to_regprocedure('public.staff_not_set_up()')` and `to_regprocedure('private.has_pin(text,jsonb)')` exist; `to_regprocedure('public.log_pin_reset(uuid)')` is null. |
 | 3 | **"Apply the switches migration"** | `20261212000000_remove_switches.sql`, once, MD5 `4df3d8b61d7b472638ddb0451da480b7`, 6231 bytes, checked first. First a read-only `select car_notes, demo_mode from private.settings;` (should be `car_notes` true, `demo_mode` false; **if `car_notes` is false, stop and ask**, because applying it turns car notes on). | `select to_regclass('private.settings'), to_regprocedure('public.reset_demo()'), to_regprocedure('public.demo_mode()');` is all null, and `select private.car_notes_on();` (as postgres) is true. |
-| 4 | **"Deploy the three PIN functions"** | `manage-staff`, `forgot-pin`, `pin-sign-in`, outside 03:55 to 06:00 UTC. `LEGACY_RAW_PINS` is off and `SIGN_IN_PIN_MIN` is 8 from this moment, so any login still on a raw or short PIN can't sign in until step 6. Do steps 4 to 7 in one sitting. | Function versions listed; a wrong-code `setup` call gets the one "That code didn't work" reply. |
+| 4 | **"Deploy the three PIN functions"** | `manage-staff`, `forgot-pin`, `pin-sign-in`, outside 03:55 to 06:00 UTC. `LEGACY_RAW_PINS` is off and `SIGN_IN_PIN_MIN` is 8 from this moment, so any login still on a raw or short PIN can't sign in until it is cleared and set up again. | Function versions listed; a wrong-code `setup` call gets the one "That code didn't work" reply. |
 | 5 | **"Merge and production deploy"** | Karlos merges the PR, then OKs the deploy through the Vercel API as usual (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, target `production`). | `/`, `/office`, `/groomer` load. Signed in as RJ or the admin: Office has no "Reset demo data" button; on the Map, a car's Damage notes load, and adding a note (with a photo), then deleting it as a manager, still works. |
-| 6 | **"Clear every PIN except the admin's"** | The one transaction below. **No rollback**: the old PINs are gone for good (only bcrypt hashes existed); people set up again with codes. | Update row count equals the non-admin total from step 1; step 1's query again shows every non-admin `with_pin` 0. If set-up fails afterwards, the admin can still sign in; fix and redeploy, and as a last resort `recover-gm.mjs` (Karlos runs it) gives one general manager a PIN. |
-| 7 | **"The admin issues the first two codes"** | Karlos signs in as the admin, gives RJ and Tracy a setup code each, checks their work emails (live has none yet) and adds them. RJ and Tracy set up, then do everyone else. | Two different people sign in at the yard straight away, so the address becomes trusted. |
+| 6 | **"Prove a setup code on live"** | **The clearing step's precondition.** Karlos, signed in as the admin, gives one existing non-admin login a setup code on the Staff page; that person (or Karlos with them) types it at **First time here?**, chooses a PIN and signs in with it. | It worked end to end: the code was shown, the PIN was set, the sign-in worked and the Staff page shows them set up. **If any part fails, steps 7 to 10 wait**: nobody's PIN is cleared until a code is known to work on live. |
+| 7 | **"Read-only onboarding counts again"** | Check E again, straight before clearing. Nothing changes. | Same as step 1's E. Karlos notes the **non-admin total** (the `total` column summed over every role but `admin`) for step 8. |
+| 8 | **"Clear every PIN except the admin's"** | The one `do` block below, with step 7's non-admin total typed into `v_expected`. It checks the count first, clears every non-admin PIN, ends their sessions, sign-in links and codes, then checks again; **any mismatch raises and the whole block rolls back, changing nothing**. It waits at most 5 seconds for a lock. **No undo once it commits**: the old PINs are gone for good (only bcrypt hashes existed); people set up again with codes. | It ends without an error. Then step 9 at once. |
+| 9 | **"Read-only check after clearing"** | The read-only query below the block. | `non_admin_with_pin` 0, `admin_with_pin` 1, and `non_admin_sessions`, `non_admin_refresh_tokens`, `non_admin_links` and `non_admin_codes` all 0. If a session count is not 0 (someone was mid sign-in), run the block's two session deletes again (they only remove sessions), then this check again. |
+| 10 | **"The admin issues the first two codes"** | Straight after step 9: Karlos signs in as the admin, gives RJ and Tracy a setup code each, checks their work emails (live has none yet) and adds them. | **RJ and Tracy set up and sign in from the yard straight away**, so the yard's address becomes trusted (two different logins signed in from it); then they do everyone else. If set-up fails, the admin can still sign in: fix and redeploy. **Last resort, only if the admin can't sign in either: `recover-gm.mjs` (Karlos runs it) gives one general manager a PIN.** |
 
-Step 1's query:
+Step 1's read-only checks (run each on its own; none of them changes anything):
+```sql
+-- A. The applying role can do what the migration and the clearing block do.
+select current_user,
+       has_table_privilege('auth.users', 'SELECT,UPDATE') as users,
+       has_table_privilege('auth.sessions', 'DELETE') as sessions,
+       has_table_privilege('auth.refresh_tokens', 'DELETE') as refresh_tokens,
+       has_table_privilege('auth.one_time_tokens', 'DELETE') as one_time_tokens;
+
+-- B. Scheduled jobs outside the repo that call a dropped object (skip if the first line is null: no pg_cron).
+select to_regclass('cron.job');
+select jobid, command from cron.job;
+
+-- C. Anything else that uses the objects the migrations drop. Expected (and nothing more): private.car_note_file_guard(),
+--    private.car_notes_on(), private.check_car_notes_on(), public.demo_mode(), public.reset_demo() and
+--    public.log_pin_reset(uuid), all replaced or dropped by the two migrations.
+select p.oid::regprocedure
+  from pg_proc p
+ where p.prosrc ~* '(private\.settings|log_pin_reset|demo_mode|reset_demo)'
+ order by 1;
+select classid::regclass, objid, deptype from pg_depend where refobjid = 'private.settings'::regclass and deptype <> 'i';
+
+-- D. The Auth columns and table the reset and the clearing block clear (names checked on the local stack, CLI 3.5.0;
+--    Auth's schema can change between versions, so check live's): 6 rows, then not null.
+select column_name from information_schema.columns
+ where table_schema = 'auth' and table_name = 'users'
+   and column_name in ('recovery_token', 'confirmation_token', 'reauthentication_token',
+                       'email_change_token_new', 'email_change_token_current', 'phone_change_token');
+select to_regclass('auth.one_time_tokens');
+```
+
+<!-- onboarding-counts -->
+Check E, for steps 1 and 7 (read-only; "with a PIN" is exactly what `private.has_pin` reads, written out so it runs before the migration too):
 ```sql
 select s.role,
-       count(*) filter (where u.encrypted_password like '$2%') as with_pin,
-       count(*) filter (where coalesce(u.encrypted_password, '') not like '$2%') as without_pin,
-       count(*) filter (where u.raw_app_meta_data ? 'pin_short') as short_pin,
-       count(*) filter (where not (u.raw_app_meta_data ? 'pin_hmac')) as raw_or_unmarked
-from public.staff s join auth.users u on u.id = s.id
-group by s.role order by s.role;
+       count(*) as total,
+       count(*) filter (where u.encrypted_password like '$2%'
+                          and coalesce(u.raw_app_meta_data ->> 'pin_hmac' = 'true', false)) as with_pin,
+       count(*) filter (where not (coalesce(u.encrypted_password, '') like '$2%'
+                                   and coalesce(u.raw_app_meta_data ->> 'pin_hmac' = 'true', false))) as without_pin,
+       count(*) filter (where u.raw_app_meta_data ->> 'pin_short' = 'true') as short_pin,
+       count(*) filter (where u.encrypted_password like '$2%'
+                          and coalesce(u.raw_app_meta_data ->> 'pin_hmac' = 'true', false) is false) as raw_or_unmarked
+  from public.staff s join auth.users u on u.id = s.id
+ group by s.role order by s.role;
+```
+`raw_or_unmarked` counts a bcrypt password with no `pin_hmac` mark set to true (a mark stored as `false` or JSON `null` counts as no mark, as everywhere else). A staff row with no Auth user isn't in `total`; the block's own count joins the same way.
+
+<!-- clear-pins-block -->
+Step 8's block (`scripts/check-clear-pins.mjs` runs this exact text on the local stack, so keep them in step):
+```sql
+do $$
+declare
+  -- Step 7's non-admin total. Left null, the block refuses and changes nothing.
+  v_expected constant integer := null;
+  v_now integer;
+  v_cleared integer;
+  v_admins integer;
+  v_left integer;
+begin
+  perform set_config('lock_timeout', '5s', true);
+  if v_expected is null then
+    raise exception 'Type the non-admin total from step 7 into v_expected first. Nothing was changed.';
+  end if;
+  select count(*) into v_now from public.staff s join auth.users u on u.id = s.id where s.role <> 'admin';
+  if v_now <> v_expected then
+    raise exception 'There are % non-admin logins now, not %. Nothing was changed: run step 7 again.', v_now, v_expected;
+  end if;
+
+  update auth.users u
+     set encrypted_password = '',
+         raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'pin_hmac' - 'pin_short',
+         recovery_token = '', confirmation_token = '', reauthentication_token = '',
+         email_change_token_new = '', email_change_token_current = '', phone_change_token = '',
+         updated_at = now()
+    from public.staff s
+   where s.id = u.id and s.role <> 'admin';
+  get diagnostics v_cleared = row_count;
+  if v_cleared <> v_expected then
+    raise exception 'Cleared % logins, not %. Rolled back: nothing was changed.', v_cleared, v_expected;
+  end if;
+
+  delete from auth.refresh_tokens r using public.staff s where r.user_id = s.id::text and s.role <> 'admin';
+  delete from auth.sessions x using public.staff s where x.user_id = s.id and s.role <> 'admin';
+  delete from auth.one_time_tokens o using public.staff s where o.user_id = s.id and s.role <> 'admin';
+  delete from private.pin_reset_tokens t using public.staff s where t.staff_id = s.id and s.role <> 'admin';
+  delete from private.sign_in_codes c using public.staff s where c.staff_id = s.id and s.role <> 'admin';
+
+  select count(*) into v_admins from public.staff s join auth.users u on u.id = s.id
+   where s.role = 'admin' and private.has_pin(u.encrypted_password, u.raw_app_meta_data);
+  if v_admins <> 1 then
+    raise exception '% admin logins have a PIN, not 1. Rolled back: nothing was changed.', v_admins;
+  end if;
+  select count(*) into v_left from public.staff s join auth.users u on u.id = s.id
+   where s.role <> 'admin' and private.has_pin(u.encrypted_password, u.raw_app_meta_data);
+  if v_left <> 0 then
+    raise exception '% non-admin logins still have a PIN. Rolled back: nothing was changed.', v_left;
+  end if;
+end $$;
 ```
 
-Step 6's transaction:
+<!-- after-clearing -->
+Step 9's read-only check:
 ```sql
-begin;
-update auth.users u
-   set encrypted_password = '',
-       raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'pin_hmac' - 'pin_short',
-       updated_at = now()
-  from public.staff s
- where s.id = u.id and s.role <> 'admin';
-delete from auth.refresh_tokens r using public.staff s where r.user_id = s.id::text and s.role <> 'admin';
-delete from auth.sessions x using public.staff s where x.user_id = s.id and s.role <> 'admin';
-delete from private.pin_reset_tokens t using public.staff s where t.staff_id = s.id and s.role <> 'admin';
-delete from private.sign_in_codes c using public.staff s where c.staff_id = s.id and s.role <> 'admin';
-commit;
+select
+  (select count(*) from public.staff s join auth.users u on u.id = s.id
+    where s.role <> 'admin' and private.has_pin(u.encrypted_password, u.raw_app_meta_data)) as non_admin_with_pin,
+  (select count(*) from public.staff s join auth.users u on u.id = s.id
+    where s.role = 'admin' and private.has_pin(u.encrypted_password, u.raw_app_meta_data)) as admin_with_pin,
+  (select count(*) from auth.sessions x join public.staff s on s.id = x.user_id where s.role <> 'admin') as non_admin_sessions,
+  (select count(*) from auth.refresh_tokens r join public.staff s on s.id::text = r.user_id where s.role <> 'admin') as non_admin_refresh_tokens,
+  (select count(*) from auth.one_time_tokens o join public.staff s on s.id = o.user_id where s.role <> 'admin') as non_admin_links,
+  (select count(*) from private.pin_reset_tokens t join public.staff s on s.id = t.staff_id where s.role <> 'admin')
+  + (select count(*) from private.sign_in_codes c join public.staff s on s.id = c.staff_id where s.role <> 'admin') as non_admin_codes;
 ```
+
+Proved on the dev server's local stack (CLI 3.5.0): see "Fix round (4 Dec 2026)" below.
 
 ## Risks
 - `createUser` with no password and the `''` password: the GoTrue version on live must accept both. Proved on the dev server's local stack (CLI 3.5.0, 3 Dec 2026, slice 2):
