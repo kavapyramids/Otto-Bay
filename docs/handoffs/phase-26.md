@@ -63,4 +63,36 @@ The Calendar tab (`/calendar`) shows one week of booked jobs today. Replace the 
 - `npm run test:e2e`: 184 passed, 8 skipped. The calendar spec was repeated three times at four workers with no failure.
 - Screenshots at 390 by 844 and 1280 by 800, light and dark, as a manager (Rosie) and as a groomer (Eyad), in `docs/handoffs/screens/phase-26/`.
 
+## Karlos's review, 4 Dec 2026: an inverted grid
+Karlos: "I like the design so far", and he accepted the three build choices above (dimmed neighbouring-month days are tappable; the arrow keys select as they move; the side panel starts at laptop width). He asked for the same idea as the yard map: the calendar white in dark mode and black in light mode, so it stands out.
+
+**Done:** the month grid sits on an inverted panel, `panel-inverse`: asphalt (#0E1B24) in light mode, pale (#DCE3E6, the map's `lot-slab` value) in dark mode. The heading, the month buttons and the day's list or side panel keep the normal page theme: the heading and buttons are controls and reading text, and the panel is the thing that stands out. Putting the heading inside the panel is a two-line change if he prefers it.
+
+**Tokens** (`src/index.css`, `docs/brand/tokens.json`, `docs/brand/brand-guide.md`; light / dark): `panel-inverse` #0E1B24 / #DCE3E6, `-ink` #EAF2F4 / #0E1B24, `-muted` #9DB0B8 / #40525B, `-line` #5A6F7A / #6B7F89, `-accent` #3CC8C4 / #075E66, `-on-accent` #04262A / #FFFFFF, `-high` #FF7A7A / #C62828, `-medium` #F5C542 / #8A5F00 (low priority uses `-muted`). Ink, muted, accent, on-accent and the priority colours reuse existing brand values; only `-line`, the dark `-muted` and the panel itself are new.
+
+**States:** today = thick accent ring (when it is also the picked day, an inner ring in `-on-accent`); picked day = accent fill with `-on-accent` text; days with jobs = count pill (panel colour, ink text) with priority dots from tablet width; for you = small square (accent on the panel, `-on-accent` on the picked day); closed days = no border, muted words at 70% (not tappable); neighbouring-month days = muted words, tappable; hover = accent border; keyboard focus = accent outline. The words in the labels are unchanged, so no state is colour alone. Forced colours: borders stay, the picked day uses Highlight / HighlightText, today keeps its thick border (checked with Playwright's forced-colours emulation).
+
+**Contrast** (WCAG 2.x; text needs 4.5:1, large text and non-text 3:1):
+
+| Pair | Light mode (dark panel) | Dark mode (pale panel) | Needs |
+|---|---|---|---|
+| Day numbers and counts: ink on panel | 15.4 | 13.5 | 4.5 |
+| Column heads, neighbouring days: muted on panel | 7.8 | 6.3 | 4.5 |
+| Picked day: on-accent on accent | 7.8 | 7.5 | 4.5 |
+| Day borders and panel edge: line on panel | 3.3 | 3.2 | 3 |
+| Panel edge against the page background | 4.9 | 4.5 | 3 |
+| Today ring, focus ring, hover border: accent on panel | 8.5 | 5.8 | 3 |
+| Picked day against the panel (fill) | 8.5 | 5.8 | 3 |
+| For-you marker: accent on panel / on-accent on accent | 8.5 / 7.8 | 5.8 / 7.5 | 3 |
+| High priority dot on panel | 6.9 | 4.3 | 3 |
+| Medium priority dot on panel | 10.8 | 4.4 | 3 |
+| Low priority dot: muted on panel | 7.8 | 6.3 | 3 |
+| Closed day words (70% muted; not tappable, so exempt) | 4.5 | 3.2 | none |
+
+Everything passes. The dark-mode priority dots are the lowest (4.3 to 4.4) and still clear 3:1; they also come with the count and the words in the label.
+
+**Screenshots:** the eight new ones are in `screens/phase-26/` (390 by 844 and 1280 by 800, light and dark, Rosie and Eyad, 3 Dec 2026 clock, jobs on the 4th, 7th, 15th and 2 Jan). The first version is kept in `screens/phase-26/before-invert/`.
+
+**Checks (4 Dec 2026):** typecheck, build clean; lint 0 errors and the same 3 warnings as before the change (2 in `state.tsx`, 1 in `MonthGrid.tsx` about `focusDay` being read in the effect before it is declared; not from this change); unit 1089 pass; calendar e2e spec passes; full e2e 184 passed, 8 skipped (the same as before the change; run on a spare port).
+
 "Phase 26 done" is added here after it is merged and live.
