@@ -27,7 +27,6 @@ export const targetRefusal = (role: string | undefined): string | null => (role 
 const NONSENSE = "That request didn't make sense."
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** The words for a refused Change PIN when their PIN now is wrong (the others are in ../_shared/guard.ts). */
 /** add made the person but their first setup code didn't come through: the reply is { added: true } with no code. */
 export const ADDED_NO_CODE = "They're added, but their setup code didn't come through. Tap Setup code on their row."
 
@@ -44,6 +43,7 @@ export async function firstCode(issue: () => Promise<{ code: string }>, logFailu
   }
 }
 
+/** The words for a refused Change PIN when their PIN now is wrong (the others are in ../_shared/guard.ts). */
 export const WRONG_OLD_PIN = "Your PIN now didn't match. Try again."
 
 /** The request, or the plain words to send back when it's wrong. The database checks the rules again. */

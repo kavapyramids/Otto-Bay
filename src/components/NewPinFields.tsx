@@ -63,7 +63,7 @@ export function NewPinFields({ describedBy, autoFocus = false }: { describedBy?:
           {suggested && (
             <>
               Suggested PIN filled in:{' '}
-              <span className="font-mono text-lg font-semibold tracking-[0.15em]">
+              <span translate="no" className="font-mono text-lg font-semibold tracking-[0.15em]">
                 {suggested.slice(0, 4)} {suggested.slice(4)}
               </span>
               . Learn it before you go on.

@@ -125,6 +125,7 @@ export function CodeCard({ shown, onDone }: { shown: ShownCode; onDone: () => vo
     }
   }
   /** Done: if the code was copied, best-effort clear the clipboard too, so it isn't left there to paste later. */
+  // It clears without reading first (reading would ask for permission), and only Done clears it: leaving another way doesn't.
   function done() {
     if (copy === 'done') navigator.clipboard.writeText('').catch(() => {})
     onDone()

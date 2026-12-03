@@ -41,6 +41,8 @@ describe('NewPinFields: Suggest a PIN', () => {
     const said = screen.getByText(/^Suggested PIN filled in:/)
     expect(said.getAttribute('aria-live')).toBe('polite')
     expect(said.textContent).toBe(`Suggested PIN filled in: ${pin.slice(0, 4)} ${pin.slice(4)}. Learn it before you go on.`)
+    // Browser page translation never sends the digits away.
+    expect(screen.getByText(`${pin.slice(0, 4)} ${pin.slice(4)}`).getAttribute('translate')).toBe('no')
   })
 
   it('a second tap gives a fresh PIN', async () => {

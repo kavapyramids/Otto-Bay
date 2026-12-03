@@ -106,7 +106,8 @@ grant execute on function public.staff_not_set_up() to authenticated;
 
 -- Turning a login off also cancels their reset links and setup code (as it already cancels their sign-in code), so a
 -- code made before can't set a PIN on a login that is turned back on later. As 20261204000000_email_sign_in_code.sql
--- with only the pin_reset_tokens line added, before every staff row is locked (the order issue_setup_code uses).
+-- with only the pin_reset_tokens line added. Reset links first, then sign-in codes, then every staff row locked: the
+-- order issue_setup_code, set_work_email and pin_reset_use use, so two of them can't wait on each other.
 create or replace function public.set_staff_active(p_staff uuid, p_active boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -114,10 +115,10 @@ declare
   t public.staff;
 begin
   if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
-  delete from private.sign_in_codes where staff_id = p_staff;
   if not p_active then
     delete from private.pin_reset_tokens where staff_id = p_staff;
   end if;
+  delete from private.sign_in_codes where staff_id = p_staff;
   perform private.lock_staff();
   me := private.caller();
   select * into t from public.staff where id = p_staff;
