@@ -358,6 +358,16 @@ After the code, database and security reviews. Each finding and what was done is
 
 Proved on the dev server's local stack (CLI 3.5.0): `supabase test db` 10 files, 1517 tests; `check-setup-code.mjs` 51 of 51; `check-email-code.mjs` 36 of 36; `check-claim-race.mjs` 3 of 3; `check-car-note-files.mjs` 32 of 32; `check-clear-pins.mjs` 13 of 13 (the null and wrong expected counts and a forced second admin all refuse and change nothing; the real block clears, old PINs and a pending link fail, the admin still signs in). The read-only checks A to E ran on the stack at `20261210000000` before the migrations.
 
+### Review round (4 Dec 2026)
+The database and security reviews approved the branch with seven LOW items, all done:
+- `set_staff_active` deletes reset links, then sign-in codes, then locks every staff row: the order `issue_setup_code`, `set_work_email` and `pin_reset_use` use, so two of them can't deadlock. The migration's MD5 and size in step 2 are the new file's.
+- Check A asks each right on its own (`has_table_privilege` with a comma list is true if any one right is held).
+- Step 9: any count not 0 means running the step 8 block again with the same `v_expected`, then the check again.
+- Risks: a differing GoTrue column name doesn't stop the migration applying; `issue_setup_code` fails closed when it runs, and check D and step 6 catch it before any PIN is cleared. Step 6 notes that its person needs a second code after step 8.
+- The suggested PIN's digits are `translate="no"`, so browser page translation doesn't send them away (one test assertion). `WRONG_OLD_PIN`'s comment is back above it. A comment on Done and the clipboard in `Staff.tsx` (no behaviour change).
+
+Proved again: on this PC, typecheck, lint (0 errors, the 2 known warnings), 88 unit test files with 1132 tests plus 8 `create-admin` tests, build, and the end-to-end suite on port 5180 (193 passed, 7 skipped); on the dev server's local stack (CLI 3.5.0), `supabase db reset`, `supabase test db` 10 files, 1517 tests, `check-setup-code.mjs` 51 of 51 and `check-clear-pins.mjs` 13 of 13.
+
 ## Not in this phase
 - Emailed setup codes. When email is set up, Forgot PIN already works for a person with no PIN, so it becomes the emailed route with no new code.
 - A shop-wide cap on wrong codes.
