@@ -131,7 +131,7 @@ select is((select row(u.encrypted_password, u.raw_app_meta_data ? 'pin_hmac', u.
   '("",f,f,email)', 'her PIN is cleared to an empty password, the PIN marks go and the rest of app_metadata stays');
 select is((select count(*)::int from auth.sessions where user_id = '0b000000-2400-4000-8000-000000000004'), 0, 'her sessions are ended');
 select is((select count(*)::int from auth.refresh_tokens where token = 'ob-refresh-rosie'), 0, 'and their refresh tokens go with them');
-select is((select count(*)::int from auth.sessions where user_id = '0b000000-2400-4000-8000-000000000005'), 1, "someone else's session stays");
+select is((select count(*)::int from auth.sessions where user_id = '0b000000-2400-4000-8000-000000000005'), 1, 'someone else''s session stays');
 select is((select count(*)::int from private.sign_in_codes where staff_id = '0b000000-2400-4000-8000-000000000004'), 0, 'her emailed sign-in code is cancelled');
 select is((select string_agg(row(t.token_hash = pg_temp.h('rosie1'), t.email_hash, t.expires_at = now() + interval '30 minutes', t.taken_count, t.ip_hash is null)::text, ';')
            from private.pin_reset_tokens t where t.staff_id = '0b000000-2400-4000-8000-000000000004'),
@@ -214,11 +214,11 @@ select is((select count(*)::int from auth.users where id in ('0b000000-2400-4000
            '0b000000-2400-4000-8000-000000000002', '0b000000-2400-4000-8000-000000000003') and encrypted_password = ''), 3,
   'their PINs are cleared');
 select is((select encrypted_password = pg_temp.bcrypt() from auth.users where id = '0b000000-2400-4000-8000-000000000007'), true,
-  "the admin's own PIN is untouched");
+  'the admin''s own PIN is untouched');
 
 -- 8. Using a code (pin_reset_use, as forgot-pin will) ---------------------------------------------------------------
 select is((select row(r.outcome, r.staff_id)::text from public.pin_reset_use(pg_temp.h('nora1'), 'derived-pw', null, 'ob-ip-1', false) r),
-  '(ok,0b000000-2400-4000-8000-000000000008)', "a setup code works once through Forgot PIN's reset path");
+  '(ok,0b000000-2400-4000-8000-000000000008)', 'a setup code works once through the Forgot PIN reset path');
 select is((select encrypted_password from auth.users where id = '0b000000-2400-4000-8000-000000000008'), '',
   'the database stores no password: the Edge Function sets it through the admin API afterwards');
 select is((select row(r.outcome, r.staff_id)::text from public.pin_reset_use(pg_temp.h('nora1'), 'derived-pw', null, 'ob-ip-1', false) r),
