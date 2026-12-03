@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { justAfterYardMidnight, lane, openAccountMenu, openTab, pickFor, sendJob, switchPerson, yardDayAhead } from './helpers.ts'
 
-/** Phase 14: a job booked for a later day lives in the Calendar until yard midnight on its day, then joins the board. */
+/** Phase 14: a job booked for a later day lives in the Calendar until yard midnight on its day, then joins the board. Phase 26: the Calendar is a month grid. */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
@@ -28,14 +28,22 @@ async function book(page: Page, rego: string, day: string, priority = 'medium') 
 /** A job card on the board or My jobs (the activity feed names a rego too, but is not a card). */
 const cardIn = (page: Page, rego: string) => page.locator('[id^="job-"]').filter({ hasText: rego })
 
-const weekWith = async (page: Page, rego: string) => {
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+/** "Thursday 3 December" for 2026-12-03, as the Calendar's day buttons name it. */
+const fullDay = (day: string) => {
+  const d = new Date(`${day}T12:00:00Z`)
+  return `${WEEKDAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`
+}
+const dayButton = (page: Page, day: string) => page.getByRole('button', { name: new RegExp(`^(Today, )?${fullDay(day)},`) })
+
+/** Opens the Calendar and taps `day` (stepping to a later month when it is not on show), so its jobs are listed. */
+const showDay = async (page: Page, rego: string, day: string) => {
   await openTab(page, 'Calendar')
   await expect(page.getByRole('heading', { name: 'Calendar', level: 1 })).toBeVisible()
-  const next = page.getByRole('button', { name: /Next week/ })
-  for (let i = 0; i < 3 && (await page.getByText(rego).count()) === 0; i++) {
-    await next.click()
-    await expect(page.getByRole('heading', { name: 'Calendar' })).toBeVisible()
-  }
+  const next = page.getByRole('button', { name: /Next month/ })
+  for (let i = 0; i < 3 && (await dayButton(page, day).count()) === 0; i++) await next.click()
+  await dayButton(page, day).click()
   await expect(page.getByText(rego)).toBeVisible()
 }
 
@@ -50,20 +58,20 @@ test('a booked job is in the Calendar, off the board, then lands on its day and 
   await expect(cardIn(page, 'GBZ901')).toHaveCount(0)
 
   // In the Calendar.
-  await weekWith(page, 'GBZ901')
+  await showDay(page, 'GBZ901', day)
   await expect(page.getByText('GBZ901')).toBeVisible()
 
   // A groomer sees it in the Calendar but not in My jobs.
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
   await expect(cardIn(page, 'GBZ901')).toHaveCount(0)
-  await weekWith(page, 'GBZ901')
+  await showDay(page, 'GBZ901', day)
   await expect(page.getByText('GBZ901')).toBeVisible()
   await expect(page.getByRole('button', { name: /^(Edit|Cancel) / })).toHaveCount(0)
 
   // The office edits it from the Calendar and the day is kept.
   await signInAs(page, 'Rosie')
-  await weekWith(page, 'GBZ901')
+  await showDay(page, 'GBZ901', day)
   await page.getByRole('button', { name: 'Edit Groom car GBZ901' }).click()
   const form = page.getByRole('form', { name: 'Change this job' })
   await expect(form.getByLabel('Day (optional)')).toHaveValue(day)
@@ -101,8 +109,9 @@ test('a job booked at normal priority lands in Up next on its day', async ({ pag
 test('a booked job can be cancelled from the Calendar, after being asked', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
-  await book(page, 'GBZ902', yardDayAhead(9))
-  await weekWith(page, 'GBZ902')
+  const day9 = yardDayAhead(9)
+  await book(page, 'GBZ902', day9)
+  await showDay(page, 'GBZ902', day9)
   await page.getByRole('button', { name: 'Cancel Groom car GBZ902' }).click()
   const ask = page.getByRole('group', { name: 'Are you sure?' })
   await expect(ask).toBeVisible()
@@ -134,7 +143,8 @@ test('booking a later day for a busy groomer asks nothing, and the groomer going
   const form = page.getByRole('form', { name: 'Send a job' })
   await form.getByLabel('Rego').fill('GBZ933')
   await pickFor(form, 'Eyad')
-  await form.getByLabel('Day (optional)').fill(yardDayAhead(7))
+  const day7 = yardDayAhead(7)
+  await form.getByLabel('Day (optional)').fill(day7)
   await form.getByRole('button', { name: 'Send to Eyad' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Booked for/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add to queue' })).toHaveCount(0)
@@ -146,23 +156,104 @@ test('booking a later day for a busy groomer asks nothing, and the groomer going
   await signInAs(page, 'Rosie')
   await openTab(page, 'Office')
   await expect(await lane(page, 'Any groomer')).toContainText('GBZ932')
-  await weekWith(page, 'GBZ933')
+  await showDay(page, 'GBZ933', day7)
   await expect(page.getByRole('article', { name: 'Groom car GBZ933' })).toContainText('Eyad')
 })
 
-test('on a phone the Calendar is a day list and nothing scrolls sideways', async ({ page }) => {
+test('on a phone the Calendar is a month of seven columns with the day\'s jobs under it, and nothing scrolls sideways', async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) > 400, 'phone width only')
   await page.goto('/')
   await signInAs(page, 'Rosie')
-  await book(page, 'GBZ903', yardDayAhead(8))
+  const day = yardDayAhead(8)
+  await book(page, 'GBZ903', day)
   await noSidewaysScroll(page)
   await page.getByRole('button', { name: 'Send a job' }).first().click()
   await noSidewaysScroll(page)
   await page.keyboard.press('Escape')
-  await weekWith(page, 'GBZ903')
+  await showDay(page, 'GBZ903', day)
   await noSidewaysScroll(page)
-  // One column of days, not seven across.
-  const days = page.getByRole('list').filter({ has: page.getByRole('heading', { level: 2 }) }).first()
-  const boxes = await days.locator('> li').evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left))
-  expect(new Set(boxes).size).toBe(1)
+  const grid = page.getByRole('grid')
+  const cells = await grid.getByRole('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
+  expect(cells).toHaveLength(42)
+  expect(new Set(cells.map((c) => Math.round(c.left))).size).toBe(7)
+  for (const c of cells) expect(c.height).toBeGreaterThanOrEqual(44)
+  // The day's jobs are under the grid, not beside it.
+  const gridBox = (await grid.boundingBox())!
+  const cardBox = (await page.getByRole('article', { name: 'Groom car GBZ903' }).boundingBox())!
+  expect(cardBox.y).toBeGreaterThan(gridBox.y + gridBox.height - 1)
+})
+
+test('on a laptop the day\'s jobs sit in a panel beside the month', async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) < 1024, 'laptop width only')
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  const day = yardDayAhead(8)
+  await book(page, 'GBZ905', day)
+  await showDay(page, 'GBZ905', day)
+  const gridBox = (await page.getByRole('grid').boundingBox())!
+  const cardBox = (await page.getByRole('article', { name: 'Groom car GBZ905' }).boundingBox())!
+  expect(cardBox.x).toBeGreaterThan(gridBox.x + gridBox.width - 1)
+  await noSidewaysScroll(page)
+})
+
+test('the month grid with a fixed clock: heading, tapping a day, next month, the limits, Edit and Cancel', async ({ page }) => {
+  // Thursday 3 Dec 2026, 3pm at the yard. The last bookable day is Wednesday 3 Mar 2027.
+  await page.clock.install({ time: new Date('2026-12-03T02:00:00Z') })
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  await book(page, 'GBZ910', '2026-12-10')
+  await book(page, 'GBZ911', '2027-01-05')
+
+  await openTab(page, 'Calendar')
+  await expect(page.getByRole('heading', { name: 'December 2026', level: 2 })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Today, Thursday 3 December, no jobs' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Previous month/ })).toBeDisabled()
+  // Days that have passed cannot be tapped.
+  await expect(page.getByRole('button', { name: /^Wednesday 2 December/ })).toBeDisabled()
+
+  // Tap a day: its job is listed, the other month's is not.
+  await page.getByRole('button', { name: /^Thursday 10 December, 1 job/ }).click()
+  await expect(page).toHaveURL(/day=2026-12-10/)
+  await expect(page.getByRole('heading', { name: 'Thursday 10 December', level: 2 })).toBeVisible()
+  await expect(page.getByText('GBZ910')).toBeVisible()
+  await expect(page.getByText('GBZ911')).toHaveCount(0)
+
+  // Next month, then on to the last month: Next is off there.
+  await page.getByRole('button', { name: /Next month/ }).click()
+  await expect(page.getByRole('heading', { name: 'January 2027', level: 2 })).toBeVisible()
+  await page.getByRole('button', { name: /Next month/ }).click()
+  await page.getByRole('button', { name: /Next month/ }).click()
+  await expect(page.getByRole('heading', { name: 'March 2027', level: 2 })).toBeVisible()
+  await expect(page.getByRole('button', { name: /Next month/ })).toBeDisabled()
+  await expect(page.getByRole('button', { name: /^Thursday 4 March/ })).toBeDisabled()
+  await page.getByRole('button', { name: 'This month' }).click()
+  await expect(page.getByRole('heading', { name: 'December 2026', level: 2 })).toBeVisible()
+
+  // Keys: arrows move the day, Page down changes month.
+  await page.getByRole('button', { name: /^Today, Thursday 3 December/ }).focus()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('heading', { name: 'Thursday 10 December', level: 2 })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Thursday 10 December/ })).toBeFocused()
+  await page.keyboard.press('PageDown')
+  await expect(page.getByRole('heading', { name: 'January 2027', level: 2 })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Sunday 10 January/ })).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('heading', { name: 'Tuesday 5 January', level: 2 })).toBeVisible()
+
+  // Edit keeps the card; Cancel asks first and the card goes, with focus back on the day.
+  await page.getByRole('button', { name: 'Edit Groom car GBZ911' }).click()
+  const form = page.getByRole('form', { name: 'Change this job' })
+  await expect(form.getByLabel('Day (optional)')).toHaveValue('2027-01-05')
+  await form.getByLabel('Details').fill('Wash only')
+  await form.getByRole('button', { name: 'Save changes' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByText('GBZ911')).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel Groom car GBZ911' }).click()
+  await page.getByRole('group', { name: 'Are you sure?' }).getByRole('button', { name: 'Cancel job' }).click()
+  await expect(page.getByRole('article', { name: 'Groom car GBZ911' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^Tuesday 5 January, no jobs/ })).toBeFocused()
 })

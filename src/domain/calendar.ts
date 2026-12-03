@@ -1,5 +1,3 @@
-import { TZDate } from '@date-fns/tz'
-import { addMonths, format } from 'date-fns'
 import { dueTime } from './queue.ts'
 import type { Task } from './types.ts'
 
@@ -12,6 +10,12 @@ import type { Task } from './types.ts'
 const BOOKING_DAYS_AHEAD = 90
 
 const atNoon = (day: string) => new Date(`${day}T12:00:00Z`)
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+// Labels are read off the UTC fields of the noon-UTC date, so no device clock or time zone can move a day.
+const weekdayName = (day: string) => WEEKDAYS[atNoon(day).getUTCDay()]
+const monthName = (day: string) => MONTHS[atNoon(day).getUTCMonth()]
 
 /** Is `text` a real yard date, 'YYYY-MM-DD'? (For a day typed into the address.) */
 export function isYardDay(text: string): boolean {
@@ -55,7 +59,13 @@ export const canStepMonthBack = (day: string, today: string): boolean => monthOf
 export const canStepMonthForward = (day: string, today: string): boolean => monthOf(day) < monthOf(lastBookableDay(today))
 
 /** The same date `months` away (1 next, -1 last); the last day of the month when that month is shorter. */
-export const stepMonth = (day: string, months: number): string => format(addMonths(new TZDate(atNoon(day), 'UTC'), months), 'yyyy-MM-dd')
+export function stepMonth(day: string, months: number): string {
+  const [year, month, date] = day.split('-').map(Number)
+  const index = year * 12 + (month - 1) + months
+  const [y, m] = [Math.floor(index / 12), index % 12]
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
+  return `${String(y).padStart(4, '0')}-${String(m + 1).padStart(2, '0')}-${String(Math.min(date, last)).padStart(2, '0')}`
+}
 
 /** The month that holds `day` as six rows of seven yard dates, Monday to Sunday, starting on the Monday on or before the 1st. */
 export function monthGrid(day: string): string[][] {
@@ -64,13 +74,13 @@ export function monthGrid(day: string): string[][] {
 }
 
 /** "Tue 1 Dec". */
-export const dayLabel = (day: string): string => format(new TZDate(atNoon(day), 'UTC'), 'EEE d MMM')
+export const dayLabel = (day: string): string => `${weekdayName(day).slice(0, 3)} ${Number(day.slice(8))} ${monthName(day).slice(0, 3)}`
 
 /** "Thursday 3 December". */
-export const fullDayLabel = (day: string): string => format(new TZDate(atNoon(day), 'UTC'), 'EEEE d MMMM')
+export const fullDayLabel = (day: string): string => `${weekdayName(day)} ${Number(day.slice(8))} ${monthName(day)}`
 
 /** "December 2026". */
-export const monthLabel = (day: string): string => format(new TZDate(atNoon(day), 'UTC'), 'MMMM yyyy')
+export const monthLabel = (day: string): string => `${monthName(day)} ${day.slice(0, 4)}`
 
 /**
  * The queued jobs booked for each of `days`, earliest start-by or done-by first (jobs with no time last), then
