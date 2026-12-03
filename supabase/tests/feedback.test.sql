@@ -499,7 +499,7 @@ select is(pg_temp.val_ended('cccccccc-1500-4000-8000-000000000003',
   'an ended session of a sender doesn''t read their own feedback either');
 
 -- 13. A manager can't take over a reader's login (advisor default, item 3); the admin can -----------------------------
-select is(pg_temp.try_as(w, 'select public.log_pin_reset(''cccccccc-1500-4000-8000-000000000005'')'),
+select is(pg_temp.try_as(w, 'select public.issue_setup_code(''cccccccc-1500-4000-8000-000000000005'', repeat(''a'', 64))'),
   '42501: This login is managed by KP Enterprise.', 'a ' || n || ' can''t reset a reader''s PIN')
 from (values ('cccccccc-1500-4000-8000-000000000002'::uuid, 'manager'), ('cccccccc-1500-4000-8000-000000000001'::uuid, 'general manager')) v (w, n);
 select is(pg_temp.try_as(w, 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000005'', ''boss@example.test'')'),
@@ -508,11 +508,11 @@ from (values ('cccccccc-1500-4000-8000-000000000002'::uuid, 'manager'), ('cccccc
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000005'', null)'),
   '42501: This login is managed by KP Enterprise.', 'nor clear it');
 select is((select count(*)::int from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-000000000005'), 0, 'nothing was stored');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009', 'select public.log_pin_reset(''cccccccc-1500-4000-8000-000000000005'')'), 'ok',
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-000000000005'', repeat(''a'', 64))'), 'ok',
   'the admin can reset a reader''s PIN');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009', 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000005'', ''ed@example.test'')'), 'ok',
   'and set a reader''s work email');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.log_pin_reset(''cccccccc-1500-4000-8000-000000000007'')'), 'ok',
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-000000000007'', repeat(''b'', 64))'), 'ok',
   'a manager still resets a groomer who isn''t a reader');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000007'', ''ann@example.test'')'), 'ok',
   'and sets their work email');
@@ -524,17 +524,17 @@ insert into private.feedback_readers (staff_id) values ('cccccccc-1500-4000-8000
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-00000000000a', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''gil@example.test'')'), 'ok',
   'a general manager who is a reader sets their own work email');
 select is((select work_email from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-00000000000a'), 'gil@example.test', 'and it is stored');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.log_pin_reset(''cccccccc-1500-4000-8000-00000000000a'')'),
-  'P0001: Only a general manager can reset a manager''s PIN.', 'a manager resetting a reader who is a general manager gets the ordinary rank refusal');
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-00000000000a'', repeat(''a'', 64))'),
+  'P0001: Only a general manager can give a manager a setup code.', 'a manager resetting a reader who is a general manager gets the ordinary rank refusal');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''boss@example.test'')'),
   'P0001: Only a general manager can change or appoint managers.', 'and setting their work email gets the ordinary refusal too');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.log_pin_reset(''cccccccc-1500-4000-8000-00000000000a'')'),
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-00000000000a'', repeat(''a'', 64))'),
   '42501: This login is managed by KP Enterprise.', 'another general manager still can''t reset their PIN');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''boss@example.test'')'),
   '42501: This login is managed by KP Enterprise.', 'nor set their work email');
 select is((select work_email from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-00000000000a'), 'gil@example.test', 'which is unchanged');
 select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r || ' keeps its execute right on ' || f)
-from (values ('anon'), ('authenticated')) w (r), (values ('public.log_pin_reset(uuid)'), ('public.set_work_email(uuid, text)')) v (f);
+from (values ('anon'), ('authenticated')) w (r), (values ('public.issue_setup_code(uuid, text)'), ('public.set_work_email(uuid, text)')) v (f);
 
 -- Turning a reader off and on, and changing their role.
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001',
@@ -573,27 +573,7 @@ select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000009',
   'select count(*)::text from public.feedback_reply_items(false) r join public.feedback_items(false) f on f.id = r.feedback_id where f.sender_name = ''Sal'''),
   '3', 'and so are the replies to it');
 
--- 14. RJ's demo reset leaves feedback alone ---------------------------------------------------------------------------
-create temp table before_reset as
-  select (select md5(string_agg(f::text, ',' order by f.id)) from public.feedback f) as f,
-         (select md5(string_agg(r::text, ',' order by r.id)) from public.feedback_replies r) as r,
-         (select md5(string_agg(x::text, ',' order by x.staff_id)) from private.feedback_readers x) as x,
-         (select md5(string_agg(a::text, ',' order by a.day)) from private.feedback_anonymous_sends a) as a;
-insert into auth.users (id, email, created_at)
-select ('eeeeeeee-1500-4000-8000-00000000000' || i)::uuid, 'fsample' || i || '@groomersbay.test', now() from generate_series(1, 9) i;
-insert into public.staff (id, login, name, role, rank)
-select ('eeeeeeee-1500-4000-8000-00000000000' || i)::uuid, 'fsample' || i, n, r::public.staff_role, private.rank_for(r::public.staff_role)
-from (values (1, 'RJ', 'gm'), (2, 'Tracy', 'manager'), (3, 'Rosie', 'sales'), (4, 'Martin', 'sales'), (5, 'Kiz', 'sales'),
-             (6, 'Jean', 'sales'), (7, 'Tama', 'sales'), (8, 'Eyad', 'groomer'), (9, 'Charlie', 'groomer')) s (i, n, r);
-select is(pg_temp.try_as('eeeeeeee-1500-4000-8000-000000000001', $$select public.reset_demo()$$), 'ok', 'RJ''s demo reset runs');
-select is((select row(
-    (select md5(string_agg(f::text, ',' order by f.id)) from public.feedback f),
-    (select md5(string_agg(r::text, ',' order by r.id)) from public.feedback_replies r),
-    (select md5(string_agg(x::text, ',' order by x.staff_id)) from private.feedback_readers x),
-    (select md5(string_agg(a::text, ',' order by a.day)) from private.feedback_anonymous_sends a))::text),
-  (select row(f, r, x, a)::text from before_reset), 'and leaves feedback, replies, readers and the counter exactly as they were');
-
--- 15. Execute rights ---------------------------------------------------------------------------------------------------
+-- 14. Execute rights ---------------------------------------------------------------------------------------------------
 select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute ' || f)
 from (values ('public'), ('anon'), ('authenticated')) w (r),
      (values
@@ -607,7 +587,7 @@ from (values ('public'), ('anon'), ('authenticated')) w (r),
 select ok(not has_function_privilege(r, 'private.clean_feedback_text(text)', 'execute'), r || ' can''t execute private.clean_feedback_text')
 from (values ('public'), ('anon'), ('authenticated')) w (r);
 
--- 16. The exact set of characters trimmed ----------------------------------------------------------------------------
+-- 15. The exact set of characters trimmed ----------------------------------------------------------------------------
 -- The regex is written with \u escapes so the migration is pure ASCII. A one-character body made of any of these 63
 -- code points (measured over U+0001 to U+2FFFF before the escapes replaced the literal characters) counts as blank.
 create function pg_temp.strips(cp integer) returns boolean language plpgsql as $$

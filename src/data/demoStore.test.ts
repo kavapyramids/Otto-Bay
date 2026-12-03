@@ -6,9 +6,10 @@ import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { ADMIN } from '../domain/fixtures.ts'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
+import { SETUP_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
 import { CARS, CHARLIE_HISTORY, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
-import type { AppState, DataStore, TaskDraft } from './store.ts'
+import type { AppState, TaskDraft } from './store.ts'
 
 /** In-memory stand-in for window.localStorage. */
 function memoryStorage() {
@@ -31,10 +32,11 @@ const draft: TaskDraft = {
   scheduledFor: null,
 }
 
+const CODE_SHAPE = /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/
 const byId = (state: AppState, id: string) => state.tasks.find((t) => t.id === id)!
 
 let storage: ReturnType<typeof memoryStorage>
-let store: DataStore
+let store: ReturnType<typeof createDemoStore>
 const NOW = new Date('2026-11-24T10:00:00')
 
 beforeEach(() => {
@@ -517,12 +519,13 @@ describe('subscribe', () => {
 describe('staff and PINs (Phase 7)', () => {
   const lastLog = (state: AppState) => state.log[state.log.length - 1]
 
-  it('RJ adds someone: active, rank from role, logged, and no PIN in the demo', async () => {
-    const { state, pin } = await store.addStaff('rj', { name: '  Ana ', role: 'sales' })
+  it('RJ adds someone: active, rank from role, logged, with a setup code and no PIN yet', async () => {
+    const { state, code } = await store.addStaff('rj', { name: '  Ana ', role: 'sales' })
     const ana = state.staff.find((s) => s.name === 'Ana')!
     expect(ana).toMatchObject({ role: 'sales', rank: 1, active: true, shiftStatus: 'on_shift' })
-    expect(pin).toBeNull()
-    expect(lastLog(state)).toMatchObject({ staffId: 'rj', action: 'staff_added' })
+    expect(code).toMatch(CODE_SHAPE)
+    expect(await store.notSetUp('rj')).toEqual([ana.id])
+    expect(state.log.slice(-2).map((e) => e.action)).toEqual(['staff_added', 'setup_code'])
   })
 
   it('refuses a bad name and anyone but Tracy and RJ; a second groomer is fine (Phase 8)', async () => {
@@ -553,7 +556,7 @@ describe('staff and PINs (Phase 7)', () => {
       'There must always be at least one active general manager.',
     )
     await expect(store.updateStaff('tracy', 'rj', { name: 'RJ', role: 'manager' })).rejects.toThrow('Only a general manager can change')
-    await expect(store.resetPin('tracy', 'rj')).rejects.toThrow("Only a general manager can reset a manager's PIN.")
+    await expect(store.setupCode('tracy', 'rj')).rejects.toThrow('Only a general manager can give a manager a setup code.')
   })
 
   it("the groomer can't be turned off while a job is in progress", async () => {
@@ -567,13 +570,74 @@ describe('staff and PINs (Phase 7)', () => {
     await expect(store.createTask('rosie', draft)).rejects.toThrow('This login is turned off. Ask Tracy or RJ.')
   })
 
-  it('resets a PIN (logged, no PIN in the demo), active logins only', async () => {
-    const { state, pin } = await store.resetPin('tracy', 'rosie')
-    expect(pin).toBeNull()
-    expect(lastLog(state)).toMatchObject({ staffId: 'tracy', action: 'pin_reset' })
-    await expect(store.resetPin('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
+  it('gives a setup code: logged pin_reset for someone with a PIN, setup_code for someone without; active logins only', async () => {
+    const first = await store.setupCode('tracy', 'rosie')
+    expect(first.code).toMatch(CODE_SHAPE)
+    expect(lastLog(first.state)).toMatchObject({ staffId: 'tracy', action: 'pin_reset' })
+    expect(await store.notSetUp('tracy')).toEqual(['rosie'])
+    const again = await store.setupCode('tracy', 'rosie')
+    expect(lastLog(again.state)).toMatchObject({ action: 'setup_code' })
+    await expect(store.setupCode('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
+    await expect(store.setupCode('tracy', 'tracy')).rejects.toThrow('Use Change PIN on your Profile.')
     await store.setStaffActive('rj', 'martin', false)
-    await expect(store.resetPin('rj', 'martin')).rejects.toThrow('Only an active login can get a new PIN.')
+    await expect(store.setupCode('rj', 'martin')).rejects.toThrow('Only an active login can get a setup code.')
+  })
+})
+
+describe('setup codes in the demo (Phase 24)', () => {
+  let clock: Date
+  beforeEach(() => {
+    clock = new Date('2026-12-03T10:00:00Z')
+    store = createDemoStore(storage, () => clock)
+  })
+  const SAMPLE_PIN = '58203917'
+
+  it('the sample people start set up, and only managers see who is not', async () => {
+    expect(await store.notSetUp('rj')).toEqual([])
+    await store.setupCode('rj', 'rosie')
+    expect(await store.notSetUp('tracy')).toEqual(['rosie'])
+    expect(await store.notSetUp('rosie')).toEqual([])
+    expect(await store.notSetUp('eyad')).toEqual([])
+  })
+
+  it('a code works once, however it is typed, and the person is then set up', async () => {
+    const { code } = await store.setupCode('rj', 'rosie')
+    await store.setUp(` ${code.replace('-', '').toLowerCase()} `, SAMPLE_PIN)
+    expect(await store.notSetUp('rj')).toEqual([])
+    await expect(store.setUp(code, SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
+  })
+
+  it('a code still works at 29 minutes and is dead at 31', async () => {
+    const early = await store.setupCode('rj', 'rosie')
+    const late = await store.setupCode('rj', 'martin')
+    clock = new Date(clock.getTime() + 29 * 60_000)
+    await store.setUp(early.code, SAMPLE_PIN)
+    clock = new Date(clock.getTime() + 2 * 60_000)
+    await expect(store.setUp(late.code, SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
+    expect(await store.notSetUp('rj')).toEqual(['martin'])
+  })
+
+  it('a wrong code and a used one get the same words; a new code replaces the old one', async () => {
+    const old = await store.setupCode('rj', 'rosie')
+    const fresh = await store.setupCode('rj', 'rosie')
+    await expect(store.setUp('ZZZZ-ZZZZ', SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
+    await expect(store.setUp('nope', SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
+    await expect(store.setUp(old.code, SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
+    await store.setUp(fresh.code, SAMPLE_PIN)
+  })
+
+  it('refuses a short or weak PIN and keeps the code for another try', async () => {
+    const { code } = await store.setupCode('rj', 'rosie')
+    await expect(store.setUp(code, '1234')).rejects.toThrow('A PIN is 8 numbers.')
+    await expect(store.setUp(code, '12345678')).rejects.toThrow('Pick a random 8-number PIN')
+    await store.setUp(code, SAMPLE_PIN)
+  })
+
+  it('Reset demo data clears every code and puts everyone back as set up', async () => {
+    const { code } = await store.setupCode('rj', 'rosie')
+    await store.reset('rj')
+    await expect(store.setUp(code, SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
+    expect(await store.notSetUp('rj')).toEqual([])
   })
 })
 
@@ -755,7 +819,7 @@ describe('the demo admin (Phase 13)', () => {
     const admin = adminStore()
     await expect(admin.createTask(ADMIN.id, draft)).resolves.toBeTruthy()
     await expect(admin.updateStaff(ADMIN.id, 'rj', { name: 'RJ', role: 'gm' })).resolves.toBeTruthy()
-    await expect(admin.resetPin(ADMIN.id, 'rj')).resolves.toBeTruthy()
+    await expect(admin.setupCode(ADMIN.id, 'rj')).resolves.toBeTruthy()
   })
 
   it('refuses every change to an admin, from a general manager or from another admin', async () => {
@@ -763,7 +827,7 @@ describe('the demo admin (Phase 13)', () => {
     const refused = 'This login is managed by KP Enterprise.'
     await expect(admin.updateStaff('rj', ADMIN.id, { name: 'Karlos', role: 'sales' })).rejects.toThrow(refused)
     await expect(admin.setStaffActive('rj', ADMIN.id, false)).rejects.toThrow(refused)
-    await expect(admin.resetPin('rj', ADMIN.id)).rejects.toThrow(refused)
+    await expect(admin.setupCode('rj', ADMIN.id)).rejects.toThrow(refused)
     await expect(admin.setWorkEmail('rj', ADMIN.id, 'k@example.nz')).rejects.toThrow(refused)
     await expect(admin.setStaffActive(ADMIN.id, ADMIN.id, false)).rejects.toThrow(refused)
     await expect(admin.setWorkEmail(ADMIN.id, ADMIN.id, 'k@example.nz')).rejects.toThrow(refused)

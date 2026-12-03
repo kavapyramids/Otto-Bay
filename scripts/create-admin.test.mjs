@@ -3,6 +3,13 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { argsProblem, loginProblem, nameFor, pinProblem, projectFor } from './create-admin.mjs'
+import { isWeakPin } from '../supabase/functions/_shared/guard.ts'
+
+test('uses the shared weak-PIN rule from guard.ts, not a copy of its own', async () => {
+  const script = await import('./create-admin.mjs')
+  assert.equal(script.isWeakPin, undefined)
+  assert.equal(isWeakPin('12345678'), true)
+})
 
 const pepper = 'p'.repeat(40)
 const digest = createHash('sha256').update(pepper).digest('hex')
@@ -33,11 +40,11 @@ test('refuses the wrong project, a missing or wrong pepper, a bad digest and a b
 })
 
 test('a PIN is exactly 8 numbers, typed the same twice, and the words never repeat it', () => {
-  assert.equal(pinProblem('13579246', '13579246'), null)
+  assert.equal(pinProblem('48261975', '48261975'), null)
   for (const bad of ['1234567', '123456789', '1234567a', '', ' 12345678']) assert.equal(pinProblem(bad, bad), 'A PIN is 8 numbers.')
-  const words = pinProblem('13579246', '13579247')
+  const words = pinProblem('48261975', '48261976')
   assert.match(words, /didn't match/)
-  assert.ok(!words.includes('1357924'))
+  assert.ok(!words.includes('4826197'))
 })
 
 test('a weak PIN is refused: dates, repeats and runs, and the words never repeat it', () => {
@@ -49,6 +56,7 @@ test('a weak PIN is refused: dates, repeats and runs, and the words never repeat
     '12341234', '90019001', // a 4-number block twice
     '12121212', '09090909', // a 2-number block four times
     '12345678', '23456789', '87654321', '90123456', '89012345', '32109876', // runs up or down, wrapping too
+    '11122233', '12344321', '11223344', '14725836', '12369874', '13572468', // few digits, palindrome, pairs, keypad, common
   ]
   for (const pin of weak) {
     const words = pinProblem(pin, pin)
@@ -56,7 +64,7 @@ test('a weak PIN is refused: dates, repeats and runs, and the words never repeat
     assert.ok(!words.includes(pin.slice(0, 4)))
   }
   // Patterns that only look like the above: no real date (month 13, year 1899 or 2100), not a repeat, not a run.
-  for (const pin of ['13579246', '24681357', '10293847', '13131999', '25121899', '01012100', '12341235', '12345679']) {
+  for (const pin of ['48261975', '59372816', '10293847', '13141999', '25121899', '01012109', '12341235', '12345679']) {
     assert.equal(pinProblem(pin, pin), null, pin)
   }
 })

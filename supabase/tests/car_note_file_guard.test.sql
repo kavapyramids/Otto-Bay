@@ -102,9 +102,7 @@ select is(pg_temp.try($$update storage.objects set name = 'no-car-notes-table-2.
     where bucket_id = 'job-photos' and name = 'no-car-notes-table.jpg'$$), 'ok', 'and so does a job-photos update');
 select is((select count(*)::int from storage.objects where bucket_id = 'job-photos' and name = 'no-car-notes-table-2.jpg' and version = 'v2'), 1,
   'and the job photo is there, changed');
-update private.settings set car_notes = true;
 select is(left(pg_temp.put(pg_temp.f(n1, 1), gina), 5), '42P01', 'while a car-note file is refused (its table is missing)') from ids;
-update private.settings set car_notes = false;
 alter table public.car_notes_gone rename to car_notes;
 
 -- 1. The trigger and its function -------------------------------------------------------------------------------------
@@ -123,12 +121,11 @@ select ok((select prosrc !~ '[^\x01-\x7f]' from pg_proc where oid = 'private.car
 select ok((select prosrc ~ 'pg_advisory_xact_lock\(hashtextextended\(''car_note_files:''' from pg_proc where oid = 'private.car_note_file_guard()'::regprocedure),
   'the guard takes the same per-note lock as delete_car_note');
 
--- 2. Car notes count as on only with the switch on and this trigger in place ---------------------------------------------
-select is(private.car_notes_on(), false, 'switch off: car notes are off');
-update private.settings set car_notes = true;
-select is(private.car_notes_on(), true, 'switch on, guard in place: car notes are on');
+-- 2. Car notes count as on only with this trigger in place and the bucket as designed (no switch since 20261212000000) ---
+select is(private.car_notes_on(), true, 'guard in place, bucket as designed: car notes are on');
 select ok((select prosrc ~ 'car_note_file_guard' from pg_proc where oid = 'private.car_notes_on()'::regprocedure),
   'car_notes_on asks for the guard trigger (dropping or disabling it turns car notes off: proved by check-car-note-files.mjs)');
+select is(pg_temp.on_after('drop trigger car_note_file_guard on storage.objects'), false, 'no guard trigger: off');
 -- A trigger of the same name but the wrong kind, or the bucket not as designed: off.
 select is(pg_temp.on_after('drop trigger car_note_file_guard on storage.objects; ' || ddl), false, 'a guard trigger ' || label || ': off')
 from (values
@@ -146,11 +143,8 @@ select is(pg_temp.on_after('set local storage.allow_delete_query = ''true''; del
   'no bucket: off');
 select is(private.car_notes_on(), true, 'and after each of those is undone, on again');
 select is(pg_temp.val_as((select gina from ids), 'select public.car_notes_enabled()::text'), 'true', 'and the app is told they are on');
-update private.settings set car_notes = false;
 
 -- 3. Inserts that go round the policies are checked anyway ----------------------------------------------------------------
-select is(pg_temp.put(pg_temp.f(n1, 1), gina), '42501: Car notes aren''t switched on yet.', 'switched off: refused') from ids;
-update private.settings set car_notes = true;
 select is(pg_temp.put(name, (select gina from ids)), '42501: That photo is not valid.', 'a name ' || label || ' is refused')
 from ids, lateral (values
   (n1::text || '/eeeeeeee-1610-4000-8000-000000000001.png', 'with .png'),
@@ -279,9 +273,6 @@ select is(pg_temp.try($$update storage.objects set name = 'renamed.png', metadat
 select is((select count(*)::int from storage.objects where bucket_id = 'job-photos' and name = 'renamed.png' and version = 'v9'), 1, 'and the change is there');
 insert into storage.buckets (id, name) values ('guard-other', 'guard-other');
 select is(pg_temp.try($$insert into storage.objects (bucket_id, name) values ('guard-other', 'x/y/z.bin')$$), 'ok', 'so is any other bucket');
-update private.settings set car_notes = false;
-select is(pg_temp.try($$insert into storage.objects (bucket_id, name) values ('job-photos', 'still-fine.jpg')$$), 'ok',
-  'and job photos don''t care about the car notes switch');
 
 -- A groomer's normal job photo through the job-photos policy, with the guard in place.
 insert into public.tasks (id, type, created_by, assigned_to, status, finished_at) values

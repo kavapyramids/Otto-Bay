@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import { canManageStaff, staffChangeProblem } from '../domain/permissions.ts'
 import type { Staff } from '../domain/types.ts'
 import { boardRows } from '../lib/status.ts'
-import { AddPerson, PinCard, type ShownPin } from '../pages/Staff.tsx'
+import { AddPerson, CodeCard, type ShownCode } from '../pages/Staff.tsx'
 import { useApp, useMe } from '../state.tsx'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
@@ -10,7 +10,7 @@ import { BTN, BTN_MAIN } from './TaskCard.tsx'
 export default function GroomersPanel() {
   const { state } = useApp()
   const me = useMe()
-  const [shown, setShown] = useState<ShownPin | null>(null)
+  const [shown, setShown] = useState<ShownCode | null>(null)
   if (!canManageStaff(me)) return null
 
   const rows = new Map(boardRows(state.staff, state.tasks).map((r) => [r.id, r.text]))
@@ -18,14 +18,14 @@ export default function GroomersPanel() {
 
   return (
     <section aria-label="Groomers" className="space-y-3">
-      {shown && <PinCard shown={shown} onDone={() => setShown(null)} />}
+      {shown && <CodeCard key={shown.code} shown={shown} onDone={() => setShown(null)} />}
       <ul className="divide-y divide-line rounded-md border border-line bg-surface">
         {groomers.map((g) => (
           <GroomerRow key={g.id} groomer={g} status={rows.get(g.id) ?? `${g.name}: off`} />
         ))}
         {groomers.length === 0 && <li className="p-3 text-ink-muted">No groomers on the board.</li>}
       </ul>
-      <AddPerson onPin={setShown} role="groomer" />
+      <AddPerson onCode={setShown} codeShown={shown !== null} role="groomer" />
     </section>
   )
 }

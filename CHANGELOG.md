@@ -11,8 +11,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026; live 28 Nov 2026, PR #29)
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
+- **Name menu tidied:** it holds only Profile, Settings and Sign out (or Switch person), plus a groomer's status. Feedback inbox moved to a row on Profile, shown only to the people who read feedback (no change to who that is)
+- **No more switches on the live board:** the demo switch and RJ's "Reset demo data" are gone from the live database (the pitch demo site keeps its own sample data and reset), and car damage notes are always on, with no on and off switch. Migration `20261212000000_remove_switches.sql`; `scripts/check-live.mjs` is deleted (Phase 24 slice 7, not live yet)
 
-### Phase 23: clean-up (in progress, 3 Dec 2026)
+### Phase 24: first-time sign-in with a setup code (built 3 Dec 2026 evening, not merged, nothing live)
+- **Setup codes:** a manager or the admin shows a single-use code (30 minutes) from the Staff page; the person makes their own 8-number PIN at `/setup`. Managers never see a PIN. A small Copy button sits beside the code.
+- **One weak-PIN rule for everyone;** PINs are exactly 8 numbers; the raw-PIN changeover and the 6-number allowance are gone.
+- **Migration `20261212000000_remove_switches.sql`:** the demo switch and the car notes switch are removed; `check-live.mjs` is deleted.
+- **Tests:** Staff and set-up tests no longer pause between keystrokes, which fixes the flaky 5 s timeouts under load.
+- **Docs and scripts:** `create-logins.mjs` makes sample logins with no PIN; `CLAUDE.md`, `README.md` and `phase-24.md` updated (live steps in order, how to test it). Phone screenshots retaken as true viewport shots.
+
+### Phase 23: clean-up (merged and live 3 Dec 2026, PR #46 as `e39822c`; no migration or function deploy)
 - **Database types are regenerated and checked in CI.** `src/data/database.types.ts` is now the Supabase CLI's own output (it was a hand-kept subset): it adds car notes, feedback, the PIN and sign-in functions and both `update_task` overloads. CI's `database` job regenerates it and fails on any difference
 - **Supabase CLI moved from 2.122.0 to 3.5.0** in CI and for the local proofs (database tests 1449 checks in 9 files, claim race 3 of 3, car-note files 33 of 33, email code 36 of 36, all on the new CLI)
 - **The logo is drawn inline:** one fewer download on first load

@@ -212,6 +212,27 @@ describe('the unseen-reply count', () => {
   })
 })
 
+describe('Feedback inbox on Profile', () => {
+  const reader = { canReadFeedback: async () => true }
+
+  it('is a row in the laptop nav and the phone list only for someone who reads feedback', async () => {
+    show('karlos', '/profile', 'wide', 'pin', reader)
+    const nav = await screen.findByRole('navigation', { name: 'Profile' })
+    expect((await within(nav).findByRole('link', { name: 'Feedback inbox' })).getAttribute('href')).toBe('/feedback/inbox')
+    cleanup()
+    show('karlos', '/profile', 'phone', 'pin', reader)
+    const phone = await screen.findByRole('navigation', { name: 'Profile' })
+    expect((await within(phone).findByRole('link', { name: /Feedback inbox/ })).getAttribute('href')).toBe('/feedback/inbox')
+  })
+
+  it('is not there for anyone else', async () => {
+    show('rosie')
+    const nav = await screen.findByRole('navigation', { name: 'Profile' })
+    await within(nav).findByRole('link', { name: 'About' })
+    expect(within(nav).queryByRole('link', { name: 'Feedback inbox' })).toBeNull()
+  })
+})
+
 describe('the phone list', () => {
   it('/profile is a list of four big rows with Sign out under it, and no page content', async () => {
     show('jean', '/profile', 'phone')

@@ -10,14 +10,24 @@ import { ROLE_NAME } from '../lib/status.ts'
 import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
 
-/** A new or reset PIN, shown once. Null `pin` in the demo, which has no PINs. */
-export interface ShownPin {
+/** A setup code, shown once. `added`: it came with adding the person, not from a Setup code or Reset PIN tap. */
+export interface ShownCode {
   name: string
-  pin: string | null
+  code: string
   added: boolean
 }
 
-const ROW_BTN = 'min-h-11 rounded-sm border border-line bg-surface px-3 py-1.5 text-sm font-semibold text-ink hover:border-ink disabled:opacity-50'
+/** Setup codes last this long (the database's interval; the words below say it too). */
+const CODE_MINUTES = 30
+
+/**
+ * One size for every row action: the same height and width in all three columns (see ACTIONS), a 44px touch height, and
+ * a label that never wraps, so Change, Setup code, Reset PIN, Turn off, Hide and the Change PIN link all look alike.
+ */
+const ROW_BTN =
+  'flex min-h-11 w-full items-center justify-center rounded-sm border border-line bg-surface px-2 py-1.5 text-sm font-semibold whitespace-nowrap text-ink hover:border-ink disabled:opacity-50'
+/** Three equal columns: Change, then Setup code / Reset PIN / Change PIN, then Turn off / Hide. Full width on a phone. */
+const ACTIONS = 'grid w-full grid-cols-3 gap-2 sm:w-84'
 
 /** Active people first (most senior first), then turned-off logins. */
 const order = (a: Person, b: Person) => Number(b.active) - Number(a.active) || b.rank - a.rank || a.name.localeCompare(b.name)
@@ -26,11 +36,13 @@ const order = (a: Person, b: Person) => Number(b.active) - Number(a.active) || b
 export default function Staff() {
   const { state, store } = useApp()
   const me = useMe()
-  const [shown, setShown] = useState<ShownPin | null>(null)
-  // Work emails aren't in the app state (only Tracy, RJ and the person themselves may read them), so they are read
-  // here, again after every change to the state.
+  const [shown, setShown] = useState<ShownCode | null>(null)
+  // Work emails and who has no PIN yet aren't in the app state (only Tracy, RJ and the person themselves may read the
+  // first, only managers the second), so they are read here, again after every change to the state.
   const [emails, setEmails] = useState<Record<string, string> | null>(null)
   const [emailsProblem, setEmailsProblem] = useState<string | null>(null)
+  const [notSetUp, setNotSetUp] = useState<string[] | null>(null)
+  const [notSetUpProblem, setNotSetUpProblem] = useState<string | null>(null)
   useEffect(() => {
     let live = true
     store.workEmails(me.id).then(
@@ -43,6 +55,16 @@ export default function Staff() {
         if (live) setEmailsProblem(`Couldn't load work emails. ${words(e)}`)
       },
     )
+    store.notSetUp(me.id).then(
+      (ids) => {
+        if (!live) return
+        setNotSetUp(ids)
+        setNotSetUpProblem(null)
+      },
+      (e: unknown) => {
+        if (live) setNotSetUpProblem(`Couldn't tell who is not set up. ${words(e)}`)
+      },
+    )
     return () => {
       live = false
     }
@@ -51,19 +73,31 @@ export default function Staff() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHead title="Staff" note="Add people, change roles and reset PINs." />
-      {shown && <PinCard key={`${shown.name}-${shown.added}`} shown={shown} onDone={() => setShown(null)} />}
-      <AddPerson onPin={setShown} />
+      <PageHead title="Staff" note="Add people, change roles and give setup codes." />
+      {shown && <CodeCard key={shown.code} shown={shown} onDone={() => setShown(null)} />}
+      <AddPerson onCode={setShown} codeShown={shown !== null} />
       <section className="space-y-2">
         <h2 className="label">Everyone</h2>
-        {emailsProblem && (
-          <p role="alert" className="font-semibold text-alert">
-            {emailsProblem}
-          </p>
+        {[emailsProblem, notSetUpProblem].map(
+          (line) =>
+            line && (
+              <p key={line} role="alert" className="font-semibold text-alert">
+                {line}
+              </p>
+            ),
         )}
         <ul className="divide-y divide-line rounded-md border border-line bg-surface">
           {state.staff.filter((s) => !isAdmin(s)).sort(order).map((person) => (
-            <StaffRow key={person.id} person={person} email={emails?.[person.id] ?? null} emailsReady={emails !== null && !emailsProblem} pinShown={shown !== null} onPin={setShown} />
+            <StaffRow
+              key={person.id}
+              person={person}
+              email={emails?.[person.id] ?? null}
+              emailsReady={emails !== null && !emailsProblem}
+              notSetUp={notSetUp?.includes(person.id) ?? false}
+              setUpKnown={notSetUp !== null && !notSetUpProblem}
+              codeShown={shown !== null}
+              onCode={setShown}
+            />
           ))}
         </ul>
       </section>
@@ -71,60 +105,76 @@ export default function Staff() {
   )
 }
 
-/** "Give Rosie this PIN": hidden until tapped, gone from memory on Done. Never stored anywhere. */
-export function PinCard({ shown, onDone }: { shown: ShownPin; onDone: () => void }) {
-  const { authKind } = useApp()
-  const [visible, setVisible] = useState(false)
-  const done = (
-    <button type="button" onClick={onDone} className={BTN_MAIN}>
-      Done
-    </button>
-  )
-  if (authKind === 'pick' || !shown.pin) {
-    return (
-      <div role="status" className="space-y-3 rounded-md border border-line bg-surface p-4">
-        <p className="font-semibold">
-          {shown.added ? `${shown.name} is added.` : 'Nothing to reset.'} The demo has no PINs: people sign in by tapping their name. With real logins,
-          you'd see {shown.name}'s new PIN here once.
-        </p>
-        {done}
-      </div>
-    )
+/**
+ * The setup code for one person, large enough to read aloud: shown once, gone from memory on Done, never shown again.
+ * The database keeps only a keyed hash of it. Focus moves to the card when it appears, so a screen reader reads it.
+ */
+export function CodeCard({ shown, onDone }: { shown: ShownCode; onDone: () => void }) {
+  const { name, code } = shown
+  const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
+  const cardRef = useRef<HTMLDivElement>(null)
+  useEffect(() => cardRef.current?.focus(), [])
+  // No clipboard (an old browser, or an insecure page): no button at all.
+  const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard?.writeText
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopy('done')
+    } catch {
+      setCopy('failed')
+    }
+  }
+  /** Done: if the code was copied, best-effort clear the clipboard too, so it isn't left there to paste later. */
+  // It clears without reading first (reading would ask for permission), and only Done clears it: leaving another way doesn't.
+  function done() {
+    if (copy === 'done') navigator.clipboard.writeText('').catch(() => {})
+    onDone()
   }
   return (
-    <div role="status" className="space-y-3 rounded-md border-2 border-alert bg-surface p-4">
-      <p className="font-display text-xl font-semibold">Give {shown.name} this PIN:</p>
-      <button
-        type="button"
-        onClick={() => setVisible((v) => !v)}
-        aria-label={visible ? `PIN ${shown.pin.split('').join(' ')}. Tap to hide it.` : 'PIN hidden. Tap to show it.'}
-        className="rounded-sm border border-line bg-surface-alt px-4 py-2 font-mono text-3xl tracking-[0.3em]"
-      >
-        {visible ? shown.pin : '••••••'}
+    <div ref={cardRef} tabIndex={-1} role="status" className="space-y-3 rounded-md border-2 border-brand bg-surface p-4 outline-none">
+      <p className="font-semibold">{shown.added ? `${name} is added.` : `${name}'s old PIN has stopped working.`}</p>
+      <p className="font-display text-xl font-semibold">Give {name} this setup code:</p>
+      <p role="img" aria-label={`Setup code ${code.split('-').map((half) => [...half].join(' ')).join(', ')}`} className="font-mono text-4xl font-bold tracking-[0.15em] select-all sm:text-5xl">
+        {code}
+      </p>
+      {canCopy && (
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={() => void copyCode()} className="flex min-h-11 items-center justify-center rounded-sm border border-line bg-surface px-4 py-1.5 text-sm font-semibold text-ink hover:border-ink">
+            Copy
+          </button>
+          <span aria-live="polite" className={copy === 'failed' ? 'text-sm font-semibold text-alert' : 'text-sm text-ink-muted'}>
+            {copy === 'done' ? 'Copied' : copy === 'failed' ? "Copy didn't work. Read the code out instead." : ''}
+          </span>
+        </div>
+      )}
+      <p>
+        It works once and lasts {CODE_MINUTES} minutes. {name} taps <strong>First time here?</strong> on the sign-in screen, types this code and chooses their own PIN.
+      </p>
+      <p className="text-sm text-ink-muted">It shows only now. If it runs out or gets lost, give {name} a new one.</p>
+      <button type="button" onClick={done} className={BTN_MAIN}>
+        Done
       </button>
-      <p className="text-sm text-ink-muted">It shows only now. {shown.name} can change it from Change PIN once signed in.</p>
-      {done}
     </div>
   )
 }
 
 /**
- * Shows the one-time PIN the server made, then hands back the new state. If only the reload after it failed, the PIN is
- * shown all the same (the old one is already dead, and nothing else will ever show the new one).
+ * Shows the one-time setup code the server made, then hands back the new state. If only the reload after it failed, the
+ * code is shown all the same (nothing else will ever show it).
  */
-async function showPin(write: Promise<{ state: AppState; pin: string | null }>, onPin: (shown: ShownPin) => void, name: string, added: boolean): Promise<AppState> {
+async function showCode(write: Promise<{ state: AppState; code: string }>, onCode: (shown: ShownCode) => void, name: string, added: boolean): Promise<AppState> {
   try {
-    const { state, pin } = await write
-    onPin({ name, pin, added })
+    const { state, code } = await write
+    onCode({ name, code, added })
     return state
   } catch (e) {
-    if (e instanceof SavedNotRefreshed && e.saved.pin !== undefined) onPin({ name, pin: e.saved.pin, added })
+    if (e instanceof SavedNotRefreshed && e.saved.code) onCode({ name, code: e.saved.code, added })
     throw e
   }
 }
 
 /** The add form. With `role` set (the Groomers panel passes 'groomer') the role picker goes and the role is fixed. */
-export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin) => void; role?: Role }) {
+export function AddPerson({ onCode, codeShown = false, role: fixedRole }: { onCode: (shown: ShownCode) => void; codeShown?: boolean; role?: Role }) {
   const { state, act, busy } = useApp()
   const me = useMe()
   const [problem, setProblem] = useState<string | null>(null)
@@ -137,7 +187,7 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
     const rule = staffNameProblem(draft.name) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state)
     setProblem(rule)
     if (rule) return
-    const next = await act((store) => showPin(store.addStaff(me.id, draft), onPin, draft.name, true))
+    const next = await act((store) => showCode(store.addStaff(me.id, draft), onCode, draft.name, true))
     if (next) form.reset()
   }
 
@@ -161,7 +211,8 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
             </select>
           </label>
         )}
-        <button type="submit" className={BTN_MAIN} disabled={busy}>
+        {/* Off while a code is showing, so a second code can't replace it before it is read out. */}
+        <button type="submit" className={BTN_MAIN} disabled={busy || codeShown}>
           {busy ? 'Saving…' : 'Add'}
         </button>
       </div>
@@ -174,9 +225,21 @@ export function AddPerson({ onPin, role: fixedRole }: { onPin: (shown: ShownPin)
   )
 }
 
-type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-reset'
+type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-code'
 
-function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Person; email: string | null; emailsReady: boolean; pinShown: boolean; onPin: (shown: ShownPin) => void }) {
+interface RowProps {
+  person: Person
+  email: string | null
+  emailsReady: boolean
+  /** No PIN yet: the button says Setup code, and the row says Not set up. Anyone else gets Reset PIN. */
+  notSetUp: boolean
+  /** Whether notSetUp can be trusted yet: false while it loads or when it couldn't be read. */
+  setUpKnown: boolean
+  codeShown: boolean
+  onCode: (shown: ShownCode) => void
+}
+
+function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, codeShown, onCode }: RowProps) {
   const { state, act, busy, authKind } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
@@ -231,15 +294,15 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
     if (await act((store) => store.setStaffActive(me.id, person.id, active))) go('view')
   }
 
-  function askReset() {
+  function askCode() {
     const rule = pinResetProblem(me, person)
     setProblem(rule)
-    if (!rule) setMode('confirm-reset')
+    if (!rule) setMode('confirm-code')
   }
 
-  async function resetPin() {
+  async function giveCode() {
     setMode('view')
-    await act((store) => showPin(store.resetPin(me.id, person.id), onPin, person.name, false))
+    await act((store) => showCode(store.setupCode(me.id, person.id), onCode, person.name, false))
   }
 
   function askOff() {
@@ -257,11 +320,12 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
           <p className="text-sm text-ink-muted">
             {ROLE_NAME[person.role]}
             {!person.active && (person.role === 'groomer' ? ' · Hidden' : ' · Turned off')}
+            {notSetUp && <span className="ml-2 rounded-full border border-ink-muted px-2 py-0.5 text-xs font-semibold text-ink">Not set up</span>}
           </p>
           {email && <p className="text-sm break-all text-ink-muted">{email}</p>}
         </div>
         {mode === 'view' && canActOn(me, person) && (
-          <div className="flex flex-wrap gap-2">
+          <div className={ACTIONS}>
             <button type="button" className={ROW_BTN} onClick={() => go('edit')} aria-label={`Change ${person.name}`}>
               Change
             </button>
@@ -275,16 +339,25 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
                     </Link>
                   )
                 ) : (
-                  <button type="button" className={ROW_BTN} disabled={pinShown} onClick={askReset} aria-label={`Reset ${person.name}'s PIN`}>
-                    Reset PIN
+                  // Until we know whether they have a PIN, the button can't say which, so it is off and says why.
+                  <button
+                    type="button"
+                    className={ROW_BTN}
+                    disabled={codeShown || !setUpKnown}
+                    onClick={askCode}
+                    aria-label={
+                      !setUpKnown ? `${person.name}'s PIN: can't tell yet whether they are set up` : notSetUp ? `Give ${person.name} a setup code` : `Reset ${person.name}'s PIN`
+                    }
+                  >
+                    {!setUpKnown ? 'PIN' : notSetUp ? 'Setup code' : 'Reset PIN'}
                   </button>
                 )}
-                <button type="button" className={ROW_BTN} onClick={askOff} aria-label={`${off} ${person.name}`}>
+                <button type="button" className={`${ROW_BTN} col-start-3`} onClick={askOff} aria-label={`${off} ${person.name}`}>
                   {off}
                 </button>
               </>
             ) : (
-              <button type="button" className={ROW_BTN} onClick={() => void setActive(true)} aria-label={`Turn ${person.name} back on`}>
+              <button type="button" className={`${ROW_BTN} col-start-3`} onClick={() => void setActive(true)} aria-label={`Turn ${person.name} back on`}>
                 Turn back on
               </button>
             )}
@@ -354,15 +427,19 @@ function StaffRow({ person, email, emailsReady, pinShown, onPin }: { person: Per
         </div>
       )}
 
-      {mode === 'confirm-reset' && (
+      {mode === 'confirm-code' && (
         <div className="space-y-2 rounded-sm bg-overdue-tint p-3">
-          <p className="font-semibold">Reset {person.name}'s PIN? Their old PIN stops working straight away, and you'll see the new one once.</p>
+          <p className="font-semibold">
+            {notSetUp
+              ? `Give ${person.name} a setup code? You'll see it once, and ${person.name} types it on the sign-in screen to choose their own PIN.`
+              : `Reset ${person.name}'s PIN? Their PIN stops working straight away, and they choose a new one with a setup code you'll see once.`}
+          </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void resetPin()} disabled={busy} autoFocus>
-              {busy ? 'Saving…' : 'Reset PIN'}
+            <button type="button" className={BTN_MAIN} onClick={() => void giveCode()} disabled={busy || codeShown} autoFocus>
+              {busy ? 'Saving…' : notSetUp ? 'Setup code' : 'Reset PIN'}
             </button>
             <button type="button" className={BTN} onClick={keep}>
-              Keep their PIN
+              {notSetUp ? 'Not now' : 'Keep their PIN'}
             </button>
           </div>
         </div>

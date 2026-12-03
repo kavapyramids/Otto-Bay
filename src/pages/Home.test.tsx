@@ -49,7 +49,8 @@ describe('PIN sign-in screen', () => {
     expect(pin.type).toBe('password')
     expect(pin.inputMode).toBe('numeric')
     expect(pin.getAttribute('autocomplete')).toBe('current-password')
-    expect(pin.pattern).toBe('[0-9]{6,8}')
+    // Exactly 8 numbers since Phase 24 (SIGN_IN_PIN_MIN is PIN_LENGTH).
+    expect(pin.pattern).toBe('[0-9]{8,8}')
     // Fills its card: on its own the big mono text makes it wider than a phone's card.
     expect(pin.classList).toContain('w-full')
     expect(screen.queryByLabelText('Work email')).toBeNull()
@@ -90,9 +91,9 @@ describe('PIN sign-in screen', () => {
     const email = screen.getByLabelText('Work email') as HTMLInputElement
     expect(email.type).toBe('email')
     await userEvent.type(email, 'Rosie@Example.co.nz')
-    await userEvent.type(screen.getByLabelText('PIN'), '123456')
+    await userEvent.type(screen.getByLabelText('PIN'), '58203917')
     await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(signIn).toHaveBeenCalledWith('Rosie@Example.co.nz', '123456', undefined)
+    expect(signIn).toHaveBeenCalledWith('Rosie@Example.co.nz', '58203917', undefined)
     expect((await screen.findByRole('alert')).textContent).toBe(WRONG_PIN)
     // The email stays for the next try; the PIN is cleared.
     expect(email.value).toBe('Rosie@Example.co.nz')
@@ -238,5 +239,42 @@ describe('Email me a code', () => {
     expect(document.activeElement).toBe(email)
     await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
     expect(screen.getByRole('heading', { name: 'Please enter your staff PIN' })).toBeTruthy()
+  })
+})
+
+describe('First time here? (Phase 24)', () => {
+  it('links to the setup screen from the sign-in screen, beside Forgot your PIN?', () => {
+    renderHome(signedOut(async () => {}))
+    expect(screen.getByRole('link', { name: 'First time here?' }).getAttribute('href')).toBe('/setup')
+    expect(screen.getByRole('button', { name: 'Forgot your PIN?' })).toBeTruthy()
+  })
+
+  it('is on the demo list too', async () => {
+    const backend = signedOut(async () => {})
+    backend.auth.kind = 'pick'
+    renderHome(backend)
+    expect((await screen.findByRole('link', { name: 'First time here?' })).getAttribute('href')).toBe('/setup')
+  })
+
+  const withNotice = (notice: unknown) =>
+    render(
+      <AppProvider backend={signedOut(async () => {})}>
+        <MemoryRouter initialEntries={[{ pathname: '/', state: { notice } }]}>
+          <Home />
+        </MemoryRouter>
+      </AppProvider>,
+    )
+
+  it('shows the PIN-set line after setup, and nothing else the state carries', () => {
+    withNotice('PIN set. Sign in with it now.')
+    expect(screen.getByRole('status').textContent).toBe('PIN set. Sign in with it now.')
+    cleanup()
+    withNotice('Something I made up')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('shows no notice on a plain visit', () => {
+    renderHome(signedOut(async () => {}))
+    expect(screen.queryByRole('status')).toBeNull()
   })
 })

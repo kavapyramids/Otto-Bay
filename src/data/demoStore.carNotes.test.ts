@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
-import type { DataStore } from './store.ts'
 
 function memoryStorage() {
   const items = new Map<string, string>()
@@ -15,7 +14,7 @@ function memoryStorage() {
 
 let storage: ReturnType<typeof memoryStorage>
 let clock: Date
-let store: DataStore
+let store: ReturnType<typeof createDemoStore>
 const jpeg = () => new Blob(['x'], { type: 'image/jpeg' })
 
 beforeEach(() => {
@@ -25,10 +24,6 @@ beforeEach(() => {
 })
 
 describe('demo car notes', () => {
-  it('are switched on in demo mode', async () => {
-    expect(await store.carNotesEnabled('eyad')).toBe(true)
-  })
-
   it('anyone signed in adds a note to a car in the yard; it lists newest first with its author and mine', async () => {
     await store.addCarNote('eyad', 'GBA101', '  Dent on rear door  ')
     clock = new Date(clock.getTime() + 60_000)

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openTab, preferDrawnMap, switchPerson } from './helpers.ts'
 
-/** Phase 16: damage notes with photos on a car, in demo mode (where car notes are switched on). */
+/** Phase 16: damage notes with photos on a car, in demo mode. */
 
 /** A 1 by 1 pixel PNG, standing in for a photo; it is shrunk and re-encoded as JPEG in the browser. */
 const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='

@@ -2,6 +2,9 @@
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
+import { SETUP_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
+import { ADDED_NO_CODE } from '../../supabase/functions/manage-staff/logic.ts'
+import { SOMETHING_WENT_WRONG } from '../lib/words.ts'
 import { createSupabaseStore, functionError, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
 
 /** Just enough of the Supabase client to watch channels being opened and closed. */
@@ -156,17 +159,56 @@ describe('supabaseStore staff writes (Phase 7)', () => {
     return { store: createSupabaseStore(db as never), calls }
   }
 
-  it('adds someone through the manage-staff function and hands back the PIN once', async () => {
-    const { store, calls } = staffDb(async () => ({ data: { pin: '123456' }, error: null }))
-    const { pin } = await store.addStaff('rj', { name: 'Ana', role: 'sales' })
-    expect(pin).toBe('123456')
+  it('adds someone through the manage-staff function and hands back their setup code once', async () => {
+    const { store, calls } = staffDb(async () => ({ data: { code: 'K7QM-3XWP' }, error: null }))
+    const { code } = await store.addStaff('rj', { name: 'Ana', role: 'sales' })
+    expect(code).toBe('K7QM-3XWP')
     expect(calls).toEqual([['manage-staff', { action: 'add', name: 'Ana', role: 'sales' }]])
+  })
+
+  it('gives a setup code through manage-staff', async () => {
+    const { store, calls } = staffDb(async () => ({ data: { code: 'K7QM-3XWP' }, error: null }))
+    const { code } = await store.setupCode('rj', 'id-1')
+    expect(code).toBe('K7QM-3XWP')
+    expect(calls).toEqual([['manage-staff', { action: 'setup_code', staffId: 'id-1' }]])
+  })
+
+  it('a reply with no code is a failure, not a blank code', async () => {
+    const { store } = staffDb(async () => ({ data: {}, error: null }))
+    await expect(store.setupCode('rj', 'id-1')).rejects.toThrow(SOMETHING_WENT_WRONG)
+  })
+
+  it('an add that made the person but no code is a save that says to tap Setup code, never a plain failure', async () => {
+    const { store } = staffDb(async () => ({ data: { added: true }, error: null }))
+    const failure = await store.addStaff('rj', { name: 'Ana', role: 'sales' }).catch((e: unknown) => e)
+    expect(failure).toBeInstanceOf(SavedNotRefreshed)
+    expect((failure as SavedNotRefreshed).message).toBe(ADDED_NO_CODE)
+    expect((failure as SavedNotRefreshed).saved.code).toBeUndefined()
   })
 
   it("shows the function's own words when it refuses", async () => {
     const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: 'You are not allowed to do that.' }), { status: 400 }))
     const { store } = staffDb(async () => ({ data: null, error: refused }))
-    await expect(store.resetPin('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
+    await expect(store.setupCode('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
+  })
+
+  it('lists who is not set up from staff_not_set_up', async () => {
+    const calls: unknown[] = []
+    const db = { rpc: async (name: string) => (calls.push(name), { data: ['a', 'b'], error: null }) }
+    expect(await createSupabaseStore(db as never).notSetUp('rj')).toEqual(['a', 'b'])
+    expect(calls).toEqual(['staff_not_set_up'])
+  })
+
+  it('sets up with the forgot-pin function: code, PIN and robot check, nothing else', async () => {
+    const { store, calls } = staffDb(async () => ({ data: {}, error: null }))
+    await store.setUp('K7QM-3XWP', '58203917', 'robot-ok')
+    expect(calls).toEqual([['forgot-pin', { action: 'setup', code: 'K7QM-3XWP', newPin: '58203917', captchaToken: 'robot-ok' }]])
+  })
+
+  it("shows the server's words when the code didn't work", async () => {
+    const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: SETUP_WRONG }), { status: 400 }))
+    const { store } = staffDb(async () => ({ data: null, error: refused }))
+    await expect(store.setUp('K7QM-3XWP', '58203917')).rejects.toThrow(SETUP_WRONG)
   })
 
   it('renames with update_staff, and turns logins off through the function', async () => {

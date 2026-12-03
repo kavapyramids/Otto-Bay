@@ -18,5 +18,5 @@ export function safeReturnPath(from: unknown): string | null {
   const rawPath = from.split(/[?#]/)[0]
   if (rawPath.split('/').some((part) => part === '.' || part === '..' || /^%2e(%2e)?$/i.test(part))) return null
   const path = decoded.split(/[?#]/)[0].toLowerCase().replace(/\/+$/, '') || '/'
-  return path === '/' || path === '/reset-pin' ? null : from
+  return path === '/' || path === '/reset-pin' || path === '/setup' ? null : from
 }

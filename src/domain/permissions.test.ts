@@ -199,7 +199,13 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(newPinProblem('1234567a', '1234567a', '000000')).toBe('A PIN is 8 numbers.')
     expect(newPinProblem('12345678', '12345687', '000000')).toBe("The new PINs don't match.")
     expect(newPinProblem('12345678', '12345678', '12345678')).toBe("That's your PIN now. Choose a different one.")
-    expect(newPinProblem('12345678', '12345678', '000000')).toBeNull()
+    expect(newPinProblem('48261975', '48261975', '000000')).toBeNull()
+  })
+
+  it('a new PIN is not a date, a repeat or a run (Phase 24: everyone picks their own)', () => {
+    for (const pin of ['12345678', '25121999', '77777777', '12121212']) {
+      expect(newPinProblem(pin, pin, '000000'), pin).toBe('Pick a random 8-number PIN, not a date, a repeat or a run.')
+    }
   })
 })
 
@@ -237,8 +243,8 @@ describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
     expect(staffChangeProblem(rj, sam, { role: 'gm', active: false }, { staff: [...STAFF, sam], tasks: [] })).toBeNull()
   })
 
-  it("only a GM resets a manager's PIN; nobody resets a turned-off login", () => {
-    const MANAGER_PIN = "Only a general manager can reset a manager's PIN."
+  it("only a GM gives a manager a setup code; nobody gives a turned-off login one", () => {
+    const MANAGER_PIN = 'Only a general manager can give a manager a setup code.'
     expect(pinResetProblem(tracy, rj)).toBe(MANAGER_PIN)
     expect(pinResetProblem(tracy, kim)).toBe(MANAGER_PIN)
     expect(pinResetProblem(tracy, tracy)).toBe('Use Change PIN on your Profile.')

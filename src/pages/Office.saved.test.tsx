@@ -37,7 +37,7 @@ const queued: Task = {
 function open(extra: Partial<DataStore>) {
   const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [queued], log: [], photos: [] }
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb('rj'), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
-  const store = { load: async () => state, subscribe: () => () => {}, demoMode: async () => false, ...extra } as unknown as DataStore
+  const store = { load: async () => state, subscribe: () => () => {}, ...extra } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
     <AppProvider backend={backend}>

@@ -8,23 +8,20 @@
 export const PIN_LENGTH = 8
 
 /**
- * Sign-in also takes the 6-number PINs from before Phase 10, so nobody is locked out on release day.
- * Once Tracy and RJ have reset everyone to 8 numbers, drop the 6: set this to PIN_LENGTH. scripts/check-live.mjs counts
- * the upgraded logins whose PIN is shorter (app_metadata.pin_short); a login still on a raw PIN may be short too, so
- * wait for both counts to be 0. Independent of LEGACY_RAW_PINS below.
+ * The shortest PIN sign-in checks. It took the 6-number PINs from before Phase 10 until Phase 24, whose release clears
+ * every PIN but the admin's (made by create-admin.mjs, 8 numbers only); everyone then sets an 8-number PIN with a setup
+ * code, so there is nothing shorter left to take.
  */
-export const SIGN_IN_PIN_MIN = 6
+export const SIGN_IN_PIN_MIN = PIN_LENGTH
 
 /**
- * Logins set up before the PIN_PEPPER change have the raw PIN as their Auth password. While this is true, the PIN
- * checks also accept that raw form (the SQL functions' p_*_pin arguments), a sign-in that matches it sets the login to
- * the derived password straight away (pin-sign-in), and a new PIN must not match anyone's raw one either.
- * Set it to false once no login is left on a raw password (every one has signed in or had its PIN reset since the
- * release); scripts/check-live.mjs counts the logins still waiting. That's separate from the 6-number allowance above.
+ * Logins set up before the PIN_PEPPER change had the raw PIN as their Auth password, and the PIN checks took that raw
+ * form too. Off since Phase 24: its release clears every PIN but the admin's (always the derived password), so no raw
+ * one is left. The SQL functions keep their p_*_pin arguments for now; legacyPin sends null.
  */
-export const LEGACY_RAW_PINS = true
+export const LEGACY_RAW_PINS = false
 
-/** The raw PIN to send as the legacy argument, or null once LEGACY_RAW_PINS is off. */
+/** The raw PIN to send as the legacy argument: null, now LEGACY_RAW_PINS is off. Removed in a later tidy. */
 export const legacyPin = (pin: string): string | null => (LEGACY_RAW_PINS ? pin : null)
 
 /** PIN_PEPPER must be at least this long (a random 32+ character secret). */
@@ -62,12 +59,92 @@ export async function pinPassword(pin: string, pepper: string): Promise<string> 
  */
 export const pinMark = (pin: string) => ({ pin_hmac: true, pin_short: pin.length < PIN_LENGTH })
 
-/** A PIN that sign-in will check: 6 to 8 numbers during the changeover. */
+/** A PIN that sign-in will check: SIGN_IN_PIN_MIN to PIN_LENGTH numbers (exactly 8 since Phase 24). */
 export const isSignInPin = (pin: unknown): pin is string =>
   typeof pin === 'string' && new RegExp(`^[0-9]{${SIGN_IN_PIN_MIN},${PIN_LENGTH}}$`).test(pin)
 
 /** A new, reset or changed PIN: exactly PIN_LENGTH numbers. */
 export const isNewPin = (pin: unknown): pin is string => typeof pin === 'string' && new RegExp(`^[0-9]{${PIN_LENGTH}}$`).test(pin)
+
+/** The words for a weak new PIN. Never repeat the PIN. */
+export const WEAK_PIN = `Pick a random ${PIN_LENGTH}-number PIN, not a date, a repeat or a run.`
+
+/** Each digit's neighbours (up, down, left, right) on a phone keypad: 123 / 456 / 789 / 0 under the 8. */
+const KEYPAD_NEXT = ['8', '24', '135', '26', '157', '2468', '359', '48', '5790', '68']
+
+/** The keypad's three rows, or three columns, one after another in any order and direction (14725836, 32165498). */
+const KEYPAD_LINES = new Set(
+  [['123', '456', '789'], ['147', '258', '369']].flatMap((lines) =>
+    [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].flatMap((order) =>
+      [0, 1, 2, 3, 4, 5, 6, 7].flatMap((flip) => {
+        const all = order.map((l, k) => ((flip >> k) & 1 ? [...lines[l]].reverse().join('') : lines[l])).join('')
+        return [all.slice(0, 8), all.slice(1)]
+      }),
+    ),
+  ),
+)
+
+/** Common 8-number PINs that no rule below catches (odd and even digits, pi, e, Fibonacci, 1-9-2-8). */
+const COMMON_PINS = new Set(['13572468', '24681357', '13579246', '24680135', '19283746', '91827364', '31415926', '14159265', '27182818', '11235813'])
+
+/**
+ * True for 8 numbers that are easy to guess: a date (DDMMYYYY, MMDDYYYY or YYYYMMDD, years 1900 to 2099), 3 or fewer
+ * different digits (77777777, 12121212, 11112222), a 4-number block twice, a palindrome (12344321), pairs (11223344),
+ * a run up or down, a walk on the keypad (12369874, 14725836), or a common PIN. About 0.93% of all 8-number PINs
+ * (measured over all 100,000,000; see guard.test.ts). The one copy: the app's newPinProblem, the PIN functions and
+ * scripts/create-admin.mjs all use it.
+ */
+export function isWeakPin(pin: string): boolean {
+  const n = (from: number, to: number) => Number(pin.slice(from, to))
+  const date = (day: number, month: number, year: number) => day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 1900 && year <= 2099
+  if (date(n(0, 2), n(2, 4), n(4, 8)) || date(n(2, 4), n(0, 2), n(4, 8)) || date(n(6, 8), n(4, 6), n(0, 4))) return true
+  if (new Set(pin).size <= 3 || pin.slice(0, 4) === pin.slice(4) || pin === [...pin].reverse().join('')) return true
+  if (pin[0] === pin[1] && pin[2] === pin[3] && pin[4] === pin[5] && pin[6] === pin[7]) return true
+  if (KEYPAD_LINES.has(pin) || COMMON_PINS.has(pin)) return true
+  const pairs = [...pin].slice(1).map((d, i) => [pin[i], d])
+  if (pairs.every(([a, b]) => KEYPAD_NEXT[Number(a)].includes(b))) return true
+  // Straight runs up or down, wrapping past 9 or 0 (90123456).
+  const steps = pairs.map(([a, b]) => (Number(b) - Number(a) + 10) % 10)
+  return steps.every((s) => s === 1) || steps.every((s) => s === 9)
+}
+
+/** A setup code (Phase 24) is this many symbols, shown as XXXX-XXXX. */
+export const SETUP_CODE_LENGTH = 8
+
+/** 31 symbols with no 0, O, 1, I or L, so a code read aloud or off a screen can't be misread. 31^8 is about 8.5 x 10^11. */
+export const SETUP_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+/** The last whole multiple of 31 below 256: bytes at or past it are thrown away so no symbol comes up more often. */
+export const SETUP_CODE_BYTE_LIMIT = Math.floor(256 / SETUP_CODE_ALPHABET.length) * SETUP_CODE_ALPHABET.length
+
+/** A new random setup code, XXXX-XXXX, from the platform's secure random numbers. */
+export function newSetupCode(random: (buf: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> = (buf) => crypto.getRandomValues(buf)): string {
+  const buf = new Uint8Array(SETUP_CODE_LENGTH)
+  let code = ''
+  while (code.length < SETUP_CODE_LENGTH) {
+    for (const byte of random(buf)) {
+      if (byte < SETUP_CODE_BYTE_LIMIT && code.length < SETUP_CODE_LENGTH) code += SETUP_CODE_ALPHABET[byte % SETUP_CODE_ALPHABET.length]
+    }
+  }
+  return `${code.slice(0, 4)}-${code.slice(4)}`
+}
+
+/** A typed setup code as its 8 symbols (upper case, spaces and hyphens dropped), or null when it can't be one. */
+export function readSetupCode(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 32) return null
+  const code = value.toUpperCase().replace(/[\s-]/g, '')
+  return code.length === SETUP_CODE_LENGTH && [...code].every((ch) => SETUP_CODE_ALPHABET.includes(ch)) ? code : null
+}
+
+/**
+ * How a setup code is stored (private.pin_reset_tokens.token_hash): keyed, unlike the 256-bit link tokens, so a copy of
+ * the database can't be searched for a short code. The key is the service-role key. Throws for a value that isn't a code.
+ */
+export async function setupCodeHash(code: string, key: string): Promise<string> {
+  const read = readSetupCode(code)
+  if (!read) throw new Error('Not a setup code.')
+  return keyedHash(`setup:${read}`, key)
+}
 
 /** The words for a refused new PIN. TAKEN says nothing about whose PIN it is. */
 export const NEW_PIN_SHAPE = `A PIN is ${PIN_LENGTH} numbers.`

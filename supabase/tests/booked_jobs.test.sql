@@ -366,14 +366,18 @@ select ok(not has_function_privilege(r, f, 'execute'), r || ' can''t execute ' |
 from (values ('private.yard_today()'), ('private.check_booked_day(date)')) v (f),
      (values ('public'), ('anon'), ('authenticated')) w (r);
 
--- 8. RJ's demo reset still works, and every sample job is ready now -------------------------------------------------
+-- 8. Every sample job (private.seed_tasks, local stack only since 20261212000000) is ready now ------------------------
 insert into auth.users (id, email, created_at)
 select ('eeeeeeee-1400-4000-8000-00000000000' || i)::uuid, 'bsample' || i || '@groomersbay.test', now() from generate_series(1, 9) i;
 insert into public.staff (id, login, name, role, rank)
 select ('eeeeeeee-1400-4000-8000-00000000000' || i)::uuid, 'bsample' || i, n, r::public.staff_role, private.rank_for(r::public.staff_role)
 from (values (1, 'RJ', 'gm'), (2, 'Tracy', 'manager'), (3, 'Rosie', 'sales'), (4, 'Martin', 'sales'), (5, 'Kiz', 'sales'),
              (6, 'Jean', 'sales'), (7, 'Tama', 'sales'), (8, 'Eyad', 'groomer'), (9, 'Charlie', 'groomer')) s (i, n, r);
-select is(pg_temp.try_as('eeeeeeee-1400-4000-8000-000000000001', $$select public.reset_demo()$$), 'ok', 'RJ''s demo reset runs');
+delete from public.task_log where target_staff_id is null;
+delete from public.tasks where true;
+delete from public.cars where true;
+select private.seed_cars();
+select private.seed_tasks();
 select is((select count(*)::int from public.tasks), 45, 'the sample jobs are back');
 select is((select count(*)::int from public.tasks where scheduled_for is not null), 0, 'and none of them is booked');
 

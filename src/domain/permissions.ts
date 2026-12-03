@@ -1,4 +1,4 @@
-import { isNewPin, PIN_LENGTH, WORK_EMAIL } from '../../supabase/functions/_shared/guard.ts'
+import { isNewPin, isWeakPin, PIN_LENGTH, WEAK_PIN, WORK_EMAIL } from '../../supabase/functions/_shared/guard.ts'
 import type { CarStatus, Role, Staff, Task } from './types.ts'
 
 /**
@@ -44,7 +44,7 @@ export function can(staff: Staff, action: Action): boolean {
   return action === 'createTask' ? !isGroomer : isGroomer
 }
 
-/** RJ's "Reset demo data" (button and reset_demo), and the admin's. Only while demo mode is on. */
+/** RJ's "Reset demo data", and the admin's. The demo build only: a Supabase board has no reset (Phase 24). */
 export const canResetDemo = (staff: Staff): boolean => staff.role === 'gm' || isAdmin(staff)
 
 /** Tracy and RJ put an In progress job back in the queue or give it to another groomer (Phase 8). Same rule as release_task. */
@@ -124,14 +124,14 @@ export function staffChangeProblem(
   return null
 }
 
-/** Same as log_pin_reset in the database: a reset PIN is a way into that login, so only for people you outrank. */
+/** Same as issue_setup_code in the database: a setup code is a way into that login, so only for people you outrank. */
 export function pinResetProblem(me: Staff, target: Staff | undefined): string | null {
   if (!isBoss(me)) return 'You are not allowed to do that.'
-  if (!target?.active) return 'Only an active login can get a new PIN.'
+  if (!target?.active) return 'Only an active login can get a setup code.'
   // Your own PIN changes with Change PIN, which asks for the old one: an unlocked screen isn't enough.
   if (target.id === me.id) return 'Use Change PIN on your Profile.'
   if (isAdmin(target)) return ADMIN_PROBLEM
-  if (!canActOn(me, target)) return "Only a general manager can reset a manager's PIN."
+  if (!canActOn(me, target)) return 'Only a general manager can give a manager a setup code.'
   return null
 }
 
@@ -167,10 +167,14 @@ export function ownWorkEmailProblem(me: Staff, targetId: string): string | null 
   return isAdmin(me) ? ADMIN_PROBLEM : OWN_EMAIL_PROBLEM
 }
 
-/** Change PIN: exactly PIN_LENGTH (8) digits, typed the same twice, and not the PIN they have now. manage-staff checks it again. */
+/**
+ * A new PIN (Change PIN, Forgot PIN, setup): exactly PIN_LENGTH (8) digits, typed the same twice, not the PIN they have
+ * now, and not a date, a repeat or a run. The functions check it again.
+ */
 export function newPinProblem(newPin: string, again: string, oldPin: string): string | null {
   if (!isNewPin(newPin)) return `A PIN is ${PIN_LENGTH} numbers.`
   if (newPin !== again) return "The new PINs don't match."
   if (newPin === oldPin) return "That's your PIN now. Choose a different one."
+  if (isWeakPin(newPin)) return WEAK_PIN
   return null
 }

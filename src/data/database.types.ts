@@ -402,9 +402,6 @@ isOneToOne: false
 "delete_task_photo":
 { Args: { "p_path": string }; Returns: (string)[]
                            },
-"demo_mode":
-{ Args: Record<PropertyKey, never>; Returns: boolean
-                           },
 "end_sessions":
 { Args: { "p_user": string }; Returns: undefined
                            },
@@ -421,8 +418,8 @@ isOneToOne: false
 "finish_task":
 { Args: { "p_flagged"?: boolean,"p_note"?: string,"p_task": string }; Returns: undefined
                            },
-"log_pin_reset":
-{ Args: { "p_staff": string }; Returns: undefined
+"issue_setup_code":
+{ Args: { "p_code_hash": string,"p_staff": string }; Returns: undefined
                            },
 "mark_feedback_seen":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -462,9 +459,6 @@ isOneToOne: false
                            },
 "reply_feedback":
 { Args: { "p_body": string,"p_feedback": string }; Returns: undefined
-                           },
-"reset_demo":
-{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "save_car":
 { Args: { "p_body_type"?: string,"p_colour": string,"p_is_new"?: boolean,"p_make": string,"p_note"?: string,"p_rego": string,"p_slot"?: string,"p_yard"?: string }; Returns: undefined
@@ -509,6 +503,9 @@ isOneToOne: false
               "email": string,"outcome": string,"staff_id": string
             }[]
                            },
+"staff_not_set_up":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
 "start_task":
 { Args: { "p_task": string }; Returns: undefined
                            },
@@ -522,7 +519,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "car_status": "needs_groom"|"ready"|"sold"|"on_hold","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"
+            "car_status": "needs_groom"|"ready"|"sold"|"on_hold","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed"|"setup_code","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -642,7 +639,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "car_status": ["needs_groom", "ready", "sold", "on_hold"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other"]
+            "car_status": ["needs_groom", "ready", "sold", "on_hold"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed", "setup_code"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other"]
           }
         }
 } as const

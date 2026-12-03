@@ -4,7 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router'
 import { can, canManageStaff, isAdmin } from '../domain/permissions.ts'
 import type { ShiftStatus, Staff } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
-import { FeedbackInboxLink, NewReplyDot } from './FeedbackMenuBits.tsx'
+import { NewReplyDot } from './FeedbackMenuBits.tsx'
 import Logo from './Logo.tsx'
 import RegoSearch from './RegoSearch.tsx'
 import { useFeedbackSignals } from '../lib/feedbackSignals.ts'
@@ -97,7 +97,7 @@ function AccountMenu({ me }: { me: Staff }) {
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const isGroomer = me.role === 'groomer'
-  const { canRead, unseen } = useFeedbackSignals(me)
+  const { unseen } = useFeedbackSignals(me)
   const shift = SHIFTS.find(([v]) => v === me.shiftStatus)?.[1]
   const close = () => setOpen(false)
   const wrapper = useRef<HTMLDivElement>(null)
@@ -179,7 +179,6 @@ function AccountMenu({ me }: { me: Staff }) {
             <SlidersHorizontal className="mr-3 size-5 text-ink-muted" aria-hidden />
             Settings
           </Link>
-          <FeedbackInboxLink canRead={canRead} close={close} className={item} />
           <div role="separator" className="my-1 border-t border-line" />
           <button type="button" onClick={() => void signOut()} className={item}>
             <LogOut className="mr-3 size-5 text-ink-muted" aria-hidden />

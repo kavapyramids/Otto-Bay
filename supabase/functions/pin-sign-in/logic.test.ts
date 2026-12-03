@@ -4,16 +4,17 @@ import { PIN_ONLY_CLOSED, readSignIn, refusalFor, TOO_MANY, WRONG } from './logi
 describe('readSignIn', () => {
   it('PIN only when no email is given', () => {
     expect(readSignIn({ pin: '12345678' })).toEqual({ pin: '12345678', email: null })
-    expect(readSignIn({ pin: '123456', email: null })).toEqual({ pin: '123456', email: null })
+    expect(readSignIn({ pin: '87654321', email: null })).toEqual({ pin: '87654321', email: null })
   })
 
   it('trims and lower-cases the work email, as staff_emails stores it', () => {
     expect(readSignIn({ pin: '12345678', email: '  Rosie@Example.CO.NZ ' })).toEqual({ pin: '12345678', email: 'rosie@example.co.nz' })
   })
 
-  it('the 6-to-8 rule applies with an email too', () => {
-    expect(readSignIn({ pin: '123456', email: 'a@b.nz' })).toEqual({ pin: '123456', email: 'a@b.nz' })
-    expect(readSignIn({ pin: '12345', email: 'a@b.nz' })).toBe('wrong')
+  it('a 6-number PIN no longer signs in, with or without an email (not counted as a try)', () => {
+    expect(readSignIn({ pin: '123456' })).toBe('wrong')
+    expect(readSignIn({ pin: '123456', email: 'a@b.nz' })).toBe('wrong')
+    expect(readSignIn({ pin: '12345678', email: 'a@b.nz' })).toEqual({ pin: '12345678', email: 'a@b.nz' })
   })
 
   it('a PIN or email that cannot be anyone\'s gets the same answer as a wrong PIN', () => {

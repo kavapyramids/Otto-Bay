@@ -31,20 +31,18 @@ const note = (over: Partial<CarNote> = {}): CarNote => ({ id: 'n1', body: 'Dent 
 
 interface Options {
   who?: string
-  enabled?: boolean
   notes?: CarNote[]
   inYard?: boolean
   hideWhenEmpty?: boolean
   photoResults?: CarNotePhotoResult[]
 }
 
-function setup({ who = 'eyad', enabled = true, notes = [], inYard = true, hideWhenEmpty = false, photoResults = [] }: Options = {}) {
+function setup({ who = 'eyad', notes = [], inYard = true, hideWhenEmpty = false, photoResults = [] }: Options = {}) {
   let list = notes
   const results = [...photoResults]
   const store = {
     load: async () => STATE,
     subscribe: () => () => {},
-    carNotesEnabled: vi.fn(async () => enabled),
     carNotesFor: vi.fn(async () => list),
     addCarNote: vi.fn(async (_s: string, _r: string, body: string) => {
       list = [note({ id: 'new', body }), ...list]
@@ -72,18 +70,16 @@ function setup({ who = 'eyad', enabled = true, notes = [], inYard = true, hideWh
 const jpeg = (name = 'a.jpg') => new File(['x'], name, { type: 'image/jpeg' })
 
 describe('CarNotes', () => {
-  it('draws nothing at all while car notes are switched off', async () => {
-    const { store, container } = setup({ enabled: false })
-    await waitFor(() => expect(store.carNotesEnabled).toHaveBeenCalled())
-    await new Promise((r) => setTimeout(r, 20))
-    expect(container.textContent).toBe('')
-    expect(store.carNotesFor).not.toHaveBeenCalled()
+  it("loads the car's notes straight away: there is no switch to ask first", async () => {
+    const { store } = setup()
+    await waitFor(() => expect(store.carNotesFor).toHaveBeenCalledWith('eyad', 'GBA101'))
+    expect(await screen.findByRole('heading', { name: 'Damage notes' })).toBeTruthy()
   })
 
   it('lists a car\'s notes with who and when, and photo thumbnails', async () => {
     setup({ notes: [note({ photoPaths: ['n1/a.jpg'] }), note({ id: 'n2', body: 'Scratch on bonnet', authorName: 'Rosie', mine: false })] })
     expect(await screen.findByRole('heading', { name: 'Damage notes' })).toBeTruthy()
-    expect(screen.getByText('Dent on rear door')).toBeTruthy()
+    expect(await screen.findByText('Dent on rear door')).toBeTruthy()
     expect(screen.getByText(/Rosie, /)).toBeTruthy()
     expect(await screen.findByRole('button', { name: /open photo 1 of 1 for damage note on GBA101/i })).toBeTruthy()
   })

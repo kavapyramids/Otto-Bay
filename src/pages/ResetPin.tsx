@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
+import { NewPinFields } from '../components/NewPinFields.tsx'
 import { BTN_MAIN } from '../components/TaskCard.tsx'
 import { NOT_IN_DEMO } from '../data/backend.ts'
 import { newPinProblem } from '../domain/permissions.ts'
@@ -92,26 +93,7 @@ export default function ResetPin() {
   }
   return page(
     <form onSubmit={submit} className="space-y-4">
-      {[
-        { name: 'new', label: 'New PIN' },
-        { name: 'again', label: 'New PIN again' },
-      ].map((f) => (
-        <label key={f.name} className="grid gap-1">
-          <span className="label">{f.label}</span>
-          <input
-            name={f.name}
-            type="password"
-            inputMode="numeric"
-            autoComplete="new-password"
-            pattern={`[0-9]{${PIN_LENGTH}}`}
-            minLength={PIN_LENGTH}
-            maxLength={PIN_LENGTH}
-            required
-            autoFocus={f.name === 'new'}
-            className="w-full font-mono text-2xl tracking-[0.3em]"
-          />
-        </label>
-      ))}
+      <NewPinFields autoFocus />
       <p className="text-sm text-ink-muted">{PIN_LENGTH} numbers that nobody else uses.</p>
       <Captcha onToken={setCaptcha} resetKey={tries} />
       <p ref={problemRef} role="status" tabIndex={-1} className="font-semibold text-alert outline-none empty:hidden">

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { switchPerson } from './helpers.ts'
 
-/** Phase 7, task 2: Tracy and RJ manage staff (demo mode, so no PINs). */
+/** Phase 7, task 2: Tracy and RJ manage staff (demo mode: setup codes work, there is no PIN check). */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
@@ -23,7 +23,8 @@ test('RJ adds someone, who can then sign in; turning them off takes them off the
   await page.getByLabel('First name').fill('Ana')
   await page.getByLabel('Role').selectOption('sales')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByText('Ana is added. The demo has no PINs')).toBeVisible()
+  await expect(page.getByText('Ana is added.')).toBeVisible()
+  await expect(page.getByRole('img', { name: /^Setup code/ })).toBeVisible()
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.getByText('Ana is added.')).toHaveCount(0)
 

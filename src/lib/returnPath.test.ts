@@ -19,7 +19,7 @@ describe('safeReturnPath', () => {
   })
 
   it('never returns to the Forgot PIN page, or to the start itself', () => {
-    for (const bad of ['/reset-pin', '/reset-pin/', '/reset-pin#abc', '/reset-pin?x=1', '/']) expect(safeReturnPath(bad), bad).toBeNull()
+    for (const bad of ['/reset-pin', '/reset-pin/', '/reset-pin#abc', '/reset-pin?x=1', '/setup', '/setup#a', '/']) expect(safeReturnPath(bad), bad).toBeNull()
   })
 
   it('cannot reach the Forgot PIN page by case or percent-encoding', () => {

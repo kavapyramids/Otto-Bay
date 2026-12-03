@@ -6,7 +6,7 @@ import type { Staff } from './types.ts'
 
 /**
  * Damage notes on cars (Phase 16). A note is for the mechanic: what and where. Same rules and words as add_car_note,
- * add_car_note_photo and delete_car_note in the database. Switched off on live until the paid plan (car_notes_enabled).
+ * add_car_note_photo and delete_car_note in the database. Always on (no switch since Phase 24).
  */
 export interface CarNote {
   id: string

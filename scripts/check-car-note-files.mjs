@@ -5,17 +5,16 @@
 //   node scripts/check-car-note-files.mjs
 // It reads the local URL and keys from `supabase status` and refuses anything that isn't 127.0.0.1 or localhost. It makes
 // its own throwaway logins (first names, .test emails) and a made-up rego, never prints a key, and removes everything it
-// made at the end. It switches car notes on while it runs and off again at the end, even when a step fails or it is
-// stopped with Ctrl-C (the same clean-up runs).
+// made at the end, even when a step fails or it is stopped with Ctrl-C (the same clean-up runs).
 // Part B drops the guard for a moment (as the local superuser) to show what gets through without it, then puts it back
-// by applying the committed migration (git show HEAD:, so commit it first). Job photos are run through the same flow
-// without and with the guard, including copies and moves between job-photos and a throwaway bucket.
+// exactly as it was before the run (its definition is read from the database first). Job photos are run through the same
+// flow without and with the guard, including copies and moves between job-photos and a throwaway bucket.
+// Car notes have no switch since 20261212000000_remove_switches.sql: they are on whenever the guard and the bucket are.
 // Re-run this after any Storage upgrade before relying on the guard: it leans on how Storage writes its rows.
-// Last proved 3 Dec 2026 (33 of 33) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
+// Last proved 3 Dec 2026 (32 of 32, with no car notes switch) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
 // first written against CLI 2.122.0 (Storage v1.84.19, Postgres 17.11.0.006).
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
-import { fileURLToPath } from 'node:url';
 import { createClient } from '@supabase/supabase-js';
 
 const status = spawnSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8' });
@@ -33,13 +32,6 @@ if (!['127.0.0.1', 'localhost'].includes(host) || !env.SERVICE_ROLE_KEY || !env.
   process.exit(1);
 }
 const DB = 'supabase_db_groomers-bay';
-const guardFile = spawnSync('git', ['show', 'HEAD:supabase/migrations/20261207000100_car_note_file_guard.sql'],
-  { encoding: 'utf8', cwd: fileURLToPath(new URL('..', import.meta.url)) });
-if (guardFile.status !== 0 || !guardFile.stdout.includes('create trigger car_note_file_guard')) {
-  console.error('Could not read the guard migration from git (HEAD).');
-  process.exit(1);
-}
-const GUARD_SQL = guardFile.stdout;
 const BUCKET = 'car-note-photos';
 const JOBS = 'job-photos';
 
@@ -102,7 +94,6 @@ const opts = { contentType: 'image/jpeg' };
 const filesIn = (folder) => Number(psql(`select count(*) from storage.objects where bucket_id = '${BUCKET}' and name like '${folder}/%'`));
 const todayFor = (who) => Number(psql(`select count(*) from storage.objects where bucket_id = '${BUCKET}'
   and coalesce(owner_id, owner::text) = '${who.id}' and created_at >= (private.yard_today()::timestamp at time zone 'Pacific/Auckland')`));
-const setSwitch = (on) => psql(`update private.settings set car_notes = ${on};`);
 const guardPresent = () => psql(`select count(*) from pg_trigger where tgrelid = 'storage.objects'::regclass and tgname = 'car_note_file_guard'`) === '1';
 
 async function addNote(who, body) {
@@ -171,9 +162,10 @@ async function jobPhotoFlow(groomer, sales, manager) {
 
 let carNotesOnDef = null;
 let swapped = false;
+// The guard as it was before the run, put back after Part B (and by the clean-up if a step fails in between).
+let guardSql = null;
 
-// Puts everything back: car_notes_on, the guard (from git), the switch off, and every login, file, note, job, car and
-// bucket this run made. Runs once, at the end or on Ctrl-C, and nothing else touches the database after it starts.
+// Puts everything back: car_notes_on, the guard, and every login, file, note, job, car and bucket this run made. Runs once, at the end or on Ctrl-C, and nothing else touches the database after it starts.
 let cleaning = null;
 function cleanUp() {
   stopping = true;
@@ -182,16 +174,15 @@ function cleanUp() {
     const guardBack = () => sql(`select count(*) from pg_trigger where tgrelid = 'storage.objects'::regclass and tgname = 'car_note_file_guard'`) === '1';
     try {
       if (swapped && carNotesOnDef) sql(carNotesOnDef);
-      if (!guardBack()) {
+      if (!guardBack() && guardSql) {
         psqlAs('supabase_admin', 'drop function if exists private.car_note_file_guard();', true);
-        sql(`begin;\n${GUARD_SQL}\ncommit;`);
+        sql(guardSql);
       }
     } catch (e) {
       failed += 1;
       console.log(`FAIL: could not put the guard back (${e instanceof Error ? e.message.split('\n')[0] : 'error'})`);
     }
     try {
-      sql('update private.settings set car_notes = false;');
       const list = made.map((x) => `'${x}'`).join(', ') || "''";
       const leftovers = sql(`select bucket_id || '|' || name from storage.objects where coalesce(owner_id, owner::text) in (${list})
         or name like any (select t.id::text || '/%' from public.tasks t where t.created_by in (${list}))
@@ -211,7 +202,7 @@ function cleanUp() {
       const left = sql(`select count(*) from storage.objects where coalesce(owner_id, owner::text) in (${list}) or bucket_id = '${OTHER}'`);
       const bucketLeft = sql(`select count(*) from storage.buckets where id = '${OTHER}'`);
       console.log(`Clean-up: ${made.length} test logins and their files removed${left === '0' ? '' : ` (${left} files left!)`};`
-        + ` throwaway bucket ${bucketLeft === '0' ? 'removed' : 'LEFT'}; car notes switched off; guard ${guardBack() ? 'in place' : 'MISSING'}.`);
+        + ` throwaway bucket ${bucketLeft === '0' ? 'removed' : 'LEFT'}; guard ${guardBack() ? 'in place' : 'MISSING'}.`);
     } catch (e) {
       failed += 1;
       console.log(`FAIL: clean-up (${e instanceof Error ? e.message.split('\n')[0] : 'error'})`);
@@ -232,27 +223,32 @@ try {
   const sam = await makeLogin('Sam', 'sales', 1);
   const mia = await makeLogin('Mia', 'manager', 2);
   psql(`insert into public.cars (rego, make, colour) values ('${rego}', 'Toyota', 'Silver');`);
-  setSwitch(true);
   const otherBucket = await admin.storage.createBucket(OTHER, { public: false });
   if (otherBucket.error) throw new Error(`createBucket (${otherBucket.error.message})`);
   otherMade = true;
   check(guardPresent(), 'setup: the guard trigger is in place (from the migrations)');
+  guardSql = `begin;
+${psql(`select pg_get_functiondef('private.car_note_file_guard()'::regprocedure);`)};
+revoke execute on function private.car_note_file_guard() from public, anon, authenticated, service_role;
+create trigger car_note_file_guard before insert or update on storage.objects
+  for each row execute function private.car_note_file_guard();
+commit;`;
 
   // ---- Part B: without the guard (dropped as the local superuser) ----------------------------------------------------
   psqlAs('supabase_admin', 'drop trigger car_note_file_guard on storage.objects; drop function private.car_note_file_guard();');
   check(!guardPresent(), 'B: the guard is dropped for this part');
   const enabledNoGuard = await jess.c.rpc('car_notes_enabled');
-  check(enabledNoGuard.data === false, 'B: with the switch on but no guard, car_notes_enabled() is false', `got ${enabledNoGuard.data}`);
+  check(enabledNoGuard.data === false, 'B: with no guard, car_notes_enabled() is false', `got ${enabledNoGuard.data}`);
   const sealedNote = psql(`insert into public.car_notes (rego, body, created_by) values ('${rego}', 'Sealed', '${jess.id}') returning id;`);
   check(Boolean((await upload(jess, fileName(sealedNote))).error), 'B: and an upload is refused: the feature stays off without its guard');
   check(Boolean((await jess.c.rpc('add_car_note', { p_rego: rego, p_body: 'No guard' })).error), 'B: so is a new note');
   const jobsBefore = await jobPhotoFlow(jess, sam, mia);
   console.log(`   job photos without the guard: ${jobsBefore}`);
 
-  // To show what the guard stops, open the policies as if the guard didn't matter (car_notes_on = the switch alone).
+  // To show what the guard stops, open the policies as if the guard didn't matter (car_notes_on always true).
   carNotesOnDef = `${psql(`select pg_get_functiondef('private.car_notes_on()'::regprocedure);`)};`;
   psql(`create or replace function private.car_notes_on() returns boolean language sql stable security definer set search_path = '' as $$
-          select coalesce((select s.car_notes from private.settings s), false); $$;`);
+          select true; $$;`);
   swapped = true;
 
   const raceNote = await addNote(kim, 'B race');
@@ -272,14 +268,6 @@ try {
   const lateToken = await mint(kim, lateName);
   psql(`update public.car_notes set created_at = now() - interval '21 minutes' where id = '${lateNote}';`);
   note(!(await sendWithLink(kim, lateName, lateToken)).error, 'a signed upload link used when the note is 21 minutes old');
-
-  const offNote = await addNote(kim, 'B off');
-  const offName = fileName(offNote);
-  const offToken = await mint(kim, offName);
-  setSwitch(false);
-  const offTry = await sendWithLink(kim, offName, offToken);
-  setSwitch(true);
-  note(!offTry.error, 'a signed upload link used after car notes are switched off');
 
   const outNote = await addNote(kim, 'B turned off');
   const outName = fileName(outNote);
@@ -319,14 +307,14 @@ try {
   const pngCopy = await kim.c.storage.from(BUCKET).copy(src, fileName(pngNote), { copyMetadata: false, metadata: { mimetype: 'image/png' } });
   note(!pngCopy.error && filesIn(pngNote) === 1, 'a copy into a note\'s folder that says it is a PNG', pngCopy.error?.message ?? 'it landed');
 
-  // Put the guard back exactly as the migration makes it.
+  // Put the guard back exactly as it was.
   psql(carNotesOnDef);
   swapped = false;
-  psql(`begin;\n${GUARD_SQL}\ncommit;`);
-  check(guardPresent(), 'B: the guard is back, from the committed migration (git show HEAD)');
+  psql(guardSql);
+  check(guardPresent(), 'B: the guard is back, as it was before the run');
 
   // ---- Part A: with the guard ------------------------------------------------------------------------------------------
-  check((await jess.c.rpc('car_notes_enabled')).data === true, 'A: with the switch on and the guard in place, car_notes_enabled() is true');
+  check((await jess.c.rpc('car_notes_enabled')).data === true, 'A: with the guard in place, car_notes_enabled() is true');
   // Disabled rather than dropped (only the table's owner or a superuser can do that, so not in pgTAP). Rolled back.
   const kinds = psqlAs('supabase_admin', `begin;
     alter table storage.objects disable trigger car_note_file_guard; select private.car_notes_on();
@@ -385,14 +373,6 @@ try {
   psql(`update public.car_notes set created_at = now() - interval '21 minutes' where id = '${n4}';`);
   const lateUse = await sendWithLink(jess, late, lateTok);
   check(Boolean(lateUse.error) && filesIn(n4) === 0, 'A: a signed upload link used when the note is 21 minutes old is refused', lateUse.error?.message);
-
-  const n5 = await addNote(jess, 'Switched off');
-  const off = fileName(n5);
-  const offTok = await mint(jess, off);
-  setSwitch(false);
-  const offUse = await sendWithLink(jess, off, offTok);
-  setSwitch(true);
-  check(Boolean(offUse.error) && filesIn(n5) === 0, 'A: a signed upload link used after car notes are switched off is refused', offUse.error?.message);
 
   const n6 = await addNote(jess, 'Turned off');
   const out = fileName(n6);

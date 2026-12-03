@@ -266,3 +266,10 @@ One branch and one PR per piece, as the project rules say; Karlos merges each be
 - The local stack and every check that needs it (no Docker). Typecheck and tests were not run (docs-only change).
 - The exact list of generator-emitted functions and tables (item 1) is inferred by comparing migrations with the hand file; the generator may differ.
 - The Supabase CLI v3 behaviour of `start -x`, `test db` and the images started was not documented in the sources read; it is marked unverified above.
+
+## Phase 23 done
+- Merged as PR #46 on 3 Dec 2026, merge commit `e39822c`.
+- Production deployment READY; `/`, `/office` and `/groomer` checked on the Ottobay address.
+- No migration applied and no Edge Function deployed in this phase.
+- Demo mode left on.
+- Next: Phase 24, first-time sign-in with a setup code (`phase-24.md`).

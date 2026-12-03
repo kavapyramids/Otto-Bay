@@ -147,7 +147,7 @@ select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.update_staff('bbbbbbbb-0000-4000-8000-000000000001', 'Gee Two', 'gm')$$), 'ok', 'admin changes a general manager');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
-  $$select public.log_pin_reset('bbbbbbbb-0000-4000-8000-000000000001')$$), 'ok', 'admin resets a general manager''s PIN');
+  $$select public.issue_setup_code('bbbbbbbb-0000-4000-8000-000000000001', repeat('a', 64))$$), 'ok', 'admin resets a general manager''s PIN');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.add_staff('cccccccc-0000-4000-8000-000000000001', 'tnewone', 'Newbie', 'manager')$$), 'ok', 'admin adds a manager');
 -- The Storage API sets this before it deletes; the delete policy then decides.
@@ -163,12 +163,6 @@ select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
 select is((select count(*)::int from storage.objects where name = 'dddddddd-0000-4000-8000-000000000001/eeeeeeee-0000-4000-8000-000000000001.jpg'), 0,
   'the job photo is gone');
 reset storage.allow_delete_query;
-update private.settings set demo_mode = false;
-select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.reset_demo()$$),
-  'P0001: Demo reset is off on this board.', 'admin gets past the demo reset''s role check');
-select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000002', $$select public.reset_demo()$$),
-  '42501: You are not allowed to do that.', 'a manager still can''t reset the demo');
-update private.settings set demo_mode = true;
 
 -- The other roles are unchanged.
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000003',
@@ -177,7 +171,7 @@ select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000002',
   $$select public.update_staff('bbbbbbbb-0000-4000-8000-000000000001', 'Gee', 'gm')$$),
   'P0001: Only a general manager can change or appoint managers.', 'a manager still can''t change a general manager');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
-  $$select public.log_pin_reset('bbbbbbbb-0000-4000-8000-000000000002')$$), 'ok', 'a general manager still resets a manager''s PIN');
+  $$select public.issue_setup_code('bbbbbbbb-0000-4000-8000-000000000002', repeat('b', 64))$$), 'ok', 'a general manager still resets a manager''s PIN');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
   $$select public.claim_task('dddddddd-0000-4000-8000-000000000002')$$), 'ok', 'a groomer still claims an Any groomer job');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
@@ -228,12 +222,12 @@ select is(pg_temp.try_as(who, format('select public.set_work_email(%L, %L)', 'aa
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('bbbbbbbb-0000-4000-8000-000000000002', 'a branch manager'),
              ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label);
-select is(pg_temp.try_as(who, format('select public.log_pin_reset(%L)', 'aaaaaaaa-0000-4000-8000-000000000001')),
-  '42501: This login is managed by KP Enterprise.', 'log_pin_reset refuses an admin: ' || label)
+select is(pg_temp.try_as(who, format('select public.issue_setup_code(%L, repeat(%L, 64))', 'aaaaaaaa-0000-4000-8000-000000000001', 'a')),
+  '42501: This login is managed by KP Enterprise.', 'issue_setup_code refuses an admin: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('bbbbbbbb-0000-4000-8000-000000000002', 'a branch manager'),
              ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin')) v (who, label);
-select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.log_pin_reset('aaaaaaaa-0000-4000-8000-000000000001')$$),
-  'P0001: Use Change PIN on your Profile.', 'log_pin_reset refuses the admin itself');
+select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.issue_setup_code('aaaaaaaa-0000-4000-8000-000000000001', repeat('a', 64))$$),
+  'P0001: Use Change PIN on your Profile.', 'issue_setup_code refuses the admin itself');
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', 'Sal', 'admin')),
   '42501: This login is managed by KP Enterprise.', 'update_staff refuses making someone an admin: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000001', 'an admin')) v (who, label);

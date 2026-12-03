@@ -1,4 +1,4 @@
--- Phase 16: damage notes with photos on cars, behind a switch that is off by default. pgTAP, run against the local
+-- Phase 16: damage notes with photos on cars (always on since 20261212000000_remove_switches.sql). pgTAP, run against the local
 -- stack only (never live), all inside one transaction that is rolled back. Run with `supabase test db`, or:
 --   docker exec -i supabase_db_groomers-bay psql -U postgres -v ON_ERROR_STOP=1 -f - < supabase/tests/car_notes.test.sql
 begin;
@@ -162,10 +162,10 @@ select is((select row(public, file_size_limit, allowed_mime_types)::text from st
 select is((select pg_get_constraintdef(oid) from pg_constraint where conname = 'car_note_photos_own_folder'),
   'CHECK (("left"(path, 37) = ((note_id)::text || ''/''::text)))', 'a photo row''s path is in its own note''s folder');
 select ok(exists (select 1 from pg_trigger where tgrelid = 'storage.objects'::regclass and tgname = 'car_note_file_guard'),
-  'the file guard trigger is in place (20261207000100), so the switch alone decides');
-select is((select column_default from information_schema.columns where table_schema = 'private' and table_name = 'settings'
-           and column_name = 'car_notes'), 'false', 'the switch defaults to off');
-select is((select car_notes from private.settings), false, 'and is off');
+  'the file guard trigger is in place (20261207000100)');
+select hasnt_table('private', 'settings', 'there is no switch: private.settings is gone (20261212000000)');
+select ok((select prosrc !~ 'settings' from pg_proc where oid = f::regprocedure), f || ' reads no switch')
+from (values ('private.car_notes_on()'), ('private.check_car_notes_on()'), ('private.car_note_file_guard()')) v (f);
 select is(pg_get_function_result('public.car_notes_for(text)'::regprocedure),
   'TABLE(id uuid, body text, author_name text, created_at timestamp with time zone, mine boolean, photo_paths text[])',
   'car_notes_for gives the note columns');
@@ -173,46 +173,15 @@ select is(pg_get_function_result('public.add_car_note(text, text)'::regprocedure
 select is(pg_get_function_result('public.add_car_note_photo(uuid, text)'::regprocedure), 'void', 'add_car_note_photo returns nothing');
 select is(pg_get_function_result('public.delete_car_note(uuid)'::regprocedure), 'text[]', 'delete_car_note returns the photo paths');
 
--- 2. Switched off: nothing works and nothing shows -----------------------------------------------------------------
--- A note and a file put there by SQL, so there is something to hide.
--- (The file guard lets a file in only while car notes are on.)
-insert into public.car_notes (id, rego, body, created_by) values
-  ('dddddddd-1600-4000-8000-000000000001', 'TCN161', 'Hidden while off', 'cccccccc-1600-4000-8000-000000000001');
-update private.settings set car_notes = true;
-select pg_temp.put('cccccccc-1600-4000-8000-000000000001', 'dddddddd-1600-4000-8000-000000000001/eeeeeeee-1600-4000-8000-000000000001.jpg');
-update private.settings set car_notes = false;
-select is(pg_temp.val_as(who, 'select public.car_notes_enabled()::text'), 'false', 'car_notes_enabled is false for ' || label)
-from (values ('cccccccc-1600-4000-8000-000000000001'::uuid, 'a groomer'), ('cccccccc-1600-4000-8000-000000000005', 'the admin')) v (who, label);
-select is(pg_temp.add(who, 'TCN161', 'Dent on rear door'), 'P0001: Car notes aren''t switched on yet.', 'off: ' || label || ' can''t add a note')
+-- 2. No switch: car notes are on for everyone signed in (20261212000000) ------------------------------------------------
+select is(pg_temp.val_as(who, 'select public.car_notes_enabled()::text'), 'true', 'car_notes_enabled is true for ' || label)
 from (values ('cccccccc-1600-4000-8000-000000000001'::uuid, 'a groomer'), ('cccccccc-1600-4000-8000-000000000002', 'sales'),
              ('cccccccc-1600-4000-8000-000000000003', 'a manager'), ('cccccccc-1600-4000-8000-000000000004', 'a general manager'),
              ('cccccccc-1600-4000-8000-000000000005', 'the admin')) v (who, label);
-select is(pg_temp.attach('cccccccc-1600-4000-8000-000000000001', 'dddddddd-1600-4000-8000-000000000001',
-    'dddddddd-1600-4000-8000-000000000001/eeeeeeee-1600-4000-8000-000000000001.jpg'),
-  'P0001: Car notes aren''t switched on yet.', 'off: the author can''t list a photo');
-select is(pg_temp.try_as(who, $$select public.delete_car_note('dddddddd-1600-4000-8000-000000000001')$$),
-  'P0001: Car notes aren''t switched on yet.', 'off: ' || label || ' can''t delete a note')
-from (values ('cccccccc-1600-4000-8000-000000000003'::uuid, 'a manager'), ('cccccccc-1600-4000-8000-000000000005', 'the admin')) v (who, label);
-select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000001', 'dddddddd-1600-4000-8000-000000000001/eeeeeeee-1600-4000-8000-000000000002.jpg'),
-  '42501: Car notes aren''t switched on yet.', 'off: the author can''t upload a file');
-select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000001', 'dddddddd-1600-4000-8000-000000000001/eeeeeeee-1600-4000-8000-000000000002.jpg'),
-  'false', 'off: and the upload policy says no');
-select is(pg_temp.notes(who, 'TCN161'), '', 'off: ' || label || ' reads no notes')
-from (values ('cccccccc-1600-4000-8000-000000000001'::uuid, 'the author'), ('cccccccc-1600-4000-8000-000000000005', 'the admin')) v (who, label);
-select is(pg_temp.files_seen('cccccccc-1600-4000-8000-000000000005'), 0, 'off: nobody sees the files');
-set local storage.allow_delete_query = 'true';
-select is(pg_temp.try_as('cccccccc-1600-4000-8000-000000000005',
-  $$delete from storage.objects where bucket_id = 'car-note-photos'$$), 'ok', 'off: the admin''s file delete runs');
-select is(pg_temp.file_count('dddddddd-1600-4000-8000-000000000001/eeeeeeee-1600-4000-8000-000000000001.jpg'), 1,
-  'but deletes nothing');
-reset storage.allow_delete_query;
-select is((select count(*)::int from public.car_notes), 1, 'off: no note was added');
-delete from public.car_notes;
+select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000008', 'select coalesce(public.car_notes_enabled()::text, ''null'')'), 'null',
+  'and null for a login with no staff row');
 
--- 3. Switched on: everyone signed in adds a note ---------------------------------------------------------------------
--- The one statement that turns it on.
-update private.settings set car_notes = true;
-select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002', 'select public.car_notes_enabled()::text'), 'true', 'on: car_notes_enabled is true');
+-- 3. Everyone signed in adds a note -----------------------------------------------------------------------------------
 select is(pg_temp.add(who, 'TCN161', body), 'ok', label || ' adds a note')
 from (values ('cccccccc-1600-4000-8000-000000000001'::uuid, 'a groomer', 'Dent on rear door'),
              ('cccccccc-1600-4000-8000-000000000002', 'sales', 'Scratch on bonnet'),
@@ -534,25 +503,13 @@ select is(pg_temp.add('cccccccc-1600-4000-8000-000000000001', 'TCN162', 'Back ag
 select is(pg_temp.notes('cccccccc-1600-4000-8000-000000000002', 'TCN162'), 'Gus: Back again #0 | Gus: Lower case rego #0',
   'with its old note still there');
 
--- 8. RJ's demo reset leaves notes and photos alone (they may be real while demo mode is on) -------------------------------
-create temp table before_reset on commit drop as
-  select (select md5(string_agg(n::text, ',' order by n.id)) from public.car_notes n) as n,
-         (select md5(string_agg(p::text, ',' order by p.id)) from public.car_note_photos p) as p,
-         (select count(*) from storage.objects where bucket_id = 'car-note-photos') as f;
--- The sample data needs its nine staff logins, as in feedback.test.sql.
-insert into auth.users (id, email, created_at)
-select ('eeeeeeee-1600-4000-8000-00000000000' || i)::uuid, 'nsample' || i || '@groomersbay.test', now() from generate_series(1, 9) i;
-insert into public.staff (id, login, name, role, rank)
-select ('eeeeeeee-1600-4000-8000-00000000000' || i)::uuid, 'nsample' || i, n, r::public.staff_role, private.rank_for(r::public.staff_role)
-from (values (1, 'RJ', 'gm'), (2, 'Tracy', 'manager'), (3, 'Rosie', 'sales'), (4, 'Martin', 'sales'), (5, 'Kiz', 'sales'),
-             (6, 'Jean', 'sales'), (7, 'Tama', 'sales'), (8, 'Eyad', 'groomer'), (9, 'Charlie', 'groomer')) s (i, n, r);
-update private.settings set demo_mode = true;
-select is(pg_temp.try_as('eeeeeeee-1600-4000-8000-000000000001', $$select public.reset_demo()$$), 'ok', 'RJ''s demo reset runs');
-select is((select row(
-    (select md5(string_agg(n::text, ',' order by n.id)) from public.car_notes n),
-    (select md5(string_agg(p::text, ',' order by p.id)) from public.car_note_photos p),
-    (select count(*) from storage.objects where bucket_id = 'car-note-photos'))::text),
-  (select row(n, p, f)::text from before_reset), 'and notes, photo rows and files are exactly as they were');
+-- 8. The demo switch and RJ's reset are gone from the database (20261212000000) -------------------------------------------
+select hasnt_function('public', 'reset_demo', 'public.reset_demo is gone');
+select hasnt_function('public', 'demo_mode', 'public.demo_mode is gone');
+select has_function('private', f, 'private.' || f || ' stays, for loading sample data on the local stack')
+from (values ('seed_cars'), ('seed_tasks')) v (f);
+select ok(not has_function_privilege(r, 'private.' || f || '()', 'execute'), r || ' can''t execute private.' || f)
+from (values ('public'), ('anon'), ('authenticated')) w (r), (values ('seed_cars'), ('seed_tasks')) v (f);
 
 -- 9. Rights --------------------------------------------------------------------------------------------------------------
 select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute ' || f)
@@ -590,21 +547,11 @@ from pg_policies where schemaname = 'storage' and tablename = 'objects' and poli
 select is((select count(*)::int from pg_policies where schemaname = 'storage' and tablename = 'objects' and policyname like '%car note%'), 3,
   'there are exactly three car-note file policies');
 
--- 10. Switched off again: hidden and refused once more -------------------------------------------------------------------
-update private.settings set car_notes = false;
-select is(pg_temp.notes('cccccccc-1600-4000-8000-000000000005', 'TCN162'), '', 'off again: notes are hidden');
-select is(pg_temp.files_seen('cccccccc-1600-4000-8000-000000000005'), 0, 'off again: files are hidden');
-select is(pg_temp.add('cccccccc-1600-4000-8000-000000000001', 'TCN162', 'Off again'), 'P0001: Car notes aren''t switched on yet.',
-  'off again: no new note');
-select is(pg_temp.try_as('cccccccc-1600-4000-8000-000000000005', format('select public.delete_car_note(%L)', pg_temp.nid('Back again'))),
-  'P0001: Car notes aren''t switched on yet.', 'off again: no delete');
-select is((select count(*)::int from public.car_notes where body = 'Back again'), 1, 'and the note is kept');
-
--- 11. The stored function bodies are pure ASCII ----------------------------------------------------------------------------
+-- 10. The stored function bodies are pure ASCII -----------------------------------------------------------------------------
 select ok((select prosrc !~ '[^\x01-\x7f]' from pg_proc where oid = f::regprocedure), f || ' is pure ASCII')
 from (values ('public.car_notes_enabled()'), ('public.add_car_note(text, text)'), ('public.add_car_note_photo(uuid, text)'),
              ('public.delete_car_note(uuid)'), ('public.car_notes_for(text)'), ('private.car_note_upload_ok(text)'),
-             ('private.check_car_notes_on()'), ('private.car_notes_on()')) v (f);
+             ('private.check_car_notes_on()'), ('private.car_notes_on()'), ('private.car_note_file_guard()')) v (f);
 
 select * from finish();
 rollback;

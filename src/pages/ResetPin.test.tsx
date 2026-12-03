@@ -48,9 +48,9 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
     open(`/reset-pin#${TOKEN}`, resetPin)
     expect(window.location.hash).toBe('')
     expect(window.location.pathname).toBe('/reset-pin')
-    await choose('12345678')
+    await choose('48261975')
     // No robot-check token in tests (no site key); the server refuses a reset without one.
-    expect(resetPin).toHaveBeenCalledWith(TOKEN, '12345678', undefined)
+    expect(resetPin).toHaveBeenCalledWith(TOKEN, '48261975', undefined)
     expect((await screen.findByRole('status')).textContent).toContain('Your PIN is changed.')
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/')
   })
@@ -67,10 +67,20 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
     }
   })
 
+  it('Suggest a PIN fills both boxes, and that PIN is the one sent', async () => {
+    const resetPin = vi.fn<Auth['resetPin']>(async () => {})
+    open(`/reset-pin#${TOKEN}`, resetPin)
+    await userEvent.click(screen.getByRole('button', { name: 'Suggest a PIN' }))
+    const pin = (screen.getByLabelText('New PIN') as HTMLInputElement).value
+    expect((screen.getByLabelText('New PIN again') as HTMLInputElement).value).toBe(pin)
+    await userEvent.click(screen.getByRole('button', { name: 'Change PIN' }))
+    expect(resetPin).toHaveBeenCalledWith(TOKEN, pin, undefined)
+  })
+
   it('checks the two PINs match and are 8 numbers before asking the server', async () => {
     const resetPin = vi.fn<Auth['resetPin']>(async () => {})
     open(`/reset-pin#${TOKEN}`, resetPin)
-    await choose('12345678', '12345679')
+    await choose('48261975', '48261976')
     expect((await screen.findByText("The new PINs don't match.")).getAttribute('role')).toBe('status')
     expect(resetPin).not.toHaveBeenCalled()
   })
@@ -79,7 +89,7 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
     open(`/reset-pin#${TOKEN}`, async () => {
       throw new Error('Choose a different PIN.')
     })
-    await choose('12345678')
+    await choose('48261975')
     const line = await screen.findByText('Choose a different PIN.')
     // The line was on the page before the words arrived, and a failed try puts focus on it.
     expect(line.getAttribute('role')).toBe('status')
