@@ -29,7 +29,7 @@ jobs:
 
   # The database rules (pgTAP) and the Storage proof, on a throwaway local Supabase stack. No secrets: the stack makes its
   # own keys. Nothing here touches the live project.
-  # Needs the full checkout with HEAD: the car-note proof restores a trigger with `git show HEAD:`. Keep it the last step.
+  # The car-note proof is the last step: it briefly drops the file guard trigger and puts it back.
   database:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -55,6 +55,6 @@ jobs:
           diff -u src/data/database.types.ts /tmp/database.types.ts
       - run: supabase test db
       - run: node scripts/check-claim-race.mjs
-      # Last: it briefly drops and puts back the car-note file guard trigger (it reads the migration from git HEAD).
+      # Last: it briefly drops the car-note file guard trigger and puts it back as it was.
       - run: npm ci
       - run: node scripts/check-car-note-files.mjs
