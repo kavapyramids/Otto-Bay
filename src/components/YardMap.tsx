@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
 import { NOTE_MAX, SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
@@ -46,7 +46,8 @@ export default function YardMap() {
   const focusCar = state.cars.find((c) => c.rego === focusRego)
   const yardId = params.get('yard') ?? focusCar?.yardId ?? state.yards[0].id
   const focusSlot = focusCar?.yardId === yardId ? focusCar.slot : params.get('slot')
-  const slots = state.slots.filter((s) => s.yardId === yardId)
+  const slots = useMemo(() => state.slots.filter((s) => s.yardId === yardId), [state.slots, yardId])
+  const sections = useMemo(() => state.sections.filter((s) => s.yardId === yardId), [state.sections, yardId])
   const yardName = state.yards.find((y) => y.id === yardId)?.name
   const editable = me !== null && can(me, 'editCars')
   const unparked = state.cars.filter((c) => c.yardId === null)
@@ -143,9 +144,9 @@ export default function YardMap() {
             )}
           </div>
           {asList ? (
-            <BayList slots={slots} sections={state.sections.filter((s) => s.yardId === yardId)} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
+            <BayList slots={slots} sections={sections} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
           ) : (
-            <BayMap key={yardId} fill slots={slots} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
+            <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
           )}
         </>
       )}

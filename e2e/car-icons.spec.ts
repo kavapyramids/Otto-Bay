@@ -31,22 +31,20 @@ test('the Ready list shows the icon with "colour make" in words', async ({ page 
   await expect(row.locator('svg[data-shape="suv"]')).toBeVisible()
 })
 
-test('an occupied bay draws its icon once the map is zoomed, clear of the rego, and the bay stays one button', async ({ page }) => {
+test('an occupied bay draws the car from above with its rego on it, and the bay stays one button', async ({ page }) => {
   await preferDrawnMap(page)
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
   const map = page.getByRole('group', { name: 'Moorhouse yard map' })
   await expect(map).toBeVisible()
-  await page.getByRole('button', { name: 'Zoom in' }).click()
-  await page.getByRole('button', { name: 'Zoom in' }).click()
   const bay = map.getByRole('button', { name: /^GBA303, Black ute,/ })
-  const icon = bay.locator('svg[data-shape="ute"]')
-  await expect(icon).toHaveCount(1)
-  await expect(icon).toHaveAttribute('aria-hidden', 'true')
-  const a = await icon.boundingBox()
-  const t = await bay.locator('text').boundingBox()
-  expect(a!.y + a!.height, 'icon sits above the rego').toBeLessThanOrEqual(t!.y + t!.height / 2)
-  // Empty bays have none.
-  await expect(map.getByRole('button', { name: /^Empty/ }).first().locator('svg')).toHaveCount(0)
+  // The car is drawn at every zoom (no side-view icon any more) and the rego is on the car, so it needs no zoom to read.
+  await expect(bay.locator('use[href="#carBody"]')).toHaveCount(1)
+  await expect(bay.locator('text')).toHaveText('GBA303')
+  await expect(bay.locator('svg[data-shape]')).toHaveCount(0)
+  // Empty bays show their number and no car.
+  const free = map.getByRole('button', { name: /^Empty/ }).first()
+  await expect(free.locator('use')).toHaveCount(0)
+  await expect(free.locator('text')).toHaveText(/^\d+$/)
 })

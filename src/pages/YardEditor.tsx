@@ -129,6 +129,7 @@ function LayoutForm({ yardId }: { yardId: string }) {
         {draft.slots.length ? (
           <BayMap
             slots={draft.slots}
+            sections={draft.sections}
             cars={state.cars}
             tasks={state.tasks}
             label={`Preview of ${draft.name}`}

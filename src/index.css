@@ -150,6 +150,70 @@
   --color-overdue-tint: #45161a;
   color-scheme: dark;
 }
+/*
+ * The yard map's two lots (Phase 25, docs/brand/brand-guide.md "Yard map lots"). The map is drawn on the lot that contrasts with the
+ * page: the dark asphalt lot in light mode, the pale concrete lot in dark mode. Same drawing both ways; only these change.
+ * The -o values are how strong each bit of texture is (0 hides it); they are not brand tokens.
+ */
+:root {
+  --lot-slab: #0e1b24;
+  --lot-line: #6f838c;
+  --lot-label: #9db0b8;
+  --lot-name: #ffffff;
+  --lot-select: #3cc8c4;
+  --lot-halo: #0e1b24;
+  --lot-kerb: #2f4450;
+  --lot-edge-on-dark: #ffffff;
+  --lot-edge-on-light: #1d1d1b;
+  --lot-patch-light-o: 0.09;
+  --lot-patch-dark-o: 0;
+  --lot-grain-light-o: 0.16;
+  --lot-grain-dark-o: 0.55;
+  --lot-oil-o: 0.55;
+  --lot-joint-o: 0;
+  --lot-crack-o: 0.38;
+  --lot-crack: #000000;
+  --lot-shadow-o: 0;
+}
+:root[data-theme='dark'] {
+  --lot-slab: #dce3e6;
+  --lot-line: #4e606a;
+  --lot-label: #2f4049;
+  --lot-name: #0e1b24;
+  --lot-select: #0a7c86;
+  --lot-halo: #ffffff;
+  --lot-kerb: #b3c0c6;
+  --lot-edge-on-dark: #0e1b24;
+  --lot-edge-on-light: #0e1b24;
+  --lot-patch-light-o: 0;
+  --lot-patch-dark-o: 0.22;
+  --lot-grain-light-o: 0;
+  --lot-grain-dark-o: 0.16;
+  --lot-oil-o: 0.4;
+  --lot-joint-o: 0.4;
+  --lot-crack-o: 0.5;
+  --lot-crack: #5b6b73;
+  --lot-shadow-o: 1;
+}
+/* Forced colours: the texture goes, the lines and words take the system colours, so the map is plain and still readable. */
+@media (forced-colors: active) {
+  .lot-deco {
+    display: none;
+  }
+  .lot-slab {
+    fill: Canvas;
+  }
+  .lot-lines {
+    stroke: CanvasText;
+  }
+  .lot-text {
+    fill: CanvasText;
+  }
+  .lot-rego {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+}
 /* The logo (components/Logo.tsx) is inline, coloured by these. They are the brand files' exact colours, not the UI tokens. */
 :root {
   --logo-ink: #0e1b24;

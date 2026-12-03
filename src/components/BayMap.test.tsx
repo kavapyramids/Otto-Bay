@@ -2,8 +2,8 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Slot } from '../domain/types.ts'
-import type { Car } from '../domain/types.ts'
+import { SECTIONS, SLOTS as SEED_SLOTS } from '../data/seed.ts'
+import type { Car, Slot, Task } from '../domain/types.ts'
 import BayMap from './BayMap.tsx'
 
 afterEach(cleanup)
@@ -162,105 +162,78 @@ describe('keyboard on the drawn yard map', () => {
 })
 
 const PARKED: Car = { rego: 'GBA101', make: 'Toyota Hilux', colour: 'White', yardId: 'y', slot: 'M1-1', status: 'needs_groom' }
-
-/** happy-dom has no layout: give the map's box a width so the icons' size threshold can be worked out. */
-function withBoxWidth(px: number) {
-  const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientWidth')
-  const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight')
-  Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => px })
-  Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => px / 2 })
-  return () => {
-    if (width) Object.defineProperty(HTMLElement.prototype, 'clientWidth', width)
-    if (height) Object.defineProperty(HTMLElement.prototype, 'clientHeight', height)
-  }
+const JOB: Task = {
+  id: 't1', type: 'Groom car', details: '', rego: 'GBA101', priority: null, startBy: null, doneBy: null, createdBy: 'tracy', createdAt: '2026-12-01T00:00:00Z',
+  status: 'queued', startedAt: null, finishedAt: null, finishNote: null, flagged: false, editedAt: null, assignedTo: 'rj', scheduledFor: null,
 }
+const showCar = (extra: Partial<Parameters<typeof BayMap>[0]> = {}) =>
+  render(<BayMap slots={SLOTS} cars={[PARKED]} tasks={[]} label="Test yard map" picked={null} onPick={vi.fn()} {...extra} />)
 
-describe('car icons in the bays', () => {
-  const drawn = () => document.querySelectorAll('svg svg[data-shape]').length
-  const showCar = () => render(<BayMap slots={SLOTS} cars={[PARKED]} tasks={[]} label="Test yard map" picked={null} onPick={vi.fn()} />)
-
-  it('are left out while the map is too small, and drawn once the Zoom in button has made them big enough', async () => {
-    const restore = withBoxWidth(70) // a fitted view is wider still: under 0.7 px a unit, so under 10px tall
-    try {
-      showCar()
-      expect(drawn()).toBe(0)
-      const user = userEvent.setup()
-      await user.click(screen.getByRole('button', { name: 'Zoom in' }))
-      expect(drawn()).toBe(0) // one step is not enough yet
-      await user.click(screen.getByRole('button', { name: 'Zoom in' }))
-      expect(drawn()).toBe(1)
-    } finally {
-      restore()
-    }
-  })
-
-  it('are drawn once zoomed enough, only in occupied bays, hidden from screen readers, with the rego still there', () => {
-    const restore = withBoxWidth(600)
-    try {
-      showCar()
-      expect(drawn()).toBe(1)
-      const bay = screen.getByRole('button', { name: /^GBA101, White ute, middle row 1, bay 1/ })
-      expect(bay.querySelector('svg[aria-hidden="true"]')).toBeTruthy()
-      expect(bay.querySelector('text')!.textContent).toBe('GBA101')
-      expect(bay.querySelector('svg[role="img"]')).toBeNull()
-    } finally {
-      restore()
-    }
-  })
-
-  it('are not drawn when the map has not been measured, and the bay still shows its rego', () => {
+describe('the new look of the bays', () => {
+  it('draws a parked car top-down in its bay, with its rego on it, and no separate icon', () => {
     showCar()
-    expect(drawn()).toBe(0)
-    expect(screen.getByRole('button', { name: /^GBA101,/ }).querySelector('text')!.textContent).toBe('GBA101')
+    const bay = screen.getByRole('button', { name: /^GBA101, White ute, middle row 1, bay 1/ })
+    expect(bay.querySelector('use[href="#carBody"]')).toBeTruthy()
+    expect(bay.querySelector('text')!.textContent).toBe('GBA101')
+    expect(document.querySelectorAll('svg[data-shape]').length).toBe(0)
   })
-})
 
-/** The frame the icon and rego are drawn in is turned a quarter turn on a vertical bay: undo that to compare with the badge. */
-function inFrame(bay: Element, at: { x: number; y: number }) {
-  const turn = bay.children[1].getAttribute('transform')?.match(/^rotate\(-90 ([\d.]+) ([\d.]+)\)$/)
-  if (!turn) return at
-  const [cx, cy] = [Number(turn[1]), Number(turn[2])]
-  return { x: cx - (at.y - cy), y: cy + (at.x - cx) }
-}
-const gap = (p: { x: number; y: number }, r: { x: number; y: number; w: number; h: number }) =>
-  Math.hypot(Math.max(r.x - p.x, 0, p.x - (r.x + r.w)), Math.max(r.y - p.y, 0, p.y - (r.y + r.h)))
+  it('shows the bay number on a free bay and not on a taken one', () => {
+    showCar()
+    const free = screen.getByRole('button', { name: /^Empty, middle row 1, bay 2/ })
+    expect(free.querySelector('text')!.textContent).toBe('2')
+    expect(screen.getByRole('button', { name: /^GBA101,/ }).querySelectorAll('text').length).toBe(1)
+  })
 
-describe('the rego and icon stay clear of the status badge', () => {
-  const BADGE_R = 7
-  const regos = ['GBA101', 'GBA1012', 'GBA10123']
-  const layoutOf = (vertical: boolean, rego: string) => {
-    const slot: Slot = { ...bay('V1', 0, 0), vertical }
-    const car: Car = { ...PARKED, rego, slot: 'V1' }
-    render(<BayMap slots={[slot]} cars={[car]} tasks={[]} label="Test yard map" picked={null} onPick={vi.fn()} />)
-    const el = screen.getByRole('button', { name: new RegExp(`^${rego},`) })
-    const badge = el.children[2].querySelector('circle')!
-    const text = el.querySelector('text')!
-    const [tx, ty] = [Number(text.getAttribute('x')), Number(text.getAttribute('y'))]
-    const half = (rego.length * 6.6) / 2 // 11px mono: 0.6em a character
-    const icon = el.querySelector('svg[data-shape]')?.parentElement?.getAttribute('transform')?.match(/translate\(([-\d.]+) ([-\d.]+)\)/)
-    return {
-      badge: inFrame(el, { x: Number(badge.getAttribute('cx')), y: Number(badge.getAttribute('cy')) }),
-      rego: { x: tx - half, y: ty - 5.5, w: 2 * half, h: 11 },
-      icon: icon ? { x: Number(icon[1]), y: Number(icon[2]), w: 13 * (48 / 20), h: 13 } : null,
-    }
-  }
+  it('shows the status as a badge with an icon, so it is never colour alone', () => {
+    showCar()
+    const bay = screen.getByRole('button', { name: /^GBA101,.*Needs groom/ })
+    expect(bay.querySelector('circle')).toBeTruthy()
+    expect(bay.querySelector('svg[class*="lucide"], svg')).toBeTruthy()
+  })
 
-  for (const vertical of [false, true]) {
-    for (const px of [100, 600]) {
-      for (const rego of regos) {
-        it(`${rego} on a ${vertical ? 'vertical' : 'flat'} bay, icon ${px === 600 ? 'shown' : 'hidden'}`, () => {
-          const restore = withBoxWidth(px === 600 ? 600 : 50) // 50: too small for icons even zoomed out
-          try {
-            const l = layoutOf(vertical, rego)
-            expect(l.icon !== null).toBe(px === 600)
-            expect(gap(l.badge, l.rego)).toBeGreaterThanOrEqual(BADGE_R)
-            // The icon's box corner may brush the badge's edge (the car's nose is not at the corner), no more.
-            if (l.icon) expect(gap(l.badge, l.icon)).toBeGreaterThanOrEqual(BADGE_R - 1)
-          } finally {
-            restore()
-          }
-        })
-      }
-    }
-  }
+  it('marks the signed-in groomer\'s own job in the bay\'s name and with a pin', () => {
+    showCar({ tasks: [JOB], mine: 'rj' })
+    const bay = screen.getByRole('button', { name: /^GBA101,.*, your job$/ })
+    expect(bay.querySelector('[data-pin]')).toBeTruthy()
+  })
+
+  it('does not mark a job that is someone else\'s, finished, or when nobody is signed in', () => {
+    showCar({ tasks: [JOB], mine: 'charlie' })
+    expect(screen.getByRole('button', { name: /^GBA101,/ }).getAttribute('aria-label')).not.toContain('your job')
+    cleanup()
+    showCar({ tasks: [{ ...JOB, status: 'done' }], mine: 'rj' })
+    expect(screen.getByRole('button', { name: /^GBA101,/ }).querySelector('[data-pin]')).toBeNull()
+    cleanup()
+    showCar({ tasks: [JOB] })
+    expect(screen.getByRole('button', { name: /^GBA101,/ }).querySelector('[data-pin]')).toBeNull()
+  })
+
+  it('draws one ring, above all the bays, for the picked bay (and the bay says it is pressed, not only by colour)', () => {
+    showCar({ picked: 'M1-2' })
+    const bay = screen.getByRole('button', { name: /^Empty, middle row 1, bay 2/ })
+    expect(bay.getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: /^Empty, middle row 1, bay 3/ }).getAttribute('aria-pressed')).toBe('false')
+    const rings = screen.getByRole('group', { name: 'Test yard map' }).querySelectorAll('[data-ring]')
+    expect(rings.length).toBe(1)
+    expect(rings[0].querySelector('rect')!.getAttribute('x')).toBe(String(Number(bay.querySelector('rect')!.getAttribute('x')) + 1 - 1.6))
+  })
+
+  it('names the sections and tags the rows when given the yard\'s sections', () => {
+    const sections = SECTIONS.filter((s) => s.yardId === 'moorhouse')
+    const slots = SEED_SLOTS.filter((s) => s.yardId === 'moorhouse')
+    render(<BayMap slots={slots} sections={sections} cars={[]} tasks={[]} label="Moorhouse yard map" picked={null} onPick={vi.fn()} />)
+    const words = [...screen.getByRole('group', { name: 'Moorhouse yard map' }).querySelectorAll('text')].map((t) => t.textContent)
+    for (const s of sections) expect(words).toContain(s.name)
+    expect(words).toEqual(expect.arrayContaining(['L', 'M1', 'M2', 'R1', 'R2']))
+  })
+
+  it('draws bays closer than they are stored when sections are given', () => {
+    const sections = SECTIONS.filter((s) => s.yardId === 'moorhouse')
+    const slots = SEED_SLOTS.filter((s) => s.yardId === 'moorhouse')
+    render(<BayMap slots={slots} sections={sections} cars={[]} tasks={[]} label="Moorhouse yard map" picked={null} onPick={vi.fn()} />)
+    const xs = (el: Element) => Number(el.querySelector('rect')!.getAttribute('x'))
+    const bays = screen.getAllByRole('button', { name: /^Empty, middle row 1,/ })
+    expect(xs(bays[1]) - xs(bays[0])).toBe(28)
+  })
 })

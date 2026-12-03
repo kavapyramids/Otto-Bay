@@ -1,0 +1,128 @@
+import { memo, type CSSProperties, type KeyboardEvent } from 'react'
+import { STATUS_LABEL, shownStatus } from '../domain/cars.ts'
+import type { Car, Task } from '../domain/types.ts'
+import { carIconName } from '../lib/carIcon.ts'
+import type { Drawn } from '../lib/mapDraw.ts'
+import { paint } from '../lib/paint.ts'
+import { slotLabel } from '../lib/slots.ts'
+import { StatusBadge } from './CarStatus.tsx'
+
+/**
+ * The bays of the yard map: one keyboard-reachable button each (its name says the rego, the car, the place, the status and
+ * "your job" when it is). Free bays show their number, taken ones the car from above in its own paint with the rego on it.
+ * Redrawn only when the cars, tasks, pick or keyboard stop change, never while the map is panned or zoomed.
+ */
+
+const REGO_FIT = 30
+/** A rego is at most this big in map units (a 6 letter rego is about 8). */
+const REGO_MAX = 9
+
+export interface BaysProps {
+  drawn: Drawn
+  parked: Map<string, Car>
+  tasks: Task[]
+  /** Regos with an open job for the signed-in groomer. */
+  mineRegos: ReadonlySet<string>
+  picked: string | null
+  /** Index of the bay that holds the one tab stop. */
+  stop: number
+  hintId: string
+  hinted: boolean
+  onFocusBay: (index: number) => void
+  onPickBay: (index: number) => void
+  onKeyBay: (e: KeyboardEvent<SVGGElement>, index: number) => void
+}
+
+function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, onFocusBay, onPickBay, onKeyBay }: BaysProps) {
+  return (
+    <>
+      {drawn.bays.map((b, i) => {
+        const { slot, x, y, w, h } = b
+        const car = parked.get(`${slot.yardId}:${slot.code}`)
+        const yours = !!car && mineRegos.has(car.rego)
+        const shown = car ? shownStatus(car, tasks) : null
+        const name = car
+          ? `${car.rego}, ${carIconName(car)}, ${slotLabel(slot.code)}, ${STATUS_LABEL[shown!]}${yours ? ', your job' : ''}`
+          : `Empty, ${slotLabel(slot.code)}`
+        const ink = car ? paint(car.colour) : null
+        return (
+          <g
+            // Position too: a layout being edited can repeat a code until it is fixed (saving refuses it).
+            key={`${slot.code}:${i}`}
+            data-bay={slot.code}
+            role="button"
+            data-i={i}
+            tabIndex={i === stop ? 0 : -1}
+            onFocus={() => onFocusBay(i)}
+            aria-label={name}
+            aria-pressed={slot.code === picked}
+            aria-describedby={i === stop && !hinted ? hintId : undefined}
+            className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-(--lot-name) [&:focus-visible>rect]:stroke-[3px]"
+            onClick={() => onPickBay(i)}
+            onKeyDown={(e) => onKeyBay(e, i)}
+          >
+            {/* The whole bay and its painted lines are the target, so a tap on a line still lands on a bay. */}
+            <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={3} fill="transparent" />
+            {car && ink ? (
+              <g className="pointer-events-none">
+                <use
+                  href="#carBody"
+                  transform={`translate(${x + w / 2} ${y + h / 2})${slot.vertical ? ' rotate(-90)' : ''}`}
+                  style={
+                    {
+                      '--car-paint': ink.fill,
+                      '--car-edge': ink.light ? 'var(--lot-edge-on-light)' : 'var(--lot-edge-on-dark)',
+                      '--car-glass': ink.light ? 0.24 : 0.4,
+                    } as CSSProperties
+                  }
+                />
+                <text
+                  transform={`translate(${x + w / 2} ${y + h / 2})${slot.vertical ? ' rotate(-90)' : ''}`}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={Math.min(REGO_MAX, REGO_FIT / (0.6 * car.rego.length))}
+                  fontWeight={600}
+                  className="font-mono lot-rego"
+                  fill={ink.light ? '#0e1b24' : '#ffffff'}
+                  stroke={ink.fill}
+                  strokeWidth={1.8}
+                  paintOrder="stroke"
+                  strokeLinejoin="round"
+                >
+                  {car.rego}
+                </text>
+              </g>
+            ) : (
+              <text
+                x={x + w / 2}
+                y={y + h / 2 + 0.6}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={12}
+                fontWeight={600}
+                className="font-display lot-text pointer-events-none"
+                fill="var(--lot-label)"
+              >
+                {b.number}
+              </text>
+            )}
+            {car && shown && <StatusBadge status={shown} cx={x + w - 1.5} cy={y + 1.5} />}
+            {yours && (
+              <g data-pin className="pointer-events-none" aria-hidden transform={`translate(${x + 5.5} ${y + h - 2.5})`}>
+                <path
+                  d="M0 -8.5a5.6 5.6 0 0 1 5.6 5.6c0 3.8-5.6 8.6-5.6 8.6s-5.6-4.8-5.6-8.6A5.6 5.6 0 0 1 0 -8.5z"
+                  fill="var(--lot-select)"
+                  stroke="var(--lot-halo)"
+                  strokeWidth="1.1"
+                />
+                <circle cx="0" cy="-3" r="1.9" fill="var(--lot-halo)" />
+              </g>
+            )}
+          </g>
+        )
+      })}
+    </>
+  )
+}
+
+export default memo(Bays)
