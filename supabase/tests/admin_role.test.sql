@@ -171,7 +171,7 @@ select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000002',
   $$select public.update_staff('bbbbbbbb-0000-4000-8000-000000000001', 'Gee', 'gm')$$),
   'P0001: Only a general manager can change or appoint managers.', 'a manager still can''t change a general manager');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
-  $$select public.issue_setup_code('bbbbbbbb-0000-4000-8000-000000000002', repeat('a', 64))$$), 'ok', 'a general manager still resets a manager''s PIN');
+  $$select public.issue_setup_code('bbbbbbbb-0000-4000-8000-000000000002', repeat('b', 64))$$), 'ok', 'a general manager still resets a manager''s PIN');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
   $$select public.claim_task('dddddddd-0000-4000-8000-000000000002')$$), 'ok', 'a groomer still claims an Any groomer job');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',

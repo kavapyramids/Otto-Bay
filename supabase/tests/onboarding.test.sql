@@ -155,7 +155,7 @@ select is((select count(*)::int from auth.sessions where user_id = '0b000000-240
 select is((select count(*)::int from private.sign_in_codes where staff_id = '0b000000-2400-4000-8000-000000000004'), 0, 'her emailed sign-in code is cancelled');
 select is((select count(*)::int from auth.one_time_tokens where user_id = '0b000000-2400-4000-8000-000000000004'), 0,
   'a one-time sign-in link made before the reset is gone');
-select is((select row(recovery_token, confirmation_token)::text from auth.users where id = '0b000000-2400-4000-8000-000000000004'), '(,)',
+select is((select row(recovery_token, confirmation_token)::text from auth.users where id = '0b000000-2400-4000-8000-000000000004'), '("","")',
   'and so are the token columns Auth also checks');
 select is((select string_agg(row(t.token_hash = pg_temp.h('rosie1'), t.email_hash, t.expires_at = now() + interval '30 minutes', t.taken_count, t.ip_hash is null)::text, ';')
            from private.pin_reset_tokens t where t.staff_id = '0b000000-2400-4000-8000-000000000004'),

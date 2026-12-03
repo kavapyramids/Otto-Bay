@@ -512,7 +512,7 @@ select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009', 'select public.
   'the admin can reset a reader''s PIN');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009', 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000005'', ''ed@example.test'')'), 'ok',
   'and set a reader''s work email');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-000000000007'', repeat(''a'', 64))'), 'ok',
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-000000000007'', repeat(''b'', 64))'), 'ok',
   'a manager still resets a groomer who isn''t a reader');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000007'', ''ann@example.test'')'), 'ok',
   'and sets their work email');
