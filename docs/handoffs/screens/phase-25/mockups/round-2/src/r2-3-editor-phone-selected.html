@@ -1,0 +1,168 @@
+<!doctype html><html lang="en-NZ" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=390"><title>Ottobay round-two mock-up</title><style>
+@font-face{font-family:'Outfit';font-weight:600 700;src:url('../../../../../../../public/fonts/Outfit-latin.woff2') format('woff2')}
+@font-face{font-family:'Inter';font-weight:100 900;src:url('../../../../../../../public/fonts/Inter-latin.woff2') format('woff2')}
+@font-face{font-family:'JetBrains Mono';font-weight:100 800;src:url('../../../../../../../public/fonts/JetBrainsMono-latin.woff2') format('woff2')}
+*{box-sizing:border-box;margin:0}
+html{--surface:#FFFFFF;--alt:#F3F6F7;--line:#D7E0E3;--field:#6B7C85;--ink:#0E1B24;--muted:#4A5A63;--brand:#0A7C86;--brand-text:#075E66;--on-brand:#fff;--alert:#C62828;--soon:#8A5F00;--free:#29741B}
+html[data-theme=dark]{--surface:#111D24;--alt:#0B141A;--line:#24343D;--field:#6F838C;--ink:#EAF2F4;--muted:#9DB0B8;--brand:#3CC8C4;--brand-text:#6FE0DB;--on-brand:#04262A;--alert:#FF7A7A;--soon:#F5C542;--free:#8BD46E;color-scheme:dark}
+body{width:390px;height:844px;overflow:hidden;position:relative;background:var(--alt);color:var(--ink);font:400 16px/1.4 'Inter',system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+.ico{flex:none}
+.hdr{height:66px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 16px}
+.hdr img{height:30px;display:block}
+.hdr .r{display:flex;gap:10px;align-items:center}
+.circ{width:44px;height:44px;border:1px solid var(--line);border-radius:999px;display:grid;place-items:center;color:var(--ink)}
+.who{height:44px;border:1px solid var(--line);border-radius:999px;display:flex;align-items:center;gap:8px;padding:0 12px 0 6px}
+.who b{width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--surface);display:grid;place-items:center;font:700 16px 'Inter'}
+.who i{width:8px;height:8px;border-radius:50%;background:var(--free)}
+.page{padding:14px 16px 0}
+h1{font:700 28px/32px 'Outfit';letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:15px;line-height:20px;margin-top:2px}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-top:14px}
+.tabs span{padding:9px 14px 10px;font:600 17px/24px 'Inter';color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-1px}
+.tabs .on{color:var(--ink);border-bottom-color:var(--brand)}
+.rowA{display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px}
+.seg{display:flex;border:1px solid var(--line);border-radius:4px;overflow:hidden;background:var(--surface)}
+.seg span{height:40px;padding:0 14px;display:grid;place-items:center;font:600 16px 'Inter'}
+.seg .on{background:var(--ink);color:var(--surface)}
+.meta{font-size:14px;color:var(--muted);text-align:right}
+.mapwrap{margin:10px -8px 0}
+.map{display:block;width:100%;height:auto}
+.rowB{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.zgrp{display:flex;border:1px solid var(--line);border-radius:4px;background:var(--surface);overflow:hidden;height:44px}
+.zgrp>div{display:flex;align-items:center;justify-content:center;gap:6px;min-width:44px;padding:0 10px;font:600 14.5px 'Inter';color:var(--ink)}
+.zgrp>div+div{border-left:1px solid var(--line)}
+.zgrp .off{color:var(--muted);opacity:.5}
+.elink{display:flex;align-items:center;gap:6px;color:var(--ink);font:600 15px 'Inter';text-decoration:underline;text-underline-offset:3px;min-height:44px}
+.key{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px;font:600 14.5px/20px 'Inter'}
+.key span{display:flex;gap:5px;align-items:center}
+.sum{margin-top:10px;font-size:14.5px;line-height:21px;color:var(--muted)}
+.sum b{color:var(--ink)}
+h2{font:600 22px/28px 'Outfit';display:flex;gap:8px;align-items:center;margin-top:18px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:12px;margin-top:10px;display:flex;gap:12px;align-items:center}
+.plate{font:600 18px 'JetBrains Mono';border:2px solid var(--ink);border-radius:4px;padding:6px 10px}
+.tabbar{position:absolute;left:0;right:0;bottom:0;height:64px;background:var(--surface);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,1fr)}
+.tabbar div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font:600 13.5px 'Inter';color:var(--muted);position:relative}
+.tabbar .on{color:var(--ink)}
+.tabbar .on::before{content:'';position:absolute;top:-1px;width:56px;height:3px;background:var(--brand)}
+/* pop-up */
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.dlg{position:absolute;left:12px;right:12px;top:12px;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;color:var(--ink)}
+.dlg h3{font:700 22px/28px 'Outfit';padding-right:48px}
+.dsub{font-size:14.5px;line-height:20px;color:var(--muted);margin-top:2px;padding-right:40px}
+.dlg .x{position:absolute;top:6px;right:6px;width:44px;height:44px;display:grid;place-items:center}
+.fld{display:grid;gap:4px;margin-top:12px}
+.lab{font:600 12px/16px 'Inter';letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.inp{height:44px;border:1px solid var(--field);background:var(--surface);border-radius:4px;padding:0 12px;display:flex;align-items:center;justify-content:space-between;font-size:16px;color:var(--ink)}
+.inp.ph{color:var(--muted)}
+.inp.focus{outline:2px solid var(--brand-text);outline-offset:2px}
+.inp.mono{font-family:'JetBrains Mono';text-transform:uppercase}
+.btn{height:44px;border-radius:4px;border:1px solid var(--field);background:var(--surface);display:flex;align-items:center;justify-content:center;gap:6px;padding:0 16px;font:600 16px 'Inter';color:var(--ink);white-space:nowrap}
+.btn.main{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sts div{height:44px;border:1px solid var(--field);border-radius:4px;display:flex;align-items:center;gap:7px;padding:0 10px;font:600 14.5px 'Inter';white-space:nowrap}
+.sts .on{border:2px solid var(--brand);padding:0 9px}
+.sts .wide{grid-column:span 2}
+.note{margin-top:14px;display:flex;gap:10px;background:var(--alt);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font-size:14.5px;line-height:20px}
+.links{display:flex;justify-content:space-between;align-items:center;margin-top:10px}
+.links a{display:flex;align-items:center;gap:6px;min-height:44px;font:600 15px 'Inter';text-decoration:underline;text-underline-offset:3px;color:var(--ink)}
+.links a.bad{color:var(--alert)}
+/* editor (focus mode) */
+.etop{position:absolute;left:0;right:0;top:0;height:56px;background:var(--surface);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:6px;padding:0 8px;z-index:3}
+.etop .close{display:flex;align-items:center;gap:4px;height:44px;padding:0 10px 0 6px;font:600 15.5px 'Inter';color:var(--ink)}
+.etop .ttl{flex:1;min-width:0;line-height:1.15}
+.etop .ttl b{display:block;font:600 17px 'Outfit'}
+.etop .ttl span{font-size:13px;color:var(--muted)}
+.ib{width:44px;height:44px;border:1px solid var(--field);border-radius:4px;display:grid;place-items:center;color:var(--ink);background:var(--surface)}
+.ib.dis{opacity:.4}
+.etop .btn{height:44px;padding:0 18px}
+.canvas{position:absolute;left:0;right:0;top:56px;bottom:0}
+.canvas .map{width:100%;height:100%}
+.bottom{position:absolute;left:0;right:0;bottom:0;z-index:2;display:flex;flex-direction:column}
+.addrow{display:flex;justify-content:flex-end;padding:0 12px 12px}
+.addchip{display:flex;align-items:center;gap:6px;height:44px;padding:0 16px 0 12px;border-radius:999px;background:var(--surface);border:1px solid var(--field);font:600 15px 'Inter';color:var(--ink)}
+.sheet{background:var(--surface);border-top:1px solid var(--line);border-radius:14px 14px 0 0;padding:8px 16px 16px;position:relative}
+.sheet::before{content:'';display:block;width:36px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 6px}
+.sh{display:flex;align-items:center;justify-content:space-between;min-height:48px}
+.sh b{display:block;font:600 18px/22px 'Outfit'}
+.sh span{font-size:13.5px;line-height:18px;color:var(--muted)}
+.sh .hint{font-size:15px;color:var(--muted);display:flex;gap:8px;align-items:center}
+.sbody .fld:first-child{margin-top:4px}
+.nm{display:flex;gap:8px;align-items:flex-end}.nm .fld{flex:1;margin:0}
+.icobtn{width:44px;height:44px;border:1px solid var(--field);border-radius:4px;display:grid;place-items:center;color:var(--alert)}
+.face{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.fb{height:48px;border:1px solid var(--field);border-radius:4px;display:flex;align-items:center;gap:10px;padding:0 12px;font:600 15px 'Inter'}
+.fb.on{border:2px solid var(--brand);color:var(--brand-text);padding:0 11px}
+.step{display:flex;border:1px solid var(--field);border-radius:4px;overflow:hidden;height:44px;background:var(--surface)}
+.step i{width:46px;display:grid;place-items:center}
+.step b{flex:1;display:grid;place-items:center;font:600 18px 'Outfit';border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.move{display:flex;align-items:center;justify-content:space-between;margin-top:12px}
+.dpad{display:flex;gap:6px}
+.dpad i{width:44px;height:44px;border:1px solid var(--field);border-radius:4px;display:grid;place-items:center}
+.dpad i.dis{opacity:.38;border-style:dashed}
+body{width:390px;height:844px}</style></head><body><div class="etop"><div class="close"><svg class="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>Close</div><div class="ttl"><b>Edit layout</b><span>Moorhouse</span></div><div class="ib " aria-label="Undo"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg></div><div class="btn main">Save</div></div><div class="canvas"><svg class="map" viewBox="0 0 384 775.8769230769232" role="img" aria-label="Moorhouse yard map" xmlns="http://www.w3.org/2000/svg" >
+<defs><filter id="meshadow" x="-15%" y="-30%" width="130%" height="170%"><feDropShadow dx=".5" dy="1.4" stdDeviation="1.1" flood-color="#0E1B24" flood-opacity=".5"/></filter></defs><defs><filter id="mewear" filterUnits="userSpaceOnUse" x="0" y="0" width="384" height="775.8769230769232">
+ <feTurbulence type="fractalNoise" baseFrequency="0.62 0.5" numOctaves="3" seed="11" result="n"/>
+ <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  4 0 0 0 -0.6" result="m"/>
+ <feComposite in="SourceGraphic" in2="m" operator="in"/></filter>
+<filter id="megrain" filterUnits="userSpaceOnUse" x="0" y="0" width="384" height="775.8769230769232"><feTurbulence type="fractalNoise" baseFrequency="1.15" numOctaves="2" seed="4"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  2.2 0 0 0 -1.12"/></filter>
+<filter id="megrainD" filterUnits="userSpaceOnUse" x="0" y="0" width="384" height="775.8769230769232"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="9"/><feColorMatrix type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.4 0 0 0 -1.15"/></filter>
+<filter id="mepatch" filterUnits="userSpaceOnUse" x="0" y="0" width="384" height="775.8769230769232"><feTurbulence type="fractalNoise" baseFrequency="0.018 0.03" numOctaves="3" seed="2"/><feColorMatrix type="matrix" values="0 0 0 0 0.62  0 0 0 0 0.72  0 0 0 0 0.78  1.4 0 0 0 -0.55"/></filter>
+<radialGradient id="meoil"><stop offset="0" stop-color="#000" stop-opacity="0.4"/><stop offset=".6" stop-color="#000" stop-opacity="0.16"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><clipPath id="meclip"><rect x="0" y="0" width="384" height="775.8769230769232" rx="0"/></clipPath></defs>
+<g clip-path="url(#meclip)"><rect width="384" height="775.8769230769232" fill="#0E1B24"/>
+ <rect width="384" height="775.8769230769232" filter="url(#mepatch)" opacity=".09"/>
+ <ellipse cx="115.19999999999999" cy="310.3507692307693" rx="30" ry="14" fill="url(#meoil)"/><ellipse cx="307.20000000000005" cy="620.7015384615386" rx="22" ry="11" fill="url(#meoil)"/>
+ <rect width="384" height="775.8769230769232" filter="url(#megrainD)" opacity=".55"/><rect width="384" height="775.8769230769232" filter="url(#megrain)" opacity=".16"/>
+ <g fill="none" stroke="#000" stroke-opacity=".38" stroke-width=".5" stroke-linejoin="round"><path d="M6 755.8769230769232 l9 -6 l7 3 l11 -9 l5 2"/><path d="M238.07999999999998 8 l-4 9 l5 6 l-3 9"/><path d="M372 767.8769230769232 l-6 -10 l4 -7"/></g></g><pattern id="medots" width="28" height="28" patternUnits="userSpaceOnUse" patternTransform="translate(11 13)"><circle cx="0" cy="0" r=".9" fill="#9DB0B8" fill-opacity=".5"/></pattern><rect width="384" height="775.8769230769232" fill="url(#medots)"/>
+<g transform="translate(12 14)"><rect x="-7" y="23" width="58" height="130" rx="6" fill="none" fill-opacity="0" stroke="#6F838C" stroke-width="1" stroke-dasharray="4 3" stroke-opacity="0.9"/><rect x="58" y="61" width="163" height="126" rx="6" fill="#3CC8C4" fill-opacity="0.1" stroke="#3CC8C4" stroke-width="1.6"  stroke-opacity="1"/><rect x="239" y="23" width="128" height="158" rx="6" fill="none" fill-opacity="0" stroke="#6F838C" stroke-width="1" stroke-dasharray="4 3" stroke-opacity="0.9"/><g filter="url(#mewear)"><path d="M0 35H44M0 63H44M0 91H44M0 119H44M0 147H44M0 35V147M75 110V66M103 110V66M131 110V66M159 110V66M187 110V66M215 110V66M75 66H215M75 180V136M103 180V136M131 180V136M159 180V136M187 180V136M215 180V136M75 136H215M246 35H290M246 63H290M246 91H290M246 119H290M246 147H290M246 175H290M290 35V175M316 35H360M316 63H360M316 91H360M316 119H360M316 147H360M316 175H360M360 35V175" fill="none" stroke="#6F838C" stroke-width="1.35"/><path d="M95 123H108M104 119.8L108 123L104 126.2M179 123H192M188 119.8L192 123L188 126.2M303 63V76M299.8 72L303 76L306.2 72M303 129V142M299.8 138L303 142L306.2 138" fill="none" stroke="#9DB0B8" stroke-opacity="0.5" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/><rect x="4" y="71.5" width="2.1" height="11" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="4" y="127.5" width="2.1" height="11" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="139.5" y="70" width="11" height="2.1" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="167.5" y="70" width="11" height="2.1" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="195.5" y="70" width="11" height="2.1" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="83.5" y="140" width="11" height="2.1" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="111.5" y="140" width="11" height="2.1" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="139.5" y="140" width="11" height="2.1" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="167.5" y="140" width="11" height="2.1" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="195.5" y="140" width="11" height="2.1" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="283.9" y="43.5" width="2.1" height="11" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="283.9" y="71.5" width="2.1" height="11" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="283.9" y="127.5" width="2.1" height="11" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="283.9" y="155.5" width="2.1" height="11" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="353.9" y="43.5" width="2.1" height="11" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="353.9" y="99.5" width="2.1" height="11" rx="1" fill="#6F838C" fill-opacity=".75"/><rect x="353.9" y="155.5" width="2.1" height="11" rx="1" fill="#6F838C" fill-opacity=".75"/></g><text x="22" y="77.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">2</text><text x="22" y="133.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">4</text><text x="145" y="88.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">3</text><text x="173" y="88.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">4</text><text x="201" y="88.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">5</text><text x="89" y="158.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">1</text><text x="117" y="158.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">2</text><text x="145" y="158.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">3</text><text x="173" y="158.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">4</text><text x="201" y="158.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">5</text><text x="268" y="49.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">1</text><text x="268" y="77.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">2</text><text x="268" y="133.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">4</text><text x="268" y="161.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">5</text><text x="338" y="49.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">1</text><text x="338" y="105.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">3</text><text x="338" y="161.6" text-anchor="middle" dominant-baseline="central" font-family="Outfit" font-weight="600" font-size="12" fill="#9DB0B8">5</text>
+<g transform="translate(22 49)"><g fill="#0A0F13"><rect x="-14.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="-14.5" y="7.8" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="7.8" width="8" height="4.4" rx="1.4"/></g>
+<rect x="-20" y="-9.6" width="40" height="19.2" rx="7.8" fill="#ffffff" stroke="#0E1B24" stroke-width="1.5"/>
+<g fill="#000" fill-opacity="0.24"><path d="M5.5 -7.6L12.6 -5.6V5.6L5.5 7.6Z"/><path d="M-8.6 -7.2L-14.6 -5.2V5.2L-8.6 7.2Z"/></g>
+<path d="M5.5 -7.6V7.6M-8.6 -7.2V7.2" stroke="#0E1B24" stroke-opacity=".35" stroke-width=".5" fill="none"/>
+<ellipse cx="6.5" cy="-10.7" rx="2.2" ry="1.3" fill="#ffffff" stroke="#0E1B24" stroke-width=".8"/><ellipse cx="6.5" cy="10.7" rx="2.2" ry="1.3" fill="#ffffff" stroke="#0E1B24" stroke-width=".8"/>
+<g fill="#FFE9A8"><rect x="17.2" y="-6.6" width="1.8" height="3.2" rx=".8"/><rect x="17.2" y="3.4" width="1.8" height="3.2" rx=".8"/></g>
+<g fill="#FF6B6B"><rect x="-19" y="-6.6" width="1.6" height="3" rx=".7"/><rect x="-19" y="3.6" width="1.6" height="3" rx=".7"/></g>
+<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="JetBrains Mono" font-weight="600" font-size="8.333333333333334" fill="#0E1B24" stroke="#ffffff" stroke-width="1.8" paint-order="stroke" stroke-linejoin="round">GBA101</text></g><g transform="translate(22 105)"><g fill="#0A0F13"><rect x="-14.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="-14.5" y="7.8" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="7.8" width="8" height="4.4" rx="1.4"/></g>
+<rect x="-20" y="-9.6" width="40" height="19.2" rx="7.8" fill="#ffffff" stroke="#0E1B24" stroke-width="1.5"/>
+<g fill="#000" fill-opacity="0.24"><path d="M5.5 -7.6L12.6 -5.6V5.6L5.5 7.6Z"/><path d="M-8.6 -7.2L-14.6 -5.2V5.2L-8.6 7.2Z"/></g>
+<path d="M5.5 -7.6V7.6M-8.6 -7.2V7.2" stroke="#0E1B24" stroke-opacity=".35" stroke-width=".5" fill="none"/>
+<ellipse cx="6.5" cy="-10.7" rx="2.2" ry="1.3" fill="#ffffff" stroke="#0E1B24" stroke-width=".8"/><ellipse cx="6.5" cy="10.7" rx="2.2" ry="1.3" fill="#ffffff" stroke="#0E1B24" stroke-width=".8"/>
+<g fill="#FFE9A8"><rect x="17.2" y="-6.6" width="1.8" height="3.2" rx=".8"/><rect x="17.2" y="3.4" width="1.8" height="3.2" rx=".8"/></g>
+<g fill="#FF6B6B"><rect x="-19" y="-6.6" width="1.6" height="3" rx=".7"/><rect x="-19" y="3.6" width="1.6" height="3" rx=".7"/></g>
+<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="JetBrains Mono" font-weight="600" font-size="8.333333333333334" fill="#0E1B24" stroke="#ffffff" stroke-width="1.8" paint-order="stroke" stroke-linejoin="round">GBA414</text></g><g transform="translate(89 88) rotate(-90)"><g fill="#0A0F13"><rect x="-14.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="-14.5" y="7.8" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="7.8" width="8" height="4.4" rx="1.4"/></g>
+<rect x="-20" y="-9.6" width="40" height="19.2" rx="7.8" fill="#1f4e9c" stroke="#FFFFFF" stroke-width="1.5"/>
+<g fill="#000" fill-opacity="0.4"><path d="M5.5 -7.6L12.6 -5.6V5.6L5.5 7.6Z"/><path d="M-8.6 -7.2L-14.6 -5.2V5.2L-8.6 7.2Z"/></g>
+<path d="M5.5 -7.6V7.6M-8.6 -7.2V7.2" stroke="#FFFFFF" stroke-opacity=".35" stroke-width=".5" fill="none"/>
+<ellipse cx="6.5" cy="-10.7" rx="2.2" ry="1.3" fill="#1f4e9c" stroke="#FFFFFF" stroke-width=".8"/><ellipse cx="6.5" cy="10.7" rx="2.2" ry="1.3" fill="#1f4e9c" stroke="#FFFFFF" stroke-width=".8"/>
+<g fill="#FFE9A8"><rect x="17.2" y="-6.6" width="1.8" height="3.2" rx=".8"/><rect x="17.2" y="3.4" width="1.8" height="3.2" rx=".8"/></g>
+<g fill="#FF6B6B"><rect x="-19" y="-6.6" width="1.6" height="3" rx=".7"/><rect x="-19" y="3.6" width="1.6" height="3" rx=".7"/></g>
+<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="JetBrains Mono" font-weight="600" font-size="8.333333333333334" fill="#FFFFFF" stroke="#1f4e9c" stroke-width="1.8" paint-order="stroke" stroke-linejoin="round">GBB404</text></g><g transform="translate(117 88) rotate(-90)"><g fill="#0A0F13"><rect x="-14.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="-14.5" y="7.8" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="7.8" width="8" height="4.4" rx="1.4"/></g>
+<rect x="-20" y="-9.6" width="40" height="19.2" rx="7.8" fill="#c8081a" stroke="#FFFFFF" stroke-width="1.5"/>
+<g fill="#000" fill-opacity="0.4"><path d="M5.5 -7.6L12.6 -5.6V5.6L5.5 7.6Z"/><path d="M-8.6 -7.2L-14.6 -5.2V5.2L-8.6 7.2Z"/></g>
+<path d="M5.5 -7.6V7.6M-8.6 -7.2V7.2" stroke="#FFFFFF" stroke-opacity=".35" stroke-width=".5" fill="none"/>
+<ellipse cx="6.5" cy="-10.7" rx="2.2" ry="1.3" fill="#c8081a" stroke="#FFFFFF" stroke-width=".8"/><ellipse cx="6.5" cy="10.7" rx="2.2" ry="1.3" fill="#c8081a" stroke="#FFFFFF" stroke-width=".8"/>
+<g fill="#FFE9A8"><rect x="17.2" y="-6.6" width="1.8" height="3.2" rx=".8"/><rect x="17.2" y="3.4" width="1.8" height="3.2" rx=".8"/></g>
+<g fill="#FF6B6B"><rect x="-19" y="-6.6" width="1.6" height="3" rx=".7"/><rect x="-19" y="3.6" width="1.6" height="3" rx=".7"/></g>
+<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="JetBrains Mono" font-weight="600" font-size="8.333333333333334" fill="#FFFFFF" stroke="#c8081a" stroke-width="1.8" paint-order="stroke" stroke-linejoin="round">GBA202</text></g><g transform="translate(268 105)"><g fill="#0A0F13"><rect x="-14.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="-14.5" y="7.8" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="7.8" width="8" height="4.4" rx="1.4"/></g>
+<rect x="-20" y="-9.6" width="40" height="19.2" rx="7.8" fill="#c4c4c0" stroke="#0E1B24" stroke-width="1.5"/>
+<g fill="#000" fill-opacity="0.24"><path d="M5.5 -7.6L12.6 -5.6V5.6L5.5 7.6Z"/><path d="M-8.6 -7.2L-14.6 -5.2V5.2L-8.6 7.2Z"/></g>
+<path d="M5.5 -7.6V7.6M-8.6 -7.2V7.2" stroke="#0E1B24" stroke-opacity=".35" stroke-width=".5" fill="none"/>
+<ellipse cx="6.5" cy="-10.7" rx="2.2" ry="1.3" fill="#c4c4c0" stroke="#0E1B24" stroke-width=".8"/><ellipse cx="6.5" cy="10.7" rx="2.2" ry="1.3" fill="#c4c4c0" stroke="#0E1B24" stroke-width=".8"/>
+<g fill="#FFE9A8"><rect x="17.2" y="-6.6" width="1.8" height="3.2" rx=".8"/><rect x="17.2" y="3.4" width="1.8" height="3.2" rx=".8"/></g>
+<g fill="#FF6B6B"><rect x="-19" y="-6.6" width="1.6" height="3" rx=".7"/><rect x="-19" y="3.6" width="1.6" height="3" rx=".7"/></g>
+<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="JetBrains Mono" font-weight="600" font-size="8.333333333333334" fill="#0E1B24" stroke="#c4c4c0" stroke-width="1.8" paint-order="stroke" stroke-linejoin="round">GBB505</text></g><g transform="translate(338 77)"><g fill="#0A0F13"><rect x="-14.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="-14.5" y="7.8" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="7.8" width="8" height="4.4" rx="1.4"/></g>
+<rect x="-20" y="-9.6" width="40" height="19.2" rx="7.8" fill="#c4c4c0" stroke="#0E1B24" stroke-width="1.5"/>
+<g fill="#000" fill-opacity="0.24"><path d="M5.5 -7.6L12.6 -5.6V5.6L5.5 7.6Z"/><path d="M-8.6 -7.2L-14.6 -5.2V5.2L-8.6 7.2Z"/></g>
+<path d="M5.5 -7.6V7.6M-8.6 -7.2V7.2" stroke="#0E1B24" stroke-opacity=".35" stroke-width=".5" fill="none"/>
+<ellipse cx="6.5" cy="-10.7" rx="2.2" ry="1.3" fill="#c4c4c0" stroke="#0E1B24" stroke-width=".8"/><ellipse cx="6.5" cy="10.7" rx="2.2" ry="1.3" fill="#c4c4c0" stroke="#0E1B24" stroke-width=".8"/>
+<g fill="#FFE9A8"><rect x="17.2" y="-6.6" width="1.8" height="3.2" rx=".8"/><rect x="17.2" y="3.4" width="1.8" height="3.2" rx=".8"/></g>
+<g fill="#FF6B6B"><rect x="-19" y="-6.6" width="1.6" height="3" rx=".7"/><rect x="-19" y="3.6" width="1.6" height="3" rx=".7"/></g>
+<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="JetBrains Mono" font-weight="600" font-size="8.333333333333334" fill="#0E1B24" stroke="#c4c4c0" stroke-width="1.8" paint-order="stroke" stroke-linejoin="round">GBB616</text></g><g transform="translate(338 133)"><g fill="#0A0F13"><rect x="-14.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="-12.2" width="8" height="4.4" rx="1.4"/><rect x="-14.5" y="7.8" width="8" height="4.4" rx="1.4"/><rect x="8.5" y="7.8" width="8" height="4.4" rx="1.4"/></g>
+<rect x="-20" y="-9.6" width="40" height="19.2" rx="7.8" fill="#1d1d1b" stroke="#FFFFFF" stroke-width="1.5"/>
+<g fill="#000" fill-opacity="0.4"><path d="M5.5 -7.6L12.6 -5.6V5.6L5.5 7.6Z"/><path d="M-8.6 -7.2L-14.6 -5.2V5.2L-8.6 7.2Z"/></g>
+<path d="M5.5 -7.6V7.6M-8.6 -7.2V7.2" stroke="#FFFFFF" stroke-opacity=".35" stroke-width=".5" fill="none"/>
+<ellipse cx="6.5" cy="-10.7" rx="2.2" ry="1.3" fill="#1d1d1b" stroke="#FFFFFF" stroke-width=".8"/><ellipse cx="6.5" cy="10.7" rx="2.2" ry="1.3" fill="#1d1d1b" stroke="#FFFFFF" stroke-width=".8"/>
+<g fill="#FFE9A8"><rect x="17.2" y="-6.6" width="1.8" height="3.2" rx=".8"/><rect x="17.2" y="3.4" width="1.8" height="3.2" rx=".8"/></g>
+<g fill="#FF6B6B"><rect x="-19" y="-6.6" width="1.6" height="3" rx=".7"/><rect x="-19" y="3.6" width="1.6" height="3" rx=".7"/></g>
+<text x="0" y="0" text-anchor="middle" dominant-baseline="central" font-family="JetBrains Mono" font-weight="600" font-size="8.333333333333334" fill="#FFFFFF" stroke="#1d1d1b" stroke-width="1.8" paint-order="stroke" stroke-linejoin="round">GBA303</text></g><g><circle cx="42.5" cy="37.5" r="6.8" fill="#FFFFFF" stroke="#29741B" stroke-width="1.5"/><g transform="translate(37.9 32.9) scale(0.3833333333333333)" fill="none" stroke="#29741B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></g></g><g><circle cx="42.5" cy="93.5" r="6.8" fill="#FFFFFF" stroke="#29741B" stroke-width="1.5"/><g transform="translate(37.9 88.9) scale(0.3833333333333333)" fill="none" stroke="#29741B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></g></g><g><circle cx="100.5" cy="67.5" r="6.8" fill="#FFFFFF" stroke="#C62828" stroke-width="1.5"/><g transform="translate(95.9 62.9) scale(0.3833333333333333)" fill="none" stroke="#C62828" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/></g></g><g><circle cx="128.5" cy="67.5" r="6.8" fill="#FFFFFF" stroke="#8A5F00" stroke-width="1.5"/><g transform="translate(123.9 62.9) scale(0.3833333333333333)" fill="none" stroke="#8A5F00" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z"/><path d="M20 2v4"/><path d="M22 4h-4"/><circle cx="4" cy="20" r="2"/></g></g><g transform="translate(109.5 107.5)"><path d="M0 -8.5a5.6 5.6 0 0 1 5.6 5.6c0 3.8-5.6 8.6-5.6 8.6s-5.6-4.8-5.6-8.6A5.6 5.6 0 0 1 0 -8.5z" fill="#3CC8C4" stroke="#0E1B24" stroke-width="1.1"/><circle cx="0" cy="-3" r="1.9" fill="#04262A"/></g><g><circle cx="288.5" cy="93.5" r="6.8" fill="#FFFFFF" stroke="#29741B" stroke-width="1.5"/><g transform="translate(283.9 88.9) scale(0.3833333333333333)" fill="none" stroke="#29741B" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16 9-5.5 5.5L8 12"/></g></g><g><circle cx="358.5" cy="65.5" r="6.8" fill="#FFFFFF" stroke="#C62828" stroke-width="1.5"/><g transform="translate(353.9 60.9) scale(0.3833333333333333)" fill="none" stroke="#C62828" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05z"/><path d="M12.56 6.6A10.97 10.97 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97"/></g></g><g><circle cx="358.5" cy="121.5" r="6.8" fill="#FFFFFF" stroke="#0E1B24" stroke-width="1.5"/><g transform="translate(353.9 116.9) scale(0.3833333333333333)" fill="none" stroke="#0E1B24" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12.586 2.586A2 2 0 0 0 11.172 2H4a2 2 0 0 0-2 2v7.172a2 2 0 0 0 .586 1.414l8.704 8.704a2.426 2.426 0 0 0 3.42 0l6.58-6.58a2.426 2.426 0 0 0 0-3.42z"/><circle cx="7.5" cy="7.5" r=".5" fill="currentColor"/></g></g><rect x="-7" y="7.5" width="79" height="15.5" rx="7.75" fill="#16262F" stroke="#6F838C" stroke-width="1"/><text x="0" y="19" font-family="Outfit" font-weight="600" font-size="11.5" fill="#FFFFFF">Left fence</text><rect x="58" y="45.5" width="85.5" height="15.5" rx="7.75" fill="#3CC8C4" stroke="#3CC8C4" stroke-width="1"/><text x="65" y="57" font-family="Outfit" font-weight="600" font-size="11.5" fill="#04262A">Middle rows</text><rect x="239" y="7.5" width="79" height="15.5" rx="7.75" fill="#16262F" stroke="#6F838C" stroke-width="1"/><text x="246" y="19" font-family="Outfit" font-weight="600" font-size="11.5" fill="#FFFFFF">Right rows</text><text x="22" y="32" text-anchor="middle" font-family="JetBrains Mono" font-weight="600" font-size="7.6" fill="#9DB0B8">L</text><text x="71" y="91" text-anchor="end" font-family="JetBrains Mono" font-weight="600" font-size="7.6" fill="#9DB0B8">M1</text><text x="71" y="161" text-anchor="end" font-family="JetBrains Mono" font-weight="600" font-size="7.6" fill="#9DB0B8">M2</text><text x="268" y="32" text-anchor="middle" font-family="JetBrains Mono" font-weight="600" font-size="7.6" fill="#9DB0B8">R1</text><text x="338" y="32" text-anchor="middle" font-family="JetBrains Mono" font-weight="600" font-size="7.6" fill="#9DB0B8">R2</text></g></svg></div>
+<div class="bottom"><div class="addrow"><div class="addchip"><svg class="ico" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="M12 5v14"/></svg>Add section</div></div><div class="sheet"><div class="sh"><div><b>Middle rows</b><span>2 rows, 5 bays each. Nose in.</span></div><div class="ib" aria-label="Show section controls"><svg class="ico" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg></div></div></div></div></body></html>

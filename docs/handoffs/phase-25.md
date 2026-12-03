@@ -34,6 +34,56 @@ Contrast measured: Look A selected ring, labels and white names pass on both sla
 5. Look A's section names are 8.6 units (about 9px): readable but small, and "Left fence" only just fits its 44-unit block; the plan's letter-only rule would apply at any longer name.
 6. The Move right arrow is disabled in the mock-up (it would overlap Right rows), which shows the overlap rule working; the editor preview shrinks when a section grows, so bays get smaller as a yard gets wider.
 
+## Round two: decisions and mock-ups (3 Dec 2026)
+Karlos's feedback on round one, now the plan. Mock-ups in `docs/handoffs/screens/phase-25/mockups/round-2/` (sources and `gen.mjs` in `round-2/src/`): `r2-1-map-light.png`, `r2-1-map-dark.png`, `r2-2-popup-add-light.png`, `r2-2-popup-add-dark.png`, `r2-2-popup-car-light.png`, `r2-3-editor-phone-idle.png`, `r2-3-editor-phone-selected.png`, `r2-3-editor-phone-expanded.png`, `r2-3-editor-phone-selected-dark.png`, `r2-3-editor-laptop.png`, `r2-compare.png` (today, light, dark).
+
+**Decisions**
+1. **Look A stays for light mode** (dark asphalt lot on the pale page).
+2. **Dark mode gets a light lot** (pale concrete, dark painted lines) on the dark page, in the same drawing language as Look A. **Look B is dropped.** So the lot is the opposite of the page in both themes; question 1 is answered.
+3. **Cars and regos read the same on both lots.** Strong shapes, an ink edge plus a soft shadow on every paint on the light lot (white edge on dark paints and ink on light ones on the dark lot), free bays calm (thin line and number only), no rego chip per tile. The rego keeps its paint-based text colour with a paint-colour halo.
+4. **The add-car pop-up stays**, shown over both lots, with the bay code in the title ("Add a car, bay M1-3"). A taken bay opens the same pop-up ("GBB616, bay R2-2") with status, a Move select plus Move car, the note, and History, Edit details and Remove car links. Question 3 is answered yes.
+5. **The editor is a full-screen focus mode**, a page of just editing (still its own route, `/yards/edit`, so question 7 stays yes). Slice 5 below is rewritten to match.
+6. **Main map phone readability:** zoom buttons and "Whole yard" kept, in one bordered group under the map, with "Edit layout" as a plain link; the top row is only Map / List and the count; section names are 12 units (about 12.6px at phone scale, so at least 11px), the rego is 9 units mono.
+
+**Proposed brand-guide and `index.css` additions (not applied; slice 2 applies them).** Map-only tokens, chosen by the lot, not the page theme (`lotFor(theme)`: light page gets the dark lot, dark page gets the light lot):
+
+| Token | Dark lot (light mode) | Light lot (dark mode) | Job |
+|---|---|---|---|
+| `lot-slab` | #0E1B24 (asphalt) | #DCE3E6 | Lot ground |
+| `lot-line` | #6F838C | #4E606A | Painted bay lines, arrows, row tags' rules |
+| `lot-label` | #9DB0B8 | #2F4049 | Bay numbers, row tags |
+| `lot-name` | #FFFFFF | #0E1B24 | Section names |
+| `lot-select` | #3CC8C4 | #0A7C86 | Selected ring, picked section, your-job pin |
+| `lot-halo` | #0E1B24 | #FFFFFF | Halo behind the selected ring and rego text |
+| `lot-kerb` | #2F4450 | #B3C0C6 | Edge of the lot (decoration) |
+| car edge | white on dark paints, ink on light ones | ink #0E1B24 on every paint, plus a soft shadow | Taken bays |
+
+Brand table: `surface-alt` row goes from "yard map ground" to "page background"; `asphalt` gains "yard map ground (light mode)"; a new row for the pale concrete "yard map ground (dark mode)". Decoration only, in the SVG and not tokens: tarmac or concrete grain, patches, saw-cut joints (stroke opacity .4 on the concrete), oil stains, cracks, the paint-wear filter (never on bay numbers; wheel-stop marks are inside it). Status discs follow the page theme, not the lot.
+
+**Contrast, light lot (concrete #DCE3E6), by WCAG relative luminance** (dark lot unchanged from round one: 4.41, 7.77, 8.54, white names 17.49):
+
+| Pair | Ratio | Rule | Result |
+|---|---|---|---|
+| Painted line #4E606A on concrete | 5.05 | non-text 3:1 | pass |
+| Bay numbers and row tags #2F4049 | 8.29 | text 4.5:1 | pass |
+| Section names #0E1B24 | 13.47 | text 4.5:1 | pass |
+| Selected ring #0A7C86, with a white halo | 3.81 | non-text 3:1 | pass |
+| Car ink edge #0E1B24 | 13.47 | non-text 3:1 | pass |
+| Rego, ink on White paint / on Silver | 17.49 / 11.03 | text 4.5:1 | pass |
+| Kerb #B3C0C6 (decoration, no rule) | 1.43 | none | n/a |
+
+Sampled from the rendered concrete (grain and stains included), median ratios: line 4.8, label 7.9, ring 3.6, ink 12.9. The darkest 1% of pixels (oil stains and patches) is locally darker, so a line or number crossing a stain drops to about 1.5 to 2.7; stains are kept sparse and away from numbers by keeping numbers outside the wear filter. Revisit at build time if a stain lands on a number.
+
+**Editor control counts** (visible, tappable, on a 390px phone): round one 30 (yard tabs, Yard name, each section's chips and eight fields with steppers, Add a bay, Remove section, Save, Undo, Start again, tab bar and page tabs). Round two: idle 4 (Close, Undo, Save, Add section), a section picked and the sheet collapsed 5 (plus the sheet's expand handle), expanded 17 (name, rows and bays steppers, bays face, four move arrows, Remove section, Close sheet and the top bar). Laptop 1280 by 800: 16 in one narrow right panel.
+
+**Conflicts and what was chosen**
+- Cars readable on a pale lot vs "no busy chip": solved with the ink edge and a shadow, not a plate. The cost is a heavier edge on light paints than on the dark lot.
+- The selected ring on concrete is 3.81:1 (teal #0A7C86), above 3:1 but thinner than on asphalt; a white halo backs it.
+- Focus mode drops the tab bar and yard tabs, so switching yard needs Close, then switch, then Edit layout again. Accepted for now; a yard name chip in the top bar is the fix if he wants one.
+- On a portrait phone the yard is width-bound (bays about 26 by 46 px), so the editor canvas has empty lot below the yard. Kept as a full-bleed lot rather than stretching bays.
+- The pop-up covers the whole map on a phone, so the lot shows only at the edges and through the blur.
+- Arrows stay for moving sections (dragging is still out of scope).
+
 ## Goal
 Answer Karlos's four points about the Map tab:
 1. The map looks basic. Make it eye-catching, with the bays and rows closer together.
@@ -86,9 +136,7 @@ Before screenshots (375 by 812 phone unless named): `docs/handoffs/screens/phase
   - Taken: paint colour fill with a 1.5-unit edge in the rego's own text colour (so a black or grey car still stands out from the ground), rego, icon when zoomed, status disc.
   - Selected: a 3-unit teal ring with a 1-unit halo outside it.
   - Your car (a groomer's job in progress): a teal pin on the opposite corner to the status disc, and ", your job" added to the bay's name.
-- **Two looks to choose from (slice 0 mocks both):**
-  - **A, "Lot" (recommended):** the map is a slab of `asphalt` (#0E1B24 light, #1E2E37 dark, so in dark mode it sits a step above the page), bays drawn as painted lines, section names in white. It reads as a car park at a glance and is the eye-catching one. It needs three map-only colours in `index.css` and the brand guide (line #6F838C, label #9DB0B8, selected teal #3CC8C4 in both themes, all at least 3:1 on asphalt) and one change to the brand table, where `surface-alt` is "yard map ground" today.
-  - **B, "Plan":** keeps the `surface-alt` ground, bays become solid `surface` tiles with a `line` border (no dashes), with the same tight spacing, labels and states. Calmer and needs no brand change, but it's closer to what he called basic.
+- **The look is decided (round two, see above): one drawing language, two lots.** Light mode: a dark asphalt lot (Look A). Dark mode: a pale concrete lot with dark painted lines, same craft. Look B is dropped. The map-only colours are the `lot-*` tokens in "Round two" (chosen by `lotFor(theme)`), added to `index.css` and the brand guide in slice 2. Section names are at least 12 units (about 11 to 12.6 px on a phone), regos 9 units mono, bay numbers drawn outside the wear filter.
 - **Alternative to drawing-only:** change the spacing constants in `domain/yards.ts` so new saves are tight. Rejected: every stored layout (and `seed.ts` and the sample-data SQL) would keep the old spacing until re-saved, so it needs a data migration and gives a mixed look meanwhile.
 
 ## 2. Adding a car: a pop-up
@@ -130,7 +178,14 @@ Before screenshots (375 by 812 phone unless named): `docs/handoffs/screens/phase
 - "Add a bay" adds at the end of the last row only; "Undo changes" throws away everything.
 - Nothing warns when leaving with unsaved changes.
 
-**Proposal: preview first, one section at a time, steppers, one Save.**
+**Round two supersedes this proposal's layout: the editor is a full-screen focus mode** (mock-ups `r2-3-*`). The steppers, move arrows, put-back, overlap rule and refused-removal rules below stay; the page chrome changes as follows.
+- **Phone:** no tab bar and no page tabs. Slim top bar: Close, title ("Edit layout" with the yard name under it), Undo, Save. Under it the live preview is the whole page (the real drawing from `drawLayout`, full-bleed on the lot, with a faint dot grid at bay pitch). Sections are drawn with dashed outlines and a name chip on the top edge; tapping a section or any of its bays selects it (teal outline, light teal tint, filled chip). One floating "Add section" pill above the bottom sheet.
+- **Bottom sheet:** collapsed by default (idle: a hint line; with a section selected: its name and a summary such as "2 rows, 5 bays each. Nose in.", plus an expand button). Expanded: Name, Rows and Bays-in-each-row steppers (44px), Bays face (Nose in / Side on), four Move arrows, Remove section. A bay tap shows "Bay M1-3: Remove bay"; "Put back removed bays" shows when a section has removed bays. The sheet is a real region with a labelled expand button; its state is not colour alone.
+- **Laptop (1280 by 800):** the map large on the left, one narrow right panel (360px) with the same section controls, Save and Undo at the top of the page.
+- **Yard tabs, Rename, Start again go from the page:** the yard is the one you came from (Edit layout on the Map tab carries it); Undo steps back one change, and Close asks "Leave without saving?" (`useBlocker`) when there are changes. Switching yards means Close, then switch on the Map tab.
+- **Visible controls drop from 30 to 4 (idle) or 5 (collapsed sheet), 17 expanded.**
+
+**Earlier proposal (still the detail for the steppers, arrows and rules): preview first, one section at a time, steppers, one Save.**
 - **Top:** yard tabs, then the preview (the real drawing from `drawLayout`, so it matches the map), sticky on a laptop.
 - **Under it:** the sections as a row of chips ("Left fence", "Middle rows", "+ Add section"). Tapping a chip, or any bay of that section in the preview, picks it and outlines it in teal.
 - **The picked section's card**, short:
@@ -197,8 +252,8 @@ Before screenshots (375 by 812 phone unless named): `docs/handoffs/screens/phase
 | 3 | **Scrolling and zoom gestures** | `lib/mapZoom.ts`, `mapZoom.test.ts`, `components/BayMap.tsx` (touch-action, two-finger guard, wheel, toolbar buttons), `YardMap.tsx` (toolbar row) | unit first (the four rules); e2e phone: a one-finger swipe starting on the map at Whole yard scrolls the page (`scrollY` rises, `viewBox` unchanged); after Zoom in the same swipe pans the map and the page stays; pinch still zooms; desktop: plain wheel scrolls the page, Ctrl plus wheel zooms (update `map-zoom.spec.ts`) | sonnet | none |
 | 4 | **Pop-up** | `components/Drawer.tsx` (`look`), `index.css` (`dialog.popup`), `YardMap.tsx` (pop-up for Map and List, deep links, focus return), `BayMap.tsx` (drop `PICK_ZOOM` and `PICK_AT`; pan into view only for a deep link) | `YardMap.test.tsx` first: tap opens a dialog named by its heading, Escape and tap-outside close, focus returns to the bay, deep link opens it; e2e phone: add a car through the pop-up with the keyboard up and the Add car button reachable, view and move a taken car, `?car=` link opens it; reduced motion; update `map-zoom`, `map-keys`, `yard-list`, `cars-and-alerts`, `car-notes` where they look for "Car details" | sonnet | none |
 | 1 | **Drawing maths** | `lib/mapDraw.ts`, `mapDraw.test.ts`, `domain/yards.ts` (export `place`) | unit first, as listed in point 1 | sonnet | 0 (the chosen gaps) |
-| 2 | **New look** | `BayMap.tsx` (drawn positions, box hugs the yard, labels, states, "your job" pin, memoised bays layer), `CarStatus.tsx` (badge size if needed), `index.css` and `brand-guide.md` (map colours, Look A only) | `BayMap.test.tsx` updated first (names, pressed, your-job name); e2e: no sideways scroll at 375, 820 and 1180 in both themes (existing), `car-icons.spec.ts`, a contrast check in the PR; screenshots for the PR | sonnet | 0, 1, 3 |
-| 5 | **Simpler editor** | `pages/YardEditor.tsx` (rewrite), `domain/yards.ts` (overlap rule, move by one bay, put back removed bays) | `yards.test.ts` first (overlap, move, put back, stepper limits); e2e `yard-editor.spec.ts` rewritten at phone and desktop: change rows with a stepper, remove and put back a bay, Undo one step, refused removal shows the car link, leaving unsaved asks, sales still sent away | sonnet | 1, 2 |
+| 2 | **New look** | `BayMap.tsx` (drawn positions, box hugs the yard, labels at least 12 units, states, "your job" pin, memoised bays layer, dark lot for light mode and light concrete lot for dark mode through `lotFor(theme)`, ink edge and shadow on cars on the light lot), `CarStatus.tsx` (badge size if needed), `index.css` and `brand-guide.md` (the `lot-*` tokens for both lots, `surface-alt` and `asphalt` rows) | `BayMap.test.tsx` updated first (names, pressed, your-job name); e2e: no sideways scroll at 375, 820 and 1180 in both themes (existing), `car-icons.spec.ts`, a contrast check in the PR; screenshots for the PR | sonnet | 0, 1, 3 |
+| 5 | **Editor focus mode** | `pages/YardEditor.tsx` (rewrite as a full-screen page with no tab bar or page tabs on phone: top bar Close, title, Undo, Save; live preview with tap-to-select sections; collapsed and expandable bottom sheet; one Add section pill; laptop map plus a 360px right panel), `App` shell (hide the tab bar on this route), `domain/yards.ts` (overlap rule, move by one bay, put back removed bays) | `yards.test.ts` first (overlap, move, put back, stepper limits); e2e `yard-editor.spec.ts` rewritten at phone and desktop: no tab bar on phone, select a section by tapping it, expand the sheet, change rows with a stepper, remove and put back a bay, Undo one step, refused removal shows the car link, Close with changes asks, sales still sent away | sonnet | 1, 2 |
 | 6 | **Phone and iPad pass** | any | full e2e at 375, 820, 1180, light and dark; after screenshots into `screens/phase-25/after/`; real-device checklist for Karlos (point 4) | sonnet | all |
 
 Slices 3 and 4 can run in parallel worktrees while Karlos picks a look (4 touches `BayMap.tsx` only to delete the pick-zoom effect, so merge 3 first). Slice 5 comes after 2 so its preview uses the new drawing.
@@ -214,7 +269,7 @@ Slices 3 and 4 can run in parallel worktrees while Karlos picks a look (4 touche
 - **Manager-only bay renaming** (managers can rename bays, groomers and other staff cannot). In Karlos's words: "only that the managers can rename the bay names". It needs a migration (a bay name column or table, and a rule that only branch managers, general managers and the admin may change it), a permission rule in `domain/permissions.ts`, and cars stored against the bay codes handled (an opus slice, as in question 6). Not planned in this phase.
 
 ## Open questions for Karlos (each changes what is built)
-1. **Which look, A "Lot" (dark asphalt, painted lines) or B "Plan" (light tiles)?** Recommend A: it is the eye-catching one and uses the brand's own asphalt colour; it needs one brand-guide change, which this phase would make.
+1. **(Answered in round two.)** Look A in light mode, a pale concrete lot in dark mode, Look B dropped.
 2. **Mock-ups first?** Recommend yes: slice 0 gives two or three static screenshots (both looks, light and dark, plus the pop-up) before any look is built; slices 3 and 4 go ahead meanwhile.
 3. **Tapping a taken bay opens the same pop-up with the car's details, status and move form?** Recommend yes, one pop-up for every bay.
 4. **Zoom buttons always shown** (minus, plus, Whole yard) in a row above the map? Recommend yes, since one finger no longer zooms or pans at Fit and the buttons are the obvious way in.
