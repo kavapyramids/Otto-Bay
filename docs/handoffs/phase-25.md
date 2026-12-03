@@ -1,0 +1,190 @@
+# Handoff: Phase 25 (yard map redesign)
+
+**Status: PLAN ONLY (written 3 Dec 2026 on branch `phase-25-yard-map`, cut from `origin/main` at `e39822c`). Nothing below has been built. Every edit, deploy and live step waits for Karlos's go-ahead, by name.** Loop rules: `loop-advisor-fable.md`. Numbering: 19 is kept for the native apps (last), 20 to 23 are done, 24 is onboarding (planned at the same time on its own branch), so this is 25.
+
+## Goal
+Answer Karlos's four points about the Map tab:
+1. The map looks basic. Make it eye-catching, with the bays and rows closer together.
+2. Adding a car: tap a bay and a pop-up opens at the front, the page behind dimmed and a little blurred, with the add-car form in it. No zoom-then-prompt.
+3. Editing a layout is confusing. Make it much simpler.
+4. On a phone, a finger that lands on the map while scrolling gets stuck. The page must keep scrolling; the map pans only when it is zoomed in.
+
+**Done when:** on a 375px phone and an iPad, in light and dark, the map hugs the yard with bays close together and clear states; tapping any bay opens one pop-up (add, view, edit or move); one finger on an un-zoomed map scrolls the page; the editor is a section picker with steppers, a live preview and one Save; CI is green. **No migration is needed** (see "Database").
+
+## How we work
+- Branch `phase-25-yard-map`, one PR, the loop rules. Every worker loads and follows the ponytail skill.
+- Slice 0 (mock-ups) goes to Karlos before any look is built. Slices 3 and 4 don't depend on the look and can start while he decides.
+- Reviewers: `code-reviewer` on every slice, `a11y-architect` on slices 2, 4 and 5.
+
+Before screenshots (375 by 812 phone unless named): `docs/handoffs/screens/phase-25/before/`
+- `map-phone-light.png`, `map-phone-dark.png` (and `-full` versions with the key and Ready list)
+- `add-car-phone.png` (an empty bay tapped), `car-detail-phone.png` (a taken bay tapped)
+- `editor-phone.png`, `editor-phone-full.png`
+- `map-ipad-portrait.png` (820 by 1180)
+
+---
+
+## 1. The look, and bays closer together
+
+**Today** (`BayMap.tsx`, `domain/yards.ts`, `lib/paint.ts`, `CarStatus.tsx`)
+- Bays are 44 by 26 map units, drawn where the stored slot says. The stored grid comes from the v0.1.0 demo: nose-in bays 40 apart (a 14-unit gap, more than half a bay), rows 150 apart (a 106-unit aisle, 2.4 bay lengths), side-on bays 62 apart (a 36-unit gap), side-on columns 80 apart. Sections sit wherever "From the left / From the top" put them.
+- Ground is `surface-alt` with a `line` border. Empty bays are dashed `field` outlines with the full code ("M1-3") inside. Taken bays are filled with the paint colour, with the rego, the car icon (only once zoomed enough) and a status disc on the corner. The picked bay gets a 3-unit `brand` stroke.
+- The box fills the tab (`h-[calc(100dvh-21rem)]`) and keeps 56 units of empty space at the top for the zoom buttons (`CONTROLS_ROOM`). On a phone the yard is wider than tall, so it fits by width and about three quarters of the box is empty (see `map-phone-light.png`): bays are about 20 by 34 px.
+- No section names on the map, no row labels, nothing marks the signed-in groomer's own job.
+
+**Proposal: change the drawing only, not the stored layouts.** A new pure function turns stored slots into drawn rectangles; nothing saved changes, so no migration and old and new saves look the same.
+- `src/lib/mapDraw.ts`, `drawLayout(slots, sections)`, tests first in `mapDraw.test.ts`:
+  1. **Inside a section**, each bay is placed from its row and bay number (read from its code; export the existing `place()` from `domain/yards.ts`), not from its stored x and y. Bay size stays 44 by 26 (the icon and rego layout depend on it).
+     | | Today | Proposed |
+     |---|---|---|
+     | Nose-in bays, apart | 40 (gap 14) | **28** (gap 2: a painted line) |
+     | Nose-in rows, apart | 150 (aisle 106) | **70** (aisle 26, 0.6 of a bay length) |
+     | Side-on bays, apart | 62 (gap 36) | **28** (gap 2) |
+     | Side-on columns, apart | 80 (gap 36) | **70** (aisle 26) |
+     A removed bay still leaves its hole, as today.
+  2. **Each section block** is anchored at its stored top-left corner. Every new block is smaller than or equal to its old one in both directions, so no new overlap can appear.
+  3. **Sections pull together:** on each axis, any empty band that no block covers and that is wider than `SECTION_GAP` (32 units, room for a section label) shrinks to 32. This is a one-way shift per axis, so order and alignment are kept and blocks can never overlap.
+  4. A slot with no section (none exist today) keeps its stored place as its own block.
+  - Tests: pitches; a removed bay keeps its hole; blocks never overlap for any of the sample yards and for random layouts; order on each axis is kept; a 1,000-bay yard (the database's limit) runs in well under 5 ms.
+- **The sample yard on a phone:** drawn width goes from about 440 to 352 units and height from about 300 to 180, so at 375px bays grow from about 20 by 34 to 25 by 43 px.
+- **The box hugs the yard:** at Fit the box takes the yard's own shape, up to the space available, instead of always filling the tab. The dead band above and below goes; the key and Ready list move up. The zoom buttons leave the map (see 4), so `CONTROLS_ROOM` goes too.
+- **Labels:** each section's name in Outfit 600 in the band above its block (the letter alone when the name is wider than the block; the full name stays in the bay's screen-reader name); each row's tag ("M1") in mono at its start; empty bays show just the bay number ("3"); taken bays keep rego, icon and status disc.
+- **States** (always shape and word as well as colour):
+  - Free: a thin painted outline, the bay number.
+  - Taken: paint colour fill with a 1.5-unit edge in the rego's own text colour (so a black or grey car still stands out from the ground), rego, icon when zoomed, status disc.
+  - Selected: a 3-unit teal ring with a 1-unit halo outside it.
+  - Your car (a groomer's job in progress): a teal pin on the opposite corner to the status disc, and ", your job" added to the bay's name.
+- **Two looks to choose from (slice 0 mocks both):**
+  - **A, "Lot" (recommended):** the map is a slab of `asphalt` (#0E1B24 light, #1E2E37 dark, so in dark mode it sits a step above the page), bays drawn as painted lines, section names in white. It reads as a car park at a glance and is the eye-catching one. It needs three map-only colours in `index.css` and the brand guide (line #6F838C, label #9DB0B8, selected teal #3CC8C4 in both themes, all at least 3:1 on asphalt) and one change to the brand table, where `surface-alt` is "yard map ground" today.
+  - **B, "Plan":** keeps the `surface-alt` ground, bays become solid `surface` tiles with a `line` border (no dashes), with the same tight spacing, labels and states. Calmer and needs no brand change, but it's closer to what he called basic.
+- **Alternative to drawing-only:** change the spacing constants in `domain/yards.ts` so new saves are tight. Rejected: every stored layout (and `seed.ts` and the sample-data SQL) would keep the old spacing until re-saved, so it needs a data migration and gives a mixed look meanwhile.
+
+## 2. Adding a car: a pop-up
+
+**Today** (`YardMap.tsx`, `BayMap.tsx`)
+- A tap on a bay puts `?slot=` or `?car=` in the URL. `BayMap` then zooms to at least 2x and moves the bay to 30% from the top (`PICK_ZOOM`, `PICK_AT`), and a bottom sheet (`role="region"`, "Car details") covers the lower half of the map with the add or edit form (`CarPanel`) and the car's notes (see `add-car-phone.png`). On a phone the sheet shows about two fields; the rest scrolls inside half a map.
+- In List view the same panel appears below the list instead.
+- Escape closes the sheet (a key handler on the section), the X closes it, focus goes back to the bay.
+
+**Proposal**
+- **One pop-up for every bay, on Map and List alike:** an empty bay opens "Add a car, row 1, bay 3"; a taken bay opens the car (details, status buttons, edit or move form, notes, History link). Sales see the read-only car as today; an empty bay does nothing for them, as today.
+- **Reuse the existing native `<dialog>` (`Drawer.tsx`)**, which already gives focus moving in and staying in, Escape, the inert page behind and tap-outside-to-close. Add a `look?: 'side' | 'popup'` prop and a `dialog.popup` style in `index.css`:
+  - Laptop and iPad: centred, `min(32rem, 100vw - 2rem)` wide, `max-height: calc(100dvh - 2rem)`, scrolls inside.
+  - Phone (under 640px): full width less 0.75rem each side, **anchored near the top** (`margin-top: max(0.75rem, env(safe-area-inset-top))`), so the keyboard, which comes up from the bottom, never covers the Rego and Make fields; the browser scrolls a focused lower field into view inside the dialog.
+  - `::backdrop`: `rgb(0 0 0 / 0.45)` with `backdrop-filter: blur(3px)` (plain dim where blur isn't supported).
+  - Opening: fade plus an 8px rise, 150 ms; none with reduced motion (same pattern as `.drawer`).
+  - Named by its heading (`aria-labelledby`). For a new car focus goes to Rego (the keyboard opens, which is the point); for an existing car focus goes to the heading, so no keyboard pops up.
+- **The zoom-on-tap goes.** A tap selects the bay (teal ring), the pop-up opens, the map doesn't move. Closing clears the pick and puts focus back on the bay.
+- **`/yards?car=REGO` deep links** (search, rego links everywhere): pick the car's yard, bring the bay into view at the current zoom only if it is off screen (`showsRect`, no zoom), then open the pop-up. `?slot=` the same for an empty bay. The URL stays the source of truth (`replace`, as today), so a reload reopens the pop-up.
+- If the car is removed or moved by someone else while open, the pop-up closes (today the form is re-keyed; keep that, and close when the car leaves the bay).
+- `window.confirm` for removing a car on a job still works inside a modal dialog.
+- **Alternative:** keep a sheet docked to the bottom of the map but taller. Rejected: it is what he finds poor, and the keyboard covers it on phones.
+
+## 3. Editing a layout
+
+**Today, step by step** (`/yards/edit`, `YardEditor.tsx`, see `editor-phone-full.png`)
+1. "Edit yard layouts" link on the Map, then a separate page with yard tabs and a Yard name box.
+2. Every section is an open box of eight fields: Name, Letter, Cars face (To the gate / Left (side-on) / Right (side-on)), Rows, Bays a row, From the left, From the top (numbers in map units, steps of 10), plus Add a bay and Remove section.
+3. "Add a section" adds "New section" at the bottom.
+4. The preview is beside the form on a laptop but **below all the sections on a phone**: a long scroll between changing a number and seeing it.
+5. To remove one bay you tap it in the preview, then "Remove this bay" under the preview.
+6. Save layout and Undo changes (back to the saved layout, all at once) are between the form and the preview; problems show there in red.
+
+**What is confusing**
+- Positions are typed as abstract numbers ("From the left 110"), with no sense of what a unit is.
+- "Left (side-on)" and "Right (side-on)" draw exactly the same bays (`bayAt` only checks for "gate"), so the choice means nothing on the map.
+- The Letter is a code detail most people don't need; changing it renames every bay.
+- Everything is open at once: three sections is 24 fields before the preview on a phone.
+- "Add a bay" adds at the end of the last row only; "Undo changes" throws away everything.
+- Nothing warns when leaving with unsaved changes.
+
+**Proposal: preview first, one section at a time, steppers, one Save.**
+- **Top:** yard tabs, then the preview (the real drawing from `drawLayout`, so it matches the map), sticky on a laptop.
+- **Under it:** the sections as a row of chips ("Left fence", "Middle rows", "+ Add section"). Tapping a chip, or any bay of that section in the preview, picks it and outlines it in teal.
+- **The picked section's card**, short:
+  - Name.
+  - **Bays face:** two picture buttons, "Nose in (across)" and "Side on (down)". Side on saves as `left`; a section already `right` keeps it.
+  - **Rows** and **Bays in each row**: minus and plus steppers (44px), number in between, limits as today (fence one row, 1 to 20 rows, 1 to 40 bays).
+  - **Move:** four arrow buttons that move the section one bay (28 units). An arrow is disabled when the move wouldn't change the drawing (moving away from a neighbour that the map already pulls in) or would overlap another section.
+  - "Letter" inside a closed "More" (`<details>`), with the fence rule explained there.
+  - Remove section.
+- **Tap a bay in the preview:** a small bar "Bay M1-3: Remove bay". When the section has removed bays: "Put back removed bays" (redraws the section from its rows and bays).
+- **One sticky bar at the bottom:** Save layout, Undo (one step back, through a short list of earlier drafts kept in state) and Start again (back to the saved layout). The problem, if any, shows in that bar.
+- **Leaving with unsaved changes** asks first ("Leave without saving?"), with React Router's `useBlocker` (the app already uses a data router).
+- **Yard name** gets a small Rename button next to the yard tab instead of an always-open field.
+- **Who may edit:** unchanged: groomers, branch managers, general managers and the admin; not sales (`canEditYards`).
+- **Cars in bays that go:** unchanged rule, the editor and `save_yard_layout` both refuse ("Move GBA202 out of bay M1-2 first."). New: a stepper or Remove that would strand a car is refused on the spot with that message **plus an "Open GBA202" link** to the car's pop-up on the map, where it can be moved. No automatic moving of cars (two writes that aren't one transaction).
+- **New domain rule, test first in `yards.test.ts`:** sections may not overlap in the drawn layout (`layoutProblem`: "Two sections overlap. Move one of them."). A saved layout that already overlaps will need moving before its next save.
+- **Alternative:** an "Edit layout" mode on the Map tab itself, no separate page. Rejected for now: it mixes the live map with an unsaved draft and the one-Save model is clearer on its own page.
+
+## 4. Scrolling over the map on a phone
+
+**Today** (`BayMap.tsx`)
+- The map box has `touch-action: none` at all times, and pointer handlers pan on one finger and pinch on two. So a finger that lands on the map while scrolling the page is taken by the map, even at Fit, where the map can't pan (`clampView` allows no slack at Fit). The page is stuck until the finger lifts and lands outside the map. The map box is most of the screen on a phone.
+- A plain mouse wheel over the map zooms it and never scrolls the page (a Phase 12 lead decision).
+
+**Proposal: the page owns one finger until the map is zoomed.**
+- **At Fit (zoom 1):** `touch-action: pan-y` on the box. One finger scrolls the page as anywhere else. A tap still opens a bay. A two-finger pinch zooms the map: a small non-passive `touchmove` listener calls `preventDefault` only when two or more fingers are down, so the page itself never pinch-zooms, and the pointer handlers do the pinch as today.
+- **Zoomed in (zoom above 1):** `touch-action: none`; one finger pans the map, two pinch. The page still scrolls from anywhere outside the map (the box is now only as tall as the yard).
+- **Buttons always there**, in a toolbar row above the map next to the Map / List toggle (not over the bays): minus, plus, and a **"Whole yard"** button (today's Fit, `aria-label="Show the whole yard"`), which turns teal-outlined while zoomed so it is easy to find.
+- **Desktop wheel:** a plain wheel scrolls the page, at any zoom. **Ctrl or Cmd plus wheel** zooms about the pointer; a trackpad pinch arrives as Ctrl plus wheel, so it works with no extra code. Dragging with the mouse pans only when zoomed.
+- **Pure rules in `src/lib/mapZoom.ts`, tests first in `mapZoom.test.ts`:**
+  - `isZoomed(view, fit)`, with a small tolerance.
+  - `touchActionFor(zoomed)`: `'pan-y'` or `'none'`.
+  - `wheelZooms({ ctrlKey, metaKey })`.
+  - `dragPans(zoomed, pointerType)`: one-finger touch and mouse drags pan only when zoomed.
+- `BayMap` reads those; the existing pinch, tap-slop and click-swallowing code stays.
+- **To check on a real iPhone and the iPad** (Chromium's touch emulation can't prove it): `pan-y` plus the two-finger guard gives page scroll on one finger, map pinch on two, and no page zoom.
+- **Alternative:** "use two fingers to move the map" at every zoom (the big map sites' cooperative mode). Rejected: Karlos asked for one-finger panning once zoomed in.
+
+---
+
+## Accessibility
+- Bays stay real buttons (`role="button"` on each `<g>`), one tab stop with arrow keys and Home and End (`bayNav.ts`), Enter or Space opens the pop-up. Names stay as today ("GBA202, Red hatch, middle row 1, bay 2, Needs a groom"; "Empty, row 1, bay 3"), plus ", your job" where it applies. Section labels and row tags are `aria-hidden` (the bay names already say where).
+- The pop-up is a modal `<dialog>` named by its heading; focus goes in and returns to the bay; Escape and the close button work; the page behind is inert.
+- Contrast: bay lines and the selected ring at least 3:1 on the ground in both themes, bay numbers and labels at least 4.5:1, the rego's text colour on the paint as today. Slice 2 measures each pair and lists them in the PR.
+- State is never colour alone: status disc icon, the word in the name, the "your job" pin shape.
+- The List view stays one tap away for screen readers and anyone who prefers rows, with the same pop-up.
+- Reduced motion: no pop-up animation, no smooth scroll (already `glide()`).
+
+## Performance for a large yard
+- The database allows 1,000 bays a yard. Today every pan or pinch move re-renders every bay (a new `viewBox` via state).
+- Slice 2: the bays layer is one memoised element that depends on the drawn layout, cars, tasks, picked bay and the icon threshold, not the view, so a pan only changes the `<svg>`'s `viewBox`. Pointer moves are batched to one update per animation frame.
+- `drawLayout` runs once per layout change (memoised), and its test includes the 1,000-bay timing.
+- Check: a 1,000-bay test yard pans smoothly in Chrome with 4x CPU slowdown at 375px; note the result in the PR.
+
+## Database
+- **No migration, no database function or policy change.** The stored shape (sections with rows, bays, facing, x and y; slots with code, x, y, vertical, section) is unchanged, `save_yard_layout` takes the same arguments, bay codes don't change, and the drawing change is client-side only. So every slice is sonnet.
+- If Karlos wants free-text bay names (question 6), that would need a migration and an opus slice; it is not planned.
+
+## Slices, in build order
+
+| # | Slice | Files | Tests | Model | Depends on |
+|---|---|---|---|---|---|
+| 0 | **Mock-ups** | `docs/handoffs/screens/phase-25/mockups/` only (static HTML and SVG drawn from the sample yard, screenshotted): Look A and Look B at 375px light and dark, plus the add-car pop-up over a dimmed map | none (no app code) | sonnet | none |
+| 3 | **Scrolling and zoom gestures** | `lib/mapZoom.ts`, `mapZoom.test.ts`, `components/BayMap.tsx` (touch-action, two-finger guard, wheel, toolbar buttons), `YardMap.tsx` (toolbar row) | unit first (the four rules); e2e phone: a one-finger swipe starting on the map at Whole yard scrolls the page (`scrollY` rises, `viewBox` unchanged); after Zoom in the same swipe pans the map and the page stays; pinch still zooms; desktop: plain wheel scrolls the page, Ctrl plus wheel zooms (update `map-zoom.spec.ts`) | sonnet | none |
+| 4 | **Pop-up** | `components/Drawer.tsx` (`look`), `index.css` (`dialog.popup`), `YardMap.tsx` (pop-up for Map and List, deep links, focus return), `BayMap.tsx` (drop `PICK_ZOOM` and `PICK_AT`; pan into view only for a deep link) | `YardMap.test.tsx` first: tap opens a dialog named by its heading, Escape and tap-outside close, focus returns to the bay, deep link opens it; e2e phone: add a car through the pop-up with the keyboard up and the Add car button reachable, view and move a taken car, `?car=` link opens it; reduced motion; update `map-zoom`, `map-keys`, `yard-list`, `cars-and-alerts`, `car-notes` where they look for "Car details" | sonnet | none |
+| 1 | **Drawing maths** | `lib/mapDraw.ts`, `mapDraw.test.ts`, `domain/yards.ts` (export `place`) | unit first, as listed in point 1 | sonnet | 0 (the chosen gaps) |
+| 2 | **New look** | `BayMap.tsx` (drawn positions, box hugs the yard, labels, states, "your job" pin, memoised bays layer), `CarStatus.tsx` (badge size if needed), `index.css` and `brand-guide.md` (map colours, Look A only) | `BayMap.test.tsx` updated first (names, pressed, your-job name); e2e: no sideways scroll at 375, 820 and 1180 in both themes (existing), `car-icons.spec.ts`, a contrast check in the PR; screenshots for the PR | sonnet | 0, 1, 3 |
+| 5 | **Simpler editor** | `pages/YardEditor.tsx` (rewrite), `domain/yards.ts` (overlap rule, move by one bay, put back removed bays) | `yards.test.ts` first (overlap, move, put back, stepper limits); e2e `yard-editor.spec.ts` rewritten at phone and desktop: change rows with a stepper, remove and put back a bay, Undo one step, refused removal shows the car link, leaving unsaved asks, sales still sent away | sonnet | 1, 2 |
+| 6 | **Phone and iPad pass** | any | full e2e at 375, 820, 1180, light and dark; after screenshots into `screens/phase-25/after/`; real-device checklist for Karlos (point 4) | sonnet | all |
+
+Slices 3 and 4 can run in parallel worktrees while Karlos picks a look (4 touches `BayMap.tsx` only to delete the pick-zoom effect, so merge 3 first). Slice 5 comes after 2 so its preview uses the new drawing.
+
+## Not in this phase
+- Dragging a car from one bay to another (move stays in the pop-up's Bay list).
+- Free-text bay names or renumbering bays (codes stay automatic; see question 6).
+- Dragging sections around the editor preview (the arrows cover it).
+- Angled or curved rows, a photo or satellite background, more than one ground colour per yard.
+- Double-tap to zoom, the Android back button closing the pop-up (the URL uses replace, as today).
+- Changing the bay's drawn size or the car icon art.
+- Any change to who may edit layouts, or to the List view's rows.
+
+## Open questions for Karlos (each changes what is built)
+1. **Which look, A "Lot" (dark asphalt, painted lines) or B "Plan" (light tiles)?** Recommend A: it is the eye-catching one and uses the brand's own asphalt colour; it needs one brand-guide change, which this phase would make.
+2. **Mock-ups first?** Recommend yes: slice 0 gives two or three static screenshots (both looks, light and dark, plus the pop-up) before any look is built; slices 3 and 4 go ahead meanwhile.
+3. **Tapping a taken bay opens the same pop-up with the car's details, status and move form?** Recommend yes, one pop-up for every bay.
+4. **Zoom buttons always shown** (minus, plus, Whole yard) in a row above the map? Recommend yes, since one finger no longer zooms or pans at Fit and the buttons are the obvious way in.
+5. **A plain mouse wheel scrolls the page, Ctrl plus wheel (or a trackpad pinch) zooms?** This reverses a Phase 12 decision (wheel zooms). Recommend yes, so phone and computer behave alike.
+6. **Bays keep automatic codes (M1-3), no renaming?** Recommend yes: renaming would need a database change and cars are stored against the codes. The section name and letter stay editable.
+7. **Editor stays its own page** (not an edit mode on the Map tab)? Recommend yes.
