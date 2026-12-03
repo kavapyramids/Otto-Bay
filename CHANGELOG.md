@@ -12,6 +12,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026; live 28 Nov 2026, PR #29)
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
 - **Name menu tidied:** it holds only Profile, Settings and Sign out (or Switch person), plus a groomer's status. Feedback inbox moved to a row on Profile, shown only to the people who read feedback (no change to who that is)
+- **No more switches on the live board:** the demo switch and RJ's "Reset demo data" are gone from the live database (the pitch demo site keeps its own sample data and reset), and car damage notes are always on, with no on and off switch. Migration `20261212000000_remove_switches.sql`; `scripts/check-live.mjs` is deleted (Phase 24 slice 7, not live yet)
 
 ### Next: Phase 24, first-time sign-in with a setup code (planned 3 Dec 2026, not built)
 - Every PIN except the admin's is to be cleared at release; a manager gets a single-use setup code (30 minutes) on the Staff page, and the person makes their own PIN with it. Plan in `docs/handoffs/phase-24.md`. After it: the yard map redesign

@@ -41,7 +41,7 @@ The scoped design was: new `issue_setup_code` and `set_first_pin` functions, new
 5. **`pin_reset_tokens.email_hash` is `not null`.** A setup code stores `'staff:' || staff_id` there. `pin_reset_use` then clears that login's Change PIN tries (account key), which is harmless.
 6. **The link tokens are hashed unkeyed** (`tokenHash`, SHA-256): fine for 256-bit tokens, not for a short code. Setup codes are stored as `keyedHash('setup:' || CODE, service key)`, so a database copy can't be searched for codes.
 7. **Clearing PINs leaves nothing for `LEGACY_RAW_PINS` or `SIGN_IN_PIN_MIN` to protect**, so both can flip in the same release instead of "after" (open question 1). The admin's PIN was made by `create-admin.mjs`, which only takes 8 numbers and sets the derived password; the dry run below checks that.
-8. **`check-live.mjs` still calls `reset_pin`.** It is retired and never run, so it is left alone.
+8. **`check-live.mjs` still calls `reset_pin`.** It was retired and never run; slice 7 deletes it (it also called `reset_demo`, which slice 7 drops).
 
 ## Security design
 
@@ -123,8 +123,29 @@ No new table, no change to `pin_reset_use`, `pin_sign_in` or the limits. `privat
 4. **App data layer** (sonnet). `src/data/store.ts` (`resetPin` becomes `setupCode`, returns `{state, code}`; `addStaff` returns `code`; new `setUp(code, newPin, captcha)`; staff gain `setUp: boolean`), `backend.ts`, `supabaseStore.ts`, `demoStore.ts` (code always null, logs `pin_reset`, everyone counts as set up), `src/state.tsx`, and their tests. `seed.ts` unchanged.
 5. **Screens** (sonnet). `src/pages/Staff.tsx` ("Setup code" for a person who is Not set up and "Reset PIN" for a person with a PIN, each with its own confirm words, both calling `setupCode`, shown-once code panel reusing the PIN panel, Not set up tag, Add shows the code), `src/pages/Home.tsx` (First time here? link and the set-up view; the PIN fields and Turnstile as in `ResetPin.tsx`), tests (`Staff.pin.test.tsx`, `Home.test.tsx`), `e2e/smoke.spec.ts` (the demo has no setup link; the demo Staff page explains there are no codes). Brand guide and NZ spelling.
 6. **Docs and scripts** (sonnet). `CLAUDE.md` (Staff and PINs, the changeover and `PIN_PEPPER` notes, the new function and test), `scripts/create-logins.mjs` (reduced: sample logins with no password and no local PIN file; see open question 5), `CHANGELOG.md`, the "Phase 24 done" note.
+7. **Remove the two live switches** (added 3 Dec 2026). See "Slice 7" below.
 
 Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a second, or all one if the diff stays readable. One branch either way, as the rules say.
+
+## Name menu tidy (merged into this branch, 3 Dec 2026)
+- **What:** the name menu holds only Profile, Settings and Sign out (Switch person in the demo), plus a groomer's status group. Feedback inbox moved off the menu to a row on Profile, shown only to the people who read feedback (no change to who that is).
+- **Why, in Karlos's words:** "keep it as like profile and then settings and then sign out. That's it on that drop down menu."
+- **How:** local branch `name-menu-tidy` (`d18b1b8`) merged with a normal merge commit (`55c6d71`); it merged cleanly. Screenshots in `docs/handoffs/screens/name-menu/`. No database change.
+
+## Slice 7: remove the two live switches
+- **What:** the demo switch and the car notes switch are gone. Migration `20261212000000_remove_switches.sql` (pure ASCII), statement by statement:
+  1. `create or replace function private.car_note_file_guard()`: the same guard without its `private.settings.car_notes` check (same function, so the trigger and `car_notes_on`'s check of it are untouched).
+  2. `create or replace function private.car_notes_on()`: on while the guard trigger is in place (enabled, `tgtype` 23) and the bucket is as designed; the switch is no longer part of it. Car notes still fail closed if the guard or the bucket is ever wrong.
+  3. `create or replace function private.check_car_notes_on()`: its refusal now reads "Car notes aren't working right now." (it can only happen if the guard or the bucket is broken).
+  4. `drop function public.reset_demo()` and `drop function public.demo_mode()`.
+  5. `drop table private.settings`: with both columns gone it held nothing, and nothing else reads it.
+  Grants are unchanged (create or replace keeps them). `public.car_notes_enabled()`, the storage policies and `private.seed_cars()` / `private.seed_tasks()` are unchanged.
+- **Why, in Karlos's words:** "I do want to remove the demo mode from the live site ... we don't need any need for the demo mode because we already have a pitch demo site". For car notes: "keep it on. Please remove the switch. I don't think that we should have an on and off switch."
+- **The app:** a Supabase board has no "Reset demo data" button and never asks `demo_mode()`; the button is only in the demo build (the demo store's `reset`, for RJ and the admin, unchanged, with its sample data). `DataStore.reset` is optional (demo store only), `carNotesEnabled` and `demoMode` are gone, and `CarNotes` loads a car's notes straight away (a failed load says so). `database.types.ts` regenerated (only `demo_mode` and `reset_demo` went).
+- **Sample data on the local stack and in CI:** nothing there loaded it through `reset_demo`. The cars come from `private.seed_cars()` at migration time (`20261121000100_seed.sql`); pgTAP calls `private.seed_cars()` and `private.seed_tasks()` directly as postgres where it needs the sample jobs (`booked_jobs.test.sql` section 8). The pitch demo site is the localStorage demo build and keeps its own sample data and reset.
+- **`scripts/check-live.mjs` is deleted** (it already refused to run; the rest was dead code calling `reset_demo`). `scripts/check-car-note-files.mjs` no longer touches a switch and now puts the guard back from its own definition read at the start of the run (not `git show HEAD:`), so a later migration that replaces the guard is what it restores.
+- **Proved on the dev server's local stack (CLI 3.5.0, 3 Dec 2026):** `supabase db reset --local`, `supabase test db` (10 files, 1499 tests, all pass), `check-setup-code.mjs` 44 of 44, `check-email-code.mjs` 36 of 36, `check-claim-race.mjs` 3 of 3, `check-car-note-files.mjs` 32 of 32 (7 of 8 attempts got through without the guard, as before less the removed "switched off" case).
+- **Order on live:** the migration can go before or after the app deploy. The live app from before this phase asks `demo_mode()` only for RJ and the admin and hides the button if that fails, and it still finds `car_notes_enabled()`.
 
 ## Tests to write
 - **pgTAP `onboarding.test.sql`:** a manager makes a code for a groomer (password becomes `''`, marks gone, sessions gone, one token with the right expiry, `pin_reset` logged for a person who had a PIN and `setup_code` for one who didn't); refused for self, turned off, admin (42501 and the words), a manager for a manager or the general manager, a groomer or sales caller, a signed-out or ended session; the admin can for the general manager and a manager; a second code replaces the first; `pin_reset_use` with a setup token sets nothing in the database but returns ok once and `expired` after; the token is refused after 30 minutes; `staff_not_set_up` lists only non-admin logins with no bcrypt password and is empty for a groomer; anon can't execute either function.
@@ -145,9 +166,10 @@ Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a
    ```
    The admin row must show `with_pin` 1, `short_pin` 0 and `raw_or_unmarked` 0, or the flag flip waits (open question 1).
 2. **"Apply the onboarding migration"**: `20261211000000_onboarding.sql`, once, with its MD5 and length checked first.
-3. **"Deploy the three PIN functions"**: `manage-staff`, `forgot-pin`, `pin-sign-in`, outside 03:55 to 06:00 UTC.
-4. **Merge and production deploy** through the Vercel API as usual (Karlos merges, then OKs the deploy). Check `/`, `/office` and `/groomer` load.
-5. **"Clear every PIN except the admin's"** (Supabase MCP, one transaction):
+3. **"Apply the switches migration"**: first a read-only look, `select car_notes, demo_mode from private.settings;`, which should show `car_notes` true and `demo_mode` false. If `car_notes` is false, stop and ask Karlos: applying the migration turns car notes on. Then `20261212000000_remove_switches.sql`, once, with its MD5 (`4df3d8b61d7b472638ddb0451da480b7`) and length (6231 bytes) checked first. Afterwards, read only: `select to_regclass('private.settings'), to_regprocedure('public.reset_demo()'), to_regprocedure('public.demo_mode()');` is all null, and `select private.car_notes_on();` (as postgres) is true.
+4. **"Deploy the three PIN functions"**: `manage-staff`, `forgot-pin`, `pin-sign-in`, outside 03:55 to 06:00 UTC.
+5. **Merge and production deploy** through the Vercel API as usual (Karlos merges, then OKs the deploy). Check `/`, `/office` and `/groomer` load. Then, for slice 7: signed in as RJ (or the admin), the Office page has no "Reset demo data" button; on the Map, opening a car shows its Damage notes, and adding a note (with a photo, then deleting it as a manager) still works.
+6. **"Clear every PIN except the admin's"** (Supabase MCP, one transaction):
    ```sql
    begin;
    update auth.users u
@@ -163,7 +185,7 @@ Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a
    commit;
    ```
    The update's row count must equal the non-admin total from step 1. Then run step 1's query again: every non-admin `with_pin` is 0. **No rollback:** the old PINs are gone for good (only bcrypt hashes existed). People set up again with codes. If the set-up path fails after this, the admin can still sign in; fix and redeploy, and as a last resort `recover-gm.mjs` (Karlos runs it) gives one general manager a PIN.
-6. **Admin hands out the first codes**: Karlos signs in as the admin, gets codes for RJ and Tracy and checks their work emails. They set up and sign in (two different people at the yard straight away, so the address becomes trusted).
+7. **Admin hands out the first codes**: Karlos signs in as the admin, gets codes for RJ and Tracy and checks their work emails. They set up and sign in (two different people at the yard straight away, so the address becomes trusted).
 
 ## Risks
 - `createUser` with no password and the `''` password: the GoTrue version on live must accept both. Proved on the dev server's local stack (CLI 3.5.0, 3 Dec 2026, slice 2):
@@ -181,7 +203,6 @@ Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a
 - Emailed setup codes. When email is set up, Forgot PIN already works for a person with no PIN, so it becomes the emailed route with no new code.
 - A shop-wide cap on wrong codes.
 - Removing `legacyPin` and the `p_legacy_pin` argument (a later tidy; passing null is enough).
-- Deleting `check-live.mjs`.
 - Native apps (next), the yard map redesign (`phase-25-yard-map`, planned separately), the assistant.
 
 ## Questions for Karlos (answered 3 Dec 2026)
