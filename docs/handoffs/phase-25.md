@@ -355,6 +355,16 @@ Screenshots: `docs/handoffs/screens/phase-25/build/editor-phone-{light,dark}-{id
 
 **Real-device check for Karlos** is unchanged from point 4 above: a one-finger swipe on the whole-yard map scrolls the page, two fingers pinch the map, after Zoom in one finger pans the map.
 
+## Review fixes
+
+Verdict: Approve, no critical or high findings. Fixed after review:
+- **Unsaved-changes check (medium).** After Save the reloaded layout comes back in the live loader's order (sections by letter, bays in no fixed order, name trimmed), so the editor thought it was still changed. `sameLayout` in `src/domain/yards.ts` compares a normalised form; unit tests for section order, bay order, a trailing space and a real change, plus a component test that fails without it.
+- **Overlap rule (low).** `overlappingSections` now uses `sectionAreas`: the bays, the row tags left of a nose-in block, and the strip above for the name (sizes shared with `src/lib/mapDraw.ts`). A nose-in neighbour needs 21 units above, a side-on one 29, and 14.2 to the left for tags. The seeded layouts still pass; one existing test (two sections side by side) moved from x 58 to x 73 because the row tag now needs room.
+- **Tidy (low).** `dragPans` lost its unused argument; the memoised outlines function is a plain `useCallback` (one lint suppression stays: removing it makes the React lint flag an older effect in the same file); `BayMap` toolbar indentation fixed.
+- **Accessibility (low).** The yard chip's name now starts with its visible words ("Edit layout Moorhouse, change yard"); Escape closes the menu and returns focus to the chip; a press outside closes it.
+- **Moves (medium).** The pointer and wheel gestures are `src/components/useMapGestures.ts`; the yard chip menu is `src/components/YardMenu.tsx`. Same behaviour, no logic change.
+- Local note: `e2e/map-keys.spec.ts` "one tab stop ... one Tab leaves" fails on the Windows PC both before and after these fixes; the full checks are the server's.
+
 ## Held until Phase 24 is merged
 
 "Add photo to an existing damage note later" is designed but not built here. Its migration must replace `private.car_note_file_guard()`, and Phase 24's unapplied `20261212000000_remove_switches.sql` also replaces it, so building it now would make one overwrite the other. Decision: once Phase 24 is merged into `main`, rebase this branch onto it and build the feature then.
