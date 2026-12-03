@@ -78,7 +78,7 @@ export function removeBay(layout: YardLayout, bayCode: string): YardLayout {
 }
 
 /** A row and bay number back out of a code: M2-3 is row 1, bay 2 (0-based); L-4 is row 0, bay 3. */
-function place(bayCode: string): { row: number; bay: number } {
+export function place(bayCode: string): { row: number; bay: number } {
   const [row, bay] = bayCode.split('-')
   return { row: row.length > 1 ? Number(row.slice(1)) - 1 : 0, bay: Number(bay) - 1 }
 }
