@@ -2,7 +2,7 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
@@ -13,10 +13,19 @@ import type { Task } from '../domain/types.ts'
 import { AppProvider } from '../state.tsx'
 import Calendar from './Calendar.tsx'
 
-afterEach(cleanup)
+// A fixed clock (only Date is faked, so timers and userEvent run as normal), so the tests never depend on the day they run on.
+const NOW = new Date('2026-12-04T00:00:00Z') // 4 Dec 2026, 1pm in Christchurch
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
-const today = yardDate(new Date())
-// Days relative to today, so the tests never depend on which day they run on.
+const today = yardDate(NOW)
+// Days relative to today.
 const later = addDays(today, 3)
 const nextWeek = addDays(today, 7)
 
@@ -36,11 +45,8 @@ async function setup(who: string, tasks: Task[], extra: Partial<DataStore> = {},
 }
 
 const dayButton = (day: string) => new RegExp(`^(Today, )?${fullDayLabel(day)},`)
-/** Taps a day, stepping to the next month first when it is not in the grid on show. */
-async function tap(user: ReturnType<typeof userEvent.setup>, day: string) {
-  for (let i = 0; i < 3 && !screen.queryByRole('button', { name: dayButton(day) }); i++) await user.click(screen.getByRole('button', { name: /Next month/ }))
-  await user.click(screen.getByRole('button', { name: dayButton(day) }))
-}
+/** Taps a day (all the days used here are in the month on show). */
+const tap = (user: ReturnType<typeof userEvent.setup>, day: string) => user.click(screen.getByRole('button', { name: dayButton(day) }))
 const jobsOn = (day: string) => screen.getByRole('list', { name: `Jobs on ${fullDayLabel(day)}` })
 
 describe('Calendar (Phase 26: the month grid)', () => {
@@ -70,6 +76,7 @@ describe('Calendar (Phase 26: the month grid)', () => {
     await setup('eyad', [makeTask({ id: 'now', rego: 'GBA999', scheduledFor: null })])
     expect(screen.getByText('Nothing booked for this day.')).toBeTruthy()
     expect(screen.queryByText('GBA999')).toBeNull()
+    expect(screen.queryByRole('list', { name: /^Jobs on/ })).toBeNull()
   })
 
   it('opens on the day in the address, and falls back to today for a day that is not bookable', async () => {

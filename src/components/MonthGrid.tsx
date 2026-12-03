@@ -56,6 +56,7 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
   const refocus = useRef(false)
   /** Where the keys have taken the day to, until the page has drawn it: keys pressed in between go on from here. */
   const cursor = useRef<string | null>(null)
+  const focusDay = (to: string) => grid.current?.querySelector<HTMLElement>(`[data-day="${to}"]`)?.focus()
   // After a key (or a month button that has just switched itself off) moved the day, put focus on the new day's button.
   useEffect(() => {
     if (cursor.current === day) cursor.current = null
@@ -64,7 +65,6 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
     focusDay(day)
   })
 
-  const focusDay = (to: string) => grid.current?.querySelector<HTMLElement>(`[data-day="${to}"]`)?.focus()
   const pick = (to: string, keepFocus: boolean) => {
     if (to === day && !keepFocus) return
     cursor.current = keepFocus ? to : null

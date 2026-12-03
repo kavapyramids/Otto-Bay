@@ -95,4 +95,6 @@ Everything passes. The dark-mode priority dots are the lowest (4.3 to 4.4) and s
 
 **Checks (4 Dec 2026):** typecheck, build clean; lint 0 errors and the same 3 warnings as before the change (2 in `state.tsx`, 1 in `MonthGrid.tsx` about `focusDay` being read in the effect before it is declared; not from this change); unit 1089 pass; calendar e2e spec passes; full e2e 184 passed, 8 skipped (the same as before the change; run on a spare port).
 
+**Review fixes (4 Dec 2026):** review verdict: Approve, no critical or high. Three small fixes: (1) `MonthGrid.tsx` declares `focusDay` above the effect that uses it, which clears its lint warning; (2) `Calendar.test.tsx` runs on a fixed clock (only `Date` is faked, so `userEvent` is unaffected) and the month-stepping helper that only coped with the real date is gone; (3) `Calendar.tsx` draws the jobs list only when the day has jobs, so an empty day shows just "Nothing booked for this day." (test added).
+
 "Phase 26 done" is added here after it is merged and live.

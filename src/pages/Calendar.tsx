@@ -62,14 +62,17 @@ export default function Calendar() {
             {fullDayLabel(day)}
             {day === today && <span className="sr-only"> (today)</span>}
           </h2>
-          {jobs.length === 0 && <p className="text-ink-muted">Nothing booked for this day.</p>}
-          <ul aria-label={`Jobs on ${fullDayLabel(day)}`} className="space-y-2">
-            {jobs.map((t) => (
-              <li key={t.id}>
-                <CalendarJob task={t} say={say} onDone={done} />
-              </li>
-            ))}
-          </ul>
+          {jobs.length === 0 ? (
+            <p className="text-ink-muted">Nothing booked for this day.</p>
+          ) : (
+            <ul aria-label={`Jobs on ${fullDayLabel(day)}`} className="space-y-2">
+              {jobs.map((t) => (
+                <li key={t.id}>
+                  <CalendarJob task={t} say={say} onDone={done} />
+                </li>
+              ))}
+            </ul>
+          )}
         </section>
       </div>
     </div>
