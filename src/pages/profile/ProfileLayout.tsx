@@ -1,4 +1,4 @@
-import { ArrowLeft, ChevronRight, Info, LogOut, MessageSquare, SlidersHorizontal, User, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Info, Inbox, LogOut, MessageSquare, SlidersHorizontal, User, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, Navigate, Outlet, useLocation, useOutletContext } from 'react-router'
 import { NewReplyDot } from '../../components/FeedbackMenuBits.tsx'
@@ -22,12 +22,15 @@ interface Item {
   label: string
   icon: LucideIcon
   summary: (me: Staff, unseen: number) => string
+  /** Shown only to the people who read all feedback. */
+  readersOnly?: true
 }
 
 const ITEMS: Item[] = [
   { to: '/profile/you', label: 'Profile', icon: User, summary: (me) => `${me.name}, ${ROLE_NAME[me.role]}` },
   { to: '/profile/settings', label: 'Settings', icon: SlidersHorizontal, summary: (me) => (isAdmin(me) ? 'Alerts and appearance' : 'Alerts, appearance, tutorial') },
   { to: '/profile/feedback', label: 'Feedback', icon: MessageSquare, summary: (_me, unseen) => (unseen > 0 ? `${unseen} new ${unseen === 1 ? 'reply' : 'replies'}` : 'Send and read feedback') },
+  { to: '/feedback/inbox', label: 'Feedback inbox', icon: Inbox, summary: () => 'Read and reply to feedback', readersOnly: true },
   { to: '/profile/about', label: 'About', icon: Info, summary: () => `Ottobay, version ${__APP_VERSION__}` },
 ]
 
@@ -46,12 +49,14 @@ function SignOutButton({ className }: { className: string }) {
 
 const SIGN_OUT = `${BTN} flex min-h-11 w-full items-center justify-center gap-2 sm:justify-start sm:px-4`
 
-function SideNav({ unseen }: { unseen: number }) {
+const shownItems = (canRead: boolean) => ITEMS.filter((i) => !i.readersOnly || canRead)
+
+function SideNav({ unseen, canRead }: { unseen: number; canRead: boolean }) {
   return (
     <div className="space-y-3">
       <nav aria-label="Profile">
         <ul className="space-y-1">
-          {ITEMS.map((item) => (
+          {shownItems(canRead).map((item) => (
             <li key={item.to}>
               <NavLink
                 to={desktopTo(item)}
@@ -75,13 +80,13 @@ function SideNav({ unseen }: { unseen: number }) {
   )
 }
 
-/** The phone's list of pages: four big rows, then Sign out. */
-function PhoneList({ me, unseen }: { me: Staff; unseen: number }) {
+/** The phone's list of pages: big rows (Feedback inbox only for those who read feedback), then Sign out. */
+function PhoneList({ me, unseen, canRead }: { me: Staff; unseen: number; canRead: boolean }) {
   return (
     <div className="space-y-4">
       <nav aria-label="Profile">
         <ul className="space-y-3">
-          {ITEMS.map((item) => (
+          {shownItems(canRead).map((item) => (
             <li key={item.to}>
               <Link to={item.to} className="flex min-h-16 items-center gap-3 rounded-md border border-line bg-surface px-4 py-2 hover:border-ink">
                 <item.icon className="size-5 shrink-0 text-brand-text" aria-hidden />
@@ -110,18 +115,19 @@ export function ProfileIndex() {
 /** What the layout hands its pages: the count of unseen feedback replies (loaded once, in the layout). */
 interface ProfileContext {
   unseen: number
+  canRead: boolean
 }
 
 function Index({ me }: { me: Staff }) {
   const { hash } = useLocation()
   const wide = useMedia(WIDE)
-  const { unseen } = useOutletContext<ProfileContext>()
+  const { unseen, canRead } = useOutletContext<ProfileContext>()
   const moved = legacyProfilePath(hash)
   if (moved) return <Navigate to={moved} replace />
   if (wide) return <YouPage />
   // The phone's Profile page has its own address; a link to /profile#change-pin goes there.
   if (hash) return <Navigate to={`/profile/you${hash}`} replace />
-  return <PhoneList me={me} unseen={unseen} />
+  return <PhoneList me={me} unseen={unseen} canRead={canRead} />
 }
 
 /** /profile/you: the Profile page for the phone; on a laptop it is just /profile. */
@@ -140,7 +146,7 @@ export default function ProfileLayout() {
 function Layout({ me }: { me: Staff }) {
   const { pathname, hash } = useLocation()
   const wide = useMedia(WIDE)
-  const { unseen } = useFeedbackSignals(me)
+  const { unseen, canRead } = useFeedbackSignals(me)
   // A `#section` link jumps to its card once the page under it has drawn.
   useEffect(() => {
     if (hash) document.getElementById(hash.slice(1))?.scrollIntoView()
@@ -168,9 +174,9 @@ function Layout({ me }: { me: Staff }) {
       )}
       <PageHead title={title} />
       <div className="sm:grid sm:grid-cols-[15rem_minmax(0,1fr)] sm:items-start sm:gap-6">
-        {wide && <SideNav unseen={unseen} />}
+        {wide && <SideNav unseen={unseen} canRead={canRead} />}
         <div className="min-w-0 sm:max-w-xl">
-          <Outlet context={{ unseen } satisfies ProfileContext} />
+          <Outlet context={{ unseen, canRead } satisfies ProfileContext} />
         </div>
       </div>
     </div>
