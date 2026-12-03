@@ -118,9 +118,7 @@ describe('gesture rules', () => {
     expect(wheelZooms({ ctrlKey: false, metaKey: true })).toBe(true)
   })
   it('a touch or mouse drag pans only when zoomed in', () => {
-    for (const type of ['touch', 'mouse', 'pen']) {
-      expect(dragPans(false, type)).toBe(false)
-      expect(dragPans(true, type)).toBe(true)
-    }
+    expect(dragPans(false)).toBe(false)
+    expect(dragPans(true)).toBe(true)
   })
 })

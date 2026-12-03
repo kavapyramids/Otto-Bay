@@ -75,7 +75,7 @@ export function wheelZooms(e: { ctrlKey: boolean; metaKey: boolean }): boolean {
   return e.ctrlKey || e.metaKey
 }
 
-/** A one-pointer drag moves the map only when it is zoomed in; at Fit it leaves the page to scroll. `pointerType` is kept for rules that may differ later. */
-export function dragPans(zoomed: boolean, _pointerType: string): boolean {
+/** A one-pointer drag moves the map only when it is zoomed in; at Fit it leaves the page to scroll. */
+export function dragPans(zoomed: boolean): boolean {
   return zoomed
 }

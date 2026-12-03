@@ -1,14 +1,17 @@
 import { ChevronDown, ChevronUp, Hand, Plus, Undo2, X } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, Navigate, useBlocker, useNavigate, useSearchParams } from 'react-router'
 import BayMap from '../components/BayMap.tsx'
 import Drawer from '../components/Drawer.tsx'
 import SectionControls, { type Apply } from '../components/SectionControls.tsx'
 import SectionOutlines from '../components/SectionOutlines.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import YardMenu from '../components/YardMenu.tsx'
 import { canEditYards } from '../domain/permissions.ts'
 import { newSection, sectionSummary } from '../domain/yardEdit.ts'
-import { layoutOf, layoutProblem, moveFirst, setSection, strandedCar, type YardLayout } from '../domain/yards.ts'
+import { layoutOf, layoutProblem, moveFirst, sameLayout, setSection, strandedCar, type YardLayout } from '../domain/yards.ts'
+import type { Drawn } from '../lib/mapDraw.ts'
+import type { View } from '../lib/mapZoom.ts'
 import { useApp, useMe } from '../state.tsx'
 
 /** How many undo steps are kept. */
@@ -57,7 +60,6 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const [pickedBay, setPickedBay] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [open, setOpen] = useState(false)
-  const [menu, setMenu] = useState(false)
   const lastKey = useRef<string | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
@@ -66,7 +68,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
 
   const saved = layoutOf(state, yardId)
   const problem = layoutProblem(draft, state.cars)
-  const changed = JSON.stringify(draft) !== JSON.stringify(saved)
+  const changed = !sameLayout(draft, saved)
   const section = draft.sections.find((s) => s.id === selected) ?? null
 
   // Leaving with unsaved changes asks first: Close, a yard switch and the back button (the router), a closed tab (the browser).
@@ -127,10 +129,9 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   async function save() {
     if (await act((store) => store.saveYardLayout(me.id, draft))) setNotice({ text: 'Saved. The map is updated for everyone.' })
   }
-  const outlines = useMemo(
-    () =>
-      // eslint-disable-next-line react/display-name
-      (drawn: Parameters<typeof SectionOutlines>[0]['drawn'], fit: Parameters<typeof SectionOutlines>[0]['fit']) => <SectionOutlines drawn={drawn} fit={fit} selected={selected} onSelect={(id) => pick(id)} />,
+  const outlines = useCallback(
+    (drawn: Drawn, fit: View) => <SectionOutlines drawn={drawn} fit={fit} selected={selected} onSelect={(id) => pick(id)} />,
+    // pick only sets state, so it never needs to be a dependency.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [selected],
   )
@@ -143,50 +144,13 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           Close
         </Link>
         <h1 className="sr-only">Edit layout</h1>
-        <div className="relative min-w-0 flex-1">
-          <button
-            type="button"
-            aria-expanded={menu}
-            aria-controls="yard-menu"
-            aria-label={`${draft.name || 'This yard'}, change yard`}
-            onClick={() => setMenu(!menu)}
-            className="flex min-h-11 max-w-full items-center gap-2 rounded-sm text-left"
-          >
-            <span className="grid min-w-0 lg:flex lg:items-baseline lg:gap-3" aria-hidden>
-              <span className="font-display text-base leading-5 font-semibold lg:text-lg">Edit layout</span>
-              <span className="truncate text-sm leading-4 text-ink-muted lg:text-base">{draft.name || 'Unnamed yard'}</span>
-            </span>
-            <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden />
-          </button>
-          {menu && (
-            <div
-              id="yard-menu"
-              onKeyDown={(e) => e.key === 'Escape' && setMenu(false)}
-              className="absolute top-full left-0 z-30 grid w-[min(20rem,calc(100vw-1.5rem))] gap-3 rounded-md border border-line bg-surface p-3 shadow-lg"
-            >
-              <div role="group" aria-label="Yards" className="grid gap-1">
-                {state.yards.map((y) => (
-                  <button
-                    key={y.id}
-                    type="button"
-                    aria-pressed={y.id === yardId}
-                    onClick={() => {
-                      setMenu(false)
-                      if (y.id !== yardId) void navigate(`/yards/edit?yard=${encodeURIComponent(y.id)}`, { replace: true })
-                    }}
-                    className={`min-h-11 rounded-sm border px-3 text-left font-semibold ${y.id === yardId ? 'border-brand-text bg-surface-alt' : 'border-line hover:border-ink'}`}
-                  >
-                    {y.id === yardId ? draft.name || 'Unnamed yard' : y.name}
-                  </button>
-                ))}
-              </div>
-              <label className="grid gap-1">
-                <span className="label">Yard name</span>
-                <input value={draft.name} maxLength={30} onChange={(e) => apply({ ...draft, name: e.target.value }, { coalesce: 'yard-name' })} />
-              </label>
-            </div>
-          )}
-        </div>
+        <YardMenu
+          yards={state.yards}
+          yardId={yardId}
+          name={draft.name}
+          onRename={(name) => apply({ ...draft, name }, { coalesce: 'yard-name' })}
+          onSwitch={(id) => void navigate(`/yards/edit?yard=${encodeURIComponent(id)}`, { replace: true })}
+        />
         <button type="button" aria-label="Undo" disabled={past.length === 0} onClick={undo} className={SQUARE}>
           <Undo2 className="size-5" aria-hidden />
         </button>

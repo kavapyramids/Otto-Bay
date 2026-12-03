@@ -21,14 +21,21 @@ const MARGIN_SIDE = 12
 const MARGIN_BOTTOM = 14
 const MARGIN_TOP = 6
 /** A section's name sits this far above a nose-in block, and above the row tags of a side-on one. */
-const NAME_ABOVE_GATE = 9
-const NAME_ABOVE_SIDE = 17
+export const NAME_ABOVE_GATE = 9
+export const NAME_ABOVE_SIDE = 17
+/** The name's height, and how far a row tag sits left of a nose-in block or above a side-on one. */
+export const NAME_HEIGHT = 12
+export const TAG_LEFT = 5
+export const TAG_ABOVE = 4
 /** Outfit 600 at the 12-unit name size is about this wide a letter; a name may reach this far past its block before it shortens to the letter. */
 export const NAME_CHAR = 6.7
-const NAME_OVERHANG = 28
+export const NAME_OVERHANG = 28
 /** Where the row tags sit (nose-in rows: left of the row; side-on rows: above the column). */
-const TAG_CHAR = 4.6
-const TAG_FONT_ABOVE = 11
+export const TAG_CHAR = 4.6
+export const TAG_FONT_ABOVE = 11
+
+/** What is drawn as a section's name over a block `blockW` wide: the full name, or the letter when the name is much wider than the block. */
+export const sectionLabel = (s: Section, blockW: number): string => (s.name.length * NAME_CHAR <= blockW + NAME_OVERHANG ? s.name : s.prefix)
 
 export const baySize = (s: Slot) => (s.vertical ? { w: BAY_SHORT, h: BAY_LONG } : { w: BAY_LONG, h: BAY_SHORT })
 
@@ -183,16 +190,15 @@ export function drawLayout(slots: Slot[], sections: Section[]): Drawn {
 function blockOf(key: string, section: Section | null, members: Placed[], rect: Rect, dx: number, dy: number): DrawnBlock {
   if (!section) return { ...rect, key, section: null, label: '', nameX: rect.x, nameY: rect.y, tags: [], arrows: [] }
   const across = section.facing === 'gate'
-  const fits = section.name.length * NAME_CHAR <= rect.w + NAME_OVERHANG
   const rows = [...new Set(members.map((m) => m.row))].sort((a, b) => a - b)
   const tags: RowTag[] = rows.map((row) => {
     const text = section.prefix === FENCE ? FENCE : `${section.prefix}${row + 1}`
     const lead = members.find((m) => m.row === row)!
     return across
-      ? { text, x: section.x + dx - 5, y: lead.y + dy + BAY_LONG / 2 + 3, anchor: 'end' as const }
-      : { text, x: lead.x + dx + BAY_LONG / 2, y: section.y + dy - 4, anchor: 'middle' as const }
+      ? { text, x: section.x + dx - TAG_LEFT, y: lead.y + dy + BAY_LONG / 2 + 3, anchor: 'end' as const }
+      : { text, x: lead.x + dx + BAY_LONG / 2, y: section.y + dy - TAG_ABOVE, anchor: 'middle' as const }
   })
-  return { ...rect, key, section, label: fits ? section.name : section.prefix, nameX: rect.x, nameY: rect.y - (across ? NAME_ABOVE_GATE : NAME_ABOVE_SIDE), tags, arrows: aisleArrows(across, rows, members, dx, dy) }
+  return { ...rect, key, section, label: sectionLabel(section, rect.w), nameX: rect.x, nameY: rect.y - (across ? NAME_ABOVE_GATE : NAME_ABOVE_SIDE), tags, arrows: aisleArrows(across, rows, members, dx, dy) }
 }
 
 /** Arrows in the aisle after each row that has another row right behind it: two when the block is long enough, else one in the middle. */
@@ -210,7 +216,7 @@ function aisleArrows(across: boolean, rows: number[], members: Placed[], dx: num
   return out
 }
 
-const labelRect = (b: DrawnBlock): Rect => ({ x: b.nameX, y: b.nameY - 12, w: b.label.length * NAME_CHAR, h: 12 })
+const labelRect = (b: DrawnBlock): Rect => ({ x: b.nameX, y: b.nameY - NAME_HEIGHT, w: b.label.length * NAME_CHAR, h: NAME_HEIGHT })
 const tagRect = (t: RowTag): Rect => {
   const w = t.text.length * TAG_CHAR
   return { x: t.anchor === 'end' ? t.x - w : t.x - w / 2, y: t.y - TAG_FONT_ABOVE + 3, w, h: TAG_FONT_ABOVE }

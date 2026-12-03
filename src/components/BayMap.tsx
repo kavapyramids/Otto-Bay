@@ -1,16 +1,15 @@
 import { Maximize2, Minus, Plus } from 'lucide-react'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
-import { centerOn, clampView, dragPans, fitView, isZoomed, MAX_ZOOM, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type View } from '../lib/mapZoom.ts'
+import { centerOn, clampView, fitView, isZoomed, MAX_ZOOM, showsRect, touchActionFor, zoomAt, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
 import LotBays from './LotBays.tsx'
 import LotGround, { LotDefs } from './LotGround.tsx'
+import { useMapGestures } from './useMapGestures.ts'
 
 /** Room kept round a bay when a search link or the arrow keys pan it into view. */
 const PAD = 10
-/** A finger or mouse that moves less than this (px) between down and up is a tap on a bay, not a drag. */
-const TAP_SLOP = 6
 /** What the + and - buttons multiply the zoom by. */
 const BUTTON_STEP = 1.5
 const NO_SECTIONS: Section[] = []
@@ -88,99 +87,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
 
   const zoomed = isZoomed(current, fit)
 
-  // Pointer moves arrive faster than the screen draws: they queue here and are applied together, once a frame (and at once when the finger lifts).
-  const queued = useRef<((v: View) => View)[]>([])
-  const frame = useRef(0)
-  const flush = useCallback(() => {
-    cancelAnimationFrame(frame.current)
-    frame.current = 0
-    const steps = queued.current
-    queued.current = []
-    if (steps.length) update((v) => steps.reduce((acc, step) => step(acc), v))
-  }, [update])
-  const later = (step: (v: View) => View) => {
-    queued.current.push(step)
-    if (!frame.current) frame.current = requestAnimationFrame(flush)
-  }
-  useEffect(() => () => cancelAnimationFrame(frame.current), [])
-
-  // Ctrl or Cmd plus the wheel (a trackpad pinch arrives that way) zooms about the pointer; a plain wheel scrolls the page.
-  // The zoom needs a non-passive listener to stop the browser zooming the page. Two fingers never pinch-zoom the page either.
-  useEffect(() => {
-    const el = box.current
-    if (!el) return
-    const onWheel = (e: WheelEvent) => {
-      if (!wheelZooms(e)) return
-      e.preventDefault()
-      const r = el.getBoundingClientRect()
-      const dy = e.deltaY * (e.deltaMode === 1 ? 16 : 1)
-      update((v) => zoomAt(v, fit, Math.exp(-dy * 0.002), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height))
-    }
-    const onTouchMove = (e: TouchEvent) => e.touches.length > 1 && e.cancelable && e.preventDefault()
-    el.addEventListener('wheel', onWheel, { passive: false })
-    el.addEventListener('touchmove', onTouchMove, { passive: false })
-    return () => {
-      el.removeEventListener('wheel', onWheel)
-      el.removeEventListener('touchmove', onTouchMove)
-    }
-  }, [fit, update])
-
-  // Touch and mouse: one pointer drags, two pinch. A pointer that moved more than TAP_SLOP was a drag, so its click is swallowed.
-  const pointers = useRef(new Map<number, { x: number; y: number }>())
-  const start = useRef({ x: 0, y: 0 })
-  const dragged = useRef(false)
-  const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
-    if (e.pointerType === 'mouse') pointers.current.clear()
-    if (pointers.current.size === 0) dragged.current = false
-    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    start.current = { x: e.clientX, y: e.clientY }
-    if (pointers.current.size > 1) dragged.current = true
-  }
-  const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
-    const was = pointers.current.get(e.pointerId)
-    if (!was) return
-    const r = e.currentTarget.getBoundingClientRect()
-    const now = { x: e.clientX, y: e.clientY }
-    if (pointers.current.size === 1) {
-      if (!dragged.current) {
-        if (Math.hypot(now.x - start.current.x, now.y - start.current.y) < TAP_SLOP) return
-        dragged.current = true
-        // Keep a dragging mouse tracked outside the box. Not before: capture would send the click to the box, not the bay.
-        if (dragPans(zoomed, e.pointerType)) e.currentTarget.setPointerCapture(e.pointerId)
-      }
-      if (!dragPans(zoomed, e.pointerType)) return pointers.current.set(e.pointerId, now)
-      later((v) => panBy(v, fit, -(now.x - was.x) / r.width, -(now.y - was.y) / r.height))
-    } else if (pointers.current.size === 2) {
-      const other = [...pointers.current].find(([id]) => id !== e.pointerId)![1]
-      const before = {
-        d: Math.hypot(was.x - other.x, was.y - other.y),
-        x: (was.x + other.x) / 2,
-        y: (was.y + other.y) / 2,
-      }
-      const after = {
-        d: Math.hypot(now.x - other.x, now.y - other.y),
-        x: (now.x + other.x) / 2,
-        y: (now.y + other.y) / 2,
-      }
-      if (before.d > 0 && after.d > 0) {
-        later((v) =>
-          panBy(
-            zoomAt(v, fit, after.d / before.d, (before.x - r.left) / r.width, (before.y - r.top) / r.height),
-            fit,
-            -(after.x - before.x) / r.width,
-            -(after.y - before.y) / r.height,
-          ),
-        )
-      }
-    }
-    pointers.current.set(e.pointerId, now)
-  }
-  const onPointerEnd = (e: PointerEvent<HTMLDivElement>) => {
-    flush()
-    pointers.current.delete(e.pointerId)
-    // Cleared after the click that follows a mouse drag (which is swallowed), so it can never swallow a later, real click.
-    if (pointers.current.size === 0) setTimeout(() => (dragged.current = false), 0)
-  }
+  const gestures = useMapGestures(box, fit, zoomed, update)
 
   // A bay picked by a search link is panned into view if it is off screen (never zoomed). A tap is on a bay already in view.
   const latest = useRef({ drawn, update })
@@ -248,17 +155,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
       </p>
       <div
         ref={box}
-        onPointerDown={onPointerDown}
-        onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-        onLostPointerCapture={onPointerEnd}
-        onClickCapture={(e) => {
-          if (dragged.current) {
-            e.stopPropagation()
-            dragged.current = false
-          }
-        }}
+        {...gestures}
         // pan-y at Fit: one finger scrolls the page. Zoomed in the map owns the touch (it pans, two fingers pinch).
         style={fill ? { touchAction: touchActionFor(zoomed) } : { touchAction: touchActionFor(zoomed), aspectRatio: bounds.w / bounds.h }}
         className={
@@ -294,29 +191,29 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         </svg>
       </div>
       {!fill && (
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-      <div role="group" aria-label="Zoom the map" className="inline-flex divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
-        <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={!zoomed} onClick={() => zoomBy(1 / BUTTON_STEP)}>
-          <Minus className="size-5" aria-hidden />
-        </button>
-        <button type="button" aria-label="Zoom in" className={ZOOM_BTN} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
-          <Plus className="size-5" aria-hidden />
-        </button>
-        <button
-          type="button"
-          aria-label="Show the whole yard"
-          className={`${ZOOM_BTN} gap-2 ${zoomed ? 'text-brand-text outline-2 -outline-offset-2 outline-brand-text' : ''}`}
-          disabled={!zoomed}
-          onClick={() => setView(null)}
-        >
-          <span className="flex items-center gap-2">
-            <Maximize2 className="size-4" aria-hidden />
-            Whole yard
-          </span>
-        </button>
-      </div>
-      {children}
-      </div>
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <div role="group" aria-label="Zoom the map" className="inline-flex divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
+            <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={!zoomed} onClick={() => zoomBy(1 / BUTTON_STEP)}>
+              <Minus className="size-5" aria-hidden />
+            </button>
+            <button type="button" aria-label="Zoom in" className={ZOOM_BTN} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
+              <Plus className="size-5" aria-hidden />
+            </button>
+            <button
+              type="button"
+              aria-label="Show the whole yard"
+              className={`${ZOOM_BTN} gap-2 ${zoomed ? 'text-brand-text outline-2 -outline-offset-2 outline-brand-text' : ''}`}
+              disabled={!zoomed}
+              onClick={() => setView(null)}
+            >
+              <span className="flex items-center gap-2">
+                <Maximize2 className="size-4" aria-hidden />
+                Whole yard
+              </span>
+            </button>
+          </div>
+          {children}
+        </div>
       )}
     </div>
   )

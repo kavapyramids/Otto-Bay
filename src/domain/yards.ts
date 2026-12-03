@@ -1,4 +1,4 @@
-import { BAY_LONG, BAY_PITCH, BAY_SHORT, ROW_PITCH, type Rect } from '../lib/mapDraw.ts'
+import { BAY_LONG, BAY_PITCH, BAY_SHORT, NAME_ABOVE_GATE, NAME_ABOVE_SIDE, NAME_CHAR, NAME_HEIGHT, ROW_PITCH, sectionLabel, TAG_CHAR, TAG_LEFT, type Rect } from '../lib/mapDraw.ts'
 import { FENCE, place } from './bayCode.ts'
 import type { Car, Section, Slot, Yard } from './types.ts'
 
@@ -95,13 +95,30 @@ export function sectionRect(s: Section): Rect {
   return s.facing === 'gate' ? { x: s.x, y: s.y, w: along, h: down } : { x: s.x, y: s.y, w: down, h: along }
 }
 
-const crosses = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+/**
+ * The spaces a section uses: its bays (with, for a nose-in block, its row tags to the left) and the strip above them for its name
+ * (a side-on block's row tags sit under that name, so the strip covers them). A name drawn in full may reach past a narrow block.
+ */
+export function sectionAreas(s: Section): Rect[] {
+  const r = sectionRect(s)
+  const gate = s.facing === 'gate'
+  const tagChars = s.prefix === FENCE ? 1 : 1 + String(s.rows).length
+  const left = gate ? TAG_LEFT + tagChars * TAG_CHAR : 0
+  const strip = (gate ? NAME_ABOVE_GATE : NAME_ABOVE_SIDE) + NAME_HEIGHT
+  return [
+    { x: r.x - left, y: r.y, w: r.w + left, h: r.h },
+    { x: r.x, y: r.y - strip, w: Math.max(r.w, sectionLabel(s, r.w).length * NAME_CHAR), h: strip },
+  ]
+}
 
-/** The ids of the first two sections whose drawn space crosses, or null. Touching edges are fine. */
+const crosses = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+const areasCross = (a: Rect[], b: Rect[]) => a.some((p) => b.some((q) => crosses(p, q)))
+
+/** The ids of the first two sections whose drawn space (bays and labels) crosses, or null. Touching edges are fine. */
 export function overlappingSections(layout: Pick<YardLayout, 'sections'>): [string, string] | null {
-  const rects = layout.sections.map((s) => ({ id: s.id, rect: sectionRect(s) }))
-  for (let i = 0; i < rects.length; i++)
-    for (let j = i + 1; j < rects.length; j++) if (crosses(rects[i].rect, rects[j].rect)) return [rects[i].id, rects[j].id]
+  const areas = layout.sections.map((s) => ({ id: s.id, areas: sectionAreas(s) }))
+  for (let i = 0; i < areas.length; i++)
+    for (let j = i + 1; j < areas.length; j++) if (areasCross(areas[i].areas, areas[j].areas)) return [areas[i].id, areas[j].id]
   return null
 }
 
@@ -133,3 +150,13 @@ export function layoutProblem(layout: YardLayout, cars: Car[]): string | null {
   if (stranded) return moveFirst(stranded)
   return null
 }
+
+const byKey = <T>(items: T[], key: (t: T) => string): T[] => [...items].sort((a, b) => key(a).localeCompare(key(b)))
+
+/** A layout as the editor compares it for unsaved changes: name trimmed, sections and bays in a fixed order (a reload may return them in any order). */
+function normalised(l: YardLayout): string {
+  return JSON.stringify({ ...l, name: l.name.trim(), sections: byKey(l.sections, (s) => s.id), slots: byKey(l.slots, (b) => b.code) })
+}
+
+/** Whether two layouts are the same yard, ignoring the order of sections and bays and spaces round the name. */
+export const sameLayout = (a: YardLayout, b: YardLayout): boolean => normalised(a) === normalised(b)

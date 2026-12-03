@@ -7,7 +7,7 @@ import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
 import { moveSection } from '../domain/yardEdit.ts'
-import { layoutOf } from '../domain/yards.ts'
+import { layoutOf, type YardLayout } from '../domain/yards.ts'
 import { AppProvider } from '../state.tsx'
 import YardEditor from './YardEditor.tsx'
 
@@ -18,10 +18,10 @@ beforeEach(() => {
 
 const save = vi.fn()
 
-async function setup(who: string, at = '/yards/edit?yard=moorhouse') {
+async function setup(who: string, at = '/yards/edit?yard=moorhouse', reload?: (saved: YardLayout, state: AppState) => AppState) {
   save.mockReset()
   const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [] }
-  const store = { load: async () => state, subscribe: () => () => {}, saveYardLayout: async (...a: unknown[]) => (save(...a), state) } as unknown as DataStore
+  const store = { load: async () => state, subscribe: () => () => {}, saveYardLayout: async (id: string, layout: YardLayout) => (save(id, layout), reload ? reload(layout, state) : state) } as unknown as DataStore
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store, auth }
   const router = createMemoryRouter(
@@ -163,6 +163,53 @@ describe('YardEditor (Phase 25)', () => {
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(await screen.findByText('Saved. The map is updated for everyone.')).toBeTruthy()
+  })
+
+  it('after Save the reloaded layout, in the order the live loader returns, is not a change (Save is off again, leaving is not asked)', async () => {
+    const user = userEvent.setup()
+    // What the live loader returns: sections by letter, bays in no fixed order, the name as saved (trimmed).
+    const reload = (saved: YardLayout, before: AppState): AppState => ({
+      ...before,
+      yards: before.yards.map((y) => (y.id === saved.yardId ? { ...y, name: saved.name.trim() } : y)),
+      sections: [...before.sections.filter((x) => x.yardId !== saved.yardId), ...[...saved.sections].sort((a, b) => a.prefix.localeCompare(b.prefix))],
+      slots: [...before.slots.filter((x) => x.yardId !== saved.yardId), ...[...saved.slots].reverse()],
+    })
+    const router = await setup('tracy', '/yards/edit?yard=moorhouse', reload)
+    await user.click(screen.getByRole('button', { name: 'Add section' }))
+    await user.click(screen.getByRole('button', { name: /change yard/ }))
+    await user.type(screen.getByLabelText('Yard name'), ' ')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Saved. The map is updated for everyone.')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(screen.getByRole('link', { name: 'Close' }))
+    expect(await screen.findByText('The map tab')).toBeTruthy()
+    expect(router.state.location.pathname).toBe('/yards')
+  })
+
+  it('the yard chip name holds its visible words', async () => {
+    await setup('tracy')
+    expect(screen.getByRole('button', { name: 'Edit layout Moorhouse, change yard' })).toBeTruthy()
+  })
+
+  it('Escape closes the yard menu and puts focus back on the chip', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    const chip = screen.getByRole('button', { name: /change yard/ })
+    await user.click(chip)
+    await user.click(screen.getByLabelText('Yard name'))
+    await user.keyboard('{Escape}')
+    expect(screen.queryByLabelText('Yard name')).toBeNull()
+    expect(document.activeElement).toBe(chip)
+  })
+
+  it('a press outside closes the yard menu, a press inside does not', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(screen.getByRole('button', { name: /change yard/ }))
+    await user.click(screen.getByLabelText('Yard name'))
+    expect(screen.queryByLabelText('Yard name')).toBeTruthy()
+    await user.click(screen.getByRole('heading', { name: 'Edit layout', hidden: true }))
+    expect(screen.queryByLabelText('Yard name')).toBeNull()
   })
 
   it('Add section selects the new section with its sheet open', async () => {
