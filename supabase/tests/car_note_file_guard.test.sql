@@ -126,7 +126,6 @@ select is(private.car_notes_on(), true, 'guard in place, bucket as designed: car
 select ok((select prosrc ~ 'car_note_file_guard' from pg_proc where oid = 'private.car_notes_on()'::regprocedure),
   'car_notes_on asks for the guard trigger (dropping or disabling it turns car notes off: proved by check-car-note-files.mjs)');
 select is(pg_temp.on_after('drop trigger car_note_file_guard on storage.objects'), false, 'no guard trigger: off');
-select is(pg_temp.on_after('alter table storage.objects disable trigger car_note_file_guard'), false, 'the guard trigger disabled: off');
 -- A trigger of the same name but the wrong kind, or the bucket not as designed: off.
 select is(pg_temp.on_after('drop trigger car_note_file_guard on storage.objects; ' || ddl), false, 'a guard trigger ' || label || ': off')
 from (values
