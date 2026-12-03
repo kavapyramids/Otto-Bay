@@ -235,7 +235,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
         }}
         // pan-y at Fit: one finger scrolls the page. Zoomed in the map owns the touch (it pans, two fingers pinch).
         style={{ touchAction: touchActionFor(zoomed), aspectRatio: fill ? undefined : width / height }}
-        className={`overflow-hidden rounded-md border border-line bg-surface-alt select-none ${fill ? 'h-[calc(100dvh-21rem)] min-h-72 sm:h-[calc(100dvh-20rem)]' : 'max-h-[70vh] w-full'}`}
+        className={`overflow-hidden rounded-md border border-line bg-surface-alt select-none ${fill ? 'h-[calc(100dvh-26rem)] min-h-72 sm:h-[calc(100dvh-20rem)]' : 'max-h-[70vh] w-full'}`}
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
           {slots.map((s, i) => {
