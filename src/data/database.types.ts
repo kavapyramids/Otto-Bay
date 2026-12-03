@@ -421,9 +421,6 @@ isOneToOne: false
 "issue_setup_code":
 { Args: { "p_code_hash": string,"p_staff": string }; Returns: undefined
                            },
-"log_pin_reset":
-{ Args: { "p_staff": string }; Returns: undefined
-                           },
 "mark_feedback_seen":
 { Args: Record<PropertyKey, never>; Returns: undefined
                            },
