@@ -276,17 +276,17 @@ describe('Change PIN', () => {
   it('checks the new PIN first, then changes it', async () => {
     const changePin = vi.fn(async () => {})
     renderPage(<ChangePin />, pinBackend(changePin))
-    await fill('58203917', '24681357', '24681358')
+    await fill('58203917', '59372816', '59372817')
     expect(screen.getByText("The new PINs don't match.").getAttribute('role')).toBe('status')
     expect(changePin).not.toHaveBeenCalled()
-    await fill('58203917', '24681357', '24681357')
-    expect(changePin).toHaveBeenCalledWith('58203917', '24681357', undefined)
+    await fill('58203917', '59372816', '59372816')
+    expect(changePin).toHaveBeenCalledWith('58203917', '59372816', undefined)
     expect((await screen.findByText('Your PIN is changed.')).getAttribute('role')).toBe('status')
   }, 15_000) // types two forms slowly: the default 5 s is too tight when every test file runs at once
 
   it("shows the server's words when the PIN now is wrong", async () => {
     renderPage(<ChangePin />, pinBackend(async () => Promise.reject(new Error("Your PIN now didn't match. Try again."))))
-    await fill('58203917', '24681357', '24681357')
+    await fill('58203917', '59372816', '59372816')
     const line = await screen.findByText("Your PIN now didn't match. Try again.")
     expect(line.getAttribute('role')).toBe('status')
     expect(document.activeElement).toBe(line)

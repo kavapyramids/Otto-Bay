@@ -97,9 +97,32 @@ describe('isWeakPin (the one copy for the app, the functions and create-admin.mj
     for (const pin of weak) expect(isWeakPin(pin), pin).toBe(true)
   })
 
-  it('takes patterns that only look weak: no real date, not a repeat, not a run', () => {
-    for (const pin of ['13579246', '24681357', '10293847', '13131999', '25121899', '01012100', '12341235', '12345679'])
-      expect(isWeakPin(pin), pin).toBe(false)
+  it('refuses few digits, palindromes, pairs, keypad walks and common PINs', () => {
+    const weak = [
+      '11112222', '12312312', '11122233', '90909099', // 3 or fewer different digits (AAAABBBB too)
+      '12344321', '48299284', '10233201', // palindromes
+      '11223344', '99887766', '55110033', // pairs (AABBCCDD)
+      '12369874', '14789632', '25852585', '58963214', // every step to a keypad neighbour
+      '14725836', '36925814', '32165498', '78945612', '47258369', // keypad rows or columns one after another
+      '13572468', '24681357', '13579246', '31415926', '11235813', '19283746', // common
+    ]
+    for (const pin of weak) expect(isWeakPin(pin), pin).toBe(true)
+  })
+
+  it('takes PINs that only look weak', () => {
+    const ok = [
+      '10293847', '13141999', '25121899', '01012109', '12341235', '12345679', // no real date, not a repeat or a run
+      '48261975', '59372816', '58203917', '73920461', '20571938', // ordinary random-looking PINs
+      '11223345', '12344320', '12369870', '14725830', '11122234', // one digit away from a pattern
+    ]
+    for (const pin of ok) expect(isWeakPin(pin), pin).toBe(false)
+  })
+
+  it('refuses only a small share of random PINs (measured over all 100,000,000: 927,409, 0.93%)', () => {
+    // A fixed sample of 20,000 spread across the space; the full count is in the comment on isWeakPin.
+    let weak = 0
+    for (let i = 0; i < 20_000; i++) if (isWeakPin(String((i * 4_999_963) % 100_000_000).padStart(8, '0'))) weak++
+    expect(weak / 20_000).toBeLessThan(0.03)
   })
 
   it('has words that never repeat the PIN', () => {

@@ -48,9 +48,9 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
     open(`/reset-pin#${TOKEN}`, resetPin)
     expect(window.location.hash).toBe('')
     expect(window.location.pathname).toBe('/reset-pin')
-    await choose('13579246')
+    await choose('48261975')
     // No robot-check token in tests (no site key); the server refuses a reset without one.
-    expect(resetPin).toHaveBeenCalledWith(TOKEN, '13579246', undefined)
+    expect(resetPin).toHaveBeenCalledWith(TOKEN, '48261975', undefined)
     expect((await screen.findByRole('status')).textContent).toContain('Your PIN is changed.')
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/')
   })
@@ -70,7 +70,7 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
   it('checks the two PINs match and are 8 numbers before asking the server', async () => {
     const resetPin = vi.fn<Auth['resetPin']>(async () => {})
     open(`/reset-pin#${TOKEN}`, resetPin)
-    await choose('13579246', '13579247')
+    await choose('48261975', '48261976')
     expect((await screen.findByText("The new PINs don't match.")).getAttribute('role')).toBe('status')
     expect(resetPin).not.toHaveBeenCalled()
   })
@@ -79,7 +79,7 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
     open(`/reset-pin#${TOKEN}`, async () => {
       throw new Error('Choose a different PIN.')
     })
-    await choose('13579246')
+    await choose('48261975')
     const line = await screen.findByText('Choose a different PIN.')
     // The line was on the page before the words arrived, and a failed try puts focus on it.
     expect(line.getAttribute('role')).toBe('status')

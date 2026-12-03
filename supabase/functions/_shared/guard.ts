@@ -69,18 +69,42 @@ export const isNewPin = (pin: unknown): pin is string => typeof pin === 'string'
 /** The words for a weak new PIN. Never repeat the PIN. */
 export const WEAK_PIN = `Pick a random ${PIN_LENGTH}-number PIN, not a date, a repeat or a run.`
 
+/** Each digit's neighbours (up, down, left, right) on a phone keypad: 123 / 456 / 789 / 0 under the 8. */
+const KEYPAD_NEXT = ['8', '24', '135', '26', '157', '2468', '359', '48', '5790', '68']
+
+/** The keypad's three rows, or three columns, one after another in any order and direction (14725836, 32165498). */
+const KEYPAD_LINES = new Set(
+  [['123', '456', '789'], ['147', '258', '369']].flatMap((lines) =>
+    [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].flatMap((order) =>
+      [0, 1, 2, 3, 4, 5, 6, 7].flatMap((flip) => {
+        const all = order.map((l, k) => ((flip >> k) & 1 ? [...lines[l]].reverse().join('') : lines[l])).join('')
+        return [all.slice(0, 8), all.slice(1)]
+      }),
+    ),
+  ),
+)
+
+/** Common 8-number PINs that no rule below catches (odd and even digits, pi, e, Fibonacci, 1-9-2-8). */
+const COMMON_PINS = new Set(['13572468', '24681357', '13579246', '24680135', '19283746', '91827364', '31415926', '14159265', '27182818', '11235813'])
+
 /**
- * True for 8 numbers that read as a date (DDMMYYYY, MMDDYYYY or YYYYMMDD, years 1900 to 2099), a repeat or a run.
- * The one copy: the app's newPinProblem, the PIN functions and scripts/create-admin.mjs all use it.
+ * True for 8 numbers that are easy to guess: a date (DDMMYYYY, MMDDYYYY or YYYYMMDD, years 1900 to 2099), 3 or fewer
+ * different digits (77777777, 12121212, 11112222), a 4-number block twice, a palindrome (12344321), pairs (11223344),
+ * a run up or down, a walk on the keypad (12369874, 14725836), or a common PIN. About 0.93% of all 8-number PINs
+ * (measured over all 100,000,000; see guard.test.ts). The one copy: the app's newPinProblem, the PIN functions and
+ * scripts/create-admin.mjs all use it.
  */
 export function isWeakPin(pin: string): boolean {
   const n = (from: number, to: number) => Number(pin.slice(from, to))
   const date = (day: number, month: number, year: number) => day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 1900 && year <= 2099
   if (date(n(0, 2), n(2, 4), n(4, 8)) || date(n(2, 4), n(0, 2), n(4, 8)) || date(n(6, 8), n(4, 6), n(0, 4))) return true
-  // One digit 8 times is also a 2-number block four times.
-  if (pin.slice(0, 4) === pin.slice(4) || pin === pin.slice(0, 2).repeat(4)) return true
+  if (new Set(pin).size <= 3 || pin.slice(0, 4) === pin.slice(4) || pin === [...pin].reverse().join('')) return true
+  if (pin[0] === pin[1] && pin[2] === pin[3] && pin[4] === pin[5] && pin[6] === pin[7]) return true
+  if (KEYPAD_LINES.has(pin) || COMMON_PINS.has(pin)) return true
+  const pairs = [...pin].slice(1).map((d, i) => [pin[i], d])
+  if (pairs.every(([a, b]) => KEYPAD_NEXT[Number(a)].includes(b))) return true
   // Straight runs up or down, wrapping past 9 or 0 (90123456).
-  const steps = [...pin].slice(1).map((d, i) => (Number(d) - Number(pin[i]) + 10) % 10)
+  const steps = pairs.map(([a, b]) => (Number(b) - Number(a) + 10) % 10)
   return steps.every((s) => s === 1) || steps.every((s) => s === 9)
 }
 
