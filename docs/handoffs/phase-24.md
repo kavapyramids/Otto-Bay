@@ -1,11 +1,23 @@
 # Phase 24: first-time sign-in with a setup code (onboarding)
 
-Status: plan approved (3 Dec 2026). Karlos accepted every recommended answer below and set the button wording (see "A manager"). Slices 1 and 2 are being built; nothing applied, nothing deployed. Branch `phase-24-onboarding` from `main` at `e39822c`.
+Status: built on branch `phase-24-onboarding` (from `main` at `e39822c`), all seven slices, tests green; **nothing applied to live and nothing deployed**. Not yet reviewed or merged. Plan approved 3 Dec 2026: Karlos accepted every recommended answer below and set the button wording (see "A manager"). This file now describes what was built; "Departures from the plan" lists where the build differs from the plan as first written.
 
 ## Goal
 Every login except the KP admin loses its PIN. A manager (or the admin) gets a single-use setup code for a person on the Staff page and hands it over. The person types the code on the sign-in screen, makes their own 8-number PIN, then signs in with it as today. Nobody but the person ever sees their PIN. Emailed codes come later, when there is a domain and an email sender; nothing here waits on that.
 
 Fixed by Karlos (not reopened here): codes last 30 minutes and work once; managers add work emails on the Staff page; live PINs are cleared in step with the release, a live step he approves by name; no per-person privilege flags, only the shared admin login is elevated, and nobody adds, changes or resets an admin through the app.
+
+## Departures from the plan as first written
+These are the places the build and the plan text differ; the rest of the file has been brought in line with them.
+- **31-symbol code alphabet**, not 32: 23 letters and 8 digits (`ABCDEFGHJKMNPQRSTUVWXYZ23456789`), 39 bits.
+- **`private.has_pin(auth.users)`** decides "has a PIN": a bcrypt password **and** the `pin_hmac` mark. `staff_not_set_up()` and the `setup_code` / `pin_reset` log label use it. Reason: a login made with `createUser` and no password gets a random bcrypt password from Auth (no `''`), so a password test alone counted it as set up. Every PIN check itself still looks at the password alone.
+- **`add` runs `issue_setup_code` straight after `add_staff`** (it clears that random password and the person's first code logs `setup_code`).
+- **`staff_not_set_up()` includes turned-off logins** (every non-admin without a PIN); the Staff page only shows the tag on a row it draws.
+- **The demo build models setup codes**: a code is made and shown, kept in the browser (`...-setup` key), works once at `/setup`, and "Reset demo data" clears it with the sample data. The plan had the demo show only a note.
+- **The code shows straight away**: Add person and Setup code / Reset PIN end with the code panel (hidden-until-tapped was dropped in favour of a large readable code, `CodeCard` in `Staff.tsx`), with a small **Copy** button (3 Dec evening, Karlos: "Let's add a small copy button there"). It copies the `XXXX-XXXX` form and says "Copied" politely; with no clipboard it hides, and if the browser refuses it says "Copy didn't work. Read the code out instead." The code is never logged.
+- **Name menu tidy** (merged into this branch, below): Feedback inbox moved to a row on Profile.
+- **Slice 7** (below): the demo switch and the car notes switch are removed in a second migration; `check-live.mjs` is deleted.
+- **Not a layout fault:** the Staff page's phone tab bar looked as if it floated in the middle of the Phase 24 screenshots. It was an artefact of full-page screenshots (a fixed bar is captured where the first screen ends). At 390 by 844 the last row's buttons end 140 px above the bar. The phone screenshots were retaken as viewport shots (a second scrolled shot where the page is longer), and the old phone "before" shot was removed.
 
 ## What the user sees
 
@@ -18,11 +30,11 @@ Fixed by Karlos (not reopened here): codes last 30 minutes and work once; manage
 
 ### A manager (Tracy) or general manager (RJ)
 1. On the Staff page, anyone without a PIN shows **Not set up**.
-2. The button depends on the person (Karlos: "only for the first time it'll say setup code, and then after that it'll say reset pin"):
+2. The button depends on the person (Karlos: "only for the first time it'll say setup code, and then after that it'll say reset pin"; all three row buttons are one size):
    - **Setup code** for someone who is Not set up. It asks "Give Rosie a setup code?" and the history records `setup_code`.
    - **Reset PIN** for someone who already has a PIN. It asks "Reset Rosie's PIN? Her PIN stops working straight away, and she sets a new one with the code." and the history records `pin_reset`.
 
-   Both do the same thing underneath: `issue_setup_code` clears any PIN, ends sessions and makes a 30-minute single-use code. The manager never sees a PIN. Then the code shows, hidden until tapped, with "It works once, for 30 minutes."
+   Both do the same thing underneath: `issue_setup_code` clears any PIN, ends sessions and makes a 30-minute single-use code. The manager never sees a PIN. Then the code shows, large, with a Copy button and "It works once and lasts 30 minutes."
 3. **Add person** ends by showing the new person's setup code the same way.
 4. The usual rank rules apply: a manager can't get a code for themselves, another manager, the general manager or the admin, or for a turned-off login.
 
@@ -91,7 +103,7 @@ public.issue_setup_code(p_staff uuid, p_code_hash text) returns void
   -- insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
   --   values (p_code_hash, p_staff, 'staff:' || p_staff, now() + interval '30 minutes')
   -- insert task_log (caller -> p_staff): 'setup_code' if the person had no PIN (no bcrypt password) before this
-  --   call, 'pin_reset' if they had one. 'setup_code' is a new public.log_action value (database only; the
+  --   call (private.has_pin), 'pin_reset' if they had one. 'setup_code' is a new public.log_action value (database only; the
   --   app's activity feed lists only the actions it knows, so it stays hidden like pin_reset)
 revoke all on function public.issue_setup_code(uuid, text) from public, anon;
 grant execute on function public.issue_setup_code(uuid, text) to authenticated;
@@ -100,7 +112,7 @@ grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 public.staff_not_set_up() returns setof uuid
   security definer, stable, search_path ''
   -- select s.id from public.staff s join auth.users u on u.id = s.id
-  -- where s.role <> 'admin' and coalesce(u.encrypted_password, '') not like '$2%'
+  -- where s.role <> 'admin' and not private.has_pin(u)   -- has_pin: bcrypt password and the pin_hmac mark
   --   and private.my_role() in ('manager', 'gm', 'admin')
 revoke all on function public.staff_not_set_up() from public, anon;
 grant execute on function public.staff_not_set_up() to authenticated;
@@ -122,8 +134,8 @@ No new table, no change to `pin_reset_use`, `pin_sign_in` or the limits. `privat
 3. **Edge Functions** (opus). `manage-staff/{index,logic}.ts`, `forgot-pin/{index,logic}.ts`, `pin-sign-in/index.ts` and their logic tests; new `scripts/check-setup-code.mjs` (local stack only, like `check-email-code.mjs`) proving the whole path end to end.
 4. **App data layer** (sonnet). `src/data/store.ts` (`resetPin` becomes `setupCode`, returns `{state, code}`; `addStaff` returns `code`; new `setUp(code, newPin, captcha)`; staff gain `setUp: boolean`), `backend.ts`, `supabaseStore.ts`, `demoStore.ts` (code always null, logs `pin_reset`, everyone counts as set up), `src/state.tsx`, and their tests. `seed.ts` unchanged.
 5. **Screens** (sonnet). `src/pages/Staff.tsx` ("Setup code" for a person who is Not set up and "Reset PIN" for a person with a PIN, each with its own confirm words, both calling `setupCode`, shown-once code panel reusing the PIN panel, Not set up tag, Add shows the code), `src/pages/Home.tsx` (First time here? link and the set-up view; the PIN fields and Turnstile as in `ResetPin.tsx`), tests (`Staff.pin.test.tsx`, `Home.test.tsx`), `e2e/smoke.spec.ts` (the demo has no setup link; the demo Staff page explains there are no codes). Brand guide and NZ spelling.
-6. **Docs and scripts** (sonnet). `CLAUDE.md` (Staff and PINs, the changeover and `PIN_PEPPER` notes, the new function and test), `scripts/create-logins.mjs` (reduced: sample logins with no password and no local PIN file; see open question 5), `CHANGELOG.md`, the "Phase 24 done" note.
-7. **Remove the two live switches** (added 3 Dec 2026). See "Slice 7" below.
+6. **Docs and scripts** (sonnet). Done: `CLAUDE.md` (Staff and PINs, setup codes, `private.has_pin`, the function list, the shared-PIN query, car notes with no switch, `PIN_PEPPER`, Layout, the demo build), `README.md`, `scripts/create-logins.mjs` (reduced: sample logins with no PIN, no local PIN file, a throwaway password and no marks so they read Not set up), `CHANGELOG.md`, `docs/handoffs/session-notes.md`. The "Phase 24 done" note waits for the merge and the live steps.
+7. **Remove the two live switches** (added 3 Dec 2026). Built. See "Slice 7" below.
 
 Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a second, or all one if the diff stays readable. One branch either way, as the rules say.
 
@@ -147,52 +159,70 @@ Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a
 - **Proved on the dev server's local stack (CLI 3.5.0, 3 Dec 2026):** `supabase db reset --local`, `supabase test db` (10 files, 1499 tests, all pass), `check-setup-code.mjs` 44 of 44, `check-email-code.mjs` 36 of 36, `check-claim-race.mjs` 3 of 3, `check-car-note-files.mjs` 32 of 32 (7 of 8 attempts got through without the guard, as before less the removed "switched off" case).
 - **Order on live:** the migration can go before or after the app deploy. The live app from before this phase asks `demo_mode()` only for RJ and the admin and hides the button if that fails, and it still finds `car_notes_enabled()`.
 
+## How to test it
+**Demo build (any machine, `npm run dev` with `VITE_DATA_SOURCE=demo`, or the pitch demo site):**
+1. Pick RJ. Staff: add "Ana" (Sales). The code shows large; tap **Copy** (it says Copied). Tap **Done**. Ana's row says Not set up and its button says **Setup code**.
+2. Switch person, tap **First time here?**, type the code (lower case and no hyphen are fine), choose an 8-number PIN twice that is not a date, repeat or run, tap **Set my PIN**. You land on sign-in with "PIN set. Sign in with it now."
+3. Try the same code again: "That code didn't work. Check it, or ask Tracy or RJ for a new one." (the same words as for a wrong code).
+4. Sign in as RJ. Ana's button now says **Reset PIN**; tapping it asks, then shows a new code, and Ana reads Not set up again.
+5. On a phone (390 by 844) scroll the Staff page to the bottom: the last row's buttons sit above the tab bar.
+
+**Automated (this branch):** `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run test:e2e` (`e2e/onboarding.spec.ts` covers the whole demo path and the Copy button). The database proofs run on the dev server's local stack, not on this PC: `supabase db reset --local`, `supabase test db` (includes `onboarding.test.sql`), `scripts/check-setup-code.mjs`, `scripts/check-email-code.mjs`, `scripts/check-claim-race.mjs`, `scripts/check-car-note-files.mjs`.
+
+**On live, after the steps above:** RJ signs in as a new person would: the admin gives RJ a code, RJ sets a PIN at **First time here?**, signs in, then gives Tracy a code. Nobody else's PIN is ever seen on any screen.
+
 ## Tests to write
 - **pgTAP `onboarding.test.sql`:** a manager makes a code for a groomer (password becomes `''`, marks gone, sessions gone, one token with the right expiry, `pin_reset` logged for a person who had a PIN and `setup_code` for one who didn't); refused for self, turned off, admin (42501 and the words), a manager for a manager or the general manager, a groomer or sales caller, a signed-out or ended session; the admin can for the general manager and a manager; a second code replaces the first; `pin_reset_use` with a setup token sets nothing in the database but returns ok once and `expired` after; the token is refused after 30 minutes; `staff_not_set_up` lists only non-admin logins with no bcrypt password and is empty for a groomer; anon can't execute either function.
 - **Unit (Vitest):** guard rules (slice 1); `manage-staff` `readRequest` for `setup_code`; `forgot-pin` `readForgot` for `setup` (code normalised, weak and short PINs refused); the one "code didn't work" line for every failure outcome; Staff page states; the set-up view (success, taken, weak, mismatch, robot check, wrong code).
 - **`check-setup-code.mjs` (local stack):** code works once; wrong code gets the same reply as an expired one and counts a try; the sixth wrong try from one address is `too many`; a code for a turned-off login fails; three taken PINs void it; the new PIN signs in through `pin-sign-in`; no code for the admin; the manager reply is the only place the code appears.
 - **e2e (demo store):** sign-in shows no setup link in the demo; Staff page Setup code shows the demo note.
 
-## Live steps, in order (each needs Karlos's OK by name)
-1. **"Read-only onboarding counts"** (Supabase MCP, select only):
-   ```sql
-   select s.role,
-          count(*) filter (where u.encrypted_password like '$2%') as with_pin,
-          count(*) filter (where coalesce(u.encrypted_password, '') not like '$2%') as without_pin,
-          count(*) filter (where u.raw_app_meta_data ? 'pin_short') as short_pin,
-          count(*) filter (where not (u.raw_app_meta_data ? 'pin_hmac')) as raw_or_unmarked
-   from public.staff s join auth.users u on u.id = s.id
-   group by s.role order by s.role;
-   ```
-   The admin row must show `with_pin` 1, `short_pin` 0 and `raw_or_unmarked` 0, or the flag flip waits (open question 1).
-2. **"Apply the onboarding migration"**: `20261211000000_onboarding.sql`, once, with its MD5 and length checked first.
-3. **"Apply the switches migration"**: first a read-only look, `select car_notes, demo_mode from private.settings;`, which should show `car_notes` true and `demo_mode` false. If `car_notes` is false, stop and ask Karlos: applying the migration turns car notes on. Then `20261212000000_remove_switches.sql`, once, with its MD5 (`4df3d8b61d7b472638ddb0451da480b7`) and length (6231 bytes) checked first. Afterwards, read only: `select to_regclass('private.settings'), to_regprocedure('public.reset_demo()'), to_regprocedure('public.demo_mode()');` is all null, and `select private.car_notes_on();` (as postgres) is true.
-4. **"Deploy the three PIN functions"**: `manage-staff`, `forgot-pin`, `pin-sign-in`, outside 03:55 to 06:00 UTC.
-5. **Merge and production deploy** through the Vercel API as usual (Karlos merges, then OKs the deploy). Check `/`, `/office` and `/groomer` load. Then, for slice 7: signed in as RJ (or the admin), the Office page has no "Reset demo data" button; on the Map, opening a car shows its Damage notes, and adding a note (with a photo, then deleting it as a manager) still works.
-6. **"Clear every PIN except the admin's"** (Supabase MCP, one transaction):
-   ```sql
-   begin;
-   update auth.users u
-      set encrypted_password = '',
-          raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'pin_hmac' - 'pin_short',
-          updated_at = now()
-     from public.staff s
-    where s.id = u.id and s.role <> 'admin';
-   delete from auth.refresh_tokens r using public.staff s where r.user_id = s.id::text and s.role <> 'admin';
-   delete from auth.sessions x using public.staff s where x.user_id = s.id and s.role <> 'admin';
-   delete from private.pin_reset_tokens t using public.staff s where t.staff_id = s.id and s.role <> 'admin';
-   delete from private.sign_in_codes c using public.staff s where c.staff_id = s.id and s.role <> 'admin';
-   commit;
-   ```
-   The update's row count must equal the non-admin total from step 1. Then run step 1's query again: every non-admin `with_pin` is 0. **No rollback:** the old PINs are gone for good (only bcrypt hashes existed). People set up again with codes. If the set-up path fails after this, the admin can still sign in; fix and redeploy, and as a last resort `recover-gm.mjs` (Karlos runs it) gives one general manager a PIN.
-7. **Admin hands out the first codes**: Karlos signs in as the admin, gets codes for RJ and Tracy and checks their work emails. They set up and sign in (two different people at the yard straight away, so the address becomes trusted).
+## Live steps, in order
+Each step needs Karlos's OK **by the name in bold**, given for that step only. Nothing here has been done.
+
+| # | Say this to approve | What it does | Check afterwards |
+|---|---|---|---|
+| 1 | **"Read-only onboarding counts"** | One select on live (below). Nothing changes. | The admin row: `with_pin` 1, `short_pin` 0, `raw_or_unmarked` 0. Otherwise the clearing step waits (open question 1). |
+| 2 | **"Apply the onboarding migration"** | `20261211000000_onboarding.sql`, once, after comparing its MD5 and byte length with the repo file. | `to_regprocedure('public.issue_setup_code(uuid,text)')` and `public.staff_not_set_up()` exist. |
+| 3 | **"Apply the switches migration"** | `20261212000000_remove_switches.sql`, once, MD5 `4df3d8b61d7b472638ddb0451da480b7`, 6231 bytes, checked first. First a read-only `select car_notes, demo_mode from private.settings;` (should be `car_notes` true, `demo_mode` false; **if `car_notes` is false, stop and ask**, because applying it turns car notes on). | `select to_regclass('private.settings'), to_regprocedure('public.reset_demo()'), to_regprocedure('public.demo_mode()');` is all null, and `select private.car_notes_on();` (as postgres) is true. |
+| 4 | **"Deploy the three PIN functions"** | `manage-staff`, `forgot-pin`, `pin-sign-in`, outside 03:55 to 06:00 UTC. `LEGACY_RAW_PINS` is off and `SIGN_IN_PIN_MIN` is 8 from this moment, so any login still on a raw or short PIN can't sign in until step 6. Do steps 4 to 7 in one sitting. | Function versions listed; a wrong-code `setup` call gets the one "That code didn't work" reply. |
+| 5 | **"Merge and production deploy"** | Karlos merges the PR, then OKs the deploy through the Vercel API as usual (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, target `production`). | `/`, `/office`, `/groomer` load. Signed in as RJ or the admin: Office has no "Reset demo data" button; on the Map, a car's Damage notes load, and adding a note (with a photo), then deleting it as a manager, still works. |
+| 6 | **"Clear every PIN except the admin's"** | The one transaction below. **No rollback**: the old PINs are gone for good (only bcrypt hashes existed); people set up again with codes. | Update row count equals the non-admin total from step 1; step 1's query again shows every non-admin `with_pin` 0. If set-up fails afterwards, the admin can still sign in; fix and redeploy, and as a last resort `recover-gm.mjs` (Karlos runs it) gives one general manager a PIN. |
+| 7 | **"The admin issues the first two codes"** | Karlos signs in as the admin, gives RJ and Tracy a setup code each, checks their work emails (live has none yet) and adds them. RJ and Tracy set up, then do everyone else. | Two different people sign in at the yard straight away, so the address becomes trusted. |
+
+Step 1's query:
+```sql
+select s.role,
+       count(*) filter (where u.encrypted_password like '$2%') as with_pin,
+       count(*) filter (where coalesce(u.encrypted_password, '') not like '$2%') as without_pin,
+       count(*) filter (where u.raw_app_meta_data ? 'pin_short') as short_pin,
+       count(*) filter (where not (u.raw_app_meta_data ? 'pin_hmac')) as raw_or_unmarked
+from public.staff s join auth.users u on u.id = s.id
+group by s.role order by s.role;
+```
+
+Step 6's transaction:
+```sql
+begin;
+update auth.users u
+   set encrypted_password = '',
+       raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'pin_hmac' - 'pin_short',
+       updated_at = now()
+  from public.staff s
+ where s.id = u.id and s.role <> 'admin';
+delete from auth.refresh_tokens r using public.staff s where r.user_id = s.id::text and s.role <> 'admin';
+delete from auth.sessions x using public.staff s where x.user_id = s.id and s.role <> 'admin';
+delete from private.pin_reset_tokens t using public.staff s where t.staff_id = s.id and s.role <> 'admin';
+delete from private.sign_in_codes c using public.staff s where c.staff_id = s.id and s.role <> 'admin';
+commit;
+```
 
 ## Risks
 - `createUser` with no password and the `''` password: the GoTrue version on live must accept both. Proved on the dev server's local stack (CLI 3.5.0, 3 Dec 2026, slice 2):
   - A login whose password was set and then cleared to `''` by SQL: password sign-in fails with 400 `invalid_credentials` for the empty string, the old password and a PIN-like guess. The same 400 as a wrong password; before clearing, the right password got the hook's 403, so a match would show.
   - The admin API still lists it and updates its `app_metadata`, and the update leaves the password `''`.
   - A one-time admin link (`generate_link` magiclink, then `verify`) still signs it in (200 with a session).
-  - **A login made with `createUser` and no password does not get `''`: GoTrue stores a random bcrypt hash (`$2a$...`).** Nobody knows it, so password sign-in fails (400) and the admin link works, but `staff_not_set_up` counts it as set up and `issue_setup_code` logs `pin_reset` for it. So `add` in `manage-staff` must run `issue_setup_code` straight after `add_staff` (it clears the password to `''`), and `create-logins.mjs` (slice 6) can't rely on "no password" meaning Not set up: it has to clear the password with SQL or leave the sample logins to the admin's setup codes.
+  - **A login made with `createUser` and no password does not get `''`: GoTrue stores a random bcrypt hash (`$2a$...`).** Nobody knows it, so password sign-in fails (400) and the admin link works. A password-only test would count it as set up, which is why `private.has_pin` also needs the `pin_hmac` mark. So `add` in `manage-staff` must run `issue_setup_code` straight after `add_staff` (it clears the password to `''`), and `create-logins.mjs` (slice 6) therefore gives its logins a throwaway password with no `pin_hmac` mark, which `private.has_pin` reads as Not set up. (This is why Not set up is decided by `private.has_pin` and not by the password alone.)
 - Someone reads a code over a shoulder: it works once, for 30 minutes, and the person would notice their own set-up failing; the manager makes a new one.
 - A manager could set a person's PIN by using the code themselves. Managers can already do the equivalent today (they see the new PIN), and the person finds out at their first sign-in. Logged as `pin_reset`.
 - The shared-PIN race (above) is accepted.
@@ -220,6 +250,9 @@ Karlos accepted every recommendation below. The one change is the wording in que
 10. **No shop-wide limit on wrong setup codes?** Recommended: none for now; 40-bit codes, 30 minutes, the robot check and the per-address limits are enough at this size.
 11. **Clear turned-off logins' PINs too?** Recommended: yes; turned back on, they get a code like anyone else.
 12. **After setting a PIN, sign in by hand (not automatically)?** Recommended: by hand; it proves the PIN and builds the trusted-address count.
+
+## Checked while building
+- Unit tests: 1112 passing in three full runs (3 Dec 2026). The Staff and set-up component tests used to time out at 5 s on some loaded full runs: every `userEvent` call waited a real timer tick between keystrokes, which stacked up under load. They now use `userEvent.setup({ delay: null })`, which also cut each slow test from over a second to a few hundred milliseconds. One `CarNotes` list test was also asserting a note before the list had loaded after slice 7 removed the switch; it now waits for it.
 
 ## What could not be checked while writing this plan
 - Live: nothing (by rule).
