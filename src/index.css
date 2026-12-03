@@ -209,6 +209,18 @@
   .lot-text {
     fill: CanvasText;
   }
+  /* The editor's section outlines: the picked one stays solid and thick, the others dashed, in system colours. */
+  .section-hit {
+    fill: none;
+    stroke: CanvasText;
+  }
+  .section-hit.on {
+    stroke: Highlight;
+    stroke-width: 3px;
+  }
+  .section-chip {
+    stroke: CanvasText;
+  }
   .lot-rego {
     fill: CanvasText;
     stroke: Canvas;

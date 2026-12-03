@@ -3,7 +3,7 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
 import { centerOn, clampView, dragPans, fitView, isZoomed, MAX_ZOOM, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
-import { drawLayout } from '../lib/mapDraw.ts'
+import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
 import LotBays from './LotBays.tsx'
 import LotGround, { LotDefs } from './LotGround.tsx'
 
@@ -32,6 +32,10 @@ interface BayMapProps {
   onPick: (slot: Slot, car: Car | undefined) => void
   /** Drawn over the map. */
   children?: ReactNode
+  /** The layout editor's full-screen lot: the map fills the space its parent gives it (no border, no zoom buttons). */
+  fill?: boolean
+  /** Extra drawing between the ground and the bays (the editor's section outlines), given the drawn layout and the fitted view. */
+  underlay?: (drawn: Drawn, fit: View) => ReactNode
 }
 
 /**
@@ -40,7 +44,7 @@ interface BayMapProps {
  * Ctrl + wheel and the - / + / Whole yard buttons change the SVG viewBox only (the page never zooms or scrolls sideways).
  * Not zoomed in, one finger and a plain wheel scroll the page; zoomed in, one finger pans the map.
  */
-export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, children }: BayMapProps) {
+export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, children, fill = false, underlay }: BayMapProps) {
   const drawn = useMemo(() => drawLayout(slots, sections), [slots, sections])
   const { bounds } = drawn
   const box = useRef<HTMLDivElement>(null)
@@ -238,7 +242,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   const ring = picked ? drawn.bays.find((b) => b.slot.code === picked) : undefined
 
   return (
-    <div className="relative">
+    <div className={fill ? 'relative size-full' : 'relative'}>
       <p id={hintId} className="sr-only">
         Arrow keys move between bays. Home and End go to the first and last bay. Enter or Space opens a bay.
       </p>
@@ -256,15 +260,17 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
           }
         }}
         // pan-y at Fit: one finger scrolls the page. Zoomed in the map owns the touch (it pans, two fingers pinch).
-        style={{
-          touchAction: touchActionFor(zoomed),
-          aspectRatio: bounds.w / bounds.h,
-        }}
-        className="max-h-[calc(100dvh-26rem)] min-h-48 w-full overflow-hidden sm:max-h-[calc(100dvh-24rem)] rounded-md border border-line bg-surface-alt select-none"
+        style={fill ? { touchAction: touchActionFor(zoomed) } : { touchAction: touchActionFor(zoomed), aspectRatio: bounds.w / bounds.h }}
+        className={
+          fill
+            ? 'size-full overflow-hidden bg-surface-alt select-none'
+            : 'max-h-[calc(100dvh-26rem)] min-h-48 w-full overflow-hidden sm:max-h-[calc(100dvh-24rem)] rounded-md border border-line bg-surface-alt select-none'
+        }
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
           <LotDefs />
           <LotGround drawn={drawn} fit={fit} />
+          {underlay?.(drawn, fit)}
           <LotBays
             drawn={drawn}
             parked={parked}
@@ -287,6 +293,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
           )}
         </svg>
       </div>
+      {!fill && (
       <div role="group" aria-label="Zoom the map" className="mt-2 inline-flex divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
         <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={!zoomed} onClick={() => zoomBy(1 / BUTTON_STEP)}>
           <Minus className="size-5" aria-hidden />
@@ -307,6 +314,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
           </span>
         </button>
       </div>
+      )}
       {children}
     </div>
   )
