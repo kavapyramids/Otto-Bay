@@ -82,3 +82,16 @@ test('the button says Setup code until the person sets up, then Reset PIN', asyn
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(row().getByText('Not set up')).toBeVisible()
 })
+
+test('Copy puts the setup code on the clipboard', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/')
+  await signInAs(page, 'RJ')
+  await page.goto('/staff')
+  await page.getByLabel('First name').fill('Ana')
+  await page.getByRole('button', { name: 'Add', exact: true }).click()
+  const code = (await page.getByRole('img', { name: /^Setup code/ }).textContent()) ?? ''
+  await page.getByRole('button', { name: 'Copy', exact: true }).click()
+  await expect(page.getByText('Copied')).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code)
+})

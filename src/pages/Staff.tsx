@@ -107,6 +107,17 @@ export default function Staff() {
 /** The setup code for one person, large enough to read aloud: shown once, gone from memory on Done. Never stored anywhere. */
 export function CodeCard({ shown, onDone }: { shown: ShownCode; onDone: () => void }) {
   const { name, code } = shown
+  const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
+  // No clipboard (an old browser, or an insecure page): no button at all.
+  const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard?.writeText
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(code)
+      setCopy('done')
+    } catch {
+      setCopy('failed')
+    }
+  }
   return (
     <div role="status" className="space-y-3 rounded-md border-2 border-brand bg-surface p-4">
       <p className="font-semibold">{shown.added ? `${name} is added.` : `${name}'s old PIN has stopped working.`}</p>
@@ -114,6 +125,16 @@ export function CodeCard({ shown, onDone }: { shown: ShownCode; onDone: () => vo
       <p role="img" aria-label={`Setup code ${code.split('-').map((half) => [...half].join(' ')).join(', ')}`} className="font-mono text-4xl font-bold tracking-[0.15em] select-all sm:text-5xl">
         {code}
       </p>
+      {canCopy && (
+        <div className="flex items-center gap-3">
+          <button type="button" onClick={() => void copyCode()} className="flex min-h-11 items-center justify-center rounded-sm border border-line bg-surface px-4 py-1.5 text-sm font-semibold text-ink hover:border-ink">
+            Copy
+          </button>
+          <span aria-live="polite" className={copy === 'failed' ? 'text-sm font-semibold text-alert' : 'text-sm text-ink-muted'}>
+            {copy === 'done' ? 'Copied' : copy === 'failed' ? "Copy didn't work. Read the code out instead." : ''}
+          </span>
+        </div>
+      )}
       <p>
         It works once and lasts {CODE_MINUTES} minutes. {name} taps <strong>First time here?</strong> on the sign-in screen, types this code and chooses their own PIN.
       </p>
