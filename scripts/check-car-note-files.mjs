@@ -14,7 +14,7 @@
 // listed a note, and each person at most 2 unlisted files in a note's folder. Part C races two people listing the third
 // photo on a note at the same moment, and shows exactly 3 end up listed.
 // Re-run this after any Storage upgrade before relying on the guard: it leans on how Storage writes its rows.
-// Last proved 3 Dec 2026 (32 of 32, with no car notes switch) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
+// Last proved 4 Dec 2026 (43 of 43, with photos from anyone and the race in Part C) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
 // first written against CLI 2.122.0 (Storage v1.84.19, Postgres 17.11.0.006).
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
@@ -480,7 +480,7 @@ commit;`;
   // ---- Part C: two people list the third photo on a note at the same moment ------------------------------------------
   // Mia writes a note with 2 photos; then Sam and Lou each upload one at once (both go up: the note has 2) and list
   // them at once. add_car_note_photo counts under the note's row lock, so exactly one wins. Five rounds, then five more
-  // with each person's upload and listing run as one chain, both chains at once.
+  // with each person's upload and listing run as one chain, both chains at once (there the loser may be stopped at the upload).
   const listedOn = (note) => Number(psql(`select count(*) from public.car_note_photos where note_id = '${note}'`));
   const outcomes = [];
   for (let round = 0; round < 10; round += 1) {
@@ -506,7 +506,8 @@ commit;`;
     const won = ats.filter((r) => !r.error).length;
     const lostWords = ats.find((r) => r.error)?.error?.message ?? '';
     outcomes.push(`${ups.filter((r) => !r.error).length}up/${won}won/${listedOn(nr)}listed`);
-    check(ups.every((r) => !r.error) && won === 1 && lostWords === 'Up to 3 photos a note.' && listedOn(nr) === 3,
+    // In a chained round the loser may be refused at the upload (the guard sees 3 listed) or at the listing.
+    check((round >= 5 || ups.every((r) => !r.error)) && won === 1 && lostWords === 'Up to 3 photos a note.' && listedOn(nr) === 3,
       `C: round ${round + 1}, two people list the third photo at once: exactly 3 listed`, `${outcomes.at(-1)}; the other is told: ${lostWords}`);
   }
 
