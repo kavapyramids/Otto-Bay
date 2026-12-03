@@ -54,16 +54,23 @@ function dayLabelWords(day: string, today: string, jobs: readonly Task[], mine: 
 export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) {
   const grid = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
+  /** Where the keys have taken the day to, until the page has drawn it: keys pressed in between go on from here. */
+  const cursor = useRef<string | null>(null)
   // After a key (or a month button that has just switched itself off) moved the day, put focus on the new day's button.
   useEffect(() => {
+    if (cursor.current === day) cursor.current = null
     if (!refocus.current) return
     refocus.current = false
-    grid.current?.querySelector<HTMLElement>(`[data-day="${day}"]`)?.focus()
-  }, [day])
+    focusDay(day)
+  })
 
+  const focusDay = (to: string) => grid.current?.querySelector<HTMLElement>(`[data-day="${to}"]`)?.focus()
   const pick = (to: string, keepFocus: boolean) => {
-    if (to === day) return
+    if (to === day && !keepFocus) return
+    cursor.current = keepFocus ? to : null
     refocus.current = keepFocus
+    // Focus moves now when the day is on show, so keys pressed before the page has redrawn (a held arrow) go on from there.
+    if (keepFocus) focusDay(to)
     onSelect(to)
   }
   const stepBy = (months: number) => {
@@ -72,25 +79,27 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
     pick(next, !more) // the button that was pressed is about to switch itself off: keep focus
   }
   const onKeyDown = (e: KeyboardEvent) => {
-    if (e.ctrlKey || e.altKey || e.metaKey || !(e.target as HTMLElement).dataset.day) return
+    if (!(e.target as HTMLElement).dataset.day || e.ctrlKey || e.altKey || e.metaKey) return
+    const from = cursor.current ?? day
     const by = (n: number) => {
-      const to = addDays(day, n)
-      return bookedDayProblem(to, today) ? day : to
+      const to = addDays(from, n)
+      return bookedDayProblem(to, today) ? from : to
     }
     const target: Record<string, () => string> = {
       ArrowLeft: () => by(-1),
       ArrowRight: () => by(1),
       ArrowUp: () => by(-7),
       ArrowDown: () => by(7),
-      Home: () => clampBookable(weekOf(day)[0], today),
-      End: () => clampBookable(weekOf(day)[6], today),
-      PageUp: () => (canStepMonthBack(day, today) ? clampBookable(stepMonth(day, -1), today) : day),
-      PageDown: () => (canStepMonthForward(day, today) ? clampBookable(stepMonth(day, 1), today) : day),
+      Home: () => clampBookable(weekOf(from)[0], today),
+      End: () => clampBookable(weekOf(from)[6], today),
+      PageUp: () => (canStepMonthBack(from, today) ? clampBookable(stepMonth(from, -1), today) : from),
+      PageDown: () => (canStepMonthForward(from, today) ? clampBookable(stepMonth(from, 1), today) : from),
     }
     const go = target[e.key]
     if (!go) return
     e.preventDefault()
-    pick(go(), true)
+    const to = go()
+    if (to !== from) pick(to, true)
   }
 
   return (
@@ -122,9 +131,10 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
             </div>
           ))}
         </div>
-        {monthGrid(day).map((week) => (
-          <div key={week[0]} role="row" className="grid grid-cols-7 gap-1">
-            {week.map((d) => {
+        {monthGrid(day).map((week, row) => (
+          // Keyed by position, so a button that has focus stays the same element when the month changes under it.
+          <div key={row} role="row" className="grid grid-cols-7 gap-1">
+            {week.map((d, col) => {
               const open = bookedDayProblem(d, today) === null
               const jobs = open ? (byDay.get(d) ?? []) : []
               const mine = meId ? jobs.filter((t) => t.assignedTo === meId).length : 0
@@ -132,7 +142,7 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
               const selected = d === day
               const tone = selected ? 'border-brand bg-brand text-on-brand' : !open ? 'border-transparent bg-surface-alt text-ink-muted' : d.slice(0, 7) === day.slice(0, 7) ? 'border-line bg-surface text-ink' : 'border-line bg-surface text-ink-muted'
               return (
-                <div key={d} role="gridcell" aria-selected={selected}>
+                <div key={col} role="gridcell" aria-selected={selected}>
                   <button
                     type="button"
                     data-day={d}
