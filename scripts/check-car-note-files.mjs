@@ -10,6 +10,9 @@
 // exactly as it was before the run (its definition is read from the database first). Job photos are run through the same
 // flow without and with the guard, including copies and moves between job-photos and a throwaway bucket.
 // Car notes have no switch since 20261212000000_remove_switches.sql: they are on whenever the guard and the bucket are.
+// Since 20261213000000_note_photos_later.sql anyone who may write notes adds photos to any note, at any time: at most 3
+// listed a note, and each person at most 2 unlisted files in a note's folder. Part C races two people listing the third
+// photo on a note at the same moment, and shows exactly 3 end up listed.
 // Re-run this after any Storage upgrade before relying on the guard: it leans on how Storage writes its rows.
 // Last proved 3 Dec 2026 (32 of 32, with no car notes switch) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
 // first written against CLI 2.122.0 (Storage v1.84.19, Postgres 17.11.0.006).
@@ -222,6 +225,7 @@ try {
   const kim = await makeLogin('Kim', 'groomer', 0);
   const sam = await makeLogin('Sam', 'sales', 1);
   const mia = await makeLogin('Mia', 'manager', 2);
+  const lou = await makeLogin('Lou', 'groomer', 0);
   psql(`insert into public.cars (rego, make, colour) values ('${rego}', 'Toyota', 'Silver');`);
   const otherBucket = await admin.storage.createBucket(OTHER, { public: false });
   if (otherBucket.error) throw new Error(`createBucket (${otherBucket.error.message})`);
@@ -253,21 +257,21 @@ commit;`;
 
   const raceNote = await addNote(kim, 'B race');
   await Promise.all(Array.from({ length: 10 }, () => upload(kim, fileName(raceNote))));
-  note(filesIn(raceNote) > 4, '10 uploads at once into one folder', `${filesIn(raceNote)} landed, the cap is 4`);
+  note(filesIn(raceNote) > 2, '10 uploads at once into one folder', `${filesIn(raceNote)} landed, the cap is 2 unlisted a person`);
   await clearFolder(raceNote);
 
   const linkNote = await addNote(kim, 'B links');
   const linkNames = Array.from({ length: 10 }, () => fileName(linkNote));
   const tokens = await Promise.all(linkNames.map((nm) => mint(kim, nm)));
   await Promise.all(linkNames.map((nm, i) => sendWithLink(kim, nm, tokens[i])));
-  note(filesIn(linkNote) > 4, '10 signed upload links made inside the window, then used', `${filesIn(linkNote)} landed`);
+  note(filesIn(linkNote) > 2, '10 signed upload links made while the folder was empty, then used', `${filesIn(linkNote)} landed`);
   await clearFolder(linkNote);
 
-  const lateNote = await addNote(kim, 'B late');
-  const lateName = fileName(lateNote);
-  const lateToken = await mint(kim, lateName);
-  psql(`update public.car_notes set created_at = now() - interval '21 minutes' where id = '${lateNote}';`);
-  note(!(await sendWithLink(kim, lateName, lateToken)).error, 'a signed upload link used when the note is 21 minutes old');
+  const goneNote = await addNote(kim, 'B gone');
+  const goneName = fileName(goneNote);
+  const goneToken = await mint(kim, goneName);
+  await mia.c.rpc('delete_car_note', { p_note: goneNote });
+  note(!(await sendWithLink(kim, goneName, goneToken)).error, 'a signed upload link used after its note is deleted');
 
   const outNote = await addNote(kim, 'B turned off');
   const outName = fileName(outNote);
@@ -287,13 +291,17 @@ commit;`;
   note(!upTry.error && upBytes?.[100] === 2, 'an upsert through a signed upload link over a listed photo', `stored byte now ${upBytes?.[100]}`);
 
   const fullNote = await addNote(kim, 'B full');
-  for (let i = 0; i < 4; i += 1) await upload(kim, fileName(fullNote));
+  for (let i = 0; i < 3; i += 1) {
+    const nm = fileName(fullNote);
+    await upload(kim, nm);
+    await kim.c.rpc('add_car_note_photo', { p_note: fullNote, p_path: nm });
+  }
   const srcNote = await addNote(kim, 'B source');
   const src = fileName(srcNote);
   await upload(kim, src);
   const copyTry = await kim.c.storage.from(BUCKET).copy(src, fileName(fullNote));
   const moveTry = await kim.c.storage.from(BUCKET).move(src, fileName(fullNote));
-  note(!copyTry.error || !moveTry.error, 'a copy or a move into a full folder',
+  note(!copyTry.error || !moveTry.error, 'a copy or a move into a note with 3 photos',
     `copy ${copyTry.error ? 'refused' : 'landed'}, move ${moveTry.error ? 'refused' : 'landed'}; the policies stop both without the guard`);
 
   // A copy goes round the bucket's own 2 MB and JPEG-only limits.
@@ -357,22 +365,31 @@ commit;`;
 
   const n2 = await addNote(jess, 'Race');
   const race = await Promise.all(Array.from({ length: 10 }, () => upload(jess, fileName(n2))));
-  check(filesIn(n2) === 4 && race.filter((r) => !r.error).length === 4, 'A: 10 uploads at once into one folder: 4 land',
+  check(filesIn(n2) === 2 && race.filter((r) => !r.error).length === 2, 'A: 10 uploads at once into one folder by one person: 2 land (unlisted)',
     `${filesIn(n2)} in the folder, ${race.filter((r) => !r.error).length} said ok`);
 
   const n3 = await addNote(jess, 'Links');
   const names3 = Array.from({ length: 10 }, () => fileName(n3));
   const tokens3 = await Promise.all(names3.map((nm) => mint(jess, nm)));
-  check(tokens3.length === 10, 'A: 10 signed upload links are made inside the window (the folder is empty then)');
+  check(tokens3.length === 10, 'A: 10 signed upload links are made (the folder is empty then)');
   await Promise.all(names3.map((nm, i) => sendWithLink(jess, nm, tokens3[i])));
-  check(filesIn(n3) === 4, 'A: used at once, they land 4 files', `${filesIn(n3)} landed`);
+  check(filesIn(n3) === 2, 'A: used at once, they land 2 files', `${filesIn(n3)} landed`);
 
-  const n4 = await addNote(jess, 'Late');
-  const late = fileName(n4);
-  const lateTok = await mint(jess, late);
-  psql(`update public.car_notes set created_at = now() - interval '21 minutes' where id = '${n4}';`);
-  const lateUse = await sendWithLink(jess, late, lateTok);
-  check(Boolean(lateUse.error) && filesIn(n4) === 0, 'A: a signed upload link used when the note is 21 minutes old is refused', lateUse.error?.message);
+  const n4 = await addNote(jess, 'Old note');
+  psql(`update public.car_notes set created_at = now() - interval '30 days' where id = '${n4}';`);
+  const old = fileName(n4);
+  const oldUp = await upload(sam, old);
+  const oldAt = await sam.c.rpc('add_car_note_photo', { p_note: n4, p_path: old });
+  const oldRead = (await jess.c.rpc('car_notes_for', { p_rego: rego })).data?.find((r) => r.id === n4);
+  check(!oldUp.error && !oldAt.error && oldRead?.photo_paths?.[0] === old && oldRead?.photo_added_by?.[0] === 'Sam',
+    'A: someone else adds a photo to a 30-day-old note, and the note says who', oldUp.error?.message ?? oldAt.error?.message);
+
+  const n5 = await addNote(jess, 'Deleted');
+  const goneA = fileName(n5);
+  const goneTok = await mint(jess, goneA);
+  await mia.c.rpc('delete_car_note', { p_note: n5 });
+  const goneUse = await sendWithLink(jess, goneA, goneTok);
+  check(Boolean(goneUse.error) && filesIn(n5) === 0, 'A: a signed upload link used after its note is deleted is refused', goneUse.error?.message);
 
   const n6 = await addNote(jess, 'Turned off');
   const out = fileName(n6);
@@ -397,17 +414,17 @@ commit;`;
   check(Boolean(plainOver.error) && (await download(sam, up))?.[100] === 1, 'A: and a plain upload with upsert over it is refused too', plainOver.error?.message);
 
   const n8 = await addNote(jess, 'Full');
-  for (let i = 0; i < 3; i += 1) await upload(jess, fileName(n8));
+  await upload(jess, fileName(n8));
   const n9 = await addNote(jess, 'Source');
   const srcA = fileName(n9);
   await upload(jess, srcA);
   const copy1 = await jess.c.storage.from(BUCKET).copy(srcA, fileName(n8));
-  check(!copy1.error && filesIn(n8) === 4, 'A: a copy into a folder within the cap works (the policy and the guard allow it)', copy1.error?.message);
+  check(!copy1.error && filesIn(n8) === 2, 'A: a copy into a folder within the cap works (the policy and the guard allow it)', copy1.error?.message);
   const copy2 = await jess.c.storage.from(BUCKET).copy(srcA, fileName(n8));
-  check(Boolean(copy2.error) && filesIn(n8) === 4, 'A: a copy into the full folder is refused', copy2.error?.message);
+  check(Boolean(copy2.error) && filesIn(n8) === 2, 'A: a copy past the cap (2 unlisted a person) is refused', copy2.error?.message);
   const move1 = await jess.c.storage.from(BUCKET).move(srcA, fileName(n8));
   const move2 = await jess.c.storage.from(BUCKET).move(srcA, fileName(n9));
-  check(Boolean(move1.error) && Boolean(move2.error) && filesIn(n8) === 4 && filesIn(n9) === 1,
+  check(Boolean(move1.error) && Boolean(move2.error) && filesIn(n8) === 2 && filesIn(n9) === 1,
     'A: a move into the full folder, or a rename inside its own folder, is refused', `${move1.error?.message}; ${move2.error?.message}`);
   const bigJobA = `${doneTask(jess, sam)}/${randomUUID()}.jpg`;
   const bigUpA = await jess.c.storage.from(JOBS).upload(bigJobA, jpeg(2.5 * 1024 * 1024), opts);
@@ -420,17 +437,19 @@ commit;`;
   check(Boolean(pngCopyA.error) && filesIn(n11) === 0, 'A: a copy that says it is a PNG is refused (and round the JPEG-only rule)',
     pngCopyA.error?.message);
 
-  const samTry = await upload(sam, fileName(n1));
-  let samMint = 'refused';
-  try { await mint(sam, fileName(n1)); samMint = 'made'; } catch { /* refused */ }
-  check(Boolean(samTry.error) && samMint === 'refused' && filesIn(n1) === 1, 'A: someone else can\'t upload into the folder, or make a link for it',
-    samTry.error?.message);
+  const samName = fileName(n1);
+  const samTry = await upload(sam, samName);
+  const jessListsSams = await jess.c.rpc('add_car_note_photo', { p_note: n1, p_path: samName });
+  const samLists = await sam.c.rpc('add_car_note_photo', { p_note: n1, p_path: samName });
+  check(!samTry.error && Boolean(jessListsSams.error) && !samLists.error && filesIn(n1) === 2,
+    'A: someone else uploads into the note\'s folder and lists it; nobody lists a file someone else uploaded',
+    samTry.error?.message ?? samLists.error?.message);
 
   // The day: 20 files a person a yard day, also when the last few links are used at once.
   const made18 = todayFor(jess);
   let filler = null;
   while (todayFor(jess) < 18) {
-    if (!filler || filesIn(filler) >= 3) filler = await addNote(jess, `Filler ${randomUUID().slice(0, 4)}`);
+    if (!filler || filesIn(filler) >= 2) filler = await addNote(jess, `Filler ${randomUUID().slice(0, 4)}`);
     const r = await upload(jess, fileName(filler));
     if (r.error) throw new Error(`filler upload refused (${r.error.message})`);
   }
@@ -457,6 +476,39 @@ commit;`;
     del.error?.message ?? `${del.data?.length} returned`);
   const removed = await mia.c.storage.from(BUCKET).remove(del.data ?? []);
   check(!removed.error && removed.data?.length === 3 && filesIn(n10) === 0, 'A: the manager removes them and the folder is empty', removed.error?.message);
+
+  // ---- Part C: two people list the third photo on a note at the same moment ------------------------------------------
+  // Mia writes a note with 2 photos; then Sam and Lou each upload one at once (both go up: the note has 2) and list
+  // them at once. add_car_note_photo counts under the note's row lock, so exactly one wins. Five rounds, then five more
+  // with each person's upload and listing run as one chain, both chains at once.
+  const listedOn = (note) => Number(psql(`select count(*) from public.car_note_photos where note_id = '${note}'`));
+  const outcomes = [];
+  for (let round = 0; round < 10; round += 1) {
+    const nr = await addNote(mia, `Race ${round}`);
+    // The first 2 photo rows are written directly (no files), so ten rounds don't use up Mia's 20 files a day.
+    psql(`insert into public.car_note_photos (note_id, path, added_by) values
+      ('${nr}', '${fileName(nr)}', '${mia.id}'), ('${nr}', '${fileName(nr)}', '${mia.id}');`);
+    const names = [fileName(nr), fileName(nr)];
+    const people = [sam, lou];
+    let ups;
+    let ats;
+    if (round < 5) {
+      ups = await Promise.all(people.map((p, i) => upload(p, names[i])));
+      ats = await Promise.all(people.map((p, i) => p.c.rpc('add_car_note_photo', { p_note: nr, p_path: names[i] })));
+    } else {
+      const both = await Promise.all(people.map(async (p, i) => {
+        const up = await upload(p, names[i]);
+        return [up, up.error ? up : await p.c.rpc('add_car_note_photo', { p_note: nr, p_path: names[i] })];
+      }));
+      ups = both.map((b) => b[0]);
+      ats = both.map((b) => b[1]);
+    }
+    const won = ats.filter((r) => !r.error).length;
+    const lostWords = ats.find((r) => r.error)?.error?.message ?? '';
+    outcomes.push(`${ups.filter((r) => !r.error).length}up/${won}won/${listedOn(nr)}listed`);
+    check(ups.every((r) => !r.error) && won === 1 && lostWords === 'Up to 3 photos a note.' && listedOn(nr) === 3,
+      `C: round ${round + 1}, two people list the third photo at once: exactly 3 listed`, `${outcomes.at(-1)}; the other is told: ${lostWords}`);
+  }
 
   const jobsAfter = await jobPhotoFlow(jess, sam, mia);
   console.log(`   job photos with the guard:    ${jobsAfter}`);
