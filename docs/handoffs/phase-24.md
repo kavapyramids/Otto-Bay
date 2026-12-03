@@ -1,6 +1,6 @@
 # Phase 24: first-time sign-in with a setup code (onboarding)
 
-Status: plan only (3 Dec 2026). Nothing built, nothing applied, nothing deployed. Branch `phase-24-onboarding` from `main` at `e39822c`.
+Status: plan approved (3 Dec 2026). Karlos accepted every recommended answer below and set the button wording (see "A manager"). Slices 1 and 2 are being built; nothing applied, nothing deployed. Branch `phase-24-onboarding` from `main` at `e39822c`.
 
 ## Goal
 Every login except the KP admin loses its PIN. A manager (or the admin) gets a single-use setup code for a person on the Staff page and hands it over. The person types the code on the sign-in screen, makes their own 8-number PIN, then signs in with it as today. Nobody but the person ever sees their PIN. Emailed codes come later, when there is a domain and an email sender; nothing here waits on that.
@@ -18,7 +18,11 @@ Fixed by Karlos (not reopened here): codes last 30 minutes and work once; manage
 
 ### A manager (Tracy) or general manager (RJ)
 1. On the Staff page, anyone without a PIN shows **Not set up**.
-2. **Setup code** (it replaces Reset PIN) asks "Give Rosie a setup code? Her PIN stops working straight away." and then shows the code, hidden until tapped, with "It works once, for 30 minutes."
+2. The button depends on the person (Karlos: "only for the first time it'll say setup code, and then after that it'll say reset pin"):
+   - **Setup code** for someone who is Not set up. It asks "Give Rosie a setup code?" and the history records `setup_code`.
+   - **Reset PIN** for someone who already has a PIN. It asks "Reset Rosie's PIN? Her PIN stops working straight away, and she sets a new one with the code." and the history records `pin_reset`.
+
+   Both do the same thing underneath: `issue_setup_code` clears any PIN, ends sessions and makes a 30-minute single-use code. The manager never sees a PIN. Then the code shows, hidden until tapped, with "It works once, for 30 minutes."
 3. **Add person** ends by showing the new person's setup code the same way.
 4. The usual rank rules apply: a manager can't get a code for themselves, another manager, the general manager or the admin, or for a turned-off login.
 
@@ -44,7 +48,7 @@ The scoped design was: new `issue_setup_code` and `set_first_pin` functions, new
 ### The code
 - 8 characters from 32 symbols: `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0, O, 1, I or L), shown as `XXXX-XXXX`. 32^8 is about 1.1 x 10^12 (40 bits). Made with `crypto.getRandomValues`, rejecting values that would bias the pick (like `newSignInCode`).
 - Typed with no name or email beside it, so a reply can't say whether a login exists or is set up. Upper-cased, with spaces and hyphens stripped, before checking.
-- Stored only as a keyed hash. Returned once, in the `manage-staff` reply body to the manager who asked. Never logged, never stored by the app, never in `task_log` (that records only `pin_reset` for the person).
+- Stored only as a keyed hash. Returned once, in the `manage-staff` reply body to the manager who asked. Never logged, never stored by the app, never in `task_log` (that records only `setup_code` or `pin_reset` for the person).
 
 ### Guessing
 - Every wrong code is a try in `private.pin_tries` for the caller's address (through `pin_reset_use`'s `expired` outcome): 5 per 15 minutes, 20 for a trusted address, 3 when the address can't be read. Turnstile on every try.
@@ -86,7 +90,9 @@ public.issue_setup_code(p_staff uuid, p_code_hash text) returns void
   -- delete from auth.sessions where user_id = p_staff (as end_sessions)
   -- insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
   --   values (p_code_hash, p_staff, 'staff:' || p_staff, now() + interval '30 minutes')
-  -- insert task_log pin_reset (caller -> p_staff)
+  -- insert task_log (caller -> p_staff): 'setup_code' if the person had no PIN (no bcrypt password) before this
+  --   call, 'pin_reset' if they had one. 'setup_code' is a new public.log_action value (database only; the
+  --   app's activity feed lists only the actions it knows, so it stays hidden like pin_reset)
 revoke all on function public.issue_setup_code(uuid, text) from public, anon;
 grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 
@@ -115,13 +121,13 @@ No new table, no change to `pin_reset_use`, `pin_sign_in` or the limits. `privat
 2. **Migration** (opus). `supabase/migrations/20261211000000_onboarding.sql`, `supabase/tests/onboarding.test.sql` (pgTAP), regenerated `database.types.ts`. Run on the dev server and in CI's `database` job.
 3. **Edge Functions** (opus). `manage-staff/{index,logic}.ts`, `forgot-pin/{index,logic}.ts`, `pin-sign-in/index.ts` and their logic tests; new `scripts/check-setup-code.mjs` (local stack only, like `check-email-code.mjs`) proving the whole path end to end.
 4. **App data layer** (sonnet). `src/data/store.ts` (`resetPin` becomes `setupCode`, returns `{state, code}`; `addStaff` returns `code`; new `setUp(code, newPin, captcha)`; staff gain `setUp: boolean`), `backend.ts`, `supabaseStore.ts`, `demoStore.ts` (code always null, logs `pin_reset`, everyone counts as set up), `src/state.tsx`, and their tests. `seed.ts` unchanged.
-5. **Screens** (sonnet). `src/pages/Staff.tsx` (Setup code button and confirm, shown-once code panel reusing the PIN panel, Not set up tag, Add shows the code), `src/pages/Home.tsx` (First time here? link and the set-up view; the PIN fields and Turnstile as in `ResetPin.tsx`), tests (`Staff.pin.test.tsx`, `Home.test.tsx`), `e2e/smoke.spec.ts` (the demo has no setup link; the demo Staff page explains there are no codes). Brand guide and NZ spelling.
+5. **Screens** (sonnet). `src/pages/Staff.tsx` ("Setup code" for a person who is Not set up and "Reset PIN" for a person with a PIN, each with its own confirm words, both calling `setupCode`, shown-once code panel reusing the PIN panel, Not set up tag, Add shows the code), `src/pages/Home.tsx` (First time here? link and the set-up view; the PIN fields and Turnstile as in `ResetPin.tsx`), tests (`Staff.pin.test.tsx`, `Home.test.tsx`), `e2e/smoke.spec.ts` (the demo has no setup link; the demo Staff page explains there are no codes). Brand guide and NZ spelling.
 6. **Docs and scripts** (sonnet). `CLAUDE.md` (Staff and PINs, the changeover and `PIN_PEPPER` notes, the new function and test), `scripts/create-logins.mjs` (reduced: sample logins with no password and no local PIN file; see open question 5), `CHANGELOG.md`, the "Phase 24 done" note.
 
 Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a second, or all one if the diff stays readable. One branch either way, as the rules say.
 
 ## Tests to write
-- **pgTAP `onboarding.test.sql`:** a manager makes a code for a groomer (password becomes `''`, marks gone, sessions gone, one token with the right expiry, `pin_reset` logged); refused for self, turned off, admin (42501 and the words), a manager for a manager or the general manager, a groomer or sales caller, a signed-out or ended session; the admin can for the general manager and a manager; a second code replaces the first; `pin_reset_use` with a setup token sets nothing in the database but returns ok once and `expired` after; the token is refused after 30 minutes; `staff_not_set_up` lists only non-admin logins with no bcrypt password and is empty for a groomer; anon can't execute either function.
+- **pgTAP `onboarding.test.sql`:** a manager makes a code for a groomer (password becomes `''`, marks gone, sessions gone, one token with the right expiry, `pin_reset` logged for a person who had a PIN and `setup_code` for one who didn't); refused for self, turned off, admin (42501 and the words), a manager for a manager or the general manager, a groomer or sales caller, a signed-out or ended session; the admin can for the general manager and a manager; a second code replaces the first; `pin_reset_use` with a setup token sets nothing in the database but returns ok once and `expired` after; the token is refused after 30 minutes; `staff_not_set_up` lists only non-admin logins with no bcrypt password and is empty for a groomer; anon can't execute either function.
 - **Unit (Vitest):** guard rules (slice 1); `manage-staff` `readRequest` for `setup_code`; `forgot-pin` `readForgot` for `setup` (code normalised, weak and short PINs refused); the one "code didn't work" line for every failure outcome; Staff page states; the set-up view (success, taken, weak, mismatch, robot check, wrong code).
 - **`check-setup-code.mjs` (local stack):** code works once; wrong code gets the same reply as an expired one and counts a try; the sixth wrong try from one address is `too many`; a code for a turned-off login fails; three taken PINs void it; the new PIN signs in through `pin-sign-in`; no code for the admin; the manager reply is the only place the code appears.
 - **e2e (demo store):** sign-in shows no setup link in the demo; Staff page Setup code shows the demo note.
@@ -174,9 +180,11 @@ Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a
 - Deleting `check-live.mjs`.
 - Native apps (next), the yard map redesign (`phase-25-yard-map`, planned separately), the assistant.
 
-## Questions for Karlos (each with a recommendation)
+## Questions for Karlos (answered 3 Dec 2026)
+Karlos accepted every recommendation below. The one change is the wording in question 2: the button reads "Setup code" the first time and "Reset PIN" after that (see "A manager"); both issue a code, so a manager never sees a PIN.
+
 1. **Turn `LEGACY_RAW_PINS` off and `SIGN_IN_PIN_MIN` to 8 in this same release?** Recommended: yes. Once PINs are cleared there are no raw or short PINs left, so it saves a second redeploy. Only if step 1 shows the admin's PIN is short or unmarked does it wait until the admin changes PIN.
-2. **Reset PIN becomes Setup code, so a manager never sees anyone's PIN?** Recommended: yes.
+2. **Reset PIN becomes Setup code, so a manager never sees anyone's PIN?** Recommended: yes. Answered: yes, labelled "Setup code" for a person not set up yet and "Reset PIN" for a person with a PIN.
 3. **Add person shows the new person's setup code straight away?** Recommended: yes (one step instead of two).
 4. **The weak-PIN rule (no dates, repeats or runs) for everyone, not only the admin?** Recommended: yes; it's a few lines moved, and staff choose their own PINs now.
 5. **`create-logins.mjs`: retire it, or keep it for sample logins with no PIN?** Recommended: keep it, reduced to logins with no password and no local PIN file, because a full local reset still needs staff rows; the admin then makes setup codes.
