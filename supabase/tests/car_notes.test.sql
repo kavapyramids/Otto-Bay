@@ -591,7 +591,7 @@ do $$ begin
   execute (select s from supabase_migrations.schema_migrations m, unnest(m.statements) s
            where m.version = '20261213000000' and s ~ 'update public\.car_note_photos p set added_by');
 end $$;
-select is((select string_agg(s.name, ',' order by p.path) from public.car_note_photos p join public.staff s on s.id = p.added_by
+select is((select string_agg(s.name, ',' order by split_part(p.path, '/', 2)) from public.car_note_photos p join public.staff s on s.id = p.added_by
            where p.path ~ '0000000009[12]\.jpg$'), 'Sal,Mae', 'each row gets its note''s author');
 select is((select count(*)::int from public.car_note_photos where added_by is null), 0, 'and no row is left without one');
 

@@ -11,7 +11,7 @@
 // flow without and with the guard, including copies and moves between job-photos and a throwaway bucket.
 // Car notes have no switch since 20261212000000_remove_switches.sql: they are on whenever the guard and the bucket are.
 // Since 20261213000000_note_photos_later.sql anyone who may write notes adds photos to any note, at any time: at most 3
-// listed a note, and each person at most 2 unlisted files in a note's folder. Part C races two people listing the third
+// listed a note, and each person at most 2 unlisted files of today (yard time) in a note's folder. Part C races two people listing the third
 // photo on a note at the same moment, and shows exactly 3 end up listed.
 // Re-run this after any Storage upgrade before relying on the guard: it leans on how Storage writes its rows.
 // Last proved 4 Dec 2026 (43 of 43, with photos from anyone and the race in Part C) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
@@ -476,6 +476,22 @@ commit;`;
     del.error?.message ?? `${del.data?.length} returned`);
   const removed = await mia.c.storage.from(BUCKET).remove(del.data ?? []);
   check(!removed.error && removed.data?.length === 3 && filesIn(n10) === 0, 'A: the manager removes them and the folder is empty', removed.error?.message);
+
+  // Only managers delete files, so a groomer's own clean-up of a failed listing does nothing. Two of today's leftovers
+  // then block that groomer on that note, in their own words, until yard midnight; yesterday's don't count.
+  const nL = await addNote(sam, 'Lockout');
+  const lockNames = [fileName(nL), fileName(nL)];
+  const lockUps = [await upload(lou, lockNames[0]), await upload(lou, lockNames[1])];
+  const lockRemove = await lou.c.storage.from(BUCKET).remove(lockNames);
+  check(lockUps.every((r) => !r.error) && (lockRemove.data?.length ?? 0) === 0 && filesIn(nL) === 2,
+    'A: a groomer removing their own 2 unlisted files leaves them there', lockUps.find((r) => r.error)?.error?.message ?? `${filesIn(nL)} in the folder`);
+  const lockThird = await upload(lou, fileName(nL));
+  const LOCK_WORDS = 'Two of your photos for this note didn\'t finish today. Try again tomorrow or ask a manager.';
+  check(lockThird.error?.message === LOCK_WORDS && filesIn(nL) === 2, 'A: their third upload today on that note is refused in its own words',
+    lockThird.error?.message ?? 'it landed');
+  psql(`update storage.objects set created_at = created_at - interval '1 day' where bucket_id = '${BUCKET}' and name like '${nL}/%';`);
+  const lockNextDay = await upload(lou, fileName(nL));
+  check(!lockNextDay.error && filesIn(nL) === 3, 'A: once those 2 are from yesterday, the next upload goes in', lockNextDay.error?.message);
 
   // ---- Part C: two people list the third photo on a note at the same moment ------------------------------------------
   // Mia writes a note with 2 photos; then Sam and Lou each upload one at once (both go up: the note has 2) and list

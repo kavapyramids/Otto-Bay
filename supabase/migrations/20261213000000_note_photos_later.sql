@@ -7,9 +7,11 @@
 --   - At most 3 photos a note in total, whoever adds them. add_car_note_photo counts under the note's row lock, so two
 --     people listing at once take turns and the third photo is the last (proved by scripts/check-car-note-files.mjs).
 --   - Each person still adds at most 20 car-note files a yard day (the file guard counts their files in the bucket).
---   - Each person may leave at most 1 unlisted file in a note's folder (an upload whose listing failed): with it, they
---     can still retry once. This replaces the old cap of 4 files a folder, which anyone could now fill to block a note
---     for everyone. A folder holds at most 3 listed photos plus 2 files for each person who tried.
+--   - Each person may leave at most 1 unlisted file of today (yard time) in a note's folder (an upload whose listing
+--     failed): with it, they can still retry once. This replaces the old cap of 4 files a folder, which anyone could now
+--     fill to block a note for everyone. Only today's count, because only managers may delete a file, so a groomer's or
+--     sales person's own clean-up of a failed upload does nothing: the block ends at yard midnight, and the 20-a-day cap
+--     still bounds the bucket. A folder gains at most 3 listed photos plus 2 files a person a day.
 --   - Each photo row records who added it (added_by), back-filled from the note's author: before this only the author
 --     could add one. car_notes_for gives their names, in photo order.
 --   - Reading and deleting are unchanged: live staff read every note and photo, and managers, general managers and the
@@ -28,11 +30,12 @@ set local lock_timeout = '5s';
 alter table public.car_note_photos add column added_by uuid references public.staff (id);
 update public.car_note_photos p set added_by = n.created_by from public.car_notes n where n.id = p.note_id;
 alter table public.car_note_photos alter column added_by set not null;
+create index car_note_photos_added_by on public.car_note_photos (added_by);
 
 -- 2. The upload policy's check, before the file is written: the exact <note id>/<random id>.jpg name the app makes, a
 -- note that exists, the caller live staff, the note with fewer than 3 listed photos, the caller with no more than 1
--- unlisted file of their own in its folder, and fewer than 20 files today. A first filter only: the file guard below
--- checks again, under a lock, as the row is written.
+-- unlisted file of their own from today in its folder, and fewer than 20 files today. A first filter only: the file
+-- guard below checks again, under a lock, as the row is written.
 create or replace function private.car_note_upload_ok(p_name text) returns boolean
 language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -49,6 +52,7 @@ begin
     and (select count(*) from public.car_note_photos p where p.note_id = v_note) < 3
     and (select count(*) from storage.objects o where o.bucket_id = 'car-note-photos' and o.name like v_note::text || '/%'
          and coalesce(to_jsonb(o) ->> 'owner_id', to_jsonb(o) ->> 'owner') = v_me
+         and o.created_at >= (private.yard_today()::timestamp at time zone 'Pacific/Auckland')
          and not exists (select 1 from public.car_note_photos p where p.path = o.name)) < 2
     and (select count(*) from storage.objects o where o.bucket_id = 'car-note-photos'
          and coalesce(to_jsonb(o) ->> 'owner_id', to_jsonb(o) ->> 'owner') = v_me
@@ -107,11 +111,15 @@ begin
   end if;
   -- One upload at a time for each person too, for their counts below.
   perform pg_advisory_xact_lock(hashtextextended('car_note_files_by:' || v_owner, 0));
-  if (select count(*) from public.car_note_photos p where p.note_id = v_note) >= 3
-     or (select count(*) from storage.objects o where o.bucket_id = 'car-note-photos' and o.name like v_note::text || '/%'
-         and coalesce(to_jsonb(o) ->> 'owner_id', to_jsonb(o) ->> 'owner') = v_owner
-         and not exists (select 1 from public.car_note_photos p where p.path = o.name)) >= 2 then
+  if (select count(*) from public.car_note_photos p where p.note_id = v_note) >= 3 then
     raise exception 'Up to 3 photos a note.' using errcode = '42501';
+  end if;
+  -- Unlisted files of the owner's from today only: they can't delete their own, so the block ends at yard midnight.
+  if (select count(*) from storage.objects o where o.bucket_id = 'car-note-photos' and o.name like v_note::text || '/%'
+      and coalesce(to_jsonb(o) ->> 'owner_id', to_jsonb(o) ->> 'owner') = v_owner
+      and o.created_at >= (private.yard_today()::timestamp at time zone 'Pacific/Auckland')
+      and not exists (select 1 from public.car_note_photos p where p.path = o.name)) >= 2 then
+    raise exception 'Two of your photos for this note didn''t finish today. Try again tomorrow or ask a manager.' using errcode = '42501';
   end if;
   if (select count(*) from storage.objects o where o.bucket_id = 'car-note-photos'
       and coalesce(to_jsonb(o) ->> 'owner_id', to_jsonb(o) ->> 'owner') = v_owner
