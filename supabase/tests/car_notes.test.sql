@@ -150,6 +150,7 @@ select columns_are('public', 'car_note_photos', array['id', 'note_id', 'path', '
 select is((select confdeltype::text from pg_constraint where conrelid = 'public.car_note_photos'::regclass and contype = 'f'
            and confrelid = 'public.car_notes'::regclass), 'c', 'a note''s photo rows go with the note');
 select col_not_null('public', 'car_note_photos', 'added_by', 'every photo row says who added it (20261213000000)');
+select has_index('public', 'car_note_photos', 'car_note_photos_added_by', array['added_by'], 'added_by is indexed (for the staff foreign key)');
 select is((select confdeltype::text from pg_constraint where conrelid = 'public.car_note_photos'::regclass and contype = 'f'
            and confrelid = 'public.staff'::regclass), 'a', 'added_by is a staff row, and a staff row with photos is never deleted');
 select is((select count(*)::int from pg_constraint where conrelid = 'public.car_notes'::regclass and contype = 'f'
@@ -343,7 +344,7 @@ from generate_series(1, 2) n;
 select is(pg_temp.policy_ok('cccccccc-1600-4000-8000-000000000002', pg_temp.pth('Scratch on bonnet', 'eeeeeeee-1600-4000-8000-000000000025')),
   'false', 'the upload policy says no to a third unlisted file of theirs in a folder');
 select is(pg_temp.upload('cccccccc-1600-4000-8000-000000000002', pg_temp.pth('Scratch on bonnet', 'eeeeeeee-1600-4000-8000-000000000025')),
-  '42501: Up to 3 photos a note.', 'and that file is refused');
+  '42501: Two of your photos for this note didn''t finish today. Try again tomorrow or ask a manager.', 'and that file is refused, in its own words');
 select is(pg_temp.upload(who, pg_temp.pth('Scratch on bonnet', 'eeeeeeee-1600-4000-8000-00000000002' || n)), 'ok',
   label || ' still uploads to the same folder')
 from (values ('cccccccc-1600-4000-8000-000000000003'::uuid, 'a manager', 3), ('cccccccc-1600-4000-8000-000000000004', 'a general manager', 4)) v (who, label, n);
@@ -371,6 +372,9 @@ from (values ('cccccccc-1600-4000-8000-000000000003'::uuid, 'the author (a manag
 select is(pg_temp.upload(who, pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-0000000000' || f)), 'ok', label || ' uploads a photo')
 from (values ('cccccccc-1600-4000-8000-000000000003'::uuid, 'the author (a manager)', '31'), ('cccccccc-1600-4000-8000-000000000001', 'a groomer', '32'),
              ('cccccccc-1600-4000-8000-000000000005', 'the admin', '33')) v (who, label, f);
+select is(pg_temp.try_ended('cccccccc-1600-4000-8000-000000000003', format('select public.add_car_note_photo(%L, %L)',
+    pg_temp.nid('Chip in windscreen'), pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-000000000031'))),
+  '42501: You are not signed in as a staff member.', 'an ended session can''t list its own uploaded photo');
 select is(pg_temp.attach(who, pg_temp.nid('Chip in windscreen'), pg_temp.pth('Chip in windscreen', 'eeeeeeee-1600-4000-8000-0000000000' || f)), 'ok',
   label || ' lists it')
 from (values ('cccccccc-1600-4000-8000-000000000003'::uuid, 'the author (a manager)', '31'), ('cccccccc-1600-4000-8000-000000000001', 'a groomer', '32'),

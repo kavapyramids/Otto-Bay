@@ -75,13 +75,13 @@ insert into public.staff (id, login, name, role, rank) values
   ('cccccccc-1610-4000-8000-000000000002', 'gguardtwo', 'Hal', 'sales', 1),
   ('cccccccc-1610-4000-8000-000000000003', 'gguardoff', 'Ivy', 'groomer', 0);
 insert into public.cars (rego, make, colour) values ('TCG161', 'Toyota', 'Blue');
--- Gina's notes 1 to 7, Hal's note 8, Ivy's note 9 (Ivy is turned off below), and Hal's notes 101 to 106 for Gina's
--- photos (anyone adds photos to any note since 20261213000000).
+-- Gina's notes 1 to 7, Hal's note 8, Ivy's note 9 (Ivy is turned off below), Hal's notes 101 to 106 for Gina's
+-- photos (anyone adds photos to any note since 20261213000000), and Hal's note 107 for yesterday's leftovers.
 insert into public.car_notes (id, rego, body, created_by)
 select ('dddddddd-1610-4000-8000-' || lpad(i::text, 12, '0'))::uuid, 'TCG161', 'Guard note ' || i,
        case when i = 8 or i > 100 then 'cccccccc-1610-4000-8000-000000000002'::uuid when i = 9 then 'cccccccc-1610-4000-8000-000000000003'::uuid
             else 'cccccccc-1610-4000-8000-000000000001'::uuid end
-from (select generate_series(1, 9) union all select generate_series(101, 106)) v (i);
+from (select generate_series(1, 9) union all select generate_series(101, 107)) v (i);
 create temp table ids on commit drop as select
   'dddddddd-1610-4000-8000-000000000001'::uuid n1, 'dddddddd-1610-4000-8000-000000000002'::uuid n2,
   'dddddddd-1610-4000-8000-000000000003'::uuid n3, 'dddddddd-1610-4000-8000-000000000004'::uuid n4,
@@ -213,13 +213,28 @@ select ok((select prosrc !~ 'interval ''20 minutes''' and prosrc !~ 'created_by'
 -- The folder: each person may leave up to 2 unlisted files in it (an upload, and one whose listing failed); someone
 -- else's leftovers never block them, and a listed photo isn't a leftover.
 select is(pg_temp.put(pg_temp.f(n3, i), gina), 'ok', 'Gina''s unlisted file ' || i || ' in a folder is fine') from ids, generate_series(1, 2) i;
-select is(pg_temp.put(pg_temp.f(n3, 3), gina), '42501: Up to 3 photos a note.', 'her third unlisted file in the folder is refused') from ids;
+select is(pg_temp.put(pg_temp.f(n3, 3), gina), '42501: Two of your photos for this note didn''t finish today. Try again tomorrow or ask a manager.',
+  'her third unlisted file in the folder today is refused, in its own words') from ids;
 select is(pg_temp.val_as(gina, format('select private.car_note_upload_ok(%L)::text', pg_temp.f(n3, 3))), 'false',
   'and the upload policy says no to it') from ids;
 select is(pg_temp.put(pg_temp.f(n3, 3), hal), 'ok', 'Hal still adds a file to the same folder') from ids;
 insert into public.car_note_photos (note_id, path, added_by) select n3, pg_temp.f(n3, 1), gina from ids;
 select is(pg_temp.put(pg_temp.f(n3, 4), gina), 'ok', 'once one of hers is listed, Gina adds another') from ids;
 select is(pg_temp.files(n3), 4, 'the folder holds 4') from ids;
+-- Only today's leftovers count (yard time), so the block ends at yard midnight: only a manager can delete a file, and a
+-- groomer's or sales person's own clean-up does nothing. Hal has 2 unlisted files from yesterday on note 107.
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner, owner_id, created_at) values (%L, %L, %L, %L, %L)',
+    'car-note-photos', pg_temp.f('dddddddd-1610-4000-8000-000000000107', i), hal, hal,
+    (private.yard_today()::timestamp at time zone 'Pacific/Auckland') - interval '1 minute')), 'ok', 'setup: Hal''s unlisted file ' || i || ' from yesterday')
+from ids, generate_series(1, 2) i;
+select is(pg_temp.val_as(hal, format('select private.car_note_upload_ok(%L)::text', pg_temp.f('dddddddd-1610-4000-8000-000000000107', 3))), 'true',
+  'yesterday''s 2 leftovers don''t block the upload policy') from ids;
+select is(pg_temp.put(pg_temp.f('dddddddd-1610-4000-8000-000000000107', i), hal), 'ok', 'nor the guard: Hal''s file ' || i || ' today goes in')
+from ids, generate_series(3, 4) i;
+select is(pg_temp.val_as(hal, format('select private.car_note_upload_ok(%L)::text', pg_temp.f('dddddddd-1610-4000-8000-000000000107', 5))), 'false',
+  'two of today''s leftovers do block the upload policy') from ids;
+select is(pg_temp.put(pg_temp.f('dddddddd-1610-4000-8000-000000000107', 5), hal),
+  '42501: Two of your photos for this note didn''t finish today. Try again tomorrow or ask a manager.', 'and the guard, in its own words') from ids;
 
 -- The note: 3 listed photos at most, whoever lists them.
 insert into public.car_note_photos (note_id, path, added_by) select n6, pg_temp.f(n6, i), hal from ids, generate_series(1, 3) i;
