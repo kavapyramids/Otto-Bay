@@ -84,6 +84,13 @@ Sampled from the rendered concrete (grain and stains included), median ratios: l
 - The pop-up covers the whole map on a phone, so the lot shows only at the edges and through the blur.
 - Arrows stay for moving sections (dragging is still out of scope).
 
+## Round two: Karlos's answers (3 Dec 2026)
+- **The round-two look is approved for the build:** a dark lot in light mode, a light concrete lot in dark mode. Look B stays dropped.
+- **The pop-up and the focus-mode editor are approved**, on phone and laptop.
+- **Add-a-car form:** the body type option reads "Auto", with no bracketed "(guess)" text after it (the icon still follows the guess behind the scenes).
+- **Editor top bar gets a yard-name chip** so people can switch yard without leaving the editor (the advisor's addition; Karlos did not object). This replaces the "Accepted for now" note under "Conflicts" above.
+- **Separate, later work:** the calendar, and manager-only bay renaming.
+
 ## Goal
 Answer Karlos's four points about the Map tab:
 1. The map looks basic. Make it eye-catching, with the bays and rows closer together.
