@@ -2,6 +2,38 @@
 
 **Status: PLAN ONLY (written 3 Dec 2026 on branch `phase-25-yard-map`, cut from `origin/main` at `e39822c`). Nothing below has been built. Every edit, deploy and live step waits for Karlos's go-ahead, by name.** Loop rules: `loop-advisor-fable.md`. Numbering: 19 is kept for the native apps (last), 20 to 23 are done, 24 is onboarding (planned at the same time on its own branch), so this is 25.
 
+## Karlos's answers (3 Dec 2026)
+- **Mock-ups first, both looks (question 2): yes.** He wants to see A and B as static screenshots before choosing. Done: slice 0 below.
+- **Plain wheel scrolls the page, Ctrl or Cmd plus wheel zooms (question 5): yes.**
+- **Bays keep automatic codes for now (question 6): yes.** Manager-only renaming is listed under "Not in this phase".
+- **The editor stays its own page (question 7): yes.**
+- **He will check the gestures on his own iPhone after the build** (point 4, "To check on a real iPhone").
+- His words on the look: the map should be "more design eye-catching", bays and rows closer together, "not a quick, but more intricate designs". He likes the dark asphalt idea and wants to see it before it goes in the brand guide.
+- Still open: question 1 (which look, after the mock-ups), 3 (one pop-up for every bay) and 4 (zoom buttons always shown).
+
+## Slice 0 result: mock-ups (3 Dec 2026)
+Static HTML in `docs/handoffs/screens/phase-25/mockups/src/` (fonts and logos from `public/`), rendered at 390 by 844 at 2x into `docs/handoffs/screens/phase-25/mockups/`: `look-a-1-map.png`, `look-a-1-map-dark.png`, `look-a-2-popup.png`, `look-a-3-editor.png`, the same four for `look-b-`, and `compare-today-a-b.png`. The sample yard is Moorhouse with the new spacing (bays 28 apart, aisles 70, sections 32).
+
+**Look A would add these to the brand guide and `index.css`** (map-only, same in light and dark; `asphalt` itself already exists):
+
+| Token | Value | Job | On asphalt #0E1B24 / #1E2E37 |
+|---|---|---|---|
+| `map-line` | #6F838C | Painted bay lines | 4.41:1 / 3.53:1 |
+| `map-label` | #9DB0B8 | Bay numbers, row tags, painted arrows | 7.77:1 / 6.22:1 |
+| `map-select` | #3CC8C4 | Selected ring, picked section, the your-job pin | 8.54:1 / 6.83:1 |
+
+Section names are white (17.49:1 / 13.99:1). The brand table's `surface-alt` row changes from "yard map ground" to "page background", and `asphalt` gains "yard map ground (Look A)". Pure decoration, drawn in the SVG and not tokens: kerb line #2F4450, tarmac grain, patches, oil stains and cracks (black and white at low opacity), and the paint-wear filter. Light and dark differ only in the slab: #0E1B24 on the pale page in light, #1E2E37 (a step above the #0B141A page) in dark, with the `line` border; the lot is dark in both, and the lines and labels keep their values.
+
+Contrast measured: Look A selected ring, labels and white names pass on both slabs; the painted line is 3.53:1 on the dark slab, so the wear must stay light. Taken bays rely on their 1.5-unit edge (white on dark paints, ink on light ones: 17.49:1), because the paint alone is 2.19:1 (Blue), 2.92:1 (Red) and 1.21:1 (Black on the dark slab). Look B with the plan's `line` border on its tiles is 1.34:1 against the plate, which fails the 3:1 rule, so the mock-up of B uses `field` for free-bay borders (3.99:1 light, 4.69:1 dark on the ground tile, 4.33:1 on the plate); if B is chosen the plan's text changes to `field`.
+
+**What the mock-ups showed to be awkward**
+1. On a 390px phone the yard hugs to about 358 by 182px, so the map is short and bays are about 26 by 45 px: fine against the 24px minimum target, under the 44px guideline. Zoom is the answer for fingers, so the toolbar buttons matter.
+2. The pop-up covers the whole map on a phone (it is about 550px tall at the top), so the tapped bay is hidden while the form is open. Option: a small bay chip in the pop-up's heading ("Row 1, bay 3" is already there) is enough, or a mini map in the heading if he wants it.
+3. Editor on a phone: the sticky Save bar (60px) sits above the tab bar (64px), so 124px of 844 is chrome. Consider hiding the tab bar on the editor page. The section card shows Name, Bays face, Rows, Bays in each row and Move in one screen; "More" (Letter) falls below the fold.
+4. Three section chips plus Add section do not fit one row at 390px with these names, so Add section is an icon-only chip in the mock-up (needs an accessible name) or the row scrolls sideways.
+5. Look A's section names are 8.6 units (about 9px): readable but small, and "Left fence" only just fits its 44-unit block; the plan's letter-only rule would apply at any longer name.
+6. The Move right arrow is disabled in the mock-up (it would overlap Right rows), which shows the overlap rule working; the editor preview shrinks when a section grows, so bays get smaller as a yard gets wider.
+
 ## Goal
 Answer Karlos's four points about the Map tab:
 1. The map looks basic. Make it eye-catching, with the bays and rows closer together.
@@ -179,6 +211,7 @@ Slices 3 and 4 can run in parallel worktrees while Karlos picks a look (4 touche
 - Double-tap to zoom, the Android back button closing the pop-up (the URL uses replace, as today).
 - Changing the bay's drawn size or the car icon art.
 - Any change to who may edit layouts, or to the List view's rows.
+- **Manager-only bay renaming** (managers can rename bays, groomers and other staff cannot). In Karlos's words: "only that the managers can rename the bay names". It needs a migration (a bay name column or table, and a rule that only branch managers, general managers and the admin may change it), a permission rule in `domain/permissions.ts`, and cars stored against the bay codes handled (an opus slice, as in question 6). Not planned in this phase.
 
 ## Open questions for Karlos (each changes what is built)
 1. **Which look, A "Lot" (dark asphalt, painted lines) or B "Plan" (light tiles)?** Recommend A: it is the eye-catching one and uses the brand's own asphalt colour; it needs one brand-guide change, which this phase would make.
