@@ -13,6 +13,12 @@ const BOOKING_DAYS_AHEAD = 90
 
 const atNoon = (day: string) => new Date(`${day}T12:00:00Z`)
 
+/** Is `text` a real yard date, 'YYYY-MM-DD'? (For a day typed into the address.) */
+export function isYardDay(text: string): boolean {
+  const d = atNoon(text)
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === text
+}
+
 /** The day `n` days after `day` (negative for before). */
 export function addDays(day: string, n: number): string {
   const d = atNoon(day)

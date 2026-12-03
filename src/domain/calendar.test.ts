@@ -10,6 +10,7 @@ import {
   clampBookable,
   dayLabel,
   fullDayLabel,
+  isYardDay,
   lastBookableDay,
   monthGrid,
   monthLabel,
@@ -203,5 +204,13 @@ describe('monthLabel and fullDayLabel', () => {
     expect(monthLabel('2027-01-01')).toBe('January 2027')
     expect(fullDayLabel('2026-12-03')).toBe('Thursday 3 December')
     expect(fullDayLabel('2026-09-27')).toBe('Sunday 27 September')
+  })
+})
+
+describe('isYardDay', () => {
+  it('takes a real date and refuses anything else', () => {
+    expect(isYardDay('2026-12-03')).toBe(true)
+    expect(isYardDay('2028-02-29')).toBe(true)
+    for (const bad of ['', 'today', '2026-12-45', '2027-02-29', '2026-1-3', '2026-12-03x', '12-03-2026']) expect(isYardDay(bad)).toBe(false)
   })
 })
