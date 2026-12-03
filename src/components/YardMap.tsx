@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { X } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router'
-import { BODY_TYPES, BODY_TYPE_LABEL, guessBodyType, isBodyType } from '../domain/bodyType.ts'
+import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
 import { NOTE_MAX, SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
 import { can, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
@@ -13,6 +12,7 @@ import BayList from './BayList.tsx'
 import BayMap from './BayMap.tsx'
 import CarIcon from './CarIcon.tsx'
 import CarNotes from './CarNotes.tsx'
+import Drawer from './Drawer.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
 
@@ -34,7 +34,8 @@ const glide = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion:
 /**
  * The yard maps: one tab per yard, bays drawn from the slots and filled with the car's paint colour.
  * The drawn map fills the tab and zooms (BayMap); a List / Map toggle swaps it for the bays listed by section.
- * The car details open over the map as a closeable sheet. The page never scrolls sideways.
+ * Any bay opens one pop-up (a native dialog over a dimmed page): add a car to a free bay, or the car's details, status and move
+ * form for a taken one. The page never scrolls sideways.
  * Which yard and bay are picked lives in the URL (?yard, ?car, ?slot), so any rego link can open it.
  */
 export default function YardMap() {
@@ -68,34 +69,19 @@ export default function YardMap() {
     ;(row ?? ref.current)?.scrollIntoView({ block: row ? 'center' : 'start', behavior: glide() })
   }, [focusRego, asList])
 
-  // After a bay or car is picked on the map, the panel scrolls into view and takes focus (the first render is left alone:
-  // a link from search scrolls to the whole section above).
-  const panel = useRef<HTMLDivElement>(null)
-  const firstPick = useRef(true)
-  useEffect(() => {
-    if (firstPick.current) {
-      firstPick.current = false
-      return
-    }
-    // Over the map the sheet is already in view; under the list it may not be.
-    if (asList) panel.current?.scrollIntoView({ block: 'nearest', behavior: glide() })
-    panel.current?.focus({ preventScroll: true })
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a new pick should move focus, not a List / Map switch
-  }, [focusRego, focusSlot])
-
   const pick = (next: Record<string, string>) => setParams(next, { replace: true, preventScrollReset: true })
   const onPick = (s: Slot, car: Car | undefined) => pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code })
 
   const selected = !!focusCar || (!!focusSlot && editable)
-  // Closing the sheet clears the pick and hands focus back to the bay it was opened from.
+  // Closing the pop-up clears the pick and hands focus back to the bay it was opened from.
   const close = () => {
     const bay = [...(ref.current?.querySelectorAll<HTMLElement>('[data-bay]') ?? [])].find((el) => el.dataset.bay === focusSlot)
     pick({ yard: yardId })
     bay?.focus()
   }
 
-  const details = (
-    <div ref={panel} tabIndex={-1} className="outline-none">
+  const popup = selected && (
+    <Drawer look="popup" labelledBy="car-popup-title" onClose={close}>
       {focusCar ? (
         // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change.
         <CarPanel key={[focusCar.rego, focusCar.yardId, focusCar.slot, focusCar.colour, focusCar.make, focusCar.bodyType].join('|')} car={focusCar} editable={editable} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
@@ -109,13 +95,12 @@ export default function YardMap() {
         />
       )}
       {focusCar && <CarNotes key={focusCar.rego} rego={focusCar.rego} inYard />}
-    </div>
+    </Drawer>
   )
   const hint = <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only groomers can change the yards.'}</p>
 
   return (
-    // Escape closes the sheet over the map from anywhere inside the section.
-    <section ref={ref} aria-labelledby="yards-heading" className="space-y-3" onKeyDown={(e) => e.key === 'Escape' && !e.defaultPrevented && !(e.target as HTMLElement).matches('input, select, textarea') && selected && !asList && close()}>
+    <section ref={ref} aria-labelledby="yards-heading" className="space-y-3">
       <h2 id="yards-heading" className="sr-only">
         Yards
       </h2>
@@ -160,21 +145,12 @@ export default function YardMap() {
           {asList ? (
             <BayList slots={slots} sections={state.sections.filter((s) => s.yardId === yardId)} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
           ) : (
-            <BayMap key={yardId} fill slots={slots} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick}>
-              {selected && (
-                <div role="region" aria-label="Car details" className="absolute inset-x-0 bottom-0 z-10 flex max-h-1/2 flex-col rounded-t-md border border-b-0 border-line bg-surface shadow-lg">
-                  <button type="button" aria-label="Close details" onClick={close} className="absolute top-0 right-0 z-10 grid min-h-11 min-w-11 place-items-center hover:text-brand-text">
-                    <X className="size-5" aria-hidden />
-                  </button>
-                  <div className="min-h-0 overflow-y-auto overscroll-contain p-2 pr-11">{details}</div>
-                </div>
-              )}
-            </BayMap>
+            <BayMap key={yardId} fill slots={slots} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
           )}
         </>
       )}
 
-      {!asList && !selected && hint}
+      {!selected && hint}
 
       <MapKey />
 
@@ -184,7 +160,7 @@ export default function YardMap() {
         </p>
       )}
 
-      {asList && (selected ? details : hint)}
+      {popup}
     </section>
   )
 }
@@ -224,20 +200,23 @@ interface CarPanelProps {
   onMoved: (car: Car) => void
 }
 
+/** The pop-up's heading, which names the dialog. A bay is named by its code: "Add a car, bay M1-3", "GBB616, bay R2-2". */
+const POPUP_TITLE = 'car-popup-title'
+const popupTitle = (car: Car) => (car.rego ? `${car.rego}, bay ${car.slot}` : `Add a car, bay ${car.slot}`)
+
 /** Details of the tapped car; for the groomer, a form to add, edit, move (to any yard) or remove it. */
 function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
   const { state, me, act, busy, now } = useApp()
   const [params, setParams] = useSearchParams()
-  // What "Auto" would show, kept up to date as the make and model are typed.
-  const [makeText, setMakeText] = useState(car.make)
-  const guess = guessBodyType(makeText)
-
   const shown = shownStatus(car, state.tasks)
   const setStatus = (status: CarStatus) => act((store) => store.setCarStatus(me!.id, car.rego, status))
 
   if (!editable) {
     return (
-      <div className="space-y-2 rounded-md border border-line bg-surface p-4">
+      <div className="space-y-2">
+        <h3 id={POPUP_TITLE} data-autofocus tabIndex={-1} className="pr-12 font-display text-lg font-semibold outline-none">
+          {popupTitle(car)}
+        </h3>
         <p className="flex flex-wrap items-center gap-2">
           <RegoPlate rego={car.rego} />
           <span className="inline-flex items-center gap-1.5">
@@ -322,20 +301,24 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
   )
 
   return (
-    <form onSubmit={save} className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <div className="flex items-center justify-between gap-3">
-        <h3 className="font-display text-lg font-semibold">{isNew ? `Add a car, ${carPlace(car, state.yards)}` : `Edit or move ${car.rego}`}</h3>
+    <form onSubmit={save} className="space-y-3">
+      <div className="flex items-center justify-between gap-3 pr-12">
+        {/* A new car's pop-up opens on Rego (the keyboard is the point); an existing car's on this heading, so no keyboard pops up. */}
+        <h3 id={POPUP_TITLE} data-autofocus={isNew ? undefined : ''} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
+          {popupTitle(car)}
+        </h3>
         {!isNew && <CarIcon car={car} size={24} />}
       </div>
+      {!isNew && <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards)}</p>}
       {statusButtons}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1">
           <span className="label">Rego</span>
-          <input name="rego" defaultValue={car.rego} readOnly={!isNew} required pattern="[A-Za-z0-9]{1,8}" className="font-mono uppercase" />
+          <input name="rego" data-autofocus={isNew ? '' : undefined} defaultValue={car.rego} readOnly={!isNew} required pattern="[A-Za-z0-9]{1,8}" className="font-mono uppercase" />
         </label>
         <label className="grid gap-1">
           <span className="label">Make and model</span>
-          <input name="make" defaultValue={car.make} required placeholder="Make and model" onChange={(e) => setMakeText(e.target.value)} />
+          <input name="make" defaultValue={car.make} required placeholder="Make and model" />
         </label>
         <label className="grid gap-1">
           <span className="label">Colour</span>
@@ -348,7 +331,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
         <label className="grid gap-1">
           <span className="label">Body type</span>
           <select name="bodyType" defaultValue={car.bodyType ?? ''}>
-            <option value="">Auto (guessed: {guess === 'unknown' ? 'not sure' : BODY_TYPE_LABEL[guess]})</option>
+            <option value="">Auto</option>
             {BODY_TYPES.map((t) => (
               <option key={t} value={t}>
                 {BODY_TYPE_LABEL[t]}

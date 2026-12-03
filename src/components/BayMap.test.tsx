@@ -180,7 +180,7 @@ describe('car icons in the bays', () => {
   const showCar = () => render(<BayMap slots={SLOTS} cars={[PARKED]} tasks={[]} label="Test yard map" picked={null} onPick={vi.fn()} />)
 
   it('are left out while the map is too small, and drawn once the Zoom in button has made them big enough', async () => {
-    const restore = withBoxWidth(100) // a fitted view is wider still: under 0.7 px a unit, so under 10px tall
+    const restore = withBoxWidth(70) // a fitted view is wider still: under 0.7 px a unit, so under 10px tall
     try {
       showCar()
       expect(drawn()).toBe(0)

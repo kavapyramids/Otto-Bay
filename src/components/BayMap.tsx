@@ -1,29 +1,23 @@
-import { Minus, Plus } from 'lucide-react'
+import { Maximize2, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { STATUS_LABEL, shownStatus } from '../domain/cars.ts'
 import type { Car, Slot, Task } from '../domain/types.ts'
-import { centerOn, clampView, fitView, MAX_ZOOM, panBy, showsRect, zoomAt, type View } from '../lib/mapZoom.ts'
+import { centerOn, clampView, dragPans, fitView, isZoomed, MAX_ZOOM, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { paint } from '../lib/paint.ts'
 import { slotLabel } from '../lib/slots.ts'
 import { CAR_ICON_ASPECT, carIconName } from '../lib/carIcon.ts'
 import CarIcon from './CarIcon.tsx'
 import { StatusBadge } from './CarStatus.tsx'
-import { BTN } from './TaskCard.tsx'
 
 /** Bay sizes in the map grid (same as the v0.1.0 demo). */
 const BAY_LONG = 44
 const BAY_SHORT = 26
 const PAD = 10
-/** Empty space kept along the top of the fitted view, so the zoom buttons never cover a bay. */
-const CONTROLS_ROOM = 56
 /** A finger or mouse that moves less than this (px) between down and up is a tap on a bay, not a drag. */
 const TAP_SLOP = 6
 /** What the + and - buttons multiply the zoom by. */
 const BUTTON_STEP = 1.5
-/** Picking a bay on a filling map zooms in to at least this, and puts the bay this far down the box, clear of the details sheet. */
-const PICK_ZOOM = 2
-const PICK_AT = 0.3
 
 /**
  * The car icon inside an occupied bay (Phase 18): drawn above the rego, in map units, so it zooms with the map and never
@@ -57,7 +51,7 @@ function iconLayout(vertical: boolean, hasIcon: boolean) {
 }
 
 const size = (s: Slot) => (s.vertical ? { w: BAY_SHORT, h: BAY_LONG } : { w: BAY_LONG, h: BAY_SHORT })
-const ZOOM_BTN = `${BTN} grid min-h-11 min-w-11 place-items-center px-0!`
+const ZOOM_BTN = 'grid min-h-11 min-w-11 place-items-center px-3 font-semibold hover:bg-surface-alt disabled:opacity-50 focus-visible:-outline-offset-2'
 
 interface BayMapProps {
   /** One yard's bays. */
@@ -70,18 +64,19 @@ interface BayMapProps {
   onPick: (slot: Slot, car: Car | undefined) => void
   /** Fill the height the page gives it (the Map tab); otherwise the box takes the yard's own shape. */
   fill?: boolean
-  /** Drawn over the map (the details sheet). */
+  /** Drawn over the map. */
   children?: ReactNode
 }
 
 /**
  * One yard drawn from its bays, each filled with the parked car's paint colour. Used by the yard maps and the
  * layout editor's preview, so the preview matches the real map. The whole yard fits its box both ways; pinch, drag,
- * the wheel and the + / - / Fit buttons change the SVG viewBox only (the page never zooms or scrolls sideways).
+ * Ctrl + wheel and the - / + / Whole yard buttons change the SVG viewBox only (the page never zooms or scrolls sideways).
+ * Not zoomed in, one finger and a plain wheel scroll the page; zoomed in, one finger pans the map.
  */
 export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill = false, children }: BayMapProps) {
   const left = Math.min(...slots.map((s) => s.x)) - PAD
-  const top = Math.min(...slots.map((s) => s.y)) - PAD - CONTROLS_ROOM
+  const top = Math.min(...slots.map((s) => s.y)) - PAD
   const width = Math.max(...slots.map((s) => s.x + size(s).w)) + PAD - left
   const height = Math.max(...slots.map((s) => s.y + size(s).h)) + PAD - top
   const box = useRef<HTMLDivElement>(null)
@@ -115,18 +110,27 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
   const update = useCallback((next: (v: View) => View) => setView((v) => next(v ? clampView(v, fit) : fit)), [fit])
   const zoomBy = (factor: number) => update((v) => zoomAt(v, fit, factor, 0.5, 0.5))
 
-  // The wheel (and a trackpad pinch) zooms about the pointer. It needs a non-passive listener to stop the page zooming or scrolling.
+  const zoomed = isZoomed(current, fit)
+
+  // Ctrl or Cmd plus the wheel (a trackpad pinch arrives that way) zooms about the pointer; a plain wheel scrolls the page.
+  // The zoom needs a non-passive listener to stop the browser zooming the page. Two fingers never pinch-zoom the page either.
   useEffect(() => {
     const el = box.current
     if (!el) return
     const onWheel = (e: WheelEvent) => {
+      if (!wheelZooms(e)) return
       e.preventDefault()
       const r = el.getBoundingClientRect()
       const dy = e.deltaY * (e.deltaMode === 1 ? 16 : 1)
       update((v) => zoomAt(v, fit, Math.exp(-dy * 0.002), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height))
     }
+    const onTouchMove = (e: TouchEvent) => e.touches.length > 1 && e.cancelable && e.preventDefault()
     el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    el.addEventListener('touchmove', onTouchMove, { passive: false })
+    return () => {
+      el.removeEventListener('wheel', onWheel)
+      el.removeEventListener('touchmove', onTouchMove)
+    }
   }, [fit, update])
 
   // Touch and mouse: one pointer drags, two pinch. A pointer that moved more than TAP_SLOP was a drag, so its click is swallowed.
@@ -150,8 +154,9 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
         if (Math.hypot(now.x - start.current.x, now.y - start.current.y) < TAP_SLOP) return
         dragged.current = true
         // Keep a dragging mouse tracked outside the box. Not before: capture would send the click to the box, not the bay.
-        e.currentTarget.setPointerCapture(e.pointerId)
+        if (dragPans(zoomed, e.pointerType)) e.currentTarget.setPointerCapture(e.pointerId)
       }
+      if (!dragPans(zoomed, e.pointerType)) return pointers.current.set(e.pointerId, now)
       update((v) => panBy(v, fit, -(now.x - was.x) / r.width, -(now.y - was.y) / r.height))
     } else if (pointers.current.size === 2) {
       const other = [...pointers.current].find(([id]) => id !== e.pointerId)![1]
@@ -169,7 +174,7 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
     if (pointers.current.size === 0) setTimeout(() => (dragged.current = false), 0)
   }
 
-  // Picking a bay (a tap, a search link) brings it into view: zoomed in, and clear of the details sheet.
+  // A bay picked by a search link is panned into view if it is off screen (never zoomed). A tap is on a bay already in view.
   const latest = useRef({ slots, update })
   useEffect(() => {
     latest.current = { slots, update }
@@ -179,9 +184,9 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
     const s = all.find((x) => x.code === picked)
     if (!s) return
     const { w, h } = size(s)
-    up((v) => centerOn(v, fit, s.x + w / 2, s.y + h / 2, 0.5, fill ? PICK_AT : 0.5, fill ? PICK_ZOOM : 1))
+    up((v) => (showsRect(v, { x: s.x, y: s.y, w, h }, PAD) ? v : centerOn(v, fit, s.x + w / 2, s.y + h / 2, 0.5, 0.5, 1)))
     // Again when the fit changes: the first real measurement of the box, and a rotation.
-  }, [picked, fill, fit])
+  }, [picked, fit])
 
   // Keyboard: the map is one tab stop (roving tabindex). `active` is the bay that holds it: the last one focused or clicked.
   const [active, setActive] = useState(0)
@@ -228,8 +233,8 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
             dragged.current = false
           }
         }}
-        // touch-action: none is on the map only, so the page keeps scrolling and never pinch-zooms from here.
-        style={{ touchAction: 'none', aspectRatio: fill ? undefined : width / height }}
+        // pan-y at Fit: one finger scrolls the page. Zoomed in the map owns the touch (it pans, two fingers pinch).
+        style={{ touchAction: touchActionFor(zoomed), aspectRatio: fill ? undefined : width / height }}
         className={`overflow-hidden rounded-md border border-line bg-surface-alt select-none ${fill ? 'h-[calc(100dvh-21rem)] min-h-72 sm:h-[calc(100dvh-20rem)]' : 'max-h-[70vh] w-full'}`}
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
@@ -294,15 +299,24 @@ export default function BayMap({ slots, cars, tasks, label, picked, onPick, fill
           })}
         </svg>
       </div>
-      <div role="group" aria-label="Zoom the map" className="absolute top-2 right-2 flex gap-1">
+      <div role="group" aria-label="Zoom the map" className="mt-2 inline-flex divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
+        <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={!zoomed} onClick={() => zoomBy(1 / BUTTON_STEP)}>
+          <Minus className="size-5" aria-hidden />
+        </button>
         <button type="button" aria-label="Zoom in" className={ZOOM_BTN} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
           <Plus className="size-5" aria-hidden />
         </button>
-        <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={zoom <= 1 + 1e-6} onClick={() => zoomBy(1 / BUTTON_STEP)}>
-          <Minus className="size-5" aria-hidden />
-        </button>
-        <button type="button" aria-label="Fit the whole yard" className={ZOOM_BTN} disabled={zoom <= 1 + 1e-6} onClick={() => setView(null)}>
-          Fit
+        <button
+          type="button"
+          aria-label="Show the whole yard"
+          className={`${ZOOM_BTN} gap-2 ${zoomed ? 'text-brand-text outline-2 -outline-offset-2 outline-brand-text' : ''}`}
+          disabled={!zoomed}
+          onClick={() => setView(null)}
+        >
+          <span className="flex items-center gap-2">
+            <Maximize2 className="size-4" aria-hidden />
+            Whole yard
+          </span>
         </button>
       </div>
       {children}

@@ -59,3 +59,23 @@ export function centerOn(v: View, fit: View, px: number, py: number, fx: number,
 export function showsRect(v: View, r: View, margin = 0): boolean {
   return r.x - margin >= v.x && r.y - margin >= v.y && r.x + r.w + margin <= v.x + v.w && r.y + r.h + margin <= v.y + v.h
 }
+
+/** Whether the view is zoomed in past Fit (a little tolerance for float noise). */
+export function isZoomed(v: View, fit: View): boolean {
+  return fit.w / v.w > 1.01
+}
+
+/** One finger scrolls the page until the map is zoomed in; then the map takes it. Two fingers are guarded separately (the page never pinch-zooms). */
+export function touchActionFor(zoomed: boolean): 'pan-y' | 'none' {
+  return zoomed ? 'none' : 'pan-y'
+}
+
+/** A plain wheel scrolls the page. Ctrl or Cmd plus the wheel (a trackpad pinch arrives that way) zooms the map. */
+export function wheelZooms(e: { ctrlKey: boolean; metaKey: boolean }): boolean {
+  return e.ctrlKey || e.metaKey
+}
+
+/** A one-pointer drag moves the map only when it is zoomed in; at Fit it leaves the page to scroll. `pointerType` is kept for rules that may differ later. */
+export function dragPans(zoomed: boolean, _pointerType: string): boolean {
+  return zoomed
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_ZOOM, centerOn, clampView, fitView, panBy, showsRect, zoomAt, type View } from './mapZoom.ts'
+import { MAX_ZOOM, centerOn, clampView, dragPans, fitView, isZoomed, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type View } from './mapZoom.ts'
 
 const content: View = { x: 0, y: 0, w: 200, h: 100 }
 const zoomOf = (v: View, fit: View) => fit.w / v.w
@@ -98,5 +98,29 @@ describe('showsRect', () => {
     expect(showsRect(view, { x: -1, y: 10, w: 44, h: 26 })).toBe(false)
     expect(showsRect(view, { x: 5, y: 10, w: 44, h: 26 }, 10)).toBe(false)
     expect(showsRect(view, { x: 10, y: 30, w: 44, h: 26 })).toBe(false)
+  })
+})
+
+describe('gesture rules', () => {
+  const fit = fitView(content, 2)
+  it('isZoomed is false at Fit and for a hair of float noise, true once zoomed in', () => {
+    expect(isZoomed(fit, fit)).toBe(false)
+    expect(isZoomed({ ...fit, w: fit.w * 0.999 }, fit)).toBe(false)
+    expect(isZoomed(zoomAt(fit, fit, 1.5, 0.5, 0.5), fit)).toBe(true)
+  })
+  it('one finger scrolls the page until the map is zoomed, then belongs to the map', () => {
+    expect(touchActionFor(false)).toBe('pan-y')
+    expect(touchActionFor(true)).toBe('none')
+  })
+  it('only Ctrl or Cmd plus the wheel zooms (a trackpad pinch arrives as Ctrl plus wheel)', () => {
+    expect(wheelZooms({ ctrlKey: false, metaKey: false })).toBe(false)
+    expect(wheelZooms({ ctrlKey: true, metaKey: false })).toBe(true)
+    expect(wheelZooms({ ctrlKey: false, metaKey: true })).toBe(true)
+  })
+  it('a touch or mouse drag pans only when zoomed in', () => {
+    for (const type of ['touch', 'mouse', 'pen']) {
+      expect(dragPans(false, type)).toBe(false)
+      expect(dragPans(true, type)).toBe(true)
+    }
   })
 })

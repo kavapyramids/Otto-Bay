@@ -260,6 +260,42 @@ dialog.drawer {
   }
 }
 
+/* The yard map's pop-up (components/Drawer.tsx, look="popup"): centred, the page behind dimmed and a little blurred.
+   On a phone it sits near the top so the keyboard, which rises from the bottom, never covers the form. */
+dialog.popup {
+  position: fixed;
+  margin: auto;
+  width: min(32rem, calc(100vw - 2rem));
+  max-width: none;
+  max-height: calc(100dvh - 2rem);
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  animation: popup-in 0.15s ease-out;
+}
+dialog.popup::backdrop {
+  background: rgb(0 0 0 / 0.45);
+  backdrop-filter: blur(3px);
+}
+@media (max-width: 639px) {
+  dialog.popup {
+    margin: max(0.75rem, env(safe-area-inset-top)) auto auto;
+    width: calc(100vw - 1.5rem);
+    max-height: calc(100dvh - 1.5rem);
+  }
+}
+@keyframes popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.popup {
+    animation: none;
+  }
+}
+
 /* A refused write shows inside the open panel or dialog, so the page banner behind it steps aside. */
 body:has(dialog[open]) .app-error {
   display: none;
