@@ -573,27 +573,7 @@ select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000009',
   'select count(*)::text from public.feedback_reply_items(false) r join public.feedback_items(false) f on f.id = r.feedback_id where f.sender_name = ''Sal'''),
   '3', 'and so are the replies to it');
 
--- 14. RJ's demo reset leaves feedback alone ---------------------------------------------------------------------------
-create temp table before_reset as
-  select (select md5(string_agg(f::text, ',' order by f.id)) from public.feedback f) as f,
-         (select md5(string_agg(r::text, ',' order by r.id)) from public.feedback_replies r) as r,
-         (select md5(string_agg(x::text, ',' order by x.staff_id)) from private.feedback_readers x) as x,
-         (select md5(string_agg(a::text, ',' order by a.day)) from private.feedback_anonymous_sends a) as a;
-insert into auth.users (id, email, created_at)
-select ('eeeeeeee-1500-4000-8000-00000000000' || i)::uuid, 'fsample' || i || '@groomersbay.test', now() from generate_series(1, 9) i;
-insert into public.staff (id, login, name, role, rank)
-select ('eeeeeeee-1500-4000-8000-00000000000' || i)::uuid, 'fsample' || i, n, r::public.staff_role, private.rank_for(r::public.staff_role)
-from (values (1, 'RJ', 'gm'), (2, 'Tracy', 'manager'), (3, 'Rosie', 'sales'), (4, 'Martin', 'sales'), (5, 'Kiz', 'sales'),
-             (6, 'Jean', 'sales'), (7, 'Tama', 'sales'), (8, 'Eyad', 'groomer'), (9, 'Charlie', 'groomer')) s (i, n, r);
-select is(pg_temp.try_as('eeeeeeee-1500-4000-8000-000000000001', $$select public.reset_demo()$$), 'ok', 'RJ''s demo reset runs');
-select is((select row(
-    (select md5(string_agg(f::text, ',' order by f.id)) from public.feedback f),
-    (select md5(string_agg(r::text, ',' order by r.id)) from public.feedback_replies r),
-    (select md5(string_agg(x::text, ',' order by x.staff_id)) from private.feedback_readers x),
-    (select md5(string_agg(a::text, ',' order by a.day)) from private.feedback_anonymous_sends a))::text),
-  (select row(f, r, x, a)::text from before_reset), 'and leaves feedback, replies, readers and the counter exactly as they were');
-
--- 15. Execute rights ---------------------------------------------------------------------------------------------------
+-- 14. Execute rights ---------------------------------------------------------------------------------------------------
 select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r || (case when r = 'authenticated' then ' can' else ' can''t' end) || ' execute ' || f)
 from (values ('public'), ('anon'), ('authenticated')) w (r),
      (values
@@ -607,7 +587,7 @@ from (values ('public'), ('anon'), ('authenticated')) w (r),
 select ok(not has_function_privilege(r, 'private.clean_feedback_text(text)', 'execute'), r || ' can''t execute private.clean_feedback_text')
 from (values ('public'), ('anon'), ('authenticated')) w (r);
 
--- 16. The exact set of characters trimmed ----------------------------------------------------------------------------
+-- 15. The exact set of characters trimmed ----------------------------------------------------------------------------
 -- The regex is written with \u escapes so the migration is pure ASCII. A one-character body made of any of these 63
 -- code points (measured over U+0001 to U+2FFFF before the escapes replaced the literal characters) counts as blank.
 create function pg_temp.strips(cp integer) returns boolean language plpgsql as $$

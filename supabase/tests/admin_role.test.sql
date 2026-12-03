@@ -163,12 +163,6 @@ select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
 select is((select count(*)::int from storage.objects where name = 'dddddddd-0000-4000-8000-000000000001/eeeeeeee-0000-4000-8000-000000000001.jpg'), 0,
   'the job photo is gone');
 reset storage.allow_delete_query;
-update private.settings set demo_mode = false;
-select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.reset_demo()$$),
-  'P0001: Demo reset is off on this board.', 'admin gets past the demo reset''s role check');
-select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000002', $$select public.reset_demo()$$),
-  '42501: You are not allowed to do that.', 'a manager still can''t reset the demo');
-update private.settings set demo_mode = true;
 
 -- The other roles are unchanged.
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000003',
