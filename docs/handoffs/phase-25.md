@@ -243,7 +243,7 @@ Before screenshots (375 by 812 phone unless named): `docs/handoffs/screens/phase
 
 ## Performance for a large yard
 - The database allows 1,000 bays a yard. Today every pan or pinch move re-renders every bay (a new `viewBox` via state).
-- Slice 2: the bays layer is one memoised element that depends on the drawn layout, cars, tasks, picked bay and the icon threshold, not the view, so a pan only changes the `<svg>`'s `viewBox`. Pointer moves are batched to one update per animation frame.
+- Slice 2: the bays layer is one memoised element that depends on the drawn layout, cars, tasks, picked bay, not the view, so a pan only changes the `<svg>`'s `viewBox`. Pointer moves are batched to one update per animation frame.
 - `drawLayout` runs once per layout change (memoised), and its test includes the 1,000-bay timing.
 - Check: a 1,000-bay test yard pans smoothly in Chrome with 4x CPU slowdown at 375px; note the result in the PR.
 
@@ -283,3 +283,27 @@ Slices 3 and 4 can run in parallel worktrees while Karlos picks a look (4 touche
 5. **A plain mouse wheel scrolls the page, Ctrl plus wheel (or a trackpad pinch) zooms?** This reverses a Phase 12 decision (wheel zooms). Recommend yes, so phone and computer behave alike.
 6. **Bays keep automatic codes (M1-3), no renaming?** Recommend yes: renaming would need a database change and cars are stored against the codes. The section name and letter stay editable.
 7. **Editor stays its own page** (not an edit mode on the Map tab)? Recommend yes.
+
+## Build results: slices 1 and 2 (the drawing maths and the new look)
+
+**Spacing, as built** (map units): bay 44 long by 26 across, bays 28 apart in a row (a 2-unit painted line), rows and columns 70 apart (a 26-unit aisle), at most 32 of empty space left between sections. Painted lines 1.35 wide. Section names 12 (Outfit 600), row tags 7.6 (mono), bay numbers 12, rego at most 9. Margins round the yard 12 at the sides, 6 above, 14 below. Selected ring 2.6 teal over a 4.6 halo, 1.6 outside the bay; keyboard focus ring 3 in `lot-name`.
+
+**Contrast, measured in the build** (WCAG 2.x, the real token values):
+
+| Pair | Dark lot (light mode) | Light lot (dark mode) |
+|---|---|---|
+| Painted lines on the slab (needs 3:1) | 4.41 | 5.05 |
+| Bay numbers, row tags (needs 4.5:1) | 7.77 | 8.29 |
+| Section names (needs 4.5:1) | 17.49 | 13.47 |
+| Selected ring on the slab (needs 3:1) | 8.54 | 3.81 (and 4.95 against its white halo) |
+| Car outline on the slab, dark paints | white 17.49 | ink 13.47 |
+| Car outline on the slab, light paints | ink 1.04 (the paint itself is 17.49 White, 10.00 Silver) | ink 13.47 |
+| Paint on the slab: White / Silver / Grey / Black / Red / Blue | 17.49 / 10.00 / 3.68 / 1.04 / 2.92 / 2.19 | 1.30 / 1.35 / 3.66 / 13.00 / 4.61 / 6.15 |
+| Rego on its paint: White / Silver / Grey / Black / Red / Blue | 17.49 / 10.00 / 4.76 / 16.88 / 5.99 / 7.99 | same |
+| Kerb line | 1.72 | 1.43 (decoration, carries no meaning) |
+
+Every car's edge holds at 3:1 or more against the slab by its paint or its outline in both lots.
+
+**Performance, 300 bays** (10 blocks of 3 rows by 10 bays, 100 cars): 1,745 SVG nodes under the map (300 bay buttons), 22 bays in Moorhouse for comparison. In Chrome with 4x CPU slowdown, 390 and 1280 wide: median frame 16.7 ms (60 fps) panning and zooming, with the odd 100 to 130 ms frame under the slowdown. Switching the texture off, or the wear mask off, changed nothing, so the decoration is not the cost. Texture is tiled patterns defined once, the wear is one mask, there are no per-bay filters and the words sit outside the mask. A pan only changes the `viewBox`; the ground and the bays are memoised. Not measured at 1,000 bays (drawLayout alone takes about 12 ms for that).
+
+Screenshots: `docs/handoffs/screens/phase-25/build/` (map, a bay's pop-up free and taken, map-stdavid, selected, and `big-*` for the 300-bay yard).
