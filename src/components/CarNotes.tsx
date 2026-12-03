@@ -52,6 +52,8 @@ interface Pending {
   noteId: string
   files: Blob[]
   error: string | null
+  /** Photos of a note just written (the note is saved, but...), not ones added to a saved note later. */
+  newNote: boolean
 }
 
 /**
@@ -79,6 +81,18 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
   const returnFocusTo = useRef<string | null>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const addButton = useRef<HTMLButtonElement>(null)
+  const retryButton = useRef<HTMLButtonElement>(null)
+  /**
+   * Where focus goes once the next render is done and nothing is busy: the control it was on is gone or disabled by
+   * then (Add a note is hidden while photos wait, Add photo is disabled while one uploads). The heading if it's missing.
+   */
+  const focusNext = useRef<(() => HTMLElement | null) | null>(null)
+
+  useEffect(() => {
+    if (busy || !focusNext.current) return
+    ;(focusNext.current() ?? heading.current)?.focus()
+    focusNext.current = null
+  })
 
   const load = useCallback(
     async (mine: number) => {
@@ -88,6 +102,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
         if (mine !== generation.current) return
         setNotes(list)
         setLoadFailed(null)
+        return list
       } catch (e) {
         if (mine === generation.current) setLoadFailed(words(e))
       }
@@ -123,11 +138,25 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
   if (!me) return null
   if (hideWhenEmpty && notes?.length === 0 && !adding && !pending) return null
 
-  async function uploadPhotos(noteId: string, files: Blob[], newNote = true) {
+  /** Focus on that note's Add photo once it's back, or the heading if the note is full (no Add photo then). */
+  const focusAddPhoto = (noteId: string) => (focusNext.current = () => document.getElementById(`add-photo-${noteId}`))
+
+  /**
+   * Sends the photos, then reloads the list. Photos that failed wait for Retry or Skip, with focus on Retry, unless the
+   * reload shows the note full (someone else's photos landed meanwhile): then a retry can't work, so say that instead.
+   */
+  async function uploadPhotos(noteId: string, files: Blob[], newNote: boolean) {
     setStatus(KEEP_OPEN_WORDS)
     const result = await store.addCarNotePhotos(me!.id, noteId, files)
-    setPending(result.failed.length ? { noteId, files: result.failed, error: result.error } : null)
-    if (result.failed.length) setStatus(pendingWords(result.failed.length, newNote))
+    const n = result.failed.length
+    setPending(n ? { noteId, files: result.failed, error: result.error, newNote } : null)
+    if (n) setStatus(pendingWords(n, newNote))
+    const now = (await reload())?.find((x) => x.id === noteId)
+    if (n && now && notePhotoRoom(now) === 0) {
+      setPending(null)
+      setStatus(`${pendingWords(n, newNote)} ${NOTE_FULL_WORDS}`)
+      focusNext.current = () => null
+    } else if (n) focusNext.current = () => retryButton.current
     return result
   }
 
@@ -138,10 +167,10 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     try {
       const { added, extra } = await shrinkPicked(files, notePhotoRoom(note))
       const result = added.length ? await uploadPhotos(note.id, added, false) : { failed: [] }
-      if (!result.failed.length) setStatus([added.length ? `${count(added.length, 'photo', 'photos')} added.` : '', ...extra].filter(Boolean).join(' '))
-      await reload()
-      // The note filled up, so its Add photo went away: focus goes to the heading rather than nowhere.
-      if (added.length - result.failed.length >= notePhotoRoom(note)) heading.current?.focus()
+      if (!result.failed.length) {
+        setStatus([added.length ? `${count(added.length, 'photo', 'photos')} added.` : '', ...extra].filter(Boolean).join(' '))
+        focusAddPhoto(note.id)
+      }
     } catch (err) {
       setProblem(words(err))
     } finally {
@@ -159,10 +188,12 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     try {
       const id = await store.addCarNote(me!.id, rego, body)
       setAdding(false)
-      const result = shrunk.length ? await uploadPhotos(id, shrunk) : { failed: [] }
-      if (!result.failed.length) setStatus(`Note saved${shrunk.length ? ` with ${count(shrunk.length, 'photo', 'photos')}` : ''}.`)
-      await reload()
-      if (!result.failed.length) addButton.current?.focus()
+      if (!shrunk.length) await reload()
+      const result = shrunk.length ? await uploadPhotos(id, shrunk, true) : { failed: [] }
+      if (!result.failed.length) {
+        setStatus(`Note saved${shrunk.length ? ` with ${count(shrunk.length, 'photo', 'photos')}` : ''}.`)
+        focusNext.current = () => addButton.current
+      }
     } catch (err) {
       setProblem(words(err))
     } finally {
@@ -174,9 +205,12 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     if (!pending) return
     setBusy(true)
     try {
-      const result = await uploadPhotos(pending.noteId, pending.files)
-      if (!result.failed.length) setStatus('Photos added.')
-      await reload()
+      const result = await uploadPhotos(pending.noteId, pending.files, pending.newNote)
+      if (!result.failed.length) {
+        setStatus('Photos added.')
+        if (pending.newNote) focusNext.current = () => addButton.current
+        else focusAddPhoto(pending.noteId)
+      }
     } finally {
       setBusy(false)
     }
@@ -185,7 +219,8 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
   function skip() {
     setStatus(`${pending && pending.files.length === 1 ? 'A photo was' : `${pending?.files.length} photos were`} not added.`)
     setPending(null)
-    addButton.current?.focus()
+    // Add a note comes back with the next render (not on a car that has left the yard: the heading then).
+    focusNext.current = () => addButton.current
   }
 
   async function remove(note: CarNote) {
@@ -226,7 +261,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
           Damage notes
         </h3>
         {inYard && !adding && !pending && (
-          <button ref={addButton} type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} onClick={() => (setAdding(true), setStatus(''), setProblem(null))}>
+          <button ref={addButton} type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} onClick={() => (setAdding(true), setStatus(''), setProblem(null))} disabled={busy}>
             <Plus className="size-4" aria-hidden />
             Add a note
           </button>
@@ -267,14 +302,14 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
             <button type="button" className={`${BTN} min-h-11`} onClick={skip} disabled={busy}>
               Skip photos
             </button>
-            <button type="button" className={`${BTN_MAIN} min-h-11`} onClick={() => void retry()} disabled={busy}>
+            <button ref={retryButton} type="button" className={`${BTN_MAIN} min-h-11`} onClick={() => void retry()} disabled={busy}>
               {busy ? 'Saving…' : 'Retry photos'}
             </button>
           </div>
         </div>
       )}
 
-      {adding && <NoteForm rego={rego} busy={busy} problem={problem} demo={authKind === 'pick'} onSave={save} onBack={() => (setAdding(false), setProblem(null), addButton.current?.focus())} />}
+      {adding && <NoteForm rego={rego} busy={busy} problem={problem} demo={authKind === 'pick'} onSave={save} onBack={() => (setAdding(false), setProblem(null), (focusNext.current = () => addButton.current))} />}
 
       {notes?.length === 0 && !adding && <p className="text-ink-muted">No damage notes for this car.</p>}
       {notes && notes.length > 0 && (
@@ -287,7 +322,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
               </p>
               {n.photoPaths.length > 0 && <PhotoStrip paths={n.photoPaths} what={`damage note on ${rego}`} sign={store.carNotePhotoUrls} />}
               {n.photoAddedBy.length > 0 && <p className="text-sm text-ink-muted">{addedByWords(n.photoAddedBy)}</p>}
-              {!adding && !pending && (notePhotoRoom(n) > 0 ? <AddPhoto body={n.body} busy={busy} onPick={(files) => void addLater(n, files)} /> : <p className="text-sm text-ink-muted">{NOTE_FULL_WORDS}</p>)}
+              {!adding && !pending && (notePhotoRoom(n) > 0 ? <AddPhoto id={`add-photo-${n.id}`} body={n.body} busy={busy} onPick={(files) => void addLater(n, files)} /> : <p className="text-sm text-ink-muted">{NOTE_FULL_WORDS}</p>)}
               {canDeleteCarNote(me) &&
                 (confirming === n.id ? (
                   <div role="group" aria-label="Delete this note?" className="flex flex-wrap items-center gap-2 pt-1">
@@ -421,7 +456,7 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
  * Add photo on a saved note with room for more. One button: the phone offers the camera or the gallery. The photos go
  * through the same shrinking as the add form's, then up straight away.
  */
-function AddPhoto({ body, busy, onPick }: { body: string; busy: boolean; onPick: (files: File[]) => void }) {
+function AddPhoto({ id, body, busy, onPick }: { id: string; body: string; busy: boolean; onPick: (files: File[]) => void }) {
   function picked(e: ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? [])
     e.target.value = ''
@@ -431,7 +466,7 @@ function AddPhoto({ body, busy, onPick }: { body: string; busy: boolean; onPick:
     <label className={`${LABEL_BTN} mt-1`}>
       <Camera className="size-5" aria-hidden />
       <span>Add photo</span>
-      <input type="file" accept="image/*" multiple className="sr-only" aria-label={`Add photo to note: ${body.slice(0, 40)}`} onChange={picked} disabled={busy} />
+      <input id={id} type="file" accept="image/*" multiple className="sr-only" aria-label={`Add photo to note: ${body.slice(0, 40)}`} onChange={picked} disabled={busy} />
     </label>
   )
 }

@@ -254,6 +254,7 @@ describe('CarNotes', () => {
     expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Skip photos' }))
     expect(screen.getByRole('button', { name: 'Add a note' })).toBeTruthy()
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add a note' })))
   })
 
   it('says to keep the panel open while photos upload', async () => {
@@ -377,6 +378,60 @@ describe('CarNotes', () => {
       expect(screen.queryByLabelText(/^Add photo to note/)).toBeNull()
       await user.click(screen.getByRole('button', { name: 'Retry photos' }))
       await waitFor(() => expect(store.addCarNotePhotos.mock.calls[1]).toEqual(['eyad', 'n1', [failedBlob]]))
+    })
+
+    it('a second failure on Retry keeps the saved-note words, and focus moves to Retry each time', async () => {
+      const user = userEvent.setup()
+      const fail = { failed: [new Blob(['f'])], error: 'Something went wrong. Try again.' }
+      setup({ notes: [note()], photoResults: [fail, fail] })
+      await user.upload(await screen.findByLabelText('Add photo to note: Dent on rear door'), jpeg())
+      const retry = await screen.findByRole('button', { name: 'Retry photos' })
+      await waitFor(() => expect(document.activeElement).toBe(retry))
+      await user.click(retry)
+      await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === "1 photo didn't upload.")).toBe(true))
+      expect(screen.queryByText(/The note is saved/)).toBeNull()
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Retry photos' })))
+    })
+
+    it('offers no Retry when the reload shows the note filled up meanwhile, and says it is full', async () => {
+      const user = userEvent.setup()
+      const { store } = setup({ notes: [note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg'], photoAddedBy: ['Eyad', 'Eyad'] })], photoResults: [{ failed: [new Blob(['f'])], error: 'Something went wrong. Try again.' }] })
+      const input = await screen.findByLabelText('Add photo to note: Dent on rear door')
+      // Someone else's photo landed meanwhile: the reload after the failure shows the note full.
+      store.carNotesFor.mockResolvedValueOnce([note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg', 'n1/c.jpg'], photoAddedBy: ['Eyad', 'Eyad', 'Rosie'] })])
+      await user.upload(input, jpeg())
+      await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === "1 photo didn't upload. This note has 3 photos, the most it takes.")).toBe(true))
+      expect(screen.queryByRole('button', { name: 'Retry photos' })).toBeNull()
+      expect(screen.queryByText('Something went wrong. Try again.')).toBeNull()
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Damage notes' })))
+    })
+
+    it('gives focus back to that note\'s Add photo after a photo goes in', async () => {
+      const user = userEvent.setup()
+      setup({ notes: [note()] })
+      const input = await screen.findByLabelText('Add photo to note: Dent on rear door')
+      await user.upload(input, jpeg())
+      await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === '1 photo added.')).toBe(true))
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Add photo to note: Dent on rear door')))
+    })
+
+    it('Skip on a car that has left the yard (no Add a note) puts focus on the heading', async () => {
+      const user = userEvent.setup()
+      setup({ inYard: false, notes: [note()], photoResults: [{ failed: [new Blob(['f'])], error: 'x' }] })
+      await user.upload(await screen.findByLabelText('Add photo to note: Dent on rear door'), jpeg())
+      await user.click(await screen.findByRole('button', { name: 'Skip photos' }))
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Damage notes' })))
+    })
+
+    it('Add a note is disabled while a photo uploads', async () => {
+      const user = userEvent.setup()
+      const { store } = setup({ notes: [note()] })
+      let finish: (r: CarNotePhotoResult) => void = () => {}
+      store.addCarNotePhotos.mockImplementationOnce(() => new Promise<CarNotePhotoResult>((r) => (finish = r)))
+      await user.upload(await screen.findByLabelText('Add photo to note: Dent on rear door'), jpeg())
+      await waitFor(() => expect((screen.getByRole('button', { name: 'Add a note' }) as HTMLButtonElement).disabled).toBe(true))
+      finish({ failed: [], error: null })
+      await waitFor(() => expect((screen.getByRole('button', { name: 'Add a note' }) as HTMLButtonElement).disabled).toBe(false))
     })
 
     it('is there on a car that has left the yard too: a note takes photos at any time', async () => {

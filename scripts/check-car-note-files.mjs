@@ -14,7 +14,7 @@
 // listed a note, and each person at most 2 unlisted files of today (yard time) in a note's folder. Part C races two people listing the third
 // photo on a note at the same moment, and shows exactly 3 end up listed.
 // Re-run this after any Storage upgrade before relying on the guard: it leans on how Storage writes its rows.
-// Last proved 4 Dec 2026 (43 of 43, with photos from anyone and the race in Part C) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
+// Last proved 4 Dec 2026 (46 of 46, with photos from anyone, the today-only leftover block and the race in Part C) on Supabase CLI 3.5.0, which starts Storage v1.103.0 and Postgres 17.12.0.006. It was
 // first written against CLI 2.122.0 (Storage v1.84.19, Postgres 17.11.0.006).
 import { spawnSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
