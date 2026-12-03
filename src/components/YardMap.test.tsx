@@ -148,6 +148,14 @@ describe('the yard map opens as the map on every screen', () => {
     expect(screen.getByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
   })
 
+  it('shows the yard bay and car count beside Map and List, and Edit layout in the zoom row', async () => {
+    screenIs('wide')
+    open('/yards?yard=moorhouse')
+    const zoom = await screen.findByRole('group', { name: 'Zoom the map' })
+    expect(screen.getByText(/^\d+ bays?, \d+ cars?, \d+ free$/)).toBeTruthy()
+    expect(zoom.parentElement?.contains(screen.getByRole('link', { name: 'Edit layout' }))).toBe(true)
+  })
+
   it('keeps a remembered List choice', async () => {
     localStorage.setItem('gb-yard-view', 'list')
     open('/yards?yard=moorhouse')

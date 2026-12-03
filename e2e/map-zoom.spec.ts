@@ -13,6 +13,7 @@ const viewBoxWidth = (page: Page) => page.evaluate(() => Number(document.querySe
 for (const [name, width, height] of [
   ['phone', 375, 812],
   ['iPad portrait', 820, 1180],
+  ['iPad 9.7 portrait', 768, 1024],
   ['iPad landscape', 1180, 820],
 ] as const) {
   test(`${name} (${width}x${height}): the Map page does not scroll sideways, in light and dark, zoomed or not`, async ({ page }) => {
@@ -116,6 +117,7 @@ test('a groomer lands on the Map after signing in', async ({ page }) => {
 for (const [name, width, height] of [
   ['phone', 375, 812],
   ['iPad portrait', 820, 1180],
+  ['iPad 9.7 portrait', 768, 1024],
   ['iPad landscape', 1180, 820],
 ] as const) {
   test(`${name}: a link to a car opens its pop-up without zooming the map, and the bay is not left hidden off the edge`, async ({ page }) => {

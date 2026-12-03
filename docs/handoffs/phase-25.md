@@ -341,6 +341,20 @@ The extras over the mock-up are the yard chip (switching yard and renaming live 
 
 Screenshots: `docs/handoffs/screens/phase-25/build/editor-phone-{light,dark}-{idle,selected,expanded}.png` (390 by 844) and `editor-laptop-{light,dark}-{idle,selected}.png` (1280 by 800).
 
+## Build results: slice 6 (the phone and iPad pass)
+
+**What changed.**
+- **Count line:** the top row of the Map tab is the Map / List toggle on the left and the yard's count on the right ("22 bays, 7 cars, 15 free", `bayCountLine` in `src/domain/cars.ts`, tests first; only cars sitting in one of the yard's bays count, so a car in a removed bay or with no bay is not in it). It matches the round-two mock-up.
+- **Toolbar tidy:** "Edit layout" (with a pencil) moved out of the top row to the right end of the row under the map, level with the zoom group (`BayMap` renders its `children` there). In List view, which has no zoom group, the link sits under the list. Still shown only to people who may edit layouts.
+- **iPad width:** `map-zoom.spec.ts` also checks 768 by 1024 (an older iPad portrait) for no sideways scroll in light and dark, zoomed or not, next to the existing 820 and 1180 sizes. The 768 screenshot shows the map, key and Ready cars in two columns with no clipping.
+- No database, migration or Edge Function change; `CarNotes.tsx` untouched.
+
+**Checks (4 Dec 2026).** `tsc -b` clean, lint 0 errors (6 warnings: the 2 known in `src/state.tsx` plus 4 in the committed mock-up script `mockups/round-2/src/gen.mjs`, which is not app code), Vitest 1110 tests in 86 files, `vite build` ok, Playwright full suite 193 passed and 8 skipped (phone-only or desktop-only), 1 timed out once under load (`profile-pages.spec.ts` "a signed-out link comes back...", phone) and passed when its file was re-run alone, 20 of 20.
+
+**After screenshots** (true viewport, not full page) in `docs/handoffs/screens/phase-25/build/`: `after-map-phone-light.png`, `after-map-phone-dark.png` (390 by 844), `after-map-ipad-light.png` (768 by 1024), `after-map-laptop-light.png`, `after-map-laptop-dark.png` (1280 by 800), `after-popup-phone-light.png` (an empty bay's pop-up on a phone). No defects found. The earlier screenshots in the same folder are from before the count line and still show the old top row.
+
+**Real-device check for Karlos** is unchanged from point 4 above: a one-finger swipe on the whole-yard map scrolls the page, two fingers pinch the map, after Zoom in one finger pans the map.
+
 ## Held until Phase 24 is merged
 
 "Add photo to an existing damage note later" is designed but not built here. Its migration must replace `private.car_note_file_guard()`, and Phase 24's unapplied `20261212000000_remove_switches.sql` also replaces it, so building it now would make one overwrite the other. Decision: once Phase 24 is merged into `main`, rebase this branch onto it and build the feature then.
@@ -359,6 +373,6 @@ Nothing of this is built, and `CarNotes.tsx` is untouched.
 
 ## Open points for Karlos (editor)
 
-- Tapping a bay both selects its section and marks that bay. Karlos is fine with this as built for now (4 Dec 2026).
+- Tapping a bay both selects its section and marks that bay. Still open: should a tap on an empty bay only select the section, or also mark the bay as now? Not yet answered.
 - Moving is one bay per tap, and the arrow is off when a move would overlap another section or change nothing.
 - Escape folds the phone sheet only when focus is inside it.

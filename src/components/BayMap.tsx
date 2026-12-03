@@ -30,7 +30,7 @@ interface BayMapProps {
   label: string
   picked: string | null
   onPick: (slot: Slot, car: Car | undefined) => void
-  /** Drawn over the map. */
+  /** Sits at the right end of the row under the map, level with the zoom buttons. */
   children?: ReactNode
   /** The layout editor's full-screen lot: the map fills the space its parent gives it (no border, no zoom buttons). */
   fill?: boolean
@@ -294,7 +294,8 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         </svg>
       </div>
       {!fill && (
-      <div role="group" aria-label="Zoom the map" className="mt-2 inline-flex divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+      <div role="group" aria-label="Zoom the map" className="inline-flex divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
         <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={!zoomed} onClick={() => zoomBy(1 / BUTTON_STEP)}>
           <Minus className="size-5" aria-hidden />
         </button>
@@ -314,8 +315,9 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
           </span>
         </button>
       </div>
-      )}
       {children}
+      </div>
+      )}
     </div>
   )
 }

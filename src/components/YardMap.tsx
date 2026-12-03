@@ -1,8 +1,8 @@
-import { MapPin } from 'lucide-react'
+import { MapPin, Pencil } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
-import { NOTE_MAX, SHOWN_STATUSES, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
+import { NOTE_MAX, SHOWN_STATUSES, bayCountLine, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
 import { can, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
 import type { Car, CarStatus, Slot } from '../domain/types.ts'
@@ -99,6 +99,12 @@ export default function YardMap() {
       {focusCar && <CarNotes key={focusCar.rego} rego={focusCar.rego} inYard />}
     </Drawer>
   )
+  const editLink = me && canEditYards(me) && (
+    <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center gap-2 font-semibold underline hover:text-brand-text">
+      <Pencil className="size-4" aria-hidden />
+      Edit layout
+    </Link>
+  )
   const hint = <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only groomers can change the yards.'}</p>
 
   return (
@@ -138,16 +144,17 @@ export default function YardMap() {
                 </button>
               ))}
             </div>
-            {me && canEditYards(me) && (
-              <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-brand-text">
-                Edit layout
-              </Link>
-            )}
+            <p className="text-ink-muted">{bayCountLine(slots, state.cars.filter((c) => c.yardId === yardId))}</p>
           </div>
           {asList ? (
-            <BayList slots={slots} sections={sections} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
+            <>
+              <BayList slots={slots} sections={sections} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
+              {editLink}
+            </>
           ) : (
-            <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
+            <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick}>
+              {editLink}
+            </BayMap>
           )}
         </>
       )}
