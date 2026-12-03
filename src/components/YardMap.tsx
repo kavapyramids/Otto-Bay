@@ -140,7 +140,7 @@ export default function YardMap() {
             </div>
             {me && canEditYards(me) && (
               <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-brand-text">
-                Edit yard layouts
+                Edit layout
               </Link>
             )}
           </div>
