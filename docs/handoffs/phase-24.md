@@ -166,7 +166,11 @@ Slices 1 to 3 can be one PR (the database and functions ship together); 4 to 6 a
 6. **Admin hands out the first codes**: Karlos signs in as the admin, gets codes for RJ and Tracy and checks their work emails. They set up and sign in (two different people at the yard straight away, so the address becomes trusted).
 
 ## Risks
-- `createUser` with no password and the `''` password: the GoTrue version on live must accept both. Proved on the dev server's local stack (same CLI 3.5.0) before any live step.
+- `createUser` with no password and the `''` password: the GoTrue version on live must accept both. Proved on the dev server's local stack (CLI 3.5.0, 3 Dec 2026, slice 2):
+  - A login whose password was set and then cleared to `''` by SQL: password sign-in fails with 400 `invalid_credentials` for the empty string, the old password and a PIN-like guess. The same 400 as a wrong password; before clearing, the right password got the hook's 403, so a match would show.
+  - The admin API still lists it and updates its `app_metadata`, and the update leaves the password `''`.
+  - A one-time admin link (`generate_link` magiclink, then `verify`) still signs it in (200 with a session).
+  - **A login made with `createUser` and no password does not get `''`: GoTrue stores a random bcrypt hash (`$2a$...`).** Nobody knows it, so password sign-in fails (400) and the admin link works, but `staff_not_set_up` counts it as set up and `issue_setup_code` logs `pin_reset` for it. So `add` in `manage-staff` must run `issue_setup_code` straight after `add_staff` (it clears the password to `''`), and `create-logins.mjs` (slice 6) can't rely on "no password" meaning Not set up: it has to clear the password with SQL or leave the sample logins to the admin's setup codes.
 - Someone reads a code over a shoulder: it works once, for 30 minutes, and the person would notice their own set-up failing; the manager makes a new one.
 - A manager could set a person's PIN by using the code themselves. Managers can already do the equivalent today (they see the new PIN), and the person finds out at their first sign-in. Logged as `pin_reset`.
 - The shared-PIN race (above) is accepted.
@@ -198,5 +202,5 @@ Karlos accepted every recommendation below. The one change is the wording in que
 
 ## What could not be checked while writing this plan
 - Live: nothing (by rule).
-- The local stack (no Docker on this PC): GoTrue's handling of a user made with no password, and of `''`, is unverified until slice 2 runs on the dev server.
+- The local stack (no Docker on this PC): GoTrue's handling of a user made with no password, and of `''`, was unverified until slice 2 ran on the dev server. Now checked: see Risks.
 - Typecheck and tests were not run (docs-only change).
