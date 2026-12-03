@@ -328,7 +328,7 @@ Screenshots: `docs/handoffs/screens/phase-25/build/` (map, a bay's pop-up free a
 
 The extras over the mock-up are the yard chip (switching yard and renaming live there) and the "More" fold.
 
-**Checks.** `tsc -b` clean, lint 0 errors (the 2 known warnings in `state.tsx`), Vitest 1107 tests (12 new in `src/pages/YardEditor.test.tsx`, plus the overlap and helper tests), `vite build` ok, Playwright full suite 190 passed and 8 skipped (phone-only or desktop-only), none failed. The editor spec has 8 tests on each of the desktop and phone projects.
+**Checks.** `tsc -b` clean, lint 0 errors (the 2 known warnings in `state.tsx`), Vitest 1107 tests (re-run on the final tree; one test failed once while the machine was busy and passed on re-run) (12 new in `src/pages/YardEditor.test.tsx`, plus the overlap and helper tests), `vite build` ok, Playwright full suite 190 passed and 8 skipped (phone-only or desktop-only), none failed, re-run on the final tree (4 Dec 2026). Control counts re-measured: 5, 6 and 19 plus the 3 section outlines. The editor spec has 8 tests on each of the desktop and phone projects.
 
 **Departures from the mock-ups.**
 - The yard is centred in the lot instead of sitting at the top, so a small yard on a tall phone leaves space above and below.
@@ -349,9 +349,16 @@ The design, so nothing is lost:
 - Migration `20261213000000_note_photos_later.sql`.
 - The uploader must be an active staff member instead of the note's author.
 - The 20-minute window is dropped.
-- The limits stay: 3 photos a note and 20 a day per uploader.
+- Decided by Karlos on 4 Dec 2026: any staff member can add a note, or add a photo to any damage note, at any time.
+- The cap is 3 photos per note in total, not per person.
+- The limit of 20 photos a day per uploader stays as a planned abuse guard.
 - New `added_by` column on `car_note_photos`, filled for old rows from the note's author.
 - Read and delete rules stay as they are.
-- Assumption (Karlos to confirm): any staff member who may write notes may add a photo to any note at any time.
 
 Nothing of this is built, and `CarNotes.tsx` is untouched.
+
+## Open points for Karlos (editor)
+
+- Tapping a bay both selects its section and marks that bay. Karlos is fine with this as built for now (4 Dec 2026).
+- Moving is one bay per tap, and the arrow is off when a move would overlap another section or change nothing.
+- Escape folds the phone sheet only when focus is inside it.
