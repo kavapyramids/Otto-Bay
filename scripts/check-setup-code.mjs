@@ -133,7 +133,7 @@ const logRows = (actor, target, action) => Number(psql(
   `select count(*) from public.task_log where staff_id = '${actor}' and target_staff_id = '${target}' and action = '${action}'`));
 const tokenRows = (id) => Number(psql(`select count(*) from private.pin_reset_tokens where staff_id = '${id}'`));
 const tries = async (ip) => Number(psql(`select count(*) from private.pin_tries where ip_hash = '${await ipHash(ip)}'`));
-const hasPinMark = (id) => psql(`select coalesce(raw_app_meta_data ? 'pin_hmac', false) and encrypted_password like '$2%' from auth.users where id = '${id}'`) === 't';
+const hasPinMark = (id) => psql(`select coalesce(raw_app_meta_data ->> 'pin_hmac' = 'true', false) and encrypted_password like '$2%' from auth.users where id = '${id}'`) === 't';
 
 async function issue(managerToken, staffId) {
   const r = await post('manage-staff', { action: 'setup_code', staffId }, { bearer: managerToken });
@@ -318,14 +318,32 @@ try {
   check(quinnSet.status === 200 && quinnIn.status === 200, 'they set a PIN with that code and sign in with it', `HTTP ${quinnSet.status}, ${quinnIn.status}`);
 
   // 19. A code for someone who has a PIN is logged as a PIN reset, and their PIN stops working at once.
+  // A sign-in link pin-sign-in made for her before the reset, not yet used, must not work after it.
+  const pending = await signIn(rosaPin, freshIp());
+  check(pending.status === 200 && typeof pending.json?.token_hash === 'string', 'before the reset, her PIN gives a one-time link (left unused)', `HTTP ${pending.status}`);
   const reset = await issue(miaS.token, rosa.id);
   check(reset.status === 200 && logRows(mia.id, rosa.id, 'pin_reset') === 1, "a code for Rosa now that she has a PIN is logged as Mia's pin_reset");
   const oldPin = await signIn(rosaPin, freshIp());
   check(oldPin.status === 400 && (await notSetUp(miaS.client)).has(rosa.id), 'her old PIN stops working and she is Not set up again', `HTTP ${oldPin.status}`);
   const { error: endedError } = await rosaS.client.from('staff').select('id').eq('id', rosa.id).single();
   check(Boolean(endedError), 'and her signed-in session is ended');
+  let pendingWorked = true;
+  try { await signInWith(pending.json?.token_hash); } catch { pendingWorked = false; }
+  check(!pendingWorked && psql(`select count(*) from auth.one_time_tokens where user_id = '${rosa.id}'`) === '0',
+    'the sign-in link made before the reset no longer signs her in');
 
-  // 20. The serve log never holds a code or a PIN.
+  // 20. Two codes for one person at the same moment leave exactly one usable code (the advisory lock).
+  for (let round = 1; round <= 5; round += 1) {
+    const pair = await Promise.all([issue(miaS.token, fay.id), issue(miaS.token, fay.id)]);
+    const rows = tokenRows(fay.id);
+    const uses = [];
+    for (const r of pair) uses.push(await setUp(r.json?.code, newGoodPin(), freshIp()));
+    check(pair.every((r) => r.status === 200) && rows === 1 && uses.filter((u) => u.status === 200).length === 1 && uses.filter(isWrongCode).length === 1,
+      `round ${round}: two codes issued at once leave one stored code, and exactly one of the two works`,
+      `HTTP ${pair.map((r) => r.status).join(', ')}; ${rows} stored; uses ${uses.map((u) => u.status).join(', ')}`);
+  }
+
+  // 21. The serve log never holds a code or a PIN.
   if (process.env.SERVE_LOG) {
     const log = readFileSync(process.env.SERVE_LOG, 'utf8');
     const leaks = secrets.filter((s) => s && (log.includes(s) || log.includes(readSetupCode(s) ?? '\u0000')));

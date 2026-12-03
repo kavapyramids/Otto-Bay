@@ -248,7 +248,7 @@ select is(pg_temp.as_gee($$select public.set_work_email('c0de0000-0000-4000-8000
 select ok(not pg_temp.has_code('c0de0000-0000-4000-8000-000000000018'), 'changing a work email and back cancels the code');
 select is(pg_temp.use('quin@yard.test', 'code-cl', 'ip-cl1'), '(wrong,,)', 'so it no longer signs in');
 
-select is(pg_temp.as_gee($$select public.log_pin_reset('c0de0000-0000-4000-8000-000000000019')$$), 'ok', 'Gee resets Rua''s PIN on the Staff page');
+select is(pg_temp.as_gee($$select public.issue_setup_code('c0de0000-0000-4000-8000-000000000019', repeat('a', 64))$$), 'ok', 'Gee resets Rua''s PIN on the Staff page');
 select ok(not pg_temp.has_code('c0de0000-0000-4000-8000-000000000019'), 'a PIN reset on the Staff page cancels the code');
 
 insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at, ip_hash)

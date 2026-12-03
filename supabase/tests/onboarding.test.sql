@@ -104,8 +104,18 @@ select ok(not has_function_privilege('anon', 'public.issue_setup_code(uuid, text
 select ok(has_function_privilege('authenticated', 'public.issue_setup_code(uuid, text)', 'execute'), 'a signed-in caller can try (the function decides)');
 select ok(not has_function_privilege('anon', 'public.staff_not_set_up()', 'execute'), 'anon cannot list who is not set up');
 select ok(has_function_privilege('authenticated', 'public.staff_not_set_up()', 'execute'), 'a signed-in caller can ask (empty unless a manager)');
-select ok(not has_function_privilege('authenticated', 'private.has_pin(auth.users)', 'execute')
-  and not has_function_privilege('anon', 'private.has_pin(auth.users)', 'execute'), 'nobody outside the database calls has_pin');
+select ok(not has_function_privilege('authenticated', 'private.has_pin(text, jsonb)', 'execute')
+  and not has_function_privilege('anon', 'private.has_pin(text, jsonb)', 'execute'), 'nobody outside the database calls has_pin');
+select hasnt_function('public', 'log_pin_reset', array['uuid'], 'log_pin_reset is gone: the Staff page resets through issue_setup_code');
+
+-- has_pin reads the mark as the PIN checks do: only pin_hmac = true counts.
+select is(private.has_pin(pg_temp.bcrypt(), '{"pin_hmac":true}'), true, 'a bcrypt password with the mark is a PIN');
+select is(private.has_pin(pg_temp.bcrypt(), '{"pin_hmac":false}'), false, 'the mark stored as false is no mark');
+select is(private.has_pin(pg_temp.bcrypt(), '{"pin_hmac":null}'), false, 'the mark stored as JSON null is no mark');
+select is(private.has_pin(pg_temp.bcrypt(), '{}'), false, 'no mark, no PIN');
+select is(private.has_pin(pg_temp.bcrypt(), null), false, 'no app_metadata, no PIN');
+select is(private.has_pin('', '{"pin_hmac":true}'), false, 'an empty password is no PIN, mark or not');
+select is(private.has_pin(null, '{"pin_hmac":true}'), false, 'nor is no password');
 
 -- 2. Not set up ----------------------------------------------------------------------------------------------------------
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated"}'), 'Nell,Neo,Nora,Una',
@@ -128,6 +138,11 @@ insert into private.sign_in_codes (staff_id, code_hash, email_hash, ip_hash, exp
 values ('0b000000-2400-4000-8000-000000000004', 'code', 'eh', 'ip', now() + interval '10 minutes');
 insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
 values ('old-link', '0b000000-2400-4000-8000-000000000004', 'eh', now() + interval '30 minutes');
+-- A one-time sign-in link Auth made for her before (the PIN functions sign in with these).
+insert into auth.one_time_tokens (id, user_id, token_type, token_hash, relates_to)
+values ('07700000-2400-4000-8000-000000000004', '0b000000-2400-4000-8000-000000000004', 'recovery_token', 'ob-otp-rosie', 'rosie@groomersbay.test');
+update auth.users set recovery_token = 'ob-otp-rosie', confirmation_token = 'ob-confirm-rosie'
+ where id = '0b000000-2400-4000-8000-000000000004';
 
 select is(pg_temp.issue('0b000000-2400-4000-8000-000000000002', '0b000000-2400-4000-8000-000000000004', pg_temp.h('rosie1')), 'ok',
   'a manager gives a groomer a setup code');
@@ -138,6 +153,10 @@ select is((select count(*)::int from auth.sessions where user_id = '0b000000-240
 select is((select count(*)::int from auth.refresh_tokens where token = 'ob-refresh-rosie'), 0, 'and their refresh tokens go with them');
 select is((select count(*)::int from auth.sessions where user_id = '0b000000-2400-4000-8000-000000000005'), 1, 'someone else''s session stays');
 select is((select count(*)::int from private.sign_in_codes where staff_id = '0b000000-2400-4000-8000-000000000004'), 0, 'her emailed sign-in code is cancelled');
+select is((select count(*)::int from auth.one_time_tokens where user_id = '0b000000-2400-4000-8000-000000000004'), 0,
+  'a one-time sign-in link made before the reset is gone');
+select is((select row(recovery_token, confirmation_token)::text from auth.users where id = '0b000000-2400-4000-8000-000000000004'), '(,)',
+  'and so are the token columns Auth also checks');
 select is((select string_agg(row(t.token_hash = pg_temp.h('rosie1'), t.email_hash, t.expires_at = now() + interval '30 minutes', t.taken_count, t.ip_hash is null)::text, ';')
            from private.pin_reset_tokens t where t.staff_id = '0b000000-2400-4000-8000-000000000004'),
   '(t,staff:0b000000-2400-4000-8000-000000000004,t,0,t)', 'one token: the code hash, for 30 minutes, replacing her open reset link');
@@ -168,6 +187,12 @@ select is((select string_agg(l.action::text, ',' order by l.at, l.action) from p
   'pin_reset,setup_code', 'the second is a setup code: her PIN was already cleared by the first');
 
 -- 6. Refusals, and a refusal changes nothing ---------------------------------------------------------------------------
+-- Max has an open Forgot PIN link and an emailed sign-in code; a refused code (a manager for a manager, refused after
+-- the deletes) must leave both.
+insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
+values ('max-link', '0b000000-2400-4000-8000-000000000003', 'eh:max', now() + interval '30 minutes');
+insert into private.sign_in_codes (staff_id, code_hash, email_hash, ip_hash, expires_at)
+values ('0b000000-2400-4000-8000-000000000003', 'max-code', 'eh:max', 'ip', now() + interval '10 minutes');
 select is(pg_temp.issue('0b000000-2400-4000-8000-000000000002', '0b000000-2400-4000-8000-000000000002', pg_temp.h('x')),
   'P0001: Use Change PIN on your Profile.', 'a manager cannot give herself a code');
 select is(pg_temp.issue('0b000000-2400-4000-8000-000000000001', '0b000000-2400-4000-8000-000000000001', pg_temp.h('x')),
@@ -188,6 +213,9 @@ select is(pg_temp.issue('0b000000-2400-4000-8000-000000000002', '0b000000-2400-4
   'P0001: Only a general manager can give a manager a setup code.', 'a manager gets no code for another manager');
 select is(pg_temp.issue('0b000000-2400-4000-8000-000000000002', '0b000000-2400-4000-8000-000000000001', pg_temp.h('x')),
   'P0001: Only a general manager can give a manager a setup code.', 'nor for the general manager');
+select is((select count(*)::int from private.pin_reset_tokens where token_hash = 'max-link')
+       || '/' || (select count(*) from private.sign_in_codes where staff_id = '0b000000-2400-4000-8000-000000000003'), '1/1',
+  'the refused code left Max''s reset link and sign-in code as they were');
 select is(pg_temp.issue('0b000000-2400-4000-8000-000000000002', '0b000000-2400-4000-8000-000000000010', pg_temp.h('x')),
   '42501: This login is managed by KP Enterprise.', 'only the admin gives a feedback reader a code');
 select is(pg_temp.issue('0b000000-2400-4000-8000-000000000004', '0b000000-2400-4000-8000-000000000013', pg_temp.h('x')),
@@ -213,7 +241,7 @@ select is((select count(*)::int from auth.users u
   6, 'the refused people keep their PINs and marks');
 select is((select count(*)::int from private.pin_reset_tokens where staff_id in ('0b000000-2400-4000-8000-000000000003',
            '0b000000-2400-4000-8000-000000000013', '0b000000-2400-4000-8000-000000000007', '0b000000-2400-4000-8000-000000000010',
-           '0b000000-2400-4000-8000-000000000006', '0b000000-2400-4000-8000-000000000001')), 0, 'and get no code');
+           '0b000000-2400-4000-8000-000000000006', '0b000000-2400-4000-8000-000000000001') and token_hash <> 'max-link'), 0, 'and get no code');
 
 -- 7. Who may: the general manager for a manager, the admin for the general manager, a manager and a reader -----------
 select is(pg_temp.issue('0b000000-2400-4000-8000-000000000001', '0b000000-2400-4000-8000-000000000003', pg_temp.h('max1')), 'ok', 'the general manager gives a manager a code');
@@ -227,8 +255,15 @@ select is((select encrypted_password = pg_temp.bcrypt() from auth.users where id
   'the admin''s own PIN is untouched');
 
 -- 8. Using a code (pin_reset_use, as forgot-pin will) ---------------------------------------------------------------
+-- Wrong tries against Nora's login (as a wrong code at Forgot PIN would leave) are cleared when her code is used.
+insert into private.pin_tries (ip_hash, account_key) values ('ob-ip-9', 'staff:0b000000-2400-4000-8000-000000000008'),
+  ('ob-ip-9', 'staff:0b000000-2400-4000-8000-000000000008'), ('ob-ip-9', 'staff:0b000000-2400-4000-8000-000000000009');
 select is((select row(r.outcome, r.staff_id)::text from public.pin_reset_use(pg_temp.h('nora1'), 'derived-pw', null, 'ob-ip-1', false) r),
   '(ok,0b000000-2400-4000-8000-000000000008)', 'a setup code works once through the Forgot PIN reset path');
+select is((select count(*)::int from private.pin_tries where account_key = 'staff:0b000000-2400-4000-8000-000000000008'), 0,
+  'using it clears the wrong tries against her login');
+select is((select count(*)::int from private.pin_tries where account_key = 'staff:0b000000-2400-4000-8000-000000000009'), 1,
+  'and only hers');
 select is((select encrypted_password from auth.users where id = '0b000000-2400-4000-8000-000000000008'), '',
   'the database stores no password: the Edge Function sets it through the admin API afterwards');
 select is((select row(r.outcome, r.staff_id)::text from public.pin_reset_use(pg_temp.h('nora1'), 'derived-pw', null, 'ob-ip-1', false) r),
@@ -244,6 +279,19 @@ select is((select row(r.outcome, r.staff_id)::text from public.pin_reset_use(pg_
   '(expired,)', 'a code for a login turned off since is refused');
 select is((select count(*)::int from private.pin_tries where ip_hash in ('ob-ip-1', 'ob-ip-2', 'ob-ip-3')), 4,
   'every refused code counts as a wrong try for its address');
+
+-- Turning a login off cancels their setup code (and reset links), so it can't be used once they are back on.
+select is(pg_temp.try_as('0b000000-2400-4000-8000-000000000002',
+  $$select public.set_staff_active('0b000000-2400-4000-8000-000000000004', false)$$), 'ok', 'a manager turns Rosie off');
+select is((select count(*)::int from private.pin_reset_tokens where staff_id = '0b000000-2400-4000-8000-000000000004'), 0,
+  'her setup code is gone');
+select is(pg_temp.try_as('0b000000-2400-4000-8000-000000000002',
+  $$select public.set_staff_active('0b000000-2400-4000-8000-000000000004', true)$$), 'ok', 'and back on');
+select is((select row(r.outcome, r.staff_id)::text from public.pin_reset_use(pg_temp.h('rosie2'), 'derived-pw', null, 'ob-ip-4', false) r),
+  '(expired,)', 'so the old code no longer works');
+select is(pg_temp.try_as('0b000000-2400-4000-8000-000000000002',
+  $$select public.set_staff_active('0b000000-2400-4000-8000-000000000003', true)$$),
+  'P0001: Only a general manager can change or appoint managers.', 'a refused turn-on is just refused');
 
 -- 9. After the codes: Not set up follows the passwords ------------------------------------------------------------------
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'),
