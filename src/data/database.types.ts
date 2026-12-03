@@ -402,9 +402,6 @@ isOneToOne: false
 "delete_task_photo":
 { Args: { "p_path": string }; Returns: (string)[]
                            },
-"demo_mode":
-{ Args: Record<PropertyKey, never>; Returns: boolean
-                           },
 "end_sessions":
 { Args: { "p_user": string }; Returns: undefined
                            },
@@ -465,9 +462,6 @@ isOneToOne: false
                            },
 "reply_feedback":
 { Args: { "p_body": string,"p_feedback": string }; Returns: undefined
-                           },
-"reset_demo":
-{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "save_car":
 { Args: { "p_body_type"?: string,"p_colour": string,"p_is_new"?: boolean,"p_make": string,"p_note"?: string,"p_rego": string,"p_slot"?: string,"p_yard"?: string }; Returns: undefined
