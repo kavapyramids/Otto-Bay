@@ -79,7 +79,7 @@ describe('CarNotes', () => {
   it('lists a car\'s notes with who and when, and photo thumbnails', async () => {
     setup({ notes: [note({ photoPaths: ['n1/a.jpg'] }), note({ id: 'n2', body: 'Scratch on bonnet', authorName: 'Rosie', mine: false })] })
     expect(await screen.findByRole('heading', { name: 'Damage notes' })).toBeTruthy()
-    expect(screen.getByText('Dent on rear door')).toBeTruthy()
+    expect(await screen.findByText('Dent on rear door')).toBeTruthy()
     expect(screen.getByText(/Rosie, /)).toBeTruthy()
     expect(await screen.findByRole('button', { name: /open photo 1 of 1 for damage note on GBA101/i })).toBeTruthy()
   })

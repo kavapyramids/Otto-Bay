@@ -9,6 +9,9 @@ import type { DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 import SetUp, { SET_UP_DONE } from './SetUp.tsx'
 
+/** No pause between keystrokes: a real timer hop per key made these slow, and over 5 s under a loaded machine. */
+const instant = () => userEvent.setup({ delay: null })
+
 afterEach(cleanup)
 
 const auth = (kind: Auth['kind']): Auth => ({
@@ -46,14 +49,14 @@ function open(setUp: DataStore['setUp'], kind: Auth['kind'] = 'pin') {
 
 async function fill(code: string, pin: string, again = pin) {
   const box = screen.getByLabelText('Setup code')
-  await userEvent.clear(box)
-  await userEvent.type(box, code)
+  await instant().clear(box)
+  await instant().type(box, code)
   for (const [label, value] of [['New PIN', pin], ['New PIN again', again]] as const) {
     const field = screen.getByLabelText(label, { exact: true })
-    await userEvent.clear(field)
-    await userEvent.type(field, value)
+    await instant().clear(field)
+    await instant().type(field, value)
   }
-  await userEvent.click(screen.getByRole('button', { name: 'Set my PIN' }))
+  await instant().click(screen.getByRole('button', { name: 'Set my PIN' }))
 }
 
 describe('/setup: First time here?', () => {
@@ -81,7 +84,7 @@ describe('/setup: First time here?', () => {
   it('shows the code as XXXX-XXXX however it is typed', async () => {
     open(async () => {})
     const code = screen.getByLabelText('Setup code') as HTMLInputElement
-    await userEvent.type(code, ' k7qm 3xw')
+    await instant().type(code, ' k7qm 3xw')
     expect(code.value).toBe('K7QM-3XW')
   })
 
