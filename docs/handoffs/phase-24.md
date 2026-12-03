@@ -22,7 +22,7 @@ These are the places the build and the plan text differ; the rest of the file ha
 ## What the user sees
 
 ### A groomer (or sales)
-1. Tracy or RJ says "here's your setup code" and reads or shows an 8-character code, like `K7QM-3XWP`.
+1. Tracy or RJ says "here's your setup code" and reads or shows an 8-character code, like `XXXX-XXXX`.
 2. On the sign-in screen, the groomer taps **First time here? Use a setup code**.
 3. They type the code, choose an 8-number PIN, type it again, pass the robot check, and tap **Set my PIN**.
 4. The screen says "All set. Sign in with your new PIN." and goes back to sign-in. They sign in with the PIN.
@@ -68,18 +68,20 @@ The scoped design was: new `issue_setup_code` and `set_first_pin` functions, new
 - A code holder can test at most 3 PINs that are already someone else's ("Choose a different PIN.") before the code is voided. That is the same exposure Forgot PIN and Change PIN have today.
 
 ### Who can make a code
-`issue_setup_code` uses `log_pin_reset`'s rules exactly: the caller must be signed in, live and a manager, general manager or admin (`private.caller`, `session_live`); not themselves; the target active; never an admin (42501, "This login is managed by KP Enterprise."); and `private.outranks` (a manager can't do a manager or the general manager; the admin can do the general manager and managers). The function runs as the manager's own session (`asManager` in `manage-staff`), so these checks see the real caller. `manage-staff` also runs `refuseAdminTarget` first, as today.
+`issue_setup_code` uses the old `log_pin_reset`'s rules exactly (`log_pin_reset` itself is dropped in this migration, so nothing can clear a PIN without making a code): the caller must be signed in, live and a manager, general manager or admin (`private.caller`, `session_live`); not themselves; the target active; never an admin (42501, "This login is managed by KP Enterprise."); and `private.outranks` (a manager can't do a manager or the general manager; the admin can do the general manager and managers). The function runs as the manager's own session (`asManager` in `manage-staff`), so these checks see the real caller. `manage-staff` also runs `refuseAdminTarget` first, as today.
 
 A manager could call `issue_setup_code` straight from the browser with a hash of a code they chose. That gives them nothing they don't have already: they hand the code over anyway, and today they see the person's new PIN.
 
 ### Races
 - Two `setup` calls with one code: the token row lock makes the second wait; the first deletes the token, so the second gets `expired`.
+- Two codes issued for one person at the same moment (two managers, or a double tap): `issue_setup_code` first takes a transaction advisory lock on `'setup_code:' || p_staff`, so the second waits, then (read committed) deletes the first's committed code and stores its own. One code is ever live. The lock is taken before any row lock and only by `issue_setup_code`, so a waiter holds nothing `pin_reset_use` needs and the two can't deadlock. Chosen over a second delete after `lock_staff()` because the lock is one line and needs no reasoning about which delete sees what. `check-setup-code.mjs` step 20 proves it: 5 rounds of two issues at once give 1 stored code and 1 working code each round; with the lock line removed, all 5 rounds stored 2.
 - A new code issued while the old one is being used: `issue_setup_code` deletes the person's tokens, then takes the staff lock (`private.lock_staff()`), in the order `set_work_email` uses. If the old code wins, the new one stays live for its 30 minutes and works once; nothing worse.
+- Forgot PIN and a manager's reset at the same time: Forgot PIN's link and the manager's code are both rows for the person; whichever is used first sets the PIN, and the other then also works once until it expires or the next issue deletes it. Both people are staff and the person still has to pass the robot check; accepted (security review L2).
 - Two people choosing the same PIN at the same instant (Phase 17 deferral 12): `pin_owners` runs in the database, but the password is set afterwards by the admin API, outside that transaction. Both could pass. Odds with 10^8 PINs and a few dozen people are tiny; if it happens, PIN-only sign-in refuses both as `shared` (work email and PIN still works) and logs it for Karlos. Accepted, not fixed (open question 9).
 - The raw-PIN upgrade race (deferral 13) ends: there are no raw-PIN logins after the clearing step, and the upgrade code is removed.
 
 ### Turned-off logins
-`issue_setup_code` refuses them ("Only an active login can get a setup code."), `pin_reset_use` refuses their codes, and `set_staff_active` (latest) already deletes a person's tokens and codes when they're turned off. The clearing step clears them too; turned back on, they need a code like anyone else.
+`issue_setup_code` refuses them ("Only an active login can get a setup code."), `pin_reset_use` refuses their codes, and `set_staff_active` (redefined in this migration) deletes a person's setup codes and reset links (`pin_reset_tokens`) and sign-in codes when they're turned off. The clearing step clears them too; turned back on, they need a code like anyone else.
 
 ### Between clearing and setting up
 After the clearing step only the admin can sign in, every other session is ended, and codes don't exist until a manager makes one. There are no real users yet (demo mode is on), so the gap costs nothing. The admin issues RJ's and Tracy's codes straight away.
@@ -95,11 +97,14 @@ If the yard-map phase (`phase-25-yard-map`) merges a migration first, rename thi
 public.issue_setup_code(p_staff uuid, p_code_hash text) returns void
   security definer, search_path ''
   -- 22023 if p_code_hash is null or not 64 lower-case hex characters (keyedHash's output)
-  -- caller checks as log_pin_reset (feedback.sql version), P0001 words, admin target 42501
+  -- caller checks as the old log_pin_reset (feedback.sql version), P0001 words, admin target 42501
+  -- pg_advisory_xact_lock(hashtextextended('setup_code:' || p_staff, 0)) straight after the role check
   -- delete its pin_reset_tokens and sign_in_codes, then private.lock_staff() (same order as set_work_email and
   -- set_staff_active, so it never deadlocks with pin_reset_use)
-  -- update auth.users set encrypted_password = '', raw_app_meta_data = raw_app_meta_data - 'pin_hmac' - 'pin_short'
-  -- delete from auth.sessions where user_id = p_staff (as end_sessions)
+  -- update auth.users set encrypted_password = '', raw_app_meta_data = raw_app_meta_data - 'pin_hmac' - 'pin_short',
+  --   and the six GoTrue token columns (recovery, confirmation, reauthentication, email change x2, phone change) = ''
+  -- delete from auth.sessions where user_id = p_staff (as end_sessions); delete from auth.one_time_tokens where user_id = p_staff
+  --   (so a sign-in link made before the reset can't be used after it)
   -- insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
   --   values (p_code_hash, p_staff, 'staff:' || p_staff, now() + interval '30 minutes')
   -- insert task_log (caller -> p_staff): 'setup_code' if the person had no PIN (no bcrypt password) before this
@@ -112,10 +117,18 @@ grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 public.staff_not_set_up() returns setof uuid
   security definer, stable, search_path ''
   -- select s.id from public.staff s join auth.users u on u.id = s.id
-  -- where s.role <> 'admin' and not private.has_pin(u)   -- has_pin: bcrypt password and the pin_hmac mark
+  -- where s.role <> 'admin' and not private.has_pin(u.encrypted_password, u.raw_app_meta_data)
   --   and private.my_role() in ('manager', 'gm', 'admin')
 revoke all on function public.staff_not_set_up() from public, anon;
 grant execute on function public.staff_not_set_up() to authenticated;
+
+-- "Has a PIN": a bcrypt password and the pin_hmac mark set to true (false, JSON null or missing all count as no mark).
+-- Takes the two columns, not the auth.users row, so the read-only checks and the clearing block can use it too.
+private.has_pin(p_encrypted_password text, p_app_meta jsonb) returns boolean   -- immutable, no execute for anyone else
+  -- coalesce(p_encrypted_password, '') like '$2%' and coalesce(p_app_meta ->> 'pin_hmac' = 'true', false)
+
+-- set_staff_active (latest body) now also deletes the person's pin_reset_tokens when they're turned off.
+-- drop function public.log_pin_reset(uuid);   -- replaced by issue_setup_code
 ```
 No new table, no change to `pin_reset_use`, `pin_sign_in` or the limits. `private.pin_ok` (trusted addresses) stays as it is. Regenerate `src/data/database.types.ts` (CI's `database` job checks it).
 
@@ -203,17 +216,26 @@ select current_user,
        has_table_privilege('auth.one_time_tokens', 'DELETE') as one_time_tokens;
 
 -- B. Scheduled jobs outside the repo that call a dropped object (skip if the first line is null: no pg_cron).
+--    The local stack has one job, select private.send_reminders(), which is fine; stop if any job mentions
+--    reset_demo, demo_mode, private.settings or log_pin_reset.
 select to_regclass('cron.job');
 select jobid, command from cron.job;
 
--- C. Anything else that uses the objects the migrations drop. Expected (and nothing more): private.car_note_file_guard(),
---    private.car_notes_on(), private.check_car_notes_on(), public.demo_mode(), public.reset_demo() and
---    public.log_pin_reset(uuid), all replaced or dropped by the two migrations.
+-- C. Anything else that uses the objects the migrations drop. Expected (and nothing more), as on the local stack before
+--    the migrations: private.car_note_file_guard(), private.car_notes_on(), public.demo_mode(), public.reset_demo(),
+--    all replaced or dropped by the two migrations, and public.pin_reset_use(text,text,text,text,boolean), which
+--    only mentions log_pin_reset in a comment. Anything else: stop and ask.
 select p.oid::regprocedure
   from pg_proc p
  where p.prosrc ~* '(private\.settings|log_pin_reset|demo_mode|reset_demo)'
  order by 1;
-select classid::regclass, objid, deptype from pg_depend where refobjid = 'private.settings'::regclass and deptype <> 'i';
+--    And nothing outside the table itself depends on private.settings: expect no rows.
+select classid::regclass, objid, deptype
+  from pg_depend
+ where refobjid = 'private.settings'::regclass and deptype <> 'i'
+   and classid <> 'pg_attrdef'::regclass
+   and not (classid = 'pg_constraint'::regclass
+            and objid in (select oid from pg_constraint where conrelid = 'private.settings'::regclass));
 
 -- D. The Auth columns and table the reset and the clearing block clear (names checked on the local stack, CLI 3.5.0;
 --    Auth's schema can change between versions, so check live's): 6 rows, then not null.
@@ -322,6 +344,18 @@ Proved on the dev server's local stack (CLI 3.5.0): see "Fix round (4 Dec 2026)"
 - The shared-PIN race (above) is accepted.
 - A rename clash with the yard-map migration (see above).
 - The service-role key rotating voids every live code (30 minutes at most) and every trusted address, as today.
+- **GoTrue's column names on live.** The reset and the clearing block clear six token columns on `auth.users` and rows in `auth.one_time_tokens`, named as on the local stack (CLI 3.5.0). If live's Auth is a different version and a name differs, the migration fails to apply (nothing changes). Step 1 D checks them first.
+- Forgot PIN and a manager's reset racing (see Races) is accepted.
+
+## Fix round (4 Dec 2026)
+After the code, database and security reviews. Each finding and what was done is in the round's report; in short:
+- `has_pin(text, jsonb)` with the coalesce form; the advisory lock in `issue_setup_code`; pending sign-in links (`auth.one_time_tokens`) and GoTrue's token columns cleared on a reset and in the clearing block; `set_staff_active` deletes reset links on turn-off; `log_pin_reset` dropped.
+- The live steps above: read-only checks first (A to E), a live setup-code proof before clearing, the clearing block with an expected count, `get diagnostics`, `lock_timeout` and its own checks, and a read-only check after.
+- The weak-PIN rule is wider: keypad lines and next-key runs, common PINs, 3 or fewer different digits, palindromes and doubled pairs or blocks. Measured over all 100,000,000 8-number PINs it refuses 927,409 (0.93%). The words are unchanged.
+- "Suggest a PIN" on `/setup`, the Forgot PIN page and Change PIN: fills both boxes with a random PIN that passes the weak-PIN rule and shows it once in plain numbers. Never logged or stored.
+- App: the Staff row's button waits for Not set up to load; Add and the code buttons are off while a code is shown; the code card takes focus and Done clears a copied code from the clipboard; Add that saves but gets no code says so; `/setup` re-announces a repeated refusal and passes on where you were going.
+
+Proved on the dev server's local stack (CLI 3.5.0): `supabase test db` 10 files, 1517 tests; `check-setup-code.mjs` 51 of 51; `check-email-code.mjs` 36 of 36; `check-claim-race.mjs` 3 of 3; `check-car-note-files.mjs` 32 of 32; `check-clear-pins.mjs` 13 of 13 (the null and wrong expected counts and a forced second admin all refuse and change nothing; the real block clears, old PINs and a pending link fail, the admin still signs in). The read-only checks A to E ran on the stack at `20261210000000` before the migrations.
 
 ## Not in this phase
 - Emailed setup codes. When email is set up, Forgot PIN already works for a person with no PIN, so it becomes the emailed route with no new code.
