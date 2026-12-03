@@ -61,9 +61,10 @@ describe('readPepper (fail closed)', () => {
   })
 })
 
-describe('legacyPin (the raw-PIN changeover)', () => {
-  it('sends the raw PIN only while LEGACY_RAW_PINS is on', () => {
-    expect(legacyPin('123456')).toBe(LEGACY_RAW_PINS ? '123456' : null)
+describe('legacyPin (the raw-PIN changeover is over)', () => {
+  it('never sends the raw PIN: every PIN was cleared at the Phase 24 release', () => {
+    expect(LEGACY_RAW_PINS).toBe(false)
+    expect(legacyPin('12345678')).toBeNull()
   })
 })
 
@@ -75,10 +76,10 @@ describe('PIN shapes (one place for the app and the functions)', () => {
     for (const pin of ['123456', '1234567', '123456789', '1234567a', ' 12345678', '１２３４５６７８', 12345678, null]) expect(isNewPin(pin)).toBe(false)
   })
 
-  it('sign-in takes 6 to 8 numbers during the changeover', () => {
-    expect(SIGN_IN_PIN_MIN).toBe(6)
-    for (const pin of ['123456', '1234567', '12345678']) expect(isSignInPin(pin)).toBe(true)
-    for (const pin of ['12345', '123456789', '12345a', '', undefined]) expect(isSignInPin(pin)).toBe(false)
+  it('sign-in takes exactly 8 numbers: no 6-number PIN is left after the Phase 24 release', () => {
+    expect(SIGN_IN_PIN_MIN).toBe(8)
+    expect(isSignInPin('12345678')).toBe(true)
+    for (const pin of ['123456', '1234567', '12345', '123456789', '1234567a', '', undefined]) expect(isSignInPin(pin)).toBe(false)
   })
 })
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NEW_PIN_SHAPE, PIN_TAKEN } from '../_shared/guard.ts'
+import { NEW_PIN_SHAPE, PIN_TAKEN, WEAK_PIN } from '../_shared/guard.ts'
 import { ADMIN_LOCKED, canManageStaff, freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, targetRefusal, uniquePin, WRONG_OLD_PIN } from './logic.ts'
 
 describe('the admin login (Phase 13)', () => {
@@ -107,22 +107,24 @@ describe('uniquePin', () => {
 })
 
 describe('readRequest', () => {
-  it('reads the three actions', () => {
+  it('reads the actions', () => {
     expect(readRequest({ action: 'add', name: ' Ana ', role: 'sales' })).toEqual({ action: 'add', name: 'Ana', role: 'sales' })
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
-    expect(readRequest({ action: 'reset_pin', staffId: id })).toEqual({ action: 'reset_pin', staffId: id })
+    expect(readRequest({ action: 'setup_code', staffId: id })).toEqual({ action: 'setup_code', staffId: id })
     expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
   })
 
-  it('reads a Change PIN: the PIN now may be 6 to 8 numbers, the new one must be 8', () => {
-    expect(readRequest({ action: 'change_pin', oldPin: '123456', newPin: '12345678', captchaToken: 't' })).toEqual({
+  it('reads a Change PIN: both PINs are 8 numbers, and the new one is not weak', () => {
+    expect(readRequest({ action: 'change_pin', oldPin: '58203917', newPin: '48213906', captchaToken: 't' })).toEqual({
       action: 'change_pin',
-      oldPin: '123456',
-      newPin: '12345678',
+      oldPin: '58203917',
+      newPin: '48213906',
       captchaToken: 't',
     })
-    expect(readRequest({ action: 'change_pin', oldPin: '12345678', newPin: '87654321' })).toMatchObject({ captchaToken: null })
-    expect(readRequest({ action: 'change_pin', oldPin: '12345', newPin: '12345678' })).toBe(WRONG_OLD_PIN)
+    expect(readRequest({ action: 'change_pin', oldPin: '58203917', newPin: '48213906' })).toMatchObject({ captchaToken: null })
+    expect(readRequest({ action: 'change_pin', oldPin: '123456', newPin: '48213906' })).toBe(WRONG_OLD_PIN)
+    expect(readRequest({ action: 'change_pin', oldPin: '12345', newPin: '48213906' })).toBe(WRONG_OLD_PIN)
+    for (const weak of ['12345678', '25121999', '77777777']) expect(readRequest({ action: 'change_pin', oldPin: '58203917', newPin: weak })).toBe(WEAK_PIN)
     expect(readRequest({ action: 'change_pin', oldPin: '12345678', newPin: '123456' })).toBe(NEW_PIN_SHAPE)
     expect(NEW_PIN_SHAPE).toBe('A PIN is 8 numbers.')
     expect(PIN_TAKEN).toBe('Choose a different PIN.')
@@ -133,7 +135,9 @@ describe('readRequest', () => {
     expect(readRequest({ action: 'delete' })).toBe("That request didn't make sense.")
     expect(readRequest({ action: 'add', name: '', role: 'sales' })).toBe('A name needs 1 to 30 characters.')
     expect(readRequest({ action: 'add', name: 'Ana', role: 'boss' })).toBe('Pick a role.')
-    expect(readRequest({ action: 'reset_pin', staffId: 'rosie' })).toBe('Unknown staff member.')
+    expect(readRequest({ action: 'setup_code', staffId: 'rosie' })).toBe('Unknown staff member.')
+    // The old action, which handed a manager a PIN the server made, is gone.
+    expect(readRequest({ action: 'reset_pin', staffId: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f' })).toBe("That request didn't make sense.")
     expect(readRequest({ action: 'set_active', staffId: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f', active: 'no' })).toBe("That request didn't make sense.")
   })
 })
