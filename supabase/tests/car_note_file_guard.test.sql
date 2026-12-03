@@ -75,12 +75,13 @@ insert into public.staff (id, login, name, role, rank) values
   ('cccccccc-1610-4000-8000-000000000002', 'gguardtwo', 'Hal', 'sales', 1),
   ('cccccccc-1610-4000-8000-000000000003', 'gguardoff', 'Ivy', 'groomer', 0);
 insert into public.cars (rego, make, colour) values ('TCG161', 'Toyota', 'Blue');
--- Gina's notes 1 to 7, Hal's note 8, Ivy's note 9 (Ivy is turned off below).
+-- Gina's notes 1 to 7, Hal's note 8, Ivy's note 9 (Ivy is turned off below), and Hal's notes 101 to 106 for Gina's
+-- photos (anyone adds photos to any note since 20261213000000).
 insert into public.car_notes (id, rego, body, created_by)
-select ('dddddddd-1610-4000-8000-00000000000' || i)::uuid, 'TCG161', 'Guard note ' || i,
-       case when i = 8 then 'cccccccc-1610-4000-8000-000000000002'::uuid when i = 9 then 'cccccccc-1610-4000-8000-000000000003'::uuid
+select ('dddddddd-1610-4000-8000-' || lpad(i::text, 12, '0'))::uuid, 'TCG161', 'Guard note ' || i,
+       case when i = 8 or i > 100 then 'cccccccc-1610-4000-8000-000000000002'::uuid when i = 9 then 'cccccccc-1610-4000-8000-000000000003'::uuid
             else 'cccccccc-1610-4000-8000-000000000001'::uuid end
-from generate_series(1, 9) i;
+from (select generate_series(1, 9) union all select generate_series(101, 106)) v (i);
 create temp table ids on commit drop as select
   'dddddddd-1610-4000-8000-000000000001'::uuid n1, 'dddddddd-1610-4000-8000-000000000002'::uuid n2,
   'dddddddd-1610-4000-8000-000000000003'::uuid n3, 'dddddddd-1610-4000-8000-000000000004'::uuid n4,
@@ -162,12 +163,16 @@ from ids, lateral (values
 select is(pg_temp.put(pg_temp.f('dddddddd-1610-4000-8000-0000000000ff', 1), gina), '42501: That photo is not valid.', 'a note that doesn''t exist is refused') from ids;
 select is(pg_temp.try(format('insert into storage.objects (bucket_id, name) values (%L, %L)', 'car-note-photos', pg_temp.f(n1, 1))),
   '42501: That photo is not valid.', 'a file with no owner is refused') from ids;
-select is(pg_temp.put(pg_temp.f(n1, 1), hal), '42501: That photo is not valid.', 'someone else''s file is refused') from ids;
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner_id) values (%L, %L, %L)', 'car-note-photos', pg_temp.f(n1, 1),
+    'cccccccc-1610-4000-8000-0000000000ff')), '42501: That photo is not valid.', 'a file whose owner is not staff is refused') from ids;
+select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner_id) values (%L, %L, %L)', 'car-note-photos', pg_temp.f(n1, 1),
+    'not a uuid')), '42501: That photo is not valid.', 'and so is one whose owner_id is not an id') from ids;
+select is(pg_temp.put(pg_temp.f(n1, 5), hal), 'ok', 'someone else''s file on Gina''s note is fine (20261213000000)') from ids;
 select is(pg_temp.put(pg_temp.f(n1, 1), gina, hal::text), '42501: That photo is not valid.',
-  'owner the author but owner_id someone else: refused') from ids;
+  'owner one person but owner_id another: refused') from ids;
 select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner, owner_id) values (%L, %L, %L, %L)',
     'car-note-photos', pg_temp.f(n1, 1), hal, gina)),
-  '42501: That photo is not valid.', 'owner_id the author but owner someone else: refused') from ids;
+  '42501: That photo is not valid.', 'owner_id one person but owner another: refused') from ids;
 -- What the file is, when the row says (a copy goes round the bucket's own 2 MB and JPEG limits).
 select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values (%L, %L, %L, %L, %L)',
     'car-note-photos', pg_temp.f(n1, 1), gina, gina, meta)), '42501: That photo is not valid.', 'a file ' || label || ' is refused')
@@ -184,9 +189,9 @@ select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owne
 -- Storage's rolled-back permission tests carry no size yet (an upload's: the type and the request length; making a signed
 -- upload link's: application/json), so they are not judged on type or size: the row that is really written is.
 select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner, owner_id, metadata) values (%L, %L, %L, %L, %L)',
-    'car-note-photos', pg_temp.f(n1, i), gina, gina, meta)), 'ok', 'a permission test row ' || label || ' is not refused for it')
-from ids, lateral (values (3, '{"mimetype": "image/jpeg", "contentLength": 3259}', 'for an upload'),
-                          (4, '{"mimetype": "application/json", "contentLength": 2}', 'for a signed upload link')) v (i, meta, label);
+    'car-note-photos', pg_temp.f(n1, i), who, who, meta)), 'ok', 'a permission test row ' || label || ' is not refused for it')
+from ids, lateral (values (3, gina, '{"mimetype": "image/jpeg", "contentLength": 3259}', 'for an upload'),
+                          (4, hal, '{"mimetype": "application/json", "contentLength": 2}', 'for a signed upload link')) v (i, who, meta, label);
 set local storage.allow_delete_query = 'true';
 delete from storage.objects where bucket_id = 'car-note-photos' and name like (select n1 from ids)::text || '/%';
 reset storage.allow_delete_query;
@@ -195,38 +200,54 @@ select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owne
 select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner) values (%L, %L, %L)', 'car-note-photos', pg_temp.f(n1, 2), gina)),
   'ok', 'the author as owner alone (uuid) is fine') from ids;
 update public.staff set active = false where id = (select ivy from ids);
-select is(pg_temp.put(pg_temp.f(n9, 1), ivy), '42501: This login is turned off. Ask Tracy or RJ.', 'a turned-off author''s file is refused') from ids;
+select is(pg_temp.put(pg_temp.f(n9, 1), ivy), '42501: This login is turned off. Ask Tracy or RJ.', 'a turned-off login''s file on their own note is refused') from ids;
+select is(pg_temp.put(pg_temp.f(n1, 6), ivy), '42501: This login is turned off. Ask Tracy or RJ.', 'and on someone else''s note') from ids;
 
--- The window: 20 minutes (the app's 15 and 5 for a slow upload).
-update public.car_notes set created_at = now() - interval '20 minutes' + interval '1 millisecond' where id = (select n2 from ids);
-select is(pg_temp.put(pg_temp.f(n2, 1), gina), 'ok', 'a moment before 20 minutes: fine') from ids;
-update public.car_notes set created_at = now() - interval '20 minutes' where id = (select n2 from ids);
-select is(pg_temp.put(pg_temp.f(n2, 2), gina), '42501: Photos can be added for 15 minutes after the note is written.', 'at exactly 20 minutes: refused') from ids;
-update public.car_notes set created_at = now() - interval '2 hours' where id = (select n2 from ids);
-select is(pg_temp.put(pg_temp.f(n2, 2), gina), '42501: Photos can be added for 15 minutes after the note is written.',
-  'two hours on (a signed upload link''s life): refused') from ids;
+-- No window since 20261213000000: a note of any age takes photos, from anyone.
+update public.car_notes set created_at = now() - interval '30 days' where id = (select n2 from ids);
+select is(pg_temp.put(pg_temp.f(n2, 1), gina), 'ok', 'the author adds a file to a 30-day-old note') from ids;
+select is(pg_temp.put(pg_temp.f(n2, 2), hal), 'ok', 'and so does someone else') from ids;
+select ok((select prosrc !~ 'interval ''20 minutes''' and prosrc !~ 'created_by' from pg_proc where oid = 'private.car_note_file_guard()'::regprocedure),
+  'the guard has no window and no author check') from ids;
 
--- The folder: 4 files at most, whoever writes them.
-select is(pg_temp.put(pg_temp.f(n3, i), gina), 'ok', 'file ' || i || ' in a folder is fine') from ids, generate_series(1, 4) i;
-select is(pg_temp.put(pg_temp.f(n3, 5), gina), '42501: Up to 3 photos a note.', 'a fifth file in a folder is refused') from ids;
+-- The folder: each person may leave up to 2 unlisted files in it (an upload, and one whose listing failed); someone
+-- else's leftovers never block them, and a listed photo isn't a leftover.
+select is(pg_temp.put(pg_temp.f(n3, i), gina), 'ok', 'Gina''s unlisted file ' || i || ' in a folder is fine') from ids, generate_series(1, 2) i;
+select is(pg_temp.put(pg_temp.f(n3, 3), gina), '42501: Up to 3 photos a note.', 'her third unlisted file in the folder is refused') from ids;
+select is(pg_temp.val_as(gina, format('select private.car_note_upload_ok(%L)::text', pg_temp.f(n3, 3))), 'false',
+  'and the upload policy says no to it') from ids;
+select is(pg_temp.put(pg_temp.f(n3, 3), hal), 'ok', 'Hal still adds a file to the same folder') from ids;
+insert into public.car_note_photos (note_id, path, added_by) select n3, pg_temp.f(n3, 1), gina from ids;
+select is(pg_temp.put(pg_temp.f(n3, 4), gina), 'ok', 'once one of hers is listed, Gina adds another') from ids;
 select is(pg_temp.files(n3), 4, 'the folder holds 4') from ids;
 
--- The day: 20 files a person a yard day in the bucket. Gina has 2 (note 1) + 1 (note 2) + 4 (note 3) = 7; one from
--- yesterday doesn't count.
+-- The note: 3 listed photos at most, whoever lists them.
+insert into public.car_note_photos (note_id, path, added_by) select n6, pg_temp.f(n6, i), hal from ids, generate_series(1, 3) i;
+select is(pg_temp.put(pg_temp.f(n6, 4), hal), '42501: Up to 3 photos a note.', 'a note with 3 listed photos takes no more files') from ids;
+select is(pg_temp.put(pg_temp.f(n6, 4), gina), '42501: Up to 3 photos a note.', 'from anyone') from ids;
+select is(pg_temp.val_as(gina, format('select private.car_note_upload_ok(%L)::text', pg_temp.f(n6, 4))), 'false',
+  'and the upload policy says no') from ids;
+
+-- The day: 20 files a person a yard day in the bucket, on anyone's notes. Gina has 2 (note 1) + 1 (note 2) + 3 (note 3)
+-- = 6; one from yesterday doesn't count.
 select is(pg_temp.try(format('insert into storage.objects (bucket_id, name, owner, owner_id, created_at) values (%L, %L, %L, %L, %L)',
     'car-note-photos', pg_temp.f(n4, 1), gina, gina,
     (private.yard_today()::timestamp at time zone 'Pacific/Auckland') - interval '1 minute')), 'ok', 'setup: a file from yesterday') from ids;
-select is(pg_temp.put(pg_temp.f(n, i), gina), 'ok', 'file ' || i || ' in ' || label)
-from ids, lateral (values (n4, 2), (n4, 3), (n4, 4), (n5, 1), (n5, 2), (n5, 3), (n5, 4), (n6, 1), (n6, 2), (n6, 3), (n6, 4)) v (n, i),
-     lateral (select 'note ' || right(n::text, 1)) l (label);
+select is(pg_temp.put(pg_temp.f(n, i), gina), 'ok', 'file ' || i || ' on note ' || n)
+from ids, lateral (values (n4, 2), ('dddddddd-1610-4000-8000-000000000101', 1), ('dddddddd-1610-4000-8000-000000000101', 2),
+                          ('dddddddd-1610-4000-8000-000000000102', 1), ('dddddddd-1610-4000-8000-000000000102', 2),
+                          ('dddddddd-1610-4000-8000-000000000103', 1), ('dddddddd-1610-4000-8000-000000000103', 2),
+                          ('dddddddd-1610-4000-8000-000000000104', 1), ('dddddddd-1610-4000-8000-000000000104', 2),
+                          ('dddddddd-1610-4000-8000-000000000105', 1), ('dddddddd-1610-4000-8000-000000000105', 2),
+                          ('dddddddd-1610-4000-8000-000000000106', 1)) v (n, i);
 select is((select count(*)::int from storage.objects where bucket_id = 'car-note-photos' and coalesce(owner_id, owner::text) = (select gina from ids)::text
            and created_at >= (private.yard_today()::timestamp at time zone 'Pacific/Auckland')), 18, 'setup: Gina has 18 files today');
 select is(pg_temp.val_as(gina, format('select private.car_note_upload_ok(%L)::text', pg_temp.f(n7, 1))), 'true',
   'at 18 the upload policy still says yes') from ids;
 select is(pg_temp.put(pg_temp.f(n7, i), gina), 'ok', 'file ' || (18 + i) || ' today is fine') from ids, generate_series(1, 2) i;
-select is(pg_temp.val_as(gina, format('select private.car_note_upload_ok(%L)::text', pg_temp.f(n7, 3))), 'false',
-  'at 20 the upload policy says no') from ids;
-select is(pg_temp.put(pg_temp.f(n7, 3), gina), '42501: That''s 20 car note photos for today. You can add more tomorrow.',
+select is(pg_temp.val_as(gina, format('select private.car_note_upload_ok(%L)::text', pg_temp.f(n5, 1))), 'false',
+  'at 20 the upload policy says no, on an empty note') from ids;
+select is(pg_temp.put(pg_temp.f(n5, 1), gina), '42501: That''s 20 car note photos for today. You can add more tomorrow.',
   'and the 21st file today is refused') from ids;
 select is(pg_temp.put(pg_temp.f(n8, 1), hal), 'ok', 'someone else still adds files') from ids;
 
