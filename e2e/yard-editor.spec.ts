@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, preferDrawnMap, switchPerson } from './helpers.ts'
+import { openTab, switchPerson } from './helpers.ts'
 
 /** Phase 6, task 1: Tracy and RJ change a yard's layout. Phase 12: the groomers can too; sales see the maps read-only. */
 
