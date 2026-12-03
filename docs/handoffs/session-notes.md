@@ -1,6 +1,17 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 3 Dec 2026 (his second message that day is in "Karlos, 3 Dec 2026"); the state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+
+## UPDATE OF 3 DEC 2026, after Phase 23 (newest; where it differs from anything below, this wins)
+- **Phase 23 (clean-up) is merged and live:** PR #46, merge commit `e39822c`, production deployment READY, `/`, `/office` and `/groomer` checked on the Ottobay address. No migration and no function deploy in the phase. Demo mode is still on.
+- **Next: Phase 24, onboarding** (first-time sign-in with a setup code). The plan is `phase-24.md` on branch `phase-24-onboarding`; nothing is built yet and it waits on Karlos's answers to its questions.
+- **Then: the yard map redesign,** planned by another worker on branch `phase-25-yard-map` (its plan is written there, not here). If both phases add a migration, the one merged second is renamed to sort after the other.
+- **Native apps (Phase 19) are on standby** until Karlos says. **The assistant comes much later.**
+- **Open items for Karlos:**
+  - Playwright's system libraries on the dev server (the end-to-end tests can't run there until they're installed; ask him before installing anything).
+  - Retire the old web address, and update `TURNSTILE_HOSTNAMES` (and the Turnstile widget's hostnames) to match.
+  - VAPID keys for phone alerts (live is still missing them).
+  - The dev server's demo copy is stale because its deploy script fails.
 
 ## Karlos, 3 Dec 2026
 - No separate PR for the Phases 20 to 22 docs: they ride in the Phase 23 PR.

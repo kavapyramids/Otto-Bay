@@ -12,7 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026; live 28 Nov 2026, PR #29)
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
 
-### Phase 23: clean-up (in progress, 3 Dec 2026)
+### Next: Phase 24, first-time sign-in with a setup code (planned 3 Dec 2026, not built)
+- Every PIN except the admin's is to be cleared at release; a manager gets a single-use setup code (30 minutes) on the Staff page, and the person makes their own PIN with it. Plan in `docs/handoffs/phase-24.md`. After it: the yard map redesign
+
+### Phase 23: clean-up (merged and live 3 Dec 2026, PR #46 as `e39822c`; no migration or function deploy)
 - **Database types are regenerated and checked in CI.** `src/data/database.types.ts` is now the Supabase CLI's own output (it was a hand-kept subset): it adds car notes, feedback, the PIN and sign-in functions and both `update_task` overloads. CI's `database` job regenerates it and fails on any difference
 - **Supabase CLI moved from 2.122.0 to 3.5.0** in CI and for the local proofs (database tests 1449 checks in 9 files, claim race 3 of 3, car-note files 33 of 33, email code 36 of 36, all on the new CLI)
 - **The logo is drawn inline:** one fewer download on first load
