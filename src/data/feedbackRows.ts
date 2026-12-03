@@ -2,7 +2,10 @@ import type { FeedbackItem } from '../domain/feedback.ts'
 import type { Database } from './database.types.ts'
 
 type Functions = Database['public']['Functions']
-type ItemRow = Functions['feedback_items']['Returns'][number]
+// The generator types a table function's columns as never null. Anonymous feedback has no sender or time (check on feedback.staff_id and created_at), and kind is null when the sender did not pick one.
+type Generated = Functions['feedback_items']['Returns'][number]
+type NullableColumn = 'kind' | 'created_at' | 'sender_name'
+type ItemRow = Omit<Generated, NullableColumn> & { [K in NullableColumn]: Generated[K] | null }
 type ReplyRow = Functions['feedback_reply_items']['Returns'][number]
 
 /** The read functions' rows as the app's items, in the order given. Replies come newest first and are shown oldest first. */

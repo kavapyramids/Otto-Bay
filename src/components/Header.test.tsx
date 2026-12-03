@@ -48,6 +48,8 @@ describe('the logo', () => {
     await screen.findByRole('navigation', { name: 'Dashboards' })
     const logo = document.querySelector('header a[href="/"]')
     expect(logo?.textContent).toBe('')
-    expect([...(logo?.children ?? [])].map((c) => c.tagName)).toEqual(['IMG', 'IMG'])
+    // One inline drawing named Ottobay, no image files (so only one logo is ever fetched).
+    expect([...(logo?.children ?? [])].map((c) => c.tagName)).toEqual(['svg'])
+    expect(logo?.querySelector('svg')?.getAttribute('aria-label')).toBe('Ottobay')
   })
 })

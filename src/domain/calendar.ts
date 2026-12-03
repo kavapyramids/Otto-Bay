@@ -9,7 +9,7 @@ import type { Task } from './types.ts'
  */
 
 /** Jobs can be booked this many days ahead. */
-export const BOOKING_DAYS_AHEAD = 90
+const BOOKING_DAYS_AHEAD = 90
 
 const atNoon = (day: string) => new Date(`${day}T12:00:00Z`)
 

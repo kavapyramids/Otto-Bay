@@ -1,6 +1,6 @@
 # Alert settings and reminders
 
-Branch `alert-settings`, stacked on `profile-settings` (cut from `2042825`). Built 2 Dec 2026. Not pushed, not live.
+Branch `alert-settings`, stacked on `profile-settings` (cut from `2042825`). Built 2 Dec 2026. Merged and live 2 Dec 2026 (PR #45; see "Phase 22 done" at the bottom).
 
 What Karlos asked for (2 Dec 2026): switches for each kind of alert, made obvious, as phone notification settings and email notification settings; "email me when I get a job, like for the groomers" (built now, ready for when email is set up); and a reminder the day before a booked job, for the groomer it is for and the person who asked.
 
@@ -67,3 +67,34 @@ Do steps 2 and 3 in the same sitting, and never between 03:55 and 06:00 UTC (the
 - **Live, after the steps above:** with a test login, turn a phone switch off and check the push stops; turn New job emails on with a work email and send that groomer a job; book a job for tomorrow and check the reminder arrives at 5 pm NZ. `select * from cron.job_run_details order by start_time desc limit 5;` shows the runs. On the local stack only, `select private.send_reminders('<a date> 17:00 Pacific/Auckland')` runs one by hand.
 
 Screenshots: untracked `alert-shots/` in the worktree (groomer and manager, desktop and phone, light and dark).
+
+## Phase 22 done (2 Dec 2026)
+- PR #45 ("Phase 22: Phone and email alert switches and day-before reminders") merged into `main` as `ebac8db` (the `main` head). Phase 21 (PR #44, `b64f2fa`) went in first.
+
+### Go-live: Wed 2 Dec 2026, from 8:20 pm NZDT
+- Migration `20261210000000_alert_settings` applied once through the Supabase MCP. Live version `20261202072705`, byte-identical to the repo file.
+- `send-alerts` v17 to v18 and `forgot-pin` v12 to v13, both ACTIVE with `verify_jwt` false.
+- Production deployment `dpl_FN9ReXmf1dGu9ftnb3q5hptSeqKx` READY, built from `ebac8db`. `/`, `/office` and `/groomer` on both addresses and `/profile/settings` returned 200.
+
+### Checks after the apply
+- Cron job `send-reminders` runs as `postgres` on `*/10 4,5 * * *`.
+- `claim_reminders` can be run by `service_role` only; `set_alert_setting` by `authenticated` only.
+- `private.reminders_sent` and `public.alert_settings` had 0 rows.
+- `pg_cron` 1.6.4 was installed by the migration.
+- Two new advisor findings, both by design: INFO "RLS enabled, no policy" on `private.reminders_sent` (only the service role reaches it), and WARN on `public.set_alert_setting` (security definer, the same class as the other app functions).
+
+### Still to do: check the first reminder run
+The first run is Thu 3 Dec 2026, 5:00 to 5:50 pm NZDT. Check it that evening (pg_net keeps responses only a few hours) with these read-only queries:
+```sql
+select count(*) from public.tasks where scheduled_for = '2026-12-04' and status in ('queued','in_progress');
+select status, return_message, start_time from cron.job_run_details where jobid = (select jobid from cron.job where jobname = 'send-reminders') order by start_time desc limit 6;
+select count(*) from private.reminders_sent where day = '2026-12-04';
+select status_code, created from net._http_response order by created desc limit 6;
+```
+Expect "succeeded" in the run details and 200 from send-alerts. A 409 means a post landed outside the 5 pm hour.
+
+### Open product questions (not yet answered by Karlos)
+- Reminder phone alerts start ON for everyone they apply to. Should they start off?
+- A switched-off alert still shows its banner on the board in the open app (no sound, no notification). Is that right?
+- A job booked for tomorrow after 5:50 pm gets no reminder.
+- A failed reminder send is not retried (never twice beats maybe once).

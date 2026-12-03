@@ -12,7 +12,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **No site name in the header:** it shows only the Ottobay logo, and the car make box says "Make and model" (Karlos, 28 Nov 2026; live 28 Nov 2026, PR #29)
 - **New address added:** `ottobay.vercel.app` is a second production domain on the same Vercel project and serves the same build. Sign-in now works there too (the Turnstile widget and `TURNSTILE_HOSTNAMES` hold both addresses, 1 Dec 2026). The old address stays
 
-### Alert settings and reminders (branch `alert-settings`, stacked on `profile-settings`; not pushed, not live)
+### Phase 23: clean-up (in progress, 3 Dec 2026)
+- **Database types are regenerated and checked in CI.** `src/data/database.types.ts` is now the Supabase CLI's own output (it was a hand-kept subset): it adds car notes, feedback, the PIN and sign-in functions and both `update_task` overloads. CI's `database` job regenerates it and fails on any difference
+- **Supabase CLI moved from 2.122.0 to 3.5.0** in CI and for the local proofs (database tests 1449 checks in 9 files, claim race 3 of 3, car-note files 33 of 33, email code 36 of 36, all on the new CLI)
+- **The logo is drawn inline:** one fewer download on first load
+- **The fonts README is out of the public folder,** so it is no longer served on the site
+- **Nine unused exports dropped**
+- **Migration history compared with live:** 33 of 33 match by name, 27 byte-identical, six differ only in comments, a trailing newline or an equivalent escape (one applied in part on purpose); no differences in behaviour, no migration edited
+
+### Phase 22: alert settings and reminders (merged and live 2 Dec 2026, PR #45 as `ebac8db`; migration `20261210000000_alert_settings` applied to live; `send-alerts` v18 and `forgot-pin` v13; production `dpl_FN9ReXmf1dGu9ftnb3q5hptSeqKx`)
 - **Settings has two clear cards: Phone notifications and Email notifications.** Phone: turn alerts on or off for this device, then a switch for each kind: New job for me (groomers), Car ready and updates on jobs I asked for (anyone who asks for jobs), A job is flagged (Tracy, RJ and the admin), Reminder: jobs booked for tomorrow. Email: Car I asked for is ready (the old switch), New job for me (groomers), Reminder. Only the switches for your role show. Phone ones start on, so nothing changes until you flip one; email ones start off. Phone switches wait until alerts are on for the device; email ones need a work email. The admin has no email card
 - **A switched-off phone alert stays quiet:** no push, and in an open app no sound or system notification (the banner still shows on the board)
 - **"Email me when I get a job":** a groomer with the switch on and a work email gets an email for each new job sent to them (or to Any groomer while they are On shift). Built now, sends once the email service is set up
@@ -21,7 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - If the switches can't be read, phone alerts still go as before and the new emails don't
 - Database: new table `alert_settings`, functions `set_alert_setting` and `claim_reminders` (service role only, at most 100 jobs a call), and a pg_cron job every 10 minutes from 04:00 to 05:50 UTC (migration `20261210000000_alert_settings.sql`). Redeploy `send-alerts` and `forgot-pin` together (both import the changed `_shared/alertRules.ts`). The database tests for it first run in CI. Detail in `docs/handoffs/alert-settings.md`
 
-### Profile settings (branch `profile-settings`, not pushed)
+### Phase 21: Profile area (merged and live 2 Dec 2026, PR #44 as `b64f2fa`; front end only, live with Phase 22)
 - **Profile is a small area with a left-hand nav:** Profile (details and Change PIN), Settings (alerts, the car-ready email switch, appearance, and a Tutorial card with "Show me around again"), Feedback (send form with My feedback under it) and About (logo, what Ottobay is, version 0.2, made by KP Enterprise). Sign out sits apart at the bottom. On a phone `/profile` is a list of four big rows with Sign out under it, and each page has a back link
 - **The name menu** is now your shift status (groomers), Profile, Settings, a divider and Sign out. "Send feedback" moved into the Profile nav. Feedback inbox stays for readers. The new-reply dot shows on the Feedback item
 - **Old links still work:** `/feedback`, `/pin`, `/profile#change-pin`, `#my-feedback`, `#alerts`, `#appearance`, `#tour`. The Change PIN link on the Staff page now shows only for real (PIN) sign-ins
@@ -30,11 +38,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The page heading on a laptop is now the page name (Settings, Feedback, About), as on a phone. Moving between Profile pages puts focus on the heading and scrolls to the top. "Need help? Ask Tracy or RJ." on About shows only to groomers and sales
 - No database or Edge Function change. Detail in `docs/handoffs/profile-settings.md`
 
-### Phase 20: phone alerts on live and a first-time tour (built 1 Dec 2026 on branch `phase-20-alerts-tour`; not pushed, not live)
+### Phase 20: phone alerts on live and a first-time tour (merged and live 1 to 2 Dec 2026, PR #43 as `d619ee5`; `send-alerts` v17 and `forgot-pin` v12; production `dpl_8jrh6MgtW9Cjn541Q4S4CfGZC4r8`)
 - **A short tour shows the first time someone signs in on a device.** It is written per role (groomer, sales, branch manager, general manager; the admin gets none), points at the real buttons with a ring, and can be skipped, stepped back and closed with Escape. It is shown once per person per device (kept in the browser under `gb-tours`) and "Show me around" on Profile plays it again. If a step's button is not on the page it waits a few seconds, then skips the step. Works in dark mode, with reduced motion and on a phone (the card stays clear of the tab bar and of the button it points at)
 - **The two Edge Functions' fallback address is now `ottobay.vercel.app`:** the push contact in `send-alerts` and the link in `forgot-pin` emails. Both are used only while `APP_URL` is unset. Redeploy only those two functions, with `verify_jwt` still off. Detail in `docs/handoffs/phase-20.md`
 
-### Delete a job photo (branch `job-photo-delete`, not yet merged)
+### Delete a job photo (merged 1 Dec 2026, PR #42 as `4253ebe`; migration `20261209000000_task_photo_delete.sql` applied to live 1 Dec 2026; code live with the Phase 20 deployment)
 - **Tracy, RJ and the admin can delete a job photo.** Open a photo from a job card (Done today, Flagged, Reports or History) and press Delete photo. It asks "Delete this photo?" first, with Keep it and Delete photo. The photo leaves the job at once, with no reload, and a message says "Photo deleted." Groomers and sales see no delete control. Damage-note photos are unchanged
 - **The delete is logged** as "Tracy removed a photo from GBA202" in the job's history and sends no alert. A deleted photo frees its place, so the groomer can add another while the upload window is open
 - **If the file can't be removed from storage** the photo is already gone from the job, so no error shows. The message says "Photo deleted. The file couldn't be removed from storage." with a Try removing the file again button (same as damage notes). If the screen can't refresh after a delete, the delete still counts as done and the retry is still offered

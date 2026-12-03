@@ -1,7 +1,7 @@
 /**
  * Sends one email through the Resend REST API, with fetch and no SDK. Used by send-alerts (car-ready emails) and
  * forgot-pin (reset links).
- * Secrets (names only): RESEND_API_KEY, EMAIL_FROM (for example "Groomers Bay <alerts@groomersbay.com>"). Until both
+ * Secrets (names only): RESEND_API_KEY, EMAIL_FROM (for example "Ottobay <alerts@example.com>"). Until both
  * are set it sends nothing, so the live site keeps working. Never logs the key, the address or the email.
  */
 
