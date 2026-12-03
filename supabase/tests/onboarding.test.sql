@@ -72,14 +72,16 @@ create function pg_temp.bcrypt() returns text language sql as $$ select '$2a$10$
 -- Test logins: ob01 Gina (gm), ob02 Mia and ob03 Max (managers), ob04 Rosie (groomer), ob05 Sid (sales), ob06 Ted
 -- (groomer, turned off), ob07 Kp (admin), ob08 Nora (groomer, no PIN: ''), ob09 Nell (groomer, no PIN: null),
 -- ob10 Rhea (groomer, a feedback reader), ob11 Ada (admin, no PIN), ob12 Una (groomer, turned off, no PIN),
--- ob13 Fay (groomer).
+-- ob13 Fay (groomer), ob14 Neo (groomer, just added: Auth gave him a random bcrypt password but no PIN mark, as
+-- createUser with no password does).
 insert into auth.users (id, email, created_at, encrypted_password, raw_app_meta_data)
 select ('0b000000-2400-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid, l || '@groomersbay.test', now(), p,
-       '{"provider":"email","pin_hmac":true,"pin_short":false}'::jsonb
+       case when n = 14 then '{"provider":"email"}' else '{"provider":"email","pin_hmac":true,"pin_short":false}' end::jsonb
 from (values (1, 'ob01', pg_temp.bcrypt()), (2, 'ob02', pg_temp.bcrypt()), (3, 'ob03', pg_temp.bcrypt()),
              (4, 'ob04', pg_temp.bcrypt()), (5, 'ob05', pg_temp.bcrypt()), (6, 'ob06', pg_temp.bcrypt()),
              (7, 'ob07', pg_temp.bcrypt()), (8, 'ob08', ''), (9, 'ob09', null), (10, 'ob10', pg_temp.bcrypt()),
-             (11, 'ob11', ''), (12, 'ob12', ''), (13, 'ob13', pg_temp.bcrypt())) v (n, l, p);
+             (11, 'ob11', ''), (12, 'ob12', ''), (13, 'ob13', pg_temp.bcrypt()),
+             (14, 'ob14', pg_temp.bcrypt())) v (n, l, p);
 insert into public.staff (id, login, name, role, rank, active) values
   ('0b000000-2400-4000-8000-000000000001', 'ob01', 'Gina', 'gm', 3, true),
   ('0b000000-2400-4000-8000-000000000002', 'ob02', 'Mia', 'manager', 2, true),
@@ -93,7 +95,8 @@ insert into public.staff (id, login, name, role, rank, active) values
   ('0b000000-2400-4000-8000-000000000010', 'ob10', 'Rhea', 'groomer', 0, true),
   ('0b000000-2400-4000-8000-000000000011', 'ob11', 'Ada', 'admin', 4, true),
   ('0b000000-2400-4000-8000-000000000012', 'ob12', 'Una', 'groomer', 0, false),
-  ('0b000000-2400-4000-8000-000000000013', 'ob13', 'Fay', 'groomer', 0, true);
+  ('0b000000-2400-4000-8000-000000000013', 'ob13', 'Fay', 'groomer', 0, true),
+  ('0b000000-2400-4000-8000-000000000014', 'ob14', 'Neo', 'groomer', 0, true);
 insert into private.feedback_readers (staff_id) values ('0b000000-2400-4000-8000-000000000010');
 
 -- 1. Who can call them -------------------------------------------------------------------------------------------------
@@ -101,12 +104,14 @@ select ok(not has_function_privilege('anon', 'public.issue_setup_code(uuid, text
 select ok(has_function_privilege('authenticated', 'public.issue_setup_code(uuid, text)', 'execute'), 'a signed-in caller can try (the function decides)');
 select ok(not has_function_privilege('anon', 'public.staff_not_set_up()', 'execute'), 'anon cannot list who is not set up');
 select ok(has_function_privilege('authenticated', 'public.staff_not_set_up()', 'execute'), 'a signed-in caller can ask (empty unless a manager)');
+select ok(not has_function_privilege('authenticated', 'private.has_pin(auth.users)', 'execute')
+  and not has_function_privilege('anon', 'private.has_pin(auth.users)', 'execute'), 'nobody outside the database calls has_pin');
 
 -- 2. Not set up ----------------------------------------------------------------------------------------------------------
-select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated"}'), 'Nell,Nora,Una',
-  'a manager sees every non-admin login with no bcrypt password (empty, null, turned off too), never an admin');
-select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000001","role":"authenticated"}'), 'Nell,Nora,Una', 'so does the general manager');
-select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'), 'Nell,Nora,Una', 'so does the admin');
+select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated"}'), 'Neo,Nell,Nora,Una',
+  'a manager sees every non-admin login with no PIN (empty, null, a bcrypt password no PIN function set, turned off too), never an admin');
+select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000001","role":"authenticated"}'), 'Neo,Nell,Nora,Una', 'so does the general manager');
+select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'), 'Neo,Nell,Nora,Una', 'so does the admin');
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000004","role":"authenticated"}'), '', 'empty for a groomer');
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000005","role":"authenticated"}'), '', 'empty for sales');
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated","session_id":"cccccccc-2400-4000-8000-0000000000ee"}'), '',
@@ -148,6 +153,11 @@ select is((select string_agg(l.action::text, ',' order by l.target_staff_id) fro
            where l.staff_id = '0b000000-2400-4000-8000-000000000002'
              and l.target_staff_id in ('0b000000-2400-4000-8000-000000000008', '0b000000-2400-4000-8000-000000000009')),
   'setup_code,setup_code', 'logged as a setup code, because they had no PIN');
+select is(pg_temp.issue('0b000000-2400-4000-8000-000000000002', '0b000000-2400-4000-8000-000000000014', pg_temp.h('neo1')), 'ok',
+  'a code for someone just added (a random bcrypt password from Auth, no PIN mark)');
+select is((select row(u.encrypted_password, l.action)::text from auth.users u join public.task_log l on l.target_staff_id = u.id
+           where u.id = '0b000000-2400-4000-8000-000000000014'),
+  '("",setup_code)', 'his random password is cleared and it is logged as a setup code, not a PIN reset');
 
 -- 5. A second code replaces the first ----------------------------------------------------------------------------------
 select is(pg_temp.issue('0b000000-2400-4000-8000-000000000002', '0b000000-2400-4000-8000-000000000004', pg_temp.h('rosie2')), 'ok', 'a second code for Rosie');
@@ -237,7 +247,7 @@ select is((select count(*)::int from private.pin_tries where ip_hash in ('ob-ip-
 
 -- 9. After the codes: Not set up follows the passwords ------------------------------------------------------------------
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'),
-  'Fay,Gina,Max,Mia,Nell,Nora,Rhea,Rosie,Una', 'everyone given a code is Not set up until their PIN is set; the admins never');
+  'Fay,Gina,Max,Mia,Neo,Nell,Nora,Rhea,Rosie,Una', 'everyone given a code is Not set up until their PIN is set; the admins never');
 
 select * from finish();
 rollback;
