@@ -39,21 +39,8 @@ const noSlot = () => null
 export default function OfficeDashboard() {
   const { state, now, act, busy, error, clearError, store } = useApp()
   const me = useMe()
-  // "Reset demo data" shows only while the board holds sample data (the database's demo switch). Off until known, and
-  // off if it can't be read: the button wipes the board.
-  const [demo, setDemo] = useState(false)
-  const isGm = canResetDemo(me)
-  useEffect(() => {
-    if (!isGm) return
-    let live = true
-    store.demoMode(me.id).then(
-      (on) => live && setDemo(on),
-      () => live && setDemo(false),
-    )
-    return () => {
-      live = false
-    }
-  }, [store, me.id, isGm])
+  // "Reset demo data" is only in the demo build: the demo store has a reset, a Supabase board has none (Phase 24).
+  const resetDemo = canResetDemo(me) ? store.reset : undefined
   const [sent, say] = useStatus()
   const focusJob = useFocusJob()
   // The Send a job panel: 'new', the id of the queued job being changed, or closed.
@@ -165,8 +152,8 @@ export default function OfficeDashboard() {
   })
 
   async function reset() {
-    if (window.confirm('Reset the demo? This clears every job and puts the cars back.')) {
-      if (await act((store) => store.reset(me.id))) say(null)
+    if (resetDemo && window.confirm('Reset the demo? This clears every job and puts the cars back.')) {
+      if (await act(() => resetDemo(me.id))) say(null)
     }
   }
 
@@ -392,7 +379,7 @@ export default function OfficeDashboard() {
             <ActivityFeed now={now} lines={activity} bare />
           </Fold>
         )}
-        {isGm && demo && (
+        {resetDemo && (
           <button type="button" onClick={reset} className="flex min-h-11 items-center gap-1 justify-self-start text-sm text-ink-muted underline hover:text-ink">
             <RotateCcw className="size-4" aria-hidden />
             Reset demo data

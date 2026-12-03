@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createDemoStore, DEMO_KEY, FEEDBACK_KEY } from './demoStore.ts'
-import type { DataStore } from './store.ts'
 
 function memoryStorage() {
   const items = new Map<string, string>()
@@ -15,7 +14,7 @@ function memoryStorage() {
 
 let storage: ReturnType<typeof memoryStorage>
 let clock: Date
-let store: DataStore
+let store: ReturnType<typeof createDemoStore>
 const send = (who: string, body: string, anonymous = false, kind: 'bug' | 'idea' | 'like' | null = null) => store.sendFeedback(who, { body, anonymous, kind })
 
 beforeEach(() => {

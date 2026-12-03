@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -43,7 +43,7 @@ const tasks = [job({ id: 'q1', rego: 'GBA202' }), job({ id: 'p1', rego: 'GBX999'
 function open(extra: Partial<DataStore> = {}, who = 'rj', staff = STAFF) {
   const state: AppState = { staff, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [] }
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
-  const store = { load: async () => state, subscribe: () => () => {}, demoMode: async () => true, ...extra } as unknown as DataStore
+  const store = { load: async () => state, subscribe: () => () => {}, ...extra } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
     <AppProvider backend={backend}>
@@ -87,41 +87,39 @@ describe('Office confirmations', () => {
   })
 })
 
-describe('Reset demo data on a live board', () => {
-  it("shows the server's refusal plainly in the banner", async () => {
-    vi.stubGlobal('confirm', () => true)
-    open({ reset: async () => Promise.reject(new Error('Demo reset is off on this board.')) })
-    await userEvent.click(await screen.findByRole('button', { name: 'Reset demo data' }))
-    const banner = await screen.findByText('Demo reset is off on this board.')
-    expect(banner.closest('[role="alert"]')).toBeTruthy()
+describe('Reset demo data is only in the demo build', () => {
+  it('a live board (a store with no reset) has no Reset demo data button, even for RJ', async () => {
+    open()
+    await screen.findByRole('button', { name: 'More for Groom car GBA202' })
+    expect(screen.queryByRole('button', { name: 'Reset demo data' })).toBeNull()
   })
 
-  it('hides the button when the database says demo mode is off', async () => {
-    const demoMode = vi.fn(async () => false)
-    open({ demoMode })
-    await screen.findByRole('button', { name: 'More for Groom car GBA202' })
-    await waitFor(() => expect(demoMode).toHaveBeenCalledWith('rj'))
-    await new Promise((r) => setTimeout(r, 0))
-    expect(screen.queryByRole('button', { name: 'Reset demo data' })).toBeNull()
+  it("the demo store's reset runs after RJ confirms, and a refusal shows plainly in the banner", async () => {
+    vi.stubGlobal('confirm', () => true)
+    const reset = vi.fn(async () => Promise.reject(new Error('You are not allowed to do that.')))
+    open({ reset })
+    await userEvent.click(await screen.findByRole('button', { name: 'Reset demo data' }))
+    expect(reset).toHaveBeenCalledWith('rj')
+    const banner = await screen.findByText('You are not allowed to do that.')
+    expect(banner.closest('[role="alert"]')).toBeTruthy()
   })
 })
 
 describe('the admin on the Office page', () => {
   const withAdmin = [...STAFF, ADMIN]
 
-  it('gets Reset demo data like RJ, and a branch manager does not', async () => {
-    open({}, 'karlos', withAdmin)
+  it('gets Reset demo data like RJ in the demo build, and a branch manager does not', async () => {
+    const reset = vi.fn(async () => ({}) as AppState)
+    open({ reset }, 'karlos', withAdmin)
     expect(await screen.findByRole('button', { name: 'Reset demo data' })).toBeTruthy()
     cleanup()
-    const demoMode = vi.fn(async () => true)
-    open({ demoMode }, 'tracy', withAdmin)
+    open({ reset }, 'tracy', withAdmin)
     await screen.findByRole('button', { name: 'More for Groom car GBA202' })
-    expect(demoMode).not.toHaveBeenCalled()
     expect(screen.queryByRole('button', { name: 'Reset demo data' })).toBeNull()
   })
 
   it('has the six tabs, in order, and no board column of its own', async () => {
-    open({}, 'karlos', withAdmin)
+    open({ reset: async () => ({}) as AppState }, 'karlos', withAdmin)
     await screen.findByRole('button', { name: 'Reset demo data' })
     const tabs = within(screen.getByRole('navigation', { name: 'Dashboards' })).getAllByRole('link')
     expect(tabs.map((t) => t.textContent)).toEqual(['My jobs', 'Map', 'Calendar', 'Office', 'Reports', 'Staff'])

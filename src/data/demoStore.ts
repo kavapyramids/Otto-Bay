@@ -94,7 +94,7 @@ function seedState(now: Date): Omit<AppState, 'photos'> {
  * Permission and task rules come from src/domain, so the Supabase version can reuse them.
  * ponytail: one device only, tabs update each other through the storage event; Supabase Realtime covers devices.
  */
-export function createDemoStore(storage: StorageLike = localStorage, now: () => Date = () => new Date(), options: { admin?: boolean } = {}): DataStore {
+export function createDemoStore(storage: StorageLike = localStorage, now: () => Date = () => new Date(), options: { admin?: boolean } = {}): DataStore & Required<Pick<DataStore, 'reset'>> {
   // Photos aren't saved in demo mode: their rows and files live in memory for this session only.
   let photos: TaskPhoto[] = []
   const files = new Map<string, Blob>()
@@ -679,12 +679,7 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       writeFeedbackBook({ ...book, items })
     },
 
-    // Damage notes: the same rules and words as the car note functions in the database; on in demo mode.
-    async carNotesEnabled(staffId) {
-      actor(read(), staffId)
-      return true
-    },
-
+    // Damage notes: the same rules and words as the car note functions in the database.
     async carNotesFor(staffId, rego) {
       const state = read()
       actor(state, staffId)
@@ -771,10 +766,6 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     // Demo files go with the note, so there is never anything left to remove.
     async removeCarNoteFiles() {
       return []
-    },
-
-    async demoMode() {
-      return true
     },
 
     async reset(staffId) {

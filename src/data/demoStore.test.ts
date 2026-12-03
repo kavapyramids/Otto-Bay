@@ -9,7 +9,7 @@ import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRu
 import { SETUP_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
 import { createDemoStore, DEMO_KEY } from './demoStore.ts'
 import { CARS, CHARLIE_HISTORY, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
-import type { AppState, DataStore, TaskDraft } from './store.ts'
+import type { AppState, TaskDraft } from './store.ts'
 
 /** In-memory stand-in for window.localStorage. */
 function memoryStorage() {
@@ -36,7 +36,7 @@ const CODE_SHAPE = /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/
 const byId = (state: AppState, id: string) => state.tasks.find((t) => t.id === id)!
 
 let storage: ReturnType<typeof memoryStorage>
-let store: DataStore
+let store: ReturnType<typeof createDemoStore>
 const NOW = new Date('2026-11-24T10:00:00')
 
 beforeEach(() => {

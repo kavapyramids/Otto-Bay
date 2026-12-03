@@ -36,13 +36,12 @@ interface Pending {
 
 /**
  * Damage notes on a car (Phase 16), for the mechanic: what and where, with up to 3 photos. Shown on the Map's car panel
- * and in the car's history. Loaded when the car is opened and after each change (no Realtime). Draws nothing at all
- * while car notes are switched off (car_notes_enabled), and nothing on a load that failed before it knew.
+ * and in the car's history. Loaded when the car is opened and after each change (no Realtime). Always on (no switch
+ * since Phase 24); a load that fails says so.
  */
 export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props) {
   const { me, store, authKind } = useApp()
   const meId = me?.id
-  const [enabled, setEnabled] = useState(false)
   const [notes, setNotes] = useState<CarNote[] | null>(null)
   const [loadFailed, setLoadFailed] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
@@ -65,16 +64,11 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     async (mine: number) => {
       if (!meId) return
       try {
-        const on = await store.carNotesEnabled(meId)
-        if (mine !== generation.current) return
-        setEnabled(on)
-        if (!on) return
         const list = await store.carNotesFor(meId, rego)
         if (mine !== generation.current) return
         setNotes(list)
         setLoadFailed(null)
       } catch (e) {
-        // Not knowing whether the feature is on means showing nothing; a failed list says so.
         if (mine === generation.current) setLoadFailed(words(e))
       }
     },
@@ -106,7 +100,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     }
   }, [confirming])
 
-  if (!me || !enabled) return null
+  if (!me) return null
   if (hideWhenEmpty && notes?.length === 0 && !adding && !pending) return null
 
   async function uploadPhotos(noteId: string, files: Blob[]) {

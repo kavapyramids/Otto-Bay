@@ -379,10 +379,6 @@ export function createSupabaseStore(db: Db): DataStore {
     },
 
     // Damage notes (Phase 16) are read on demand (never in load()); each write acts for the signed-in person only.
-    async carNotesEnabled() {
-      return check(await db.rpc('car_notes_enabled')) === true
-    },
-
     async carNotesFor(_staffId, rego) {
       const rows = check(await db.rpc('car_notes_for', { p_rego: rego }))
       return rows.map((r) => ({ id: r.id, body: r.body, authorName: r.author_name, createdAt: new Date(r.created_at).toISOString(), mine: r.mine, photoPaths: r.photo_paths }))
@@ -422,15 +418,6 @@ export function createSupabaseStore(db: Db): DataStore {
     },
 
     removeCarNoteFiles,
-
-    async demoMode() {
-      return check(await db.rpc('demo_mode')) === true
-    },
-
-    async reset() {
-      check(await db.rpc('reset_demo'))
-      return refreshed()
-    },
 
     subscribe(onChange) {
       let timer: ReturnType<typeof setTimeout> | undefined

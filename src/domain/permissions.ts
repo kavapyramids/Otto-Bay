@@ -44,7 +44,7 @@ export function can(staff: Staff, action: Action): boolean {
   return action === 'createTask' ? !isGroomer : isGroomer
 }
 
-/** RJ's "Reset demo data" (button and reset_demo), and the admin's. Only while demo mode is on. */
+/** RJ's "Reset demo data", and the admin's. The demo build only: a Supabase board has no reset (Phase 24). */
 export const canResetDemo = (staff: Staff): boolean => staff.role === 'gm' || isAdmin(staff)
 
 /** Tracy and RJ put an In progress job back in the queue or give it to another groomer (Phase 8). Same rule as release_task. */

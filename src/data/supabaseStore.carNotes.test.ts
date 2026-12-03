@@ -40,10 +40,9 @@ function fakeDb(opts: { rpc?: Record<string, { data?: unknown; error?: Err }>; u
 }
 
 describe('supabaseStore car notes', () => {
-  it('carNotesEnabled is the database answer, and false for anything but true', async () => {
-    expect(await fakeDb({ rpc: { car_notes_enabled: { data: true } } }).store.carNotesEnabled('eyad')).toBe(true)
-    expect(await fakeDb({ rpc: { car_notes_enabled: { data: false } } }).store.carNotesEnabled('eyad')).toBe(false)
-    expect(await fakeDb({ rpc: { car_notes_enabled: { data: null } } }).store.carNotesEnabled('eyad')).toBe(false)
+  it('has no switch to read and no demo reset (Phase 24): car notes are always on, and a live board is never wiped', () => {
+    const { store } = fakeDb({})
+    for (const gone of ['carNotesEnabled', 'demoMode', 'reset']) expect(gone in store).toBe(false)
   })
 
   it('carNotesFor asks for the rego and returns notes as the app shapes them, in the database order', async () => {
@@ -68,8 +67,8 @@ describe('supabaseStore car notes', () => {
     const ok = fakeDb({ rpc: { add_car_note: { data: NOTE } } })
     expect(await ok.store.addCarNote('eyad', 'GBA101', 'Dent')).toBe(NOTE)
     expect(ok.calls).toEqual([['add_car_note', { p_rego: 'GBA101', p_body: 'Dent' }]])
-    const no = fakeDb({ rpc: { add_car_note: { error: { code: 'P0001', message: "Car notes aren't switched on yet." } } } })
-    await expect(no.store.addCarNote('eyad', 'GBA101', 'Dent')).rejects.toThrow("Car notes aren't switched on yet.")
+    const no = fakeDb({ rpc: { add_car_note: { error: { code: 'P0001', message: "Car notes aren't working right now." } } } })
+    await expect(no.store.addCarNote('eyad', 'GBA101', 'Dent')).rejects.toThrow("Car notes aren't working right now.")
   })
 
   it('addCarNotePhotos uploads each photo to <note>/<random v4 id>.jpg in the car-note-photos bucket, then lists it', async () => {

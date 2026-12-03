@@ -220,10 +220,8 @@ export interface DataStore {
   markFeedbackSeen(staffId: string): Promise<void>
   /**
    * Damage notes on cars (Phase 16) are fetched when a car is opened and after each change: never in AppState, not on
-   * Realtime. Whether car notes are switched on (car_notes_enabled; off on live until the paid plan, always on in demo
-   * mode). While off, the app shows nothing and every write below refuses.
+   * Realtime. Always on (no switch since Phase 24).
    */
-  carNotesEnabled(staffId: string): Promise<boolean>
   /** A car's notes, newest first. Works for a car that has left the yard. */
   carNotesFor(staffId: string, rego: string): Promise<CarNote[]>
   /** Anyone signed in adds a note to a car in the yard (carNoteProblem decides the text). Returns the new note's id. */
@@ -242,10 +240,8 @@ export interface DataStore {
   deleteCarNote(staffId: string, noteId: string): Promise<{ notRemoved: string[] }>
   /** Removes car-note files by path (the retry after a delete left some behind). Returns the paths that are still there. */
   removeCarNoteFiles(paths: string[]): Promise<string[]>
-  /** Whether this board still holds sample data, so the GM may reset it (public.demo_mode; always true in demo mode). */
-  demoMode(staffId: string): Promise<boolean>
-  /** Restores the starting demo data. */
-  reset(staffId: string): Promise<AppState>
+  /** Restores the starting demo data. The demo store only: a Supabase board has no reset (Phase 24). */
+  reset?(staffId: string): Promise<AppState>
   /** Calls onChange when the data changes somewhere else (another tab or device). Returns the unsubscribe. */
   subscribe(onChange: () => void): () => void
 }
