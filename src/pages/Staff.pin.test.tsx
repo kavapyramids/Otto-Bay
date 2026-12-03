@@ -16,7 +16,7 @@ const STATE: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars
 
 function open(extra: Partial<DataStore>) {
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb('rj'), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, forgotPin: async () => 'sent', resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
-  const store = { load: async () => STATE, subscribe: () => () => {}, workEmails: async () => ({}), ...extra } as unknown as DataStore
+  const store = { load: async () => STATE, subscribe: () => () => {}, workEmails: async () => ({}), notSetUp: async () => [], ...extra } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
     <AppProvider backend={backend}>
@@ -27,21 +27,20 @@ function open(extra: Partial<DataStore>) {
   )
 }
 
-describe('a new PIN is never lost to a failed reload', () => {
-  it('Reset PIN shows the new PIN even when only the reload after it failed', async () => {
-    open({ resetPin: async () => Promise.reject(new SavedNotRefreshed({ pin: '48291357' })) })
+describe('a setup code is never lost to a failed reload', () => {
+  it('Reset PIN shows the new code even when only the reload after it failed', async () => {
+    open({ setupCode: async () => Promise.reject(new SavedNotRefreshed({ code: 'K7QM-3XWP' })) })
     await userEvent.click(await screen.findByRole('button', { name: "Reset Rosie's PIN" }))
     await userEvent.click(screen.getByRole('button', { name: 'Reset PIN' }))
-    expect(await screen.findByText('Give Rosie this PIN:')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: 'PIN hidden. Tap to show it.' }))
-    expect(screen.getByText('48291357')).toBeTruthy()
+    expect(await screen.findByText('Give Rosie this setup code:')).toBeTruthy()
+    expect(screen.getByText('K7QM-3XWP')).toBeTruthy()
   })
 
-  it('Add someone shows the new PIN the same way', async () => {
-    open({ addStaff: async () => Promise.reject(new SavedNotRefreshed({ pin: '11223344' })) })
+  it('Add someone shows the new code the same way', async () => {
+    open({ addStaff: async () => Promise.reject(new SavedNotRefreshed({ code: 'PQ4N-8RTC' })) })
     await userEvent.type(await screen.findByLabelText('First name'), 'Ana')
     await userEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(await screen.findByText('Give Ana this PIN:')).toBeTruthy()
+    expect(await screen.findByText('Give Ana this setup code:')).toBeTruthy()
   })
 })
 
