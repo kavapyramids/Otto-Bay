@@ -30,7 +30,7 @@ import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isNewPin, NEW_PIN_SHAPE, legacyPin, pinMark, pinPassword, readPepper } from '../supabase/functions/_shared/guard.ts'
+import { isNewPin, isWeakPin, NEW_PIN_SHAPE, legacyPin, pinMark, pinPassword, readPepper, WEAK_PIN } from '../supabase/functions/_shared/guard.ts'
 
 /** Same as the staff_login_format check in the database. */
 const LOGIN = /^[a-z][a-z0-9]{0,23}$/
@@ -60,20 +60,6 @@ export function argsProblem(argv, env) {
   }
   if (!LOGIN.test(arg(argv, 'login') ?? '')) return 'Name the login with --login <login>: a lowercase letter, then up to 23 letters or digits.'
   return null
-}
-
-const WEAK_PIN = 'Pick a random 8-number PIN, not a date, a repeat or a run.'
-
-/** True for 8 numbers that read as a date (DDMMYYYY, MMDDYYYY or YYYYMMDD, years 1900 to 2099), a repeat or a run. */
-export function isWeakPin(pin) {
-  const n = (from, to) => Number(pin.slice(from, to))
-  const date = (day, month, year) => day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 1900 && year <= 2099
-  if (date(n(0, 2), n(2, 4), n(4, 8)) || date(n(2, 4), n(0, 2), n(4, 8)) || date(n(6, 8), n(4, 6), n(0, 4))) return true
-  // One digit 8 times is also a 2-number block four times.
-  if (pin.slice(0, 4) === pin.slice(4) || pin === pin.slice(0, 2).repeat(4)) return true
-  // Straight runs up or down, wrapping past 9 or 0 (90123456).
-  const steps = [...pin].slice(1).map((d, i) => (Number(d) - Number(pin[i]) + 10) % 10)
-  return steps.every((s) => s === 1) || steps.every((s) => s === 9)
 }
 
 /** Why these two typed PINs can't be used, or null. Never repeats the PIN. */

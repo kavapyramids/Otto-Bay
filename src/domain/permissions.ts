@@ -1,4 +1,4 @@
-import { isNewPin, PIN_LENGTH, WORK_EMAIL } from '../../supabase/functions/_shared/guard.ts'
+import { isNewPin, isWeakPin, PIN_LENGTH, WEAK_PIN, WORK_EMAIL } from '../../supabase/functions/_shared/guard.ts'
 import type { CarStatus, Role, Staff, Task } from './types.ts'
 
 /**
@@ -167,10 +167,14 @@ export function ownWorkEmailProblem(me: Staff, targetId: string): string | null 
   return isAdmin(me) ? ADMIN_PROBLEM : OWN_EMAIL_PROBLEM
 }
 
-/** Change PIN: exactly PIN_LENGTH (8) digits, typed the same twice, and not the PIN they have now. manage-staff checks it again. */
+/**
+ * A new PIN (Change PIN, Forgot PIN, setup): exactly PIN_LENGTH (8) digits, typed the same twice, not the PIN they have
+ * now, and not a date, a repeat or a run. The functions check it again.
+ */
 export function newPinProblem(newPin: string, again: string, oldPin: string): string | null {
   if (!isNewPin(newPin)) return `A PIN is ${PIN_LENGTH} numbers.`
   if (newPin !== again) return "The new PINs don't match."
   if (newPin === oldPin) return "That's your PIN now. Choose a different one."
+  if (isWeakPin(newPin)) return WEAK_PIN
   return null
 }

@@ -3,6 +3,13 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { argsProblem, loginProblem, nameFor, pinProblem, projectFor } from './create-admin.mjs'
+import { isWeakPin } from '../supabase/functions/_shared/guard.ts'
+
+test('uses the shared weak-PIN rule from guard.ts, not a copy of its own', async () => {
+  const script = await import('./create-admin.mjs')
+  assert.equal(script.isWeakPin, undefined)
+  assert.equal(isWeakPin('12345678'), true)
+})
 
 const pepper = 'p'.repeat(40)
 const digest = createHash('sha256').update(pepper).digest('hex')

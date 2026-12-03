@@ -69,6 +69,62 @@ export const isSignInPin = (pin: unknown): pin is string =>
 /** A new, reset or changed PIN: exactly PIN_LENGTH numbers. */
 export const isNewPin = (pin: unknown): pin is string => typeof pin === 'string' && new RegExp(`^[0-9]{${PIN_LENGTH}}$`).test(pin)
 
+/** The words for a weak new PIN. Never repeat the PIN. */
+export const WEAK_PIN = `Pick a random ${PIN_LENGTH}-number PIN, not a date, a repeat or a run.`
+
+/**
+ * True for 8 numbers that read as a date (DDMMYYYY, MMDDYYYY or YYYYMMDD, years 1900 to 2099), a repeat or a run.
+ * The one copy: the app's newPinProblem, the PIN functions and scripts/create-admin.mjs all use it.
+ */
+export function isWeakPin(pin: string): boolean {
+  const n = (from: number, to: number) => Number(pin.slice(from, to))
+  const date = (day: number, month: number, year: number) => day >= 1 && day <= 31 && month >= 1 && month <= 12 && year >= 1900 && year <= 2099
+  if (date(n(0, 2), n(2, 4), n(4, 8)) || date(n(2, 4), n(0, 2), n(4, 8)) || date(n(6, 8), n(4, 6), n(0, 4))) return true
+  // One digit 8 times is also a 2-number block four times.
+  if (pin.slice(0, 4) === pin.slice(4) || pin === pin.slice(0, 2).repeat(4)) return true
+  // Straight runs up or down, wrapping past 9 or 0 (90123456).
+  const steps = [...pin].slice(1).map((d, i) => (Number(d) - Number(pin[i]) + 10) % 10)
+  return steps.every((s) => s === 1) || steps.every((s) => s === 9)
+}
+
+/** A setup code (Phase 24) is this many symbols, shown as XXXX-XXXX. */
+export const SETUP_CODE_LENGTH = 8
+
+/** 31 symbols with no 0, O, 1, I or L, so a code read aloud or off a screen can't be misread. 31^8 is about 8.5 x 10^11. */
+export const SETUP_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+
+/** The last whole multiple of 31 below 256: bytes at or past it are thrown away so no symbol comes up more often. */
+export const SETUP_CODE_BYTE_LIMIT = Math.floor(256 / SETUP_CODE_ALPHABET.length) * SETUP_CODE_ALPHABET.length
+
+/** A new random setup code, XXXX-XXXX, from the platform's secure random numbers. */
+export function newSetupCode(random: (buf: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> = (buf) => crypto.getRandomValues(buf)): string {
+  const buf = new Uint8Array(SETUP_CODE_LENGTH)
+  let code = ''
+  while (code.length < SETUP_CODE_LENGTH) {
+    for (const byte of random(buf)) {
+      if (byte < SETUP_CODE_BYTE_LIMIT && code.length < SETUP_CODE_LENGTH) code += SETUP_CODE_ALPHABET[byte % SETUP_CODE_ALPHABET.length]
+    }
+  }
+  return `${code.slice(0, 4)}-${code.slice(4)}`
+}
+
+/** A typed setup code as its 8 symbols (upper case, spaces and hyphens dropped), or null when it can't be one. */
+export function readSetupCode(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 32) return null
+  const code = value.toUpperCase().replace(/[\s-]/g, '')
+  return code.length === SETUP_CODE_LENGTH && [...code].every((ch) => SETUP_CODE_ALPHABET.includes(ch)) ? code : null
+}
+
+/**
+ * How a setup code is stored (private.pin_reset_tokens.token_hash): keyed, unlike the 256-bit link tokens, so a copy of
+ * the database can't be searched for a short code. The key is the service-role key. Throws for a value that isn't a code.
+ */
+export async function setupCodeHash(code: string, key: string): Promise<string> {
+  const read = readSetupCode(code)
+  if (!read) throw new Error('Not a setup code.')
+  return keyedHash(`setup:${read}`, key)
+}
+
 /** The words for a refused new PIN. TAKEN says nothing about whose PIN it is. */
 export const NEW_PIN_SHAPE = `A PIN is ${PIN_LENGTH} numbers.`
 export const PIN_TAKEN = 'Choose a different PIN.'

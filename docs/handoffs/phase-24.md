@@ -46,13 +46,13 @@ The scoped design was: new `issue_setup_code` and `set_first_pin` functions, new
 ## Security design
 
 ### The code
-- 8 characters from 32 symbols: `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0, O, 1, I or L), shown as `XXXX-XXXX`. 32^8 is about 1.1 x 10^12 (40 bits). Made with `crypto.getRandomValues`, rejecting values that would bias the pick (like `newSignInCode`).
+- 8 characters from 31 symbols: `ABCDEFGHJKMNPQRSTUVWXYZ23456789` (no 0, O, 1, I or L; that is 23 letters and 8 digits, not 32 as first written), shown as `XXXX-XXXX`. 31^8 is about 8.5 x 10^11 (39 bits). Made with `crypto.getRandomValues`, throwing away bytes from 248 up so every symbol is equally likely (`newSetupCode` in `_shared/guard.ts`). Stored as `setupCodeHash(code, service key)`, which is `keyedHash('setup:' + readSetupCode(code))`.
 - Typed with no name or email beside it, so a reply can't say whether a login exists or is set up. Upper-cased, with spaces and hyphens stripped, before checking.
 - Stored only as a keyed hash. Returned once, in the `manage-staff` reply body to the manager who asked. Never logged, never stored by the app, never in `task_log` (that records only `setup_code` or `pin_reset` for the person).
 
 ### Guessing
 - Every wrong code is a try in `private.pin_tries` for the caller's address (through `pin_reset_use`'s `expired` outcome): 5 per 15 minutes, 20 for a trusted address, 3 when the address can't be read. Turnstile on every try.
-- With at most about 10 live codes at once, each guess has roughly a 1 in 10^11 chance. A million guesses (a million robot checks, from thousands of addresses) still gives about 1 in 100,000. No shop-wide cap is added (open question 10).
+- With at most about 10 live codes at once, each guess has roughly a 1 in 10^11 chance. A million guesses (a million robot checks, from thousands of addresses) still gives about 1 in 85,000. No shop-wide cap is added (open question 10).
 - A code holder can test at most 3 PINs that are already someone else's ("Choose a different PIN.") before the code is voided. That is the same exposure Forgot PIN and Change PIN have today.
 
 ### Who can make a code
