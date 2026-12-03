@@ -397,3 +397,8 @@ Karlos accepted every recommendation below. The one change is the wording in que
 - Live: nothing (by rule).
 - The local stack (no Docker on this PC): GoTrue's handling of a user made with no password, and of `''`, was unverified until slice 2 ran on the dev server. Now checked: see Risks.
 - Typecheck and tests were not run (docs-only change).
+
+## Release note (4 Dec 2026)
+- PR #47 is merged at `cd18c28`.
+- Live steps 1 to 9 were done on 4 Dec 2026 (NZ time), each with Karlos's OK: both migrations applied, the three PIN functions deployed, production deployed, a setup code proved on live by Karlos, and every PIN except the admin's cleared (8 logins now show Not set up; the admin is unchanged).
+- Still to do: step 10, Karlos gives RJ and Tracy their setup codes. The "Phase 24 done" note is added after that.

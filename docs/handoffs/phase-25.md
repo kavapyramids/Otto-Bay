@@ -378,13 +378,17 @@ Held until Phase 24 was merged (both replace `private.car_note_file_guard()`). T
 - Reading and deleting are unchanged: live staff read every note and photo; managers, general managers and the admin delete notes and files. Nothing in SQL deletes a storage object.
 
 **The migration, in plain words** (`supabase/migrations/20261213000000_note_photos_later.sql`, one file, pure ASCII, not written to run twice, waits at most 5 seconds for a lock):
-1. Adds `added_by`, fills it from each note's author, then makes it required.
-2. Replaces the upload policy's check (`private.car_note_upload_ok`): the file name the app makes, a note that exists, the caller is live staff, the note has fewer than 3 listed photos, the caller has at most 1 unlisted file of their own in that note's folder, and fewer than 20 files today.
-3. Replaces the file guard (same function, same trigger) with the same rules, checked again under a lock as the file is written: the uploader is whoever owns the file (owner and owner_id must agree), must be a staff row and turned on; the note must exist. Updates and overwrites are still refused, and the 2 MB JPEG check is unchanged.
+1. Adds `added_by`, fills it from each note's author, then makes it required, with an index on it (staff rows are looked up by it).
+2. Replaces the upload policy's check (`private.car_note_upload_ok`): the file name the app makes, a note that exists, the caller is live staff, the note has fewer than 3 listed photos, the caller has at most 1 unlisted file of their own **from today** (yard time) in that note's folder, and fewer than 20 files today.
+3. Replaces the file guard (same function, same trigger) with the same rules, checked again under a lock as the file is written: the uploader is whoever owns the file (owner and owner_id must agree), must be a staff row and turned on; the note must exist. A third unlisted file of today has its own refusal: "Two of your photos for this note didn't finish today. Try again tomorrow or ask a manager." Updates and overwrites are still refused, and the 2 MB JPEG check is unchanged.
 4. Replaces `add_car_note_photo`: any live staff member, any note; at most 3; only a file **the caller** uploaded can be listed (so nobody lists someone else's leftover); records `added_by`.
 5. Makes `car_notes_for` again with the new `photo_added_by` column (a new column changes its result type), and gives back only `authenticated`'s right to run it.
 
-**Leftover files.** The old cap was 4 files a folder (3 photos and one retry). With anyone uploading, one person could fill that and block the note for everyone, so it is now **2 unlisted files a person a folder**: an upload whose listing failed, and one retry. A folder holds at most 3 listed photos plus 2 files for each person who tried. Leftovers go when a manager deletes the note, as before.
+**Leftover files.** The old cap was 4 files a folder (3 photos and one retry). With anyone uploading, one person could fill that and block the note for everyone, so it is now **2 unlisted files a person a folder a day**: an upload whose listing failed, and one retry. Only today's count, because only managers may delete a car-note file: a groomer's or sales person's own clean-up of a failed upload does nothing, so a count over all time would block them on that note for good. The block ends at yard midnight, and the 20-a-day cap still bounds the bucket. A folder gains at most 3 listed photos plus 2 files a person a day. Leftovers go when a manager deletes the note, as before.
+
+**Accepted risks.**
+- A signed upload link made before a session ended can still drop files into a note's folder until the link expires, up to the caps above (2 unlisted a person a note a day, 20 a day). Turning the login off stops it (the guard checks the owner is turned on as the file is written).
+- Any staff member can fill a note to 3 photos, and only a manager deleting the note removes them. That is the rule as decided; a wrong photo means a manager deletes the note and someone writes it again.
 
 **The upload policy keeps its old name**, "the author uploads car note photos": renaming a policy on `storage.objects` needs its owner, which a migration isn't. Its definition is unchanged (it calls the function, which now says who may upload).
 
@@ -393,12 +397,13 @@ Held until Phase 24 was merged (both replace `private.car_note_file_guard()`). T
 - At 3 the button is gone and a short line says "This note has 3 photos, the most it takes."
 - Under the photos: "Photos by Eyad, Rosie" (each name once, in photo order).
 - The demo store keeps the same rules (any staff, 3 a note, 20 a day counted by who added them) and records who added each photo.
-- Refusals are the database's own words (`P0001` and `42501` with a message), so they show through `dbErrorWords`.
+- What a failed photo shows: refusals raised by the database functions and the file guard (`P0001`, and `42501` with a message, such as "Up to 3 photos a note.") show in their own words through `dbErrorWords`. The upload policy's refusal has no words of its own (Storage's "new row violates row-level security policy"), so it shows "Something went wrong. Try again." Where the cause can be known it is said instead: after a failure the list reloads, and if the note is now full (someone else's photos landed meanwhile) there is no Retry, just "1 photo didn't upload. This note has 3 photos, the most it takes."
+- A failed photo on a saved note keeps the saved-note words after a second failure ("1 photo didn't upload.", never "The note is saved, but"). Focus goes to Retry when photos wait, back to that note's Add photo after one goes in (the heading once the note is full), and to Add a note after Skip (the heading on a car that has left the yard). Add a note is disabled while an upload runs.
 - `src/domain/carNotes.ts`: `notePhotoRoom`, `NOTE_FULL_WORDS`, `photoAddedBy` on `CarNote`; the window and author words are gone. `src/data/database.types.ts` regenerated on the dev server's local stack.
 
 **Checks (4 Dec 2026).**
-- Dev server's local stack (CLI 3.5.0): `supabase db reset` applied every migration; `supabase test db` 10 files, **1548 tests, all pass** (`car_notes.test.sql` and `car_note_file_guard.test.sql` rewritten for the new rules: author and non-author upload and listing for a groomer, sales, a manager, a general manager and the admin; no window on a 30-day-old note; a turned-off login on their own note and someone else's; a login with no staff row; the 3 cap; the 2-unlisted-a-person cap and that someone else's leftovers don't block; the 20-a-day cap; `added_by` recorded, required and back-filled by the migration's own statement; `photo_added_by` order and the admin's " (KP)"; read and delete policies unchanged; grants).
-- `check-car-note-files.mjs` **43 of 43** (Part C: ten rounds of two people listing the third photo at once, five with uploads then listings fired together and five as two chains: every round exactly 3 listed, the other told "Up to 3 photos a note."). `check-claim-race.mjs` 3 of 3. Not run: `check-setup-code.mjs`, `check-email-code.mjs` and `check-clear-pins.mjs` (they need the Edge Functions served with a scratch env file and test Phase 24's PIN code, which this change doesn't touch).
+- Dev server's local stack (CLI 3.5.0): `supabase db reset` applied every migration; `supabase test db` 10 files, **1557 tests, all pass** (after the review fixes: yesterday's leftovers don't block and two of today's do, with the new words; the `added_by` index; an ended session calling `add_car_note_photo` is refused) (`car_notes.test.sql` and `car_note_file_guard.test.sql` rewritten for the new rules: author and non-author upload and listing for a groomer, sales, a manager, a general manager and the admin; no window on a 30-day-old note; a turned-off login on their own note and someone else's; a login with no staff row; the 3 cap; the 2-unlisted-a-person cap and that someone else's leftovers don't block; the 20-a-day cap; `added_by` recorded, required and back-filled by the migration's own statement; `photo_added_by` order and the admin's " (KP)"; read and delete policies unchanged; grants).
+- `check-car-note-files.mjs` **46 of 46** (new: a groomer's own remove of two failed uploads leaves both files, a third that day is refused with the new words, and once those files are a day old the next goes in; Part C: ten rounds of two people listing the third photo at once, five with uploads then listings fired together and five as two chains: every round exactly 3 listed, the other told "Up to 3 photos a note."). `check-claim-race.mjs` 3 of 3. Not run: `check-setup-code.mjs`, `check-email-code.mjs` and `check-clear-pins.mjs` (they need the Edge Functions served with a scratch env file and test Phase 24's PIN code, which this change doesn't touch).
 - App, on the dev server at `731108b` (`check.sh phase-25-yard-map all`): typecheck PASS; lint PASS (0 errors, 6 warnings: the 2 known in `src/state.tsx` and 4 in the mock-up script `mockups/round-2/src/gen.mjs` from slice 6); unit PASS 1207 of 1207; build PASS; end-to-end PASS 208 passed, 8 skipped (including the new "anyone adds photos to someone else's note later" test).
 - Screenshots (phone 390 by 844, light, viewport only): `docs/handoffs/screens/phase-25/build/note-photo-add-phone-light.png` (Add photo on a note with room) and `docs/handoffs/screens/phase-25/build/note-photo-full-phone-light.png` (a full note: "Photos by" and the full line).
 
@@ -407,22 +412,20 @@ Each step needs Karlos's OK **by the name in bold**, for that step only. Nothing
 
 | # | Say this to approve | What it does | Check afterwards |
 |---|---|---|---|
-| 1 | **"Read-only note photos check"** | The read-only query below, on live. Nothing changes. | `last_migration` is `20261212000000`, `added_by_column` 0, `guard` true, `upload_policy` 1, `notes_on` true, and `photos` equals `photos_with_note`. Anything else: stop and ask. |
-| 2 | **"Apply the note photos migration"** | `20261213000000_note_photos_later.sql`, once, MD5 `95f9e86af2a0cc9e61823dd175cfa2e7`, 10904 bytes, checked first against the repo file. | Step 3 at once. |
+| 1 | **"Read-only note photos check"** | The read-only query below, on live. Nothing changes. | `switches_gone` true (Phase 24's last migration is in: no `private.settings`, no `public.reset_demo()`), `added_by_column` 0 (this one isn't yet), `guard` true, `upload_policy` 1, `notes_on` true. Anything else: stop and ask. |
+| 2 | **"Apply the note photos migration"** | `20261213000000_note_photos_later.sql`, once, MD5 `fc847d0f95bbbdd51658ccfdeb2d3c42`, 11683 bytes, checked first against the repo file. | Step 3 at once. |
 | 3 | **"Read-only check after the note photos migration"** | The second read-only query below. | `without_added_by` 0, `not_author` 0, `reads_added_by` true, `staff_can_read` true, `anon_can_read` false, `notes_on` true. |
 | 4 | **"Merge and production deploy"** | Karlos merges the PR, then OKs the deploy through the Vercel API as usual (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, target `production`). | `/`, `/office`, `/groomer` load. On the Map, a car's Damage notes load; signed in as someone who didn't write a note, Add photo on it adds a photo and "Photos by" names them; a note with 3 photos says it is full. |
 
 Step 1 (read-only):
 ```sql
-select (select max(version) from supabase_migrations.schema_migrations) as last_migration,
+select to_regclass('private.settings') is null and to_regprocedure('public.reset_demo()') is null as switches_gone,
        (select count(*) from information_schema.columns
         where table_schema = 'public' and table_name = 'car_note_photos' and column_name = 'added_by') as added_by_column,
        to_regprocedure('private.car_note_file_guard()') is not null as guard,
        (select count(*) from pg_policies where schemaname = 'storage' and tablename = 'objects'
         and policyname = 'the author uploads car note photos') as upload_policy,
-       private.car_notes_on() as notes_on,
-       (select count(*) from public.car_note_photos) as photos,
-       (select count(*) from public.car_note_photos p join public.car_notes n on n.id = p.note_id) as photos_with_note;
+       private.car_notes_on() as notes_on;
 ```
 
 Step 3 (read-only):

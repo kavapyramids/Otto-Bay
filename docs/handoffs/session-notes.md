@@ -1,8 +1,22 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 4 Dec 2026, after Phase 24 went live and the Phase 25 PR opened (see "4 Dec 2026"). Before that: 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
-## 3 Dec 2026 (evening): Phase 24 built, waiting for review (newest; where it differs from anything below, this wins)
+## 4 Dec 2026: Phase 24 live, Phase 25 PR open (newest; where it differs from anything below, this wins)
+- **Phase 24 (onboarding) is merged and live.** PR #47 merged at `cd18c28`. Live steps 1 to 9 were done on 4 Dec 2026 (NZ time): both migrations applied, the three PIN functions deployed, production deployed, a setup code proved on live by Karlos, and every PIN except the admin's cleared (8 logins now show Not set up; the admin is unchanged). **Still to do: step 10,** Karlos signs in as the admin and gives RJ and Tracy their setup codes. Phase 24's done note waits for that.
+- **Karlos's decisions of 4 Dec 2026:**
+  - PRs are opened and merged in phase order (Phase 25 before Phase 26).
+  - Heavy checks (the full test runs, end-to-end, the local database stack) run on the dev server, not the PC.
+  - The calendar heading stays outside the inverted panel.
+  - Damage-note photos: any staff member adds a photo to any note, at any time, at most 3 a note in total ("anyone can add a photo or add a note", "3 photos per note, not per user, just in total").
+- **Phase 25 (yard map redesign, plus adding photos to a note later)** is reviewed and its PR is open. Its migration `20261213000000_note_photos_later.sql` must be applied to live **before** the merge and deploy, each step with Karlos's OK by name (`phase-25.md`, live steps).
+- **Phase 26 is built and reviewed;** its PR waits until Phase 25 is merged.
+- **Open questions for Karlos:**
+  - Layout editor: should a tap on an empty bay only select its section (now it also marks the bay)?
+  - Layout editor: is one bay per arrow tap the right move step?
+  - Should Add photo show on the notes of cars that have left the yard (it does now)?
+
+## 3 Dec 2026 (evening): Phase 24 built, waiting for review
 - **Phase 24 (onboarding) is built on `phase-24-onboarding`, not merged and nothing live.** First sign-in is a single-use setup code (8 characters from a 31-symbol alphabet, shown `XXXX-XXXX`, 30 minutes, stored only as a keyed hash). Tracy, RJ or the admin shows it from the Staff page; the person makes their own 8-number PIN at `/setup`. Managers never see a PIN. The button says "Setup code" for people who are not set up and "Reset PIN" for everyone else.
 - **One weak-PIN rule for everyone** (`isWeakPin` in `_shared/guard.ts`); PINs are exactly 8 numbers; `LEGACY_RAW_PINS` is off and `SIGN_IN_PIN_MIN` is 8.
 - **Slice 7 migration `20261212000000_remove_switches.sql`:** the demo switch and the car notes switch are gone. Car notes are on while the guard trigger and bucket are correct. `check-live.mjs` is deleted.
