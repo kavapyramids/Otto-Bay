@@ -74,8 +74,8 @@ export default function Staff() {
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHead title="Staff" note="Add people, change roles and give setup codes." />
-      {shown && <CodeCard key={`${shown.name}-${shown.added}`} shown={shown} onDone={() => setShown(null)} />}
-      <AddPerson onCode={setShown} />
+      {shown && <CodeCard key={shown.code} shown={shown} onDone={() => setShown(null)} />}
+      <AddPerson onCode={setShown} codeShown={shown !== null} />
       <section className="space-y-2">
         <h2 className="label">Everyone</h2>
         {[emailsProblem, notSetUpProblem].map(
@@ -94,6 +94,7 @@ export default function Staff() {
               email={emails?.[person.id] ?? null}
               emailsReady={emails !== null && !emailsProblem}
               notSetUp={notSetUp?.includes(person.id) ?? false}
+              setUpKnown={notSetUp !== null && !notSetUpProblem}
               codeShown={shown !== null}
               onCode={setShown}
             />
@@ -104,10 +105,15 @@ export default function Staff() {
   )
 }
 
-/** The setup code for one person, large enough to read aloud: shown once, gone from memory on Done. Never stored anywhere. */
+/**
+ * The setup code for one person, large enough to read aloud: shown once, gone from memory on Done, never shown again.
+ * The database keeps only a keyed hash of it. Focus moves to the card when it appears, so a screen reader reads it.
+ */
 export function CodeCard({ shown, onDone }: { shown: ShownCode; onDone: () => void }) {
   const { name, code } = shown
   const [copy, setCopy] = useState<'idle' | 'done' | 'failed'>('idle')
+  const cardRef = useRef<HTMLDivElement>(null)
+  useEffect(() => cardRef.current?.focus(), [])
   // No clipboard (an old browser, or an insecure page): no button at all.
   const canCopy = typeof navigator !== 'undefined' && !!navigator.clipboard?.writeText
   async function copyCode() {
@@ -118,8 +124,13 @@ export function CodeCard({ shown, onDone }: { shown: ShownCode; onDone: () => vo
       setCopy('failed')
     }
   }
+  /** Done: if the code was copied, best-effort clear the clipboard too, so it isn't left there to paste later. */
+  function done() {
+    if (copy === 'done') navigator.clipboard.writeText('').catch(() => {})
+    onDone()
+  }
   return (
-    <div role="status" className="space-y-3 rounded-md border-2 border-brand bg-surface p-4">
+    <div ref={cardRef} tabIndex={-1} role="status" className="space-y-3 rounded-md border-2 border-brand bg-surface p-4 outline-none">
       <p className="font-semibold">{shown.added ? `${name} is added.` : `${name}'s old PIN has stopped working.`}</p>
       <p className="font-display text-xl font-semibold">Give {name} this setup code:</p>
       <p role="img" aria-label={`Setup code ${code.split('-').map((half) => [...half].join(' ')).join(', ')}`} className="font-mono text-4xl font-bold tracking-[0.15em] select-all sm:text-5xl">
@@ -139,7 +150,7 @@ export function CodeCard({ shown, onDone }: { shown: ShownCode; onDone: () => vo
         It works once and lasts {CODE_MINUTES} minutes. {name} taps <strong>First time here?</strong> on the sign-in screen, types this code and chooses their own PIN.
       </p>
       <p className="text-sm text-ink-muted">It shows only now. If it runs out or gets lost, give {name} a new one.</p>
-      <button type="button" onClick={onDone} className={BTN_MAIN}>
+      <button type="button" onClick={done} className={BTN_MAIN}>
         Done
       </button>
     </div>
@@ -162,7 +173,7 @@ async function showCode(write: Promise<{ state: AppState; code: string }>, onCod
 }
 
 /** The add form. With `role` set (the Groomers panel passes 'groomer') the role picker goes and the role is fixed. */
-export function AddPerson({ onCode, role: fixedRole }: { onCode: (shown: ShownCode) => void; role?: Role }) {
+export function AddPerson({ onCode, codeShown = false, role: fixedRole }: { onCode: (shown: ShownCode) => void; codeShown?: boolean; role?: Role }) {
   const { state, act, busy } = useApp()
   const me = useMe()
   const [problem, setProblem] = useState<string | null>(null)
@@ -199,7 +210,8 @@ export function AddPerson({ onCode, role: fixedRole }: { onCode: (shown: ShownCo
             </select>
           </label>
         )}
-        <button type="submit" className={BTN_MAIN} disabled={busy}>
+        {/* Off while a code is showing, so a second code can't replace it before it is read out. */}
+        <button type="submit" className={BTN_MAIN} disabled={busy || codeShown}>
           {busy ? 'Saving…' : 'Add'}
         </button>
       </div>
@@ -220,11 +232,13 @@ interface RowProps {
   emailsReady: boolean
   /** No PIN yet: the button says Setup code, and the row says Not set up. Anyone else gets Reset PIN. */
   notSetUp: boolean
+  /** Whether notSetUp can be trusted yet: false while it loads or when it couldn't be read. */
+  setUpKnown: boolean
   codeShown: boolean
   onCode: (shown: ShownCode) => void
 }
 
-function StaffRow({ person, email, emailsReady, notSetUp, codeShown, onCode }: RowProps) {
+function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, codeShown, onCode }: RowProps) {
   const { state, act, busy, authKind } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
@@ -324,14 +338,17 @@ function StaffRow({ person, email, emailsReady, notSetUp, codeShown, onCode }: R
                     </Link>
                   )
                 ) : (
+                  // Until we know whether they have a PIN, the button can't say which, so it is off and says why.
                   <button
                     type="button"
                     className={ROW_BTN}
-                    disabled={codeShown}
+                    disabled={codeShown || !setUpKnown}
                     onClick={askCode}
-                    aria-label={notSetUp ? `Give ${person.name} a setup code` : `Reset ${person.name}'s PIN`}
+                    aria-label={
+                      !setUpKnown ? `${person.name}'s PIN: can't tell yet whether they are set up` : notSetUp ? `Give ${person.name} a setup code` : `Reset ${person.name}'s PIN`
+                    }
                   >
-                    {notSetUp ? 'Setup code' : 'Reset PIN'}
+                    {!setUpKnown ? 'PIN' : notSetUp ? 'Setup code' : 'Reset PIN'}
                   </button>
                 )}
                 <button type="button" className={`${ROW_BTN} col-start-3`} onClick={askOff} aria-label={`${off} ${person.name}`}>
@@ -417,7 +434,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, codeShown, onCode }: R
               : `Reset ${person.name}'s PIN? Their PIN stops working straight away, and they choose a new one with a setup code you'll see once.`}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void giveCode()} disabled={busy} autoFocus>
+            <button type="button" className={BTN_MAIN} onClick={() => void giveCode()} disabled={busy || codeShown} autoFocus>
               {busy ? 'Saving…' : notSetUp ? 'Setup code' : 'Reset PIN'}
             </button>
             <button type="button" className={BTN} onClick={keep}>

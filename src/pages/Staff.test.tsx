@@ -5,10 +5,12 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
+import { ADDED_NO_CODE } from '../../supabase/functions/manage-staff/logic.ts'
 import { STAFF } from '../data/seed.ts'
+import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { ADMIN } from '../domain/fixtures.ts'
 import type { AppState, DataStore } from '../data/store.ts'
-import { AppProvider } from '../state.tsx'
+import { AppProvider, useApp } from '../state.tsx'
 import ChangePin from './ChangePin.tsx'
 import Staff from './Staff.tsx'
 
@@ -141,9 +143,67 @@ describe('Setup code the first time, Reset PIN after that', () => {
     expect((screen.getByRole('button', { name: "Reset Eyad's PIN" }) as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it("says so when it can't tell who is not set up", async () => {
+  it("says so when it can't tell who is not set up, and the PIN buttons are off with the reason (never 'Reset PIN')", async () => {
     renderPage(<Staff />, notYet([], { notSetUp: async () => Promise.reject(new Error('Nope.')) }))
     expect((await screen.findByText("Couldn't tell who is not set up. Nope.")).getAttribute('role')).toBe('alert')
+    const pin = screen.getByRole('button', { name: "Rosie's PIN: can't tell yet whether they are set up" }) as HTMLButtonElement
+    expect(pin.disabled).toBe(true)
+    expect(pin.textContent).toBe('PIN')
+    expect(screen.queryByRole('button', { name: "Reset Rosie's PIN" })).toBeNull()
+  })
+
+  it('while it is still finding out who is set up, the PIN buttons are off too', async () => {
+    renderPage(<Staff />, notYet([], { notSetUp: () => new Promise<string[]>(() => {}) }))
+    const pin = (await screen.findByRole('button', { name: "Rosie's PIN: can't tell yet whether they are set up" })) as HTMLButtonElement
+    expect(pin.disabled).toBe(true)
+    expect(screen.queryByText(/PIN stops working/)).toBeNull()
+  })
+
+  it('Add is off while a code is showing, and the card takes focus', async () => {
+    renderPage(<Staff />, notYet(['rosie']))
+    await instant().click(await screen.findByRole('button', { name: 'Give Rosie a setup code' }))
+    await instant().click(screen.getByRole('button', { name: 'Setup code' }))
+    const card = (await screen.findByText('Give Rosie this setup code:')).closest('[role="status"]')
+    expect(document.activeElement).toBe(card)
+    expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true)
+    await instant().click(screen.getByRole('button', { name: 'Done' }))
+    expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('Done after Copy clears the clipboard too (best effort)', async () => {
+    // user-event puts its own clipboard in place for the test, so one setup is used throughout.
+    const user = instant()
+    renderPage(<Staff />, notYet(['rosie']))
+    await user.click(await screen.findByRole('button', { name: 'Give Rosie a setup code' }))
+    await user.click(screen.getByRole('button', { name: 'Setup code' }))
+    await user.click(await screen.findByRole('button', { name: 'Copy' }))
+    await screen.findByText('Copied')
+    expect(await navigator.clipboard.readText()).toBe('K7QM-3XWP')
+    await user.click(screen.getByRole('button', { name: 'Done' }))
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe(''))
+  })
+
+  it('an add whose code did not come through says the person is added and to tap Setup code', async () => {
+    const addStaff = vi.fn(async () => {
+      throw new SavedNotRefreshed({}, ADDED_NO_CODE)
+    })
+    /** The app's banner (App.tsx shows useApp().error). */
+    function Banner() {
+      return <p>{useApp().error}</p>
+    }
+    renderPage(
+      <>
+        <Banner />
+        <Staff />
+      </>,
+      notYet([], { addStaff }),
+    )
+    const name = await screen.findByLabelText('First name')
+    await instant().type(name, 'Ana')
+    await instant().click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText(ADDED_NO_CODE)).toBeTruthy()
+    expect(screen.queryByText('Give Ana this setup code:')).toBeNull()
+    expect((name as HTMLInputElement).value).toBe('')
   })
 
   it('every row action is one size: a 44px-high button filling its column, on a three-column grid', async () => {
@@ -283,6 +343,19 @@ describe('Change PIN', () => {
     expect(changePin).toHaveBeenCalledWith('58203917', '59372816', undefined)
     expect((await screen.findByText('Your PIN is changed.')).getAttribute('role')).toBe('status')
   }, 15_000) // types two forms slowly: the default 5 s is too tight when every test file runs at once
+
+  it('Suggest a PIN fills the two new boxes, never the PIN now', async () => {
+    const changePin = vi.fn(async () => {})
+    renderPage(<ChangePin />, pinBackend(changePin))
+    const user = instant()
+    await user.type(await screen.findByLabelText('Your PIN now'), '58203917')
+    await user.click(screen.getByRole('button', { name: 'Suggest a PIN' }))
+    const pin = (screen.getByLabelText('New PIN', { exact: true }) as HTMLInputElement).value
+    expect((screen.getByLabelText('New PIN again') as HTMLInputElement).value).toBe(pin)
+    expect((screen.getByLabelText('Your PIN now') as HTMLInputElement).value).toBe('58203917')
+    await user.click(screen.getByRole('button', { name: 'Change PIN' }))
+    expect(changePin).toHaveBeenCalledWith('58203917', pin, undefined)
+  })
 
   it("shows the server's words when the PIN now is wrong", async () => {
     renderPage(<ChangePin />, pinBackend(async () => Promise.reject(new Error("Your PIN now didn't match. Try again."))))

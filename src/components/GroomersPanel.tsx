@@ -18,14 +18,14 @@ export default function GroomersPanel() {
 
   return (
     <section aria-label="Groomers" className="space-y-3">
-      {shown && <CodeCard shown={shown} onDone={() => setShown(null)} />}
+      {shown && <CodeCard key={shown.code} shown={shown} onDone={() => setShown(null)} />}
       <ul className="divide-y divide-line rounded-md border border-line bg-surface">
         {groomers.map((g) => (
           <GroomerRow key={g.id} groomer={g} status={rows.get(g.id) ?? `${g.name}: off`} />
         ))}
         {groomers.length === 0 && <li className="p-3 text-ink-muted">No groomers on the board.</li>}
       </ul>
-      <AddPerson onCode={setShown} role="groomer" />
+      <AddPerson onCode={setShown} codeShown={shown !== null} role="groomer" />
     </section>
   )
 }
