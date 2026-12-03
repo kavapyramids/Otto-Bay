@@ -241,3 +241,40 @@ describe('Email me a code', () => {
     expect(screen.getByRole('heading', { name: 'Please enter your staff PIN' })).toBeTruthy()
   })
 })
+
+describe('First time here? (Phase 24)', () => {
+  it('links to the setup screen from the sign-in screen, beside Forgot your PIN?', () => {
+    renderHome(signedOut(async () => {}))
+    expect(screen.getByRole('link', { name: 'First time here?' }).getAttribute('href')).toBe('/setup')
+    expect(screen.getByRole('button', { name: 'Forgot your PIN?' })).toBeTruthy()
+  })
+
+  it('is on the demo list too', async () => {
+    const backend = signedOut(async () => {})
+    backend.auth.kind = 'pick'
+    renderHome(backend)
+    expect((await screen.findByRole('link', { name: 'First time here?' })).getAttribute('href')).toBe('/setup')
+  })
+
+  const withNotice = (notice: unknown) =>
+    render(
+      <AppProvider backend={signedOut(async () => {})}>
+        <MemoryRouter initialEntries={[{ pathname: '/', state: { notice } }]}>
+          <Home />
+        </MemoryRouter>
+      </AppProvider>,
+    )
+
+  it('shows the PIN-set line after setup, and nothing else the state carries', () => {
+    withNotice('PIN set. Sign in with it now.')
+    expect(screen.getByRole('status').textContent).toBe('PIN set. Sign in with it now.')
+    cleanup()
+    withNotice('Something I made up')
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('shows no notice on a plain visit', () => {
+    renderHome(signedOut(async () => {}))
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+})

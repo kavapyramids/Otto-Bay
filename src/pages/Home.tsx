@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Navigate, useLocation } from 'react-router'
+import { Link, Navigate, useLocation } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
@@ -10,21 +10,35 @@ import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { safeReturnPath } from '../lib/returnPath.ts'
 import { words } from '../lib/words.ts'
+import { SET_UP_DONE } from './SetUp.tsx'
 import { useApp } from '../state.tsx'
 
 /**
  * Sign-in. Real logins: no names before sign-in (Karlos, 22 Nov 2026), just the staff PIN, or a work email and PIN;
- * the pin-sign-in Edge Function finds the person. The demo has no PINs, so it keeps its pick-a-person screen.
+ * the pin-sign-in Edge Function finds the person. The demo has no PIN check, so it keeps its pick-a-person screen.
+ * Both have a First time here? link to the setup screen (a person with a setup code chooses their PIN there).
  */
 export default function Home() {
   const { me, authKind } = useApp()
-  const { state } = useLocation() as { state: { from?: unknown } | null }
+  const { state } = useLocation() as { state: { from?: unknown; notice?: unknown } | null }
   // A signed-out link (like the ready email's) comes back here after sign-in, but only to a path inside the app.
   if (me) return <Navigate to={safeReturnPath(state?.from) ?? (me.role === 'groomer' ? '/yards' : '/office')} replace />
-  return authKind === 'pin' ? <PinSignIn /> : <PickPerson />
+  // The setup screen sends a person back here with this one line; anything else in the state is ignored.
+  const notice = state?.notice === SET_UP_DONE ? SET_UP_DONE : null
+  return (
+    <>
+      {notice && (
+        <p role="status" className="mx-auto mb-3 max-w-sm font-semibold">
+          {notice}
+        </p>
+      )}
+      {authKind === 'pin' ? <PinSignIn /> : <PickPerson />}
+    </>
+  )
 }
 
 const LINK_BTN = 'min-h-11 text-sm font-semibold text-ink-muted underline underline-offset-4 hover:text-ink'
+const LINK_A = `inline-flex items-center ${LINK_BTN}`
 
 function PinSignIn() {
   const [view, setView] = useState<'sign-in' | 'forgot' | 'code'>('sign-in')
@@ -345,6 +359,9 @@ function SignInForm({ onForgot, onCode }: { onForgot: () => void; onCode: (email
         <button type="button" onClick={onForgot} className={LINK_BTN}>
           Forgot your PIN?
         </button>
+        <Link to="/setup" className={LINK_A}>
+          First time here?
+        </Link>
       </div>
     </section>
   )
@@ -417,6 +434,9 @@ function PickPerson() {
           </ul>
         </div>
       ))}
+      <Link to="/setup" className={LINK_A}>
+        First time here?
+      </Link>
     </section>
   )
 }
