@@ -51,3 +51,16 @@ The Calendar tab (`/calendar`) shows one week of booked jobs today. Replace the 
 - Days from the neighbouring months that show in the grid and are inside the booking range are dimmed but tappable; tapping one moves to that month.
 - The arrow keys select as they move (one state, no separate "focused but not selected" day), and replace the address entry so Back is not filled with days.
 - The side panel appears from 1024 px wide; tablets get the list under the grid, with the priority dots.
+
+## Built, and how
+- Date labels (`fullDayLabel`, `monthLabel`, `dayLabel`) and `stepMonth` are written by hand from the UTC fields of the noon-UTC date, not with date-fns/`TZDate`: under Playwright's fake clock `TZDate` moved every label one day, so the tests could not trust it. Same output on a real clock. The week code (`stepWeek`, `canStepBack`, `canStepForward`) is gone.
+- `MonthGrid` keeps a cursor so keys pressed while the page redraws (a held arrow) carry on from the right day, and keys its rows and cells by position so a focused button stays the same element when the month changes.
+- `focusJob` takes an optional fallback selector, so a cancelled card hands focus to the day in the grid.
+
+## Checks (3 Dec 2026)
+- `npm run typecheck`, `npm run lint` (0 errors; the 2 known warnings in `src/state.tsx`), `npm run build`: clean.
+- `npm run test`: 1089 unit tests pass (84 files).
+- `npm run test:e2e`: 184 passed, 8 skipped. The calendar spec was repeated three times at four workers with no failure.
+- Screenshots at 390 by 844 and 1280 by 800, light and dark, as a manager (Rosie) and as a groomer (Eyad), in `docs/handoffs/screens/phase-26/`.
+
+"Phase 26 done" is added here after it is merged and live.

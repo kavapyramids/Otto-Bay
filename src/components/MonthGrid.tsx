@@ -111,13 +111,13 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
         <div role="group" aria-label="Month" className="flex gap-2">
           <button type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} disabled={!canStepMonthBack(day, today)} onClick={() => stepBy(-1)}>
             <ChevronLeft className={arrow} aria-hidden />
-            Previous month
+            Previous<span className="sr-only sm:not-sr-only"> month</span>
           </button>
           <button type="button" className={`${BTN} min-h-11`} onClick={() => pick(today, false)}>
             This month
           </button>
           <button type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} disabled={!canStepMonthForward(day, today)} onClick={() => stepBy(1)}>
-            Next month
+            Next<span className="sr-only sm:not-sr-only"> month</span>
             <ChevronRight className={arrow} aria-hidden />
           </button>
         </div>
@@ -154,7 +154,7 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
                     className={`relative flex min-h-14 w-full flex-col items-center justify-between rounded-md border p-1 md:min-h-20 md:items-start md:p-1.5 ${isToday ? 'border-2 border-brand' : ''} ${tone}`}
                   >
                     <span className="text-sm font-semibold">{Number(d.slice(8))}</span>
-                    {mine > 0 && <span data-testid="mine-marker" aria-hidden className="absolute top-1 right-1 size-2.5 rounded-sm border border-surface bg-brand md:size-3" />}
+                    {mine > 0 && <span data-testid="mine-marker" aria-hidden className={`absolute top-1 right-1 size-2.5 rounded-sm border ${selected ? 'border-brand bg-on-brand' : 'border-surface bg-brand'} md:size-3`} />}
                     {jobs.length > 0 && (
                       <span aria-hidden className="inline-flex items-center gap-1 rounded-full border border-line bg-surface px-1.5 text-xs font-semibold text-ink">
                         {jobs.length}
