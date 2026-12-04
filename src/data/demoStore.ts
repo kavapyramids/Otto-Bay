@@ -1,10 +1,11 @@
 import { ALERT_SETTINGS, alertSettings, DEFAULT_ALERT_SETTINGS, yardDate } from '../../supabase/functions/_shared/alertRules.ts'
-import { newSetupCode, readSetupCode } from '../../supabase/functions/_shared/guard.ts'
-import { SETUP_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
+import { PIN_TAKEN } from '../../supabase/functions/_shared/guard.ts'
+import { newTempPassword, passwordProblem } from '../../supabase/functions/_shared/password.ts'
+import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, newPinProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, newPinProblem, pinResetProblem, tempPasswordProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
@@ -13,7 +14,7 @@ import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequ
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
-import { CAR_ACTIONS, type AppState, type CodeResult, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
+import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
 
 /** The demo's KP admin login (Phase 13), shown only with ?admin. Never in the seed or the sample data. */
 export const ADMIN: Staff = { id: 'karlos', name: 'Karlos', role: 'admin', rank: 4, shiftStatus: 'on_shift', active: true }
@@ -23,15 +24,40 @@ export const DEMO_KEY = 'groomers-bay-demo-v7'
 const KEY = DEMO_KEY
 /** Work emails and email switches, by staff id (Phase 10). Kept apart from the rest, like the staff_emails table. */
 const EMAILS_KEY = `${DEMO_KEY}-emails`
-/** Who has no PIN yet and the setup codes waiting to be used (Phase 24), kept apart like the real private tables. Sample people start set up. */
+/** Who has no password of their own yet (Phase 27's Not set up), kept apart like the real private tables. Sample people start set up. */
 const SETUP_KEY = `${DEMO_KEY}-setup`
-/** A setup code works once, for this long (the real ones last 30 minutes too). */
-const SETUP_CODE_MINUTES = 30
+/** A temporary password lasts this long, and is voided after this many wrong tries (the database's numbers). */
+const TEMP_HOURS = 48
+const TEMP_WRONG_LIMIT = 5
 
-interface SetupBook {
-  notSetUp: string[]
-  /** Plain codes: the demo has no secrets to keep. At most one per person. */
-  codes: { code: string; staffId: string; expiresAt: string }[]
+/** A refusal with the code the real pin-sign-in function would send, so demoAuth turns it into the same words (signInError). */
+export class DemoRefusal extends Error {
+  code: string
+  constructor(code: string, message = '') {
+    super(message)
+    this.code = code
+  }
+}
+
+/**
+ * The demo's sign-in checks, used by demoAuth (backend.ts). Each returns the staff id it signed in, or throws a DemoRefusal
+ * (sign-in) or the server's words (Profile).
+ */
+export interface DemoLogins {
+  /** Work email and password: their id, or 'first_time' for the right temporary password (nobody is signed in). */
+  password(email: string, password: string): string | 'first_time'
+  /** The first-time step: their own password and, if given, a PIN. Signs them in (returns their id). */
+  firstTime(email: string, temporary: string, newPassword: string, newPin: string | null): string
+  pin(pin: string): string
+  changePassword(staffId: string, oldPassword: string, newPassword: string): void
+  setPin(staffId: string, password: string, newPin: string): void
+}
+
+/** One person's demo secrets. A temporary password counts wrong tries, like the real one. */
+interface DemoSecret {
+  password?: string
+  temp?: { value: string; expiresAt: number; wrong: number }
+  pin?: string
 }
 const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }
 
@@ -94,13 +120,22 @@ function seedState(now: Date): Omit<AppState, 'photos'> {
  * Permission and task rules come from src/domain, so the Supabase version can reuse them.
  * ponytail: one device only, tabs update each other through the storage event; Supabase Realtime covers devices.
  */
-export function createDemoStore(storage: StorageLike = localStorage, now: () => Date = () => new Date(), options: { admin?: boolean } = {}): DataStore & Required<Pick<DataStore, 'reset'>> {
+export function createDemoStore(
+  storage: StorageLike = localStorage,
+  now: () => Date = () => new Date(),
+  options: { admin?: boolean } = {},
+): DataStore & Required<Pick<DataStore, 'reset'>> & { logins: DemoLogins } {
   // Photos aren't saved in demo mode: their rows and files live in memory for this session only.
   let photos: TaskPhoto[] = []
   const files = new Map<string, Blob>()
   const urls = new Map<string, string>()
   /** Photos by car note id, oldest first, with who added each and when: memory only, so a reload keeps the notes and loses the pictures. */
   const notePhotos = new Map<string, { path: string; by: string; at: string }[]>()
+  /**
+   * ponytail: passwords and PINs live in this page's memory only (never in localStorage), so a reload forgets them: the
+   * sample people have a password nobody knows and no PIN. Fine for a demo; the real ones are peppered hashes in Supabase.
+   */
+  const secrets = new Map<string, DemoSecret>()
 
   /** The demo admin (Phase 13) is added only when asked for (`options.admin`); otherwise any admin in storage is dropped. */
   const withAdminOnlyIfAsked = (state: AppState): AppState => {
@@ -142,32 +177,84 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
 
   const writeEmails = (emails: Record<string, MyProfile>) => storage.setItem(EMAILS_KEY, JSON.stringify(emails))
 
-  function readSetup(): SetupBook {
+  /** Who is Not set up. An unreadable book (or one from before Phase 27) counts as everyone set up, the same as after a reset. */
+  function readNotSetUp(): string[] {
     try {
-      const book = JSON.parse(storage.getItem(SETUP_KEY) ?? 'null') as Partial<SetupBook> | null
-      if (book && Array.isArray(book.notSetUp) && Array.isArray(book.codes)) return { notSetUp: book.notSetUp, codes: book.codes }
+      const book = JSON.parse(storage.getItem(SETUP_KEY) ?? 'null') as { notSetUp?: unknown } | null
+      if (Array.isArray(book?.notSetUp)) return book.notSetUp.filter((id): id is string => typeof id === 'string')
     } catch {
-      // Deliberate: an unreadable setup book counts as everyone set up with no codes, the same as after a reset.
+      // Deliberate: see above.
     }
-    return { notSetUp: [], codes: [] }
+    return []
   }
 
-  const writeSetup = (book: SetupBook) => storage.setItem(SETUP_KEY, JSON.stringify(book))
+  const writeNotSetUp = (ids: string[]) => storage.setItem(SETUP_KEY, JSON.stringify({ notSetUp: ids }))
 
-  /**
-   * What issue_setup_code does: replaces the person's code with a new one for 30 minutes and leaves them with no PIN.
-   * Logged setup_code for someone with no PIN yet, pin_reset for someone who had one (nobody else is told which).
-   */
-  function giveCode(state: AppState, staffId: string, targetId: string): CodeResult {
-    const book = readSetup()
-    const code = newSetupCode()
-    const expiresAt = new Date(now().getTime() + SETUP_CODE_MINUTES * 60_000).toISOString()
-    const hadPin = !book.notSetUp.includes(targetId)
-    writeSetup({
-      notSetUp: hadPin ? [...book.notSetUp, targetId] : book.notSetUp,
-      codes: [...book.codes.filter((c) => c.staffId !== targetId), { code, staffId: targetId, expiresAt }],
-    })
-    return { state: write(withLog(state, staffId, hadPin ? 'pin_reset' : 'setup_code', {})), code }
+  const secretOf = (staffId: string): DemoSecret => secrets.get(staffId) ?? {}
+  const setSecret = (staffId: string, change: DemoSecret) => secrets.set(staffId, { ...secretOf(staffId), ...change })
+
+  /** An active, non-admin login by work email (trimmed, lower case), or null: every miss gets the same reply. */
+  function byEmail(email: string): Staff | null {
+    const wanted = email.trim().toLowerCase()
+    const id = Object.entries(readEmails()).find(([, p]) => p.workEmail === wanted)?.[0]
+    return read().staff.find((s) => s.id === id && s.active && !isAdmin(s)) ?? null
+  }
+
+  /** password_sign_in: their own password, or the right live temporary one (each wrong try counts toward voiding it). */
+  function checkPassword(email: string, password: string): { person: Staff; first: boolean } {
+    const person = byEmail(email)
+    if (!person) throw new DemoRefusal('invalid_credentials')
+    const secret = secretOf(person.id)
+    if (!readNotSetUp().includes(person.id)) {
+      if (secret.password !== undefined && secret.password === password) return { person, first: false }
+      throw new DemoRefusal('invalid_credentials')
+    }
+    const temp = secret.temp
+    if (temp && temp.expiresAt > now().getTime() && temp.value === password) return { person, first: true }
+    if (temp) setSecret(person.id, { temp: temp.wrong + 1 >= TEMP_WRONG_LIMIT ? undefined : { ...temp, wrong: temp.wrong + 1 } })
+    throw new DemoRefusal('invalid_credentials')
+  }
+
+  /** A new PIN that passes the rules and is nobody else's, or the server's words. */
+  function checkNewPin(staffId: string, pin: string, Refusal: (code: string, words: string) => Error): void {
+    const rule = newPinProblem(pin, pin, '')
+    if (rule) throw Refusal('weak_pin', rule)
+    if ([...secrets].some(([id, s]) => id !== staffId && s.pin === pin)) throw Refusal('pin_taken', PIN_TAKEN)
+  }
+
+  const logins: DemoLogins = {
+    password(email, password) {
+      const { person, first } = checkPassword(email, password)
+      return first ? 'first_time' : person.id
+    },
+    firstTime(email, temporary, newPassword, newPin) {
+      const { person, first } = checkPassword(email, temporary)
+      if (!first) throw new DemoRefusal('invalid_credentials')
+      const rule = passwordProblem(newPassword, { email, temporary })
+      if (rule) throw new DemoRefusal('weak_password', rule)
+      if (newPin !== null) checkNewPin(person.id, newPin, (code, words) => new DemoRefusal(code, words))
+      setSecret(person.id, { password: newPassword, temp: undefined, ...(newPin !== null ? { pin: newPin } : {}) })
+      writeNotSetUp(readNotSetUp().filter((id) => id !== person.id))
+      write(withLog(read(), person.id, 'password_set', {}))
+      return person.id
+    },
+    pin(pin) {
+      const id = [...secrets].find(([, s]) => s.pin === pin)?.[0]
+      if (!id || !read().staff.some((s) => s.id === id && s.active)) throw new DemoRefusal('invalid_credentials')
+      return id
+    },
+    changePassword(staffId, oldPassword, newPassword) {
+      actor(read(), staffId)
+      if (secretOf(staffId).password !== oldPassword) throw new Error(WRONG_PASSWORD)
+      refuse(passwordProblem(newPassword, { email: readEmails()[staffId]?.workEmail ?? null }))
+      setSecret(staffId, { password: newPassword })
+    },
+    setPin(staffId, password, newPin) {
+      actor(read(), staffId)
+      if (secretOf(staffId).password !== password) throw new Error(WRONG_PASSWORD)
+      checkNewPin(staffId, newPin, (_code, words) => new Error(words))
+      setSecret(staffId, { pin: newPin })
+    },
   }
 
   function actor(state: AppState, staffId: string): Staff {
@@ -502,14 +589,18 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return []
     },
 
+    // Add person takes a work email (Phase 27). Everything is checked before anyone is added, so a refusal adds nobody.
     async addStaff(staffId, draft) {
       refuse(staffNameProblem(draft.name))
+      const email = draft.email.trim().toLowerCase()
+      refuse(email ? workEmailProblem(email) : ADD_NEEDS_EMAIL)
+      if (Object.values(readEmails()).some((p) => p.workEmail === email)) throw new Error('Someone else already has that email.')
       const person: Staff = { id: crypto.randomUUID(), ...withRole(draft), shiftStatus: 'on_shift', active: true }
-      const added = changeStaff(staffId, null, person, 'staff_added')
-      // A new person has no PIN, so the first thing they get is a setup code (logged setup_code after staff_added, as in the database).
-      const book = readSetup()
-      writeSetup({ ...book, notSetUp: [...book.notSetUp, person.id] })
-      return giveCode(added, staffId, person.id)
+      const state = changeStaff(staffId, null, person, 'staff_added')
+      const emails = readEmails()
+      writeEmails({ ...emails, [person.id]: { ...profileOf(emails, person.id), workEmail: email } })
+      writeNotSetUp([...readNotSetUp(), person.id])
+      return { state, notice: null }
     },
 
     async updateStaff(staffId, targetId, draft) {
@@ -520,35 +611,46 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
 
     async setStaffActive(staffId, targetId, active) {
       const target = findStaff(read(), targetId)
-      return changeStaff(staffId, target, { ...target, active }, 'staff_changed')
+      const next = changeStaff(staffId, target, { ...target, active }, 'staff_changed')
+      // Turning a login off voids its temporary password, as set_staff_active does (review L1).
+      if (!active) setSecret(targetId, { temp: undefined })
+      return next
     },
 
-    // The demo has no PINs to check, but it keeps the same story: a code that works once for 30 minutes.
-    async setupCode(staffId, targetId) {
+    async clearPin(staffId, targetId) {
       const state = read()
-      const me = actor(state, staffId)
-      refuse(pinResetProblem(me, state.staff.find((s) => s.id === targetId)))
-      return giveCode(state, staffId, targetId)
+      const target = state.staff.find((s) => s.id === targetId)
+      refuse(pinResetProblem(actor(state, staffId), target))
+      if (!target || secretOf(targetId).pin === undefined) throw new Error('They have no PIN to reset.')
+      if (readNotSetUp().includes(targetId)) throw new Error(`${target.name} has no password yet. Make a temporary password first.`)
+      setSecret(targetId, { pin: undefined })
+      return write(withLog(state, staffId, 'pin_reset', {}))
+    },
+
+    async makeTempPassword(staffId, targetId) {
+      const state = read()
+      const target = state.staff.find((s) => s.id === targetId)
+      refuse(tempPasswordProblem(actor(state, staffId), target))
+      if (!target || !readNotSetUp().includes(targetId)) throw new Error(`${target?.name ?? 'They'} has set their own password.`)
+      if (!readEmails()[targetId]?.workEmail) throw new Error(`${target.name} has no work email yet. Add their work email first.`)
+      const temporaryPassword = newTempPassword()
+      const expiresAt = now().getTime() + TEMP_HOURS * 3_600_000
+      setSecret(targetId, { temp: { value: temporaryPassword, expiresAt, wrong: 0 } })
+      write(withLog(state, staffId, 'temp_password', {}))
+      return { temporaryPassword, expiresAt: new Date(expiresAt).toISOString() }
     },
 
     async notSetUp(staffId) {
       const state = read()
       if (!canManageStaff(actor(state, staffId))) return []
-      return readSetup().notSetUp.filter((id) => state.staff.some((s) => s.id === id && !isAdmin(s)))
+      return readNotSetUp().filter((id) => state.staff.some((s) => s.id === id && !isAdmin(s)))
     },
 
-    // ponytail: no robot check, no per-address tries and no "PIN taken" (the demo keeps no PINs); the real ones do all three.
-    async setUp(code, newPin) {
-      const typed = readSetupCode(code)
-      if (!typed) throw new Error(SETUP_WRONG)
-      refuse(newPinProblem(newPin, newPin, ''))
-      const book = readSetup()
-      const state = read()
-      const found = book.codes.find(
-        (c) => readSetupCode(c.code) === typed && Date.parse(c.expiresAt) > now().getTime() && state.staff.some((s) => s.id === c.staffId && s.active),
-      )
-      if (!found) throw new Error(SETUP_WRONG)
-      writeSetup({ notSetUp: book.notSetUp.filter((id) => id !== found.staffId), codes: book.codes.filter((c) => c !== found) })
+    async mySignInWays(staffId) {
+      actor(read(), staffId)
+      const { temp, pin } = secretOf(staffId)
+      const liveTemp = !!temp && temp.expiresAt > now().getTime()
+      return { hasPassword: !readNotSetUp().includes(staffId) || liveTemp, hasPin: pin !== undefined }
     },
 
     async loadHistory(query, page) {
@@ -772,8 +874,11 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       storage.removeItem(KEY)
       storage.removeItem(EMAILS_KEY)
       storage.removeItem(SETUP_KEY)
+      secrets.clear()
       return read()
     },
+
+    logins,
 
     subscribe(onChange) {
       // Another tab on this device changed the demo data (key null means storage was cleared).

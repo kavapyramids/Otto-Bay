@@ -91,13 +91,14 @@ for (const [address, lands, shows] of OLD) {
   })
 }
 
-test('/pin lands on Profile at #change-pin (the demo has no Change PIN card, so nothing to jump to)', async ({ page, isMobile }) => {
+test('/pin lands on Profile at #change-pin, the Set a PIN card', async ({ page, isMobile }) => {
   await page.goto('/pin')
   await page.getByRole('button', { name: /^Rosie/ }).click()
   // A laptop stays on /profile; a phone moves to the Profile page, /profile/you. Both keep the hash.
   await expect(page).toHaveURL(isMobile ? /\/profile\/you#change-pin$/ : /\/profile#change-pin$/)
   await expect(page.getByRole('heading', { name: 'You', level: 2 })).toBeVisible()
-  await expect(page.getByRole('heading', { name: 'Change PIN' })).toHaveCount(0)
+  // A sample person has a password and no PIN yet, so the card is Set a PIN.
+  await expect(page.getByRole('heading', { name: 'Set a PIN' })).toBeVisible()
 })
 
 test('a signed-out link comes back to the page it asked for after sign-in, and a sign-out does not', async ({ page }) => {

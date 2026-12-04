@@ -35,25 +35,6 @@ export const targetRefusal = (role: string | undefined): string | null => (role 
 const NONSENSE = "That request didn't make sense."
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/**
- * add made the person but their first setup code didn't come through: the reply is { added: true } with no code.
- * Phase 27: add makes no code any more; this and firstCode stay only until the app's Staff page stops importing them.
- */
-export const ADDED_NO_CODE = "They're added, but their setup code didn't come through. Tap Setup code on their row."
-
-/**
- * Gives a just-added person their first code. The person is added either way, so a failure here never reads as "not
- * added" (which would invite adding them twice): it comes back as { added: true }, and the app says to tap Setup code.
- */
-export async function firstCode(issue: () => Promise<{ code: string }>, logFailure: (why: string) => void): Promise<{ code: string } | { added: true }> {
-  try {
-    return await issue()
-  } catch (e) {
-    logFailure(e instanceof Error ? e.message : 'unknown error')
-    return { added: true }
-  }
-}
-
 /** The words for a refused Change PIN when their PIN now is wrong (the others are in ../_shared/guard.ts). */
 export const WRONG_OLD_PIN = "Your PIN now didn't match. Try again."
 

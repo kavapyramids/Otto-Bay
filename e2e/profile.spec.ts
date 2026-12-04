@@ -25,8 +25,9 @@ test('Profile opens from the name menu and shows who you are; Settings has phone
   await signInAs(page, 'Tracy')
   await openProfile(page)
   await expect(page.getByText('No work email yet. Ask RJ.')).toBeVisible()
-  // The demo has no PINs, so no Change PIN section.
-  await expect(page.getByRole('heading', { name: 'Change PIN' })).toHaveCount(0)
+  // A sample person starts with a password and no PIN (Phase 27).
+  await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Set a PIN' })).toBeVisible()
   await openSettings(page)
   await expect(page.getByRole('heading', { name: 'Appearance', level: 2 })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
@@ -46,7 +47,7 @@ test('Tracy adds a work email; that person sees it on Profile and switches the c
   await signInAs(page, 'Tracy')
   await page.goto('/staff')
   await page.getByRole('button', { name: 'Change Rosie' }).click()
-  await page.getByLabel('Work email').fill('Rosie@Example.co.nz')
+  await page.getByPlaceholder('Leave blank for none').fill('Rosie@Example.co.nz')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('rosie@example.co.nz')).toBeVisible()
 

@@ -1,15 +1,62 @@
+import { useEffect, useState } from 'react'
 import { BTN } from '../../components/TaskCard.tsx'
+import type { SignInWays } from '../../data/store.ts'
 import { isAdmin } from '../../domain/permissions.ts'
 import { ROLE_NAME } from '../../lib/status.ts'
+import { words } from '../../lib/words.ts'
 import { useApp } from '../../state.tsx'
+import ChangePassword, { PinWithPassword } from '../ChangePassword.tsx'
 import ChangePin from '../ChangePin.tsx'
 import Section from './Section.tsx'
 import { useMyProfile } from './useMyProfile.ts'
 
-/** Profile: who you are, and Change PIN for real (PIN) sign-ins. */
+/** A load failure with a way to try again, as the work email line shows it. */
+function LoadProblem({ text, retry }: { text: string; retry: () => void }) {
+  return (
+    <div className="space-y-1">
+      <span role="alert" className="block font-semibold text-alert">
+        {text}
+      </span>
+      <button type="button" className={`${BTN} min-h-11`} onClick={retry}>
+        Try again
+      </button>
+    </div>
+  )
+}
+
+/** Which ways in the signed-in person has (password, PIN), for the cards below; reloaded after a PIN is set. */
+function useSignInWays() {
+  const { me, store } = useApp()
+  const [ways, setWays] = useState<SignInWays | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  const [loadTry, setLoadTry] = useState(0)
+  const meId = me?.id
+  useEffect(() => {
+    if (!meId) return
+    let live = true
+    store.mySignInWays(meId).then(
+      (w) => {
+        if (!live) return
+        setWays(w)
+        setProblem(null)
+      },
+      (e: unknown) => live && setProblem(`Couldn't tell how you sign in. ${words(e)}`),
+    )
+    return () => {
+      live = false
+    }
+  }, [store, meId, loadTry])
+  return { ways, problem, reload: () => setLoadTry((n) => n + 1) }
+}
+
+/**
+ * Profile: who you are, then (Phase 27) Change password and Set a PIN / Change PIN, both proved with the password.
+ * The admin has no password, so it keeps the old-PIN Change PIN form (real logins only).
+ */
 export default function YouPage() {
   const { me, authKind } = useApp()
   const { profile, loadError, retry } = useMyProfile()
+  const admin = !!me && isAdmin(me)
   if (!me) return null
   const workEmail = profile?.workEmail ?? null
 
@@ -21,21 +68,14 @@ export default function YouPage() {
           <dd className="font-semibold">{me.name}</dd>
           <dt className="label self-center">Role</dt>
           <dd>{ROLE_NAME[me.role]}</dd>
-          {isAdmin(me) ? (
+          {admin ? (
             <dd className="col-span-2 text-ink-muted">This login is managed by KP Enterprise. Change your PIN below.</dd>
           ) : (
             <>
               <dt className="label self-center">Work email</dt>
               <dd className="break-all">
                 {loadError ? (
-                  <div className="space-y-1">
-                    <span role="alert" className="block font-semibold text-alert">
-                      {loadError}
-                    </span>
-                    <button type="button" className={`${BTN} min-h-11`} onClick={retry}>
-                      Try again
-                    </button>
-                  </div>
+                  <LoadProblem text={loadError} retry={retry} />
                 ) : !profile ? (
                   <span className="text-ink-muted">…</span>
                 ) : (
@@ -46,11 +86,34 @@ export default function YouPage() {
           )}
         </dl>
       </Section>
-      {authKind === 'pin' && (
-        <Section id="change-pin" title="Change PIN">
-          <ChangePin />
-        </Section>
+      {admin ? (
+        authKind === 'pin' && (
+          <Section id="change-pin" title="Change PIN">
+            <ChangePin />
+          </Section>
+        )
+      ) : (
+        <PasswordAndPin email={workEmail} />
       )}
     </div>
+  )
+}
+
+const NO_PASSWORD = 'You have no password of your own yet. Ask Tracy or RJ for a first-time password.'
+
+function PasswordAndPin({ email }: { email: string | null }) {
+  const { ways, problem, reload } = useSignInWays()
+  const waiting = problem ? <LoadProblem text={problem} retry={reload} /> : <p className="text-ink-muted">…</p>
+  const noPassword = <p className="text-ink-muted">{NO_PASSWORD}</p>
+  return (
+    <>
+      <Section id="change-password" title="Change password">
+        {!ways ? waiting : ways.hasPassword ? <ChangePassword email={email} /> : noPassword}
+      </Section>
+      {/* The id stays change-pin, so /pin and the Staff page's Change PIN link land here. */}
+      <Section id="change-pin" title={ways?.hasPin ? 'Change PIN' : ways ? 'Set a PIN' : 'PIN'}>
+        {!ways ? waiting : ways.hasPassword ? <PinWithPassword hasPin={ways.hasPin} onDone={reload} /> : noPassword}
+      </Section>
+    </>
   )
 }

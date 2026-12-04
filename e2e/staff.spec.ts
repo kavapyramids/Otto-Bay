@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { switchPerson } from './helpers.ts'
 
-/** Phase 7, task 2: Tracy and RJ manage staff (demo mode: setup codes work, there is no PIN check). */
+/** Phase 7, task 2: Tracy and RJ manage staff (demo mode: Phase 27 adds a work email; temporary passwords are in onboarding.spec.ts). */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
@@ -21,12 +21,13 @@ test('RJ adds someone, who can then sign in; turning them off takes them off the
   await expectNoSidewaysScroll(page)
 
   await page.getByLabel('First name').fill('Ana')
+  await page.getByLabel('Work email').first().fill('ana@example.com')
   await page.getByLabel('Role').selectOption('sales')
   await page.getByRole('button', { name: 'Add', exact: true }).click()
-  await expect(page.getByText('Ana is added.')).toBeVisible()
-  await expect(page.getByRole('img', { name: /^Setup code/ })).toBeVisible()
-  await page.getByRole('button', { name: 'Done' }).click()
-  await expect(page.getByText('Ana is added.')).toHaveCount(0)
+  await expect(page.getByText(/^Ana is added\. Make them a temporary password/)).toBeVisible()
+  const row = page.getByRole('listitem').filter({ hasText: 'ana@example.com' })
+  await expect(row.getByText('Not set up')).toBeVisible()
+  await expect(row.getByRole('button', { name: 'Make a temporary password for Ana' })).toBeVisible()
 
   await switchPerson(page)
   await expect(page.getByRole('button', { name: /^Ana/ })).toBeVisible()
@@ -58,6 +59,6 @@ test('Rosie has no Staff tab, and the page sends her back', async ({ page }) => 
   await expect(page.getByRole('link', { name: 'Staff' })).toHaveCount(0)
   await page.goto('/staff')
   await expect(page).toHaveURL(/\/office$/)
-  // The demo has no PINs, so there's no Change PIN either.
+  // Change PIN is only on a manager's own Staff row and on Profile.
   await expect(page.getByRole('link', { name: 'Change PIN' })).toHaveCount(0)
 })

@@ -22,7 +22,6 @@ const TITLES: Record<string, string> = {
   '/profile/feedback': 'Feedback',
   '/profile/about': 'About',
   '/reset-pin': 'Choose a new PIN',
-  '/setup': 'First time here?',
 }
 
 export default function App() {
@@ -41,7 +40,7 @@ export default function App() {
     document.title = title ? `${title} - Ottobay` : 'Ottobay'
   }, [title])
   // The Forgot PIN link's page is for people who can't sign in. (Its route is case-sensitive, so /Reset-Pin is not exempt.)
-  if (!me && pathname !== '/' && pathname !== '/reset-pin' && pathname !== '/setup') {
+  if (!me && pathname !== '/' && pathname !== '/reset-pin') {
     const remember = !hadMe && !sessionEnded()
     return <Navigate to="/" replace state={remember ? { from: `${pathname}${search}${hash}` } : null} />
   }

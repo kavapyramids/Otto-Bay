@@ -1,6 +1,6 @@
 import { createClient, FunctionsHttpError } from '@supabase/supabase-js'
 import type { Database } from './database.types.ts'
-import { createDemoStore } from './demoStore.ts'
+import { createDemoStore, DemoRefusal, type DemoLogins } from './demoStore.ts'
 import type { Role } from '../domain/types.ts'
 import type { DataStore } from './store.ts'
 import { createSupabaseStore, functionError } from './supabaseStore.ts'
@@ -42,16 +42,26 @@ export interface SignInPerson {
 }
 
 export const WRONG_PIN = "That PIN didn't match. Try again."
+/** One reply for every refused email and password: never says whether the email is known. */
+export const WRONG_PASSWORD_SIGN_IN = "That email and password didn't match. Try again."
 export const TOO_MANY_TRIES = 'Too many tries. Wait 15 minutes, then try again.'
-/** PIN-only sign-in is closed for now (too many failed PIN-only tries everywhere); work email and PIN still works. */
-export const USE_EMAIL = 'Sign in with your work email and PIN for now.'
+/** PIN-only sign-in is closed for now (too many failed PIN-only tries everywhere); work email and password still works. */
+export const USE_EMAIL = 'Sign in with your work email and password for now.'
 const NOT_WORKING = "Sign-in isn't working right now. Try again soon."
 /** Change PIN worked, but this device couldn't get its fresh session: the old one has ended. */
 const PIN_CHANGED_SIGN_IN = 'Your PIN is changed. Sign in again with your new PIN.'
+/**
+ * The first-time step's refusals whose words come from the server (pin-sign-in's `message`): deliberate, so they show.
+ * pin_not_saved means the password was saved: the screen goes back to sign-in (PasswordSavedPinNot).
+ */
+const FIRST_TIME_CODES = new Set(['weak_password', 'weak_pin', 'pin_taken', 'temp_used_up', 'pin_not_saved'])
 
-/** The words to show for a refused sign-in (the pin-sign-in function and Supabase Auth use the same codes). */
-export function signInError(error: { code?: string; status?: number; message: string }): string {
-  if (error.code === 'invalid_credentials') return WRONG_PIN
+/** The first-time step saved the password but not the PIN: the person signs in with the password and sets a PIN on Profile. */
+export class PasswordSavedPinNot extends Error {}
+
+/** The words to show for a refused sign-in (the pin-sign-in function and Supabase Auth use the same codes). `wrong`: the PIN or password words. */
+export function signInError(error: { code?: string; status?: number; message: string }, wrong = WRONG_PIN): string {
+  if (error.code === 'invalid_credentials') return wrong
   if (error.code === 'pin_only_closed') return USE_EMAIL
   if (error.code === 'over_request_rate_limit' || error.status === 429) return TOO_MANY_TRIES
   if (error.code === 'user_banned') return 'This login is turned off. Ask Tracy or RJ.'
@@ -59,17 +69,25 @@ export function signInError(error: { code?: string; status?: number; message: st
   return error.message
 }
 
-/** The code and status from a refused pin-sign-in call, for signInError. */
+/** The code, status and (for the first-time step's refusals only) the words from a refused pin-sign-in call, for signInError. */
 async function refusal(error: unknown): Promise<{ code?: string; status?: number; message: string }> {
   if (!(error instanceof FunctionsHttpError)) return { message: NOT_WORKING }
-  const body: unknown = await error.context.json().catch(() => null)
-  const code = (body as { code?: unknown } | null)?.code
-  return { code: typeof code === 'string' ? code : undefined, status: error.context.status, message: NOT_WORKING }
+  const body = (await error.context.json().catch(() => null)) as { code?: unknown; message?: unknown } | null
+  const code = typeof body?.code === 'string' ? body.code : undefined
+  const words = code && FIRST_TIME_CODES.has(code) && typeof body?.message === 'string' ? body.message : NOT_WORKING
+  return { code, status: error.context.status, message: words }
+}
+
+/** A refused first-time step as an Error: pin_not_saved becomes PasswordSavedPinNot, so the screen can go back to sign-in. */
+function firstTimeError(error: { code?: string; status?: number; message: string }): Error {
+  const words = signInError(error, WRONG_PASSWORD_SIGN_IN)
+  return error.code === 'pin_not_saved' ? new PasswordSavedPinNot(words) : new Error(words)
 }
 
 /**
- * Who is signed in. "pick" is the demo's tap-your-name (per tab, sessionStorage);
- * "pin" is Supabase Auth with a staff PIN alone, or a work email and PIN, kept signed in on the device across reloads.
+ * Who is signed in. "pick" is the demo: tap your name (per tab, sessionStorage), or the real sign-in screen against the
+ * demo's made-up passwords and PINs; "pin" is Supabase Auth with a work email and password, or a staff PIN, kept signed
+ * in on the device across reloads.
  */
 export interface Auth {
   kind: 'pick' | 'pin'
@@ -78,18 +96,27 @@ export interface Auth {
   /** Active staff for the demo's picker. Real logins have no list before sign-in, so it's empty for them. */
   signInList(): Promise<SignInPerson[]>
   /**
-   * who: the demo's SignInPerson id; for real logins, a work email, or null to sign in with the PIN alone.
-   * Throws WRONG_PIN for a wrong PIN (or unknown email), TOO_MANY_TRIES when rate limited.
+   * who: the demo's SignInPerson id (no PIN), or null to sign in with the PIN alone (real logins and the demo's PIN view).
+   * Throws WRONG_PIN for a wrong PIN, TOO_MANY_TRIES when rate limited, USE_EMAIL when PIN-only sign-in is closed.
    * captchaToken: the Turnstile token when sign-in is protected (VITE_TURNSTILE_SITE_KEY).
    */
   signIn(who: string | null, pin?: string, captchaToken?: string): Promise<void>
-  /** The signed-in person changes their own PIN: the old one is checked first. Real logins only. */
-  changePin(oldPin: string, newPin: string, captchaToken?: string): Promise<void>
   /**
-   * Forgot PIN: asks for a reset link to a work email. 'sent' is the one answer for every email, known or not, and when
-   * rate limited; 'not_set_up' until email is set up. Throws only for the robot check or a failure. Real logins only.
+   * Work email and password (Phase 27). 'signed_in', or 'first_time' for the right temporary password: nobody is signed in
+   * yet, and the screen asks for their own password (firstTimeStep). Throws WRONG_PASSWORD_SIGN_IN for anything else.
    */
-  forgotPin(email: string, captchaToken?: string): Promise<'sent' | 'not_set_up'>
+  signInWithPassword(email: string, password: string, captchaToken?: string): Promise<'signed_in' | 'first_time'>
+  /**
+   * The first-time step: the temporary password again, their own new password and an optional PIN (null for none).
+   * Signs them in. Throws the server's words; PasswordSavedPinNot when the password was saved but the PIN wasn't.
+   */
+  firstTimeStep(email: string, password: string, newPassword: string, newPin: string | null, captchaToken?: string): Promise<void>
+  /** The signed-in person changes their own password: the current one is checked first. This session stays signed in. */
+  changePassword(oldPassword: string, newPassword: string, captchaToken?: string): Promise<void>
+  /** The signed-in person sets or changes their PIN with their password. Their other sessions end; this one is renewed. */
+  setPinWithPassword(password: string, newPin: string, captchaToken?: string): Promise<void>
+  /** The signed-in person changes their own PIN with the old one: the admin only (it has no password). Real logins only. */
+  changePin(oldPin: string, newPin: string, captchaToken?: string): Promise<void>
   /** A new PIN from a Forgot PIN link's token. Doesn't sign in. Throws the server's words. Real logins only. */
   resetPin(token: string, newPin: string, captchaToken?: string): Promise<void>
   /** Emails an 8-number sign-in code to a work email. Same one answer for every email. Throws for the robot check or a failure. */
@@ -99,12 +126,8 @@ export interface Auth {
   signOut(): Promise<void>
 }
 
-/** Forgot PIN and its reset page in the demo, which has no PINs. */
-export const NOT_IN_DEMO = "PIN resets aren't available in the demo."
-/** The one answer to every Forgot PIN request, known email or not, so nobody learns who has a work email. */
-export const LINK_SENT = "If that work email is set up, we've sent a link. It lasts 30 minutes."
-/** Until Karlos sets up the email service. Says nothing about any person. */
-export const RESET_NOT_SET_UP = "PIN reset by email isn't set up yet. Ask Tracy or RJ to reset your PIN."
+/** The Forgot PIN link's page and emailed codes in the demo, which sends no email. */
+export const NOT_IN_DEMO = "That isn't available in the demo."
 
 /** The one answer to every code request, known email or not. */
 export const CODE_SENT = `If that work email is set up, we've sent an ${CODE_LENGTH}-number code. It lasts ${CODE_MINUTES} minutes.`
@@ -120,7 +143,12 @@ export interface Backend {
 
 const PERSON_KEY = 'groomers-bay-person'
 
-function demoAuth(store: DataStore): Auth {
+/** The demo store's sign-in checks turned into the words real logins get, so every screen reads the same in both. */
+function demoWords(e: unknown, wrong: string): Error {
+  return e instanceof DemoRefusal ? new Error(signInError({ code: e.code, message: e.message }, wrong)) : e instanceof Error ? e : new Error(NOT_WORKING)
+}
+
+function demoAuth(store: DataStore, logins: DemoLogins): Auth {
   const listeners = new Set<(id: string | null) => void>()
   const read = () => {
     try {
@@ -138,6 +166,19 @@ function demoAuth(store: DataStore): Auth {
     }
     listeners.forEach((l) => l(id))
   }
+  const signedIn = () => {
+    const id = read()
+    if (!id) throw new Error('No one is signed in.')
+    return id
+  }
+  /** Runs a demo check, turning its refusal into the real words. */
+  const demo = <T,>(check: () => T, wrong = WRONG_PIN): T => {
+    try {
+      return check()
+    } catch (e) {
+      throw demoWords(e, wrong)
+    }
+  }
   return {
     kind: 'pick',
     watch(onChange) {
@@ -149,14 +190,31 @@ function demoAuth(store: DataStore): Auth {
       const { staff } = await store.load()
       return staff.filter((s) => s.active).map(({ id, name, role }) => ({ id, name, role }))
     },
-    async signIn(personId) {
-      write(personId)
+    // A picked name signs straight in; the PIN view (who null) checks the PIN like a real login.
+    async signIn(personId, pin = '') {
+      write(personId ?? demo(() => logins.pin(pin)))
+    },
+    async signInWithPassword(email, password) {
+      const found = demo(() => logins.password(email, password), WRONG_PASSWORD_SIGN_IN)
+      if (found === 'first_time') return 'first_time'
+      write(found)
+      return 'signed_in'
+    },
+    async firstTimeStep(email, password, newPassword, newPin) {
+      try {
+        write(logins.firstTime(email, password, newPassword, newPin))
+      } catch (e) {
+        throw e instanceof DemoRefusal ? firstTimeError({ code: e.code, message: e.message }) : demoWords(e, WRONG_PASSWORD_SIGN_IN)
+      }
+    },
+    async changePassword(oldPassword, newPassword) {
+      logins.changePassword(signedIn(), oldPassword, newPassword)
+    },
+    async setPinWithPassword(password, newPin) {
+      logins.setPin(signedIn(), password, newPin)
     },
     async changePin() {
       throw new Error('The demo has no PINs.')
-    },
-    async forgotPin() {
-      throw new Error(NOT_IN_DEMO)
     },
     async resetPin() {
       throw new Error(NOT_IN_DEMO)
@@ -175,6 +233,25 @@ function demoAuth(store: DataStore): Auth {
 
 /** Real logins' sign-in. Exported for its tests only; the app gets it through defaultBackend. */
 export function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
+  /** Swaps a one-time token hash from an Edge Function for a session on this device. */
+  async function sessionFrom(tokenHash: string | undefined): Promise<void> {
+    if (!tokenHash) throw new Error(NOT_WORKING)
+    const signedIn = await db.auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' })
+    if (signedIn.error) throw new Error(signInError(signedIn.error))
+  }
+
+  /**
+   * Change PIN (the old PIN, or the password). manage-staff checks the robot check, the rate limit, the PIN or password,
+   * and that the new PIN is nobody else's. It ends every session the person has (this one too), then hands back a one-time
+   * token hash for a fresh one here.
+   */
+  async function changePinWith(body: Record<string, unknown>): Promise<void> {
+    const { data, error } = await db.functions.invoke<{ token_hash?: string }>('manage-staff', { body })
+    if (error) throw new Error(await functionError(error))
+    const signedIn = data?.token_hash ? await db.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' }) : null
+    if (!signedIn || signedIn.error) throw new Error(PIN_CHANGED_SIGN_IN)
+  }
+
   return {
     kind: 'pin',
     watch(onChange) {
@@ -190,23 +267,32 @@ export function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
       const body = { pin, captchaToken, ...(email ? { email } : {}) }
       const { data, error } = await db.functions.invoke<{ token_hash?: string }>('pin-sign-in', { body })
       if (error) throw new Error(signInError(await refusal(error)))
-      if (!data?.token_hash) throw new Error(NOT_WORKING)
-      const signedIn = await db.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' })
-      if (signedIn.error) throw new Error(signInError(signedIn.error))
+      await sessionFrom(data?.token_hash)
+    },
+    async signInWithPassword(email, password, captchaToken) {
+      const { data, error } = await db.functions.invoke<{ token_hash?: string; first_time?: boolean }>('pin-sign-in', { body: { email, password, captchaToken } })
+      if (error) throw new Error(signInError(await refusal(error), WRONG_PASSWORD_SIGN_IN))
+      if (data?.first_time === true) return 'first_time'
+      await sessionFrom(data?.token_hash)
+      return 'signed_in'
+    },
+    async firstTimeStep(email, password, newPassword, newPin, captchaToken) {
+      // pin-sign-in reads a missing newPin as "no PIN".
+      const body = { email, password, newPassword, ...(newPin ? { newPin } : {}), captchaToken }
+      const { data, error } = await db.functions.invoke<{ token_hash?: string }>('pin-sign-in', { body })
+      if (error) throw firstTimeError(await refusal(error))
+      await sessionFrom(data?.token_hash)
+    },
+    async changePassword(oldPassword, newPassword, captchaToken) {
+      // manage-staff checks the robot check, the per-login tries and the current password; this session stays.
+      const { error } = await db.functions.invoke('manage-staff', { body: { action: 'change_password', oldPassword, newPassword, captchaToken } })
+      if (error) throw new Error(await functionError(error))
+    },
+    async setPinWithPassword(password, newPin, captchaToken) {
+      await changePinWith({ action: 'change_pin', password, newPin, captchaToken })
     },
     async changePin(oldPin, newPin, captchaToken) {
-      // manage-staff checks the robot check, the rate limit, the PIN now, and that the new one is nobody else's. It
-      // ends every session the person has (this one too), then hands back a one-time token hash for a fresh one here.
-      const body = { action: 'change_pin', oldPin, newPin, captchaToken }
-      const { data, error } = await db.functions.invoke<{ token_hash?: string }>('manage-staff', { body })
-      if (error) throw new Error(await functionError(error))
-      const signedIn = data?.token_hash ? await db.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' }) : null
-      if (!signedIn || signedIn.error) throw new Error(PIN_CHANGED_SIGN_IN)
-    },
-    async forgotPin(email, captchaToken) {
-      const { data, error } = await db.functions.invoke<{ status?: string }>('forgot-pin', { body: { action: 'request', email, captchaToken } })
-      if (error) throw new Error(await functionError(error))
-      return data?.status === 'not_set_up' ? 'not_set_up' : 'sent'
+      await changePinWith({ action: 'change_pin', oldPin, newPin, captchaToken })
     },
     async resetPin(token, newPin, captchaToken) {
       const { error } = await db.functions.invoke('forgot-pin', { body: { action: 'reset', token, newPin, captchaToken } })
@@ -220,9 +306,7 @@ export function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
     async codeSignIn(email, code, captchaToken) {
       const { data, error } = await db.functions.invoke<{ token_hash?: string }>('forgot-pin', { body: { action: 'code_sign_in', email, code, captchaToken } })
       if (error) throw new Error(await functionError(error))
-      if (!data?.token_hash) throw new Error(NOT_WORKING)
-      const signedIn = await db.auth.verifyOtp({ token_hash: data.token_hash, type: 'magiclink' })
-      if (signedIn.error) throw new Error(signInError(signedIn.error))
+      await sessionFrom(data?.token_hash)
     },
     async signOut() {
       const { error } = await db.auth.signOut()
@@ -248,7 +332,7 @@ export function defaultBackend(): Backend {
   if (source === 'demo') {
     // The demo store only: the Supabase store below has no such switch.
     const store = createDemoStore(localStorage, () => new Date(), { admin: demoAdmin(env, location.search) })
-    backend = { source, store, auth: demoAuth(store) }
+    backend = { source, store, auth: demoAuth(store, store.logins) }
   } else {
     const db = createClient<Database>(env.VITE_SUPABASE_URL!, env.VITE_SUPABASE_PUBLISHABLE_KEY!)
     backend = { source, store: createSupabaseStore(db), auth: pinAuth(db) }

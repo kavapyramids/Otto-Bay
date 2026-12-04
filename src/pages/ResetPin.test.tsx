@@ -20,7 +20,7 @@ function open(url: string, resetPin: Auth['resetPin'], kind: Auth['kind'] = 'pin
     signIn: async () => {},
     signInList: async () => [],
     changePin: async () => {},
-    forgotPin: async () => 'sent',
+    signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {},
     resetPin,
     askCode: async () => 'sent',
     codeSignIn: async () => {},

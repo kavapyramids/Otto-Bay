@@ -17,6 +17,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Map tab phone pass (Phase 25, slice 6):** a count beside Map and List ("22 bays, 7 cars, 15 free"), and Edit layout sits with the zoom buttons under the map; an iPad (768 wide) no-sideways-scroll check
 - **Yard layout editor is a page of just editing (Phase 25, slice 5):** no tabs, a slim top bar, the lot drawn live, a bottom sheet on a phone and a side panel on a laptop; sections may not overlap; leaving with unsaved changes asks first
 
+### Phase 27: work email and password first, PIN second (app side built 4 Dec 2026, not merged, nothing live)
+- **Sign in with work email and password,** with a "Sign in with PIN instead" link; the device remembers which you used. "Email me a code" stays. The admin still signs in by PIN.
+- **First time:** a temporary password from Tracy or RJ opens a welcome step to choose your own password and, if you like, a PIN (or set one later on Profile).
+- **Profile:** Change password, and Set a PIN or Change PIN, both with your password.
+- **Staff page:** Add someone takes a work email; "Make temporary password" for anyone Not set up (shown once, with Copy, lasts 48 hours); "Reset PIN" asks first and only removes the PIN.
+- **Setup codes are gone from the app** (`/setup` goes to the start page).
+
 ### Phase 24: first-time sign-in with a setup code (built 3 Dec 2026 evening, not merged, nothing live)
 - **Setup codes:** a manager or the admin shows a single-use code (30 minutes) from the Staff page; the person makes their own 8-number PIN at `/setup`. Managers never see a PIN. A small Copy button sits beside the code.
 - **One weak-PIN rule for everyone;** PINs are exactly 8 numbers; the raw-PIN changeover and the 6-number allowance are gone.

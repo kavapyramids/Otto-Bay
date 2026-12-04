@@ -80,10 +80,24 @@ export interface StaffDraft {
   role: Role
 }
 
-/** A setup code (XXXX-XXXX) to show the manager once, for a new person or a PIN reset. A manager never sees a PIN. */
-export interface CodeResult {
-  state: AppState
-  code: string
+/** Add person (Phase 27): a name, a role and a work email. */
+export interface NewStaff extends StaffDraft {
+  email: string
+}
+
+/**
+ * A temporary password from Make temporary password, to show the manager once (never stored or logged). It only opens the
+ * first-time step, where the person chooses their own password. `expiresAt` is an ISO time, 48 hours on.
+ */
+export interface TempPassword {
+  temporaryPassword: string
+  expiresAt: string
+}
+
+/** Which ways in the signed-in person has (Profile): a usable password (a temporary one too), and a PIN. */
+export interface SignInWays {
+  hasPassword: boolean
+  hasPin: boolean
 }
 
 /** One device's Web Push subscription (PushSubscription.toJSON()), plus a label like "Android phone". */
@@ -167,25 +181,29 @@ export interface DataStore {
   loadHistory(query: HistoryQuery, page: number): Promise<{ rows: HistoryRow[]; more: boolean }>
   /** A car's history log entries (CAR_ACTIONS: status changes, moves and removals with their notes), newest first. */
   carStatusLog(rego: string): Promise<LogEntry[]>
-  /** Tracy or RJ add someone (staffChangeProblem decides). The new person has no PIN yet: they get a setup code. */
-  addStaff(staffId: string, draft: StaffDraft): Promise<CodeResult>
+  /**
+   * Tracy or RJ add someone with their work email (staffChangeProblem decides). The new person is Not set up: their
+   * manager makes them a temporary password next. `notice`: they were added but their email wasn't saved (the words say so).
+   */
+  addStaff(staffId: string, draft: NewStaff): Promise<{ state: AppState; notice: string | null }>
   /** Tracy or RJ rename someone or change their role. */
   updateStaff(staffId: string, targetId: string, draft: StaffDraft): Promise<AppState>
   /** Tracy or RJ turn a login off (no sign-in, history stays) or back on. Hiding a groomer moves their queued jobs to Any groomer. */
   setStaffActive(staffId: string, targetId: string, active: boolean): Promise<AppState>
   /**
-   * Tracy or RJ give someone a setup code (Phase 24; pinResetProblem decides). It clears any PIN they have, so they are
-   * Not set up until they use the code: once, within 30 minutes, on the sign-in screen. Logged setup_code for a person
-   * with no PIN yet, pin_reset for one with a PIN.
+   * Reset PIN (Phase 27; pinResetProblem decides): removes the person's PIN only and ends their sessions. Refused when they
+   * have no PIN, or no password of their own (they would be left with no way in). Logged pin_reset.
    */
-  setupCode(staffId: string, targetId: string): Promise<CodeResult>
-  /** The ids of people with no PIN yet (the Staff page's Not set up). Empty for anyone who can't manage staff. */
-  notSetUp(staffId: string): Promise<string[]>
+  clearPin(staffId: string, targetId: string): Promise<AppState>
   /**
-   * Someone with no PIN uses their setup code to choose their first (or a new) PIN. Works signed out; doesn't sign in.
-   * Throws the server's words: one line for every wrong, used or expired code, and for a taken or weak PIN.
+   * Make temporary password (Phase 27; tempPasswordProblem decides) for someone Not set up who has a work email. Shown
+   * once, never stored. Logged temp_password; the caller reloads.
    */
-  setUp(code: string, newPin: string, captchaToken?: string): Promise<void>
+  makeTempPassword(staffId: string, targetId: string): Promise<TempPassword>
+  /** The ids of people with no password of their own yet (the Staff page's Not set up). Empty for anyone who can't manage staff. */
+  notSetUp(staffId: string): Promise<string[]>
+  /** Which ways in the signed-in person has, for Profile's password and PIN cards. */
+  mySignInWays(staffId: string): Promise<SignInWays>
   /** The signed-in person's own work email and "car is ready" email switch (Profile page). */
   myProfile(staffId: string): Promise<MyProfile>
   /**

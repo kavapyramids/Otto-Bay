@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
-import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSetCarStatus, displayName, isAdmin, visibleStaff, newPinProblem, pinResetProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
+import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
+import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSetCarStatus, displayName, isAdmin, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -243,8 +244,8 @@ describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
     expect(staffChangeProblem(rj, sam, { role: 'gm', active: false }, { staff: [...STAFF, sam], tasks: [] })).toBeNull()
   })
 
-  it("only a GM gives a manager a setup code; nobody gives a turned-off login one", () => {
-    const MANAGER_PIN = 'Only a general manager can give a manager a setup code.'
+  it("only a GM resets a manager's PIN; nobody resets a turned-off login's (public.clear_pin's words)", () => {
+    const MANAGER_PIN = "Only a general manager can reset a manager's PIN."
     expect(pinResetProblem(tracy, rj)).toBe(MANAGER_PIN)
     expect(pinResetProblem(tracy, kim)).toBe(MANAGER_PIN)
     expect(pinResetProblem(tracy, tracy)).toBe('Use Change PIN on your Profile.')
@@ -252,7 +253,18 @@ describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
     expect(pinResetProblem(rj, tracy)).toBeNull()
     expect(pinResetProblem(rj, sam)).toBeNull()
     expect(pinResetProblem(who('rosie'), who('tama'))).toBe('You are not allowed to do that.')
-    expect(pinResetProblem(rj, { ...who('jean'), active: false })).toMatch(/active login/)
+    expect(pinResetProblem(rj, { ...who('jean'), active: false })).toBe('Only an active login can have its PIN reset.')
+  })
+
+  it("only a GM gives a manager a temporary password; never yourself or a turned-off login (public.make_temp_password's words)", () => {
+    expect(tempPasswordProblem(tracy, rj)).toBe('Only a general manager can give a manager a temporary password.')
+    expect(tempPasswordProblem(tracy, tracy)).toBe('Use Change password on your Profile.')
+    expect(tempPasswordProblem(tracy, who('rosie'))).toBeNull()
+    expect(tempPasswordProblem(rj, tracy)).toBeNull()
+    expect(tempPasswordProblem(who('rosie'), who('tama'))).toBe('You are not allowed to do that.')
+    expect(tempPasswordProblem(rj, { ...who('jean'), active: false })).toBe('Only an active login can get a temporary password.')
+    expect(tempPasswordProblem(rj, ADMIN)).toBe('This login is managed by KP Enterprise.')
+    expect(tempPasswordProblem(ADMIN, rj)).toBeNull()
   })
 
   it('who the Staff page offers to change, and which roles', () => {
@@ -330,5 +342,18 @@ describe('the KP admin login (Phase 13)', () => {
   it('shows its name as Karlos (KP); everyone else keeps their own', () => {
     expect(displayName(ADMIN)).toBe('Karlos (KP)')
     expect(displayName(rj)).toBe('RJ')
+  })
+})
+
+describe('newPasswordProblem (Phase 27: Change password and the first-time step)', () => {
+  it('needs the two boxes to match, then the shared password rules', () => {
+    expect(newPasswordProblem('kowhai-tide-41', 'kowhai-tide-42', { email: null })).toBe("The new passwords don't match.")
+    expect(newPasswordProblem('short', 'short', { email: null })).toBe(PASSWORD_WORDS.short)
+    expect(newPasswordProblem('jo@example.com', 'jo@example.com', { email: 'jo@example.com' })).toBe(PASSWORD_WORDS.email)
+    expect(newPasswordProblem('kowhai-tide-41', 'kowhai-tide-41', { email: 'jo@example.com' })).toBeNull()
+  })
+
+  it("refuses the first-time password itself (it is fruit and numbers, so the shape rule says so first)", () => {
+    expect(newPasswordProblem('feijoa0427', 'feijoa0427', { email: null, temporary: 'feijoa0427' })).toBe(PASSWORD_WORDS.temp)
   })
 })
