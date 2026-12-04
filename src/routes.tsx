@@ -8,7 +8,6 @@ import Home from './pages/Home.tsx'
 import OfficeDashboard from './pages/OfficeDashboard.tsx'
 import Reports from './pages/Reports.tsx'
 import ResetPin from './pages/ResetPin.tsx'
-import SetUp from './pages/SetUp.tsx'
 import Staff from './pages/Staff.tsx'
 import YardEditor from './pages/YardEditor.tsx'
 import Yards from './pages/Yards.tsx'
@@ -36,7 +35,8 @@ export const routes: RouteObject[] = [
       profileRoute,
       // Case-sensitive, like the sign-in exemption in App.tsx: /Reset-Pin is just an unknown address.
       { path: 'reset-pin', Component: ResetPin, caseSensitive: true },
-      { path: 'setup', Component: SetUp, caseSensitive: true },
+      // Setup codes are gone (Phase 27): an old /setup link goes to the sign-in screen.
+      { path: 'setup', element: <Navigate to="/" replace /> },
       { path: 'pin', element: <Navigate to="/profile#change-pin" replace /> },
       // Any other address goes to the start (which sends a signed-in person to their dashboard).
       { path: '*', element: <Navigate to="/" replace /> },

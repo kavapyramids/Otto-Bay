@@ -6,10 +6,11 @@ import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { ADMIN } from '../domain/fixtures.ts'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
-import { SETUP_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
-import { createDemoStore, DEMO_KEY } from './demoStore.ts'
-import { CARS, CHARLIE_HISTORY, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
-import type { AppState, TaskDraft } from './store.ts'
+import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
+import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
+import { createDemoStore, DEMO_KEY, DemoRefusal } from './demoStore.ts'
+import { CARS, CHARLIE_HISTORY, DEMO_PASSWORD, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
+import { TempPasswordLive, type AppState, type TaskDraft } from './store.ts'
 
 /** In-memory stand-in for window.localStorage. */
 function memoryStorage() {
@@ -32,7 +33,6 @@ const draft: TaskDraft = {
   scheduledFor: null,
 }
 
-const CODE_SHAPE = /^[A-HJKMNP-Z2-9]{4}-[A-HJKMNP-Z2-9]{4}$/
 const byId = (state: AppState, id: string) => state.tasks.find((t) => t.id === id)!
 
 let storage: ReturnType<typeof memoryStorage>
@@ -519,20 +519,24 @@ describe('subscribe', () => {
 describe('staff and PINs (Phase 7)', () => {
   const lastLog = (state: AppState) => state.log[state.log.length - 1]
 
-  it('RJ adds someone: active, rank from role, logged, with a setup code and no PIN yet', async () => {
-    const { state, code } = await store.addStaff('rj', { name: '  Ana ', role: 'sales' })
+  it('RJ adds someone with a work email: active, rank from role, logged, and Not set up', async () => {
+    const { state, notice } = await store.addStaff('rj', { name: '  Ana ', role: 'sales', email: ' Ana@Example.com ' })
     const ana = state.staff.find((s) => s.name === 'Ana')!
     expect(ana).toMatchObject({ role: 'sales', rank: 1, active: true, shiftStatus: 'on_shift' })
-    expect(code).toMatch(CODE_SHAPE)
+    expect(notice).toBeNull()
     expect(await store.notSetUp('rj')).toEqual([ana.id])
-    expect(state.log.slice(-2).map((e) => e.action)).toEqual(['staff_added', 'setup_code'])
+    expect((await store.workEmails('rj'))[ana.id]).toBe('ana@example.com')
+    expect(lastLog(state).action).toBe('staff_added')
   })
 
-  it('refuses a bad name and anyone but Tracy and RJ; a second groomer is fine (Phase 8)', async () => {
-    await expect(store.addStaff('rj', { name: ' ', role: 'sales' })).rejects.toThrow('A name needs 1 to 30 characters.')
-    const { state } = await store.addStaff('tracy', { name: 'Ana', role: 'groomer' })
+  it('refuses a bad name, a missing or taken email, and anyone but Tracy and RJ, adding nobody; a second groomer is fine (Phase 8)', async () => {
+    await expect(store.addStaff('rj', { name: ' ', role: 'sales', email: 'ana@example.com' })).rejects.toThrow('A name needs 1 to 30 characters.')
+    await expect(store.addStaff('rj', { name: 'Ana', role: 'sales', email: ' ' })).rejects.toThrow(ADD_NEEDS_EMAIL)
+    const { state } = await store.addStaff('tracy', { name: 'Ana', role: 'groomer', email: 'ana@example.com' })
     expect(state.staff.filter((s) => s.role === 'groomer' && s.active).map((s) => s.name)).toEqual(['Eyad', 'Charlie', 'Ana'])
-    await expect(store.addStaff('rosie', { name: 'Ana', role: 'sales' })).rejects.toThrow('You are not allowed to do that.')
+    await expect(store.addStaff('rj', { name: 'Bo', role: 'sales', email: 'ANA@example.com' })).rejects.toThrow('Someone else already has that email.')
+    await expect(store.addStaff('rosie', { name: 'Cy', role: 'sales', email: 'cy@example.com' })).rejects.toThrow('You are not allowed to do that.')
+    expect((await store.load()).staff.some((s) => s.name === 'Bo' || s.name === 'Cy')).toBe(false)
   })
 
   it('Tracy renames someone; RJ changes their role; rank follows; Tracy cannot make a manager', async () => {
@@ -556,7 +560,8 @@ describe('staff and PINs (Phase 7)', () => {
       'There must always be at least one active general manager.',
     )
     await expect(store.updateStaff('tracy', 'rj', { name: 'RJ', role: 'manager' })).rejects.toThrow('Only a general manager can change')
-    await expect(store.setupCode('tracy', 'rj')).rejects.toThrow('Only a general manager can give a manager a setup code.')
+    await expect(store.makeTempPassword('tracy', 'rj', 'new')).rejects.toThrow('Only a general manager can give a manager a temporary password.')
+    await expect(store.clearPin('tracy', 'rj')).rejects.toThrow("Only a general manager can reset a manager's PIN.")
   })
 
   it("the groomer can't be turned off while a job is in progress", async () => {
@@ -570,73 +575,199 @@ describe('staff and PINs (Phase 7)', () => {
     await expect(store.createTask('rosie', draft)).rejects.toThrow('This login is turned off. Ask Tracy or RJ.')
   })
 
-  it('gives a setup code: logged pin_reset for someone with a PIN, setup_code for someone without; active logins only', async () => {
-    const first = await store.setupCode('tracy', 'rosie')
-    expect(first.code).toMatch(CODE_SHAPE)
-    expect(lastLog(first.state)).toMatchObject({ staffId: 'tracy', action: 'pin_reset' })
-    expect(await store.notSetUp('tracy')).toEqual(['rosie'])
-    const again = await store.setupCode('tracy', 'rosie')
-    expect(lastLog(again.state)).toMatchObject({ action: 'setup_code' })
-    await expect(store.setupCode('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
-    await expect(store.setupCode('tracy', 'tracy')).rejects.toThrow('Use Change PIN on your Profile.')
-    await store.setStaffActive('rj', 'martin', false)
-    await expect(store.setupCode('rj', 'martin')).rejects.toThrow('Only an active login can get a setup code.')
-  })
 })
 
-describe('setup codes in the demo (Phase 24)', () => {
+describe('passwords and PINs in the demo (Phase 27)', () => {
   let clock: Date
   beforeEach(() => {
-    clock = new Date('2026-12-03T10:00:00Z')
+    clock = new Date('2026-12-04T10:00:00Z')
     store = createDemoStore(storage, () => clock)
   })
-  const SAMPLE_PIN = '58203917'
+  const PIN = '58203917'
+  const OWN = 'kowhai-tide-41'
+  const refusal = (fn: () => unknown) => {
+    try {
+      fn()
+    } catch (e) {
+      return e instanceof DemoRefusal ? e.code : (e as Error).message
+    }
+    return 'no refusal'
+  }
 
-  it('the sample people start set up, and only managers see who is not', async () => {
+  /** Adds Jo with a work email and makes her a temporary password. */
+  async function newHire() {
+    const { state } = await store.addStaff('rj', { name: 'Jo', role: 'sales', email: 'jo@example.com' })
+    const jo = state.staff.find((s) => s.name === 'Jo')!.id
+    const made = await store.makeTempPassword('rj', jo, 'new')
+    return { jo, temporary: made.temporaryPassword, expiresAt: made.expiresAt }
+  }
+
+  it('the sample people start set up with no PIN, and only managers see who is not', async () => {
     expect(await store.notSetUp('rj')).toEqual([])
-    await store.setupCode('rj', 'rosie')
-    expect(await store.notSetUp('tracy')).toEqual(['rosie'])
+    expect(await store.mySignInWays('rosie')).toEqual({ hasPassword: true, hasPin: false })
+    const { jo } = await newHire()
+    expect(await store.notSetUp('tracy')).toEqual([jo])
     expect(await store.notSetUp('rosie')).toEqual([])
-    expect(await store.notSetUp('eyad')).toEqual([])
   })
 
-  it('a code works once, however it is typed, and the person is then set up', async () => {
-    const { code } = await store.setupCode('rj', 'rosie')
-    await store.setUp(` ${code.replace('-', '').toLowerCase()} `, SAMPLE_PIN)
+  it("the sample people share the demo's made-up password, so Change password and Set a PIN can be tried", async () => {
+    expect(() => store.logins.setPin('rosie', 'not-it-at-all', PIN)).toThrow(WRONG_PASSWORD)
+    store.logins.setPin('rosie', DEMO_PASSWORD, PIN)
+    expect(store.logins.pin(PIN)).toBe('rosie')
+    store.logins.changePassword('rosie', DEMO_PASSWORD, OWN)
+    expect(() => store.logins.changePassword('rosie', DEMO_PASSWORD, 'pohutukawa-77')).toThrow(WRONG_PASSWORD)
+    // Someone added in the demo has no such password.
+    const { jo } = await newHire()
+    expect(() => store.logins.setPin(jo, DEMO_PASSWORD, '73920584')).toThrow(WRONG_PASSWORD)
+  })
+
+  it('a temporary password is a fruit and 4 numbers for 48 hours, logged temp_password, and only opens the first-time step', async () => {
+    const { temporary, expiresAt } = await newHire()
+    expect(temporary).toMatch(/^[a-z]+[0-9]{4}$/)
+    expect(expiresAt).toBe('2026-12-06T10:00:00.000Z')
+    expect((await store.load()).log.at(-1)).toMatchObject({ staffId: 'rj', action: 'temp_password' })
+    expect(store.logins.password(' JO@example.com ', temporary)).toBe('first_time')
+    expect(refusal(() => store.logins.password('jo@example.com', 'feijoa0000'))).toBe('invalid_credentials')
+    expect(refusal(() => store.logins.password('nobody@example.com', temporary))).toBe('invalid_credentials')
+    clock = new Date('2026-12-06T10:00:01Z')
+    expect(refusal(() => store.logins.password('jo@example.com', temporary))).toBe('invalid_credentials')
+  })
+
+  it('a plain Make refuses over a still-usable temporary password, saying until when; replace makes a new one', async () => {
+    const { jo, temporary } = await newHire()
+    const thrown = await store.makeTempPassword('rj', jo, 'new').catch((e: unknown) => e)
+    expect(thrown).toBeInstanceOf(TempPasswordLive)
+    expect((thrown as Error).message).toBe('Jo already has a temporary password. It lasts until Sun 6 Dec at 11:00 pm.')
+    const again = await store.makeTempPassword('rj', jo, 'replace')
+    expect(refusal(() => store.logins.password('jo@example.com', temporary))).toBe('invalid_credentials')
+    expect(store.logins.password('jo@example.com', again.temporaryPassword)).toBe('first_time')
+    // Once it has run out, a plain Make works again.
+    clock = new Date('2026-12-06T10:00:01Z')
+    expect((await store.makeTempPassword('rj', jo, 'new')).temporaryPassword).toMatch(/^[a-z]+[0-9]{4}$/)
+    // Replace never touches a password of their own.
+    await store.setWorkEmail('rj', 'rosie', 'rosie@example.com')
+    await expect(store.makeTempPassword('rj', 'rosie', 'replace')).rejects.toThrow('Rosie has set their own password.')
+  })
+
+  it('Remove my PIN needs their password; refused for no PIN or no password of their own, logged pin_reset', async () => {
+    const { jo, temporary } = await newHire()
+    expect(refusal(() => store.logins.removePin(jo, temporary))).toBe('You need a password of your own before you can remove your PIN.')
+    store.logins.firstTime('jo@example.com', temporary, OWN, PIN)
+    expect(refusal(() => store.logins.removePin(jo, 'not-mine-99'))).toBe(WRONG_PASSWORD)
+    expect(store.logins.pin(PIN)).toBe(jo)
+    store.logins.removePin(jo, OWN)
+    expect((await store.load()).log.at(-1)).toMatchObject({ staffId: jo, action: 'pin_reset' })
+    expect(refusal(() => store.logins.pin(PIN))).toBe('invalid_credentials')
+    expect(store.logins.password('jo@example.com', OWN)).toBe(jo)
+    expect(refusal(() => store.logins.removePin(jo, OWN))).toBe('You have no PIN to remove.')
+    // A sample person with no work email has no way to reset a forgotten password by email, so their PIN stays.
+    store.logins.setPin('rosie', DEMO_PASSWORD, '73920584')
+    expect(refusal(() => store.logins.removePin('rosie', DEMO_PASSWORD))).toBe('You need a work email before you can remove your PIN. Ask Tracy or RJ.')
+  })
+
+  it('five wrong tries void a temporary password; a new one replaces it', async () => {
+    const { jo, temporary } = await newHire()
+    for (let i = 0; i < 5; i++) refusal(() => store.logins.password('jo@example.com', 'wrong-one'))
+    expect(refusal(() => store.logins.password('jo@example.com', temporary))).toBe('invalid_credentials')
+    const again = await store.makeTempPassword('rj', jo, 'new')
+    expect(store.logins.password('jo@example.com', again.temporaryPassword)).toBe('first_time')
+  })
+
+  it('make temporary password: never yourself, the admin, someone set up, or someone with no work email', async () => {
+    await expect(store.makeTempPassword('rj', 'rj', 'new')).rejects.toThrow('Use Change password on your Profile.')
+    await expect(store.makeTempPassword('rj', 'rosie', 'new')).rejects.toThrow('Rosie has no work email yet. Add their work email first.')
+    await store.setWorkEmail('rj', 'rosie', 'rosie@example.com')
+    await expect(store.makeTempPassword('rj', 'rosie', 'new')).rejects.toThrow('Rosie has set their own password.')
+    await expect(store.makeTempPassword('rosie', 'martin', 'new')).rejects.toThrow('You are not allowed to do that.')
+  })
+
+  it('Reset password replaces their own password with a temporary one, removes their PIN too, and is logged as a reset', async () => {
+    const { jo, temporary } = await newHire()
+    store.logins.firstTime('jo@example.com', temporary, OWN, PIN)
+    const { temporaryPassword } = await store.makeTempPassword('rj', jo, 'reset')
+    const log = (await store.load()).log
+    expect(log.at(-2)).toMatchObject({ staffId: 'rj', action: 'temp_password', note: 'Password reset' })
+    expect(log.at(-1)).toMatchObject({ staffId: 'rj', action: 'pin_reset' })
+    expect(await store.notSetUp('rj')).toEqual([jo])
+    expect(refusal(() => store.logins.password('jo@example.com', OWN))).toBe('invalid_credentials')
+    expect(store.logins.password('jo@example.com', temporaryPassword)).toBe('first_time')
+    expect(refusal(() => store.logins.pin(PIN))).toBe('invalid_credentials')
+    expect(await store.mySignInWays(jo)).toEqual({ hasPassword: true, hasPin: false })
+    // Asked again, there is no own password left to reset; and a plain Make never replaces one.
+    await expect(store.makeTempPassword('rj', jo, 'reset')).rejects.toThrow('Jo has no password of their own to reset. Use Make temporary password.')
+    store.logins.firstTime('jo@example.com', temporaryPassword, OWN, null)
+    await expect(store.makeTempPassword('rj', jo, 'new')).rejects.toThrow('Jo has set their own password.')
+    await expect(store.makeTempPassword('rj', 'rj', 'reset')).rejects.toThrow('Use Change password on your Profile.')
+  })
+
+  it("the first-time step checks the password and PIN rules, then signs them in with both, logged password_set", async () => {
+    const { jo, temporary } = await newHire()
+    expect(refusal(() => store.logins.firstTime('jo@example.com', temporary, '12345678901', PIN))).toBe('weak_password')
+    expect(refusal(() => store.logins.firstTime('jo@example.com', temporary, OWN, '12345678'))).toBe('weak_pin')
+    expect(refusal(() => store.logins.firstTime('jo@example.com', 'feijoa0000', OWN, PIN))).toBe('invalid_credentials')
+    expect(store.logins.firstTime('jo@example.com', temporary, OWN, PIN)).toBe(jo)
+    expect((await store.load()).log.at(-1)).toMatchObject({ staffId: jo, action: 'password_set' })
     expect(await store.notSetUp('rj')).toEqual([])
-    await expect(store.setUp(code, SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
+    expect(await store.mySignInWays(jo)).toEqual({ hasPassword: true, hasPin: true })
+    expect(store.logins.password('jo@example.com', OWN)).toBe(jo)
+    expect(store.logins.pin(PIN)).toBe(jo)
+    // The temporary password is used up.
+    expect(refusal(() => store.logins.password('jo@example.com', temporary))).toBe('invalid_credentials')
   })
 
-  it('a code still works at 29 minutes and is dead at 31', async () => {
-    const early = await store.setupCode('rj', 'rosie')
-    const late = await store.setupCode('rj', 'martin')
-    clock = new Date(clock.getTime() + 29 * 60_000)
-    await store.setUp(early.code, SAMPLE_PIN)
-    clock = new Date(clock.getTime() + 2 * 60_000)
-    await expect(store.setUp(late.code, SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
-    expect(await store.notSetUp('rj')).toEqual(['martin'])
+  it('the PIN is optional, and a PIN someone else has is refused with nothing saved', async () => {
+    const first = await newHire()
+    store.logins.firstTime('jo@example.com', first.temporary, OWN, PIN)
+    const { state } = await store.addStaff('rj', { name: 'Ana', role: 'sales', email: 'ana@example.com' })
+    const ana = state.staff.find((s) => s.name === 'Ana')!.id
+    const { temporaryPassword } = await store.makeTempPassword('rj', ana, 'new')
+    expect(refusal(() => store.logins.firstTime('ana@example.com', temporaryPassword, OWN, PIN))).toBe('pin_taken')
+    expect(await store.notSetUp('rj')).toEqual([ana])
+    expect(store.logins.firstTime('ana@example.com', temporaryPassword, OWN, null)).toBe(ana)
+    expect(await store.mySignInWays(ana)).toEqual({ hasPassword: true, hasPin: false })
   })
 
-  it('a wrong code and a used one get the same words; a new code replaces the old one', async () => {
-    const old = await store.setupCode('rj', 'rosie')
-    const fresh = await store.setupCode('rj', 'rosie')
-    await expect(store.setUp('ZZZZ-ZZZZ', SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
-    await expect(store.setUp('nope', SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
-    await expect(store.setUp(old.code, SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
-    await store.setUp(fresh.code, SAMPLE_PIN)
+  it('change password and set a PIN need the password now', async () => {
+    const { jo, temporary } = await newHire()
+    store.logins.firstTime('jo@example.com', temporary, OWN, null)
+    expect(refusal(() => store.logins.changePassword(jo, 'not-mine-99', 'pohutukawa-7'))).toBe(WRONG_PASSWORD)
+    expect(refusal(() => store.logins.changePassword(jo, OWN, 'short'))).toBe(PASSWORD_WORDS.short)
+    store.logins.changePassword(jo, OWN, 'pohutukawa-7')
+    expect(store.logins.password('jo@example.com', 'pohutukawa-7')).toBe(jo)
+    expect(refusal(() => store.logins.setPin(jo, OWN, PIN))).toBe(WRONG_PASSWORD)
+    store.logins.setPin(jo, 'pohutukawa-7', PIN)
+    expect(store.logins.pin(PIN)).toBe(jo)
+    expect(refusal(() => store.logins.pin('99999999'))).toBe('invalid_credentials')
   })
 
-  it('refuses a short or weak PIN and keeps the code for another try', async () => {
-    const { code } = await store.setupCode('rj', 'rosie')
-    await expect(store.setUp(code, '1234')).rejects.toThrow('A PIN is 8 numbers.')
-    await expect(store.setUp(code, '12345678')).rejects.toThrow('Pick a random 8-number PIN')
-    await store.setUp(code, SAMPLE_PIN)
+  it("Reset PIN removes only the PIN, logged pin_reset; refused with no PIN or no password of their own", async () => {
+    const { jo, temporary } = await newHire()
+    await expect(store.clearPin('rj', jo)).rejects.toThrow('They have no PIN to reset.')
+    store.logins.firstTime('jo@example.com', temporary, OWN, PIN)
+    const state = await store.clearPin('tracy', jo)
+    expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'pin_reset' })
+    expect(await store.mySignInWays(jo)).toEqual({ hasPassword: true, hasPin: false })
+    expect(store.logins.password('jo@example.com', OWN)).toBe(jo)
+    await expect(store.clearPin('tracy', 'tracy')).rejects.toThrow('Use Change PIN on your Profile.')
+    // Without a work email there is no Reset password to fall back on, so the PIN stays.
+    store.logins.setPin('rosie', DEMO_PASSWORD, '73920584')
+    await expect(store.clearPin('rj', 'rosie')).rejects.toThrow('Rosie has no work email yet. Add their work email first.')
   })
 
-  it('Reset demo data clears every code and puts everyone back as set up', async () => {
-    const { code } = await store.setupCode('rj', 'rosie')
+  it('Unlock sign-in: the rules and words of unlock_sign_in, logged sign_in_unlocked', async () => {
+    const state = await store.unlockSignIn('tracy', 'rosie')
+    expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'sign_in_unlocked', targetId: 'rosie' })
+    await expect(store.unlockSignIn('tracy', 'tracy')).rejects.toThrow('Ask someone else to unlock your sign-in.')
+    await expect(store.unlockSignIn('tracy', 'rj')).rejects.toThrow("Only a general manager can unlock a manager's sign-in.")
+    await expect(store.unlockSignIn('rosie', 'tracy')).rejects.toThrow('You are not allowed to do that.')
+  })
+
+  it('turning a login off voids its temporary password; Reset demo data forgets every password and PIN', async () => {
+    const { jo, temporary } = await newHire()
+    await store.setStaffActive('rj', jo, false)
+    await store.setStaffActive('rj', jo, true)
+    expect(refusal(() => store.logins.password('jo@example.com', temporary))).toBe('invalid_credentials')
     await store.reset('rj')
-    await expect(store.setUp(code, SAMPLE_PIN)).rejects.toThrow(SETUP_WRONG)
     expect(await store.notSetUp('rj')).toEqual([])
   })
 })
@@ -652,6 +783,9 @@ describe('work emails and the ready email switch (Phase 10)', () => {
     expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'staff_changed', note: null })
     expect(JSON.stringify(state)).not.toContain('example.com')
     expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
+    // As set_work_email: without a PIN, the work email is her only way in, so it can't be cleared; with one, it can.
+    await expect(store.setWorkEmail('tracy', 'rosie', '  ')).rejects.toThrow("Rosie signs in with this email. Give them a new one, don't clear it.")
+    store.logins.setPin('rosie', DEMO_PASSWORD, '73920584')
     await store.setWorkEmail('tracy', 'rosie', '  ')
     expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
   })
@@ -819,7 +953,8 @@ describe('the demo admin (Phase 13)', () => {
     const admin = adminStore()
     await expect(admin.createTask(ADMIN.id, draft)).resolves.toBeTruthy()
     await expect(admin.updateStaff(ADMIN.id, 'rj', { name: 'RJ', role: 'gm' })).resolves.toBeTruthy()
-    await expect(admin.setupCode(ADMIN.id, 'rj')).resolves.toBeTruthy()
+    // The rank check passes; RJ just has no PIN.
+    await expect(admin.clearPin(ADMIN.id, 'rj')).rejects.toThrow('They have no PIN to reset.')
   })
 
   it('refuses every change to an admin, from a general manager or from another admin', async () => {
@@ -827,11 +962,12 @@ describe('the demo admin (Phase 13)', () => {
     const refused = 'This login is managed by KP Enterprise.'
     await expect(admin.updateStaff('rj', ADMIN.id, { name: 'Karlos', role: 'sales' })).rejects.toThrow(refused)
     await expect(admin.setStaffActive('rj', ADMIN.id, false)).rejects.toThrow(refused)
-    await expect(admin.setupCode('rj', ADMIN.id)).rejects.toThrow(refused)
+    await expect(admin.makeTempPassword('rj', ADMIN.id, 'new')).rejects.toThrow(refused)
+    await expect(admin.clearPin('rj', ADMIN.id)).rejects.toThrow(refused)
     await expect(admin.setWorkEmail('rj', ADMIN.id, 'k@example.nz')).rejects.toThrow(refused)
     await expect(admin.setStaffActive(ADMIN.id, ADMIN.id, false)).rejects.toThrow(refused)
     await expect(admin.setWorkEmail(ADMIN.id, ADMIN.id, 'k@example.nz')).rejects.toThrow(refused)
-    await expect(admin.addStaff('rj', { name: 'Kay', role: 'admin' })).rejects.toThrow(refused)
+    await expect(admin.addStaff('rj', { name: 'Kay', role: 'admin', email: 'kay@example.com' })).rejects.toThrow(refused)
   })
 
   it('Reset demo data is for RJ and the admin only', async () => {

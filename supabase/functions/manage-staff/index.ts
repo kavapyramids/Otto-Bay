@@ -1,5 +1,5 @@
-// manage-staff (Phase 7, task 2): Tracy and RJ add staff, turn logins off or on, and give setup codes.
-// The database checks every rule as the signed-in manager (add_staff, set_staff_active, issue_setup_code);
+// manage-staff (Phase 7, task 2): Tracy and RJ add staff, turn logins off or on, reset PINs and make temporary passwords.
+// The database checks every rule as the signed-in manager (add_staff, set_staff_active, clear_pin, make_temp_password);
 // only then does this use the service-role key for the Auth part. PINs, codes, request bodies and keys are never logged.
 // Phase 10: anyone changes their own PIN here (change_pin: robot check, rate limit, old PIN checked, new one 8 numbers,
 // not weak and nobody else's; see public.pin_change_check).
@@ -10,24 +10,42 @@
 // Phase 24: a manager never sees a PIN. setup_code (the Staff page's "Setup code" or "Reset PIN") clears the person's
 // PIN and gives back a single-use, 30-minute code, once, in this reply only; the person sets their own PIN with it
 // (forgot-pin's setup action). add makes the login with no PIN and gives back its first code the same way.
+// Phase 27 (docs/handoffs/phase-27.md): add takes a work email and makes no code; setup_code is refused. New actions:
+// change_password (their current password, a new one by the password rules), change_pin with { password } (set or
+// change a PIN with the password; the admin keeps { oldPin }), clear_pin (Reset PIN: clears the PIN only) and
+// make_temp_password (a first-time password for a person, shown once to the manager, never stored or logged here;
+// with kind 'reset' it is Reset password, replacing a forgotten password of their own and removing their PIN; 'replace'
+// replaces a live temporary one after the Staff page asks). remove_my_pin (Profile): the caller's own PIN, with their
+// password. unlock_sign_in (Staff page): the wrong tries on a person's work email and login come off.
+// Whose password and which session always come from the caller's own token, never the request, and that session is
+// confirmed live in the database first. Passwords, temporary passwords and their secrets are never logged.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 // The shared CORS (any origin: the caller proves who they are with a bearer token, not cookies) and reply, which tells
 // no browser or proxy to keep a copy (a new PIN is in it).
-import { clientIp, CORS, envKey, keyedHash, legacyPin, newSetupCode, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, setupCodeHash, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { canManageStaff, firstCode, freeLogin, readRequest, refusalWords, targetRefusal, WRONG_OLD_PIN, type Role } from './logic.ts'
+import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
+import { serverPasswordProblem } from '../_shared/common-passwords.ts'
+import { emailKey, newTempPassword, passwordSecret } from '../_shared/password.ts'
+import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type TempKind } from './logic.ts'
 
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
 const BAN_FOREVER = '876000h'
-/** Same as loginEmail() in src/data/backend.ts. */
+/** Each login's Auth address: a placeholder on the reserved .test domain, so no real email is ever sent (as create-logins.mjs). */
 const email = (login: string) => `${login}@groomersbay.test`
 /** How many logins to try when the first ones turn out to be taken in Auth. */
 const LOGIN_TRIES = 5
 
 const NOT_FINISHED = "Something went wrong and it didn't finish. Try again."
 
-/** A refusal with words for the manager (the database's own message). Sent back as a 400. */
-class Refused extends Error {}
+/**
+ * A refusal with words for the manager (the database's own message). Sent back as a 400, with canReplace when the
+ * person already has a live temporary password the Staff page may offer to replace (review fix A7).
+ */
+class Refused extends Error {
+  constructor(message: string, readonly canReplace = false) {
+    super(message)
+  }
+}
 
 const key = (single: string, list: string) => envKey((n) => Deno.env.get(n), single, list)
 
@@ -44,10 +62,11 @@ function refuseOrFail(fn: string, error: { code?: string; message: string }): ne
   throw new Error(`${fn} (${error.code ?? 'no code'})`)
 }
 
-/** Runs a database function as the signed-in manager. */
-async function asManager(user: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<void> {
-  const { error } = await user.rpc(fn, args)
+/** Runs a database function as the signed-in manager, and gives back what it returns. */
+async function asManager(user: SupabaseClient, fn: string, args: Record<string, unknown>): Promise<unknown> {
+  const { data, error } = await user.rpc(fn, args)
   if (error) refuseOrFail(fn, error)
+  return data
 }
 
 /** Fails loudly on an Auth admin error (logged without details that could hold a PIN). */
@@ -56,27 +75,21 @@ function adminOk(error: { message: string } | null, what: string): void {
 }
 
 /**
- * A fresh setup code for the person, made here and stored only as its keyed hash: issue_setup_code (as the manager, so
- * it checks the real caller) clears their PIN, ends their sessions and replaces their links and codes with it.
- * The code goes back once, to this manager; it is never logged or stored.
+ * Makes the Auth login with no password (Auth stores a random one nobody knows, and no PIN mark), its staff row and its
+ * work email, all as the manager. No code: the person is Not set up until someone makes them a temporary password.
+ * Replies { added: true }, with a notice if the email was refused after the person was added (taken meanwhile).
  */
-async function setupCode(user: SupabaseClient, staffId: string, adminKey: string): Promise<{ code: string }> {
-  const code = newSetupCode()
-  await asManager(user, 'issue_setup_code', { p_staff: staffId, p_code_hash: await setupCodeHash(code, adminKey) })
-  return { code }
-}
-
-/**
- * Makes the Auth login with no password (Auth stores a random one nobody knows, and no PIN mark, so it counts as Not
- * set up: private.has_pin), its staff row, and its first setup code.
- */
-async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: string, name: string, role: Role, adminKey: string) {
+async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: string, name: string, role: Role, workEmail: string) {
   const { data: staff, error } = await admin.from('staff').select('id, login, role, active')
   adminOk(error, 'read staff')
   const rows = (staff ?? []) as { id: string; login: string; role: string; active: boolean }[]
   // Checked here too, so nobody else can even make a passing Auth user. The database checks it again.
   const me = rows.find((s) => s.id === callerId)
   if (!me?.active || !canManageStaff(me.role)) throw new Refused('You are not allowed to do that.')
+  // Someone else's email is refused before anything is made; set_work_email checks it again below.
+  const { data: owner, error: ownerError } = await admin.from('staff_emails').select('staff_id').eq('work_email', workEmail).maybeSingle()
+  adminOk(ownerError, 'read work emails')
+  if (owner) throw new Refused('Someone else already has that email.')
 
   const taken = new Set(rows.map((s) => s.login))
   for (let i = 0; i < LOGIN_TRIES; i++) {
@@ -97,8 +110,15 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
       if (undo) console.error('manage-staff: could not remove a refused login', undo.message)
       throw e
     }
-    // The person is added now; if their code fails, the reply says so and the Staff page shows them as Not set up.
-    return firstCode(() => setupCode(user, id, adminKey), (why) => console.error('manage-staff: added, but no setup code', why))
+    // The person is added now; if their email fails, the reply says so (the Staff page lets a manager add it).
+    try {
+      await asManager(user, 'set_work_email', { p_staff: id, p_email: workEmail })
+    } catch (e) {
+      if (e instanceof Refused) return { added: true, notice: addedNoEmail(e.message) }
+      console.error('manage-staff: added, but the work email failed:', e instanceof Error ? e.message : 'unknown error')
+      return { added: true, notice: addedNoEmail('Something went wrong.') }
+    }
+    return { added: true }
   }
   throw new Refused('Could not find a free login. Try a different name.')
 }
@@ -139,24 +159,129 @@ const CHANGE_REFUSED: Record<string, string> = {
  * gets a fresh one: a one-time sign-in token hash, swapped for a session by the app, as after pin-sign-in.
  */
 async function changePin(admin: SupabaseClient, req: Request, staffId: string, authEmail: string, oldPin: string, newPin: string, token: string | null, adminKey: string, pepper: string): Promise<{ token_hash: string }> {
-  const secret = Deno.env.get('TURNSTILE_SECRET_KEY')
-  if (!secret) throw new Error('change PIN: not set up')
-  const ip = clientIp(req.headers)
-  if (!(await turnstilePassed(secret, token, fetch, Deno.env.get('TURNSTILE_HOSTNAMES')))) throw new Refused("The robot check didn't work. Try again.")
+  const address = await robotChecked(req, token, adminKey)
   const { data, error } = await admin.rpc('pin_change_check', {
     p_staff: staffId,
     p_old: await pinPassword(oldPin, pepper),
     p_old_pin: legacyPin(oldPin),
     p_new: await pinPassword(newPin, pepper),
     p_new_pin: legacyPin(newPin),
-    p_ip_hash: await keyedHash(`ip:${ip}`, adminKey),
-    p_ip_unknown: ip === UNKNOWN_IP,
+    ...address,
   })
   // The database's own refusal ("This login is turned off") is safe to show; anything else gets the generic reply.
   if (error) refuseOrFail('pin_change_check', error)
   if (data !== 'ok') throw new Refused(CHANGE_REFUSED[String(data)] ?? CHANGE_REFUSED.wrong)
+  return setPinAndRelink(admin, staffId, authEmail, newPin, pepper)
+}
+
+/** The robot check (TURNSTILE_SECRET_KEY; without it, refused), then the caller's address as the limits key it. */
+async function robotChecked(req: Request, token: string | null, adminKey: string): Promise<{ p_ip_hash: string; p_ip_unknown: boolean }> {
+  const secret = Deno.env.get('TURNSTILE_SECRET_KEY')
+  if (!secret) throw new Error('robot check: not set up')
+  if (!(await turnstilePassed(secret, token, fetch, Deno.env.get('TURNSTILE_HOSTNAMES')))) throw new Refused("The robot check didn't work. Try again.")
+  const ip = clientIp(req.headers)
+  return { p_ip_hash: await keyedHash(`ip:${ip}`, adminKey), p_ip_unknown: ip === UNKNOWN_IP }
+}
+
+/** The caller's own token's session must still be live in the database (private.session_live) before any password work. */
+async function liveSession(user: SupabaseClient): Promise<void> {
+  const { error } = await user.rpc('my_sign_in_ways')
+  if (error) refuseOrFail('my_sign_in_ways', error)
+}
+
+/**
+ * Set or change a PIN with the password (Phase 27): public.password_pin_check checks the limits, the password and
+ * that the PIN is nobody else's; then the PIN goes on as in changePin.
+ */
+async function passwordPin(admin: SupabaseClient, req: Request, staffId: string, authEmail: string, password: string, newPin: string, token: string | null, adminKey: string, pepper: string): Promise<{ token_hash: string }> {
+  const address = await robotChecked(req, token, adminKey)
+  const secret = await passwordSecret(password, pepper)
+  const { data, error } = await admin.rpc('password_pin_check', {
+    p_staff: staffId,
+    p_secret: secret,
+    p_pin_password: await pinPassword(newPin, pepper),
+    ...address,
+  })
+  if (error) refuseOrFail('password_pin_check', error)
+  if (data !== 'ok') throw new Refused(passwordReplyWords(String(data)))
+  // A Reset password landing since the check would leave this PIN on a login whose password changed: once the PIN is
+  // on, public.password_pin_confirm checks the password again and, if it isn't theirs now, drops the PIN.
+  return setPinAndRelink(admin, staffId, authEmail, newPin, pepper, async () => {
+    const { data: still, error: confirmError } = await admin.rpc('password_pin_confirm', { p_staff: staffId, p_secret: secret })
+    if (confirmError) refuseOrFail('password_pin_confirm', confirmError)
+    if (still !== true) throw new Refused(WRONG_PASSWORD)
+  })
+}
+
+/**
+ * Change password (Phase 27): the new one is checked against the work email rule here (readRequest did the rest), then
+ * public.password_change checks the limits and the current one, stores the new one, and ends their other sessions
+ * (this token's session, `session`, stays).
+ */
+async function changePassword(admin: SupabaseClient, req: Request, staffId: string, session: string | null, oldPassword: string, newPassword: string, token: string | null, adminKey: string, pepper: string): Promise<Record<string, never>> {
+  const { data: row, error: emailError } = await admin.from('staff_emails').select('work_email').eq('staff_id', staffId).maybeSingle()
+  adminOk(emailError, 'read work email')
+  const problem = serverPasswordProblem(newPassword, { email: (row as { work_email: string } | null)?.work_email ?? null })
+  if (problem) throw new Refused(problem)
+  const address = await robotChecked(req, token, adminKey)
+  const { data, error } = await admin.rpc('password_change', {
+    p_staff: staffId,
+    p_session: session,
+    p_old_secret: await passwordSecret(oldPassword, pepper),
+    p_new_secret: await passwordSecret(newPassword, pepper),
+    ...address,
+  })
+  if (error) refuseOrFail('password_change', error)
+  if (data !== 'ok') throw new Refused(passwordReplyWords(String(data)))
+  return {}
+}
+
+/**
+ * Make temporary password (Phase 27, decision 13): made here, sent to public.make_temp_password as its peppered
+ * secret with the keyed hash of the person's work email (its wrong tries are cleared), as the manager, who gets the
+ * plain password once in this reply. The database checks every rule and has the words; a person with no work email
+ * gets its refusal (the hash of no email is never used). `kind` is which button: 'reset' (Reset password, for a
+ * forgotten password) replaces a password of their own and removes their PIN; 'new' is refused over a live temporary
+ * password (with canReplace) and 'replace' replaces it, so a mis-tap changes nothing.
+ */
+async function makeTempPassword(user: SupabaseClient, admin: SupabaseClient, staffId: string, kind: TempKind, adminKey: string, pepper: string): Promise<{ temporaryPassword: string; expiresAt: string }> {
+  const { data: row, error } = await admin.from('staff_emails').select('work_email').eq('staff_id', staffId).maybeSingle()
+  adminOk(error, 'read work email')
+  const temporaryPassword = newTempPassword()
+  const { data: expiresAt, error: makeError } = await user.rpc('make_temp_password', {
+    p_staff: staffId,
+    p_secret: await passwordSecret(temporaryPassword, pepper),
+    p_email_hash: await keyedHash(emailKey((row as { work_email: string } | null)?.work_email ?? ''), adminKey),
+    p_kind: kind,
+  })
+  if (makeError) {
+    const words = refusalWords(makeError)
+    if (words && makeError.hint === TEMP_LIVE_HINT) throw new Refused(words, true)
+    refuseOrFail('make_temp_password', makeError)
+  }
+  return { temporaryPassword, expiresAt: String(expiresAt) }
+}
+
+/**
+ * Remove my PIN (review fix B3): public.remove_my_pin checks the limits and the password as Change password does, refuses
+ * when the PIN is their only way in, clears it and ends their other sessions (this token's session, `session`, stays).
+ */
+async function removeMyPin(admin: SupabaseClient, req: Request, staffId: string, session: string | null, password: string, token: string | null, adminKey: string, pepper: string): Promise<Record<string, never>> {
+  const address = await robotChecked(req, token, adminKey)
+  const { data, error } = await admin.rpc('remove_my_pin', { p_staff: staffId, p_session: session, p_secret: await passwordSecret(password, pepper), ...address })
+  if (error) refuseOrFail('remove_my_pin', error)
+  if (data !== 'ok') throw new Refused(passwordReplyWords(String(data)))
+  return {}
+}
+
+/**
+ * The new PIN on the Auth login, every session ended (Auth ends them anyway when the admin API sets a password), and a
+ * fresh one-time sign-in token hash for this device.
+ */
+async function setPinAndRelink(admin: SupabaseClient, staffId: string, authEmail: string, newPin: string, pepper: string, confirm?: () => Promise<void>): Promise<{ token_hash: string }> {
   const { error: setError } = await admin.auth.admin.updateUserById(staffId, await authPin(newPin, pepper))
   adminOk(setError, 'set PIN')
+  if (confirm) await confirm()
   await endSessions(admin, staffId)
   const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: authEmail })
   const tokenHash = link.data?.properties?.hashed_token
@@ -202,25 +327,55 @@ Deno.serve(async (req) => {
       return reply(200, {})
     }
 
-    // Every other action sets a PIN or clears one for a code that forgot-pin turns into a PIN: without PIN_PEPPER
-    // (which forgot-pin needs too) it's refused here, before any change.
+    // Reset PIN only clears the PIN (the database refuses if they have no password of their own).
+    if (request.action === 'clear_pin') {
+      await refuseAdminTarget(admin, request.staffId)
+      await asManager(user, 'clear_pin', { p_staff: request.staffId })
+      return reply(200, {})
+    }
+
+    // Unlock sign-in (Phase 27 fix): the wrong tries on their work email and login come off; nothing else changes.
+    if (request.action === 'unlock_sign_in') {
+      await refuseAdminTarget(admin, request.staffId)
+      const { data: row, error } = await admin.from('staff_emails').select('work_email').eq('staff_id', request.staffId).maybeSingle()
+      adminOk(error, 'read work email')
+      const emailHash = await keyedHash(emailKey((row as { work_email: string | null } | null)?.work_email ?? ''), adminKey)
+      await asManager(user, 'unlock_sign_in', { p_staff: request.staffId, p_email_hash: emailHash })
+      return reply(200, {})
+    }
+
+    // Add person makes no PIN or password (Phase 27).
+    if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role, request.email))
+
+    // Every other action sets a PIN or a password: without PIN_PEPPER it's refused here, before any change.
     const pepper = readPepper(Deno.env.get('PIN_PEPPER'), 'manage-staff')
     if (!pepper) return reply(500, { error: NOT_FINISHED })
 
-    if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role, adminKey))
-
-    if (request.action === 'change_pin') {
-      if (!who.user.email) throw new Error('change PIN: login has no Auth email')
-      return reply(200, await changePin(admin, req, who.user.id, who.user.email, request.oldPin, request.newPin, request.captchaToken, adminKey, pepper))
-    }
-
-    if (request.action === 'setup_code') {
+    if (request.action === 'make_temp_password') {
       await refuseAdminTarget(admin, request.staffId)
-      return reply(200, await setupCode(user, request.staffId, adminKey))
+      return reply(200, await makeTempPassword(user, admin, request.staffId, request.kind, adminKey, pepper))
     }
-    throw new Error('unknown action')
+
+    if (request.action === 'remove_my_pin') {
+      await liveSession(user)
+      const sessionId = tokenSessionId(authorization.slice('Bearer '.length))
+      return reply(200, await removeMyPin(admin, req, who.user.id, sessionId, request.password, request.captchaToken, adminKey, pepper))
+    }
+
+    if (request.action === 'change_password') {
+      await liveSession(user)
+      const sessionId = tokenSessionId(authorization.slice('Bearer '.length))
+      return reply(200, await changePassword(admin, req, who.user.id, sessionId, request.oldPassword, request.newPassword, request.captchaToken, adminKey, pepper))
+    }
+
+    if (!who.user.email) throw new Error('change PIN: login has no Auth email')
+    if ('password' in request) {
+      await liveSession(user)
+      return reply(200, await passwordPin(admin, req, who.user.id, who.user.email, request.password, request.newPin, request.captchaToken, adminKey, pepper))
+    }
+    return reply(200, await changePin(admin, req, who.user.id, who.user.email, request.oldPin, request.newPin, request.captchaToken, adminKey, pepper))
   } catch (e) {
-    if (e instanceof Refused) return reply(400, { error: e.message })
+    if (e instanceof Refused) return reply(400, e.canReplace ? { error: e.message, canReplace: true } : { error: e.message })
     console.error(`manage-staff ${request.action} failed:`, e instanceof Error ? e.message : 'unknown error')
     return reply(500, { error: NOT_FINISHED })
   }

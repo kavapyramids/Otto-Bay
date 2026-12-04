@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { TOO_MANY_TRIES, USE_EMAIL, WRONG_PIN, demoAdmin, loginEmail, pickDataSource, pinAuth, signInError } from './backend.ts'
+import { TOO_MANY_TRIES, USE_EMAIL, WRONG_PIN, demoAdmin, pickDataSource, pinAuth, signInError } from './backend.ts'
 
 const keys = { VITE_SUPABASE_URL: 'https://x.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }
 
@@ -25,12 +25,6 @@ describe('pickDataSource (VITE_DATA_SOURCE)', () => {
   it('refuses supabase without its settings, and unknown values', () => {
     expect(() => pickDataSource({ VITE_DATA_SOURCE: 'supabase' })).toThrow(/needs VITE_SUPABASE_URL/)
     expect(() => pickDataSource({ ...keys, VITE_DATA_SOURCE: 'firebase' })).toThrow(/Unknown VITE_DATA_SOURCE/)
-  })
-})
-
-describe('loginEmail', () => {
-  it('uses the reserved .test domain so no real email is ever sent', () => {
-    expect(loginEmail('rosie')).toBe('rosie@groomersbay.test')
   })
 })
 

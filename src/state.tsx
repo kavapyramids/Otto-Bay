@@ -22,12 +22,16 @@ const EMPTY: AppState = { staff: [], yards: [], sections: [], slots: [], cars: [
 interface AppContextValue {
   state: AppState
   me: Staff | null
-  /** "pick" (demo: tap a name) or "pin" (real logins). */
+  /** "pick" (demo: tap a name, or the sign-in screen against made-up passwords) or "pin" (real logins). */
   authKind: Auth['kind']
   signIn: Auth['signIn']
   signInList: Auth['signInList']
   changePin: Auth['changePin']
-  forgotPin: Auth['forgotPin']
+  signInWithPassword: Auth['signInWithPassword']
+  firstTimeStep: Auth['firstTimeStep']
+  changePassword: Auth['changePassword']
+  setPinWithPassword: Auth['setPinWithPassword']
+  removeMyPin: Auth['removeMyPin']
   askCode: Auth['askCode']
   codeSignIn: Auth['codeSignIn']
   resetPin: Auth['resetPin']
@@ -151,7 +155,29 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   if (meId && !me) return <Stuck text="This login isn't set up as Ottobay staff." signOut={signOut} />
   return (
     <AppContext
-      value={{ state: current, me, authKind: auth.kind, signIn: auth.signIn, signInList: auth.signInList, changePin: auth.changePin, forgotPin: auth.forgotPin, askCode: auth.askCode, codeSignIn: auth.codeSignIn, resetPin: auth.resetPin, signOut, now, act, busy, error, clearError: () => setError(null), store }}
+      value={{
+        state: current,
+        me,
+        authKind: auth.kind,
+        signIn: auth.signIn,
+        signInList: auth.signInList,
+        changePin: auth.changePin,
+        signInWithPassword: auth.signInWithPassword,
+        firstTimeStep: auth.firstTimeStep,
+        changePassword: auth.changePassword,
+        setPinWithPassword: auth.setPinWithPassword,
+        removeMyPin: auth.removeMyPin,
+        askCode: auth.askCode,
+        codeSignIn: auth.codeSignIn,
+        resetPin: auth.resetPin,
+        signOut,
+        now,
+        act,
+        busy,
+        error,
+        clearError: () => setError(null),
+        store,
+      }}
     >
       {children}
     </AppContext>

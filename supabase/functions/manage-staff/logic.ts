@@ -1,19 +1,42 @@
 /**
  * The pure parts of the manage-staff Edge Function: reading the request and making a login. newPin and uniquePin are
- * no longer used here (a manager hands out setup codes, never a PIN, since Phase 24); scripts/recover-gm.mjs still uses them.
+ * no longer used here (a manager never sees a PIN); scripts/recover-gm.mjs still uses them.
  * No Deno globals here, so Vitest tests it alongside the app.
  */
 
-import { isNewPin, isSignInPin, isWeakPin, NEW_PIN_SHAPE, PIN_LENGTH, readToken, WEAK_PIN } from '../_shared/guard.ts'
+import { isNewPin, isSignInPin, isWeakPin, NEW_PIN_SHAPE, PIN_LENGTH, PIN_TAKEN, readToken, readWorkEmail, TOO_MANY_TRIES, WEAK_PIN } from '../_shared/guard.ts'
+import { serverPasswordProblem } from '../_shared/common-passwords.ts'
+import { readPassword } from '../_shared/password.ts'
 
 export type Role = 'groomer' | 'sales' | 'manager' | 'gm'
+
+export type TempKind = 'new' | 'replace' | 'reset'
+const TEMP_KINDS: readonly string[] = ['new', 'replace', 'reset']
+
+/**
+ * The hint public.make_temp_password raises with "<Name> already has a temporary password" (review fix A7): the reply
+ * then carries canReplace, so the Staff page can offer Make a new temporary password.
+ */
+export const TEMP_LIVE_HINT = 'temp_password_live'
 const ROLES: readonly string[] = ['groomer', 'sales', 'manager', 'gm']
 
+/**
+ * A request as read. Whose password or PIN and which session are never in it: those come from the caller's own token
+ * (Phase 27). change_pin carries oldPin (the admin's form, and anyone with a PIN) or password (Phase 27).
+ */
 export type StaffRequest =
-  | { action: 'add'; name: string; role: Role }
-  | { action: 'setup_code'; staffId: string }
+  | { action: 'add'; name: string; role: Role; email: string }
   | { action: 'set_active'; staffId: string; active: boolean }
+  | { action: 'clear_pin'; staffId: string }
+  /** Unlock sign-in (Phase 27 fix): their wrong tries come off; no password or PIN changes. */
+  | { action: 'unlock_sign_in'; staffId: string }
+  /** Which button (public.make_temp_password's p_kind): Make temporary password, Make a new temporary password, Reset password. */
+  | { action: 'make_temp_password'; staffId: string; kind: TempKind }
+  /** Remove my PIN on Profile (review fix B3): their password proves it is them. */
+  | { action: 'remove_my_pin'; password: string; captchaToken: string | null }
   | { action: 'change_pin'; oldPin: string; newPin: string; captchaToken: string | null }
+  | { action: 'change_pin'; password: string; newPin: string; captchaToken: string | null }
+  | { action: 'change_password'; oldPassword: string; newPassword: string; captchaToken: string | null }
 
 /** Tracy and RJ, and KP's admin login (Phase 13). The database checks it again. */
 export const canManageStaff = (role: string | undefined): boolean => role === 'manager' || role === 'gm' || role === 'admin'
@@ -27,44 +50,104 @@ export const targetRefusal = (role: string | undefined): string | null => (role 
 const NONSENSE = "That request didn't make sense."
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
-/** add made the person but their first setup code didn't come through: the reply is { added: true } with no code. */
-export const ADDED_NO_CODE = "They're added, but their setup code didn't come through. Tap Setup code on their row."
+/** The words for a refused Change PIN when their PIN now is wrong (the others are in ../_shared/guard.ts). */
+export const WRONG_OLD_PIN = "Your PIN now didn't match. Try again."
+
+/** Phase 27: the words when the password they gave as their current one is wrong. */
+export const WRONG_PASSWORD = "Your password now didn't match. Try again."
+
+/** Phase 27: Add person takes a work email (everyone but the admin has one). */
+export const ADD_NEEDS_EMAIL = 'Enter their work email.'
+/** The same words the database uses (private.clean_work_email). */
+export const NOT_AN_EMAIL = "That doesn't look like an email address."
+
+/** Phase 27: the setup-code screens leave the app; the database objects stay until the tidy. */
+export const SETUP_CODES_GONE = 'Setup codes are gone. Use Make temporary password on their row.'
+
+/** add made the person but set_work_email refused (someone took the email meanwhile): the reply's notice. */
+export const addedNoEmail = (words: string): string => `They're added, but their work email wasn't saved: ${words} Add it on their row.`
+
+/** The words for password_change and password_pin_check's refusals; anything unexpected reads as wrong. */
+export function passwordReplyWords(outcome: string): string {
+  if (outcome === 'taken') return PIN_TAKEN
+  if (outcome === 'too_many') return TOO_MANY_TRIES
+  return WRONG_PASSWORD
+}
 
 /**
- * Gives a just-added person their first code. The person is added either way, so a failure here never reads as "not
- * added" (which would invite adding them twice): it comes back as { added: true }, and the app says to tap Setup code.
+ * The session_id in an access token Supabase Auth issued (auth.getUser has already checked the token), or null. It
+ * names the session Change password keeps; null ends them all, which is the safe side.
  */
-export async function firstCode(issue: () => Promise<{ code: string }>, logFailure: (why: string) => void): Promise<{ code: string } | { added: true }> {
+export function tokenSessionId(token: string): string | null {
+  const part = token.split('.')[1]
+  if (!part) return null
   try {
-    return await issue()
-  } catch (e) {
-    logFailure(e instanceof Error ? e.message : 'unknown error')
-    return { added: true }
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/')
+    const payload: unknown = JSON.parse(atob(base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')))
+    const id = (payload as { session_id?: unknown } | null)?.session_id
+    return typeof id === 'string' && UUID.test(id) ? id : null
+  } catch {
+    return null
   }
 }
 
-/** The words for a refused Change PIN when their PIN now is wrong (the others are in ../_shared/guard.ts). */
-export const WRONG_OLD_PIN = "Your PIN now didn't match. Try again."
+/** A new PIN from a request: 8 numbers, not easy to guess. The words when it isn't. */
+function newPinProblem(pin: unknown): string | null {
+  if (!isNewPin(pin)) return NEW_PIN_SHAPE
+  return isWeakPin(pin) ? WEAK_PIN : null
+}
 
 /** The request, or the plain words to send back when it's wrong. The database checks the rules again. */
 export function readRequest(body: unknown): StaffRequest | string {
   if (typeof body !== 'object' || body === null) return NONSENSE
   const b = body as Record<string, unknown>
+  const captchaToken = readToken(b.captchaToken)
+  if (b.action === 'remove_my_pin') {
+    const password = readPassword(b.password)
+    if (password === null) return WRONG_PASSWORD
+    return { action: 'remove_my_pin', password, captchaToken }
+  }
+  if (b.action === 'change_pin' && 'password' in b) {
+    const password = readPassword(b.password)
+    if (password === null) return WRONG_PASSWORD
+    const problem = newPinProblem(b.newPin)
+    if (problem) return problem
+    return { action: 'change_pin', password, newPin: b.newPin as string, captchaToken }
+  }
   if (b.action === 'change_pin') {
     if (!isSignInPin(b.oldPin)) return WRONG_OLD_PIN
-    if (!isNewPin(b.newPin)) return NEW_PIN_SHAPE
-    if (isWeakPin(b.newPin)) return WEAK_PIN
-    return { action: 'change_pin', oldPin: b.oldPin, newPin: b.newPin, captchaToken: readToken(b.captchaToken) }
+    const problem = newPinProblem(b.newPin)
+    if (problem) return problem
+    return { action: 'change_pin', oldPin: b.oldPin, newPin: b.newPin as string, captchaToken }
+  }
+  if (b.action === 'change_password') {
+    const oldPassword = readPassword(b.oldPassword)
+    if (oldPassword === null) return WRONG_PASSWORD
+    // The work email rule is checked again in index.ts, which knows their email.
+    const problem = serverPasswordProblem(b.newPassword, { email: null })
+    if (problem) return problem
+    return { action: 'change_password', oldPassword, newPassword: b.newPassword as string, captchaToken }
   }
   if (b.action === 'add') {
     const name = typeof b.name === 'string' ? b.name.trim() : ''
     if (name.length < 1 || name.length > 30) return 'A name needs 1 to 30 characters.'
     if (typeof b.role !== 'string' || !ROLES.includes(b.role)) return 'Pick a role.'
-    return { action: 'add', name, role: b.role as Role }
+    if (b.email === undefined || b.email === null || (typeof b.email === 'string' && b.email.trim() === '')) return ADD_NEEDS_EMAIL
+    const email = readWorkEmail(b.email)
+    if (email === null) return NOT_AN_EMAIL
+    return { action: 'add', name, role: b.role as Role, email }
   }
-  if (b.action !== 'setup_code' && b.action !== 'set_active') return NONSENSE
+  if (b.action === 'setup_code') return SETUP_CODES_GONE
+  if (b.action !== 'set_active' && b.action !== 'clear_pin' && b.action !== 'unlock_sign_in' && b.action !== 'make_temp_password') return NONSENSE
   if (typeof b.staffId !== 'string' || !UUID.test(b.staffId)) return 'Unknown staff member.'
-  if (b.action === 'setup_code') return { action: 'setup_code', staffId: b.staffId }
+  if (b.action === 'clear_pin') return { action: 'clear_pin', staffId: b.staffId }
+  if (b.action === 'unlock_sign_in') return { action: 'unlock_sign_in', staffId: b.staffId }
+  if (b.action === 'make_temp_password') {
+    // kind, or (from an app deployed before it) reset: true for Reset password; neither is Make temporary password.
+    if (b.kind !== undefined) return typeof b.kind === 'string' && TEMP_KINDS.includes(b.kind) ? { action: 'make_temp_password', staffId: b.staffId, kind: b.kind as TempKind } : NONSENSE
+    if (b.reset !== undefined && typeof b.reset !== 'boolean') return NONSENSE
+    return { action: 'make_temp_password', staffId: b.staffId, kind: b.reset === true ? 'reset' : 'new' }
+  }
   if (typeof b.active !== 'boolean') return NONSENSE
   return { action: 'set_active', staffId: b.staffId, active: b.active }
 }

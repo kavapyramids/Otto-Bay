@@ -1,10 +1,9 @@
 import { ALERT_SETTINGS, alertSettings, DEFAULT_ALERT_SETTINGS, yardDate } from '../../supabase/functions/_shared/alertRules.ts'
-import { newSetupCode, readSetupCode } from '../../supabase/functions/_shared/guard.ts'
-import { SETUP_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
+import { ADD_NEEDS_EMAIL } from '../../supabase/functions/manage-staff/logic.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, newPinProblem, pinResetProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
@@ -12,8 +11,9 @@ import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteP
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
+import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
-import { CAR_ACTIONS, type AppState, type CodeResult, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
+import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
 
 /** The demo's KP admin login (Phase 13), shown only with ?admin. Never in the seed or the sample data. */
 export const ADMIN: Staff = { id: 'karlos', name: 'Karlos', role: 'admin', rank: 4, shiftStatus: 'on_shift', active: true }
@@ -23,16 +23,11 @@ export const DEMO_KEY = 'groomers-bay-demo-v7'
 const KEY = DEMO_KEY
 /** Work emails and email switches, by staff id (Phase 10). Kept apart from the rest, like the staff_emails table. */
 const EMAILS_KEY = `${DEMO_KEY}-emails`
-/** Who has no PIN yet and the setup codes waiting to be used (Phase 24), kept apart like the real private tables. Sample people start set up. */
+/** Who has no password of their own yet (Phase 27's Not set up), kept apart like the real private tables. Sample people start set up. */
 const SETUP_KEY = `${DEMO_KEY}-setup`
-/** A setup code works once, for this long (the real ones last 30 minutes too). */
-const SETUP_CODE_MINUTES = 30
 
-interface SetupBook {
-  notSetUp: string[]
-  /** Plain codes: the demo has no secrets to keep. At most one per person. */
-  codes: { code: string; staffId: string; expiresAt: string }[]
-}
+export { DemoRefusal, type DemoLogins } from './demoLogins.ts'
+
 const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }
 
 /** One person's stored profile, with the defaults for anything not stored (profiles saved before the alert switches have none). */
@@ -94,7 +89,11 @@ function seedState(now: Date): Omit<AppState, 'photos'> {
  * Permission and task rules come from src/domain, so the Supabase version can reuse them.
  * ponytail: one device only, tabs update each other through the storage event; Supabase Realtime covers devices.
  */
-export function createDemoStore(storage: StorageLike = localStorage, now: () => Date = () => new Date(), options: { admin?: boolean } = {}): DataStore & Required<Pick<DataStore, 'reset'>> {
+export function createDemoStore(
+  storage: StorageLike = localStorage,
+  now: () => Date = () => new Date(),
+  options: { admin?: boolean } = {},
+): DataStore & Required<Pick<DataStore, 'reset'>> & { logins: DemoLogins } {
   // Photos aren't saved in demo mode: their rows and files live in memory for this session only.
   let photos: TaskPhoto[] = []
   const files = new Map<string, Blob>()
@@ -142,33 +141,9 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
 
   const writeEmails = (emails: Record<string, MyProfile>) => storage.setItem(EMAILS_KEY, JSON.stringify(emails))
 
-  function readSetup(): SetupBook {
-    try {
-      const book = JSON.parse(storage.getItem(SETUP_KEY) ?? 'null') as Partial<SetupBook> | null
-      if (book && Array.isArray(book.notSetUp) && Array.isArray(book.codes)) return { notSetUp: book.notSetUp, codes: book.codes }
-    } catch {
-      // Deliberate: an unreadable setup book counts as everyone set up with no codes, the same as after a reset.
-    }
-    return { notSetUp: [], codes: [] }
-  }
-
-  const writeSetup = (book: SetupBook) => storage.setItem(SETUP_KEY, JSON.stringify(book))
-
-  /**
-   * What issue_setup_code does: replaces the person's code with a new one for 30 minutes and leaves them with no PIN.
-   * Logged setup_code for someone with no PIN yet, pin_reset for someone who had one (nobody else is told which).
-   */
-  function giveCode(state: AppState, staffId: string, targetId: string): CodeResult {
-    const book = readSetup()
-    const code = newSetupCode()
-    const expiresAt = new Date(now().getTime() + SETUP_CODE_MINUTES * 60_000).toISOString()
-    const hadPin = !book.notSetUp.includes(targetId)
-    writeSetup({
-      notSetUp: hadPin ? [...book.notSetUp, targetId] : book.notSetUp,
-      codes: [...book.codes.filter((c) => c.staffId !== targetId), { code, staffId: targetId, expiresAt }],
-    })
-    return { state: write(withLog(state, staffId, hadPin ? 'pin_reset' : 'setup_code', {})), code }
-  }
+  /** Passwords, PINs and the Not set up book (demoLogins.ts), with the Staff page's credential writes. */
+  const creds = createDemoLogins({ storage, setupKey: SETUP_KEY, now, read, write, withLog, actor, readEmails })
+  const { logins } = creds
 
   function actor(state: AppState, staffId: string): Staff {
     const staff = state.staff.find((s) => s.id === staffId)
@@ -210,9 +185,9 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
     state: AppState,
     staffId: string,
     action: LogEntry['action'],
-    ids: { taskId?: string | null; rego?: string | null; note?: string | null },
+    ids: { taskId?: string | null; rego?: string | null; note?: string | null; targetId?: string | null },
   ): AppState {
-    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null }
+    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null, ...(ids.targetId ? { targetId: ids.targetId } : {}) }
     return { ...state, log: [...state.log, entry] }
   }
 
@@ -502,14 +477,18 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       return []
     },
 
+    // Add person takes a work email (Phase 27). Everything is checked before anyone is added, so a refusal adds nobody.
     async addStaff(staffId, draft) {
       refuse(staffNameProblem(draft.name))
+      const email = draft.email.trim().toLowerCase()
+      refuse(email ? workEmailProblem(email) : ADD_NEEDS_EMAIL)
+      if (Object.values(readEmails()).some((p) => p.workEmail === email)) throw new Error('Someone else already has that email.')
       const person: Staff = { id: crypto.randomUUID(), ...withRole(draft), shiftStatus: 'on_shift', active: true }
-      const added = changeStaff(staffId, null, person, 'staff_added')
-      // A new person has no PIN, so the first thing they get is a setup code (logged setup_code after staff_added, as in the database).
-      const book = readSetup()
-      writeSetup({ ...book, notSetUp: [...book.notSetUp, person.id] })
-      return giveCode(added, staffId, person.id)
+      const state = changeStaff(staffId, null, person, 'staff_added')
+      const emails = readEmails()
+      writeEmails({ ...emails, [person.id]: { ...profileOf(emails, person.id), workEmail: email } })
+      creds.addNotSetUp(person.id)
+      return { state, notice: null }
     },
 
     async updateStaff(staffId, targetId, draft) {
@@ -520,35 +499,29 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
 
     async setStaffActive(staffId, targetId, active) {
       const target = findStaff(read(), targetId)
-      return changeStaff(staffId, target, { ...target, active }, 'staff_changed')
+      const next = changeStaff(staffId, target, { ...target, active }, 'staff_changed')
+      if (!active) creds.voidTemp(targetId)
+      return next
     },
 
-    // The demo has no PINs to check, but it keeps the same story: a code that works once for 30 minutes.
-    async setupCode(staffId, targetId) {
-      const state = read()
-      const me = actor(state, staffId)
-      refuse(pinResetProblem(me, state.staff.find((s) => s.id === targetId)))
-      return giveCode(state, staffId, targetId)
+    async clearPin(staffId, targetId) {
+      return creds.clearPin(staffId, targetId)
+    },
+
+    async unlockSignIn(staffId, targetId) {
+      return creds.unlockSignIn(staffId, targetId)
+    },
+
+    async makeTempPassword(staffId, targetId, kind) {
+      return creds.makeTempPassword(staffId, targetId, kind)
     },
 
     async notSetUp(staffId) {
-      const state = read()
-      if (!canManageStaff(actor(state, staffId))) return []
-      return readSetup().notSetUp.filter((id) => state.staff.some((s) => s.id === id && !isAdmin(s)))
+      return creds.notSetUp(staffId)
     },
 
-    // ponytail: no robot check, no per-address tries and no "PIN taken" (the demo keeps no PINs); the real ones do all three.
-    async setUp(code, newPin) {
-      const typed = readSetupCode(code)
-      if (!typed) throw new Error(SETUP_WRONG)
-      refuse(newPinProblem(newPin, newPin, ''))
-      const book = readSetup()
-      const state = read()
-      const found = book.codes.find(
-        (c) => readSetupCode(c.code) === typed && Date.parse(c.expiresAt) > now().getTime() && state.staff.some((s) => s.id === c.staffId && s.active),
-      )
-      if (!found) throw new Error(SETUP_WRONG)
-      writeSetup({ notSetUp: book.notSetUp.filter((id) => id !== found.staffId), codes: book.codes.filter((c) => c !== found) })
+    async mySignInWays(staffId) {
+      return creds.mySignInWays(staffId)
     },
 
     async loadHistory(query, page) {
@@ -588,6 +561,9 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       refuse(staffChangeProblem(me, target, target, state))
       refuse(ownWorkEmailProblem(me, targetId))
       const emails = readEmails()
+      // As set_work_email: without a PIN, their work email is their only way in.
+      if (!clean && profileOf(emails, targetId).workEmail && !isAdmin(target) && !creds.hasPin(targetId))
+        throw new Error(`${target.name} signs in with this email. Give them a new one, don't clear it.`)
       if (clean && Object.entries(emails).some(([id, p]) => id !== targetId && p.workEmail === clean))
         throw new Error('Someone else already has that email.')
       writeEmails({ ...emails, [targetId]: { ...profileOf(emails, targetId), workEmail: clean } })
@@ -771,9 +747,11 @@ export function createDemoStore(storage: StorageLike = localStorage, now: () => 
       files.clear()
       storage.removeItem(KEY)
       storage.removeItem(EMAILS_KEY)
-      storage.removeItem(SETUP_KEY)
+      creds.clear()
       return read()
     },
+
+    logins,
 
     subscribe(onChange) {
       // Another tab on this device changed the demo data (key null means storage was cleared).

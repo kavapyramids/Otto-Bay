@@ -17,6 +17,28 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Map tab phone pass (Phase 25, slice 6):** a count beside Map and List ("22 bays, 7 cars, 15 free"), and Edit layout sits with the zoom buttons under the map; an iPad (768 wide) no-sideways-scroll check
 - **Yard layout editor is a page of just editing (Phase 25, slice 5):** no tabs, a slim top bar, the lot drawn live, a bottom sheet on a phone and a side panel on a laptop; sections may not overlap; leaving with unsaved changes asks first
 
+### Phase 27: work email and password first, PIN second (app side built 4 Dec 2026, not merged, nothing live)
+- **Sign in with work email and password,** with a "Sign in with PIN instead" link; the device remembers which you used. "Email me a code" stays. The admin still signs in by PIN.
+- **First time:** a temporary password from Tracy or RJ opens a welcome step to choose your own password and, if you like, a PIN (or set one later on Profile).
+- **Profile:** Change password, and Set a PIN or Change PIN, both with your password.
+- **Staff page:** Add someone takes a work email; "Make temporary password" for anyone Not set up (shown once, with Copy, lasts 48 hours); "Reset PIN" asks first and only removes the PIN.
+- **Setup codes are gone from the app** (`/setup` goes to the start page).
+- **Reset password on the Staff page,** for someone who forgot theirs: it asks first, then gives a temporary password to pass on, signs them out everywhere and removes their PIN too (they choose a new one).
+- **Passwords need at least 8 characters** and can't be a common password (the SecLists 10k list, cut to 8 or more characters, plus the demo password: 2,163 entries, checked by the server only), only numbers, the work email or a fruit and numbers.
+- **Make a new temporary password:** making one for someone who still has a live one says until when it lasts and asks before replacing it.
+- **Remove my PIN** on Profile, with your password (not for the admin, and not for someone whose PIN is their only way in).
+- **History shows sign-in changes** (temporary passwords, resets, chosen passwords, removed PINs, unlocks) to RJ and the admin only, and the database keeps those rows from everyone else; not in the activity feed.
+- **The first round on live goes through the Staff page:** the admin sets each manager's work email and makes their temporary password; the managers then do the same for their staff. `scripts/issue-passwords.mjs` is a fallback only.
+- **Easier to use with a screen reader and keyboard:** sign-in notices are read out, focus returns to the person's name after each Staff dialog, the clipboard is cleared however the password pop-up closes, and it reminds you to read the password out rather than message it. PIN boxes don't offer to save the PIN.
+- **Database review fixes (unapplied migration changed in place):** Reset PIN needs a work email; turning a login off waits for a password change under way; the stored password is read again under the locks; daily caps of 100 wrong tries on a work email (per trust group) and 50 on one login's own checks; setup codes can't be made by signed-in staff any more; `pin-sign-in` logs a warning when a work email's wrong-try budget closes.
+- **`issue-passwords.mjs`** refuses a list or out file inside any git repository (real paths compared) and warns when the out file is in OneDrive. `scripts/check-setup-code.mjs` and `scripts/check-clear-pins.mjs` are retired.
+- **Unlock sign-in on the Staff page:** after a short confirm, clears someone's wrong tries so they can sign in again (it changes no password or PIN); shown in History's sign-in changes. Same rules as Reset PIN: not yourself, not the admin, only people you outrank.
+- **A work email can't be cleared** from someone who has no PIN, since it is how they sign in: "<Name> signs in with this email. Give them a new one, don't clear it."
+- **Set a PIN with your password** checks the password again once the PIN is on, and takes the PIN off if a manager reset the password meanwhile.
+- **`issue-passwords.mjs`** also refuses a list or out path that is a link or a folder (it must be a plain file), and warns about Dropbox and Google Drive folders as well as OneDrive.
+- **Demo:** the sample people share one made-up password, shown on Profile in the demo only, so Change password and Set a PIN can be tried.
+- **`scripts/issue-passwords.mjs`** gives everyone on Karlos's private list a first-time password before the release (Karlos runs it); `scripts/check-password-sign-in.mjs` proves the whole sign-in on the local stack.
+
 ### Phase 24: first-time sign-in with a setup code (built 3 Dec 2026 evening, not merged, nothing live)
 - **Setup codes:** a manager or the admin shows a single-use code (30 minutes) from the Staff page; the person makes their own 8-number PIN at `/setup`. Managers never see a PIN. A small Copy button sits beside the code.
 - **One weak-PIN rule for everyone;** PINs are exactly 8 numbers; the raw-PIN changeover and the 6-number allowance are gone.

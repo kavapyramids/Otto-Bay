@@ -2,9 +2,8 @@
 import { FunctionsHttpError } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
-import { SETUP_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
-import { ADDED_NO_CODE } from '../../supabase/functions/manage-staff/logic.ts'
 import { SOMETHING_WENT_WRONG } from '../lib/words.ts'
+import { TempPasswordLive } from './store.ts'
 import { createSupabaseStore, functionError, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
 
 /** Just enough of the Supabase client to watch channels being opened and closed. */
@@ -159,37 +158,61 @@ describe('supabaseStore staff writes (Phase 7)', () => {
     return { store: createSupabaseStore(db as never), calls }
   }
 
-  it('adds someone through the manage-staff function and hands back their setup code once', async () => {
-    const { store, calls } = staffDb(async () => ({ data: { code: 'K7QM-3XWP' }, error: null }))
-    const { code } = await store.addStaff('rj', { name: 'Ana', role: 'sales' })
-    expect(code).toBe('K7QM-3XWP')
-    expect(calls).toEqual([['manage-staff', { action: 'add', name: 'Ana', role: 'sales' }]])
+  it('adds someone with their work email through manage-staff, passing on any notice', async () => {
+    const { store, calls } = staffDb(async () => ({ data: { notice: 'Ana is added.' }, error: null }))
+    const { notice } = await store.addStaff('rj', { name: 'Ana', role: 'sales', email: 'ana@example.com' })
+    expect(notice).toBe('Ana is added.')
+    expect(calls).toEqual([['manage-staff', { action: 'add', name: 'Ana', role: 'sales', email: 'ana@example.com' }]])
   })
 
-  it('gives a setup code through manage-staff', async () => {
-    const { store, calls } = staffDb(async () => ({ data: { code: 'K7QM-3XWP' }, error: null }))
-    const { code } = await store.setupCode('rj', 'id-1')
-    expect(code).toBe('K7QM-3XWP')
-    expect(calls).toEqual([['manage-staff', { action: 'setup_code', staffId: 'id-1' }]])
+  it('makes a temporary password through manage-staff and hands it back once', async () => {
+    const { store, calls } = staffDb(async () => ({ data: { temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' }, error: null }))
+    expect(await store.makeTempPassword('rj', 'id-1', 'new')).toEqual({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' })
+    expect(calls).toEqual([['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'new' }]])
   })
 
-  it('a reply with no code is a failure, not a blank code', async () => {
+  it('Reset password and Make a new temporary password say which outright to manage-staff', async () => {
+    const { store, calls } = staffDb(async () => ({ data: { temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' }, error: null }))
+    await store.makeTempPassword('rj', 'id-1', 'reset')
+    await store.makeTempPassword('rj', 'id-1', 'replace')
+    expect(calls).toEqual([
+      ['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'reset' }],
+      ['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'replace' }],
+    ])
+  })
+
+  it('a refusal over a still-usable temporary password comes back as TempPasswordLive, with the words', async () => {
+    const words = 'Jo already has a temporary password. It lasts until Sun 6 Dec at 3:00 pm.'
+    const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: words, canReplace: true }), { status: 400 }))
+    const { store } = staffDb(async () => ({ data: null, error: refused }))
+    const thrown = await store.makeTempPassword('rj', 'id-1', 'new').catch((e: unknown) => e)
+    expect(thrown).toBeInstanceOf(TempPasswordLive)
+    expect((thrown as Error).message).toBe(words)
+  })
+
+  it('a reply with no temporary password is a failure, not a blank one', async () => {
     const { store } = staffDb(async () => ({ data: {}, error: null }))
-    await expect(store.setupCode('rj', 'id-1')).rejects.toThrow(SOMETHING_WENT_WRONG)
+    await expect(store.makeTempPassword('rj', 'id-1', 'new')).rejects.toThrow(SOMETHING_WENT_WRONG)
   })
 
-  it('an add that made the person but no code is a save that says to tap Setup code, never a plain failure', async () => {
-    const { store } = staffDb(async () => ({ data: { added: true }, error: null }))
-    const failure = await store.addStaff('rj', { name: 'Ana', role: 'sales' }).catch((e: unknown) => e)
-    expect(failure).toBeInstanceOf(SavedNotRefreshed)
-    expect((failure as SavedNotRefreshed).message).toBe(ADDED_NO_CODE)
-    expect((failure as SavedNotRefreshed).saved.code).toBeUndefined()
+  it('Reset PIN clears the PIN through manage-staff', async () => {
+    const { store, calls } = staffDb(async () => ({ data: {}, error: null }))
+    await store.clearPin('rj', 'id-1')
+    expect(calls).toEqual([['manage-staff', { action: 'clear_pin', staffId: 'id-1' }]])
+  })
+
+  it('Unlock sign-in goes through manage-staff', async () => {
+    const { store, calls } = staffDb(async () => ({ data: {}, error: null }))
+    await store.unlockSignIn('rj', 'id-1')
+    expect(calls).toEqual([['manage-staff', { action: 'unlock_sign_in', staffId: 'id-1' }]])
   })
 
   it("shows the function's own words when it refuses", async () => {
     const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: 'You are not allowed to do that.' }), { status: 400 }))
     const { store } = staffDb(async () => ({ data: null, error: refused }))
-    await expect(store.setupCode('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
+    const thrown = await store.makeTempPassword('rosie', 'martin', 'new').catch((e: unknown) => e)
+    expect((thrown as Error).message).toBe('You are not allowed to do that.')
+    expect(thrown).not.toBeInstanceOf(TempPasswordLive)
   })
 
   it('lists who is not set up from staff_not_set_up', async () => {
@@ -199,16 +222,9 @@ describe('supabaseStore staff writes (Phase 7)', () => {
     expect(calls).toEqual(['staff_not_set_up'])
   })
 
-  it('sets up with the forgot-pin function: code, PIN and robot check, nothing else', async () => {
-    const { store, calls } = staffDb(async () => ({ data: {}, error: null }))
-    await store.setUp('K7QM-3XWP', '58203917', 'robot-ok')
-    expect(calls).toEqual([['forgot-pin', { action: 'setup', code: 'K7QM-3XWP', newPin: '58203917', captchaToken: 'robot-ok' }]])
-  })
-
-  it("shows the server's words when the code didn't work", async () => {
-    const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: SETUP_WRONG }), { status: 400 }))
-    const { store } = staffDb(async () => ({ data: null, error: refused }))
-    await expect(store.setUp('K7QM-3XWP', '58203917')).rejects.toThrow(SETUP_WRONG)
+  it('reads how the signed-in person signs in from my_sign_in_ways', async () => {
+    const db = { rpc: async () => ({ data: [{ has_password: true, has_pin: false }], error: null }) }
+    expect(await createSupabaseStore(db as never).mySignInWays('rj')).toEqual({ hasPassword: true, hasPin: false })
   })
 
   it('renames with update_staff, and turns logins off through the function', async () => {

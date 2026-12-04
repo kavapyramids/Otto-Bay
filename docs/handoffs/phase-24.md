@@ -402,3 +402,7 @@ Karlos accepted every recommendation below. The one change is the wording in que
 - PR #47 is merged at `cd18c28`.
 - Live steps 1 to 9 were done on 4 Dec 2026 (NZ time), each with Karlos's OK: both migrations applied, the three PIN functions deployed, production deployed, a setup code proved on live by Karlos, and every PIN except the admin's cleared (8 logins now show Not set up; the admin is unchanged).
 - Still to do: step 10, Karlos gives RJ and Tracy their setup codes. The "Phase 24 done" note is added after that.
+
+## Phase 24 done (4 Dec 2026)
+- Merged as PR #47 at `cd18c28`. Live steps 1 to 9 are done, each with Karlos's OK.
+- Step 10 (Karlos giving RJ and Tracy setup codes) is superseded by Phase 27: the first round on live now goes through the Staff page with temporary passwords (`phase-27.md`, section 21).

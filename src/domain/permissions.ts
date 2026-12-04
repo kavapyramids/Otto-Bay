@@ -1,4 +1,5 @@
 import { isNewPin, isWeakPin, PIN_LENGTH, WEAK_PIN, WORK_EMAIL } from '../../supabase/functions/_shared/guard.ts'
+import { passwordProblem } from '../../supabase/functions/_shared/password.ts'
 import type { CarStatus, Role, Staff, Task } from './types.ts'
 
 /**
@@ -52,6 +53,12 @@ export const canRelease = (staff: Staff): boolean => isBoss(staff)
 
 /** Groomers, Tracy (branch manager), RJ (GM) and the admin change yard layouts; sales can't (Karlos, 26 Nov, for the iPad trial). Same rule as save_yard_layout. */
 export const canEditYards = (staff: Staff): boolean => staff.role !== 'sales'
+
+/**
+ * Sign-in changes on History: RJ (general manager) and the admin only, not a branch manager (Karlos, 4 Dec 2026). The
+ * database's "sign-in changes for gm and admin" rule on task_log keeps those rows from everyone else too.
+ */
+export const canSeeSignInChanges = (staff: Pick<Staff, 'role'>): boolean => staff.role === 'gm' || isAdmin(staff)
 
 /** Only Tracy and RJ download the History CSV. */
 export const canExportHistory = (staff: Staff): boolean => isBoss(staff)
@@ -124,14 +131,41 @@ export function staffChangeProblem(
   return null
 }
 
-/** Same as issue_setup_code in the database: a setup code is a way into that login, so only for people you outrank. */
+/** Reset PIN on the Staff page (Phase 27): the rules and words of public.clear_pin, so only for people you outrank. */
 export function pinResetProblem(me: Staff, target: Staff | undefined): string | null {
+  return credentialProblem(me, target, {
+    own: 'Use Change PIN on your Profile.',
+    inactive: 'Only an active login can have its PIN reset.',
+    rank: "Only a general manager can reset a manager's PIN.",
+  })
+}
+
+/** Make temporary password on the Staff page (Phase 27): the rules and words of public.make_temp_password. */
+export function tempPasswordProblem(me: Staff, target: Staff | undefined): string | null {
+  return credentialProblem(me, target, {
+    own: 'Use Change password on your Profile.',
+    inactive: 'Only an active login can get a temporary password.',
+    rank: 'Only a general manager can give a manager a temporary password.',
+  })
+}
+
+/** Unlock sign-in on the Staff page (Phase 27 fix): the rules and words of public.unlock_sign_in. */
+export function unlockProblem(me: Staff, target: Staff | undefined): string | null {
+  return credentialProblem(me, target, {
+    own: 'Ask someone else to unlock your sign-in.',
+    inactive: 'Only an active login can be unlocked.',
+    rank: "Only a general manager can unlock a manager's sign-in.",
+  })
+}
+
+/** Reset PIN and Make temporary password share their rules (public.clear_pin, public.make_temp_password); only the words differ. */
+function credentialProblem(me: Staff, target: Staff | undefined, words: { own: string; inactive: string; rank: string }): string | null {
   if (!isBoss(me)) return 'You are not allowed to do that.'
-  if (!target?.active) return 'Only an active login can get a setup code.'
-  // Your own PIN changes with Change PIN, which asks for the old one: an unlocked screen isn't enough.
-  if (target.id === me.id) return 'Use Change PIN on your Profile.'
+  // Your own PIN or password changes on Profile, which asks for the one you have: an unlocked screen isn't enough.
+  if (target?.id === me.id) return words.own
+  if (!target?.active) return words.inactive
   if (isAdmin(target)) return ADMIN_PROBLEM
-  if (!canActOn(me, target)) return 'Only a general manager can give a manager a setup code.'
+  if (!canActOn(me, target)) return words.rank
   return null
 }
 
@@ -177,4 +211,13 @@ export function newPinProblem(newPin: string, again: string, oldPin: string): st
   if (newPin === oldPin) return "That's your PIN now. Choose a different one."
   if (isWeakPin(newPin)) return WEAK_PIN
   return null
+}
+
+/**
+ * A new password typed twice (Change password, the first-time step): the boxes must match, then the server's own rules
+ * (passwordProblem), so most refusals show before anything is sent. `temporary`: the first-time password being replaced.
+ */
+export function newPasswordProblem(password: string, again: string, who: { email: string | null; temporary?: string }): string | null {
+  if (password !== again) return "The new passwords don't match."
+  return passwordProblem(password, who)
 }

@@ -4,7 +4,9 @@
  * No Deno globals here, so Vitest tests it.
  */
 
-import { isSignInPin, readWorkEmail } from '../_shared/guard.ts'
+import { isNewPin, isSignInPin, isWeakPin, NEW_PIN_SHAPE, PIN_TAKEN, readWorkEmail, WEAK_PIN } from '../_shared/guard.ts'
+import { serverPasswordProblem } from '../_shared/common-passwords.ts'
+import { readPassword } from '../_shared/password.ts'
 
 /** A sign-in request: the PIN, and the work email when they chose "Sign in with your work email instead". */
 export interface SignIn {
@@ -50,4 +52,62 @@ export function refusalFor(outcome: Exclude<Outcome, 'ok'>): { status: number; c
   if (outcome === 'too_many') return TOO_MANY
   if (outcome === 'pin_only_closed') return PIN_ONLY_CLOSED
   return WRONG
+}
+
+/** A reply with words to show (the app shows `message`). */
+export interface Refusal {
+  status: number
+  code: string
+  message?: string
+}
+
+/** Phase 27: sign in with work email and password, or the first-time step that replaces a first-time password. */
+export type PasswordRequest =
+  | { kind: 'password'; email: string; password: string }
+  | { kind: 'first_time'; email: string; password: string; newPassword: string; newPin: string | null }
+
+const weak = (code: 'weak_password' | 'weak_pin', message: string): Refusal => ({ status: 400, code, message })
+
+/**
+ * Reads a password request (its robot-check token is checked first). null when the body has no password: a PIN
+ * request, read by readSignIn. WRONG (not counted) for an email or password that can be nobody's. With newPassword it
+ * is the first-time step: the new password must pass serverPasswordProblem (and isn't the first-time one) and a chosen PIN
+ * the new-PIN rules, each refused with words before the database is asked. newPin missing, null or '' skips the PIN.
+ */
+export function readPasswordRequest(body: unknown): PasswordRequest | Refusal | null {
+  const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
+  if (!('password' in b)) return null
+  const email = readWorkEmail(b.email)
+  const password = readPassword(b.password)
+  if (!email || !password) return WRONG
+  if (!('newPassword' in b)) return { kind: 'password', email, password }
+  const problem = serverPasswordProblem(b.newPassword, { email, temporary: password })
+  if (problem) return weak('weak_password', problem)
+  const newPin = b.newPin === undefined || b.newPin === null || b.newPin === '' ? null : b.newPin
+  if (newPin !== null && !isNewPin(newPin)) return weak('weak_pin', NEW_PIN_SHAPE)
+  if (newPin !== null && isWeakPin(newPin)) return weak('weak_pin', WEAK_PIN)
+  return { kind: 'first_time', email, password, newPassword: b.newPassword as string, newPin }
+}
+
+/** What the database said (public.password_sign_in, public.password_first_use), past ok and first_time. */
+export type PasswordOutcome = 'wrong' | 'too_many' | 'taken' | 'used_up'
+
+export const TEMP_USED_UP = "That first-time password can't be used any more. Ask Tracy or RJ for a new first-time password."
+
+/**
+ * The reply for each refused password outcome. 'wrong' is the one reply for an unknown email, a wrong or expired
+ * password, a turned-off login and the admin. 'taken' and 'used_up' only come after the right first-time password.
+ */
+export function passwordRefusal(outcome: PasswordOutcome): Refusal {
+  if (outcome === 'too_many') return TOO_MANY
+  if (outcome === 'taken') return { status: 400, code: 'pin_taken', message: PIN_TAKEN }
+  if (outcome === 'used_up') return { status: 400, code: 'temp_used_up', message: TEMP_USED_UP }
+  return WRONG
+}
+
+/** The first-time step saved the password, but the PIN didn't go on: nothing is lost, they sign in with the password. */
+export const PIN_NOT_SAVED: Refusal = {
+  status: 500,
+  code: 'pin_not_saved',
+  message: 'Your password is set, but your PIN was not saved. Sign in with your email and password, then set a PIN on Profile.',
 }

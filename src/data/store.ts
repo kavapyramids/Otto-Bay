@@ -5,6 +5,7 @@ import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
 import type { CarNote } from '../domain/carNotes.ts'
 import type { AlertSetting, AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
+import type { TempKind } from '../../supabase/functions/manage-staff/logic.ts'
 
 /**
  * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
@@ -47,6 +48,11 @@ export interface LogEntry {
     | 'setup_code'
     /** Signed in with an emailed code: the person's own row, kept like a PIN reset and never shown on the board. */
     | 'code_sign_in'
+    /** Phase 27: a first-time password issued, and a person's own password set. The person's own row, never shown. */
+    | 'temp_password'
+    | 'password_set'
+    /** Phase 27 fix: a manager unlocked someone's sign-in (their wrong tries came off). Never on the board. */
+    | 'sign_in_unlocked'
     | 'claimed'
     | 'reassigned'
     | 'released'
@@ -54,6 +60,8 @@ export interface LogEntry {
   rego: string | null
   /** A car note ("Moved to Moorhouse for the weekend"), or why a job moved to Any groomer ("Eyad is off"). Max 200. */
   note: string | null
+  /** Whose login a staff, password or PIN entry was about (task_log.target_staff_id). Left out where there is none. */
+  targetId?: string | null
 }
 
 /** What a car's history lists: status changes, and moves and removals with their notes. */
@@ -77,10 +85,30 @@ export interface StaffDraft {
   role: Role
 }
 
-/** A setup code (XXXX-XXXX) to show the manager once, for a new person or a PIN reset. A manager never sees a PIN. */
-export interface CodeResult {
-  state: AppState
-  code: string
+/** Add person (Phase 27): a name, a role and a work email. */
+export interface NewStaff extends StaffDraft {
+  email: string
+}
+
+/**
+ * A temporary password from Make temporary password, to show the manager once (never stored or logged). It only opens the
+ * first-time step, where the person chooses their own password. `expiresAt` is an ISO time, 48 hours on.
+ */
+export interface TempPassword {
+  temporaryPassword: string
+  expiresAt: string
+}
+
+/** Which Make temporary password: 'new', 'replace' or 'reset' (manage-staff's readRequest reads the same three). */
+export type { TempKind }
+
+/** Make temporary password refused because a usable one is still out: the Staff page offers Make a new temporary password. */
+export class TempPasswordLive extends Error {}
+
+/** Which ways in the signed-in person has (Profile): a usable password (a temporary one too), and a PIN. */
+export interface SignInWays {
+  hasPassword: boolean
+  hasPin: boolean
 }
 
 /** One device's Web Push subscription (PushSubscription.toJSON()), plus a label like "Android phone". */
@@ -164,25 +192,38 @@ export interface DataStore {
   loadHistory(query: HistoryQuery, page: number): Promise<{ rows: HistoryRow[]; more: boolean }>
   /** A car's history log entries (CAR_ACTIONS: status changes, moves and removals with their notes), newest first. */
   carStatusLog(rego: string): Promise<LogEntry[]>
-  /** Tracy or RJ add someone (staffChangeProblem decides). The new person has no PIN yet: they get a setup code. */
-  addStaff(staffId: string, draft: StaffDraft): Promise<CodeResult>
+  /**
+   * Tracy or RJ add someone with their work email (staffChangeProblem decides). The new person is Not set up: their
+   * manager makes them a temporary password next. `notice`: they were added but their email wasn't saved (the words say so).
+   */
+  addStaff(staffId: string, draft: NewStaff): Promise<{ state: AppState; notice: string | null }>
   /** Tracy or RJ rename someone or change their role. */
   updateStaff(staffId: string, targetId: string, draft: StaffDraft): Promise<AppState>
   /** Tracy or RJ turn a login off (no sign-in, history stays) or back on. Hiding a groomer moves their queued jobs to Any groomer. */
   setStaffActive(staffId: string, targetId: string, active: boolean): Promise<AppState>
   /**
-   * Tracy or RJ give someone a setup code (Phase 24; pinResetProblem decides). It clears any PIN they have, so they are
-   * Not set up until they use the code: once, within 30 minutes, on the sign-in screen. Logged setup_code for a person
-   * with no PIN yet, pin_reset for one with a PIN.
+   * Reset PIN (Phase 27; pinResetProblem decides): removes the person's PIN only and ends their sessions. Refused when they
+   * have no PIN, or no password of their own (they would be left with no way in). Logged pin_reset.
    */
-  setupCode(staffId: string, targetId: string): Promise<CodeResult>
-  /** The ids of people with no PIN yet (the Staff page's Not set up). Empty for anyone who can't manage staff. */
-  notSetUp(staffId: string): Promise<string[]>
+  clearPin(staffId: string, targetId: string): Promise<AppState>
   /**
-   * Someone with no PIN uses their setup code to choose their first (or a new) PIN. Works signed out; doesn't sign in.
-   * Throws the server's words: one line for every wrong, used or expired code, and for a taken or weak PIN.
+   * Unlock sign-in (Phase 27 fix; unlockProblem decides): takes the wrong tries off the person's work email and login,
+   * so the sign-in limits let them in again. Changes no password, PIN or session. Logged sign_in_unlocked.
    */
-  setUp(code: string, newPin: string, captchaToken?: string): Promise<void>
+  unlockSignIn(staffId: string, targetId: string): Promise<AppState>
+  /**
+   * Make temporary password (Phase 27; tempPasswordProblem decides) for someone with a work email. 'new': only for
+   * someone Not set up with no usable temporary password (else TempPasswordLive, with when it lasts until). 'replace':
+   * the same, over a usable one (Make a new temporary password, after a confirm). 'reset' (Reset password): only for
+   * someone with their own password, which it removes along with their PIN, ending their sessions. Said outright, so a
+   * mis-tap never replaces a password. Shown once, never stored. Logged temp_password (note 'Password reset' for a reset,
+   * plus pin_reset if they had a PIN); the caller reloads.
+   */
+  makeTempPassword(staffId: string, targetId: string, kind: TempKind): Promise<TempPassword>
+  /** The ids of people with no password of their own yet (the Staff page's Not set up). Empty for anyone who can't manage staff. */
+  notSetUp(staffId: string): Promise<string[]>
+  /** Which ways in the signed-in person has, for Profile's password and PIN cards. */
+  mySignInWays(staffId: string): Promise<SignInWays>
   /** The signed-in person's own work email and "car is ready" email switch (Profile page). */
   myProfile(staffId: string): Promise<MyProfile>
   /**

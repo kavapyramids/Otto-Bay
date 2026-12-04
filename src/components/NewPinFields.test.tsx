@@ -19,12 +19,12 @@ function renderForm() {
 }
 
 describe('NewPinFields: Suggest a PIN', () => {
-  it('two masked 8-number boxes for a new password, and a secondary Suggest a PIN button that never submits', () => {
+  it('two masked 8-number boxes a password manager leaves alone, and a secondary Suggest a PIN button that never submits', () => {
     renderForm()
     for (const box of boxes()) {
       expect(box.type).toBe('password')
       expect(box.inputMode).toBe('numeric')
-      expect(box.getAttribute('autocomplete')).toBe('new-password')
+      expect(box.getAttribute('autocomplete')).toBe('off')
       expect(box.pattern).toBe('[0-9]{8}')
     }
     expect((screen.getByRole('button', { name: 'Suggest a PIN' }) as HTMLButtonElement).type).toBe('button')

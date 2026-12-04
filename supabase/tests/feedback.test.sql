@@ -5,6 +5,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path to extensions, public;
 select no_plan();
+-- Phase 27 (review fix A4) took issue_setup_code from signed-in callers; the checks below still prove its rules, so
+-- this test gives the right back for itself (rolled back with everything else).
+grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 
 -- Runs p_sql with the given JWT claims, through the authenticated role like the API does. Returns 'ok', or
 -- 'SQLSTATE: message' when it is refused.
@@ -534,7 +537,7 @@ select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.
   '42501: This login is managed by KP Enterprise.', 'nor set their work email');
 select is((select work_email from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-00000000000a'), 'gil@example.test', 'which is unchanged');
 select is(has_function_privilege(r, f, 'execute'), r = 'authenticated', r || ' keeps its execute right on ' || f)
-from (values ('anon'), ('authenticated')) w (r), (values ('public.issue_setup_code(uuid, text)'), ('public.set_work_email(uuid, text)')) v (f);
+from (values ('anon'), ('authenticated')) w (r), (values ('public.set_work_email(uuid, text)')) v (f);
 
 -- Turning a reader off and on, and changing their role.
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001',

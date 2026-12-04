@@ -3,14 +3,12 @@ import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
-import { ADDED_NO_CODE } from '../../supabase/functions/manage-staff/logic.ts'
 import { STAFF } from '../data/seed.ts'
-import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { ADMIN } from '../domain/fixtures.ts'
-import type { AppState, DataStore } from '../data/store.ts'
-import { AppProvider, useApp } from '../state.tsx'
+import { TempPasswordLive, type AppState, type DataStore } from '../data/store.ts'
+import { AppProvider } from '../state.tsx'
 import ChangePin from './ChangePin.tsx'
 import Staff from './Staff.tsx'
 
@@ -19,16 +17,29 @@ const instant = () => userEvent.setup({ delay: null })
 
 afterEach(cleanup)
 
+// happy-dom has no modal dialogs: showModal just opens it, and close() fires the close event like the browser does.
+beforeEach(() => {
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '')
+  }
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open')
+    this.dispatchEvent(new Event('close'))
+  }
+})
+
 const EMPTY: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
 
-/** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that hands back a setup code. Everyone has a PIN unless `extra` says otherwise. */
+/** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that makes temporary passwords. Everyone is set up unless `extra` says otherwise. */
 function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', extra: Partial<DataStore> = {}): Backend {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, forgotPin: async () => 'sent', resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
   const store = {
     load: async () => state,
     subscribe: () => () => {},
-    setupCode: async () => ({ state, code: 'K7QM-3XWP' }),
+    clearPin: async () => state,
+    unlockSignIn: async () => state,
+    makeTempPassword: async () => ({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T02:00:00Z' }),
     notSetUp: async () => [],
     askCode: async () => 'sent',
     codeSignIn: async () => {},
@@ -67,151 +78,208 @@ describe('the admin on the Staff page', () => {
   })
 })
 
-describe('Staff page setup code hand-over', () => {
-  it('shows the code large with its 30 minutes and what to tell the person, and forgets it on Done', async () => {
-    renderPage(<Staff />, pinBackend())
-    await instant().click(await screen.findByRole('button', { name: "Reset Rosie's PIN" }))
-    await instant().click(screen.getByRole('button', { name: 'Reset PIN' }))
-    expect(await screen.findByText('Give Rosie this setup code:')).toBeTruthy()
-    expect(screen.getByRole('img', { name: /^Setup code K 7 Q M, 3 X W P$/ }).textContent).toBe('K7QM-3XWP')
-    expect(screen.getByText("Rosie's old PIN has stopped working.")).toBeTruthy()
-    expect(screen.getByText(/It works once and lasts 30 minutes\./).textContent).toContain('taps First time here? on the sign-in screen, types this code and chooses their own PIN')
-    expect(screen.getByRole('status').textContent).toContain('It shows only now.')
-    await instant().click(screen.getByRole('button', { name: 'Done' }))
-    expect(screen.queryByText('K7QM-3XWP')).toBeNull()
-    expect(screen.queryByText('Give Rosie this setup code:')).toBeNull()
+describe('Add someone (Phase 27)', () => {
+  it('takes a name, a work email and a role, and says to make a temporary password next', async () => {
+    const addStaff = vi.fn(async () => ({ state: EMPTY, notice: null }))
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { addStaff }))
+    await instant().type(await screen.findByLabelText('First name'), 'Ana')
+    await instant().type(screen.getAllByLabelText('Work email')[0], ' Ana@Example.com ')
+    await instant().click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText('Ana is added. Make them a temporary password on their row below so they can sign in.')).toBeTruthy()
+    expect(addStaff).toHaveBeenCalledWith('rj', { name: 'Ana', role: 'sales', email: 'ana@example.com' })
   })
 
-  it('Add someone ends with their code', async () => {
-    renderPage(<Staff />, pinBackend(undefined, 'rj', { addStaff: async () => ({ state: EMPTY, code: 'PQ4N-8RTC' }) }))
+  it('refuses a bad email before asking the store', async () => {
+    const addStaff = vi.fn()
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { addStaff }))
     await instant().type(await screen.findByLabelText('First name'), 'Ana')
+    await instant().type(screen.getAllByLabelText('Work email')[0], 'not an email')
     await instant().click(screen.getByRole('button', { name: 'Add' }))
-    expect(await screen.findByText('Ana is added.')).toBeTruthy()
-    expect(screen.getByText('Give Ana this setup code:')).toBeTruthy()
-    expect(screen.getByText('PQ4N-8RTC')).toBeTruthy()
+    expect(addStaff).not.toHaveBeenCalled()
+  })
+
+  it("shows the server's notice when it sends one", async () => {
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { addStaff: async () => ({ state: EMPTY, notice: 'Ana is added, but something else.' }) }))
+    await instant().type(await screen.findByLabelText('First name'), 'Ana')
+    await instant().type(screen.getAllByLabelText('Work email')[0], 'ana@example.com')
+    await instant().click(screen.getByRole('button', { name: 'Add' }))
+    expect(await screen.findByText('Ana is added, but something else.')).toBeTruthy()
   })
 })
 
-describe('Setup code the first time, Reset PIN after that', () => {
-  const notYet = (ids: string[], extra: Partial<DataStore> = {}) => pinBackend(undefined, 'rj', { notSetUp: async () => ids, ...extra })
+describe('Make temporary password for Not set up, Reset PIN for everyone else (Phase 27)', () => {
+  const notYet = (ids: string[], extra: Partial<DataStore> = {}) =>
+    pinBackend(undefined, 'rj', { notSetUp: async () => ids, workEmails: async () => ({ rosie: 'rosie@example.com' }), ...extra })
 
-  it('a person with no PIN gets a Setup code button and a Not set up marker; a person with a PIN gets Reset PIN', async () => {
+  it('a person with no password gets Make temporary password and a Not set up marker; a set-up person gets Reset PIN', async () => {
     renderPage(<Staff />, notYet(['rosie']))
-    const setup = await screen.findByRole('button', { name: 'Give Rosie a setup code' })
-    expect(setup.textContent).toBe('Setup code')
-    expect(screen.getByText('Not set up')).toBeTruthy()
+    const make = await screen.findByRole('button', { name: 'Make a temporary password for Rosie' })
+    expect(make.textContent).toBe('Make temporary password')
     expect(screen.getAllByText('Not set up')).toHaveLength(1)
     expect(screen.getByRole('button', { name: "Reset Eyad's PIN" }).textContent).toBe('Reset PIN')
     expect(screen.queryByRole('button', { name: "Reset Rosie's PIN" })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Make a temporary password for Eyad' })).toBeNull()
   })
 
-  it('asks in its own words for each, and gives nothing on Not now or Keep', async () => {
-    const setupCode = vi.fn(async () => ({ state: EMPTY, code: 'K7QM-3XWP' }))
-    renderPage(<Staff />, notYet(['rosie'], { setupCode }))
-    await instant().click(await screen.findByRole('button', { name: 'Give Rosie a setup code' }))
-    expect(screen.getByText(/^Give Rosie a setup code\? You'll see it once/)).toBeTruthy()
-    await instant().click(screen.getByRole('button', { name: 'Not now' }))
-    expect(setupCode).not.toHaveBeenCalled()
-    await instant().click(screen.getByRole('button', { name: "Reset Eyad's PIN" }))
-    expect(screen.getByText(/^Reset Eyad's PIN\? Their PIN stops working straight away/)).toBeTruthy()
-    await instant().click(screen.getByRole('button', { name: 'Keep their PIN' }))
-    expect(setupCode).not.toHaveBeenCalled()
-    await instant().click(screen.getByRole('button', { name: 'Give Rosie a setup code' }))
-    await instant().click(screen.getByRole('button', { name: 'Setup code' }))
-    expect(setupCode).toHaveBeenCalledOnce()
-    expect(await screen.findByText('Give Rosie this setup code:')).toBeTruthy()
-  })
-
-  it('after a Reset PIN the person reads Not set up and the button says Setup code', async () => {
-    const waiting: string[] = []
-    const next = { ...EMPTY }
-    renderPage(<Staff />, notYet([], { notSetUp: async () => [...waiting], setupCode: async () => (waiting.push('rosie'), { state: next, code: 'K7QM-3XWP' }) }))
-    await instant().click(await screen.findByRole('button', { name: "Reset Rosie's PIN" }))
-    await instant().click(screen.getByRole('button', { name: 'Reset PIN' }))
-    await instant().click(await screen.findByRole('button', { name: 'Done' }))
-    expect((await screen.findByRole('button', { name: 'Give Rosie a setup code' })).textContent).toBe('Setup code')
-    expect(screen.getByText('Not set up')).toBeTruthy()
-  })
-
-  it('turns the other buttons off while a code is showing', async () => {
-    renderPage(<Staff />, notYet(['rosie']))
-    await instant().click(await screen.findByRole('button', { name: 'Give Rosie a setup code' }))
-    await instant().click(screen.getByRole('button', { name: 'Setup code' }))
-    await screen.findByText('Give Rosie this setup code:')
-    expect((screen.getByRole('button', { name: "Reset Eyad's PIN" }) as HTMLButtonElement).disabled).toBe(true)
+  it('shows the temporary password once, with its expiry and translate off, and forgets it on Done', async () => {
+    const makeTempPassword = vi.fn(async () => ({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T02:00:00Z' }))
+    renderPage(<Staff />, notYet(['rosie'], { makeTempPassword }))
+    await instant().click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Temporary password for Rosie' })
+    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie', 'new')
+    const shown = screen.getByText('feijoa4821')
+    expect(shown.getAttribute('translate')).toBe('no')
+    // 02:00 UTC is 3:00 pm in the yard (NZDT).
+    expect(dialog.textContent).toContain('It lasts 48 hours, until Sun 6 Dec at 3:00 pm.')
+    expect(dialog.textContent).toContain("It won't be shown again.")
+    expect(dialog.textContent).toContain('Read it out to Rosie or show them this screen, rather than sending it in a message.')
     await instant().click(screen.getByRole('button', { name: 'Done' }))
-    expect((screen.getByRole('button', { name: "Reset Eyad's PIN" }) as HTMLButtonElement).disabled).toBe(false)
+    expect(screen.queryByText('feijoa4821')).toBeNull()
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Rosie'))
   })
 
-  it("says so when it can't tell who is not set up, and the PIN buttons are off with the reason (never 'Reset PIN')", async () => {
-    renderPage(<Staff />, notYet([], { notSetUp: async () => Promise.reject(new Error('Nope.')) }))
-    expect((await screen.findByText("Couldn't tell who is not set up. Nope.")).getAttribute('role')).toBe('alert')
-    const pin = screen.getByRole('button', { name: "Rosie's PIN: can't tell yet whether they are set up" }) as HTMLButtonElement
-    expect(pin.disabled).toBe(true)
-    expect(pin.textContent).toBe('PIN')
-    expect(screen.queryByRole('button', { name: "Reset Rosie's PIN" })).toBeNull()
+  it('over a still-usable temporary password it asks first, with until when; Make a new one replaces it', async () => {
+    const words = 'Rosie already has a temporary password. It lasts until Sun 6 Dec at 3:00 pm.'
+    const makeTempPassword = vi.fn(async (_me: string, _who: string, kind: string) => {
+      if (kind === 'new') throw new TempPasswordLive(words)
+      return { temporaryPassword: 'guava7310', expiresAt: '2026-12-06T02:00:00Z' }
+    })
+    renderPage(<Staff />, notYet(['rosie'], { makeTempPassword }))
+    await instant().click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
+    expect(await screen.findByText(words)).toBeTruthy()
+    expect(screen.getByText('Make a new temporary password for Rosie? The one they have now stops working.')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await instant().click(screen.getByRole('button', { name: 'Keep the one they have' }))
+    expect(screen.queryByText(words)).toBeNull()
+    expect(makeTempPassword).toHaveBeenCalledTimes(1)
+    await instant().click(screen.getByRole('button', { name: 'Make a temporary password for Rosie' }))
+    await instant().click(await screen.findByRole('button', { name: 'Make a new temporary password' }))
+    await screen.findByRole('dialog', { name: 'Temporary password for Rosie' })
+    expect(makeTempPassword).toHaveBeenLastCalledWith('rj', 'rosie', 'replace')
+    expect(screen.getByText('guava7310')).toBeTruthy()
   })
 
-  it('while it is still finding out who is set up, the PIN buttons are off too', async () => {
-    renderPage(<Staff />, notYet([], { notSetUp: () => new Promise<string[]>(() => {}) }))
-    const pin = (await screen.findByRole('button', { name: "Rosie's PIN: can't tell yet whether they are set up" })) as HTMLButtonElement
-    expect(pin.disabled).toBe(true)
-    expect(screen.queryByText(/PIN stops working/)).toBeNull()
+  it('a set-up person gets Reset password, behind a question; Yes shows the temporary password once', async () => {
+    const makeTempPassword = vi.fn(async () => ({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T02:00:00Z' }))
+    renderPage(<Staff />, notYet([], { makeTempPassword, workEmails: async () => ({ rosie: 'rosie@example.com' }) }))
+    expect(screen.queryByRole('button', { name: "Reset RJ's password" })).toBeNull()
+    await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
+    const ask = await screen.findByRole('dialog', { name: "Reset Rosie's password?" })
+    expect(ask.textContent).toContain("This removes Rosie's password and PIN and signs them out everywhere.")
+    expect(ask.textContent).toContain('picks a new PIN there or later in Profile')
+    expect(ask.textContent).toContain('temporary password to pass on')
+    expect(makeTempPassword).not.toHaveBeenCalled()
+    await instant().click(screen.getByRole('button', { name: 'Reset password' }))
+    await screen.findByRole('dialog', { name: 'Temporary password for Rosie' })
+    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie', 'reset')
+    expect(screen.getByText('feijoa4821')).toBeTruthy()
   })
 
-  it('Add is off while a code is showing, and the card takes focus', async () => {
+  it('Cancel on the Reset password question changes nothing', async () => {
+    const makeTempPassword = vi.fn()
+    renderPage(<Staff />, notYet([], { makeTempPassword }))
+    await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
+    await instant().click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(makeTempPassword).not.toHaveBeenCalled()
+  })
+
+  it('says to add a work email first, without asking the store', async () => {
+    const makeTempPassword = vi.fn()
+    renderPage(<Staff />, notYet(['rosie'], { makeTempPassword, workEmails: async () => ({}) }))
+    await instant().click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
+    expect(await screen.findByText('Rosie has no work email yet. Add their work email first.')).toBeTruthy()
+    expect(makeTempPassword).not.toHaveBeenCalled()
+  })
+
+  it("shows the server's words when it refuses", async () => {
+    renderPage(<Staff />, notYet(['rosie'], { makeTempPassword: async () => Promise.reject(new Error('Rosie has set their own password.')) }))
+    await instant().click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
+    expect(await screen.findByText('Rosie has set their own password.')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a refused Reset password closes the question and puts focus back on the name', async () => {
+    renderPage(<Staff />, notYet([], { makeTempPassword: async () => Promise.reject(new Error('Rosie has no password of their own to reset. Use Make temporary password.')) }))
+    await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
+    await instant().click(await screen.findByRole('button', { name: 'Reset password' }))
+    expect(await screen.findByText('Rosie has no password of their own to reset. Use Make temporary password.')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Rosie'))
+  })
+
+  it('Esc on the temporary password clears a copied one from the clipboard too', async () => {
+    const user = instant()
     renderPage(<Staff />, notYet(['rosie']))
-    await instant().click(await screen.findByRole('button', { name: 'Give Rosie a setup code' }))
-    await instant().click(screen.getByRole('button', { name: 'Setup code' }))
-    const card = (await screen.findByText('Give Rosie this setup code:')).closest('[role="status"]')
-    expect(document.activeElement).toBe(card)
-    expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true)
-    await instant().click(screen.getByRole('button', { name: 'Done' }))
-    expect((screen.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(false)
+    await user.click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
+    await user.click(await screen.findByRole('button', { name: 'Copy' }))
+    await screen.findByText('Copied')
+    act(() => screen.getByRole('dialog', { name: 'Temporary password for Rosie' }).dispatchEvent(new Event('close')))
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe(''))
+    expect(screen.queryByText('feijoa4821')).toBeNull()
   })
 
   it('Done after Copy clears the clipboard too (best effort)', async () => {
     // user-event puts its own clipboard in place for the test, so one setup is used throughout.
     const user = instant()
     renderPage(<Staff />, notYet(['rosie']))
-    await user.click(await screen.findByRole('button', { name: 'Give Rosie a setup code' }))
-    await user.click(screen.getByRole('button', { name: 'Setup code' }))
+    await user.click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
     await user.click(await screen.findByRole('button', { name: 'Copy' }))
     await screen.findByText('Copied')
-    expect(await navigator.clipboard.readText()).toBe('K7QM-3XWP')
+    expect(await navigator.clipboard.readText()).toBe('feijoa4821')
     await user.click(screen.getByRole('button', { name: 'Done' }))
     await waitFor(async () => expect(await navigator.clipboard.readText()).toBe(''))
   })
 
-  it('an add whose code did not come through says the person is added and to tap Setup code', async () => {
-    const addStaff = vi.fn(async () => {
-      throw new SavedNotRefreshed({}, ADDED_NO_CODE)
-    })
-    /** The app's banner (App.tsx shows useApp().error). */
-    function Banner() {
-      return <p>{useApp().error}</p>
-    }
-    renderPage(
-      <>
-        <Banner />
-        <Staff />
-      </>,
-      notYet([], { addStaff }),
-    )
-    const name = await screen.findByLabelText('First name')
-    await instant().type(name, 'Ana')
-    await instant().click(screen.getByRole('button', { name: 'Add' }))
-    expect(await screen.findByText(ADDED_NO_CODE)).toBeTruthy()
-    expect(screen.queryByText('Give Ana this setup code:')).toBeNull()
-    expect((name as HTMLInputElement).value).toBe('')
+  it('Reset PIN asks first; Cancel removes nothing, Remove PIN clears it and says so', async () => {
+    const clearPin = vi.fn(async () => EMPTY)
+    renderPage(<Staff />, notYet([], { clearPin }))
+    await instant().click(await screen.findByRole('button', { name: "Reset Rosie's PIN" }))
+    const dialog = screen.getByRole('dialog', { name: "Reset Rosie's PIN?" })
+    expect(dialog.textContent).toContain("This removes Rosie's PIN.")
+    await instant().click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(clearPin).not.toHaveBeenCalled()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await instant().click(screen.getByRole('button', { name: "Reset Rosie's PIN" }))
+    await instant().click(screen.getByRole('button', { name: 'Remove PIN' }))
+    expect(clearPin).toHaveBeenCalledWith('rj', 'rosie')
+    expect(await screen.findByText("Rosie's PIN is removed.")).toBeTruthy()
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Rosie'))
   })
 
-  it('every row action is one size: a 44px-high button filling its column, on a three-column grid', async () => {
+  it('Unlock sign-in asks first; Cancel changes nothing, Unlock sign-in clears the wrong tries and says so', async () => {
+    const unlockSignIn = vi.fn(async () => EMPTY)
+    renderPage(<Staff />, notYet([], { unlockSignIn }))
+    await instant().click(await screen.findByRole('button', { name: "Unlock Rosie's sign-in" }))
+    expect(screen.getByText(/This clears their wrong tries so they can sign in again\. It changes no password or PIN\./)).toBeTruthy()
+    await instant().click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(unlockSignIn).not.toHaveBeenCalled()
+    await instant().click(screen.getByRole('button', { name: "Unlock Rosie's sign-in" }))
+    await instant().click(screen.getByRole('button', { name: 'Unlock sign-in' }))
+    expect(unlockSignIn).toHaveBeenCalledWith('rj', 'rosie')
+    expect(await screen.findByText("Rosie's wrong tries are cleared.")).toBeTruthy()
+    expect(screen.queryByRole('button', { name: "Unlock RJ's sign-in" })).toBeNull()
+  })
+
+  it("says so when it can't tell who is not set up, and Reset PIN is off with the reason", async () => {
+    renderPage(<Staff />, notYet([], { notSetUp: async () => Promise.reject(new Error('Nope.')) }))
+    expect((await screen.findByText("Couldn't tell who is not set up. Nope.")).getAttribute('role')).toBe('alert')
+    const pin = screen.getByRole('button', { name: "Reset Rosie's PIN: can't tell yet whether they are set up" }) as HTMLButtonElement
+    expect(pin.disabled).toBe(true)
+  })
+
+  it('while it is still finding out who is set up, Reset PIN is off too', async () => {
+    renderPage(<Staff />, notYet([], { notSetUp: () => new Promise<string[]>(() => {}) }))
+    const pin = (await screen.findByRole('button', { name: "Reset Rosie's PIN: can't tell yet whether they are set up" })) as HTMLButtonElement
+    expect(pin.disabled).toBe(true)
+  })
+
+  it('every row action is a 44px-high button filling its column, on a three-column grid', async () => {
     renderPage(<Staff />, notYet(['rosie']))
-    await screen.findByRole('button', { name: 'Give Rosie a setup code' })
+    await screen.findByRole('button', { name: 'Make a temporary password for Rosie' })
     const row = screen.getByRole('button', { name: 'Change Rosie' }).parentElement!
     expect(row.classList).toContain('grid-cols-3')
-    for (const b of [...screen.getAllByRole('button', { name: /^(Change |Give |Reset |Turn off |Hide )/ }), screen.getByRole('link', { name: 'Change PIN' })]) {
+    for (const b of [...screen.getAllByRole('button', { name: /^(Change |Make |Reset |Turn off |Hide )/ }), screen.getByRole('link', { name: 'Change PIN' })]) {
       if (b.closest('form')) continue
       expect(b.classList, b.textContent ?? '').toContain('min-h-11')
       expect(b.classList, b.textContent ?? '').toContain('w-full')
@@ -242,7 +310,7 @@ describe('work emails (Phase 10)', () => {
     expect(await screen.findByText('rosie@example.com')).toBeTruthy()
 
     await instant().click(screen.getByRole('button', { name: 'Change Rosie' }))
-    const input = screen.getByLabelText('Work email')
+    const input = screen.getAllByLabelText('Work email')[1]
     expect((input as HTMLInputElement).value).toBe('rosie@example.com')
     await instant().clear(input)
     await instant().type(input, 'rosie@example')
@@ -263,19 +331,12 @@ describe('work emails (Phase 10)', () => {
     renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => ({ tracy: 'tracy@example.com' }), setWorkEmail, updateStaff }))
     await screen.findByText('tracy@example.com')
     await instant().click(screen.getByRole('button', { name: 'Change Tracy' }))
-    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getAllByLabelText(/Work email/)[1] as HTMLInputElement).disabled).toBe(true)
     expect(screen.getByText('Ask RJ to change your own work email.')).toBeTruthy()
     await instant().type(screen.getAllByLabelText('First name').at(-1)!, 'y')
     await instant().click(screen.getByRole('button', { name: 'Save' }))
     expect(updateStaff).toHaveBeenCalled()
     expect(setWorkEmail).not.toHaveBeenCalled()
-  })
-
-  it('a general manager sees the 24-hour note on their own row', async () => {
-    renderPage(<Staff />, pinBackend(undefined, 'rj', { workEmails: async () => ({}) }))
-    await instant().click(await screen.findByRole('button', { name: 'Change RJ' }))
-    expect(screen.getByText("Forgot PIN won't use a newly changed email for 24 hours.")).toBeTruthy()
-    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(false)
   })
 
   it("won't touch an email it couldn't load: the box is off and a rename leaves it alone", async () => {
@@ -284,7 +345,7 @@ describe('work emails (Phase 10)', () => {
     renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => Promise.reject(new Error('offline')), setWorkEmail, updateStaff }))
     expect((await screen.findByRole('alert')).textContent).toContain("Couldn't load work emails")
     await instant().click(screen.getByRole('button', { name: 'Change Rosie' }))
-    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getAllByLabelText(/Work email/)[1] as HTMLInputElement).disabled).toBe(true)
     const name = screen.getAllByLabelText('First name')[1]
     await instant().clear(name)
     await instant().type(name, 'Rosa')
@@ -300,10 +361,10 @@ describe('work emails (Phase 10)', () => {
     const workEmails = () => new Promise<Record<string, string>>((resolve) => (arrive = resolve))
     renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails, setWorkEmail, updateStaff }))
     await instant().click(await screen.findByRole('button', { name: 'Change Rosie' }))
-    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
+    expect((screen.getAllByLabelText(/Work email/)[1] as HTMLInputElement).disabled).toBe(true)
     act(() => arrive({ rosie: 'rosie@example.com' }))
-    await waitFor(() => expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('rosie@example.com'))
-    expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(false)
+    await waitFor(() => expect((screen.getAllByLabelText('Work email')[1] as HTMLInputElement).value).toBe('rosie@example.com'))
+    expect((screen.getAllByLabelText(/Work email/)[1] as HTMLInputElement).disabled).toBe(false)
     const name = screen.getAllByLabelText('First name')[1]
     await instant().clear(name)
     await instant().type(name, 'Rosa')
@@ -317,7 +378,7 @@ describe('work emails (Phase 10)', () => {
     renderPage(<Staff />, pinBackend(undefined, 'rj', { workEmails: async () => ({ eyad: 'eyad@example.com' }), setWorkEmail }))
     await screen.findByText('eyad@example.com')
     await instant().click(screen.getByRole('button', { name: 'Change Eyad' }))
-    await instant().clear(screen.getByLabelText('Work email'))
+    await instant().clear(screen.getAllByLabelText('Work email')[1])
     await instant().click(screen.getByRole('button', { name: 'Save' }))
     expect(setWorkEmail).toHaveBeenCalledWith('rj', 'eyad', null)
   })
@@ -377,6 +438,7 @@ describe('own row and busy buttons (Phase 11)', () => {
   it('Add says Saving… and is off while the new person is being saved', async () => {
     renderPage(<Staff />, pinBackend(undefined, 'rj', { addStaff: () => new Promise(() => {}) }))
     await instant().type(await screen.findByLabelText('First name'), 'Sam')
+    await instant().type(screen.getAllByLabelText('Work email')[0], 'sam@example.com')
     await instant().click(screen.getByRole('button', { name: 'Add' }))
     expect((await screen.findByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true)
   })

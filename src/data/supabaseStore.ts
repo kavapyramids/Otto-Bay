@@ -5,11 +5,10 @@ import { HISTORY_PAGE } from '../domain/history.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
 import { rangeStart } from '../domain/reports.ts'
 import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib/words.ts'
-import { ADDED_NO_CODE } from '../../supabase/functions/manage-staff/logic.ts'
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
-import { CAR_ACTIONS, type AppState, type CodeResult, type DataStore, type MyProfile } from './store.ts'
+import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
 const RELOAD_DELAY_MS = 250
@@ -37,10 +36,9 @@ export async function readAllPages<T>(page: (from: number, to: number) => Promis
   }
 }
 
-/** What the write returned besides the state, so a caller can still use it: the new job's id, or the one-time setup code. */
+/** What the write returned besides the state, so a caller can still use it: the new job's id. */
 export interface SavedExtras {
   taskId?: string | null
-  code?: string | null
 }
 
 /** The write worked, but loading the screen afterwards didn't. Not a failed write: don't offer to do it again. */
@@ -89,22 +87,10 @@ export async function functionError(error: unknown): Promise<string> {
  * supabase/migrations (they check roles and the one-job lock); reads are plain selects under row-level security.
  */
 export function createSupabaseStore(db: Db): DataStore {
-  async function manageStaff(body: Record<string, unknown>): Promise<{ code?: string; added?: boolean }> {
-    const { data, error } = await db.functions.invoke<{ code?: string; added?: boolean }>(MANAGE_STAFF, { body })
+  async function manageStaff(body: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const { data, error } = await db.functions.invoke<Record<string, unknown>>(MANAGE_STAFF, { body })
     if (error) throw new Error(await functionError(error))
     return data ?? {}
-  }
-
-  /**
-   * A write that hands back a setup code: the code is shown once, so a failed reload still carries it (SavedNotRefreshed).
-   * An add that made the person but no code ({ added: true }) is a save too: act reloads the screen to show them, and
-   * the words say to tap Setup code (never "try again", which would add them twice).
-   */
-  async function withCode(body: Record<string, unknown>): Promise<CodeResult> {
-    const { code, added } = await manageStaff(body)
-    if (!code && added === true) throw new SavedNotRefreshed({}, ADDED_NO_CODE)
-    if (!code) throw new Error(SOMETHING_WENT_WRONG)
-    return { state: await refreshed({ code }), code }
   }
 
   async function load(): Promise<AppState> {
@@ -278,8 +264,15 @@ export function createSupabaseStore(db: Db): DataStore {
 
     // Adding someone, turning a login off or on, and new PINs need the Auth admin API, so they go through
     // the manage-staff Edge Function; it has the database check the rules as the signed-in manager first.
+    // The person exists once add replies, so a failed reload says it saved (never "try again", which would add them twice).
     async addStaff(_staffId, draft) {
-      return withCode({ action: 'add', name: draft.name, role: draft.role })
+      const { notice } = await manageStaff({ action: 'add', name: draft.name, role: draft.role, email: draft.email })
+      const words = typeof notice === 'string' ? notice : null
+      try {
+        return { state: await load(), notice: words }
+      } catch {
+        throw new SavedNotRefreshed({}, words ?? undefined)
+      }
     },
 
     async updateStaff(_staffId, targetId, draft) {
@@ -292,18 +285,36 @@ export function createSupabaseStore(db: Db): DataStore {
       return refreshed()
     },
 
-    async setupCode(_staffId, targetId) {
-      return withCode({ action: 'setup_code', staffId: targetId })
+    async clearPin(_staffId, targetId) {
+      await manageStaff({ action: 'clear_pin', staffId: targetId })
+      return refreshed()
+    },
+
+    async unlockSignIn(_staffId, targetId) {
+      await manageStaff({ action: 'unlock_sign_in', staffId: targetId })
+      return refreshed()
+    },
+
+    async makeTempPassword(_staffId, targetId, kind) {
+      const { data, error } = await db.functions.invoke<Record<string, unknown>>(MANAGE_STAFF, { body: { action: 'make_temp_password', staffId: targetId, kind } })
+      if (error) {
+        // canReplace: a usable temporary password is still out, so the Staff page can offer to replace it.
+        const body = error instanceof FunctionsHttpError ? ((await error.context.clone().json().catch(() => null)) as { canReplace?: unknown } | null) : null
+        const words = await functionError(error)
+        throw body?.canReplace === true ? new TempPasswordLive(words) : new Error(words)
+      }
+      const { temporaryPassword, expiresAt } = data ?? {}
+      if (typeof temporaryPassword !== 'string' || typeof expiresAt !== 'string') throw new Error(SOMETHING_WENT_WRONG)
+      return { temporaryPassword, expiresAt }
     },
 
     async notSetUp() {
       return check(await db.rpc('staff_not_set_up')) ?? []
     },
 
-    // Works signed out: forgot-pin takes the anon key, the code and the robot check, and signs nobody in.
-    async setUp(code, newPin, captchaToken) {
-      const { error } = await db.functions.invoke('forgot-pin', { body: { action: 'setup', code, newPin, captchaToken } })
-      if (error) throw new Error(await functionError(error))
+    async mySignInWays() {
+      const [ways] = check(await db.rpc('my_sign_in_ways')) ?? []
+      return { hasPassword: ways?.has_password ?? false, hasPin: ways?.has_pin ?? false }
     },
 
     async loadHistory(query, page) {

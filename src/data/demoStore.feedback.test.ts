@@ -230,9 +230,10 @@ describe('anonymous rows on one day', () => {
 })
 
 describe('reader logins', () => {
-  it("there is no reader rule on logins in the demo: a manager gives Eyad a setup code and sets his work email like any groomer's", async () => {
-    await store.setupCode('tracy', 'eyad')
-    await store.setupCode('rj', 'eyad')
+  it("there is no reader rule on logins in the demo: a manager may reset Eyad's PIN and set his work email like any groomer's", async () => {
+    // The rank check passes for both; Eyad just has no PIN.
+    await expect(store.clearPin('tracy', 'eyad')).rejects.toThrow('They have no PIN to reset.')
+    await expect(store.clearPin('rj', 'eyad')).rejects.toThrow('They have no PIN to reset.')
     await store.setWorkEmail('rj', 'eyad', 'eyad@example.com')
     expect((await store.myProfile('eyad')).workEmail).toBe('eyad@example.com')
   })

@@ -20,7 +20,7 @@ function open(url: string, resetPin: Auth['resetPin'], kind: Auth['kind'] = 'pin
     signIn: async () => {},
     signInList: async () => [],
     changePin: async () => {},
-    forgotPin: async () => 'sent',
+    signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {},
     resetPin,
     askCode: async () => 'sent',
     codeSignIn: async () => {},
@@ -55,13 +55,13 @@ describe('/reset-pin: choosing a new PIN from the Forgot PIN link', () => {
     expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/')
   })
 
-  it('both fields are masked 8-number fields for a new password, on the numeric keypad', () => {
+  it('both fields are masked 8-number fields a password manager leaves alone, on the numeric keypad', () => {
     open(`/reset-pin#${TOKEN}`, async () => {})
     for (const label of ['New PIN', 'New PIN again']) {
       const field = screen.getByLabelText(label) as HTMLInputElement
       expect(field.type).toBe('password')
       expect(field.inputMode).toBe('numeric')
-      expect(field.getAttribute('autocomplete')).toBe('new-password')
+      expect(field.getAttribute('autocomplete')).toBe('off')
       expect(field.pattern).toBe('[0-9]{8}')
       expect(field.classList).toContain('w-full')
     }

@@ -101,12 +101,15 @@ insert into private.feedback_readers (staff_id) values ('0b000000-2400-4000-8000
 
 -- 1. Who can call them -------------------------------------------------------------------------------------------------
 select ok(not has_function_privilege('anon', 'public.issue_setup_code(uuid, text)', 'execute'), 'anon cannot make a setup code');
-select ok(has_function_privilege('authenticated', 'public.issue_setup_code(uuid, text)', 'execute'), 'a signed-in caller can try (the function decides)');
+select ok(not has_function_privilege('authenticated', 'public.issue_setup_code(uuid, text)', 'execute'),
+  'since Phase 27 (review fix A4) a signed-in caller can''t either: nothing calls it');
 select ok(not has_function_privilege('anon', 'public.staff_not_set_up()', 'execute'), 'anon cannot list who is not set up');
 select ok(has_function_privilege('authenticated', 'public.staff_not_set_up()', 'execute'), 'a signed-in caller can ask (empty unless a manager)');
 select ok(not has_function_privilege('authenticated', 'private.has_pin(text, jsonb)', 'execute')
   and not has_function_privilege('anon', 'private.has_pin(text, jsonb)', 'execute'), 'nobody outside the database calls has_pin');
 select hasnt_function('public', 'log_pin_reset', array['uuid'], 'log_pin_reset is gone: the Staff page resets through issue_setup_code');
+-- The checks below still prove issue_setup_code's rules, so this test gives the right back for itself (rolled back).
+grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 
 -- has_pin reads the mark as the PIN checks do: only pin_hmac = true counts.
 select is(private.has_pin(pg_temp.bcrypt(), '{"pin_hmac":true}'), true, 'a bcrypt password with the mark is a PIN');
@@ -118,10 +121,12 @@ select is(private.has_pin('', '{"pin_hmac":true}'), false, 'an empty password is
 select is(private.has_pin(null, '{"pin_hmac":true}'), false, 'nor is no password');
 
 -- 2. Not set up ----------------------------------------------------------------------------------------------------------
-select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated"}'), 'Nell,Neo,Nora,Una',
-  'a manager sees every non-admin login with no PIN (empty, null, a bcrypt password no PIN function set, turned off too), never an admin');
-select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000001","role":"authenticated"}'), 'Nell,Neo,Nora,Una', 'so does the general manager');
-select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'), 'Nell,Neo,Nora,Una', 'so does the admin');
+-- Since Phase 27 (20261214000000_password_sign_in.sql) Not set up means no password of their own, whatever the PIN;
+-- none of these logins has one. supabase/tests/password_sign_in.test.sql covers the password side.
+select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated"}'), 'Fay,Gina,Max,Mia,Nell,Neo,Nora,Rhea,Rosie,Sid,Ted,Una',
+  'a manager sees every non-admin login with no password of their own (PIN or not, turned off too), never an admin');
+select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000001","role":"authenticated"}'), 'Fay,Gina,Max,Mia,Nell,Neo,Nora,Rhea,Rosie,Sid,Ted,Una', 'so does the general manager');
+select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'), 'Fay,Gina,Max,Mia,Nell,Neo,Nora,Rhea,Rosie,Sid,Ted,Una', 'so does the admin');
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000004","role":"authenticated"}'), '', 'empty for a groomer');
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000005","role":"authenticated"}'), '', 'empty for sales');
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000002","role":"authenticated","session_id":"cccccccc-2400-4000-8000-0000000000ee"}'), '',
@@ -293,9 +298,9 @@ select is(pg_temp.try_as('0b000000-2400-4000-8000-000000000002',
   $$select public.set_staff_active('0b000000-2400-4000-8000-000000000003', true)$$),
   'P0001: Only a general manager can change or appoint managers.', 'a refused turn-on is just refused');
 
--- 9. After the codes: Not set up follows the passwords ------------------------------------------------------------------
+-- 9. After the codes: Not set up still follows passwords of their own (Phase 27), not PINs ------------------------------
 select is(pg_temp.not_set_up('{"sub":"0b000000-2400-4000-8000-000000000007","role":"authenticated"}'),
-  'Fay,Gina,Max,Mia,Nell,Neo,Nora,Rhea,Rosie,Una', 'everyone given a code is Not set up until their PIN is set; the admins never');
+  'Fay,Gina,Max,Mia,Nell,Neo,Nora,Rhea,Rosie,Sid,Ted,Una', 'a setup code doesn''t change who is Not set up; the admins never are');
 
 select * from finish();
 rollback;

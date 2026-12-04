@@ -3,30 +3,37 @@ import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CODE_NOT_SET_UP, CODE_SENT, CODE_WRONG, LINK_SENT, RESET_NOT_SET_UP, USE_EMAIL, WRONG_PIN, type Auth, type Backend } from '../data/backend.ts'
+import { CODE_NOT_SET_UP, CODE_SENT, CODE_WRONG, PasswordSavedPinNot, USE_EMAIL, WRONG_PASSWORD_SIGN_IN, WRONG_PIN, type Auth, type Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { DataStore } from '../data/store.ts'
+import { SIGN_IN_WAY_KEY } from '../lib/signInWay.ts'
 import { AppProvider } from '../state.tsx'
-import Home from './Home.tsx'
+import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
+import { TEMP_USED_UP } from '../../supabase/functions/pin-sign-in/logic.ts'
+import Home, { FORGOT_PASSWORD, FORGOT_PIN } from './Home.tsx'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 /** Real logins (authKind 'pin'), nobody signed in. */
 function signedOut(
-  signIn: Auth['signIn'],
-  forgotPin: Auth['forgotPin'] = async () => 'sent',
-  code: Pick<Auth, 'askCode' | 'codeSignIn'> = { askCode: async () => 'sent', codeSignIn: async () => {} },
+  over: Partial<Pick<Auth, 'signIn' | 'signInWithPassword' | 'firstTimeStep'>> & { code?: Pick<Auth, 'askCode' | 'codeSignIn'> } = {},
 ): Backend {
   const signInList = vi.fn(async () => STAFF.map(({ id, name, role }) => ({ id, name, role })))
   const auth: Auth = {
     kind: 'pin',
     watch: (cb) => (cb(null), () => {}),
-    signIn,
+    signIn: over.signIn ?? (async () => {}),
     signInList,
+    signInWithPassword: over.signInWithPassword ?? (async () => 'signed_in'),
+    firstTimeStep: over.firstTimeStep ?? (async () => {}),
+    changePassword: async () => {},
+    setPinWithPassword: async () => {}, removeMyPin: async () => {},
     changePin: async () => {},
-    forgotPin,
     resetPin: async () => {},
-    ...code,
+    ...(over.code ?? { askCode: async () => 'sent', codeSignIn: async () => {} }),
     signOut: async () => {},
   }
   return { source: 'supabase', store: {} as DataStore, auth }
@@ -41,131 +48,236 @@ const renderHome = (backend: Backend) =>
     </AppProvider>,
   )
 
-describe('PIN sign-in screen', () => {
-  it('asks for the staff PIN only: one masked numeric field, no names', async () => {
-    const backend = signedOut(async () => {})
+const pinBox = () => screen.getByLabelText('Please enter your staff PIN', { selector: 'input' }) as HTMLInputElement
+const passwordBox = () => screen.getByLabelText('Password', { selector: 'input' }) as HTMLInputElement
+
+describe('email and password sign-in (Phase 27)', () => {
+  it('is where everyone lands: a work email and a masked password, no names', () => {
+    const backend = signedOut()
     renderHome(backend)
-    const pin = screen.getByLabelText('Please enter your staff PIN', { selector: 'input' }) as HTMLInputElement
-    expect(pin.type).toBe('password')
-    expect(pin.inputMode).toBe('numeric')
-    expect(pin.getAttribute('autocomplete')).toBe('current-password')
-    // Exactly 8 numbers since Phase 24 (SIGN_IN_PIN_MIN is PIN_LENGTH).
-    expect(pin.pattern).toBe('[0-9]{8,8}')
-    // Fills its card: on its own the big mono text makes it wider than a phone's card.
-    expect(pin.classList).toContain('w-full')
-    expect(screen.queryByLabelText('Work email')).toBeNull()
-    for (const s of STAFF) expect(screen.queryByText(s.name)).toBeNull()
-    expect(backend.auth.signInList).not.toHaveBeenCalled()
-  })
-
-  it('sends the PIN alone, and announces a wrong one', async () => {
-    const signIn = vi.fn<Auth['signIn']>(async () => {
-      throw new Error(WRONG_PIN)
-    })
-    renderHome(signedOut(signIn))
-    await userEvent.type(screen.getByLabelText('Please enter your staff PIN', { selector: 'input' }), '12345678')
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(signIn).toHaveBeenCalledWith(null, '12345678', undefined)
-    expect((await screen.findByRole('alert')).textContent).toBe(WRONG_PIN)
-  })
-
-  it('when PIN-only sign-in is closed, says so and switches to the work email form', async () => {
-    const signIn = vi.fn<Auth['signIn']>(async () => {
-      throw new Error(USE_EMAIL)
-    })
-    renderHome(signedOut(signIn))
-    await userEvent.type(screen.getByLabelText('Please enter your staff PIN', { selector: 'input' }), '12345678')
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('Sign in with your work email and PIN for now.')
-    expect(screen.getByLabelText('Work email')).toBeTruthy()
-    expect(screen.getByLabelText('PIN')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Sign in with just your PIN' })).toBeTruthy()
-  })
-
-  it('switches to a work email and PIN, and back, with the same button and words', async () => {
-    const signIn = vi.fn<Auth['signIn']>(async () => {
-      throw new Error(WRONG_PIN)
-    })
-    renderHome(signedOut(signIn))
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in with your work email instead' }))
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
     const email = screen.getByLabelText('Work email') as HTMLInputElement
     expect(email.type).toBe('email')
-    await userEvent.type(email, 'Rosie@Example.co.nz')
-    await userEvent.type(screen.getByLabelText('PIN'), '58203917')
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    expect(signIn).toHaveBeenCalledWith('Rosie@Example.co.nz', '58203917', undefined)
-    expect((await screen.findByRole('alert')).textContent).toBe(WRONG_PIN)
-    // The email stays for the next try; the PIN is cleared.
-    expect(email.value).toBe('Rosie@Example.co.nz')
-    expect((screen.getByLabelText('PIN') as HTMLInputElement).value).toBe('')
+    expect(email.getAttribute('autocomplete')).toBe('username')
+    expect(passwordBox().type).toBe('password')
+    expect(passwordBox().getAttribute('autocomplete')).toBe('current-password')
+    for (const s of STAFF) expect(screen.queryByText(s.name)).toBeNull()
+    expect(backend.auth.signInList).not.toHaveBeenCalled()
+    expect(screen.queryByText('First time here?')).toBeNull()
+  })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in with just your PIN' }))
-    expect(screen.queryByLabelText('Work email')).toBeNull()
-    expect(screen.getByLabelText('Please enter your staff PIN', { selector: 'input' })).toBeTruthy()
+  it('Show and Hide flip the password between masked and plain', async () => {
+    renderHome(signedOut())
+    await userEvent.type(passwordBox(), 'kowhai-tide-41')
+    await userEvent.click(screen.getByRole('button', { name: 'Show password' }))
+    expect(passwordBox().type).toBe('text')
+    await userEvent.click(screen.getByRole('button', { name: 'Hide password' }))
+    expect(passwordBox().type).toBe('password')
+  })
+
+  it('sends the email and password; a refusal says the same words for any email and clears only the password', async () => {
+    const signInWithPassword = vi.fn<Auth['signInWithPassword']>(async () => {
+      throw new Error(WRONG_PASSWORD_SIGN_IN)
+    })
+    renderHome(signedOut({ signInWithPassword }))
+    await userEvent.type(screen.getByLabelText('Work email'), 'jo@example.com')
+    await userEvent.type(passwordBox(), 'kowhai-tide-41')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(signInWithPassword).toHaveBeenCalledWith('jo@example.com', 'kowhai-tide-41', undefined)
+    expect((await screen.findByRole('alert')).textContent).toBe(WRONG_PASSWORD_SIGN_IN)
+    expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('jo@example.com')
+    expect(passwordBox().value).toBe('')
+    expect(document.activeElement).toBe(passwordBox())
+  })
+
+  it('"Forgot your password?" says to ask Tracy or RJ, and sends nothing', async () => {
+    const signInWithPassword = vi.fn<Auth['signInWithPassword']>()
+    renderHome(signedOut({ signInWithPassword }))
+    // The live region is there, empty, before it is filled, so filling it is read out.
+    const statuses = screen.getAllByRole('status')
+    await userEvent.click(screen.getByRole('button', { name: 'Forgot your password?' }))
+    expect(statuses).toContain(screen.getByText(FORGOT_PASSWORD))
+    expect(signInWithPassword).not.toHaveBeenCalled()
   })
 })
 
-describe('Forgot your PIN?', () => {
-  async function askFor(email: string, forgotPin: Auth['forgotPin']) {
-    renderHome(signedOut(async () => {}, forgotPin))
-    await userEvent.click(screen.getByRole('button', { name: 'Forgot your PIN?' }))
-    await userEvent.type(screen.getByLabelText('Work email'), email)
-    await userEvent.click(screen.getByRole('button', { name: 'Send' }))
-  }
+describe('PIN instead, remembered on this device', () => {
+  it('switches to the PIN form and back, and remembers the last choice', async () => {
+    renderHome(signedOut())
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in with PIN instead' }))
+    expect(pinBox()).toBeTruthy()
+    expect(localStorage.getItem(SIGN_IN_WAY_KEY)).toBe('pin')
+    cleanup()
+    renderHome(signedOut())
+    expect(pinBox()).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in with email and password instead' }))
+    expect(passwordBox()).toBeTruthy()
+    expect(localStorage.getItem(SIGN_IN_WAY_KEY)).toBe('password')
+  })
 
-  it('always gives the same answer, whatever the email (known, unknown or rate limited all come back as "sent")', async () => {
-    const answers: string[] = []
-    for (const email of ['rosie@example.co.nz', 'nobody@example.co.nz']) {
-      const forgotPin = vi.fn<Auth['forgotPin']>(async () => 'sent')
-      await askFor(email, forgotPin)
-      expect(forgotPin).toHaveBeenCalledWith(email, undefined)
-      answers.push((await screen.findByRole('status')).textContent ?? '')
-      expect(screen.queryByLabelText('Work email')).toBeNull()
+  it('asks for the staff PIN only: one masked numeric field', () => {
+    localStorage.setItem(SIGN_IN_WAY_KEY, 'pin')
+    renderHome(signedOut())
+    expect(pinBox().type).toBe('password')
+    expect(pinBox().inputMode).toBe('numeric')
+    expect(pinBox().getAttribute('autocomplete')).toBe('off')
+    // Exactly 8 numbers since Phase 24 (SIGN_IN_PIN_MIN is PIN_LENGTH).
+    expect(pinBox().pattern).toBe('[0-9]{8,8}')
+    expect(pinBox().classList).toContain('w-full')
+    expect(screen.queryByLabelText('Work email')).toBeNull()
+  })
+
+  it('sends the PIN alone, and announces a wrong one', async () => {
+    localStorage.setItem(SIGN_IN_WAY_KEY, 'pin')
+    const signIn = vi.fn<Auth['signIn']>(async () => {
+      throw new Error(WRONG_PIN)
+    })
+    renderHome(signedOut({ signIn }))
+    await userEvent.type(pinBox(), '12345678')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect(signIn).toHaveBeenCalledWith(null, '12345678', undefined)
+    expect((await screen.findByRole('alert')).textContent).toBe(WRONG_PIN)
+    expect(pinBox().value).toBe('')
+  })
+
+  it('when PIN-only sign-in is closed, says so on the email and password form', async () => {
+    localStorage.setItem(SIGN_IN_WAY_KEY, 'pin')
+    renderHome(
+      signedOut({
+        signIn: async () => {
+          throw new Error(USE_EMAIL)
+        },
+      }),
+    )
+    await userEvent.type(pinBox(), '12345678')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    expect((await screen.findByText(USE_EMAIL)).getAttribute('role')).toBe('status')
+    expect(USE_EMAIL).toBe('Sign in with your work email and password for now.')
+    expect(passwordBox()).toBeTruthy()
+  })
+
+  it('"Forgot your PIN?" goes to email and password and says to set a new PIN on Profile', async () => {
+    localStorage.setItem(SIGN_IN_WAY_KEY, 'pin')
+    renderHome(signedOut())
+    await userEvent.click(screen.getByRole('button', { name: 'Forgot your PIN?' }))
+    expect(screen.getByText(FORGOT_PIN)).toBeTruthy()
+    expect(passwordBox()).toBeTruthy()
+  })
+})
+
+describe('the first-time step', () => {
+  async function reachFirstTime(firstTimeStep: Auth['firstTimeStep']) {
+    const signInWithPassword = vi.fn<Auth['signInWithPassword']>(async () => 'first_time')
+    renderHome(signedOut({ signInWithPassword, firstTimeStep }))
+    await userEvent.type(screen.getByLabelText('Work email'), 'jo@example.com')
+    await userEvent.type(passwordBox(), 'feijoa0427')
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await screen.findByRole('heading', { name: 'Welcome to Ottobay' })
+  }
+  async function newPassword(a: string, b = a) {
+    await userEvent.type(screen.getByLabelText('New password', { selector: 'input' }), a)
+    await userEvent.type(screen.getByLabelText('New password again', { selector: 'input' }), b)
+  }
+  const save = () => userEvent.click(screen.getByRole('button', { name: 'Save and sign in' }))
+
+  it('opens after the right temporary password, with the rules up front and the PIN optional', async () => {
+    await reachFirstTime(async () => {})
+    expect(screen.getByText(/at least 8 characters/i)).toBeTruthy()
+    expect(screen.getByText(/set it up later in Profile/)).toBeTruthy()
+    expect(screen.getByText('Next time, sign in with your email and password, or with your PIN.')).toBeTruthy()
+    for (const name of ['New password', 'New password again'])
+      expect(screen.getByLabelText(name, { selector: 'input' }).getAttribute('autocomplete')).toBe('new-password')
+    expect(screen.getByRole('button', { name: 'Suggest a PIN' })).toBeTruthy()
+  })
+
+  it('sends their own password and a PIN', async () => {
+    const firstTimeStep = vi.fn<Auth['firstTimeStep']>(async () => {})
+    await reachFirstTime(firstTimeStep)
+    await newPassword('kowhai-tide-41')
+    await userEvent.type(screen.getByLabelText('New PIN'), '58203917')
+    await userEvent.type(screen.getByLabelText('New PIN again'), '58203917')
+    await save()
+    expect(firstTimeStep).toHaveBeenCalledWith('jo@example.com', 'feijoa0427', 'kowhai-tide-41', '58203917', undefined)
+  })
+
+  it('sends no PIN when they skip it', async () => {
+    const firstTimeStep = vi.fn<Auth['firstTimeStep']>(async () => {})
+    await reachFirstTime(firstTimeStep)
+    await userEvent.click(screen.getByLabelText('Skip the PIN for now'))
+    expect(screen.queryByLabelText('New PIN')).toBeNull()
+    await newPassword('kowhai-tide-41')
+    await save()
+    expect(firstTimeStep).toHaveBeenCalledWith('jo@example.com', 'feijoa0427', 'kowhai-tide-41', null, undefined)
+  })
+
+  it("checks the rules before sending: boxes that don't match, a weak password", async () => {
+    const firstTimeStep = vi.fn<Auth['firstTimeStep']>(async () => {})
+    await reachFirstTime(firstTimeStep)
+    await userEvent.click(screen.getByLabelText('Skip the PIN for now'))
+    await newPassword('kowhai-tide-41', 'kowhai-tide-42')
+    await save()
+    expect(screen.getByText("The new passwords don't match.")).toBeTruthy()
+    await userEvent.clear(screen.getByLabelText('New password', { selector: 'input' }))
+    await userEvent.clear(screen.getByLabelText('New password again', { selector: 'input' }))
+    await newPassword('12345678901')
+    await save()
+    expect(screen.getByText(PASSWORD_WORDS.digits)).toBeTruthy()
+    expect(firstTimeStep).not.toHaveBeenCalled()
+  })
+
+  it("shows the server's words inline for a taken PIN, and stays", async () => {
+    await reachFirstTime(async () => {
+      throw new Error('Choose a different PIN.')
+    })
+    await newPassword('kowhai-tide-41')
+    await userEvent.type(screen.getByLabelText('New PIN'), '58203917')
+    await userEvent.type(screen.getByLabelText('New PIN again'), '58203917')
+    await save()
+    expect((await screen.findByText('Choose a different PIN.')).id).toBe('first-time-problem')
+    expect(screen.getByRole('heading', { name: 'Welcome to Ottobay' })).toBeTruthy()
+  })
+
+  it('goes back to sign-in with the words when the password saved but the PIN did not, or the temporary password is used up', async () => {
+    for (const refusal of [new PasswordSavedPinNot('Your password is set, but your PIN was not saved.'), new Error(TEMP_USED_UP)]) {
+      await reachFirstTime(async () => {
+        throw refusal
+      })
+      await userEvent.click(screen.getByLabelText('Skip the PIN for now'))
+      await newPassword('kowhai-tide-41')
+      await save()
+      expect(await screen.findByText(refusal.message)).toBeTruthy()
+      expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
       cleanup()
     }
-    expect(answers).toEqual([LINK_SENT, LINK_SENT])
-    expect(LINK_SENT).toBe("If that work email is set up, we've sent a link. It lasts 30 minutes.")
   })
 
-  it('says to ask Tracy or RJ while email is not set up', async () => {
-    await askFor('rosie@example.co.nz', async () => 'not_set_up')
-    expect((await screen.findByRole('status')).textContent).toBe("PIN reset by email isn't set up yet. Ask Tracy or RJ to reset your PIN.")
-    expect(RESET_NOT_SET_UP).not.toMatch(/rosie/i)
-  })
-
-  it('shows a robot-check failure and lets them try again; Back returns to the PIN screen', async () => {
-    await askFor('rosie@example.co.nz', async () => {
-      throw new Error("The robot check didn't work. Try again.")
-    })
-    expect((await screen.findByRole('alert')).textContent).toBe("The robot check didn't work. Try again.")
-    expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy()
+  it('Back to sign in leaves the step', async () => {
+    await reachFirstTime(async () => {})
     await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
-    expect(screen.getByLabelText('Please enter your staff PIN', { selector: 'input' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
   })
 })
 
 describe('Email me a code', () => {
   const OPTION = 'Email me a code instead'
   const open = async (code: Pick<Auth, 'askCode' | 'codeSignIn'>) => {
-    renderHome(signedOut(async () => {}, undefined, code))
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in with your work email instead' }))
+    renderHome(signedOut({ code }))
     await userEvent.type(screen.getByLabelText('Work email'), 'rosie@example.test')
     await userEvent.click(screen.getByRole('button', { name: OPTION }))
   }
   const ok = { askCode: async () => 'sent' as const, codeSignIn: async () => {} }
 
-  it('is offered on the work email form only', async () => {
-    renderHome(signedOut(async () => {}))
-    expect(screen.queryByRole('button', { name: OPTION })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in with your work email instead' }))
+  it('is offered on the email and password form only', async () => {
+    renderHome(signedOut())
     expect(screen.getByRole('button', { name: OPTION })).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in with PIN instead' }))
+    expect(screen.queryByRole('button', { name: OPTION })).toBeNull()
   })
 
   it('carries the email over, asks for a code, and shows the same status and code step for any email', async () => {
     for (const email of ['rosie@example.test', 'nobody@example.test']) {
       const askCode = vi.fn<Auth['askCode']>(async () => 'sent')
-      renderHome(signedOut(async () => {}, undefined, { ...ok, askCode }))
-      await userEvent.click(screen.getByRole('button', { name: 'Sign in with your work email instead' }))
+      renderHome(signedOut({ code: { ...ok, askCode } }))
       await userEvent.type(screen.getByLabelText('Work email'), email)
       await userEvent.click(screen.getByRole('button', { name: OPTION }))
       expect(screen.getByRole('heading', { name: 'Sign in with a code' })).toBeTruthy()
@@ -238,43 +350,22 @@ describe('Email me a code', () => {
     expect(email.value).toBe('rosie@example.test')
     expect(document.activeElement).toBe(email)
     await userEvent.click(screen.getByRole('button', { name: 'Back to sign in' }))
-    expect(screen.getByRole('heading', { name: 'Please enter your staff PIN' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeTruthy()
   })
 })
 
-describe('First time here? (Phase 24)', () => {
-  it('links to the setup screen from the sign-in screen, beside Forgot your PIN?', () => {
-    renderHome(signedOut(async () => {}))
-    expect(screen.getByRole('link', { name: 'First time here?' }).getAttribute('href')).toBe('/setup')
-    expect(screen.getByRole('button', { name: 'Forgot your PIN?' })).toBeTruthy()
-  })
-
-  it('is on the demo list too', async () => {
-    const backend = signedOut(async () => {})
+describe('the demo', () => {
+  const demo = () => {
+    const backend = signedOut()
     backend.auth.kind = 'pick'
-    renderHome(backend)
-    expect((await screen.findByRole('link', { name: 'First time here?' })).getAttribute('href')).toBe('/setup')
-  })
+    return backend
+  }
 
-  const withNotice = (notice: unknown) =>
-    render(
-      <AppProvider backend={signedOut(async () => {})}>
-        <MemoryRouter initialEntries={[{ pathname: '/', state: { notice } }]}>
-          <Home />
-        </MemoryRouter>
-      </AppProvider>,
-    )
-
-  it('shows the PIN-set line after setup, and nothing else the state carries', () => {
-    withNotice('PIN set. Sign in with it now.')
-    expect(screen.getByRole('status').textContent).toBe('PIN set. Sign in with it now.')
-    cleanup()
-    withNotice('Something I made up')
-    expect(screen.queryByRole('status')).toBeNull()
-  })
-
-  it('shows no notice on a plain visit', () => {
-    renderHome(signedOut(async () => {}))
-    expect(screen.queryByRole('status')).toBeNull()
+  it('lists the names, with a link to the real sign-in screen and back', async () => {
+    renderHome(demo())
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign in with email and password, or a PIN' }))
+    expect(passwordBox()).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Back to the names' }))
+    expect(await screen.findByRole('heading', { name: "Who's using Ottobay?" })).toBeTruthy()
   })
 })

@@ -27,7 +27,7 @@ type Overrides = Partial<DataStore>
 function backend(who: string, kind: Kind, overrides: Overrides = {}): Backend {
   const state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
   const auth = { kind, watch: (cb: (id: string | null) => void) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signOut: async () => {} } as unknown as Auth
-  const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => ({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }), canReadFeedback: async () => false, myFeedback: async () => [], ...overrides } as unknown as DataStore
+  const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => ({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }), mySignInWays: async () => ({ hasPassword: true, hasPin: false }), canReadFeedback: async () => false, myFeedback: async () => [], ...overrides } as unknown as DataStore
   return { source: 'supabase', store, auth }
 }
 
@@ -85,10 +85,38 @@ describe('Profile work email note', () => {
     expect((await screen.findByText(/No work email yet/)).textContent).toBe('No work email yet. Ask Tracy or RJ.')
   })
 
-  it('a demo (pick a person) sign-in has no Change PIN card', async () => {
+  it('a demo (pick a person) sign-in keeps the password and PIN cards, for people made in the demo', async () => {
     show('rosie', '/profile', 'wide', 'pick')
     await screen.findByText(/No work email yet/)
-    expect(screen.queryByRole('heading', { name: 'Change PIN' })).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Change password' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Set a PIN' })).toBeTruthy()
+  })
+})
+
+describe('Profile passwords and PINs (Phase 27)', () => {
+  it('Set a PIN when there is none, Change PIN when there is, both with the password', async () => {
+    show('rosie')
+    expect(await screen.findByRole('heading', { name: 'Set a PIN' })).toBeTruthy()
+    expect(screen.getByText('Add a PIN for quicker sign-in.')).toBeTruthy()
+    expect(screen.getByLabelText('Your password')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Set PIN' })).toBeTruthy()
+    cleanup()
+    show('rosie', '/profile', 'wide', 'pin', { mySignInWays: async () => ({ hasPassword: true, hasPin: true }) })
+    expect(await screen.findByRole('heading', { name: 'Change PIN' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Change PIN' })).toBeTruthy()
+  })
+
+  it('with no password of their own yet, both cards say to ask for a first-time password', async () => {
+    show('rosie', '/profile', 'wide', 'pin', { mySignInWays: async () => ({ hasPassword: false, hasPin: false }) })
+    expect(await screen.findAllByText('You have no password of your own yet. Ask Tracy or RJ for a first-time password.')).toHaveLength(2)
+    expect(screen.queryByLabelText('Your password now')).toBeNull()
+  })
+
+  it("the admin has no password card, only the old Change PIN", async () => {
+    show('karlos')
+    await screen.findByRole('heading', { name: 'Change PIN' })
+    expect(screen.queryByRole('heading', { name: 'Change password' })).toBeNull()
+    expect(screen.getByLabelText('Your PIN now')).toBeTruthy()
   })
 })
 
@@ -270,11 +298,11 @@ describe('old Profile links', () => {
 
   it('#change-pin stays on Profile on a laptop and goes to the Profile page on a phone', async () => {
     show('rosie', '/profile#change-pin')
-    expect(await screen.findByRole('heading', { name: 'Change PIN' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Set a PIN' })).toBeTruthy()
     expect(where()).toBe('/profile#change-pin')
     cleanup()
     show('rosie', '/profile#change-pin', 'phone')
-    expect(await screen.findByRole('heading', { name: 'Change PIN' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Set a PIN' })).toBeTruthy()
     expect(where()).toBe('/profile/you#change-pin')
   })
 })
