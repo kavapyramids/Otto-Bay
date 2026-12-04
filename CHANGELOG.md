@@ -23,6 +23,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Profile:** Change password, and Set a PIN or Change PIN, both with your password.
 - **Staff page:** Add someone takes a work email; "Make temporary password" for anyone Not set up (shown once, with Copy, lasts 48 hours); "Reset PIN" asks first and only removes the PIN.
 - **Setup codes are gone from the app** (`/setup` goes to the start page).
+- **Reset password on the Staff page,** for someone who forgot theirs: it asks first, then gives a temporary password to pass on, signs them out everywhere and leaves their PIN alone.
+- **Demo:** the sample people share one made-up password, shown on Profile in the demo only, so Change password and Set a PIN can be tried.
+- **`scripts/issue-passwords.mjs`** gives everyone on Karlos's private list a first-time password before the release (Karlos runs it); `scripts/check-password-sign-in.mjs` proves the whole sign-in on the local stack.
 
 ### Phase 24: first-time sign-in with a setup code (built 3 Dec 2026 evening, not merged, nothing live)
 - **Setup codes:** a manager or the admin shows a single-use code (30 minutes) from the Staff page; the person makes their own 8-number PIN at `/setup`. Managers never see a PIN. A small Copy button sits beside the code.

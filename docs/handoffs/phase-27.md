@@ -212,8 +212,10 @@ As built (slices 3 and 4, 4 Dec). Every reply below is JSON; refusals are `400 {
 ## 17. The script: `scripts/issue-passwords.mjs` (Karlos runs it, nobody else)
 
 ```
-node --env-file=.env.local scripts/issue-passwords.mjs --project <ref> --pepper-sha256 <digest> --list <private list> --out <private file> [--reissue <login>] [--dry-run]
+node --env-file=.env.local scripts/issue-passwords.mjs --project <ref> --pepper-sha256 <digest> --list <private list> --out <private file> [--reissue <login> ...] [--dry-run]
 ```
+
+Built and proved on the local stack (section 27). As built: `--reissue <login>` may be given more than once, and each must be on the list. Every line is checked before anything changes: a bad line (named by its number and login, never its email), a login or email twice, an unknown login, the admin or a turned-off login stops the whole run with "Nothing was changed." The terminal shows only `issuing <login>: <why>`, `issued <login>`, `skip <login>: <why>` and a count line. The out file gets `login, work email, temporary password, expiry` (the expiry in yard time, for example `Sun 6 Dec 2026 3:00 pm`), is opened for appending before any password is made, and is created readable by its owner only.
 
 - Pepper read from the environment, loaded from Karlos's saved copy, with the same `--pepper-sha256` check as `create-admin.mjs`. Same `--project` check as `create-logins.mjs`.
 - The list is a plain text file Karlos edits, one `login,work email` per line, `#` for comments. Kept in `Documents\Groomers Bay Private\`.
@@ -271,10 +273,10 @@ Each step needs Karlos's OK. Read-only checks use the Supabase MCP.
 |---|---|---|---|---|
 | 1 | Read-only: migration list ends at `20261213000000`; 9 logins; 1 with a PIN (the admin); 0 work emails; hook on; `private.staff_passwords` doesn't exist. | Claude | as listed | none needed |
 | 2 | Apply the migration (MD5 and length check against the merged file first). | Claude, Karlos's OK | table and functions exist; grants as written; cron job `remove-old-temp-passwords` listed; counts unchanged | unschedule the cron job, drop the new functions and table, restore the old `staff_not_set_up` (nothing uses them yet) |
-| 3 | Deploy `pin-sign-in` and `manage-staff`. | Claude, Karlos's OK | admin PIN sign-in still works | redeploy the previous versions from `main` |
+| 3 | Deploy `pin-sign-in` and `manage-staff` (both import `_shared/password.ts` and `_shared/guard.ts`; `forgot-pin` and `send-alerts` are unchanged): `supabase functions deploy pin-sign-in --project-ref <project ref>` then the same for `manage-staff` (add `--use-api` when Docker isn't running). | Claude, Karlos's OK | admin PIN sign-in still works | redeploy the previous versions from `main` |
 | 4 | Merge, then production deploy of `main` through the Vercel API. | Karlos merges; Claude deploys | `/`, `/office`, `/groomer` load; sign-in shows email and password | promote the previous deployment |
 | 5 | Admin smoke test: PIN view, sign in, Profile shows the old-PIN form. | Karlos | works | as step 4 |
-| 6 | Karlos puts the first manager's line in his list, runs `--dry-run`, then the real run. | Karlos only | out file has one line; terminal shows "issued" | rerun with `--reissue`, or delete the row read-only-checked below |
+| 6 | Karlos puts the first manager's line (`<login>,<work email>`) in his private list (outside the repo), then in PowerShell in the project folder: `$env:PIN_PEPPER = (Get-Content '<path to your saved pepper>' -Raw).Trim()`; `node --env-file=.env.local scripts/issue-passwords.mjs --project <project ref> --pepper-sha256 <digest from supabase secrets list> --list <private list> --out <private out file> --dry-run`; if it shows "would issue <login>", the same without `--dry-run`; then `Remove-Item Env:PIN_PEPPER`. | Karlos only | out file has one new line; terminal shows "issued <login>" and "1 issued" | rerun with `--reissue <login>`, or delete the row read-only-checked below |
 | 7 | Read-only: one `staff_passwords` row, `temporary = true`, `set_at` now (expires in 48 hours); one work email stored. | Claude | as listed | none |
 | 8 | Karlos gives the manager the email and temporary password; the manager does the first-time step within 48 hours. | Karlos, manager | signs in | Karlos reissues |
 | 9 | Read-only: that row has `temporary = false`; PIN set if they chose one. | Claude | as listed | none |
@@ -351,7 +353,7 @@ Later on 4 Dec, Karlos decided:
 ### Decisions made while building
 - **The pitch demo keeps pick-a-person.** A link under the names ("Sign in with email and password, or a PIN") opens the real sign-in screen, so every flow can be shown and tested in the demo.
 - **Reset PIN is offered to every set-up person**, because the app can't see whether someone else has a PIN. If they have none, the server's "They have no PIN to reset." shows.
-- **Make temporary password checks "set their own password" before "no work email"** in the demo, matching what a manager needs to know first.
+- **Make temporary password checks "no work email" first, then "set their own password"**, in the demo and the database alike (changed with Reset password, section 27, so the two give the same words).
 - The Staff edit form no longer says "Forgot PIN won't use a newly changed email for 24 hours." (Forgot PIN by email is not offered on the sign-in screen any more.) `/reset-pin` stays as a dormant page.
 
 ### Open questions for Karlos
@@ -360,5 +362,45 @@ Later on 4 Dec, Karlos decided:
 3. "Forgot your password?" only says to ask Tracy or RJ. Fine until email is set up?
 
 ### Not verified
-- Against the local Supabase stack or live: only unit tests with a faked client and the demo-mode end-to-end tests. The real `pin-sign-in` and `manage-staff` replies were matched from their code, not run.
+- Against the local Supabase stack or live: only unit tests with a faked client and the demo-mode end-to-end tests. The real `pin-sign-in` and `manage-staff` replies were matched from their code, not run. (Since proved on the local stack: section 27.)
 - The demo does not model "3 taken PINs voids the temporary password", the robot check or the rate limits.
+
+Open question 1 is answered by section 27 (a shared demo password); question 3 by Reset password (the words are now true).
+
+## 27. Reset password, demo password, issue-passwords and the local proof (4 Dec 2026, advisor's brief)
+
+### Reset password (a forgotten password)
+**The advisor's design call, not yet confirmed by Karlos: please confirm or redirect.**
+- Staff page: a set-up person's row has "Reset password" beside "Reset PIN" (never yourself or the admin; off until the page knows who is set up). It opens a native `<dialog>`: "This removes <name>'s password and signs them out everywhere. You get a temporary password to pass on: <name> signs in with it and chooses a new password. Their PIN, if they have one, still works." Yes makes the temporary password and shows it in the same show-once pop-up as Make temporary password; the row then reads Not set up.
+- One database function, `make_temp_password(p_staff, p_secret, p_email_hash, p_reset boolean)` (the unapplied Phase 27 migration, changed in place). `p_reset` is said outright, and null is refused (22023). False (Make temporary password): only for someone with no password of their own; someone with one is refused ("<name> has set their own password."), so a mis-tap changes nothing. True (Reset password): only for someone with a password of their own ("<name> has no password of their own to reset. Use Make temporary password." otherwise); it replaces it with a temporary one, ends all their sessions and unused one-time sign-in links, and clears the wrong tries on their work email. Their PIN is left alone. Same caller, rank and lock rules as `clear_pin` (a manager or above, not yourself, never the admin, only people you outrank, the feedback reader rule).
+- Staff history: the same `temp_password` entry, with the note `Password reset` (no new log action; the history hides both, as before).
+- `manage-staff` reads `reset` (true or false; anything else is refused as nonsense; missing is false) and passes it on. The app's `makeTempPassword(staffId, targetId, reset)` says it every time.
+- After a reset, the person can still sign in with their PIN if they have one (PIN sign-in doesn't need a password); Profile then tells them they have no password of their own yet. That is why the dialog says the PIN still works.
+- "Forgot your password?" on the sign-in screen already says "Ask Tracy or RJ for a new first-time password. You choose your own password again with it." This is now true, so it is unchanged.
+
+### Demo password for the sample people
+- In the demo store only, every sample person (seed `STAFF`) starts with one made-up password, `DEMO_PASSWORD` in `src/data/seed.ts`, until they change it or it is reset. People added in the demo start with none. Profile shows it as a demo hint under Change password only when the build is the demo (`authKind === 'pick'`, the same test the other demo-only help uses). No migration has it; the sample data migration test compares staff rows only and is unchanged. A production build never uses the demo store's passwords.
+
+### `scripts/issue-passwords.mjs`
+- As section 17. It imports `newTempPassword`, `passwordSecret` and `emailKey` from `_shared/password.ts` and `keyedHash`, `readPepper` and `readWorkEmail` from `_shared/guard.ts`, so nothing is copied (a test checks the script has no fruit list or maker of its own). `node --test scripts/issue-passwords.test.mjs` (also in `npm run test`): 13 checks of the pure parts.
+- The work email's wrong tries are cleared only if `SUPABASE_SERVICE_ROLE_KEY` in `.env.local` is the same key the Edge Functions see (it keys the email's hash). On the local stack that was proved. On live, if `.env.local` holds a different key (for example a newer secret key while the functions see the legacy one), issuing still works but leaves any old wrong tries on that email in place. Low impact; see risks.
+
+### The local proof: `scripts/check-password-sign-in.mjs`
+Run on the dev server's local stack only (refuses any address but 127.0.0.1 or localhost), with `supabase functions serve` and a scratch env file in `/tmp` holding a made-up `PIN_PEPPER` and Turnstile's published always-pass test secret; the env file was deleted afterwards. **43 passed, 0 failed**, on commit `5902826`:
+- password sign-in wrong and right; an unknown email gets exactly the wrong-password reply;
+- a first-time password gives the first-time step and never a session; the step without a PIN and with one (the PIN then signs in); the first-time password is used up after it; 5 wrong tries remove it, with the same reply throughout;
+- Change password keeps this session and ends the other; old password stops, new one works; a wrong password now is refused;
+- Set a PIN with the password (and refused with a wrong one); this device gets a fresh session;
+- a forged `staffId` in the body can't change someone else's password or PIN;
+- Reset PIN refused for someone with no password of their own (their PIN still works); for someone with one, the PIN stops and the password still works;
+- Make temporary password for someone not set up; never over someone's own password; Reset password gives a working first-time password, the old password stops, all their sessions end, and their ended session is refused by `manage-staff`; a second reset is refused; a manager can't reset a general manager; a groomer can't make one; nobody can reset the admin or themselves;
+- Add person needs a work email; with one, the person is added and signs in with a temporary password;
+- `issue-passwords.mjs`: `--dry-run` changes nothing; a run issues 2 and the terminal shows no email or password; each issued password opens the first-time step through `pin-sign-in`; a second run skips both; its email hash is the functions' one (a wrong try is counted under it and a reissue clears it); `--reissue` replaces (the old own password stops, the new first-time one works); it refuses a turned-off login, the admin, an out file inside the repo and a wrong pepper, changing nothing.
+- pgTAP after the change: 11 files, 1884 checks, all pass (`password_sign_in.test.sql` has a new section 9b for Reset password).
+
+### Test copy for Karlos
+- The dev server's preview script now knows `phase-27` (branch `phase-27-password-sign-in`, port 3027), set up like 3024 to 3026; the previous script is kept as `refresh.sh.pre-phase-27.bak`. It is a demo-mode build.
+
+### Open questions for Karlos
+1. **Reset password** as designed above (the advisor's call): confirm or redirect. In particular: should a reset also remove their PIN? (It doesn't: the PIN stays, so a person who forgot only the password can still sign in at the yard.)
+2. Should the demo hint show the demo password everywhere it might help (for example on the sign-in screen), or only on Profile as now?
