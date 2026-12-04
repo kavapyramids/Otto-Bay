@@ -17,6 +17,7 @@ set local lock_timeout = '5s';
 -- 20261204000000_email_sign_in_code.sql). The app lists only the actions it knows, so they stay hidden there.
 alter type public.log_action add value if not exists 'temp_password';
 alter type public.log_action add value if not exists 'password_set';
+alter type public.log_action add value if not exists 'sign_in_unlocked';
 
 -- How long a first-time password works, and when its row is removed (both counted from when it was issued). The one
 -- place for both (Karlos, 4 Dec 2026). Between the two it is expired: it gets the plain "wrong" reply, and the script
@@ -377,11 +378,46 @@ end $$;
 create function public.password_pin_check(p_staff uuid, p_secret text, p_pin_password text, p_ip_hash text, p_ip_unknown boolean)
 returns text
 language plpgsql security definer set search_path = '' as $$
+declare
+  c record;
 begin
   if p_staff is null or p_secret is null or p_pin_password is null or p_ip_hash is null then
     raise exception 'password_pin_check needs the login, the secret, the PIN and the address hash.' using errcode = '22023';
   end if;
-  return (private.password_check(p_staff, p_secret, p_ip_hash, p_ip_unknown, null, p_pin_password)).v_ok;
+  c := private.password_check(p_staff, p_secret, p_ip_hash, p_ip_unknown, null, p_pin_password);
+  if c.v_ok <> 'ok' then return c.v_ok; end if;
+  -- The password that matched must still be usable now the locks are held (as A6 and remove_my_pin).
+  perform 1 from private.staff_passwords p
+   where p.staff_id = p_staff and p.hash = c.v_hash and private.password_usable(p.temporary, p.set_at) for share;
+  if not found then return 'wrong'; end if;
+  return 'ok';
+end $$;
+
+-- Phase 27 fix: after manage-staff has set the PIN on the Auth login (between password_pin_check and this call a
+-- Reset password could have replaced the password and cleared the PIN), whether p_secret is still the person's usable
+-- password. If not, the new PIN is dropped (private.drop_pin, sessions and links with it) and false comes back, so
+-- the function refuses with the wrong-password words. The bcrypt compare runs with no lock held; the row is then read
+-- again under a share lock, so a reset still running is waited for. Any order of a reset and this ends with no PIN:
+-- a reset that lands after this call clears the PIN itself. Never the admin.
+create function public.password_pin_confirm(p_staff uuid, p_secret text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_hash text;
+begin
+  if p_staff is null or p_secret is null then
+    raise exception 'password_pin_confirm needs the login and the secret.' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.staff s where s.id = p_staff and s.role = 'admin') then
+    raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
+  end if;
+  select p.hash into v_hash from private.staff_passwords p where p.staff_id = p_staff;
+  if v_hash is not null and extensions.crypt(p_secret, v_hash) = v_hash then
+    perform 1 from private.staff_passwords p
+     where p.staff_id = p_staff and p.hash = v_hash and private.password_usable(p.temporary, p.set_at) for share;
+    if found then return true; end if;
+  end if;
+  perform private.drop_pin(p_staff, null);
+  return false;
 end $$;
 
 -- Clears a login's PIN (the Auth password, its marks and GoTrue's token columns), ends its sessions but p_keep_session
@@ -719,6 +755,93 @@ language sql stable security definer set search_path = '' as $$
     and private.my_role() in ('manager', 'gm', 'admin');
 $$;
 
+-- Phase 27 fix: Unlock sign-in on the Staff page. Takes the person's wrong tries off their work email (p_email_hash, the
+-- Edge Function's keyed hash of it, both trust groups) and off their login ('staff:<id>'), so the per-email and
+-- per-login limits (the daily caps included) let them in again. Changes no password, PIN or session. The rows stay
+-- with no account key, so every address limit still counts them until they age out. Logged as the caller's
+-- sign_in_unlocked. The caller rules of public.clear_pin: never yourself, never the admin, only people you outrank,
+-- only the admin for a feedback reader.
+create function public.unlock_sign_in(p_staff uuid, p_email_hash text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me public.staff := private.caller();
+  t public.staff;
+begin
+  if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
+  if p_email_hash is null or p_email_hash !~ '^[0-9a-f]{64}$' then
+    raise exception 'unlock_sign_in needs the 64-hex email hash.' using errcode = '22023';
+  end if;
+  perform private.lock_staff();
+  me := private.caller();
+  if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
+  select * into t from public.staff where id = p_staff;
+  if found and t.id = me.id then
+    raise exception 'Ask someone else to unlock your sign-in.';
+  end if;
+  if not found or not t.active then
+    raise exception 'Only an active login can be unlocked.';
+  end if;
+  if t.role = 'admin' then
+    raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
+  end if;
+  if not private.outranks(me.role, t.role) then
+    raise exception 'Only a general manager can unlock a manager''s sign-in.';
+  end if;
+  if me.role <> 'admin' and exists (select 1 from private.feedback_readers r where r.staff_id = t.id) then
+    raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
+  end if;
+  update private.pin_tries set account_key = null where id in (
+    select id from private.pin_tries where account_key in (p_email_hash, 'staff:' || p_staff) for update skip locked);
+  insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'sign_in_unlocked', p_staff);
+end $$;
+
+-- Phase 27 fix: public.set_work_email exactly as 20261206000000_feedback.sql, with one refusal added: a work email
+-- can't be cleared from someone (not the admin) who has no PIN, since it is their only way in (password sign-in). A new
+-- email is fine. create or replace keeps its grants.
+create or replace function public.set_work_email(p_staff uuid, p_email text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  me public.staff := private.caller();
+  t public.staff;
+  v_email text := private.clean_work_email(p_email);
+  v_old public.staff_emails;
+begin
+  if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
+  -- The person's reset links go first, before every staff row is locked: a link being used at this moment holds its
+  -- token row and then needs a share lock on the staff row (its task_log row), so taking them the other way round could
+  -- deadlock. A refusal below rolls this back.
+  delete from private.pin_reset_tokens where staff_id = p_staff;
+  delete from private.sign_in_codes where staff_id = p_staff;
+  perform private.lock_staff();
+  me := private.caller();
+  select * into t from public.staff where id = p_staff;
+  if not found then raise exception 'Unknown staff member.'; end if;
+  if t.id = me.id and me.role = 'manager' then
+    raise exception 'Ask RJ to change your own work email.';
+  end if;
+  perform private.check_staff_change(me, t, t.role, t.active);
+  -- ADVISOR DEFAULT (reader logins): only the admin changes a feedback reader's login. To undo, remove this line and the three under it.
+  if me.role <> 'admin' and t.id <> me.id and exists (select 1 from private.feedback_readers r where r.staff_id = t.id) then
+    raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
+  end if;
+  select * into v_old from public.staff_emails where staff_id = p_staff;
+  if v_email is null and v_old.work_email is not null and t.role <> 'admin'
+     and not exists (select 1 from auth.users u where u.id = p_staff and private.has_pin(u.encrypted_password, u.raw_app_meta_data)) then
+    raise exception '% signs in with this email. Give them a new one, don''t clear it.', t.name;
+  end if;
+  begin
+    insert into public.staff_emails (staff_id, work_email, self_set_at)
+    values (p_staff, v_email, case
+      when p_staff <> me.id then null
+      when v_old.work_email is distinct from v_email then now()
+      else v_old.self_set_at end)
+    on conflict (staff_id) do update set work_email = excluded.work_email, self_set_at = excluded.self_set_at;
+  exception when unique_violation then
+    raise exception 'Someone else already has that email.';
+  end;
+  insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'staff_changed', p_staff);
+end $$;
+
 -- Removes first-time passwords 72 hours after they were issued, every hour (pg_cron, as postgres, like send-reminders).
 create function private.remove_old_temp_passwords() returns void
 language sql security definer set search_path = '' as $$
@@ -751,6 +874,8 @@ grant execute on function public.password_sign_in(text, text, text, text, boolea
 grant execute on function public.password_first_use(text, text, text, text, text, text, boolean) to service_role;
 grant execute on function public.password_change(uuid, uuid, text, text, text, boolean) to service_role;
 grant execute on function public.password_pin_check(uuid, text, text, text, boolean) to service_role;
+revoke execute on function public.password_pin_confirm(uuid, text) from public, anon, authenticated;
+grant execute on function public.password_pin_confirm(uuid, text) to service_role;
 grant execute on function public.issue_temp_password(uuid, text, text, text, boolean) to service_role;
 grant execute on function public.password_states() to service_role;
 
@@ -760,6 +885,8 @@ revoke execute on function public.make_temp_password(uuid, text, text, text) fro
 grant execute on function public.clear_pin(uuid) to authenticated;
 grant execute on function public.my_sign_in_ways() to authenticated;
 grant execute on function public.make_temp_password(uuid, text, text, text) to authenticated;
+revoke execute on function public.unlock_sign_in(uuid, text) from public, anon;
+grant execute on function public.unlock_sign_in(uuid, text) to authenticated;
 
 -- Review fix A4: nothing in the app or the Edge Functions calls issue_setup_code any more (forgot-pin included), so a
 -- signed-in caller can't either. The function itself goes in the later tidy (docs/handoffs/phase-27.md section 23).

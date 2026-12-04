@@ -751,5 +751,97 @@ select is((select string_agg(row(p.login, p.active, p.work_email, p.state, p.exp
   '(pw01,t,gina@example.com,own,);(pw03,t,,own,);(pw06,f,ted@example.com,own,);(pw12,t,una@example.com,expired,t)',
   'each non-admin login''s state, work email and first-time expiry; never the admin');
 
+-- 12. Unlock sign-in on the Staff page (Phase 27 fix) --------------------------------------------------------------------
+create function pg_temp.unlock(p_who int, n int, p_hash text) returns text language sql as $$
+  select pg_temp.try_as(pg_temp.id(p_who), format('select public.unlock_sign_in(%L::uuid, %L)', pg_temp.id(n), p_hash)) $$;
+select ok(not has_function_privilege('anon', 'public.unlock_sign_in(uuid, text)', 'execute')
+  and has_function_privilege('authenticated', 'public.unlock_sign_in(uuid, text)', 'execute'),
+  'a signed-in caller can try unlock_sign_in (the function decides); anon cannot');
+-- Jo's work email has wrong tries in both trust groups and on his login; others have theirs.
+insert into private.pin_tries (ip_hash, account_key, trusted) values
+  ('ip-u1', pg_temp.hx('jo'), false), ('ip-u1', pg_temp.hx('jo'), false), ('ip-u1', pg_temp.hx('jo'), true),
+  ('ip-u1', 'staff:' || pg_temp.id(11), false), ('ip-u1', pg_temp.hx('other'), false), ('ip-u1', 'staff:' || pg_temp.id(12), false),
+  ('ip-u2', 'staff:' || pg_temp.id(3), false);
+select is(pg_temp.unlock(2, 11, pg_temp.hx('jo')), 'ok', 'a manager unlocks Jo''s sign-in');
+select is((select string_agg(coalesce(account_key, '-'), ',' order by account_key nulls first) from private.pin_tries where ip_hash = 'ip-u1'),
+  '-,-,-,-,' || pg_temp.hx('other') || ',staff:' || pg_temp.id(12),
+  'his email''s tries (both groups) and his login''s are taken off him, no one else''s');
+select is((select count(*)::int from private.pin_tries where ip_hash = 'ip-u1'), 6, 'the rows stay, so the address limit still counts them');
+select is((select string_agg(action::text, ',') from public.task_log where staff_id = pg_temp.id(2) and target_staff_id = pg_temp.id(11)),
+  'sign_in_unlocked', 'logged as the manager''s sign_in_unlocked');
+select is(pg_temp.unlock(2, 2, pg_temp.hx('mia')), 'P0001: Ask someone else to unlock your sign-in.', 'nobody unlocks themselves');
+select is(pg_temp.unlock(1, 7, pg_temp.hx('kp')), '42501: This login is managed by KP Enterprise.', 'nobody unlocks the admin');
+select is(pg_temp.unlock(2, 3, pg_temp.hx('max')), 'P0001: Only a general manager can unlock a manager''s sign-in.', 'a manager can''t unlock another manager');
+select is(pg_temp.unlock(2, 15, pg_temp.hx('gwen')), 'P0001: Only a general manager can unlock a manager''s sign-in.', 'nor a general manager');
+select is(pg_temp.unlock(2, 10, pg_temp.hx('rhea')), '42501: This login is managed by KP Enterprise.', 'only the admin unlocks a feedback reader');
+select is(pg_temp.unlock(2, 6, pg_temp.hx('ted')), 'P0001: Only an active login can be unlocked.', 'not a turned-off login');
+select is(pg_temp.unlock(2, 99, pg_temp.hx('x')), 'P0001: Only an active login can be unlocked.', 'nor nobody');
+select is(pg_temp.unlock(4, 11, pg_temp.hx('jo')), '42501: You are not allowed to do that.', 'a groomer can''t unlock anyone');
+select is(pg_temp.unlock(2, 11, 'eh:jo'), '22023: unlock_sign_in needs the 64-hex email hash.', 'the email hash must be one (a bug otherwise)');
+select is(pg_temp.try_claims(jsonb_build_object('sub', pg_temp.id(1), 'role', 'authenticated', 'session_id', 'cccccccc-2700-4000-8000-0000000000ee'),
+    format('select public.unlock_sign_in(%L::uuid, %L)', pg_temp.id(11), pg_temp.hx('jo'))),
+  '42501: You are not signed in as a staff member.', 'nor on an ended session');
+select is((select account_key from private.pin_tries where ip_hash = 'ip-u2'), 'staff:' || pg_temp.id(3), 'the refusals changed nothing');
+select is(pg_temp.unlock(1, 3, pg_temp.hx('max')), 'ok', 'a general manager unlocks a manager');
+select is(pg_temp.unlock(7, 10, pg_temp.hx('rhea')), 'ok', 'the admin unlocks a feedback reader');
+select is((select account_key from private.pin_tries where ip_hash = 'ip-u2'), null, 'Max''s login tries are off him');
+
+-- 13. Set PIN with the password: the re-check under the locks, and the check after the PIN is set (Phase 27 fix) ------
+-- Lou, a groomer with a password of his own and a work email.
+insert into auth.users (id, email, created_at, encrypted_password, raw_app_meta_data)
+values (pg_temp.id(17), 'pw17@example.com', now(), '', '{"provider":"email"}');
+insert into public.staff (id, login, name, role, rank, active) values (pg_temp.id(17), 'pw17', 'Lou', 'groomer', 0, true);
+insert into public.staff_emails (staff_id, work_email) values (pg_temp.id(17), 'lou@example.com');
+insert into private.staff_passwords (staff_id, hash, temporary) values (pg_temp.id(17), pg_temp.bf('own-lou'), false);
+create function pg_temp.confirm(n int, p_secret text) returns text language plpgsql as $$
+begin
+  return public.password_pin_confirm(pg_temp.id(n), p_secret)::text;
+exception when others then return sqlstate || ': ' || sqlerrm;
+end $$;
+select ok(has_function_privilege('service_role', 'public.password_pin_confirm(uuid, text)', 'execute'), 'the Edge Function (service role) runs password_pin_confirm');
+select ok(not has_function_privilege(r, 'public.password_pin_confirm(uuid, text)', 'execute'), r || ' cannot run password_pin_confirm')
+from unnest(array['anon', 'authenticated']) r;
+create or replace function private.pin_tries_lock(p_ip_hash text, p_email_hash text, p_staff uuid) returns void
+language plpgsql security definer set search_path = '' as $f$
+begin
+  if coalesce(current_setting('test.race', true), '') <> '' then
+    update private.staff_passwords set hash = 'replaced mid-call' where staff_id = current_setting('test.race')::uuid;
+  end if;
+end $f$;
+select set_config('test.race', pg_temp.id(17)::text, true);
+select is(pg_temp.pin_check(17, 'own-lou', 'pin-lou', 'ip-q1'), 'wrong', 'a password replaced between the compare and the locks is wrong, never ok');
+select set_config('test.race', '', true);
+do $$ begin execute (select d from saved_lock); end $$;
+update private.staff_passwords set hash = pg_temp.bf('own-lou') where staff_id = pg_temp.id(17);
+select is(pg_temp.pin_check(17, 'own-lou', 'pin-lou', 'ip-q2'), 'ok', 'with the lock back, his PIN check passes');
+-- The Edge Function then sets the PIN on the Auth login, and asks again.
+update auth.users set encrypted_password = pg_temp.bf('pin-lou'), raw_app_meta_data = '{"provider":"email","pin_hmac":true}' where id = pg_temp.id(17);
+insert into auth.sessions (id, user_id, created_at) values ('5e550000-2700-4000-8000-000000000171', pg_temp.id(17), now());
+select is(pg_temp.confirm(17, 'own-lou'), 'true', 'his password is still his: the PIN stays');
+select is((select count(*)::int from auth.users where id = pg_temp.id(17) and private.has_pin(encrypted_password, raw_app_meta_data)), 1, 'he has his PIN');
+-- A Reset password lands between the check and the PIN going on.
+update private.staff_passwords set hash = pg_temp.bf('reset-by-manager'), temporary = true, set_at = now() where staff_id = pg_temp.id(17);
+select is(pg_temp.confirm(17, 'own-lou'), 'false', 'his password changed meanwhile: refused');
+select is((select row(encrypted_password, raw_app_meta_data ? 'pin_hmac')::text from auth.users where id = pg_temp.id(17)), '("",f)',
+  'and the PIN just set is dropped');
+select is((select count(*)::int from auth.sessions where user_id = pg_temp.id(17)), 0, 'with his sessions');
+select is(pg_temp.confirm(7, 'own-kp'), '42501: This login is managed by KP Enterprise.', 'never the admin');
+select is((select count(*)::int from auth.users where id = pg_temp.id(7) and private.has_pin(encrypted_password, raw_app_meta_data)), 1, 'whose PIN stays');
+select is(pg_temp.confirm(17, null), '22023: password_pin_confirm needs the login and the secret.', 'a missing argument is a bug');
+
+-- 14. A work email can't be cleared into a dead end (Phase 27 fix) -------------------------------------------------------
+create function pg_temp.email(p_who int, n int, p_email text) returns text language sql as $$
+  select pg_temp.try_as(pg_temp.id(p_who), format('select public.set_work_email(%L::uuid, %L)', pg_temp.id(n), p_email)) $$;
+select is(pg_temp.email(1, 16, null), 'P0001: Kai signs in with this email. Give them a new one, don''t clear it.',
+  'Kai has no PIN, so his work email can''t be cleared');
+select is(pg_temp.email(1, 16, '   '), 'P0001: Kai signs in with this email. Give them a new one, don''t clear it.', 'nor blanked');
+select is(pg_temp.email(1, 11, null), 'P0001: Jo signs in with this email. Give them a new one, don''t clear it.', 'nor Jo''s (no PIN, no password yet)');
+select is((select work_email from public.staff_emails where staff_id = pg_temp.id(16)), 'kai@example.com', 'his email stays');
+select is(pg_temp.email(1, 16, 'kai2@example.com'), 'ok', 'a new one is fine');
+select is(pg_temp.email(1, 13, null), 'ok', 'clearing nothing (Ivy has no work email) is fine');
+update auth.users set encrypted_password = pg_temp.bf('pin-lou'), raw_app_meta_data = '{"provider":"email","pin_hmac":true}' where id = pg_temp.id(17);
+select is(pg_temp.email(1, 17, null), 'ok', 'someone with a PIN can have it cleared');
+select is((select work_email from public.staff_emails where staff_id = pg_temp.id(17)), null, 'and it is cleared');
+
 select * from finish();
 rollback;
