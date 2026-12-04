@@ -189,6 +189,18 @@ The coordinator's review of slice 1, fixed in the unapplied migration with pgTAP
 
 Never logged: passwords, secrets, PINs, emails, tokens, IPs (same rule as today).
 
+As built (slices 3 and 4, 4 Dec). Every reply below is JSON; refusals are `400 { error: words }` from `manage-staff` and `{ code, message? }` from `pin-sign-in`.
+
+- `pin-sign-in` `{ email, password, captchaToken }`: `200 { token_hash }` (their own password), `200 { first_time: true }` (the right first-time password), `400 { code: 'invalid_credentials' }` (anything else), `429 { code: 'over_request_rate_limit' }`.
+- `pin-sign-in` `{ email, password, newPassword, newPin?, captchaToken }` (the first-time step): `200 { token_hash }`; `400 { code: 'weak_password', message }` (the words of `_shared/password.ts`); `400 { code: 'weak_pin', message }`; `400 { code: 'pin_taken', message: 'Choose a different PIN.' }`; `400 { code: 'temp_used_up', message: "That first-time password can't be used any more. Ask Tracy or RJ for a new first-time password." }`; `500 { code: 'pin_not_saved', message: 'Your password is set, but your PIN was not saved. Sign in with your email and password, then set a PIN on Profile.' }`; else as above.
+- `manage-staff` `add { name, role, email }`: `200 { added: true }`, or `200 { added: true, notice }` when the email was refused after the person was made ("They're added, but their work email wasn't saved: <words> Add it on their row."). Before anything is made: "Enter their work email.", "That doesn't look like an email address.", "Someone else already has that email.". No code any more.
+- `manage-staff` `setup_code`: always "Setup codes are gone. Use Make temporary password on their row."
+- `manage-staff` `clear_pin { staffId }`: `200 {}`; refusals from `public.clear_pin` (section 12).
+- `manage-staff` `make_temp_password { staffId }`: `200 { temporaryPassword, expiresAt }` (shown once; never stored or logged); refusals from `public.make_temp_password` (section 14).
+- `manage-staff` `change_password { oldPassword, newPassword, captchaToken }`: `200 {}`; "Your password now didn't match. Try again."; "Too many tries. Wait 15 minutes, then try again."; the password rule words; "The robot check didn't work. Try again.". Their other sessions end; this one stays.
+- `manage-staff` `change_pin { password, newPin, captchaToken }` (set or change a PIN with the password): `200 { token_hash }` (swap it for a fresh session, as Change PIN); "Your password now didn't match. Try again.", "Choose a different PIN.", "Too many tries. ...", the PIN shape words. The admin keeps `change_pin { oldPin, newPin, captchaToken }`.
+- Contracts (tested): an email's keyed hash is made from `emailKey(email)` (trimmed, lower case, as `readWorkEmail`) everywhere; `password_change` and `password_pin_check` get the login from the caller's verified token and the session from that token's `session_id` (`tokenSessionId`), never the request; the token's session is confirmed live (`my_sign_in_ways` as the caller) first; every password secret is `passwordSecret` (`'password:'` prefix, NFC, `PIN_PEPPER`).
+
 ## 16. App
 
 - `src/pages/Home.tsx`: password view default, PIN view, remembered choice, first-time view, new Forgot words.
