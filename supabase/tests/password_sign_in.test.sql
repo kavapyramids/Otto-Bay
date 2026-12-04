@@ -864,18 +864,20 @@ select is(pg_temp.val_claims(jsonb_build_object('sub', pg_temp.id(2), 'role', 'a
   'ordinary rows still read the same for a branch manager');
 
 -- 16. The first round on live: the admin sets each manager's work email and makes their temporary password on the
--- Staff page (Karlos, 4 Dec 2026). Ruth is a general manager with only a PIN; Max is a branch manager with no email now.
+-- Staff page (Karlos, 4 Dec 2026). Ruth, a general manager, and Bea, a branch manager, have only a PIN and no work email.
 insert into auth.users (id, email, created_at, encrypted_password, raw_app_meta_data)
-values (pg_temp.id(18), 'pw18@example.com', now(), pg_temp.bf('pin-pw18'), '{"provider":"email","pin_hmac":true}');
-insert into public.staff (id, login, name, role, rank, active) values (pg_temp.id(18), 'pw18', 'Ruth', 'gm', 3, true);
+values (pg_temp.id(18), 'pw18@example.com', now(), pg_temp.bf('pin-pw18'), '{"provider":"email","pin_hmac":true}'),
+       (pg_temp.id(19), 'pw19@example.com', now(), pg_temp.bf('pin-pw19'), '{"provider":"email","pin_hmac":true}');
+insert into public.staff (id, login, name, role, rank, active)
+values (pg_temp.id(18), 'pw18', 'Ruth', 'gm', 3, true), (pg_temp.id(19), 'pw19', 'Bea', 'manager', 2, true);
 select is(pg_temp.email(7, 18, 'ruth@example.com'), 'ok', 'the admin sets a general manager''s work email');
-select is(pg_temp.email(7, 3, 'max.first@example.com'), 'ok', 'and a branch manager''s');
+select is(pg_temp.email(7, 19, 'bea@example.com'), 'ok', 'and a branch manager''s');
 select is(pg_temp.make(7, 18, pg_temp.sec('tmp-ruth'), pg_temp.hx('ruth')), 'ok', 'then makes the general manager a temporary password');
-select is(pg_temp.make(7, 3, pg_temp.sec('tmp-max'), pg_temp.hx('max')), 'ok', 'and the branch manager');
+select is(pg_temp.make(7, 19, pg_temp.sec('tmp-bea'), pg_temp.hx('bea')), 'ok', 'and the branch manager');
 select is(pg_temp.sign('ruth@example.com', pg_temp.sec('tmp-ruth'), 'ip-r16'), '(first_time,,)', 'Ruth''s opens the first-time step');
-select is(pg_temp.sign('max.first@example.com', pg_temp.sec('tmp-max'), 'ip-r16'), '(first_time,,)', 'so does Max''s');
+select is(pg_temp.sign('bea@example.com', pg_temp.sec('tmp-bea'), 'ip-r16'), '(first_time,,)', 'so does Bea''s');
 select is((select count(*)::int from public.task_log where staff_id = pg_temp.id(7) and action = 'temp_password'
-           and target_staff_id in (pg_temp.id(18), pg_temp.id(3))), 2, 'both logged as the admin''s');
+           and target_staff_id in (pg_temp.id(18), pg_temp.id(19))), 2, 'both logged as the admin''s');
 
 select * from finish();
 rollback;
