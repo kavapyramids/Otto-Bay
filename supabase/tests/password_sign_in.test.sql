@@ -173,7 +173,7 @@ select is((select relrowsecurity from pg_class where oid = 'private.staff_passwo
 select is(private.temp_password_expires_after(), interval '48 hours', 'a first-time password works for 48 hours');
 select is(private.temp_password_removed_after(), interval '72 hours', 'and its row goes 72 hours after it was issued');
 select is(private.temp_password_wrong_limit(), 5, 'and 5 wrong tries delete it (Karlos, 4 Dec 2026)');
-select is((select string_agg(proname || '=' || provolatile, ',' order by proname) from pg_proc
+select is((select string_agg(proname || '=' || provolatile::text, ',' order by proname) from pg_proc
            where pronamespace = 'private'::regnamespace and proname like 'temp_password_%'
              and proname in ('temp_password_expires_after', 'temp_password_removed_after', 'temp_password_wrong_limit')),
   'temp_password_expires_after=s,temp_password_removed_after=s,temp_password_wrong_limit=s', 'all three are stable, not immutable (L3)');
@@ -458,10 +458,13 @@ select is(pg_temp.clear(1, 3), 'P0001: Max has no password yet. Make a temporary
 select is(pg_temp.clear(7, 10), 'P0001: Rhea has no password yet. Make a temporary password first.', 'nor Rhea, even by the admin');
 select is(pg_temp.issue(2, 'mia@example.com', 'tmp-mia'), 'ok', 'Mia gets a first-time password');
 select is(pg_temp.clear(1, 2), 'P0001: Mia has no password yet. Make a temporary password first.', 'a first-time password doesn''t count');
-select is(pg_temp.clear(1, 15), 'P0001: Only a general manager can reset a manager''s PIN.', 'a general manager can''t reset another general manager');
+select is(pg_temp.clear(2, 15), 'P0001: Only a general manager can reset a manager''s PIN.', 'a manager can''t reset a general manager');
 select is(pg_temp.clear(2, 5), 'P0001: They have no PIN to reset.', 'a manager may reset sales (Sid simply has no PIN)');
 select is((select count(*)::int from auth.users where id in (pg_temp.id(1), pg_temp.id(2), pg_temp.id(3), pg_temp.id(7), pg_temp.id(10), pg_temp.id(15))
            and private.has_pin(encrypted_password, raw_app_meta_data)), 6, 'the refused resets left every PIN');
+select is(pg_temp.clear(1, 15), 'ok', 'a general manager resets another general manager''s PIN (private.outranks)');
+update auth.users set encrypted_password = pg_temp.bf('pin-pw15'), raw_app_meta_data = '{"provider":"email","pin_hmac":true}'
+where id = pg_temp.id(15);
 -- With passwords of their own, the resets go through.
 insert into private.staff_passwords (staff_id, hash, temporary)
 select pg_temp.id(n), pg_temp.bf('own-' || n), false from (values (3), (10)) v (n);
