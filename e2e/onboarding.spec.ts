@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openProfilePage, switchPerson } from './helpers.ts'
+import { openHistory, openProfilePage, openTab, switchPerson } from './helpers.ts'
 
 /**
  * Phase 27: work email and password first, PIN second, in the demo. The demo keeps passwords and PINs in memory only,
@@ -179,6 +179,7 @@ test('Reset password asks first, gives a temporary password, and the old passwor
   await row.getByRole('button', { name: "Reset Jo's password" }).click()
   const ask = page.getByRole('dialog', { name: "Reset Jo's password?" })
   await expect(ask.getByText(/password and PIN and signs them out everywhere/)).toBeVisible()
+  await expect(ask.getByText(/pass on: Jo signs in with it/)).toBeVisible()
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toBeHidden()
   await row.getByRole('button', { name: "Reset Jo's password" }).click()
@@ -188,6 +189,12 @@ test('Reset password asks first, gives a temporary password, and the old passwor
   expect(temporary).toMatch(/^[a-z]+[0-9]{4}$/)
   await shown.getByRole('button', { name: 'Done' }).click()
   await expect(row.getByText('Not set up')).toBeVisible()
+
+  // History shows RJ the reset straight away (the page's data is loaded again after the temporary password).
+  await openTab(page, 'Office')
+  await openHistory(page)
+  await page.locator('details').filter({ has: page.getByRole('heading', { name: 'Sign-in changes, last 7 days' }) }).locator('summary').first().click()
+  await expect(page.getByRole('list', { name: 'Sign-in changes' }).getByText("RJ reset Jo's password")).toBeVisible()
 
   await openSignIn(page)
   await passwordSignIn(page, 'jo@example.com', OWN)

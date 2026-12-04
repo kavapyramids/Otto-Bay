@@ -51,7 +51,7 @@ export function ResetPasswordDialog({ name, busy, onConfirm, onClose }: { name: 
           Reset {name}'s password?
         </h2>
         <p id="reset-password-words">
-          This removes {name}'s password and PIN and signs them out everywhere. You get a temporary password to pass on: {name}
+          This removes {name}'s password and PIN and signs them out everywhere. You get a temporary password to pass on: {name}{' '}
           signs in with it and chooses a new password, then picks a new PIN there or later in Profile.
         </p>
         <div className="flex justify-end gap-2">

@@ -291,6 +291,8 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     try {
       setMade(await store.makeTempPassword(me.id, person.id, kind))
       if (kind === 'reset') onPasswordReset()
+      // The history now has a sign-in change (History shows it to managers): load it, as a write through act would.
+      void act((s) => s.load())
     } catch (e) {
       if (e instanceof TempPasswordLive) next = 'confirm-replace'
       setProblem(words(e))
