@@ -9,7 +9,7 @@ import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH } from '../lib/pinLength.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
-import { PASSWORD_MIN } from '../../supabase/functions/_shared/password.ts'
+import { PASSWORD_RULES } from '../../supabase/functions/_shared/password.ts'
 import { TEMP_USED_UP } from '../../supabase/functions/pin-sign-in/logic.ts'
 
 /** Refusals that end the first-time step: the temporary password can't be used again, or the password is already saved. */
@@ -73,7 +73,7 @@ export default function FirstTime({ email, temporary, onBack }: FirstTimeProps) 
         </h1>
         <p>Choose your own password. You can also pick a PIN for quicker sign-in, or set it up later in Profile.</p>
         <p id="password-rules" className="text-sm text-ink-muted">
-          Your password needs at least {PASSWORD_MIN} characters. It can't be only numbers, your work email, or a fruit and numbers like your first-time password.
+          {PASSWORD_RULES}
         </p>
         <PasswordField name="password" label="New password" autoComplete="new-password" autoFocus describedBy={`password-rules${describedBy ? ` ${describedBy}` : ''}`} />
         <PasswordField name="password-again" label="New password again" autoComplete="new-password" describedBy={describedBy} />

@@ -136,15 +136,29 @@ describe('readRequest', () => {
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
     expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
     expect(readRequest({ action: 'clear_pin', staffId: id })).toEqual({ action: 'clear_pin', staffId: id })
-    expect(readRequest({ action: 'make_temp_password', staffId: id })).toEqual({ action: 'make_temp_password', staffId: id, reset: false })
+    expect(readRequest({ action: 'make_temp_password', staffId: id })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'new' })
   })
 
-  it('reads Reset password: Make temporary password with reset said outright, never guessed', () => {
+  it('reads Make temporary password: new, replace (over a live one) or reset, said outright, never guessed', () => {
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
-    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: true })).toEqual({ action: 'make_temp_password', staffId: id, reset: true })
-    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: false })).toEqual({ action: 'make_temp_password', staffId: id, reset: false })
-    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: 'yes' })).toBe("That request didn't make sense.")
-    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: 1 })).toBe("That request didn't make sense.")
+    for (const kind of ['new', 'replace', 'reset'] as const)
+      expect(readRequest({ action: 'make_temp_password', staffId: id, kind })).toEqual({ action: 'make_temp_password', staffId: id, kind })
+    // The older body shape still reads the same way.
+    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: true })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'reset' })
+    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: false })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'new' })
+    for (const bad of [{ kind: 'Reset' }, { kind: 'again' }, { kind: 1 }, { reset: 'yes' }, { reset: 1 }])
+      expect(readRequest({ action: 'make_temp_password', staffId: id, ...bad })).toBe("That request didn't make sense.")
+  })
+
+  it('reads Remove my PIN: the password exactly as typed; whose PIN comes from the token, never the body', () => {
+    const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+    expect(readRequest({ action: 'remove_my_pin', password: 'harbour lights 7', captchaToken: 't', staffId: id })).toEqual({
+      action: 'remove_my_pin',
+      password: 'harbour lights 7',
+      captchaToken: 't',
+    })
+    expect(readRequest({ action: 'remove_my_pin', password: 'harbour lights 7' })).toMatchObject({ captchaToken: null })
+    for (const bad of ['', 42, undefined, 'x'.repeat(65)]) expect(readRequest({ action: 'remove_my_pin', password: bad })).toBe(WRONG_PASSWORD)
   })
 
   it('reads a Change PIN: both PINs are 8 numbers, and the new one is not weak', () => {
@@ -201,7 +215,7 @@ describe('readRequest (Phase 27: passwords)', () => {
     for (const bad of ['', 42, undefined, 'x'.repeat(65)]) expect(readRequest({ action: 'change_password', oldPassword: bad, newPassword: 'harbour lights 7' })).toBe(WRONG_PASSWORD)
     expect(readRequest({ action: 'change_password', oldPassword: 'x', newPassword: 'short' })).toBe(PASSWORD_WORDS.short)
     expect(readRequest({ action: 'change_password', oldPassword: 'x', newPassword: 'feijoa1234' })).toBe(PASSWORD_WORDS.temp)
-    expect(readRequest({ action: 'change_password', oldPassword: 'x', newPassword: '12345678' })).toBe(PASSWORD_WORDS.digits)
+    expect(readRequest({ action: 'change_password', oldPassword: 'x', newPassword: '1234567890' })).toBe(PASSWORD_WORDS.digits)
   })
 
   it('never takes whose password or which session from the body: those come from the caller\'s own token', () => {

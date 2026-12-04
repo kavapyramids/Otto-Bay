@@ -6,9 +6,14 @@
  * The durations and the 5-wrong-tries rule are not here: they live in the database (private.temp_password_*).
  */
 
+import { COMMON_PASSWORDS } from './common-passwords.ts'
 import { pinPassword } from './guard.ts'
 
-export const PASSWORD_MIN = 8
+/**
+ * The shortest password of their own (review fix B1: 10, was 8). The advisor's call, pending Karlos's OK
+ * (docs/handoffs/phase-27.md section 22). The one place for it: every rule line and refusal reads it.
+ */
+export const PASSWORD_MIN = 10
 export const PASSWORD_MAX = 64
 
 /** How many numbers follow the fruit (Karlos, 4 Dec 2026). 30 fruit x 10^4 is 300,000 temporary passwords. */
@@ -21,15 +26,11 @@ export const TEMP_FRUIT: readonly string[] = [
   'papaya', 'peach', 'pear', 'persimmon', 'pineapple', 'plum', 'quince', 'raspberry', 'tamarillo', 'tangelo',
 ]
 
-/** Common passwords of 8 or more characters (lower case) that the other rules don't already catch. */
-const COMMON = new Set([
-  'password', 'password1', 'password12', 'password123', 'passw0rd', 'p@ssw0rd', 'p@ssword', 'qwertyui', 'qwertyuiop',
-  'qwerty12', 'qwerty123', 'asdfghjk', 'asdfghjkl', 'zxcvbnm1', 'iloveyou', 'sunshine', 'princess', 'football',
-  'baseball', 'superman', 'starwars', 'whatever', 'trustno1', 'welcome1', 'welcome123', 'letmein1', 'letmein123',
-  'abc12345', 'abcd1234', 'abcdefgh', '1q2w3e4r', '1qaz2wsx', 'zaq12wsx', 'dragon123', 'monkey123', 'master123',
-  'admin123', 'administrator', 'changeme', 'changeme1', 'computer', 'internet', 'michelle', 'jennifer', 'shadow123',
-  'ottobay', 'ottobay1', 'ottobay123', 'groomer1', 'groomers', 'groomer123', 'carwash1', 'carwash123',
-])
+/** Common passwords (lower case), from the bundled list in common-passwords.ts. */
+const COMMON: ReadonlySet<string> = new Set(COMMON_PASSWORDS)
+
+/** The rules in one line, for the screens that ask for a new password (first-time step, Profile). */
+export const PASSWORD_RULES = `At least ${PASSWORD_MIN} characters. Not only numbers, not a common password, not your work email, and not a fruit and numbers like a first-time password.`
 
 /** The words for each refusal. Never repeat the password. */
 export const PASSWORD_WORDS = {

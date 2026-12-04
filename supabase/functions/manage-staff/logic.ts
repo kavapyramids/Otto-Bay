@@ -1,6 +1,6 @@
 /**
  * The pure parts of the manage-staff Edge Function: reading the request and making a login. newPin and uniquePin are
- * no longer used here (a manager hands out setup codes, never a PIN, since Phase 24); scripts/recover-gm.mjs still uses them.
+ * no longer used here (a manager never sees a PIN); scripts/recover-gm.mjs still uses them.
  * No Deno globals here, so Vitest tests it alongside the app.
  */
 
@@ -8,6 +8,15 @@ import { isNewPin, isSignInPin, isWeakPin, NEW_PIN_SHAPE, PIN_LENGTH, PIN_TAKEN,
 import { passwordProblem, readPassword } from '../_shared/password.ts'
 
 export type Role = 'groomer' | 'sales' | 'manager' | 'gm'
+
+export type TempKind = 'new' | 'replace' | 'reset'
+const TEMP_KINDS: readonly string[] = ['new', 'replace', 'reset']
+
+/**
+ * The hint public.make_temp_password raises with "<Name> already has a temporary password" (review fix A7): the reply
+ * then carries canReplace, so the Staff page can offer Make a new temporary password.
+ */
+export const TEMP_LIVE_HINT = 'temp_password_live'
 const ROLES: readonly string[] = ['groomer', 'sales', 'manager', 'gm']
 
 /**
@@ -18,8 +27,10 @@ export type StaffRequest =
   | { action: 'add'; name: string; role: Role; email: string }
   | { action: 'set_active'; staffId: string; active: boolean }
   | { action: 'clear_pin'; staffId: string }
-  /** reset: Reset password (replaces their own password); false: Make temporary password (refused if they have one). */
-  | { action: 'make_temp_password'; staffId: string; reset: boolean }
+  /** Which button (public.make_temp_password's p_kind): Make temporary password, Make a new temporary password, Reset password. */
+  | { action: 'make_temp_password'; staffId: string; kind: TempKind }
+  /** Remove my PIN on Profile (review fix B3): their password proves it is them. */
+  | { action: 'remove_my_pin'; password: string; captchaToken: string | null }
   | { action: 'change_pin'; oldPin: string; newPin: string; captchaToken: string | null }
   | { action: 'change_pin'; password: string; newPin: string; captchaToken: string | null }
   | { action: 'change_password'; oldPassword: string; newPassword: string; captchaToken: string | null }
@@ -88,6 +99,11 @@ export function readRequest(body: unknown): StaffRequest | string {
   if (typeof body !== 'object' || body === null) return NONSENSE
   const b = body as Record<string, unknown>
   const captchaToken = readToken(b.captchaToken)
+  if (b.action === 'remove_my_pin') {
+    const password = readPassword(b.password)
+    if (password === null) return WRONG_PASSWORD
+    return { action: 'remove_my_pin', password, captchaToken }
+  }
   if (b.action === 'change_pin' && 'password' in b) {
     const password = readPassword(b.password)
     if (password === null) return WRONG_PASSWORD
@@ -123,8 +139,10 @@ export function readRequest(body: unknown): StaffRequest | string {
   if (typeof b.staffId !== 'string' || !UUID.test(b.staffId)) return 'Unknown staff member.'
   if (b.action === 'clear_pin') return { action: 'clear_pin', staffId: b.staffId }
   if (b.action === 'make_temp_password') {
+    // kind, or (from an app deployed before it) reset: true for Reset password; neither is Make temporary password.
+    if (b.kind !== undefined) return typeof b.kind === 'string' && TEMP_KINDS.includes(b.kind) ? { action: 'make_temp_password', staffId: b.staffId, kind: b.kind as TempKind } : NONSENSE
     if (b.reset !== undefined && typeof b.reset !== 'boolean') return NONSENSE
-    return { action: 'make_temp_password', staffId: b.staffId, reset: b.reset === true }
+    return { action: 'make_temp_password', staffId: b.staffId, kind: b.reset === true ? 'reset' : 'new' }
   }
   if (typeof b.active !== 'boolean') return NONSENSE
   return { action: 'set_active', staffId: b.staffId, active: b.active }

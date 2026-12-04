@@ -1,5 +1,5 @@
-// manage-staff (Phase 7, task 2): Tracy and RJ add staff, turn logins off or on, and give setup codes.
-// The database checks every rule as the signed-in manager (add_staff, set_staff_active, issue_setup_code);
+// manage-staff (Phase 7, task 2): Tracy and RJ add staff, turn logins off or on, reset PINs and make temporary passwords.
+// The database checks every rule as the signed-in manager (add_staff, set_staff_active, clear_pin, make_temp_password);
 // only then does this use the service-role key for the Auth part. PINs, codes, request bodies and keys are never logged.
 // Phase 10: anyone changes their own PIN here (change_pin: robot check, rate limit, old PIN checked, new one 8 numbers,
 // not weak and nobody else's; see public.pin_change_check).
@@ -14,7 +14,9 @@
 // change_password (their current password, a new one by the password rules), change_pin with { password } (set or
 // change a PIN with the password; the admin keeps { oldPin }), clear_pin (Reset PIN: clears the PIN only) and
 // make_temp_password (a first-time password for a person, shown once to the manager, never stored or logged here;
-// with reset: true it is Reset password, replacing a forgotten password of their own).
+// with kind 'reset' it is Reset password, replacing a forgotten password of their own and removing their PIN; 'replace'
+// replaces a live temporary one after the Staff page asks). remove_my_pin (Profile): the caller's own PIN, with their
+// password.
 // Whose password and which session always come from the caller's own token, never the request, and that session is
 // confirmed live in the database first. Passwords, temporary passwords and their secrets are never logged.
 
@@ -23,19 +25,26 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 // no browser or proxy to keep a copy (a new PIN is in it).
 import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { emailKey, newTempPassword, passwordProblem, passwordSecret } from '../_shared/password.ts'
-import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, tokenSessionId, WRONG_OLD_PIN, type Role } from './logic.ts'
+import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, type Role, type TempKind } from './logic.ts'
 
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
 const BAN_FOREVER = '876000h'
-/** Same as loginEmail() in src/data/backend.ts. */
+/** Each login's Auth address: a placeholder on the reserved .test domain, so no real email is ever sent (as create-logins.mjs). */
 const email = (login: string) => `${login}@groomersbay.test`
 /** How many logins to try when the first ones turn out to be taken in Auth. */
 const LOGIN_TRIES = 5
 
 const NOT_FINISHED = "Something went wrong and it didn't finish. Try again."
 
-/** A refusal with words for the manager (the database's own message). Sent back as a 400. */
-class Refused extends Error {}
+/**
+ * A refusal with words for the manager (the database's own message). Sent back as a 400, with canReplace when the
+ * person already has a live temporary password the Staff page may offer to replace (review fix A7).
+ */
+class Refused extends Error {
+  constructor(message: string, readonly canReplace = false) {
+    super(message)
+  }
+}
 
 const key = (single: string, list: string) => envKey((n) => Deno.env.get(n), single, list)
 
@@ -223,20 +232,38 @@ async function changePassword(admin: SupabaseClient, req: Request, staffId: stri
  * Make temporary password (Phase 27, decision 13): made here, sent to public.make_temp_password as its peppered
  * secret with the keyed hash of the person's work email (its wrong tries are cleared), as the manager, who gets the
  * plain password once in this reply. The database checks every rule and has the words; a person with no work email
- * gets its refusal (the hash of no email is never used). `reset` (Reset password, for a forgotten password) replaces a
- * password of their own; without it a person who has one is refused, so a mis-tap changes nothing.
+ * gets its refusal (the hash of no email is never used). `kind` is which button: 'reset' (Reset password, for a
+ * forgotten password) replaces a password of their own and removes their PIN; 'new' is refused over a live temporary
+ * password (with canReplace) and 'replace' replaces it, so a mis-tap changes nothing.
  */
-async function makeTempPassword(user: SupabaseClient, admin: SupabaseClient, staffId: string, reset: boolean, adminKey: string, pepper: string): Promise<{ temporaryPassword: string; expiresAt: string }> {
+async function makeTempPassword(user: SupabaseClient, admin: SupabaseClient, staffId: string, kind: TempKind, adminKey: string, pepper: string): Promise<{ temporaryPassword: string; expiresAt: string }> {
   const { data: row, error } = await admin.from('staff_emails').select('work_email').eq('staff_id', staffId).maybeSingle()
   adminOk(error, 'read work email')
   const temporaryPassword = newTempPassword()
-  const expiresAt = await asManager(user, 'make_temp_password', {
+  const { data: expiresAt, error: makeError } = await user.rpc('make_temp_password', {
     p_staff: staffId,
     p_secret: await passwordSecret(temporaryPassword, pepper),
     p_email_hash: await keyedHash(emailKey((row as { work_email: string } | null)?.work_email ?? ''), adminKey),
-    p_reset: reset,
+    p_kind: kind,
   })
+  if (makeError) {
+    const words = refusalWords(makeError)
+    if (words && makeError.hint === TEMP_LIVE_HINT) throw new Refused(words, true)
+    refuseOrFail('make_temp_password', makeError)
+  }
   return { temporaryPassword, expiresAt: String(expiresAt) }
+}
+
+/**
+ * Remove my PIN (review fix B3): public.remove_my_pin checks the limits and the password as Change password does, refuses
+ * when the PIN is their only way in, clears it and ends their other sessions (this token's session, `session`, stays).
+ */
+async function removeMyPin(admin: SupabaseClient, req: Request, staffId: string, session: string | null, password: string, token: string | null, adminKey: string, pepper: string): Promise<Record<string, never>> {
+  const address = await robotChecked(req, token, adminKey)
+  const { data, error } = await admin.rpc('remove_my_pin', { p_staff: staffId, p_session: session, p_secret: await passwordSecret(password, pepper), ...address })
+  if (error) refuseOrFail('remove_my_pin', error)
+  if (data !== 'ok') throw new Refused(passwordReplyWords(String(data)))
+  return {}
 }
 
 /**
@@ -307,7 +334,13 @@ Deno.serve(async (req) => {
 
     if (request.action === 'make_temp_password') {
       await refuseAdminTarget(admin, request.staffId)
-      return reply(200, await makeTempPassword(user, admin, request.staffId, request.reset, adminKey, pepper))
+      return reply(200, await makeTempPassword(user, admin, request.staffId, request.kind, adminKey, pepper))
+    }
+
+    if (request.action === 'remove_my_pin') {
+      await liveSession(user)
+      const sessionId = tokenSessionId(authorization.slice('Bearer '.length))
+      return reply(200, await removeMyPin(admin, req, who.user.id, sessionId, request.password, request.captchaToken, adminKey, pepper))
     }
 
     if (request.action === 'change_password') {
@@ -323,7 +356,7 @@ Deno.serve(async (req) => {
     }
     return reply(200, await changePin(admin, req, who.user.id, who.user.email, request.oldPin, request.newPin, request.captchaToken, adminKey, pepper))
   } catch (e) {
-    if (e instanceof Refused) return reply(400, { error: e.message })
+    if (e instanceof Refused) return reply(400, e.canReplace ? { error: e.message, canReplace: true } : { error: e.message })
     console.error(`manage-staff ${request.action} failed:`, e instanceof Error ? e.message : 'unknown error')
     return reply(500, { error: NOT_FINISHED })
   }

@@ -90,7 +90,7 @@ describe('readPasswordRequest (Phase 27: work email and password)', () => {
     const base = { email: 'nell.w@example.com', password: 'feijoa0427' }
     expect(readPasswordRequest({ ...base, newPassword: 'short' })).toEqual({ status: 400, code: 'weak_password', message: PASSWORD_WORDS.short })
     expect(readPasswordRequest({ ...base, newPassword: 'feijoa0427' })).toEqual({ status: 400, code: 'weak_password', message: PASSWORD_WORDS.temp })
-    expect(readPasswordRequest({ email: 'nell.wood@example.com', password: 'secret!!', newPassword: 'NELL.WOOD' })).toEqual({ status: 400, code: 'weak_password', message: PASSWORD_WORDS.email })
+    expect(readPasswordRequest({ email: 'nell.woodward@example.com', password: 'secret!!', newPassword: 'NELL.WOODWARD' })).toEqual({ status: 400, code: 'weak_password', message: PASSWORD_WORDS.email })
     expect(readPasswordRequest({ email: 'nell@example.com', password: 'my old one!', newPassword: 'my old one!' })).toEqual({ status: 400, code: 'weak_password', message: PASSWORD_WORDS.same })
     expect(readPasswordRequest({ ...base, newPassword: 42 })).toEqual({ status: 400, code: 'weak_password', message: PASSWORD_WORDS.short })
   })

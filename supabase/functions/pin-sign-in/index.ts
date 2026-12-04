@@ -11,7 +11,8 @@
 // work email and PIN, then the bcrypt hash of passwordSecret(password) (_shared/password.ts). Their own password gets
 // the same one-time link; the right first-time password gets { first_time: true } and never a session. The first-time
 // step ({ email, password, newPassword, newPin? }) goes to public.password_first_use, then this sets the chosen PIN on
-// the Auth login (as Change PIN does) and signs them in. The PIN shapes are unchanged.
+// the Auth login (as Change PIN does) and signs them in. The PIN shapes are unchanged. A wrong password try that closes
+// a work email's budget for its group of addresses comes back with alarm, and is logged (without the email).
 // Never logged: the PIN, the password, any derived secret, the email, the robot-check token, the token hash, the
 // request body or the caller's IP.
 
@@ -37,7 +38,7 @@ async function signInLink(admin: SupabaseClient, authEmail: string): Promise<Res
   return reply(200, { token_hash: tokenHash })
 }
 
-type Row = { outcome: 'ok' | 'first_time' | PasswordOutcome; email: string | null; staff_id: string | null }
+type Row = { outcome: 'ok' | 'first_time' | PasswordOutcome; email: string | null; staff_id: string | null; alarm: boolean }
 
 /** Work email and password, or the first-time step. Throws on anything unexpected (logged by step and code only). */
 async function passwordPath(admin: SupabaseClient, request: PasswordRequest, keys: Keys, pepper: string): Promise<Response> {
@@ -56,6 +57,8 @@ async function passwordPath(admin: SupabaseClient, request: PasswordRequest, key
   if (error) throw new Error(`${request.kind} (${error.code ?? 'no code'})`)
   const row = (data as Row[] | null)?.[0]
   if (!row) throw new Error(`${request.kind} (no row)`)
+  // An alarm for Karlos, in the function's logs (review fix B2): no email, password or address.
+  if (row.alarm) console.warn('pin-sign-in: one work email reached its limit of wrong password tries (30 in an hour or 100 in a day) from one group of addresses (trusted: signed someone in within 30 days; or all others); sign-in with that email is closed for that group until that falls')
   if (row.outcome === 'first_time') return reply(200, { first_time: true })
   if (row.outcome !== 'ok') {
     const refusal = passwordRefusal(row.outcome)
@@ -129,7 +132,7 @@ Deno.serve(async (req) => {
     if (!row) throw new Error('check PIN (no row)')
     // Alarms for Karlos, in the function's logs: no PIN, no IP and no login names.
     if (row.alarm) console.warn('pin-sign-in: 30 failed PIN-only tries in the last hour (or 150 in a day) from one group of addresses (trusted: signed someone in within 30 days; or all others); PIN-only sign-in is closed for that group until that falls (work email and PIN still works)')
-    if (row.outcome === 'shared') console.warn('pin-sign-in: two logins share one PIN; find them with the read-only query in CLAUDE.md, then give each a new setup code on the Staff page')
+    if (row.outcome === 'shared') console.warn('pin-sign-in: two logins share one PIN; find them with the read-only query in CLAUDE.md, then use Reset PIN on the Staff page for each')
     if (row.outcome !== 'ok') return reply(refusalFor(row.outcome).status, refusalFor(row.outcome))
     if (!row.email || !row.staff_id) throw new Error('check PIN (no login)')
     return await signInLink(admin, row.email)
