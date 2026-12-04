@@ -529,3 +529,10 @@ On `phase-27-password-sign-in`, nothing merged, nothing live. The migration was 
 - **The first round on live uses the Staff page.** Section 21's steps 6 to 10: the admin sets each manager's work email and makes their temporary password, the managers do the first-time step within 48 hours, a read-only check, the managers do the same for their staff, and two people sign in at the yard early. `scripts/issue-passwords.mjs` stays as a fallback only. The admin can do both for a general manager and a branch manager as built (pgTAP section 16; the local proof does it through `manage-staff`); nothing needed fixing.
 - **Change password on Profile** already exists (section 11). **Forgot password by email** is recorded as a later idea, not built (section 23).
 - **Also decided:** password first, the Staff page buttons, 5 tries, 48 hours, and Phase 27 before Phase 26 (all as in section 25).
+
+### Proved (dev server only)
+- **Local stack:** `supabase db reset` and `supabase test db`: 11 files, 1992 checks, all pass (`password_sign_in.test.sql` 437, with new sections 15 and 16).
+- **`scripts/check-password-sign-in.mjs`**, functions served from a throwaway env file in `/tmp` (made-up pepper, Turnstile's always-pass test secret; deleted afterwards): **58 passed, 0 failed**, including a listed common password of 8 characters refused in any case, an uncommon 8-character password taken, and the admin's first round on a general manager and a manager.
+- **App checks** (`check.sh all` at `2e5ab37`): typecheck pass; lint 0 errors, 6 known warnings; unit 1279 passed; build pass; e2e 218 passed, 8 skipped, 0 failed.
+- **Bundle:** the built app has no entry of the list (searched `dist` for several, `sunshine` among them); the list file is about 30 KB of source in the two functions.
+- **Not retaken:** the screenshots; the first-time and Profile ones are from slice 7, and their rule line is the earlier wording.
