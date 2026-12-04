@@ -1,0 +1,140 @@
+import { describe, expect, it } from 'vitest'
+import { pinPassword } from './guard.ts'
+import {
+  isTempShaped,
+  newTempPassword,
+  PASSWORD_MAX,
+  PASSWORD_MIN,
+  passwordProblem,
+  passwordSecret,
+  RANDOM_LIMIT,
+  readPassword,
+  TEMP_DIGITS,
+  TEMP_FRUIT,
+} from './password.ts'
+
+const email = 'rosie.k@example.com'
+
+describe('passwordProblem (the rules for a password of their own)', () => {
+  it('takes a sensible password', () => {
+    for (const ok of ['harbour lights 7', 'Tui-sings-at-dawn', 'correct horse', 'x'.repeat(PASSWORD_MAX)]) expect(passwordProblem(ok, { email })).toBeNull()
+  })
+
+  it('needs 8 to 64 characters, counted as characters, not bytes', () => {
+    expect(PASSWORD_MIN).toBe(8)
+    expect(PASSWORD_MAX).toBe(64)
+    expect(passwordProblem('short1!', { email })).toBe('A password needs at least 8 characters.')
+    expect(passwordProblem('x'.repeat(65), { email })).toBe('A password can have at most 64 characters.')
+    expect(passwordProblem('ā'.repeat(64), { email })).toBeNull()
+    // A decomposed accent is normalised first, so it counts once.
+    expect(passwordProblem('ā'.repeat(64), { email })).toBeNull()
+  })
+
+  it('is never only numbers, so it can never be taken for a PIN', () => {
+    expect(passwordProblem('58203917', { email })).toBe("A password can't be only numbers.")
+    expect(passwordProblem('5820391758203917', { email })).toBe("A password can't be only numbers.")
+  })
+
+  it('refuses common passwords, whatever the case', () => {
+    for (const common of ['password', 'Password1', 'QWERTY123', 'iloveyou', 'ottobay123']) expect(passwordProblem(common, { email })).toBe('That password is too common. Choose another.')
+  })
+
+  it('refuses anything shaped like a temporary password (a fruit and numbers)', () => {
+    expect(passwordProblem('feijoa4821', { email })).toBe("Choose a password that isn't a fruit and numbers.")
+    expect(passwordProblem('Mango12345678', { email })).toBe("Choose a password that isn't a fruit and numbers.")
+    expect(passwordProblem('feijoa trees 4821', { email })).toBeNull()
+  })
+
+  it('refuses the part of the work email before the @, and the whole email', () => {
+    expect(passwordProblem('Rosie.K', { email: 'rosie.k@example.com' })).toBe('A password needs at least 8 characters.')
+    expect(passwordProblem('rosie.kaye', { email: 'Rosie.Kaye@Example.com' })).toBe("Don't use your work email as your password.")
+    expect(passwordProblem('rosie.kaye@example.com', { email: 'rosie.kaye@example.com' })).toBe("Don't use your work email as your password.")
+    expect(passwordProblem('rosie.kaye', { email: null })).toBeNull()
+  })
+
+  it('refuses the temporary password itself', () => {
+    expect(passwordProblem('the old one!', { email, temporary: 'the old one!' })).toBe('Choose a new password, not your first-time password.')
+    expect(passwordProblem('the new one!', { email, temporary: 'the old one!' })).toBeNull()
+  })
+
+  it('refuses something that is not text', () => {
+    expect(passwordProblem(undefined, { email })).toBe('A password needs at least 8 characters.')
+    expect(passwordProblem(42, { email })).toBe('A password needs at least 8 characters.')
+  })
+})
+
+describe('readPassword (a password in a sign-in request)', () => {
+  it('takes any text of 1 to 64 characters, as typed', () => {
+    expect(readPassword(' spaced out ')).toBe(' spaced out ')
+    expect(readPassword('x')).toBe('x')
+    expect(readPassword('x'.repeat(PASSWORD_MAX))).toBe('x'.repeat(PASSWORD_MAX))
+  })
+
+  it('anything else can be nobody\'s password', () => {
+    for (const bad of [undefined, null, '', 42, 'x'.repeat(PASSWORD_MAX + 1), ['a']]) expect(readPassword(bad)).toBeNull()
+  })
+})
+
+describe('passwordSecret (what the database stores the bcrypt hash of)', () => {
+  const pepper = 'made-up-test-pepper-0123456789abcdef'
+
+  it("is the PIN derivation of 'password:' and the password, so it can never equal a PIN's", async () => {
+    expect(await passwordSecret('harbour lights 7', pepper)).toBe(await pinPassword('password:harbour lights 7', pepper))
+    expect(await passwordSecret('58203917x', pepper)).not.toBe(await pinPassword('58203917x', pepper))
+  })
+
+  it('normalises to NFC first, so the same password typed on any device matches', async () => {
+    expect(await passwordSecret('café au lait', pepper)).toBe(await passwordSecret('café au lait', pepper))
+  })
+})
+
+describe('newTempPassword (a fruit and 4 numbers)', () => {
+  it('uses a fixed list of about 30 plain lower-case fruit, 4 to 10 letters, none a prefix of another', () => {
+    expect(TEMP_DIGITS).toBe(4)
+    expect(TEMP_FRUIT.length).toBeGreaterThanOrEqual(25)
+    expect(new Set(TEMP_FRUIT).size).toBe(TEMP_FRUIT.length)
+    for (const fruit of TEMP_FRUIT) {
+      expect(fruit).toMatch(/^[a-z]{4,10}$/)
+      for (const other of TEMP_FRUIT) if (other !== fruit) expect(other.startsWith(fruit)).toBe(false)
+    }
+  })
+
+  it('is a list fruit then exactly 4 digits, and is shaped like a temporary password', () => {
+    for (let i = 0; i < 200; i++) {
+      const temp = newTempPassword()
+      const fruit = temp.replace(/[0-9]+$/, '')
+      expect(TEMP_FRUIT).toContain(fruit)
+      expect(temp.slice(fruit.length)).toMatch(/^[0-9]{4}$/)
+      expect(isTempShaped(temp)).toBe(true)
+    }
+  })
+
+  it('throws away random values past the last whole multiple, so every fruit and number is equally likely', () => {
+    expect(RANDOM_LIMIT(TEMP_FRUIT.length)).toBe(Math.floor(2 ** 32 / TEMP_FRUIT.length) * TEMP_FRUIT.length)
+    expect(RANDOM_LIMIT(10_000)).toBe(4_294_960_000)
+    const values = [RANDOM_LIMIT(TEMP_FRUIT.length), 2 ** 32 - 1, 7, RANDOM_LIMIT(10_000), 42]
+    expect(newTempPassword((b) => b.fill(values.shift()!))).toBe(`${TEMP_FRUIT[7]}0042`)
+    expect(values).toEqual([])
+  })
+
+  it('uses every fruit (secure random numbers, many runs)', () => {
+    const seen = new Set<string>()
+    for (let i = 0; i < 3000; i++) seen.add(newTempPassword().replace(/[0-9]+$/, ''))
+    expect(seen.size).toBe(TEMP_FRUIT.length)
+  })
+
+  it('a temporary password never passes as a password of their own', () => {
+    expect(passwordProblem(newTempPassword(), { email })).toBe("Choose a password that isn't a fruit and numbers.")
+  })
+})
+
+describe('isTempShaped', () => {
+  it('is a list fruit followed by digits, in any case', () => {
+    expect(isTempShaped('kiwi1')).toBe(true)
+    expect(isTempShaped('KIWI0000')).toBe(true)
+    expect(isTempShaped('kiwi')).toBe(false)
+    expect(isTempShaped('kiwi 1234')).toBe(false)
+    expect(isTempShaped('kiwifruit1234')).toBe(false)
+    expect(isTempShaped('1234kiwi')).toBe(false)
+  })
+})
