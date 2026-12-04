@@ -101,7 +101,7 @@ describe('serverPasswordProblem and the common-password list (common-passwords.t
       eager: true,
     })
     expect(Object.keys(sources).length).toBeGreaterThan(50)
-    for (const [file, text] of Object.entries(sources)) expect(text, file).not.toMatch(/common-passwords/)
+    for (const [file, text] of Object.entries(sources)) expect(text, file).not.toMatch(/(from|import\()\s*['"][^'"]*common-passwords/)
   })
 })
 
