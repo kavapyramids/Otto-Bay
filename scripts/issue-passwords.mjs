@@ -26,12 +26,13 @@
 // The password and its stored secret are made exactly as manage-staff makes them (_shared/password.ts, _shared/guard.ts),
 // so SUPABASE_SERVICE_ROLE_KEY must be the same key the Edge Functions see (it keys the work email's wrong-try count).
 // The out file is plain text and only as private as the folder you pick: on Windows nothing about the file itself
-// keeps other programs or accounts from reading it, and a OneDrive folder copies it to the cloud (the script warns).
+// keeps other programs or accounts from reading it, and a OneDrive, Dropbox or Google Drive folder copies it to the cloud
+// (the script warns). A list or out file that is already there must be a plain file, not a link or a folder.
 // Check for the pure parts: `node --test scripts/issue-passwords.test.mjs`.
 
 import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
-import { appendFileSync, closeSync, existsSync, openSync, readFileSync, realpathSync } from 'node:fs'
+import { appendFileSync, closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { keyedHash, readPepper, readWorkEmail } from '../supabase/functions/_shared/guard.ts'
@@ -54,10 +55,16 @@ export function projectFor(url) {
   return host === '127.0.0.1' || host === 'localhost' ? 'local' : host.split('.')[0]
 }
 
-/** A file's real path when it may not exist yet: its folder's real path (links and short names followed) and its name. */
-export const realPath = (path, real = realpathSync.native) => {
+/** What lstat says about a path (a link itself, not where it leads), or undefined when nothing is there. */
+const lstatOf = (path) => lstatSync(path, { throwIfNoEntry: false })
+
+/**
+ * A file's real path (links and short names followed): the whole path when something is there, else its folder's real
+ * path and its name (it may not exist yet).
+ */
+export const realPath = (path, real = realpathSync.native, stat = lstatOf) => {
   const full = resolve(path)
-  return join(real(dirname(full)), basename(full))
+  return stat(full) ? real(full) : join(real(dirname(full)), basename(full))
 }
 
 /** The nearest folder above a path that has a `.git` entry (a folder, or a worktree's file), or null. */
@@ -74,20 +81,35 @@ const inside = (folder, path) => {
   return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
 }
 
-/** Whether a path is in a OneDrive folder (which copies it to the cloud): under one Windows names, or any folder so called. */
-export const inOneDrive = (path, env = process.env) =>
-  [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial].some((root) => root && inside(root, path)) ||
-  path.split(/[\\/]/).some((part) => /^onedrive\b/i.test(part))
+/** Folder names a cloud sync app uses, with the app's name. */
+const SYNC_FOLDERS = [
+  [/^onedrive\b/i, 'OneDrive'],
+  [/^dropbox\b/i, 'Dropbox'],
+  [/^(google drive|my drive)$/i, 'Google Drive'],
+]
 
 /**
- * Why this path can't be used, or null: missing, its folder missing, or inside the project or any other git repository
- * (where git could pick it up), compared after links are followed. `real` and `has` are for the tests.
+ * The cloud sync app whose folder a path is in (it copies the file to the cloud), or null: under a OneDrive folder
+ * Windows names, or any folder called OneDrive, Dropbox, Google Drive or My Drive.
  */
-export function pathProblem(path, flag, repo = REPO, real = realpathSync.native, has = existsSync) {
+export function syncedBy(path, env = process.env) {
+  if ([env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial].some((root) => root && inside(root, path))) return 'OneDrive'
+  const parts = path.split(/[\\/]/)
+  return SYNC_FOLDERS.find(([name]) => parts.some((part) => name.test(part)))?.[1] ?? null
+}
+
+/**
+ * Why this path can't be used, or null: missing, its folder missing, something there that isn't a plain file (a link,
+ * a folder, a device), or inside the project or any other git repository (where git could pick it up), compared after
+ * links are followed. `real`, `has` and `stat` are for the tests.
+ */
+export function pathProblem(path, flag, repo = REPO, real = realpathSync.native, has = existsSync, stat = lstatOf) {
   if (!path) return `Give --${flag} <path>, a file outside the project folder.`
+  const there = stat(resolve(path))
+  if (there && !there.isFile()) return `--${flag} is not a plain file (it is a link, a folder or something else). Give a plain file.`
   let full
   try {
-    full = realPath(path, real)
+    full = realPath(path, real, stat)
   } catch {
     return `--${flag}'s folder doesn't exist. Make it first, outside the project folder.`
   }
@@ -191,7 +213,8 @@ async function main() {
   const todo = plan.filter((p) => p.act === 'issue')
   if (dryRun) return console.log(`Dry run: ${todo.length} to issue, ${plan.length - todo.length} to skip. Nothing was changed.`)
 
-  if (inOneDrive(realPath(arg(argv, 'out')))) console.warn('Warning: the out file is in a OneDrive folder, so the passwords are copied to the cloud. A folder OneDrive does not sync is safer.')
+  const synced = syncedBy(realPath(arg(argv, 'out')))
+  if (synced) console.warn(`Warning: the out file is in a ${synced} folder, so the passwords are copied to the cloud. A folder ${synced} does not sync is safer.`)
   // The out file must take a line before any password is made, or a made password would have nowhere to go. The mode
   // keeps it to this account on Linux and macOS only; on Windows it does nothing.
   closeSync(openSync(arg(argv, 'out'), 'a', 0o600))

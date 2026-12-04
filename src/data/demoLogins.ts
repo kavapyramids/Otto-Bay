@@ -1,7 +1,7 @@
 import { PIN_TAKEN } from '../../supabase/functions/_shared/guard.ts'
 import { newTempPassword, passwordProblem } from '../../supabase/functions/_shared/password.ts'
 import { WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
-import { canManageStaff, isAdmin, newPinProblem, pinResetProblem, tempPasswordProblem } from '../domain/permissions.ts'
+import { canManageStaff, isAdmin, newPinProblem, pinResetProblem, tempPasswordProblem, unlockProblem } from '../domain/permissions.ts'
 import type { Staff } from '../domain/types.ts'
 import { expiryWords } from '../lib/time.ts'
 import { DEMO_PASSWORD, STAFF } from './seed.ts'
@@ -187,6 +187,17 @@ export function createDemoLogins({ storage, setupKey, now, read, write, withLog,
       if (!workEmail(targetId)) throw new Error(`${target.name} has no work email yet. Add their work email first.`)
       setSecret(targetId, { pin: undefined })
       return write(withLog(state, staffId, 'pin_reset', { targetId }))
+    },
+
+    /** Unlock sign-in: the demo counts no wrong tries, so only the rules and the log entry, as unlock_sign_in. */
+    unlockSignIn(staffId: string, targetId: string): AppState {
+      const state = read()
+      refuse(unlockProblem(actor(state, staffId), state.staff.find((s) => s.id === targetId)))
+      return write(withLog(state, staffId, 'sign_in_unlocked', { targetId }))
+    },
+
+    hasPin(staffId: string): boolean {
+      return secretOf(staffId).pin !== undefined
     },
 
     makeTempPassword(staffId: string, targetId: string, kind: TempKind): TempPassword {

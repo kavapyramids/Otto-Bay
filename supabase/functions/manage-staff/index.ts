@@ -16,7 +16,7 @@
 // make_temp_password (a first-time password for a person, shown once to the manager, never stored or logged here;
 // with kind 'reset' it is Reset password, replacing a forgotten password of their own and removing their PIN; 'replace'
 // replaces a live temporary one after the Staff page asks). remove_my_pin (Profile): the caller's own PIN, with their
-// password.
+// password. unlock_sign_in (Staff page): the wrong tries on a person's work email and login come off.
 // Whose password and which session always come from the caller's own token, never the request, and that session is
 // confirmed live in the database first. Passwords, temporary passwords and their secrets are never logged.
 
@@ -25,7 +25,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 // no browser or proxy to keep a copy (a new PIN is in it).
 import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { emailKey, newTempPassword, passwordProblem, passwordSecret } from '../_shared/password.ts'
-import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, type Role, type TempKind } from './logic.ts'
+import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type TempKind } from './logic.ts'
 
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
 const BAN_FOREVER = '876000h'
@@ -194,15 +194,22 @@ async function liveSession(user: SupabaseClient): Promise<void> {
  */
 async function passwordPin(admin: SupabaseClient, req: Request, staffId: string, authEmail: string, password: string, newPin: string, token: string | null, adminKey: string, pepper: string): Promise<{ token_hash: string }> {
   const address = await robotChecked(req, token, adminKey)
+  const secret = await passwordSecret(password, pepper)
   const { data, error } = await admin.rpc('password_pin_check', {
     p_staff: staffId,
-    p_secret: await passwordSecret(password, pepper),
+    p_secret: secret,
     p_pin_password: await pinPassword(newPin, pepper),
     ...address,
   })
   if (error) refuseOrFail('password_pin_check', error)
   if (data !== 'ok') throw new Refused(passwordReplyWords(String(data)))
-  return setPinAndRelink(admin, staffId, authEmail, newPin, pepper)
+  // A Reset password landing since the check would leave this PIN on a login whose password changed: once the PIN is
+  // on, public.password_pin_confirm checks the password again and, if it isn't theirs now, drops the PIN.
+  return setPinAndRelink(admin, staffId, authEmail, newPin, pepper, async () => {
+    const { data: still, error: confirmError } = await admin.rpc('password_pin_confirm', { p_staff: staffId, p_secret: secret })
+    if (confirmError) refuseOrFail('password_pin_confirm', confirmError)
+    if (still !== true) throw new Refused(WRONG_PASSWORD)
+  })
 }
 
 /**
@@ -270,9 +277,10 @@ async function removeMyPin(admin: SupabaseClient, req: Request, staffId: string,
  * The new PIN on the Auth login, every session ended (Auth ends them anyway when the admin API sets a password), and a
  * fresh one-time sign-in token hash for this device.
  */
-async function setPinAndRelink(admin: SupabaseClient, staffId: string, authEmail: string, newPin: string, pepper: string): Promise<{ token_hash: string }> {
+async function setPinAndRelink(admin: SupabaseClient, staffId: string, authEmail: string, newPin: string, pepper: string, confirm?: () => Promise<void>): Promise<{ token_hash: string }> {
   const { error: setError } = await admin.auth.admin.updateUserById(staffId, await authPin(newPin, pepper))
   adminOk(setError, 'set PIN')
+  if (confirm) await confirm()
   await endSessions(admin, staffId)
   const link = await admin.auth.admin.generateLink({ type: 'magiclink', email: authEmail })
   const tokenHash = link.data?.properties?.hashed_token
@@ -322,6 +330,16 @@ Deno.serve(async (req) => {
     if (request.action === 'clear_pin') {
       await refuseAdminTarget(admin, request.staffId)
       await asManager(user, 'clear_pin', { p_staff: request.staffId })
+      return reply(200, {})
+    }
+
+    // Unlock sign-in (Phase 27 fix): the wrong tries on their work email and login come off; nothing else changes.
+    if (request.action === 'unlock_sign_in') {
+      await refuseAdminTarget(admin, request.staffId)
+      const { data: row, error } = await admin.from('staff_emails').select('work_email').eq('staff_id', request.staffId).maybeSingle()
+      adminOk(error, 'read work email')
+      const emailHash = await keyedHash(emailKey((row as { work_email: string | null } | null)?.work_email ?? ''), adminKey)
+      await asManager(user, 'unlock_sign_in', { p_staff: request.staffId, p_email_hash: emailHash })
       return reply(200, {})
     }
 

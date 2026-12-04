@@ -24,15 +24,17 @@ describe('credentialLines (sign-in changes on the History page, for managers)', 
       entry('pin_reset', 'tracy', 'jo', '2026-12-04T03:00:00Z'),
       entry('temp_password', 'rj', 'jo', '2026-12-04T04:00:00Z', 'Password reset'),
       entry('pin_reset', 'jo', 'jo', '2026-12-04T05:00:00Z', 'PIN removed'),
+      entry('sign_in_unlocked', 'tracy', 'jo', '2026-12-04T06:00:00Z'),
     ]
     expect(credentialLines(log, STAFF).map((l) => l.text)).toEqual([
+      "Tracy unlocked Jo's sign-in",
       'Jo removed their own PIN',
       "RJ reset Jo's password",
       "Tracy reset Jo's PIN",
       'Jo chose their own password',
       'RJ made a temporary password for Jo',
     ])
-    expect(credentialLines(log, STAFF)[0].at).toBe('2026-12-04T05:00:00Z')
+    expect(credentialLines(log, STAFF)[0].at).toBe('2026-12-04T06:00:00Z')
   })
 
   it("tells a Forgot PIN link's reset and the script's temporary password apart from a manager's", () => {

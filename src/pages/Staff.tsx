@@ -4,7 +4,7 @@ import { RemovePinDialog, ResetPasswordDialog, TempPasswordDialog } from '../com
 import PageHead from '../components/PageHead.tsx'
 import { TempPasswordLive, type TempKind, type TempPassword } from '../data/store.ts'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
-import { canActOn, canManageStaff, isAdmin, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, tempPasswordProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { canActOn, canManageStaff, isAdmin, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, tempPasswordProblem, unlockProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { words } from '../lib/words.ts'
@@ -174,7 +174,7 @@ export function AddPerson({ role: fixedRole }: { role?: Role }) {
   )
 }
 
-type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-pin' | 'confirm-password' | 'confirm-replace'
+type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-pin' | 'confirm-password' | 'confirm-replace' | 'confirm-unlock'
 
 interface RowProps {
   person: Person
@@ -311,6 +311,20 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     if (!rule) setMode('confirm-password')
   }
 
+  function askUnlock() {
+    const rule = unlockProblem(me, person)
+    setDone(null)
+    setProblem(rule)
+    if (!rule) setMode('confirm-unlock')
+  }
+
+  async function unlock() {
+    const next = await act((store) => store.unlockSignIn(me.id, person.id))
+    setMode('view')
+    toName()
+    if (next) setDone(`${person.name}'s wrong tries are cleared.`)
+  }
+
   function askOff() {
     if (!blocked(person.role, false)) setMode('confirm-off')
   }
@@ -380,6 +394,11 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                     }
                   >
                     {making ? 'Making…' : 'Reset password'}
+                  </button>
+                )}
+                {!isMe && (
+                  <button type="button" className={`${ROW_BTN} col-span-3`} onClick={askUnlock} aria-label={`Unlock ${person.name}'s sign-in`}>
+                    Unlock sign-in
                   </button>
                 )}
               </>
@@ -462,6 +481,22 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
             </button>
             <button type="button" className={BTN} onClick={keep}>
               Keep the one they have
+            </button>
+          </div>
+        </div>
+      )}
+
+      {mode === 'confirm-unlock' && (
+        <div className="space-y-2 rounded-sm bg-overdue-tint p-3">
+          <p className="font-semibold">
+            Unlock {person.name}'s sign-in? This clears their wrong tries so they can sign in again. It changes no password or PIN.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BTN_MAIN} onClick={() => void unlock()} disabled={busy} autoFocus>
+              {busy ? 'Saving…' : 'Unlock sign-in'}
+            </button>
+            <button type="button" className={BTN} onClick={keep}>
+              Cancel
             </button>
           </div>
         </div>

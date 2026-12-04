@@ -143,6 +143,15 @@ export function tempPasswordProblem(me: Staff, target: Staff | undefined): strin
   })
 }
 
+/** Unlock sign-in on the Staff page (Phase 27 fix): the rules and words of public.unlock_sign_in. */
+export function unlockProblem(me: Staff, target: Staff | undefined): string | null {
+  return credentialProblem(me, target, {
+    own: 'Ask someone else to unlock your sign-in.',
+    inactive: 'Only an active login can be unlocked.',
+    rank: "Only a general manager can unlock a manager's sign-in.",
+  })
+}
+
 /** Reset PIN and Make temporary password share their rules (public.clear_pin, public.make_temp_password); only the words differ. */
 function credentialProblem(me: Staff, target: Staff | undefined, words: { own: string; inactive: string; rank: string }): string | null {
   if (!isBoss(me)) return 'You are not allowed to do that.'

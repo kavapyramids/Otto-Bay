@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
-import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSetCarStatus, displayName, isAdmin, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSetCarStatus, displayName, isAdmin, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -265,6 +265,16 @@ describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
     expect(tempPasswordProblem(rj, { ...who('jean'), active: false })).toBe('Only an active login can get a temporary password.')
     expect(tempPasswordProblem(rj, ADMIN)).toBe('This login is managed by KP Enterprise.')
     expect(tempPasswordProblem(ADMIN, rj)).toBeNull()
+  })
+
+  it("only a GM unlocks a manager's sign-in; never your own, the admin's or a turned-off login's (public.unlock_sign_in's words)", () => {
+    expect(unlockProblem(tracy, rj)).toBe("Only a general manager can unlock a manager's sign-in.")
+    expect(unlockProblem(tracy, tracy)).toBe('Ask someone else to unlock your sign-in.')
+    expect(unlockProblem(tracy, who('rosie'))).toBeNull()
+    expect(unlockProblem(rj, tracy)).toBeNull()
+    expect(unlockProblem(who('rosie'), who('tama'))).toBe('You are not allowed to do that.')
+    expect(unlockProblem(rj, { ...who('jean'), active: false })).toBe('Only an active login can be unlocked.')
+    expect(unlockProblem(rj, ADMIN)).toBe('This login is managed by KP Enterprise.')
   })
 
   it('who the Staff page offers to change, and which roles', () => {

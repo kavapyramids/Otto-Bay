@@ -508,6 +508,10 @@ export function createDemoStore(
       return creds.clearPin(staffId, targetId)
     },
 
+    async unlockSignIn(staffId, targetId) {
+      return creds.unlockSignIn(staffId, targetId)
+    },
+
     async makeTempPassword(staffId, targetId, kind) {
       return creds.makeTempPassword(staffId, targetId, kind)
     },
@@ -557,6 +561,9 @@ export function createDemoStore(
       refuse(staffChangeProblem(me, target, target, state))
       refuse(ownWorkEmailProblem(me, targetId))
       const emails = readEmails()
+      // As set_work_email: without a PIN, their work email is their only way in.
+      if (!clean && profileOf(emails, targetId).workEmail && !isAdmin(target) && !creds.hasPin(targetId))
+        throw new Error(`${target.name} signs in with this email. Give them a new one, don't clear it.`)
       if (clean && Object.entries(emails).some(([id, p]) => id !== targetId && p.workEmail === clean))
         throw new Error('Someone else already has that email.')
       writeEmails({ ...emails, [targetId]: { ...profileOf(emails, targetId), workEmail: clean } })

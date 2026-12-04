@@ -201,6 +201,12 @@ describe('supabaseStore staff writes (Phase 7)', () => {
     expect(calls).toEqual([['manage-staff', { action: 'clear_pin', staffId: 'id-1' }]])
   })
 
+  it('Unlock sign-in goes through manage-staff', async () => {
+    const { store, calls } = staffDb(async () => ({ data: {}, error: null }))
+    await store.unlockSignIn('rj', 'id-1')
+    expect(calls).toEqual([['manage-staff', { action: 'unlock_sign_in', staffId: 'id-1' }]])
+  })
+
   it("shows the function's own words when it refuses", async () => {
     const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: 'You are not allowed to do that.' }), { status: 400 }))
     const { store } = staffDb(async () => ({ data: null, error: refused }))

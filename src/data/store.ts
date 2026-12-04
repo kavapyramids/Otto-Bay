@@ -51,6 +51,8 @@ export interface LogEntry {
     /** Phase 27: a first-time password issued, and a person's own password set. The person's own row, never shown. */
     | 'temp_password'
     | 'password_set'
+    /** Phase 27 fix: a manager unlocked someone's sign-in (their wrong tries came off). Never on the board. */
+    | 'sign_in_unlocked'
     | 'claimed'
     | 'reassigned'
     | 'released'
@@ -204,6 +206,11 @@ export interface DataStore {
    * have no PIN, or no password of their own (they would be left with no way in). Logged pin_reset.
    */
   clearPin(staffId: string, targetId: string): Promise<AppState>
+  /**
+   * Unlock sign-in (Phase 27 fix; unlockProblem decides): takes the wrong tries off the person's work email and login,
+   * so the sign-in limits let them in again. Changes no password, PIN or session. Logged sign_in_unlocked.
+   */
+  unlockSignIn(staffId: string, targetId: string): Promise<AppState>
   /**
    * Make temporary password (Phase 27; tempPasswordProblem decides) for someone with a work email. 'new': only for
    * someone Not set up with no usable temporary password (else TempPasswordLive, with when it lasts until). 'replace':

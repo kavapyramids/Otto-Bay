@@ -136,6 +136,7 @@ describe('readRequest', () => {
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
     expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
     expect(readRequest({ action: 'clear_pin', staffId: id })).toEqual({ action: 'clear_pin', staffId: id })
+    expect(readRequest({ action: 'unlock_sign_in', staffId: id })).toEqual({ action: 'unlock_sign_in', staffId: id })
     expect(readRequest({ action: 'make_temp_password', staffId: id })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'new' })
   })
 
@@ -183,6 +184,7 @@ describe('readRequest', () => {
     expect(readRequest({ action: 'add', name: '', role: 'sales' })).toBe('A name needs 1 to 30 characters.')
     expect(readRequest({ action: 'add', name: 'Ana', role: 'boss' })).toBe('Pick a role.')
     expect(readRequest({ action: 'clear_pin', staffId: 'rosie' })).toBe('Unknown staff member.')
+    expect(readRequest({ action: 'unlock_sign_in', staffId: 'rosie' })).toBe('Unknown staff member.')
     expect(readRequest({ action: 'make_temp_password' })).toBe('Unknown staff member.')
     // The old action, which handed a manager a PIN the server made, is gone.
     expect(readRequest({ action: 'reset_pin', staffId: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f' })).toBe("That request didn't make sense.")

@@ -27,6 +27,8 @@ export type StaffRequest =
   | { action: 'add'; name: string; role: Role; email: string }
   | { action: 'set_active'; staffId: string; active: boolean }
   | { action: 'clear_pin'; staffId: string }
+  /** Unlock sign-in (Phase 27 fix): their wrong tries come off; no password or PIN changes. */
+  | { action: 'unlock_sign_in'; staffId: string }
   /** Which button (public.make_temp_password's p_kind): Make temporary password, Make a new temporary password, Reset password. */
   | { action: 'make_temp_password'; staffId: string; kind: TempKind }
   /** Remove my PIN on Profile (review fix B3): their password proves it is them. */
@@ -135,9 +137,10 @@ export function readRequest(body: unknown): StaffRequest | string {
     return { action: 'add', name, role: b.role as Role, email }
   }
   if (b.action === 'setup_code') return SETUP_CODES_GONE
-  if (b.action !== 'set_active' && b.action !== 'clear_pin' && b.action !== 'make_temp_password') return NONSENSE
+  if (b.action !== 'set_active' && b.action !== 'clear_pin' && b.action !== 'unlock_sign_in' && b.action !== 'make_temp_password') return NONSENSE
   if (typeof b.staffId !== 'string' || !UUID.test(b.staffId)) return 'Unknown staff member.'
   if (b.action === 'clear_pin') return { action: 'clear_pin', staffId: b.staffId }
+  if (b.action === 'unlock_sign_in') return { action: 'unlock_sign_in', staffId: b.staffId }
   if (b.action === 'make_temp_password') {
     // kind, or (from an app deployed before it) reset: true for Reset password; neither is Make temporary password.
     if (b.kind !== undefined) return typeof b.kind === 'string' && TEMP_KINDS.includes(b.kind) ? { action: 'make_temp_password', staffId: b.staffId, kind: b.kind as TempKind } : NONSENSE

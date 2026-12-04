@@ -38,6 +38,7 @@ function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', e
     load: async () => state,
     subscribe: () => () => {},
     clearPin: async () => state,
+    unlockSignIn: async () => state,
     makeTempPassword: async () => ({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T02:00:00Z' }),
     notSetUp: async () => [],
     askCode: async () => 'sent',
@@ -244,6 +245,20 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     expect(clearPin).toHaveBeenCalledWith('rj', 'rosie')
     expect(await screen.findByText("Rosie's PIN is removed.")).toBeTruthy()
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Rosie'))
+  })
+
+  it('Unlock sign-in asks first; Cancel changes nothing, Unlock sign-in clears the wrong tries and says so', async () => {
+    const unlockSignIn = vi.fn(async () => EMPTY)
+    renderPage(<Staff />, notYet([], { unlockSignIn }))
+    await instant().click(await screen.findByRole('button', { name: "Unlock Rosie's sign-in" }))
+    expect(screen.getByText(/This clears their wrong tries so they can sign in again\. It changes no password or PIN\./)).toBeTruthy()
+    await instant().click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(unlockSignIn).not.toHaveBeenCalled()
+    await instant().click(screen.getByRole('button', { name: "Unlock Rosie's sign-in" }))
+    await instant().click(screen.getByRole('button', { name: 'Unlock sign-in' }))
+    expect(unlockSignIn).toHaveBeenCalledWith('rj', 'rosie')
+    expect(await screen.findByText("Rosie's wrong tries are cleared.")).toBeTruthy()
+    expect(screen.queryByRole('button', { name: "Unlock RJ's sign-in" })).toBeNull()
   })
 
   it("says so when it can't tell who is not set up, and Reset PIN is off with the reason", async () => {

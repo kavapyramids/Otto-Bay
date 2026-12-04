@@ -1,11 +1,11 @@
 // The pure parts of issue-passwords.mjs: `node --test scripts/issue-passwords.test.mjs`. Touches no database.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { args, argsProblem, decide, expiryWords, gitAbove, inOneDrive, outLine, parseList, pathProblem, realPath, REPO } from './issue-passwords.mjs'
+import { args, argsProblem, decide, expiryWords, gitAbove, outLine, parseList, pathProblem, realPath, REPO, syncedBy } from './issue-passwords.mjs'
 import { isTempShaped, newTempPassword } from '../supabase/functions/_shared/password.ts'
 
 test('uses the shared temporary password maker from _shared/password.ts, not a copy of its own', async () => {
@@ -40,7 +40,7 @@ test('refuses a list or out file inside the project folder, or none', () => {
   assert.match(pathProblem(undefined, 'list'), /Give --list/)
   assert.match(pathProblem(join(REPO, 'people.txt'), 'list'), /inside the project folder/)
   assert.match(pathProblem(join(REPO, 'docs', 'out.txt'), 'out'), /--out is inside/)
-  assert.match(pathProblem(REPO.toUpperCase(), 'out', REPO, (d) => d, () => false), /inside/)
+  assert.match(pathProblem(REPO.toUpperCase(), 'out', REPO, (d) => d, () => false, () => undefined), /inside/)
   assert.equal(pathProblem(join(tmpdir(), 'people.txt'), 'list'), null)
   assert.match(pathProblem(join(tmpdir(), 'no-such-folder-p27', 'people.txt'), 'list'), /folder doesn't exist/)
   assert.match(argsProblem(argv().map((a) => (a === out ? join(REPO, 'out.txt') : a)), env), /--out is inside/)
@@ -116,10 +116,32 @@ test('refuses a path under any folder with a .git entry, however far up, and fin
   }
 })
 
-test('knows a OneDrive folder by the Windows OneDrive variables or by its name', () => {
+test('knows a OneDrive, Dropbox or Google Drive folder by the Windows OneDrive variables or by its name', () => {
   const root = resolve(tmpdir(), 'Synced')
-  assert.equal(inOneDrive(join(root, 'Private', 'out.txt'), { OneDrive: root }), true)
-  assert.equal(inOneDrive(join(tmpdir(), 'OneDrive - Example', 'out.txt'), {}), true)
-  assert.equal(inOneDrive(join(tmpdir(), 'Private', 'out.txt'), { OneDrive: root }), false)
-  assert.equal(inOneDrive(join(tmpdir(), 'onedrivenot', 'out.txt'), {}), false)
+  assert.equal(syncedBy(join(root, 'Private', 'out.txt'), { OneDrive: root }), 'OneDrive')
+  assert.equal(syncedBy(join(tmpdir(), 'OneDrive - Example', 'out.txt'), {}), 'OneDrive')
+  assert.equal(syncedBy(join(tmpdir(), 'Dropbox (Personal)', 'out.txt'), {}), 'Dropbox')
+  assert.equal(syncedBy(join(tmpdir(), 'Google Drive', 'out.txt'), {}), 'Google Drive')
+  assert.equal(syncedBy(join(tmpdir(), 'My Drive', 'Private', 'out.txt'), {}), 'Google Drive')
+  assert.equal(syncedBy(join(tmpdir(), 'Private', 'out.txt'), { OneDrive: root }), null)
+  assert.equal(syncedBy(join(tmpdir(), 'onedrivenot', 'out.txt'), {}), null)
+  assert.equal(syncedBy(join(tmpdir(), 'dropboxes', 'out.txt'), {}), null)
+})
+
+test('a list or out file already there must be a plain file: never a link or a folder; the whole real path counts', () => {
+  const link = join(tmpdir(), 'out-link.txt')
+  const linkStat = (p) => (p === link ? { isFile: () => false } : undefined)
+  assert.match(pathProblem(link, 'out', REPO, (d) => d, () => false, linkStat), /--out is not a plain file/)
+  const dir = mkdtempSync(join(tmpdir(), 'p27-plain-'))
+  try {
+    mkdirSync(join(dir, 'people.txt'))
+    assert.match(pathProblem(join(dir, 'people.txt'), 'list'), /--list is not a plain file/)
+    writeFileSync(join(dir, 'out.txt'), '')
+    assert.equal(pathProblem(join(dir, 'out.txt'), 'out'), null)
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+  // A file that is there is resolved whole, so a short name or junction anywhere in it is followed.
+  const there = join(tmpdir(), 'here.txt')
+  assert.equal(realPath(there, (p) => (p === there ? join(REPO, 'here.txt') : p), () => ({ isFile: () => true })), join(REPO, 'here.txt'))
 })

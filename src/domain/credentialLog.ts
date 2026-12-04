@@ -3,8 +3,8 @@ import { staffName } from './permissions.ts'
 import type { Staff } from './types.ts'
 
 /**
- * Sign-in changes for the History page (review fix C3): temporary passwords, own passwords chosen, and PIN resets and
- * removals, in plain words with who and when. Managers, general managers and the admin only (canManageStaff, as the
+ * Sign-in changes for the History page (review fix C3): temporary passwords, own passwords chosen, PIN resets and
+ * removals, and sign-ins unlocked, in plain words with who and when. Managers, general managers and the admin only (canManageStaff, as the
  * Staff page). Never on the board's activity feed (domain/activity.ts leaves these actions out). Nothing secret is ever
  * in a log entry: only who, whose login and when.
  */
@@ -14,7 +14,7 @@ export interface CredentialLine {
   text: string
 }
 
-const ACTIONS: LogEntry['action'][] = ['temp_password', 'password_set', 'pin_reset']
+const ACTIONS: LogEntry['action'][] = ['temp_password', 'password_set', 'pin_reset', 'sign_in_unlocked']
 
 /** "Jo's", but "someone's" for a login that is gone. */
 const whose = (name: string) => `${name}'s`
@@ -24,6 +24,7 @@ export function credentialLines(log: LogEntry[], staff: Staff[]): CredentialLine
   const Name = (id: string | null | undefined) => staffName(staff, id ?? null, 'Someone')
   const text = (e: LogEntry): string => {
     const own = e.staffId === e.targetId
+    if (e.action === 'sign_in_unlocked') return `${Name(e.staffId)} unlocked ${whose(name(e.targetId))} sign-in`
     if (e.action === 'password_set') return `${Name(e.targetId ?? e.staffId)} chose their own password`
     if (e.action === 'temp_password') {
       // The person's own row is from scripts/issue-passwords.mjs, not a manager.

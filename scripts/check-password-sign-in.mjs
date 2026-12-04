@@ -4,6 +4,7 @@
 //   - a first-time password never opens a session; the first-time step with and without a PIN; 5 wrong tries void it;
 //   - Change password keeps this session and ends the others; Set a PIN with the password;
 //   - Reset PIN (clear_pin) is refused for someone with no password of their own;
+//   - Unlock sign-in lets a work email whose wrong-try budget is spent sign in again, changing no password;
 //   - the password rules (10 characters, the common-password list, the demo password) at the first-time step and in
 //     Change password, checked before anything is spent;
 //   - Make temporary password and Reset password, with the rank, self and admin refusals; Reset password also removes
@@ -240,6 +241,15 @@ try {
   const cleared = await staffCall(miaSet.access, { action: 'clear_pin', staffId: rosa.id })
   check(cleared.status === 200 && same(await pinIn(rosaPin), wrong) && !!(await session(await signIn(rosa.email, rosaSet.own))),
     'Reset PIN: the PIN stops, the password still signs in')
+
+  // Unlock sign-in: a work email whose hourly budget is spent is refused even the right password, until a manager unlocks it.
+  const rosaKey = await keyedHash(emailKey(rosa.email), serviceKey)
+  psql(`insert into private.pin_tries (ip_hash, account_key, trusted) select 'unlock-check', '${rosaKey}', false from generate_series(1, 30)`)
+  const locked = await session(await signIn(rosa.email, rosaSet.own))
+  const unlocked = await staffCall(miaSet.access, { action: 'unlock_sign_in', staffId: rosa.id })
+  check(!locked && unlocked.status === 200 && !!(await session(await signIn(rosa.email, rosaSet.own)))
+      && psql(`select count(*) from private.pin_tries where ip_hash = 'unlock-check' and account_key is null`) === '30',
+    'Unlock sign-in: a locked work email signs in again with the same password; the tries stay for the address limit', `HTTP ${unlocked.status}`)
 
   // Make temporary password and Reset password, as a manager.
   const sidPin = goodPin()

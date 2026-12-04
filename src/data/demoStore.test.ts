@@ -754,6 +754,14 @@ describe('passwords and PINs in the demo (Phase 27)', () => {
     await expect(store.clearPin('rj', 'rosie')).rejects.toThrow('Rosie has no work email yet. Add their work email first.')
   })
 
+  it('Unlock sign-in: the rules and words of unlock_sign_in, logged sign_in_unlocked', async () => {
+    const state = await store.unlockSignIn('tracy', 'rosie')
+    expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'sign_in_unlocked', targetId: 'rosie' })
+    await expect(store.unlockSignIn('tracy', 'tracy')).rejects.toThrow('Ask someone else to unlock your sign-in.')
+    await expect(store.unlockSignIn('tracy', 'rj')).rejects.toThrow("Only a general manager can unlock a manager's sign-in.")
+    await expect(store.unlockSignIn('rosie', 'tracy')).rejects.toThrow('You are not allowed to do that.')
+  })
+
   it('turning a login off voids its temporary password; Reset demo data forgets every password and PIN', async () => {
     const { jo, temporary } = await newHire()
     await store.setStaffActive('rj', jo, false)
@@ -775,6 +783,9 @@ describe('work emails and the ready email switch (Phase 10)', () => {
     expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'staff_changed', note: null })
     expect(JSON.stringify(state)).not.toContain('example.com')
     expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
+    // As set_work_email: without a PIN, the work email is her only way in, so it can't be cleared; with one, it can.
+    await expect(store.setWorkEmail('tracy', 'rosie', '  ')).rejects.toThrow("Rosie signs in with this email. Give them a new one, don't clear it.")
+    store.logins.setPin('rosie', DEMO_PASSWORD, '73920584')
     await store.setWorkEmail('tracy', 'rosie', '  ')
     expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
   })

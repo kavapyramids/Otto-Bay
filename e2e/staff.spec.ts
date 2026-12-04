@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { switchPerson } from './helpers.ts'
+import { openHistory, openTab, switchPerson } from './helpers.ts'
 
 /** Phase 7, task 2: Tracy and RJ manage staff (demo mode: Phase 27 adds a work email; temporary passwords are in onboarding.spec.ts). */
 
@@ -61,4 +61,20 @@ test('Rosie has no Staff tab, and the page sends her back', async ({ page }) => 
   await expect(page).toHaveURL(/\/office$/)
   // Change PIN is only on a manager's own Staff row and on Profile.
   await expect(page.getByRole('link', { name: 'Change PIN' })).toHaveCount(0)
+})
+
+test("RJ unlocks Tracy's sign-in after a confirm; History lists it under Sign-in changes", async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'RJ')
+  await page.getByRole('link', { name: 'Staff' }).click()
+  await page.getByRole('button', { name: "Unlock Tracy's sign-in" }).click()
+  await expect(page.getByText('It changes no password or PIN.')).toBeVisible()
+  await page.getByRole('button', { name: 'Unlock sign-in', exact: true }).click()
+  await expect(page.getByText("Tracy's wrong tries are cleared.")).toBeVisible()
+  await expect(page.getByRole('button', { name: "Unlock RJ's sign-in" })).toHaveCount(0)
+
+  await openTab(page, 'Office')
+  await openHistory(page)
+  await page.locator('details').filter({ has: page.getByRole('heading', { name: 'Sign-in changes, last 7 days' }) }).locator('summary').first().click()
+  await expect(page.getByRole('list', { name: 'Sign-in changes' }).getByText("RJ unlocked Tracy's sign-in")).toBeVisible()
 })
