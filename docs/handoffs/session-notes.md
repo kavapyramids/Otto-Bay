@@ -1,8 +1,21 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 4 Dec 2026, after Phase 24 went live and the Phase 25 PR opened (see "4 Dec 2026"). Before that: 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 4 Dec 2026, with Karlos's Phase 27 decisions (see "4 Dec 2026, later"); before that, after Phase 24 went live and the Phase 25 PR opened (see "4 Dec 2026"). Before that: 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
-## 4 Dec 2026: Phase 24 live, Phase 25 PR open (newest; where it differs from anything below, this wins)
+## 4 Dec 2026, later: Phase 27 decisions and its PR (newest; where it differs from anything below, this wins)
+- **Phase 24 is done** (step 10 is superseded by Phase 27). **Phase 25 is merged (PR #48) and live;** Karlos's signed-in checks on live are still open.
+- **Karlos's decisions for Phase 27 (4 Dec 2026):**
+  - Sign-in is work email and password first, PIN second.
+  - New and forgotten passwords come from the Staff page buttons (Make temporary password, Reset password).
+  - Passwords need at least 8 characters, and the common ones are refused: the SecLists 10k list, checked by the server only.
+  - A temporary password is removed after 5 wrong tries and runs out after 48 hours.
+  - Sign-in changes in History are for general managers and the admin only, in the database as well as on screen.
+  - The first round on live goes through the Staff page: the admin sets each manager's work email and makes their temporary password, then the managers do the same for their staff. `scripts/issue-passwords.mjs` is a fallback only.
+  - Phase 27 ships before Phase 26.
+- **Later idea, not built:** "Forgot password" emailing a reset to the work email, once email sending is set up.
+- **Phase 27's PR is open;** every live step waits for Karlos's OK by name (`phase-27.md`, section 21).
+
+## 4 Dec 2026: Phase 24 live, Phase 25 PR open
 - **Phase 24 (onboarding) is merged and live.** PR #47 merged at `cd18c28`. Live steps 1 to 9 were done on 4 Dec 2026 (NZ time): both migrations applied, the three PIN functions deployed, production deployed, a setup code proved on live by Karlos, and every PIN except the admin's cleared (8 logins now show Not set up; the admin is unchanged). **Still to do: step 10,** Karlos signs in as the admin and gives RJ and Tracy their setup codes. Phase 24's done note waits for that.
 - **Karlos's decisions of 4 Dec 2026:**
   - PRs are opened and merged in phase order (Phase 25 before Phase 26).

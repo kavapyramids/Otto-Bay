@@ -24,7 +24,8 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 // The shared CORS (any origin: the caller proves who they are with a bearer token, not cookies) and reply, which tells
 // no browser or proxy to keep a copy (a new PIN is in it).
 import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { emailKey, newTempPassword, passwordProblem, passwordSecret } from '../_shared/password.ts'
+import { serverPasswordProblem } from '../_shared/common-passwords.ts'
+import { emailKey, newTempPassword, passwordSecret } from '../_shared/password.ts'
 import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type TempKind } from './logic.ts'
 
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
@@ -220,7 +221,7 @@ async function passwordPin(admin: SupabaseClient, req: Request, staffId: string,
 async function changePassword(admin: SupabaseClient, req: Request, staffId: string, session: string | null, oldPassword: string, newPassword: string, token: string | null, adminKey: string, pepper: string): Promise<Record<string, never>> {
   const { data: row, error: emailError } = await admin.from('staff_emails').select('work_email').eq('staff_id', staffId).maybeSingle()
   adminOk(emailError, 'read work email')
-  const problem = passwordProblem(newPassword, { email: (row as { work_email: string } | null)?.work_email ?? null })
+  const problem = serverPasswordProblem(newPassword, { email: (row as { work_email: string } | null)?.work_email ?? null })
   if (problem) throw new Refused(problem)
   const address = await robotChecked(req, token, adminKey)
   const { data, error } = await admin.rpc('password_change', {

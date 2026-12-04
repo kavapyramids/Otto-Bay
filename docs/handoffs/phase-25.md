@@ -447,3 +447,7 @@ Rolling back: there is no down migration. If the app has to go back before the d
 - Tapping a bay both selects its section and marks that bay. Still open: should a tap on an empty bay only select the section, or also mark the bay as now? Not yet answered.
 - Moving is one bay per tap, and the arrow is off when a move would overlap another section or change nothing.
 - Escape folds the phone sheet only when focus is inside it.
+
+## Phase 25 done (4 Dec 2026)
+- Merged as PR #48 (`965129f`) and live.
+- Still open: Karlos's own signed-in checks on live.

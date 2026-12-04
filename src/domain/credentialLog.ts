@@ -4,8 +4,8 @@ import type { Staff } from './types.ts'
 
 /**
  * Sign-in changes for the History page (review fix C3): temporary passwords, own passwords chosen, PIN resets and
- * removals, and sign-ins unlocked, in plain words with who and when. Managers, general managers and the admin only (canManageStaff, as the
- * Staff page). Never on the board's activity feed (domain/activity.ts leaves these actions out). Nothing secret is ever
+ * removals, and sign-ins unlocked, in plain words with who and when. General managers and the admin only (canSeeSignInChanges, and the
+ * database's rule on task_log). Never on the board's activity feed (domain/activity.ts leaves these actions out). Nothing secret is ever
  * in a log entry: only who, whose login and when.
  */
 export interface CredentialLine {

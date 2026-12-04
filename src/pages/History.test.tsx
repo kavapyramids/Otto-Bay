@@ -106,9 +106,9 @@ describe('Sign-in changes on History (review fix C3)', () => {
   ]
   const loadHistory = async () => ({ rows: [row(1)], more: false })
 
-  it('managers, general managers and the admin see them, in plain words with who and when', async () => {
-    for (const who of ['rj', 'tracy']) {
-      setup(who, { loadHistory } as never, false, '/history', STAFF, log)
+  it('general managers and the admin see them, in plain words with who and when (Karlos, 4 Dec 2026)', async () => {
+    for (const who of ['rj', ADMIN.id]) {
+      setup(who, { loadHistory } as never, false, '/history', [...STAFF, ADMIN], log)
       await userEvent.click(await screen.findByText(/^Sign-in changes, last 7 days/))
       const list = await screen.findByRole('list', { name: 'Sign-in changes' })
       expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(["Fri 4 Dec 2026, 2:00 pm RJ reset Rosie's password"])
@@ -116,8 +116,8 @@ describe('Sign-in changes on History (review fix C3)', () => {
     }
   })
 
-  it('nobody else does', async () => {
-    for (const who of ['rosie', 'eyad']) {
+  it('nobody else does, a branch manager included', async () => {
+    for (const who of ['tracy', 'rosie', 'eyad']) {
       setup(who, { loadHistory } as never, false, '/history', STAFF, log)
       await screen.findByRole('article')
       expect(screen.queryByText(/Sign-in changes/)).toBeNull()

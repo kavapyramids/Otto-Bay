@@ -1,6 +1,6 @@
 # Phase 27 plan: work email and password first, PIN second
 
-Status: plan, updated with Karlos's decisions of 4 Dec 2026 (section 25, including the three later ones, 11 to 13). Slices 1 to 4 (the database with the review fixes of section 14a, `_shared/password.ts`, `pin-sign-in`, `manage-staff`) are built on the branch and proved on the dev server's local stack; nothing is applied to live or deployed. Phase 27 ships before Phase 26.
+Status: built on the branch, with Karlos's decisions of 4 Dec 2026 (section 25, including the three later ones, 11 to 13, and the second round in section 30). Slices 1 to 4 (the database with the review fixes of section 14a, `_shared/password.ts`, `pin-sign-in`, `manage-staff`) are built on the branch and proved on the dev server's local stack; nothing is applied to live or deployed. Phase 27 ships before Phase 26.
 
 ## 1. Goal
 
@@ -73,12 +73,12 @@ New file `supabase/functions/_shared/password.ts` (a new file, so `forgot-pin` d
 `passwordProblem(password, { email, temporary? }): string | null` returns the words to show, or null:
 - 8 to 64 characters.
 - Not all digits (so it can never be mistaken for a PIN).
-- Not on a short denylist of common passwords (a few dozen, kept in the file).
+- Not a common password: the SecLists 10k list cut to entries of 8 or more characters, plus the app's own names and the demo password (2,163 entries, `_shared/common-passwords.ts`). Only the server checks it (`serverPasswordProblem`); the app's `passwordProblem` runs the other rules and shows the server's refusal for this one (Karlos, 4 Dec 2026).
 - Not the shape of a temporary password (a list fruit followed by digits).
 - Not the part of the work email before the @.
 - Not the same as the temporary password (the function checks it in words; the database also checks the hash, see section 13).
 
-Plus `TEMP_FRUIT`, `TEMP_DIGITS` (4), `newTempPassword()` and `PASSWORD_MAX`. The durations are not here; they are in the database (section 6). No length-only "strength meter": the denylist and the length rule are enough here.
+Plus `TEMP_FRUIT`, `TEMP_DIGITS` (4), `newTempPassword()` and `PASSWORD_MAX`. The durations are not here; they are in the database (section 6). No length-only "strength meter": the common-password list and the length rule are enough here. `PASSWORD_MIN` is 8 (Karlos, 4 Dec 2026).
 
 ## 8. The first-time step
 
@@ -216,6 +216,8 @@ As built (slices 3 and 4, 4 Dec). Every reply below is JSON; refusals are `400 {
 
 ## 17. The script: `scripts/issue-passwords.mjs` (Karlos runs it, nobody else)
 
+**A fallback only (Karlos, 4 Dec 2026):** the first round on live goes through the Staff page (section 21); the script is for when that can't be used.
+
 ```
 node --env-file=.env.local scripts/issue-passwords.mjs --project <ref> --pepper-sha256 <digest> --list <private list> --out <private file> [--reissue <login> ...] [--dry-run]
 ```
@@ -272,7 +274,7 @@ One branch (`phase-27-password-sign-in`), one PR.
 
 ## 21. Live steps, in order
 
-Every step needs Karlos's OK, given by name for that step. Claude's steps go only through the Supabase MCP (`execute_sql` for read-only checks and for a rollback, `apply_migration`, `deploy_edge_function`) and the Vercel MCP (`create_deployment`, and the Vercel MCP's promote for a rollback); no Supabase CLI command touches live in any step or rollback (no `supabase migration repair` either). Karlos's own `issue-passwords.mjs` commands (step 6) are the only terminal step.
+Every step needs Karlos's OK, given by name for that step. Claude's steps go only through the Supabase MCP (`execute_sql` for read-only checks and for a rollback, `apply_migration`, `deploy_edge_function`) and the Vercel MCP (`create_deployment`, and the Vercel MCP's promote for a rollback); no Supabase CLI command touches live in any step or rollback (no `supabase migration repair` either). No step needs a terminal: the first round goes through the Staff page (steps 6 to 10). `scripts/issue-passwords.mjs` is kept as a fallback only (section 17), for when the Staff page can't be used.
 
 **Order and rollback order.** Database first (step 2), then the functions (step 3), then the app (step 4): each needs the one before. Once the functions or the app are live, roll back in the opposite order: the app (step 4's rollback), then the functions (step 3's), then the database (step 2's), because the new functions call the new database functions.
 
@@ -285,12 +287,13 @@ Every step needs Karlos's OK, given by name for that step. Claude's steps go onl
 | 3 | Deploy `pin-sign-in` then `manage-staff` with `deploy_edge_function`, each with its `index.ts`, `logic.ts` and the `_shared/` files it imports (`guard.ts`, `password.ts`, `common-passwords.ts`); `pin-sign-in` keeps `verify_jwt` false, `manage-staff` true. `forgot-pin` and `send-alerts` are unchanged and not redeployed. | Claude, Karlos's OK | the admin's PIN sign-in still works (Karlos); both functions list the new version | `deploy_edge_function` again with the same files from `main` before the merge (the previous versions) |
 | 4 | Karlos merges; then a production deployment of `main` with the Vercel MCP `create_deployment` (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, target `production`). | Karlos merges; Claude deploys, Karlos's OK | `/`, `/office`, `/groomer` load; sign-in shows Work email and Password | promote the previous production deployment through the Vercel MCP |
 | 5 | Admin smoke test: PIN view, sign in, Profile shows the old-PIN form. | Karlos | works | as step 4 |
-| 6 | Karlos puts the first manager's line (`<login>,<work email>`) in his private list (outside every git repository, not in OneDrive), then in PowerShell in the project folder: `$env:PIN_PEPPER = (Get-Content '<path to your saved pepper>' -Raw).Trim()`; `node --env-file=.env.local scripts/issue-passwords.mjs --project <project ref> --pepper-sha256 <digest from supabase secrets list> --list <private list> --out <private out file> --dry-run`; if it shows "would issue <login>", the same without `--dry-run`; then `Remove-Item Env:PIN_PEPPER`. | Karlos only | out file has one new line; terminal shows "issued <login>" and "1 issued" | To give a new one: Karlos reruns with `--reissue <login>` (the old one stops). To take it away instead: Claude, with Karlos's OK, deletes that person's temporary row with `execute_sql`: `delete from private.staff_passwords where temporary and staff_id = (select id from public.staff where login = '<login>');` |
-| 7 | Read-only: one `staff_passwords` row, `temporary = true`, `set_at` now (expires in 48 hours); one work email stored. | Claude | as listed | none |
-| 8 | Karlos gives the manager the email and temporary password (read out or shown, not messaged); the manager does the first-time step within 48 hours. | Karlos, manager | signs in | Karlos reissues |
-| 9 | Read-only: that row has `temporary = false`; PIN set if they chose one. | Claude | as listed | none |
-| 10 | Others, one at a time, as work emails arrive (repeat 6 to 9), or Tracy and RJ use Make temporary password on the Staff page. | Karlos | per person | per person |
-| 11 | Two different people sign in at the yard early, so the yard's address counts as trusted. | staff | trusted count | none |
+| 6 | Karlos, signed in as the admin, on the Staff page: for each manager (RJ and the branch managers) he sets their work email, taps **Make temporary password** and passes it on (read out or shown, not messaged). The admin can do both for a general manager and a branch manager (proved in pgTAP section 16 and the local proof). | Karlos | each row shows "Temporary password until ..."; History's Sign-in changes lists "Karlos (KP) made a temporary password for ..." | To give a new one: **Make a new temporary password** on their row (the old one stops). To take it away instead: Claude, with Karlos's OK, deletes that person's temporary row with `execute_sql`: `delete from private.staff_passwords where temporary and staff_id = (select id from public.staff where login = '<login>');` |
+| 7 | Each manager does the first-time step within 48 hours (work email, the temporary password, a password of their own, a PIN if they want one). | managers | they sign in | Make a new temporary password |
+| 8 | Read-only: each manager's `staff_passwords` row has `temporary = false`; PIN set if they chose one; their work emails stored. | Claude | as listed | none |
+| 9 | The managers do the same for their own staff on the Staff page (work email, Make temporary password, pass it on); each person does the first-time step within 48 hours. | managers, staff | per person | per person |
+| 10 | Two different people sign in at the yard early, so the yard's address counts as trusted. | staff | trusted count | none |
+
+`scripts/issue-passwords.mjs` stays as a fallback only (section 17): Karlos runs it himself, never Claude, if the Staff page can't be used for someone.
 
 **Step 2 rollback** (only once the app and functions are rolled back, or before step 3), with Karlos's OK.
 
@@ -304,13 +307,13 @@ Then one `execute_sql` call holding one transaction, in this order:
 4. Restore `public.set_work_email` with `create or replace`, its text exactly as in `20261206000000_feedback.sql` (its grants stay).
 5. `grant execute on function public.issue_setup_code(uuid, text) to authenticated;`
 6. `select cron.unschedule('remove-old-temp-passwords');`
-7. Drop the 24 new functions, then the table: `public.password_sign_in`, `public.password_first_use`, `public.password_change`, `public.password_pin_check`, `public.password_pin_confirm`, `public.remove_my_pin`, `public.issue_temp_password`, `public.password_states`, `public.clear_pin`, `public.make_temp_password`, `public.unlock_sign_in`, `public.my_sign_in_ways`, `private.password_check`, `private.drop_pin`, `private.record_sign_in`, `private.temp_password_wrong`, `private.password_account`, `private.password_usable`, `private.email_budget_closed`, `private.remove_old_temp_passwords`, `private.password_salt`, `private.temp_password_wrong_limit`, `private.temp_password_removed_after`, `private.temp_password_expires_after` (each with its argument types, as in the migration); then `drop table private.staff_passwords;`.
+7. Drop the 24 new functions, then the table: `public.password_sign_in`, `public.password_first_use`, `public.password_change`, `public.password_pin_check`, `public.password_pin_confirm`, `public.remove_my_pin`, `public.issue_temp_password`, `public.password_states`, `public.clear_pin`, `public.make_temp_password`, `public.unlock_sign_in`, `public.my_sign_in_ways`, `private.password_check`, `private.drop_pin`, `private.record_sign_in`, `private.temp_password_wrong`, `private.password_account`, `private.password_usable`, `private.email_budget_closed`, `private.remove_old_temp_passwords`, `private.password_salt`, `private.temp_password_wrong_limit`, `private.temp_password_removed_after`, `private.temp_password_expires_after` (each with its argument types, as in the migration); then `drop policy "sign-in changes for gm and admin" on public.task_log;` and `drop table private.staff_passwords;`.
 
 Then remove the migration's row from the migration list in the same call: `delete from supabase_migrations.schema_migrations where version = '20261214000000';`. The `log_action` values `temp_password`, `password_set` and `sign_in_unlocked` stay (Postgres can't drop an enum value; unused, they do nothing). Every password and temporary password made since step 2 is gone with the table; work emails set since step 2 stay. `pin_tries` rows the new code kept for a day are trimmed to the old hour by the restored `pin_tries_over` on its next run.
 
 ## 22. Risks and accepted risks
 
-- A first or replacement password comes from Karlos's script or from Tracy or RJ's button (decision 13). A manager who taps the button for someone holds that person's temporary password until it is passed on: whoever holds it can set the account up. Same trust as the setup codes it replaces.
+- A first or replacement password comes from the Staff page button (the admin for managers, then the managers for their staff; decision 13), or from Karlos's script as a fallback. A manager who taps the button for someone holds that person's temporary password until it is passed on: whoever holds it can set the account up. Same trust as the setup codes it replaces.
 - With 48 hours, a temporary password not used in time needs a new one, and nothing makes one automatically (decision 11).
 - A guessed temporary password sets up someone's account. Kept small by 4 digits, the void rule and 48 hours.
 - **5 wrong tries (decision 12) make voiding easier.** Anyone who knows a work email can void that person's temporary password with 5 wrong tries (it was 10). Accepted: Karlos or a manager makes a new one. The count is on the row and doesn't fall with time, so the person's own typos add up too (5 over the 48 hours voids it).
@@ -332,18 +335,15 @@ Accepted in review round two (4 Dec, section 28):
 Accepted in the Phase 27 fix round (section 29):
 
 - **The daily caps are a one-day lock-out lever from outside.** Anyone outside the yard who knows a work email can spend its 100 wrong tries a day for the untrusted group, and that person then can't sign in from any address outside the yard until the day is up (at the yard their trusted group still works). A login's own 50 a day (`staff:<id>`) can only be spent from that login's own session. **Unlock sign-in on the Staff page clears both** at once; it leaves the address limits alone, so it frees no attacker's address.
-- **Every staff member can read the sign-in-change rows directly.** History's "Sign-in changes" is a UI gate (managers, general managers, the admin); the `task_log` rows behind it (who, whose login, when: temporary passwords, resets, unlocks; nothing secret) are readable by any signed-in staff member, as all history is. A restrictive policy is open question 2 (section 28) for Karlos.
-- **The common-password blocklist is a starter list** (about 80 entries) until Karlos approves fetching the SecLists 10k list (open question 1, section 28).
 - **Set PIN with the password: a moment between setting the PIN and checking again.** `manage-staff` sets the PIN on the Auth login, then `public.password_pin_confirm` checks the password is still theirs and drops the PIN if not (a Reset password landed in between). For the milliseconds between the two calls the new PIN works; and if the confirm call itself fails (the database unreachable), the reply is an error and the PIN stays, as it would have before this fix. A manager's Reset PIN clears it.
 
 ## 23. Not in this phase / later
 
-- Forgot password by email, once email is set up.
+- **Forgot password by email** (a later idea, not built): "Forgot your password?" emails a reset to the work email, once email sending is set up. Until then it says to ask Tracy or RJ.
 - Code sign-in should not let someone skip choosing a password while they are not set up.
 - Automatic fresh temporary passwords: decided not built (decision 11).
 - **The later tidy** (one migration and a function redeploy, its own PR): drop `issue_setup_code` and the setup rows of `pin_reset_tokens`; remove `forgot-pin`'s `setup`, `request` and `reset` actions (Forgot PIN by email), the `/reset-pin` route and `src/pages/ResetPin.tsx` with its tests; `legacyPin` and `p_legacy_pin` (always null since Phase 24). The app screens for setup codes went in this phase.
 - `scripts/check-setup-code.mjs` and `scripts/check-clear-pins.mjs` are retired in this phase (section 28).
-- Whether staff history rows about sign-in changes should be readable by managers only in the database (section 28, C3).
 
 ## 24. Questions for Karlos
 
@@ -496,10 +496,10 @@ Real paths compared (`realpathSync.native` of the parent folder plus the file na
 - **Screenshots** (`docs/handoffs/screens/phase-27/`, desktop and phone, demo build): `temp-password` (retaken: the read-out line), `replace-temp` (the replace confirm), `reset-password` (the new words), `remove-pin` (Profile's Remove my PIN), `history-sign-in` (Sign-in changes on History).
 
 ### Open questions for Karlos
-1. **B1:** may Claude download the SecLists 10k list (about 80 KB, MIT) to fill `common-passwords.ts`? Until then the starter list stands.
-2. **C3:** should staff history rows about sign-in changes be readable by managers only in the database (a new `task_log` policy), or is the UI gate enough?
+1. **B1:** answered 4 Dec: yes, the SecLists 10k list (section 30).
+2. **C3:** answered 4 Dec: in the database, for general managers and the admin only (section 30).
 3. **A8:** the daily caps also apply to work email and PIN and to Change PIN. Fine?
-4. **B1:** the 10-character minimum was the advisor's call: confirm or change `PASSWORD_MIN`.
+4. **B1:** answered 4 Dec: 8 characters (section 30).
 
 ## 29. Fix round (4 Dec 2026): Unlock sign-in, Set PIN re-check, work email dead end, script paths
 
@@ -518,3 +518,14 @@ On `phase-27-password-sign-in`, nothing merged, nothing live. The migration was 
 - **`scripts/check-password-sign-in.mjs`**, functions served from a scratch env file in `/tmp` (made-up pepper, Turnstile's always-pass test secret; deleted afterwards): **53 passed, 0 failed**, including the new Unlock sign-in check (a work email whose hourly budget is spent refuses the right password; after Unlock it signs in, and the 30 rows stay, keyless).
 - **App checks** (`check.sh all` at `6a28b26`): typecheck pass; lint 0 errors, 6 known warnings; unit 1275 passed; build pass; e2e 218 passed, 8 skipped, 0 failed (new: RJ unlocks Tracy's sign-in and History lists it).
 - **Not proved end to end:** `password_pin_confirm` dropping a PIN after a real Reset password race through the functions (the race can't be timed from outside; pgTAP proves the database side, and the happy path runs in the local proof).
+
+## 30. Karlos's decisions of 4 Dec 2026 (second round), as built
+
+On `phase-27-password-sign-in`, nothing merged, nothing live. The migration was still unapplied, so it was changed in place, pgTAP first.
+
+- **8 characters.** `PASSWORD_MIN` is 8 (`_shared/password.ts`); the rule words, the demo store and the tests follow from it.
+- **The SecLists 10k common-password list.** Downloaded once from its official GitHub repo into a scratch folder outside the repo, read as data only. `_shared/common-passwords.ts` keeps printable-ASCII lines of 8 or more characters, lower-cased, without repeats (2,087 entries), plus the earlier starter entries not already in it, the demo password among them (76): **2,163 entries, about 30 KB**. The header names the source (path, commit and blob), the download date and carries the MIT licence. Only the server checks it (`serverPasswordProblem`, used by `pin-sign-in` and `manage-staff`); the app and the demo store never import the file (a unit test checks every `src/` file, and the built bundle was searched for a list entry), so the demo takes a common password and the app shows the server's refusal on a real board.
+- **Sign-in changes are for general managers and the admin.** History shows them only to RJ and the admin (`canSeeSignInChanges`), and a restrictive `task_log` policy, "sign-in changes for gm and admin", keeps the `temp_password`, `password_set`, `pin_reset` and `sign_in_unlocked` rows from everyone else in the database (Realtime follows it; writes are unaffected; the role is read once per query, as the existing rule does). The `pin_reset` rows already on live from Phase 24 are hidden from other staff too, as intended. pgTAP section 15. The demo store has every row, so the History check is its only gate.
+- **The first round on live uses the Staff page.** Section 21's steps 6 to 10: the admin sets each manager's work email and makes their temporary password, the managers do the first-time step within 48 hours, a read-only check, the managers do the same for their staff, and two people sign in at the yard early. `scripts/issue-passwords.mjs` stays as a fallback only. The admin can do both for a general manager and a branch manager as built (pgTAP section 16; the local proof does it through `manage-staff`); nothing needed fixing.
+- **Change password on Profile** already exists (section 11). **Forgot password by email** is recorded as a later idea, not built (section 23).
+- **Also decided:** password first, the Staff page buttons, 5 tries, 48 hours, and Phase 27 before Phase 26 (all as in section 25).

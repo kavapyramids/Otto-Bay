@@ -843,5 +843,39 @@ update auth.users set encrypted_password = pg_temp.bf('pin-lou'), raw_app_meta_d
 select is(pg_temp.email(1, 17, null), 'ok', 'someone with a PIN can have it cleared');
 select is((select work_email from public.staff_emails where staff_id = pg_temp.id(17)), null, 'and it is cleared');
 
+-- 15. Sign-in changes in the log are for general managers and the admin only (Karlos, 4 Dec 2026) -----------------------
+-- Four sign-in changes and one ordinary row about Rosie, and a sign-in change and an ordinary row about the admin.
+insert into public.task_log (staff_id, action, target_staff_id, note)
+select pg_temp.id(s), a::public.log_action, pg_temp.id(t), 'c15'
+from (values (2, 'temp_password', 4), (4, 'password_set', 4), (2, 'pin_reset', 4), (2, 'sign_in_unlocked', 4),
+             (2, 'staff_changed', 4), (7, 'pin_reset', 7), (1, 'staff_changed', 7)) v (s, a, t);
+create function pg_temp.c15(n int) returns int language sql as $$
+  select pg_temp.val_claims(jsonb_build_object('sub', pg_temp.id(n), 'role', 'authenticated'),
+    'select count(*) from public.task_log where note = ''c15''')::int $$;
+select is(pg_temp.c15(4), 1, 'a groomer sees only the ordinary row about Rosie');
+select is(pg_temp.c15(5), 1, 'so does sales');
+select is(pg_temp.c15(2), 1, 'so does a branch manager');
+select is(pg_temp.c15(1), 5, 'a general manager sees the sign-in changes too, and still nothing about the admin');
+select is(pg_temp.c15(7), 7, 'the admin sees everything');
+select is((select permissive || ' ' || cmd from pg_policies where schemaname = 'public' and tablename = 'task_log'
+           and policyname = 'sign-in changes for gm and admin'), 'RESTRICTIVE SELECT', 'the new rule only narrows reads');
+select is(pg_temp.val_claims(jsonb_build_object('sub', pg_temp.id(2), 'role', 'authenticated'),
+  'select count(*) from public.task_log where note = ''c15'' and action = ''staff_changed'''), '1',
+  'ordinary rows still read the same for a branch manager');
+
+-- 16. The first round on live: the admin sets each manager's work email and makes their temporary password on the
+-- Staff page (Karlos, 4 Dec 2026). Ruth is a general manager with only a PIN; Max is a branch manager with no email now.
+insert into auth.users (id, email, created_at, encrypted_password, raw_app_meta_data)
+values (pg_temp.id(18), 'pw18@example.com', now(), pg_temp.bf('pin-pw18'), '{"provider":"email","pin_hmac":true}');
+insert into public.staff (id, login, name, role, rank, active) values (pg_temp.id(18), 'pw18', 'Ruth', 'gm', 3, true);
+select is(pg_temp.email(7, 18, 'ruth@example.com'), 'ok', 'the admin sets a general manager''s work email');
+select is(pg_temp.email(7, 3, 'max.first@example.com'), 'ok', 'and a branch manager''s');
+select is(pg_temp.make(7, 18, pg_temp.sec('tmp-ruth'), pg_temp.hx('ruth')), 'ok', 'then makes the general manager a temporary password');
+select is(pg_temp.make(7, 3, pg_temp.sec('tmp-max'), pg_temp.hx('max')), 'ok', 'and the branch manager');
+select is(pg_temp.sign('ruth@example.com', pg_temp.sec('tmp-ruth'), 'ip-r16'), '(first_time,,)', 'Ruth''s opens the first-time step');
+select is(pg_temp.sign('max.first@example.com', pg_temp.sec('tmp-max'), 'ip-r16'), '(first_time,,)', 'so does Max''s');
+select is((select count(*)::int from public.task_log where staff_id = pg_temp.id(7) and action = 'temp_password'
+           and target_staff_id in (pg_temp.id(18), pg_temp.id(3))), 2, 'both logged as the admin''s');
+
 select * from finish();
 rollback;

@@ -5,7 +5,8 @@
  */
 
 import { isNewPin, isSignInPin, isWeakPin, NEW_PIN_SHAPE, PIN_LENGTH, PIN_TAKEN, readToken, readWorkEmail, TOO_MANY_TRIES, WEAK_PIN } from '../_shared/guard.ts'
-import { passwordProblem, readPassword } from '../_shared/password.ts'
+import { serverPasswordProblem } from '../_shared/common-passwords.ts'
+import { readPassword } from '../_shared/password.ts'
 
 export type Role = 'groomer' | 'sales' | 'manager' | 'gm'
 
@@ -123,7 +124,7 @@ export function readRequest(body: unknown): StaffRequest | string {
     const oldPassword = readPassword(b.oldPassword)
     if (oldPassword === null) return WRONG_PASSWORD
     // The work email rule is checked again in index.ts, which knows their email.
-    const problem = passwordProblem(b.newPassword, { email: null })
+    const problem = serverPasswordProblem(b.newPassword, { email: null })
     if (problem) return problem
     return { action: 'change_password', oldPassword, newPassword: b.newPassword as string, captchaToken }
   }

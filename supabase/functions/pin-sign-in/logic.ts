@@ -5,7 +5,8 @@
  */
 
 import { isNewPin, isSignInPin, isWeakPin, NEW_PIN_SHAPE, PIN_TAKEN, readWorkEmail, WEAK_PIN } from '../_shared/guard.ts'
-import { passwordProblem, readPassword } from '../_shared/password.ts'
+import { serverPasswordProblem } from '../_shared/common-passwords.ts'
+import { readPassword } from '../_shared/password.ts'
 
 /** A sign-in request: the PIN, and the work email when they chose "Sign in with your work email instead". */
 export interface SignIn {
@@ -70,7 +71,7 @@ const weak = (code: 'weak_password' | 'weak_pin', message: string): Refusal => (
 /**
  * Reads a password request (its robot-check token is checked first). null when the body has no password: a PIN
  * request, read by readSignIn. WRONG (not counted) for an email or password that can be nobody's. With newPassword it
- * is the first-time step: the new password must pass passwordProblem (and isn't the first-time one) and a chosen PIN
+ * is the first-time step: the new password must pass serverPasswordProblem (and isn't the first-time one) and a chosen PIN
  * the new-PIN rules, each refused with words before the database is asked. newPin missing, null or '' skips the PIN.
  */
 export function readPasswordRequest(body: unknown): PasswordRequest | Refusal | null {
@@ -80,7 +81,7 @@ export function readPasswordRequest(body: unknown): PasswordRequest | Refusal | 
   const password = readPassword(b.password)
   if (!email || !password) return WRONG
   if (!('newPassword' in b)) return { kind: 'password', email, password }
-  const problem = passwordProblem(b.newPassword, { email, temporary: password })
+  const problem = serverPasswordProblem(b.newPassword, { email, temporary: password })
   if (problem) return weak('weak_password', problem)
   const newPin = b.newPin === undefined || b.newPin === null || b.newPin === '' ? null : b.newPin
   if (newPin !== null && !isNewPin(newPin)) return weak('weak_pin', NEW_PIN_SHAPE)

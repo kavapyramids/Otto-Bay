@@ -891,3 +891,12 @@ grant execute on function public.unlock_sign_in(uuid, text) to authenticated;
 -- Review fix A4: nothing in the app or the Edge Functions calls issue_setup_code any more (forgot-pin included), so a
 -- signed-in caller can't either. The function itself goes in the later tidy (docs/handoffs/phase-27.md section 23).
 revoke execute on function public.issue_setup_code(uuid, text) from authenticated;
+
+-- Sign-in changes in the log (temporary passwords, own passwords chosen, PIN resets and removals, sign-ins unlocked)
+-- are for general managers and the admin only (Karlos, 4 Dec 2026), in the database as well as on History. A
+-- restrictive rule, so it only narrows "staff can read" (which keeps rows about the admin from everyone else). The
+-- role is read once per query, as that rule does; action is compared as text because sign_in_unlocked is new in this
+-- migration. Reads only: the write functions log as before, and Realtime follows the same rules.
+create policy "sign-in changes for gm and admin" on public.task_log as restrictive for select to authenticated
+  using (action::text not in ('temp_password', 'password_set', 'pin_reset', 'sign_in_unlocked')
+         or (select private.my_role()) in ('gm', 'admin'));

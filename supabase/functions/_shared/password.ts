@@ -1,19 +1,16 @@
 /**
  * The password rules (Phase 27, docs/handoffs/phase-27.md sections 6 and 7): the words for a refused password, the
  * temporary ("first-time") password's format, and the peppered secret the database stores a bcrypt hash of.
- * Imported by pin-sign-in and manage-staff (and later the app and scripts/issue-passwords.mjs). Not by forgot-pin, so
- * a change here never needs it redeployed. No Deno globals here, so Vitest tests it.
+ * Imported by pin-sign-in, manage-staff, the app and scripts/issue-passwords.mjs. Not by forgot-pin, so a change here
+ * never needs it redeployed. No Deno globals here, so Vitest tests it. The common-password list is not here: it is in
+ * common-passwords.ts, which only the functions import (serverPasswordProblem), so it stays out of the app's bundle.
  * The durations and the 5-wrong-tries rule are not here: they live in the database (private.temp_password_*).
  */
 
-import { COMMON_PASSWORDS } from './common-passwords.ts'
 import { pinPassword } from './guard.ts'
 
-/**
- * The shortest password of their own (review fix B1: 10, was 8). The advisor's call, pending Karlos's OK
- * (docs/handoffs/phase-27.md section 22). The one place for it: every rule line and refusal reads it.
- */
-export const PASSWORD_MIN = 10
+/** The shortest password of their own (Karlos, 4 Dec 2026: 8). The one place for it: every rule line and refusal reads it. */
+export const PASSWORD_MIN = 8
 export const PASSWORD_MAX = 64
 
 /** How many numbers follow the fruit (Karlos, 4 Dec 2026). 30 fruit x 10^4 is 300,000 temporary passwords. */
@@ -25,9 +22,6 @@ export const TEMP_FRUIT: readonly string[] = [
   'kiwi', 'kumquat', 'lemon', 'lime', 'lychee', 'mandarin', 'mango', 'melon', 'nectarine', 'orange',
   'papaya', 'peach', 'pear', 'persimmon', 'pineapple', 'plum', 'quince', 'raspberry', 'tamarillo', 'tangelo',
 ]
-
-/** Common passwords (lower case), from the bundled list in common-passwords.ts. */
-const COMMON: ReadonlySet<string> = new Set(COMMON_PASSWORDS)
 
 /** The rules in one line, for the screens that ask for a new password (first-time step, Profile). */
 export const PASSWORD_RULES = `At least ${PASSWORD_MIN} characters. Not only numbers, not a common password, not your work email, and not a fruit and numbers like a first-time password.`
@@ -54,13 +48,13 @@ const length = (text: string) => [...text.normalize('NFC')].length
 /**
  * The words for a password someone wants as their own, or null when it is fine. `email` is their work email (the
  * part before the @ is refused); `temporary` the first-time password they are replacing (the database also checks it).
+ * Every rule but the common-password list: the server adds that (serverPasswordProblem in common-passwords.ts).
  */
 export function passwordProblem(password: unknown, { email, temporary }: { email: string | null; temporary?: string }): string | null {
   if (typeof password !== 'string' || length(password) < PASSWORD_MIN) return PASSWORD_WORDS.short
   if (length(password) > PASSWORD_MAX) return PASSWORD_WORDS.long
   if (/^[0-9]+$/.test(password)) return PASSWORD_WORDS.digits
   const lower = password.normalize('NFC').toLowerCase()
-  if (COMMON.has(lower)) return PASSWORD_WORDS.common
   if (isTempShaped(password)) return PASSWORD_WORDS.temp
   const work = email?.trim().toLowerCase()
   if (work && (lower === work || lower === work.split('@')[0])) return PASSWORD_WORDS.email

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
-import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSetCarStatus, displayName, isAdmin, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSeeSignInChanges, canSetCarStatus, displayName, isAdmin, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -34,6 +34,11 @@ describe('who can do what (plan section 4, role rules)', () => {
     // The History CSV goes to the same two people.
     expect(canExportHistory(who('tracy')) && canExportHistory(who('rj'))).toBe(true)
     for (const id of ['rosie', 'martin', 'tama', 'kiz', 'jean', 'eyad']) expect(canExportHistory(who(id))).toBe(false)
+  })
+
+  it('only RJ (general manager) and the admin see sign-in changes on History (Karlos, 4 Dec 2026)', () => {
+    expect(canSeeSignInChanges(who('rj'))).toBe(true)
+    for (const id of ['tracy', 'rosie', 'martin', 'tama', 'kiz', 'jean', 'eyad']) expect(canSeeSignInChanges(who(id))).toBe(false)
   })
 
   it('only Tracy and RJ can see the reports', () => {
@@ -299,7 +304,7 @@ describe('the KP admin login (Phase 13)', () => {
   it('can do everything any role can', () => {
     for (const action of ['createTask', 'startTask', 'claimTask', 'finishTask', 'editCars', 'viewReports', 'reprioritise', 'setShift'] as const)
       expect(can(ADMIN, action)).toBe(true)
-    for (const rule of [canRelease, canExportHistory, canManageStaff, canEditYards, canResetDemo]) expect(rule(ADMIN)).toBe(true)
+    for (const rule of [canRelease, canExportHistory, canManageStaff, canEditYards, canResetDemo, canSeeSignInChanges]) expect(rule(ADMIN)).toBe(true)
     for (const status of ['needs_groom', 'ready', 'sold', 'on_hold'] as const) expect(canSetCarStatus(ADMIN, status)).toBe(true)
     expect(canEdit(ADMIN, makeTask({ createdBy: 'rosie' }))).toBe(true)
     expect(canCancel(ADMIN, makeTask({ createdBy: 'rosie', status: 'in_progress' }))).toBe(true)

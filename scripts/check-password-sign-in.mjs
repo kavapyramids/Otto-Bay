@@ -5,8 +5,10 @@
 //   - Change password keeps this session and ends the others; Set a PIN with the password;
 //   - Reset PIN (clear_pin) is refused for someone with no password of their own;
 //   - Unlock sign-in lets a work email whose wrong-try budget is spent sign in again, changing no password;
-//   - the password rules (10 characters, the common-password list, the demo password) at the first-time step and in
-//     Change password, checked before anything is spent;
+//   - the password rules (8 characters, the SecLists common-password list, the demo password) at the first-time step
+//     and in Change password, checked before anything is spent; an uncommon 8-character password is taken;
+//   - the first round as on live: the admin sets a general manager's and a manager's work email and makes each a
+//     temporary password, which opens the first-time step;
 //   - Make temporary password and Reset password, with the rank, self and admin refusals; Reset password also removes
 //     the PIN; a second Make temporary password over a live one is refused (offering a replace) until a replace is
 //     asked for, which stops the old one; Add person with a work email;
@@ -184,9 +186,9 @@ try {
   check(same(unknown, wrong), 'an unknown email gets exactly the reply a wrong password gets', `${shape(unknown)} vs ${shape(wrong)}`)
 
   // The password rules are checked before anything is spent: the first-time password still works afterwards.
-  const weak = await Promise.all(['nine-char', 'password123', 'demo-password'].map((p) => firstStep(gina.email, ginaTemp, p, null)))
-  check(weak.every((r) => r.status === 400 && r.json?.code === 'weak_password') && /at least 10 characters/.test(weak[0].json?.message ?? '') && /common/.test(weak[1].json?.message ?? ''),
-    'the first-time step refuses 9 characters, a common password and the demo password', weak.map(shape).join(', '))
+  const weak = await Promise.all(['seven-c', 'password123', 'sunshine', 'demo-password'].map((p) => firstStep(gina.email, ginaTemp, p, null)))
+  check(weak.every((r) => r.status === 400 && r.json?.code === 'weak_password') && /at least 8 characters/.test(weak[0].json?.message ?? '') && weak.slice(1).every((r) => /common/.test(r.json?.message ?? '')),
+    'the first-time step refuses 7 characters, common passwords (one of 8 characters from the list) and the demo password', weak.map(shape).join(', '))
   check((await signIn(gina.email, ginaTemp)).json?.first_time === true, 'a refused new password leaves the first-time password working')
 
   // The first-time step, without a PIN (Gina) and with one (Rosa).
@@ -216,9 +218,16 @@ try {
   check(same(await signIn(gina.email, ginaOwn), wrong) && !!(await session(await signIn(gina.email, ginaNew))), 'the old password stops, the new one signs in')
   const badChange = await staffCall(ginaA, { action: 'change_password', oldPassword: 'not-mine-at-all', newPassword: newPassword() })
   check(badChange.status === 400 && /didn't match/.test(badChange.json?.error ?? ''), 'Change password with a wrong password now is refused')
-  const shortChange = await staffCall(ginaA, { action: 'change_password', oldPassword: ginaNew, newPassword: 'nine-char' })
-  check(shortChange.status === 400 && /at least 10 characters/.test(shortChange.json?.error ?? '') && !!(await session(await signIn(gina.email, ginaNew))),
-    'Change password refuses a new password under 10 characters and keeps the old one')
+  const shortChange = await staffCall(ginaA, { action: 'change_password', oldPassword: ginaNew, newPassword: 'seven-c' })
+  check(shortChange.status === 400 && /at least 8 characters/.test(shortChange.json?.error ?? '') && !!(await session(await signIn(gina.email, ginaNew))),
+    'Change password refuses a new password under 8 characters and keeps the old one')
+  const commonChange = await staffCall(ginaA, { action: 'change_password', oldPassword: ginaNew, newPassword: 'Sunshine' })
+  check(commonChange.status === 400 && /too common/.test(commonChange.json?.error ?? ''), 'Change password refuses a listed common password of 8 characters, in any case')
+  const eight = `z${randomBytes(6).toString('base64url').slice(0, 7)}`
+  const eightChange = await staffCall(ginaA, { action: 'change_password', oldPassword: ginaNew, newPassword: eight })
+  check(eightChange.status === 200 && !!(await session(await signIn(gina.email, eight))), 'Change password takes an uncommon password of exactly 8 characters', `HTTP ${eightChange.status}`)
+  const back = await staffCall(ginaA, { action: 'change_password', oldPassword: eight, newPassword: ginaNew })
+  check(back.status === 200, 'and back again', `HTTP ${back.status}`)
 
   // Set a PIN with the password.
   const ginaPin = goodPin()
@@ -287,6 +296,21 @@ try {
   check(onAdmin.status === 400 && onAdmin.json?.error === 'This login is managed by KP Enterprise.', 'nobody can reset the admin')
   const self = await staffCall(ginaC, { action: 'make_temp_password', staffId: gina.id, kind: 'reset' })
   check(self.status === 400 && self.json?.error === 'Use Change password on your Profile.', 'nobody resets their own password from the Staff page')
+
+  // The first round as on live: the admin (PIN sign-in) sets a general manager's and a manager's work email, as the
+  // Staff page does, and makes each a temporary password, which opens the first-time step.
+  const kayIn = await session(await pinIn(kay.pin))
+  const asKay = createClient(url, anonKey, { ...noSession, global: { headers: { Authorization: `Bearer ${kayIn}` } } })
+  for (const [name, role] of [['Gwen', 'gm'], ['Max', 'manager']]) {
+    const person = await makeLogin(name, role, { noEmail: true })
+    const email = `${person.login}@example.com`
+    const set = await asKay.rpc('set_work_email', { p_staff: person.id, p_email: email })
+    const temp = await staffCall(kayIn, { action: 'make_temp_password', staffId: person.id, kind: 'new' })
+    const opened = temp.status === 200 ? await signIn(email, temp.json?.temporaryPassword) : null
+    check(!!kayIn && !set.error && temp.status === 200 && opened?.json?.first_time === true,
+      `the admin sets a ${role === 'gm' ? 'general manager' : 'manager'}'s work email and makes a temporary password that opens the first-time step`,
+      set.error?.code ?? `HTTP ${temp.status}`)
+  }
 
   // Add person with a work email.
   const noEmail = await staffCall(ginaC, { action: 'add', name: `Ivo ${tag}`, role: 'sales' })

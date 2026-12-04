@@ -182,7 +182,7 @@ describe('the first-time step', () => {
 
   it('opens after the right temporary password, with the rules up front and the PIN optional', async () => {
     await reachFirstTime(async () => {})
-    expect(screen.getByText(/at least 10 characters/i)).toBeTruthy()
+    expect(screen.getByText(/at least 8 characters/i)).toBeTruthy()
     expect(screen.getByText(/set it up later in Profile/)).toBeTruthy()
     expect(screen.getByText('Next time, sign in with your email and password, or with your PIN.')).toBeTruthy()
     for (const name of ['New password', 'New password again'])

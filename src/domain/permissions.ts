@@ -54,6 +54,12 @@ export const canRelease = (staff: Staff): boolean => isBoss(staff)
 /** Groomers, Tracy (branch manager), RJ (GM) and the admin change yard layouts; sales can't (Karlos, 26 Nov, for the iPad trial). Same rule as save_yard_layout. */
 export const canEditYards = (staff: Staff): boolean => staff.role !== 'sales'
 
+/**
+ * Sign-in changes on History: RJ (general manager) and the admin only, not a branch manager (Karlos, 4 Dec 2026). The
+ * database's "sign-in changes for gm and admin" rule on task_log keeps those rows from everyone else too.
+ */
+export const canSeeSignInChanges = (staff: Pick<Staff, 'role'>): boolean => staff.role === 'gm' || isAdmin(staff)
+
 /** Only Tracy and RJ download the History CSV. */
 export const canExportHistory = (staff: Staff): boolean => isBoss(staff)
 

@@ -11,7 +11,7 @@ import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
 import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
 import { credentialLines } from '../domain/credentialLog.ts'
-import { canExportHistory, canManageStaff, staffName, visibleStaff } from '../domain/permissions.ts'
+import { canExportHistory, canSeeSignInChanges, staffName, visibleStaff } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { words } from '../lib/words.ts'
@@ -184,7 +184,7 @@ export default function History() {
       {/* A car that has left the yard keeps its damage notes (shown only when it has some). */}
       {filters.rego && !state.cars.some((c) => c.rego === filters.rego) && <CarNotes key={filters.rego} rego={filters.rego} inYard={false} hideWhenEmpty />}
 
-      {canManageStaff(me) && <SignInChanges />}
+      {canSeeSignInChanges(me) && <SignInChanges />}
 
       {failed && (
         <p role="alert" className="font-semibold text-alert">
@@ -251,8 +251,9 @@ export default function History() {
 }
 
 /**
- * Managers, general managers and the admin see who made temporary passwords, chose their own, and reset or removed
- * PINs (credentialLines), from the log the board already has: the last 7 days.
+ * General managers and the admin see who made temporary passwords, chose their own, and reset or removed PINs
+ * (credentialLines), from the log the board already has: the last 7 days. On a Supabase board the database sends
+ * those rows to nobody else; the demo store has everything, so this check is its only gate.
  */
 function SignInChanges() {
   const { state } = useApp()

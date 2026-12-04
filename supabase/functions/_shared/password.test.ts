@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { DEMO_PASSWORD } from '../../../src/data/seed.ts'
-import { COMMON_PASSWORDS } from './common-passwords.ts'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { COMMON_PASSWORDS, isCommonPassword, serverPasswordProblem } from './common-passwords.ts'
 import { pinPassword, readWorkEmail } from './guard.ts'
 import {
   emailKey,
@@ -23,10 +25,11 @@ describe('passwordProblem (the rules for a password of their own)', () => {
     for (const ok of ['harbour lights 7', 'Tui-sings-at-dawn', 'correct horse', 'x'.repeat(PASSWORD_MAX)]) expect(passwordProblem(ok, { email })).toBeNull()
   })
 
-  it('needs 10 to 64 characters, counted as characters, not bytes', () => {
-    expect(PASSWORD_MIN).toBe(10)
+  it('needs 8 to 64 characters, counted as characters, not bytes', () => {
+    expect(PASSWORD_MIN).toBe(8)
     expect(PASSWORD_MAX).toBe(64)
-    expect(passwordProblem('short1!xy', { email })).toBe('A password needs at least 10 characters.')
+    expect(passwordProblem('short1!', { email })).toBe('A password needs at least 8 characters.')
+    expect(passwordProblem('tui-8-ok', { email })).toBeNull()
     expect(passwordProblem('x'.repeat(65), { email })).toBe('A password can have at most 64 characters.')
     expect(passwordProblem('ā'.repeat(64), { email })).toBeNull()
     // A decomposed accent is normalised first, so it counts once.
@@ -38,13 +41,9 @@ describe('passwordProblem (the rules for a password of their own)', () => {
     expect(passwordProblem('5820391758203917', { email })).toBe("A password can't be only numbers.")
   })
 
-  it('refuses common passwords, whatever the case', () => {
-    for (const common of ['Password123', 'QWERTYUIOP', 'iloveyou123', 'ottobay123', 'Demo-Password']) expect(passwordProblem(common, { email })).toBe('That password is too common. Choose another.')
-  })
-
-  it('refuses the demo password and every entry of the bundled list (stored in lower case)', () => {
-    expect(passwordProblem(DEMO_PASSWORD, { email })).toBe('That password is too common. Choose another.')
-    for (const common of COMMON_PASSWORDS) expect(common).toBe(common.toLowerCase())
+  it('leaves the common-password list to the server (the app never loads it)', () => {
+    expect(passwordProblem('sunshine', { email })).toBeNull()
+    expect(serverPasswordProblem('sunshine', { email })).toBe('That password is too common. Choose another.')
   })
 
   it('refuses anything shaped like a temporary password (a fruit and numbers)', () => {
@@ -54,7 +53,7 @@ describe('passwordProblem (the rules for a password of their own)', () => {
   })
 
   it('refuses the part of the work email before the @, and the whole email', () => {
-    expect(passwordProblem('Rosie.K', { email: 'rosie.k@example.com' })).toBe('A password needs at least 10 characters.')
+    expect(passwordProblem('Rosie.K', { email: 'rosie.k@example.com' })).toBe('A password needs at least 8 characters.')
     expect(passwordProblem('rosie.kaye', { email: 'Rosie.Kaye@Example.com' })).toBe("Don't use your work email as your password.")
     expect(passwordProblem('rosie.kaye@example.com', { email: 'rosie.kaye@example.com' })).toBe("Don't use your work email as your password.")
     expect(passwordProblem('rosie.kaye', { email: null })).toBeNull()
@@ -66,8 +65,42 @@ describe('passwordProblem (the rules for a password of their own)', () => {
   })
 
   it('refuses something that is not text', () => {
-    expect(passwordProblem(undefined, { email })).toBe('A password needs at least 10 characters.')
-    expect(passwordProblem(42, { email })).toBe('A password needs at least 10 characters.')
+    expect(passwordProblem(undefined, { email })).toBe('A password needs at least 8 characters.')
+    expect(passwordProblem(42, { email })).toBe('A password needs at least 8 characters.')
+  })
+})
+
+describe('serverPasswordProblem and the common-password list (common-passwords.ts)', () => {
+  it('refuses common passwords from the SecLists list and the starter list, whatever the case', () => {
+    for (const common of ['Sunshine', 'FOOTBALL', 'trustno1', 'Password123', 'QWERTYUIOP', 'iloveyou123', 'ottobay123', 'Demo-Password'])
+      expect(serverPasswordProblem(common, { email })).toBe('That password is too common. Choose another.')
+    expect(serverPasswordProblem(DEMO_PASSWORD, { email })).toBe('That password is too common. Choose another.')
+  })
+
+  it('takes an uncommon password of 8 characters, and still runs every other rule first', () => {
+    expect(serverPasswordProblem('tui-8-ok', { email })).toBeNull()
+    expect(serverPasswordProblem('short1!', { email })).toBe('A password needs at least 8 characters.')
+    expect(serverPasswordProblem('12345678', { email })).toBe("A password can't be only numbers.")
+    expect(serverPasswordProblem(undefined, { email })).toBe('A password needs at least 8 characters.')
+    expect(isCommonPassword('harbour lights 7')).toBe(false)
+  })
+
+  it('holds only plain lower-case printable ASCII strings of PASSWORD_MIN or more characters, each once', () => {
+    expect(COMMON_PASSWORDS.length).toBeGreaterThan(2000)
+    for (const common of COMMON_PASSWORDS) {
+      expect(typeof common).toBe('string')
+      expect(common).toMatch(/^[!-~]+$/)
+      expect(common).toBe(common.toLowerCase())
+      expect(common.length).toBeGreaterThanOrEqual(PASSWORD_MIN)
+    }
+    expect(new Set(COMMON_PASSWORDS).size).toBe(COMMON_PASSWORDS.length)
+  })
+
+  it('is never imported by the app or by password.ts, so it stays out of the app bundle', () => {
+    const files = (dir: string): string[] =>
+      readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
+    const app = files('src').filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f))
+    for (const f of [...app, 'supabase/functions/_shared/password.ts']) expect(readFileSync(f, 'utf8'), f).not.toMatch(/common-passwords/)
   })
 })
 
