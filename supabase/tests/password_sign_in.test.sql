@@ -71,7 +71,7 @@ exception when others then return sqlstate || ': ' || sqlerrm;
 end $$;
 create function pg_temp.issue(n int, p_email text, p_secret text, p_reissue boolean default false) returns text language plpgsql as $$
 begin
-  perform public.issue_temp_password(pg_temp.id(n), p_email, p_secret, p_reissue);
+  perform public.issue_temp_password(pg_temp.id(n), p_email, 'eh:' || lower(trim(coalesce(p_email, ''))), p_secret, p_reissue);
   return 'ok';
 exception when others then return sqlstate || ': ' || sqlerrm;
 end $$;
@@ -90,15 +90,29 @@ create function pg_temp.clear(p_who int, n int) returns text language sql as $$
 create function pg_temp.ways(n int) returns text language sql as $$
   select pg_temp.val_claims(jsonb_build_object('sub', pg_temp.id(n), 'role', 'authenticated'),
     'select row(w.has_password, w.has_pin)::text from public.my_sign_in_ways() w') $$;
+-- The Staff page's Make temporary password, as the manager. The secret is any 43 characters; the email hash any 64 hex.
+create function pg_temp.hx(p text) returns text language sql as $$ select encode(extensions.digest(p, 'sha256'), 'hex') $$;
+create function pg_temp.sec(p text) returns text language sql as $$ select rpad(p, 43, 'x') $$;
+create function pg_temp.make(p_who int, n int, p_secret text, p_email_hash text) returns text language sql as $$
+  select pg_temp.try_as(pg_temp.id(p_who), format('select public.make_temp_password(%L::uuid, %L, %L)', pg_temp.id(n), p_secret, p_email_hash)) $$;
+create function pg_temp.active(p_who int, n int, p_on boolean) returns text language sql as $$
+  select pg_temp.try_as(pg_temp.id(p_who), format('select public.set_staff_active(%L::uuid, %L)', pg_temp.id(n), p_on)) $$;
+-- A work email and PIN try through public.pin_sign_in (the existing path), as (outcome).
+create function pg_temp.email_pin(p_email text, p_ip text) returns text language sql as $$
+  select row(r.outcome)::text from public.pin_sign_in('not-a-pin', null, p_ip, false, p_email, 'eh:' || p_email) r $$;
+-- Makes an address trusted: two active logins signed in from it.
+create function pg_temp.trust(p_ip text) returns void language sql as $$
+  insert into private.pin_ok (ip_hash, staff_id) values (p_ip, pg_temp.id(1)), (p_ip, pg_temp.id(2)) $$;
 
 -- Test logins: 01 Gina (gm), 02 Mia and 03 Max (managers), 04 Rosie (groomer), 05 Sid (sales), 06 Ted (groomer,
 -- turned off), 07 Kp (admin), 08 Nora, 09 Nell, 10 Rhea (a feedback reader), 11 Jo, 12 Una, 13 Ivy, 14 Sam (groomers;
--- Sam's Auth login is deleted). A PIN is a bcrypt hash of 'pin-pwNN' with the pin_hmac mark.
+-- Sam's Auth login is deleted), 15 Gwen (a second gm), 16 Kai (a new hire: a work email, nothing else). A PIN is a
+-- bcrypt hash of 'pin-pwNN' with the pin_hmac mark.
 insert into auth.users (id, email, created_at, encrypted_password, raw_app_meta_data)
 select pg_temp.id(n), 'pw' || lpad(n::text, 2, '0') || '@example.com', now(),
-       case when n in (1, 2, 3, 4, 7, 10) then pg_temp.bf('pin-pw' || lpad(n::text, 2, '0')) else '' end,
-       case when n in (1, 2, 3, 4, 7, 10) then '{"provider":"email","pin_hmac":true}' else '{"provider":"email"}' end::jsonb
-from generate_series(1, 14) n;
+       case when n in (1, 2, 3, 4, 7, 10, 15) then pg_temp.bf('pin-pw' || lpad(n::text, 2, '0')) else '' end,
+       case when n in (1, 2, 3, 4, 7, 10, 15) then '{"provider":"email","pin_hmac":true}' else '{"provider":"email"}' end::jsonb
+from generate_series(1, 16) n;
 update auth.users set deleted_at = now() where id = pg_temp.id(14);
 insert into public.staff (id, login, name, role, rank, active)
 select pg_temp.id(n), 'pw' || lpad(n::text, 2, '0'), name, role::public.staff_role, rank, active
@@ -106,16 +120,19 @@ from (values (1, 'Gina', 'gm', 3, true), (2, 'Mia', 'manager', 2, true), (3, 'Ma
              (4, 'Rosie', 'groomer', 0, true), (5, 'Sid', 'sales', 1, true), (6, 'Ted', 'groomer', 0, false),
              (7, 'Kp', 'admin', 4, true), (8, 'Nora', 'groomer', 0, true), (9, 'Nell', 'groomer', 0, true),
              (10, 'Rhea', 'groomer', 0, true), (11, 'Jo', 'groomer', 0, true), (12, 'Una', 'groomer', 0, true),
-             (13, 'Ivy', 'groomer', 0, true), (14, 'Sam', 'groomer', 0, true)) v (n, name, role, rank, active);
+             (13, 'Ivy', 'groomer', 0, true), (14, 'Sam', 'groomer', 0, true), (15, 'Gwen', 'gm', 3, true),
+             (16, 'Kai', 'groomer', 0, true)) v (n, name, role, rank, active);
 insert into private.feedback_readers (staff_id) values (pg_temp.id(10));
 -- Nora, Nell, Max, Sid, Rhea and Ivy have no work email yet. The admin's is set by SQL (the app can't).
 insert into public.staff_emails (staff_id, work_email)
 select pg_temp.id(n), e || '@example.com'
-from (values (1, 'gina'), (2, 'mia'), (4, 'rosie'), (6, 'ted'), (7, 'kp'), (11, 'jo'), (12, 'una'), (14, 'sam')) v (n, e);
--- Passwords of their own, set straight in the table: Gina, Ted (turned off), Sam (deleted), and the admin (by SQL only:
--- the functions never give the admin one).
+from (values (1, 'gina'), (2, 'mia'), (4, 'rosie'), (6, 'ted'), (7, 'kp'), (11, 'jo'), (12, 'una'), (14, 'sam'),
+             (15, 'gwen'), (16, 'kai')) v (n, e);
+-- Passwords of their own, set straight in the table: Gina, Ted (turned off), Sam (deleted), Gwen, and the admin (by SQL
+-- only: the functions never give the admin one).
 insert into private.staff_passwords (staff_id, hash, temporary)
-select pg_temp.id(n), pg_temp.bf(p), false from (values (1, 'own-gina'), (6, 'own-ted'), (7, 'own-kp'), (14, 'own-sam')) v (n, p);
+select pg_temp.id(n), pg_temp.bf(p), false
+from (values (1, 'own-gina'), (6, 'own-ted'), (7, 'own-kp'), (14, 'own-sam'), (15, 'own-gwen')) v (n, p);
 
 -- 1. Who can call what --------------------------------------------------------------------------------------------------
 select ok(not has_function_privilege(r, f, 'execute'), r || ' cannot run ' || f)
@@ -124,25 +141,30 @@ from unnest(array['anon', 'authenticated']) r,
                   'public.password_first_use(text, text, text, text, text, text, boolean)',
                   'public.password_change(uuid, uuid, text, text, text, boolean)',
                   'public.password_pin_check(uuid, text, text, text, boolean)',
-                  'public.issue_temp_password(uuid, text, text, boolean)',
+                  'public.issue_temp_password(uuid, text, text, text, boolean)',
                   'public.password_states()']) f;
 select ok(has_function_privilege('service_role', f, 'execute'), 'the Edge Functions and the script (service role) run ' || f)
 from unnest(array['public.password_sign_in(text, text, text, text, boolean)',
                   'public.password_first_use(text, text, text, text, text, text, boolean)',
                   'public.password_change(uuid, uuid, text, text, text, boolean)',
                   'public.password_pin_check(uuid, text, text, text, boolean)',
-                  'public.issue_temp_password(uuid, text, text, boolean)',
+                  'public.issue_temp_password(uuid, text, text, text, boolean)',
                   'public.password_states()']) f;
 select ok(not has_function_privilege('anon', f, 'execute') and has_function_privilege('authenticated', f, 'execute'),
   'a signed-in caller can try ' || f || ' (the function decides); anon cannot')
-from unnest(array['public.clear_pin(uuid)', 'public.my_sign_in_ways()', 'public.staff_not_set_up()']) f;
+from unnest(array['public.clear_pin(uuid)', 'public.my_sign_in_ways()', 'public.staff_not_set_up()',
+                  'public.make_temp_password(uuid, text, text)', 'public.set_staff_active(uuid, boolean)']) f;
 select ok(not has_function_privilege(r, f, 'execute'), 'nobody outside the database runs ' || f || ' (' || r || ')')
 from unnest(array['anon', 'authenticated', 'service_role']) r,
      unnest(array['private.temp_password_expires_after()', 'private.temp_password_removed_after()', 'private.temp_password_wrong_limit()',
+                  'private.password_salt()',
                   'private.password_usable(boolean, timestamptz)', 'private.password_account(text)',
                   'private.temp_password_wrong(uuid, text)', 'private.record_sign_in(text, uuid)',
-                  'private.password_check(uuid, text, text, boolean)',
+                  'private.password_check(uuid, text, text, boolean, text, text)',
                   'private.remove_old_temp_passwords()']) f;
+select ok(not has_function_privilege(r, 'private.pin_tries_over(text, boolean, text, uuid)', 'execute'),
+  'pin_tries_over keeps no grants after its create or replace (' || r || ')')
+from unnest(array['anon', 'authenticated']) r;
 select ok(not has_table_privilege(r, 'private.staff_passwords', p), r || ' has no ' || p || ' on staff_passwords')
 from unnest(array['anon', 'authenticated', 'service_role']) r, unnest(array['select', 'insert', 'update', 'delete']) p;
 select is((select relrowsecurity from pg_class where oid = 'private.staff_passwords'::regclass), true, 'row-level security is on');
@@ -151,6 +173,12 @@ select is((select relrowsecurity from pg_class where oid = 'private.staff_passwo
 select is(private.temp_password_expires_after(), interval '48 hours', 'a first-time password works for 48 hours');
 select is(private.temp_password_removed_after(), interval '72 hours', 'and its row goes 72 hours after it was issued');
 select is(private.temp_password_wrong_limit(), 5, 'and 5 wrong tries delete it (Karlos, 4 Dec 2026)');
+select is((select string_agg(proname || '=' || provolatile, ',' order by proname) from pg_proc
+           where pronamespace = 'private'::regnamespace and proname like 'temp_password_%'
+             and proname in ('temp_password_expires_after', 'temp_password_removed_after', 'temp_password_wrong_limit')),
+  'temp_password_expires_after=s,temp_password_removed_after=s,temp_password_wrong_limit=s', 'all three are stable, not immutable (L3)');
+select is((select string_agg(distinct substr(private.password_salt(), 1, 7), ',') from generate_series(1, 3)), '$2a$10$',
+  'one helper gives the bcrypt cost (10) for every hash and dummy compare (L6)');
 select is((select schedule || ' ' || command || ' ' || username from cron.job where jobname = 'remove-old-temp-passwords'),
   '7 * * * * select private.remove_old_temp_passwords() postgres', 'an hourly job removes them, as postgres');
 
@@ -164,7 +192,7 @@ select is((select row(p.temporary, p.hash like '$2a$10$%', p.hash <> 'tmp-nora',
 select is(pg_temp.pw_is(8, 'tmp-nora'), true, 'and it is the hash of the secret sent');
 select is((select string_agg(row(l.staff_id = pg_temp.id(8), l.action)::text, ',') from public.task_log l where l.target_staff_id = pg_temp.id(8)),
   '(t,temp_password)', 'logged on her own login (the script has no caller)');
-select is(public.issue_temp_password(pg_temp.id(9), 'nell@example.com', 'tmp-nell', false), now() + interval '48 hours',
+select is(public.issue_temp_password(pg_temp.id(9), 'nell@example.com', 'eh:nell@example.com', 'tmp-nell', false), now() + interval '48 hours',
   'the reply is when it runs out, for the script''s file');
 select is(pg_temp.issue(8, 'nora@example.com', 'tmp-nora-2'), 'P0001: This person already has a password. Reissue it to replace it.',
   'a live first-time password is not replaced by accident');
@@ -179,8 +207,10 @@ select is(pg_temp.issue(2, 'other@example.com', 'tmp-mia'),
   'P0001: This login has a different work email. Change it on the Staff page first.', 'a different email than the stored one is refused');
 select is(pg_temp.issue(3, 'mia@example.com', 'tmp-max'), 'P0001: Someone else already has that email.', 'so is someone else''s email');
 select is(pg_temp.issue(3, 'not-an-email', 'tmp-max'), 'P0001: That doesn''t look like an email address.', 'and a malformed one');
-select is(pg_temp.issue(3, '  ', 'tmp-max'), '22023: issue_temp_password needs the login, a work email and the secret.', 'a blank email is a bug');
-select is(pg_temp.issue(3, 'max@example.com', null), '22023: issue_temp_password needs the login, a work email and the secret.', 'so is no secret');
+select is(pg_temp.issue(3, '  ', 'tmp-max'), '22023: issue_temp_password needs the login, a work email, its hash and the secret.', 'a blank email is a bug');
+select is(pg_temp.issue(3, 'max@example.com', null), '22023: issue_temp_password needs the login, a work email, its hash and the secret.', 'so is no secret');
+select throws_ok(format('select public.issue_temp_password(%L::uuid, %L, null, %L, false)', pg_temp.id(3), 'max@example.com', 'tmp-max'),
+  '22023', 'issue_temp_password needs the login, a work email, its hash and the secret.', 'and so is no email hash');
 select is((select count(*)::int from public.staff_emails where staff_id = pg_temp.id(3) and work_email is not null)
        + (select count(*)::int from private.staff_passwords where staff_id in (pg_temp.id(2), pg_temp.id(3))), 0,
   'the refusals stored no email and no password');
@@ -198,6 +228,34 @@ select is(pg_temp.issue(12, 'una@example.com', 'tmp-una-old'), 'ok', 'Una gets o
 update private.staff_passwords set set_at = now() - interval '49 hours' where staff_id = pg_temp.id(12);
 select is(pg_temp.issue(12, 'una@example.com', 'tmp-una'), 'ok', 'after 48 hours it is replaced without reissuing');
 select is(pg_temp.pw_is(12, 'tmp-una'), true, 'with the new one');
+-- L7: an issue clears the wrong tries counted on that work email (as a Forgot PIN reset does), and only those.
+insert into private.pin_tries (ip_hash, account_key)
+select 'ip-l7', k from (values ('eh:una@example.com'), ('eh:una@example.com'), ('eh:jo@example.com'), ('staff:' || pg_temp.id(12))) v (k);
+select is(pg_temp.issue(12, 'una@example.com', 'tmp-una', true), 'ok', 'Una''s is reissued');
+select is((select string_agg(account_key, ',' order by account_key) from private.pin_tries where ip_hash = 'ip-l7'),
+  'eh:jo@example.com,staff:' || pg_temp.id(12), 'her email''s wrong tries are cleared; others'' and her login''s stay');
+delete from private.pin_tries where ip_hash = 'ip-l7';
+-- A wrong try still under way against her old first-time password (it read the old hash) doesn't count on the new one.
+select is((select wrong_tries from private.staff_passwords where staff_id = pg_temp.id(12)), 0, 'the new one starts at 0 wrong tries');
+select lives_ok(format('select private.temp_password_wrong(%L::uuid, %L)', pg_temp.id(12), pg_temp.bf('tmp-una')),
+  'a wrong try recorded against an older hash');
+select is((select wrong_tries from private.staff_passwords where staff_id = pg_temp.id(12)), 0, 'is not counted on the reissued one');
+-- L5: a work email set by someone else at the same moment is never replaced. (Here the other email is already stored,
+-- as it would be once that write commits; the insert finds it and the read-back refuses.)
+select is(pg_temp.issue(3, 'max@example.com', 'tmp-max'), 'ok', 'Max, with no work email, gets one with his email');
+delete from private.staff_passwords where staff_id = pg_temp.id(3);
+delete from public.staff_emails where staff_id = pg_temp.id(3);
+insert into public.staff_emails (staff_id, work_email) values (pg_temp.id(3), 'max.new@example.com');
+select is(pg_temp.issue(3, 'max@example.com', 'tmp-max'),
+  'P0001: This login has a different work email. Change it on the Staff page first.', 'one stored meanwhile is not replaced');
+select is((select work_email from public.staff_emails where staff_id = pg_temp.id(3)), 'max.new@example.com', 'it stays');
+delete from public.staff_emails where staff_id = pg_temp.id(3);
+-- The hourly clean-up leaves a first-time password reissued just now, even if the one before it was old.
+update private.staff_passwords set set_at = now() - interval '73 hours' where staff_id = pg_temp.id(12);
+select is(pg_temp.issue(12, 'una@example.com', 'tmp-una-new', true), 'ok', 'an old one reissued');
+select lives_ok('select private.remove_old_temp_passwords()', 'the clean-up runs');
+select is(pg_temp.pw_is(12, 'tmp-una-new'), true, 'and leaves the reissued one');
+select is(pg_temp.issue(12, 'una@example.com', 'tmp-una', true), 'ok', 'back to tmp-una for the tests below');
 update private.staff_passwords set set_at = now() - interval '49 hours' where staff_id = pg_temp.id(12);
 select is(pg_temp.issue(11, 'jo@example.com', 'tmp-jo'), 'ok', 'Jo gets one');
 select is(pg_temp.issue(13, 'ivy@example.com', 'tmp-ivy'), 'ok', 'Ivy gets one');
@@ -252,6 +310,39 @@ select is((select count(*)::int from private.staff_passwords where staff_id = pg
 select is((select string_agg(pg_temp.sign('gina@example.com', 'bad', 'ip-k' || i), '') from generate_series(1, 10) i), repeat('(wrong,,)', 10),
   'ten wrong tries on Gina''s own password');
 select is(pg_temp.sign('gina@example.com', 'own-gina', 'ip-k11'), format('(ok,pw01@example.com,%s)', pg_temp.id(1)), 'she still signs in');
+-- No readable address (p_ip_unknown null) is the unknown-address bucket: 3 wrong tries close it.
+select is((select string_agg(pg_temp.sign('pz@example.com', 'x', 'ip-nul', null), '') from generate_series(1, 3)), repeat('(wrong,,)', 3),
+  'three wrong with p_ip_unknown null');
+select is(pg_temp.sign('gina@example.com', 'own-gina', 'ip-nul', null), '(too_many,,)', 'then refused, as the unknown-address bucket');
+
+-- 3b. The per-email limits on the password path (review M3) -------------------------------------------------------------
+select pg_temp.trust('ip-yard');
+select is(pg_temp.sign('pa@example.com', 'x', 'ip-yard'), '(wrong,,)', 'a wrong try from the yard (a trusted address)');
+select is((select string_agg(trusted::text, ',') from private.pin_tries where ip_hash = 'ip-yard'), 'true', 'is stored as trusted');
+select is(pg_temp.sign('pa@example.com', 'x', 'ip-out'), '(wrong,,)', 'one from elsewhere');
+select is((select string_agg(trusted::text, ',') from private.pin_tries where ip_hash = 'ip-out'), 'false', 'is not');
+-- 5 tries on one email from one address in 15 minutes. At the yard the address allows 20, so this limit shows alone.
+select is((select string_agg(pg_temp.sign('pa@example.com', 'x', 'ip-yard'), '') from generate_series(1, 4)), repeat('(wrong,,)', 4),
+  'four more on that email from the yard');
+select is(pg_temp.sign('pa@example.com', 'x', 'ip-yard'), '(too_many,,)', 'the sixth on one email from one address is refused');
+select is(pg_temp.sign('pb@example.com', 'x', 'ip-yard'), '(wrong,,)', 'another email from the yard still gets an answer');
+-- Password tries and work email and PIN tries share one email budget.
+select pg_temp.trust('ip-yard2');
+select is((select string_agg(pg_temp.sign('pc@example.com', 'x', 'ip-yard2'), '') from generate_series(1, 4)), repeat('(wrong,,)', 4),
+  'four wrong passwords on one email');
+select is(pg_temp.email_pin('pc@example.com', 'ip-yard2'), '(wrong)', 'and a wrong work email and PIN on it');
+select is(pg_temp.sign('pc@example.com', 'x', 'ip-yard2'), '(too_many,,)', 'share one budget: the next password try is refused');
+select is(pg_temp.email_pin('pc@example.com', 'ip-yard2'), '(too_many)', 'and so is the next PIN try');
+-- 30 an hour from anywhere, kept per trust group: each group closes only itself.
+insert into private.pin_tries (ip_hash, account_key, trusted) select 'ip-pdy' || i, 'eh:pd@example.com', true from generate_series(1, 29) i;
+select is(pg_temp.sign('pd@example.com', 'x', 'ip-pd0'), '(wrong,,)', '29 wrong tries from trusted addresses don''t count against an outside caller');
+insert into private.pin_tries (ip_hash, account_key, trusted) select 'ip-pd' || i, 'eh:pd@example.com', false from generate_series(1, 28) i;
+select is(pg_temp.sign('pd@example.com', 'x', 'ip-pd29'), '(wrong,,)', 'the 30th untrusted wrong try in an hour is still answered');
+select is(pg_temp.sign('pd@example.com', 'x', 'ip-pd30'), '(too_many,,)', 'then the email is closed for outside callers, from anywhere');
+select is(pg_temp.sign('pd@example.com', 'x', 'ip-pd31', true), '(too_many,,)', 'the unknown-address bucket included');
+select pg_temp.trust('ip-yard3');
+select is(pg_temp.sign('pd@example.com', 'x', 'ip-yard3'), '(wrong,,)', 'but the yard still gets an answer: the flood can''t lock the person out');
+select is(pg_temp.sign('pd@example.com', 'x', 'ip-yard3'), '(too_many,,)', 'and the yard''s own 30 close it only for the yard');
 
 -- 4. The first-time step ------------------------------------------------------------------------------------------------
 select is(pg_temp.first('nell@example.com', 'bad', 'new-nell', 'pin-new-nell', 'ip-f1'), '(wrong,,)', 'a wrong first-time password is wrong');
@@ -314,6 +405,8 @@ select is(pg_temp.change(4, null, 'tmp-rosie-2', 'own-rosie', 'ip-c10'), 'ok', '
 select is((select temporary from private.staff_passwords where staff_id = pg_temp.id(4)), false, 'and the new password is her own');
 select is(pg_temp.change(7, null, 'own-kp', 'x', 'ip-c11'), 'wrong', 'the admin has no password to change');
 select is(pg_temp.change(12, null, 'tmp-una', 'x', 'ip-c12'), 'wrong', 'nor does an expired first-time password count');
+select is(pg_temp.change(5, null, 'bad', 'x', 'ip-c14'), 'wrong', 'a wrong current password against Sid''s live first-time one');
+select is((select wrong_tries from private.staff_passwords where staff_id = pg_temp.id(5)), 1, 'is a wrong try on it too (L2)');
 select is(pg_temp.change(2, null, null, 'x', 'ip-c13'), '22023: password_change needs the login, both secrets and the address hash.', 'a missing argument is a bug');
 
 -- 6. Set or change a PIN with the password (Profile) --------------------------------------------------------------------
@@ -322,6 +415,7 @@ select is((select encrypted_password from auth.users where id = pg_temp.id(8)), 
 select is(pg_temp.pin_check(8, 'new-nora', 'pin-pw04', 'ip-p2'), 'taken', 'someone else''s PIN is taken');
 select is(pg_temp.pin_check(8, 'bad', 'pin-free', 'ip-p3'), 'wrong', 'a wrong password is wrong');
 select is((select count(*)::int from private.pin_tries where account_key = 'staff:' || pg_temp.id(8)), 2, 'both counted against her login');
+select is(pg_temp.pin_check(8, 'bad', 'pin-pw04', 'ip-p3b'), 'wrong', 'with a wrong password a taken PIN is just wrong (no PIN probing)');
 select is(pg_temp.pin_check(4, 'own-rosie', 'pin-pw04', 'ip-p4'), 'ok', 'your own PIN isn''t taken by you');
 select is(pg_temp.pin_check(7, 'own-kp', 'pin-free', 'ip-p5'), 'wrong', 'the admin keeps the old-PIN form');
 select is(pg_temp.pin_check(1, 'own-gina-2', 'pin-free', 'ip-p6'), 'too_many', 'and it shares the login''s limit with Change password');
@@ -359,20 +453,92 @@ select is(pg_temp.try_claims('{"role":"authenticated"}', format('select public.c
 select is(pg_temp.try_claims(jsonb_build_object('sub', pg_temp.id(1), 'role', 'authenticated', 'session_id', 'cccccccc-2700-4000-8000-0000000000ee'),
     format('select public.clear_pin(%L::uuid)', pg_temp.id(3))),
   '42501: You are not signed in as a staff member.', 'nor the general manager on an ended session');
-select is((select count(*)::int from auth.users where id in (pg_temp.id(1), pg_temp.id(2), pg_temp.id(3), pg_temp.id(7), pg_temp.id(10))
-           and private.has_pin(encrypted_password, raw_app_meta_data)), 5, 'the refused resets left every PIN');
-select is(pg_temp.clear(1, 3), 'ok', 'the general manager resets a manager''s PIN');
+-- M2: never for someone without a password of their own, or they'd have no way in.
+select is(pg_temp.clear(1, 3), 'P0001: Max has no password yet. Make a temporary password first.', 'not for Max: a PIN but no password');
+select is(pg_temp.clear(7, 10), 'P0001: Rhea has no password yet. Make a temporary password first.', 'nor Rhea, even by the admin');
+select is(pg_temp.issue(2, 'mia@example.com', 'tmp-mia'), 'ok', 'Mia gets a first-time password');
+select is(pg_temp.clear(1, 2), 'P0001: Mia has no password yet. Make a temporary password first.', 'a first-time password doesn''t count');
+select is(pg_temp.clear(1, 15), 'P0001: Only a general manager can reset a manager''s PIN.', 'a general manager can''t reset another general manager');
+select is(pg_temp.clear(2, 5), 'P0001: They have no PIN to reset.', 'a manager may reset sales (Sid simply has no PIN)');
+select is((select count(*)::int from auth.users where id in (pg_temp.id(1), pg_temp.id(2), pg_temp.id(3), pg_temp.id(7), pg_temp.id(10), pg_temp.id(15))
+           and private.has_pin(encrypted_password, raw_app_meta_data)), 6, 'the refused resets left every PIN');
+-- With passwords of their own, the resets go through.
+insert into private.staff_passwords (staff_id, hash, temporary)
+select pg_temp.id(n), pg_temp.bf('own-' || n), false from (values (3), (10)) v (n);
+select is(pg_temp.change(2, null, 'tmp-mia', 'own-mia', 'ip-c20'), 'ok', 'Mia sets her own with Change password');
+select is(pg_temp.clear(1, 2), 'ok', 'the general manager resets a manager''s PIN');
+select is(pg_temp.clear(7, 3), 'ok', 'the admin resets a manager''s PIN');
+select is(pg_temp.clear(7, 15), 'ok', 'and a general manager''s');
 select is(pg_temp.clear(7, 10), 'ok', 'the admin resets a feedback reader''s PIN');
-select is((select count(*)::int from auth.users where id in (pg_temp.id(3), pg_temp.id(10)) and encrypted_password = ''), 2, 'both cleared');
+select is((select count(*)::int from auth.users where id in (pg_temp.id(2), pg_temp.id(3), pg_temp.id(10), pg_temp.id(15)) and encrypted_password = ''), 4,
+  'all four cleared');
+
+-- 7b. Make temporary password on the Staff page (decision 13) -----------------------------------------------------------
+insert into auth.sessions (id, user_id, created_at) values ('5e550000-2700-4000-8000-000000000161', pg_temp.id(16), now());
+insert into private.pin_tries (ip_hash, account_key) values ('ip-m1', pg_temp.hx('kai')), ('ip-m1', pg_temp.hx('other'));
+select is(pg_temp.make(2, 16, pg_temp.sec('tmp-kai'), pg_temp.hx('kai')), 'ok', 'a manager makes one for Kai, a new groomer');
+select is((select row(p.temporary, p.wrong_tries, p.hash like '$2a$10$%')::text from private.staff_passwords p where p.staff_id = pg_temp.id(16)),
+  '(t,0,t)', 'stored as a first-time password (bcrypt, cost 10)');
+select is(pg_temp.pw_is(16, pg_temp.sec('tmp-kai')), true, 'of the secret sent');
+select is(pg_temp.sign('kai@example.com', pg_temp.sec('tmp-kai'), 'ip-m2'), '(first_time,,)', 'it opens the first-time step');
+select is((select string_agg(row(l.staff_id = pg_temp.id(2), l.action)::text, ',') from public.task_log l where l.target_staff_id = pg_temp.id(16)),
+  '(t,temp_password)', 'logged as the manager''s temp_password');
+select is((select count(*)::int from auth.sessions where user_id = pg_temp.id(16)), 1, 'a first one leaves his sessions');
+select is((select string_agg(account_key, ',') from private.pin_tries where ip_hash = 'ip-m1'), pg_temp.hx('other'),
+  'the wrong tries on his email are cleared, no others (L7)');
+select is(pg_temp.make(2, 16, pg_temp.sec('tmp-kai-2'), pg_temp.hx('kai')), 'ok', 'made again');
+select is(pg_temp.pw_is(16, pg_temp.sec('tmp-kai-2')), true, 'it replaces the first');
+select is((select count(*)::int from auth.sessions where user_id = pg_temp.id(16)), 0, 'and ends his sessions');
+select is(pg_temp.val_claims(jsonb_build_object('sub', pg_temp.id(2), 'role', 'authenticated'),
+    format('select public.make_temp_password(%L::uuid, %L, %L)::text', pg_temp.id(16), pg_temp.sec('tmp-kai-3'), pg_temp.hx('kai'))),
+  (now() + interval '48 hours')::text, 'the reply is when it runs out');
+select is(pg_temp.make(2, 2, pg_temp.sec('t'), pg_temp.hx('m')), 'P0001: Use Change password on your Profile.', 'never for yourself');
+select is(pg_temp.make(2, 7, pg_temp.sec('t'), pg_temp.hx('k')), '42501: This login is managed by KP Enterprise.', 'never for the admin');
+select is(pg_temp.make(1, 7, pg_temp.sec('t'), pg_temp.hx('k')), '42501: This login is managed by KP Enterprise.', 'not even by the general manager');
+select is(pg_temp.make(2, 3, pg_temp.sec('t'), pg_temp.hx('x')), 'P0001: Only a general manager can give a manager a temporary password.',
+  'a manager can''t for another manager');
+select is(pg_temp.make(2, 10, pg_temp.sec('t'), pg_temp.hx('r')), '42501: This login is managed by KP Enterprise.', 'only the admin for a feedback reader');
+select is(pg_temp.make(7, 10, pg_temp.sec('t'), pg_temp.hx('r')), 'P0001: Rhea has no work email yet. Add their work email first.',
+  'the admin gets past that, but she needs a work email first');
+select is(pg_temp.make(1, 3, pg_temp.sec('t'), pg_temp.hx('x')), 'P0001: Max has no work email yet. Add their work email first.', 'so does Max');
+select is(pg_temp.make(2, 8, pg_temp.sec('t'), pg_temp.hx('n')), 'P0001: Nora has set their own password.', 'never for someone with their own');
+select is(pg_temp.make(2, 6, pg_temp.sec('t'), pg_temp.hx('t')), 'P0001: Only an active login can get a temporary password.', 'nor a turned-off login');
+select is(pg_temp.make(2, 99, pg_temp.sec('t'), pg_temp.hx('t')), 'P0001: Only an active login can get a temporary password.', 'nor nobody');
+select is(pg_temp.make(4, 16, pg_temp.sec('t'), pg_temp.hx('kai')), '42501: You are not allowed to do that.', 'a groomer can''t');
+select is(pg_temp.make(5, 16, pg_temp.sec('t'), pg_temp.hx('kai')), '42501: You are not allowed to do that.', 'nor sales');
+select is(pg_temp.try_claims('{"role":"authenticated"}',
+    format('select public.make_temp_password(%L::uuid, %L, %L)', pg_temp.id(16), pg_temp.sec('t'), pg_temp.hx('kai'))),
+  '42501: You are not signed in as a staff member.', 'nor a signed-out caller');
+select is(pg_temp.try_claims(jsonb_build_object('sub', pg_temp.id(1), 'role', 'authenticated', 'session_id', 'cccccccc-2700-4000-8000-0000000000ee'),
+    format('select public.make_temp_password(%L::uuid, %L, %L)', pg_temp.id(16), pg_temp.sec('t'), pg_temp.hx('kai'))),
+  '42501: You are not signed in as a staff member.', 'nor the general manager on an ended session');
+select is(pg_temp.make(2, 16, 'too-short', pg_temp.hx('kai')),
+  '22023: make_temp_password needs the 43-character secret and the 64-hex email hash.', 'the secret must have the peppered value''s shape');
+select is(pg_temp.make(2, 16, pg_temp.sec('t'), 'staff:' || pg_temp.id(16)),
+  '22023: make_temp_password needs the 43-character secret and the 64-hex email hash.', 'and the hash an email hash''s (never a login''s tries)');
+select is(pg_temp.pw_is(16, pg_temp.sec('tmp-kai-3')), true, 'the refusals changed nothing');
+
+-- 7c. Turning a login off deletes a first-time password, not their own (L1) ---------------------------------------------
+select is(pg_temp.make(1, 11, pg_temp.sec('tmp-jo-3'), pg_temp.hx('jo')), 'ok', 'Jo gets a first-time password');
+select is(pg_temp.active(1, 11, false), 'ok', 'Jo is turned off');
+select is((select count(*)::int from private.staff_passwords where staff_id = pg_temp.id(11)), 0, 'his first-time password is gone');
+select is(pg_temp.active(1, 11, true), 'ok', 'and he is turned back on');
+select is(pg_temp.sign('jo@example.com', pg_temp.sec('tmp-jo-3'), 'ip-l1'), '(wrong,,)', 'the old first-time password doesn''t come back');
+select is(pg_temp.active(1, 9, false) || pg_temp.active(1, 9, true), 'okok', 'Nell is turned off and on');
+select is(pg_temp.pw_is(9, 'new-nell'), true, 'her own password stays');
 
 -- 8. Which ways in Profile shows ----------------------------------------------------------------------------------------
 select is(pg_temp.ways(1), '(t,t)', 'Gina has a password and a PIN');
 select is(pg_temp.ways(4), '(t,f)', 'Rosie has a password and, after the reset, no PIN');
 select is(pg_temp.ways(5), '(t,f)', 'a live first-time password counts as a password');
 select is(pg_temp.ways(12), '(f,f)', 'an expired one doesn''t');
-select is(pg_temp.ways(3), '(f,f)', 'Max has neither');
+select is(pg_temp.ways(3), '(t,f)', 'Max has a password and, after his reset, no PIN');
+select is(pg_temp.ways(13), '(f,f)', 'Ivy has neither');
 select is(pg_temp.try_claims('{"role":"authenticated"}', 'select * from public.my_sign_in_ways()'),
   '42501: You are not signed in as a staff member.', 'signed out, there is nothing to ask');
+select is(pg_temp.try_claims(jsonb_build_object('sub', pg_temp.id(1), 'role', 'authenticated', 'session_id', 'cccccccc-2700-4000-8000-0000000000ee'),
+    'select * from public.my_sign_in_ways()'),
+  '42501: You are not signed in as a staff member.', 'nor on an ended session');
 
 -- 9. Not set up: no password of their own yet -----------------------------------------------------------------------------
 create function pg_temp.not_set_up(n int) returns text language sql as $$
@@ -380,10 +546,12 @@ create function pg_temp.not_set_up(n int) returns text language sql as $$
     $q$select coalesce(string_agg(s.name, ',' order by s.name), '') from public.staff_not_set_up() n
        join public.staff s on s.id = n where s.login like 'pw%'$q$);
 $$;
-select is(pg_temp.not_set_up(2), 'Ivy,Jo,Max,Mia,Rhea,Sid,Una',
+select is(pg_temp.not_set_up(2), 'Ivy,Jo,Kai,Sid,Una',
   'a manager sees everyone without a password of their own (a first-time one doesn''t count), never the admin');
-select is(pg_temp.not_set_up(7), 'Ivy,Jo,Max,Mia,Rhea,Sid,Una', 'so does the admin');
+select is(pg_temp.not_set_up(7), 'Ivy,Jo,Kai,Sid,Una', 'so does the admin');
 select is(pg_temp.not_set_up(4), '', 'empty for a groomer');
+select is(pg_temp.val_claims(jsonb_build_object('sub', pg_temp.id(1), 'role', 'authenticated', 'session_id', 'cccccccc-2700-4000-8000-0000000000ee'),
+    'select count(*)::text from public.staff_not_set_up()'), '0', 'and empty on an ended session');
 
 -- 10. Old first-time passwords go ----------------------------------------------------------------------------------------
 update private.staff_passwords set set_at = now() - interval '73 hours' where staff_id = pg_temp.id(5);
@@ -396,7 +564,7 @@ select is((select string_agg(s.name, ',' order by s.name) from private.staff_pas
 -- 11. What the script reads ------------------------------------------------------------------------------------------------
 select is((select string_agg(row(p.login, p.active, p.work_email, p.state, p.expires_at = now() - interval '1 hour')::text, ';' order by p.login)
            from public.password_states() p where p.login in ('pw01', 'pw03', 'pw06', 'pw07', 'pw12')),
-  '(pw01,t,gina@example.com,own,);(pw03,t,,none,);(pw06,f,ted@example.com,own,);(pw12,t,una@example.com,expired,t)',
+  '(pw01,t,gina@example.com,own,);(pw03,t,,own,);(pw06,f,ted@example.com,own,);(pw12,t,una@example.com,expired,t)',
   'each non-admin login''s state, work email and first-time expiry; never the admin');
 
 select * from finish();
