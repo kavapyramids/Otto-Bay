@@ -92,14 +92,12 @@ function SignIn({ onNames }: { onNames?: () => void }) {
 /** The one-line notice above a sign-in form: read out when it appears. */
 function Notice({ text }: { text: string | null }) {
   // The form mounts with its notice already chosen, and a live region that mounts full isn't read out: it mounts empty
-  // and is filled straight after (review fix C5).
-  const [shown, setShown] = useState<string | null>(null)
-  useEffect(() => setShown(text), [text])
-  return (
-    <p role="status" className="font-semibold empty:hidden">
-      {shown}
-    </p>
-  )
+  // and the words are put in straight after (review fix C5). React leaves the paragraph's text to this effect.
+  const ref = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (ref.current) ref.current.textContent = text ?? ''
+  }, [text])
+  return <p ref={ref} role="status" className="font-semibold empty:hidden" />
 }
 
 interface PasswordFormProps {
