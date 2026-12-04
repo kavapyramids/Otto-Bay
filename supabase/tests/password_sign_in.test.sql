@@ -97,12 +97,14 @@ create function pg_temp.make(p_who int, n int, p_secret text, p_email_hash text,
   select pg_temp.try_as(pg_temp.id(p_who), format('select public.make_temp_password(%L::uuid, %L, %L, %L)', pg_temp.id(n), p_secret, p_email_hash, p_kind)) $$;
 -- The hint on a refused Make temporary password ('temp_password_live' when the Staff page may offer to replace it).
 create function pg_temp.make_hint(p_who int, n int, p_secret text, p_email_hash text) returns text language plpgsql as $$
-declare v text;
+declare
+  v text;
+  v_staff uuid := pg_temp.id(n);
 begin
   perform set_config('request.jwt.claims', jsonb_build_object('sub', pg_temp.id(p_who), 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
   begin
-    perform public.make_temp_password(pg_temp.id(n), p_secret, p_email_hash, 'new');
+    perform public.make_temp_password(v_staff, p_secret, p_email_hash, 'new');
   exception when others then
     get stacked diagnostics v = pg_exception_hint;
   end;
