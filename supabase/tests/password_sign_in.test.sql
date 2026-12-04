@@ -138,7 +138,7 @@ select ok(not has_function_privilege('anon', f, 'execute') and has_function_priv
 from unnest(array['public.clear_pin(uuid)', 'public.my_sign_in_ways()', 'public.staff_not_set_up()']) f;
 select ok(not has_function_privilege(r, f, 'execute'), 'nobody outside the database runs ' || f || ' (' || r || ')')
 from unnest(array['anon', 'authenticated', 'service_role']) r,
-     unnest(array['private.temp_password_expires_after()', 'private.temp_password_removed_after()',
+     unnest(array['private.temp_password_expires_after()', 'private.temp_password_removed_after()', 'private.temp_password_wrong_limit()',
                   'private.password_usable(boolean, timestamptz)', 'private.password_account(text)',
                   'private.temp_password_wrong(uuid, text)', 'private.record_sign_in(text, uuid)',
                   'private.password_check(uuid, text, text, boolean)',
@@ -150,6 +150,7 @@ select is((select relrowsecurity from pg_class where oid = 'private.staff_passwo
 -- The two durations, in one place (Karlos, 4 Dec 2026).
 select is(private.temp_password_expires_after(), interval '48 hours', 'a first-time password works for 48 hours');
 select is(private.temp_password_removed_after(), interval '72 hours', 'and its row goes 72 hours after it was issued');
+select is(private.temp_password_wrong_limit(), 5, 'and 5 wrong tries delete it (Karlos, 4 Dec 2026)');
 select is((select schedule || ' ' || command || ' ' || username from cron.job where jobname = 'remove-old-temp-passwords'),
   '7 * * * * select private.remove_old_temp_passwords() postgres', 'an hourly job removes them, as postgres');
 
@@ -232,13 +233,21 @@ select is((select count(*)::int from private.pin_tries where ip_hash = 'ip-g3'),
 select is((select string_agg(pg_temp.sign('gina@example.com', 'x', 'ip-unk', true), '') from generate_series(1, 3)), '(wrong,,)(wrong,,)(wrong,,)',
   'three wrong from the unknown-address bucket');
 select is(pg_temp.sign('gina@example.com', 'own-gina', 'ip-unk', true), '(too_many,,)', 'the unknown-address bucket closes at 3');
--- A first-time password goes after 10 wrong tries (from anywhere).
-select is((select string_agg(pg_temp.sign('jo@example.com', 'bad', 'ip-j' || i), '') from generate_series(1, 9) i), repeat('(wrong,,)', 9),
-  'nine wrong tries on Jo''s first-time password');
-select is((select wrong_tries from private.staff_passwords where staff_id = pg_temp.id(11)), 9, 'are counted on it');
-select is(pg_temp.sign('jo@example.com', 'bad', 'ip-j10'), '(wrong,,)', 'the tenth');
-select is((select count(*)::int from private.staff_passwords where staff_id = pg_temp.id(11)), 0, 'deletes it');
-select is(pg_temp.sign('jo@example.com', 'tmp-jo', 'ip-j11'), '(wrong,,)', 'so the right one no longer works');
+-- A first-time password goes after 5 wrong tries, counted on it from any address. From one address the 5 fit inside
+-- the address limit (5 in 15 minutes) and the email-and-address limit (also 5), so all 5 get the plain reply, the 5th
+-- deletes it, and the 6th from there gets too_many, as anything does after 5 wrong tries from one address.
+select is((select string_agg(pg_temp.sign('jo@example.com', 'bad', 'ip-j1'), '') from generate_series(1, 4) i), repeat('(wrong,,)', 4),
+  'four wrong tries on Jo''s first-time password from one address');
+select is((select wrong_tries from private.staff_passwords where staff_id = pg_temp.id(11)), 4, 'are counted on it');
+select is(pg_temp.sign('jo@example.com', 'bad', 'ip-j1'), '(wrong,,)', 'the fifth gets the same plain reply');
+select is((select count(*)::int from private.staff_passwords where staff_id = pg_temp.id(11)), 0, 'and deletes it');
+select is(pg_temp.sign('jo@example.com', 'tmp-jo', 'ip-j1'), '(too_many,,)', 'a sixth try from that address is refused by the address limit');
+select is(pg_temp.sign('jo@example.com', 'tmp-jo', 'ip-j2'), '(wrong,,)', 'and from anywhere else the right one no longer works');
+-- Wrong tries from different addresses add up on the row too.
+select is(pg_temp.issue(11, 'jo@example.com', 'tmp-jo', true), 'ok', 'Jo gets a new one');
+select is((select string_agg(pg_temp.sign('jo@example.com', 'bad', 'ip-jj' || i), '') from generate_series(1, 5) i), repeat('(wrong,,)', 5),
+  'five wrong tries, each from a different address');
+select is((select count(*)::int from private.staff_passwords where staff_id = pg_temp.id(11)), 0, 'delete it as well');
 -- A password of their own is never locked out by wrong tries; the time limits do that job.
 select is((select string_agg(pg_temp.sign('gina@example.com', 'bad', 'ip-k' || i), '') from generate_series(1, 10) i), repeat('(wrong,,)', 10),
   'ten wrong tries on Gina''s own password');

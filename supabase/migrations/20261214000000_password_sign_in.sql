@@ -4,7 +4,7 @@
 -- Functions (pinPassword of 'password:' plus the password, with PIN_PEPPER), so the database never sees a password and
 -- a stolen copy of the table can't be guessed offline without the pepper. The Supabase Auth password stays the PIN.
 -- Each person's first password is a temporary ("first-time") one from Karlos's script: it works only for the
--- first-time step (it never opens a session), for 48 hours, and goes after 10 wrong tries.
+-- first-time step (it never opens a session), for 48 hours, and goes after 5 wrong tries.
 -- Every function is security definer with an empty search_path. Deliberate refusals use P0001, 22023 or 42501 with
 -- written words; a missing argument the caller always sends raises 22023 (a bug, not a refusal to show anyone).
 -- Pure ASCII.
@@ -24,10 +24,14 @@ create function private.temp_password_expires_after() returns interval
 language sql immutable set search_path = '' as $$ select interval '48 hours' $$;
 create function private.temp_password_removed_after() returns interval
 language sql immutable set search_path = '' as $$ select interval '72 hours' $$;
+-- How many wrong tries delete a first-time password, counted on its row from any address (Karlos, 4 Dec 2026: 5, not
+-- 10). The one place for the number.
+create function private.temp_password_wrong_limit() returns integer
+language sql immutable set search_path = '' as $$ select 5 $$;
 
 -- One row per person: their own password (temporary false) or a first-time one (temporary true, issued at set_at).
--- wrong_tries and taken_tries count only on a first-time password (10 wrong tries, or 3 taken PINs at the first-time
--- step, delete it). A password of their own is never locked out: the time limits in private.pin_tries do that job.
+-- wrong_tries and taken_tries count only on a first-time password (private.temp_password_wrong_limit() wrong tries, or
+-- 3 taken PINs at the first-time step, delete it). A password of their own is never locked out: the time limits in private.pin_tries do that job.
 -- A later automatic reissue only needs to call issue_temp_password again: the row is replaced in place.
 create table private.staff_passwords (
   staff_id uuid primary key references public.staff (id) on delete cascade,
@@ -60,8 +64,8 @@ language sql stable security definer set search_path = '' as $$
     and s.active and s.role <> 'admin' and u.deleted_at is null and (u.banned_until is null or u.banned_until <= now());
 $$;
 
--- A wrong try on a first-time password (only the one that was checked, p_hash): the 10th deletes it.
--- (Awaiting Karlos's confirmation of the 10; docs/handoffs/phase-27.md.)
+-- A wrong try on a first-time password (only the one that was checked, p_hash): the 5th
+-- (private.temp_password_wrong_limit()) deletes it. The caller still gives the plain 'wrong' reply.
 create function private.temp_password_wrong(p_staff uuid, p_hash text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -70,7 +74,7 @@ begin
   update private.staff_passwords p set wrong_tries = p.wrong_tries + 1
    where p.staff_id = p_staff and p.hash = p_hash and p.temporary
   returning p.wrong_tries into v_tries;
-  if v_tries >= 10 then
+  if v_tries >= private.temp_password_wrong_limit() then
     delete from private.staff_passwords p where p.staff_id = p_staff and p.hash = p_hash;
   end if;
 end $$;
@@ -454,6 +458,7 @@ select cron.schedule('remove-old-temp-passwords', '7 * * * *', 'select private.r
 
 revoke execute on function private.temp_password_expires_after() from public, anon, authenticated, service_role;
 revoke execute on function private.temp_password_removed_after() from public, anon, authenticated, service_role;
+revoke execute on function private.temp_password_wrong_limit() from public, anon, authenticated, service_role;
 revoke execute on function private.password_usable(boolean, timestamptz) from public, anon, authenticated, service_role;
 revoke execute on function private.password_account(text) from public, anon, authenticated, service_role;
 revoke execute on function private.temp_password_wrong(uuid, text) from public, anon, authenticated, service_role;

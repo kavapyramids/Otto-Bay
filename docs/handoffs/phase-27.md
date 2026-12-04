@@ -1,10 +1,10 @@
 # Phase 27 plan: work email and password first, PIN second
 
-Status: plan, updated with Karlos's decisions of 4 Dec 2026 (section 25). Slice 1 (the database) is built on the branch and proved on the dev server's local stack; nothing is applied to live or deployed. Phase 27 ships before Phase 26.
+Status: plan, updated with Karlos's decisions of 4 Dec 2026 (section 25, including the three later ones, 11 to 13). Slice 1 (the database) is built on the branch and proved on the dev server's local stack; nothing is applied to live or deployed. Phase 27 ships before Phase 26.
 
 ## 1. Goal
 
-People sign in with their work email and a password by default. A PIN stays as the quick second way in, set on Profile. Each person's first password is a temporary one that Karlos makes with a script and hands out himself. The first time someone uses it, the app takes them to a "first time here" step to choose their own password and, if they want, a PIN.
+People sign in with their work email and a password by default. A PIN stays as the quick second way in, set on Profile. Each person's first password is a temporary one that Karlos makes with a script and hands out himself, or that Tracy or RJ makes with a button on the Staff page and passes on (decision 13). The first time someone uses it, the app takes them to a "first time here" step to choose their own password and, if they want, a PIN.
 
 ## 2. What Karlos asked for (4 Dec 2026)
 
@@ -28,10 +28,10 @@ People sign in with their work email and a password by default. A PIN stays as t
 
 - **Password lives in our own table**, `private.staff_passwords`, as a bcrypt hash of a peppered value. The Supabase Auth password stays the PIN, exactly as today, so none of the PIN code changes.
 - **Sign-in with email and password** goes through `pin-sign-in` (new request shape). It checks the robot check, the same rate limits as email and PIN, then mints the same one-time link as a PIN sign-in.
-- **Temporary password**: a fruit plus 4 numbers, made by Karlos's script, valid 48 hours, removed 72 hours after issue, voided after 10 wrong tries (awaiting confirmation), and good for one thing only: the first-time step. It never opens a session by itself.
+- **Temporary password**: a fruit plus 4 numbers, made by Karlos's script, valid 48 hours, removed 72 hours after issue, voided after 5 wrong tries, and good for one thing only: the first-time step. It never opens a session by itself.
 - **First-time step** is a view inside the sign-in screen (no route, no link). New password twice, an optional PIN twice (they can set it up later in Profile), then the person is signed in.
 - **Profile**: "Change password" (needs the current one) and "Set a PIN" / "Change PIN" (needs the password). The admin keeps the old-PIN form.
-- **Staff page**: no codes. "Reset PIN" only clears a PIN. "Not set up" means no password of their own yet. Add person adds a name, role and work email; Karlos then issues the first password.
+- **Staff page**: no codes. "Reset PIN" only clears a PIN. "Not set up" means no password of their own yet. Add person adds a name, role and work email; then Tracy or RJ taps "Make temporary password" (shown once on their screen), or Karlos issues it with the script.
 - **Script** `scripts/issue-passwords.mjs`, run only by Karlos, reads his private list of login and work email pairs and writes temporary passwords to a file in `Documents\Groomers Bay Private\`, never the terminal and never git.
 - One additive migration, two Edge Functions redeployed (`pin-sign-in`, `manage-staff`). `forgot-pin`, `send-alerts` and `_shared/guard.ts` are untouched.
 
@@ -53,18 +53,18 @@ Details for option A:
 
 **Format.** A word from a fixed list of about 30 common fruit (lower case, 4 to 10 letters, no look-alikes) and digits. The list and a `TEMP_DIGITS` constant live in `_shared/password.ts`, so the format is one line to change. Made with `crypto.randomInt` (no bias).
 
-**How strong it is.** With 2 digits there are about 3,000 possibilities. The void rule below allows only 10 guesses, so the chance a given temporary password is guessed before it voids is about 10 in 3,000 (0.3%). For someone who knows all 8 work emails, that is roughly a 3% chance that one of the 8 falls. With 4 digits (a fruit then four numbers) it is 10 in 300,000 per person, which is negligible. **Decided (4 Dec): fruit plus 4 numbers** (`TEMP_DIGITS = 4`).
+**How strong it is.** With 2 digits there are about 3,000 possibilities. The void rule below allows only 5 guesses, so the chance a given temporary password is guessed before it voids is about 5 in 3,000 (0.17%). For someone who knows all 8 work emails, that is roughly a 1.3% chance that one of the 8 falls. With 4 digits (a fruit then four numbers) it is 5 in 300,000 per person, which is negligible. **Decided (4 Dec): fruit plus 4 numbers** (`TEMP_DIGITS = 4`).
 
 **Rules.**
 - Expires 48 hours after it is issued. An expired one gets the same "wrong" reply as a bad password.
 - Removed 72 hours after it is issued: an hourly `pg_cron` job (`remove-old-temp-passwords`) deletes temporary rows past that age. Until then an expired one is still listed as "expired" for the script.
 - Both durations live in one place, the database: `private.temp_password_expires_after()` (48 hours) and `private.temp_password_removed_after()` (72 hours). Expiry is worked out from `set_at`, so changing a duration is one `create or replace` in a later migration and needs no data change.
-- 10 wrong tries against a live temporary password deletes it (counted on its row, from any address). Karlos reissues. **Awaiting Karlos's confirmation**; kept as planned until then.
+- 5 wrong tries against a live temporary password delete it (counted on its row, from any address; decided 4 Dec, decision 12). The number is `private.temp_password_wrong_limit()`, next to the two durations. Karlos or a manager makes a new one. The 5th wrong try still gets the plain `wrong` reply (section 22 has how this meets the per-address limit).
 - 3 PINs already in use tried at the first-time step also delete it (stops the step being used to find out which PINs are taken).
 - Single-purpose. The right temporary password returns `first_time`, never a session. Only the first-time step can use it.
 - Honest limit: whoever holds it can set the account up. That is why it goes to the person directly and expires.
-- Reissue: Karlos runs the script with `--reissue <login>`. It replaces whatever password the person had (temporary or their own) and ends their sessions. Their PIN is left alone.
-- **Open: automatic re-issue.** Making a fresh temporary password for people who haven't set their own (for example when one expires) is undecided, because how it would reach them isn't. Nothing generates one automatically. `issue_temp_password` (with `p_reissue`) and `password_states()` are all a later job or script would need.
+- Reissue: Karlos runs the script with `--reissue <login>`. It replaces whatever password the person had (temporary or their own) and ends their sessions. Their PIN is left alone. A manager can also make a new one with the Staff page button, but only for someone without a password of their own (section 12).
+- **Re-issue is never automatic (decided 4 Dec, decision 11).** When a temporary password has run out, Karlos re-runs his script (an expired one is replaced without `--reissue`), or Tracy or RJ taps "Make temporary password" again. Not built: any job that makes one by itself.
 
 ## 7. New password rules
 
@@ -124,8 +124,8 @@ Plus `TEMP_FRUIT`, `TEMP_DIGITS` (4), `newTempPassword()` and `PASSWORD_MAX`. Th
 - Remove the setup code card and the "Give a new setup code" button (decided 4 Dec: the setup-code screens leave the app now; the database objects are tidied later, section 23).
 - "Reset PIN" (shown only when the person has a PIN) only clears the PIN (decided 4 Dec). It first opens a confirmation pop-up (draft words: "This removes Jo's PIN. They will need to sign in with their email and password and set a new PIN on Profile." with "Remove PIN" and "Cancel"). Then it calls new `public.clear_pin(p_staff)`: the same rank and "not yourself, not the admin" checks as `issue_setup_code`, clears the PIN, ends their sessions, logs `pin_reset`. Their password is not touched.
 - "Not set up" now means no password of their own yet (`staff_not_set_up()` redefined).
-- Add person: name, role and work email, no code. Everyone except the admin needs a work email (decided 4 Dec). The note after saving says "Ask Karlos (KP) to send their first password."
-- **Hiring day to day (open).** As written: the manager adds the person, then tells Karlos; Karlos adds one line to his list and reruns the script. That keeps temporary passwords off the Staff page, as asked, but Karlos becomes the bottleneck for every new hire. A later option is a manager-only "Make a first-time password" button that shows it once; not in this phase.
+- Add person: name, role and work email, no code. Everyone except the admin needs a work email (decided 4 Dec). After saving, the new person shows as "Not set up" with the button below.
+- **"Make temporary password" (decided 4 Dec, decision 13).** Tracy or RJ taps it on a person's row; the app shows the temporary password once, on their screen, to pass on. Same rank and lock rules as `issue_setup_code` and `clear_pin` (a live manager, general manager or admin; not themselves; the person active; never the admin; only people they outrank; only the admin for a feedback reader). **Claude's design call, for Karlos to confirm:** the button is offered for any non-admin person who is "Not set up" (no password of their own), which covers new hires and people whose temporary password ran out or was voided. It is never offered for the admin, for yourself, or for someone who has set their own password (to replace that, Karlos uses the script's `--reissue`). The person must have a work email first. It goes through `manage-staff` action `make_temp_password`: the function makes the password with `newTempPassword()`, derives the secret and calls `public.make_temp_password` as the manager. Logged in staff history as `temp_password` (by the manager); a re-issue (they already had a temporary one) ends that person's sessions. The plain password is in that one reply only: never stored, never logged. Karlos's script stays as the other route. This replaces "temporary passwords are not on the Staff page" (section 2) for this one button: the password is shown once, never listed.
 
 ## 13. Admin, shared yard tablet, demo store, pitch site
 
@@ -142,8 +142,8 @@ As built in slice 1 (4 Dec):
 
 - `log_action` values `temp_password` and `password_set` (used only inside function bodies, like `code_sign_in` was).
 - `private.staff_passwords (staff_id uuid primary key references public.staff on delete cascade, hash text not null, temporary boolean not null, wrong_tries int not null default 0, taken_tries int not null default 0, set_at timestamptz not null default now())`. RLS on, no grants. No `expires_at` column: expiry is `set_at` plus the duration.
-- The two durations: `private.temp_password_expires_after()` (48 hours) and `private.temp_password_removed_after()` (72 hours).
-- Private helpers (no grants): `password_usable`, `password_account`, `temp_password_wrong` (10th wrong try deletes the row), `record_sign_in` (trusted-address bookkeeping, as `pin_sign_in` does), `password_check`, `remove_old_temp_passwords` plus the hourly `pg_cron` job `remove-old-temp-passwords`.
+- The two durations: `private.temp_password_expires_after()` (48 hours) and `private.temp_password_removed_after()` (72 hours), and the void count `private.temp_password_wrong_limit()` (5).
+- Private helpers (no grants): `password_usable`, `password_account`, `temp_password_wrong` (the 5th wrong try deletes the row), `record_sign_in` (trusted-address bookkeeping, as `pin_sign_in` does), `password_check`, `remove_old_temp_passwords` plus the hourly `pg_cron` job `remove-old-temp-passwords`.
 - Service role only:
   - `public.password_sign_in(p_email, p_email_hash, p_secret, p_ip_hash, p_ip_unknown)` returns `outcome (ok | first_time | wrong | too_many), email, staff_id`.
   - `public.password_first_use(p_email, p_email_hash, p_secret, p_new_secret, p_pin_password, p_ip_hash, p_ip_unknown)` returns `outcome (ok | wrong | taken | used_up | too_many), email, staff_id`. `p_pin_password` may be null (no PIN chosen). A new password equal to the temporary one is refused with words (P0001).
@@ -153,6 +153,7 @@ As built in slice 1 (4 Dec):
   - `public.password_states()`: each non-admin login with its work email and password state (`own`, `temporary`, `expired`, `none`) and expiry, for the script's `--dry-run` and skip decisions (and any later re-issue).
 - Signed-in staff (managers, rank checked inside):
   - `public.clear_pin(p_staff)`.
+  - `public.make_temp_password(p_staff, p_secret)` returns the expiry time (decision 13). Called by `manage-staff` as the manager.
   - `public.my_sign_in_ways()` returns `has_password, has_pin` for the caller.
 - Redefine `public.staff_not_set_up()`: a non-admin with no password of their own.
 - Refusals raise `P0001` or `22023` or `42501` with written words, so the app shows them.
@@ -164,7 +165,7 @@ As built in slice 1 (4 Dec):
 | Function | Change | Imports |
 |---|---|---|
 | `pin-sign-in` | New request shapes: `{ email, password }` and `{ email, password, newPassword, newPin? }`. PIN shapes unchanged. New `logic.ts` readers and replies (`first_time` 200, `weak_password` 400 with words). | `guard.ts`, `password.ts` |
-| `manage-staff` | New actions `change_password`, `clear_pin`; `change_pin` also takes `password`; `add` makes no code; `setup_code` refused. | `guard.ts`, `password.ts` |
+| `manage-staff` | New actions `change_password`, `clear_pin`, `make_temp_password`; `change_pin` also takes `password`; `add` takes a work email and makes no code; `setup_code` refused. | `guard.ts`, `password.ts` |
 | `forgot-pin`, `send-alerts` | No change, no redeploy. | |
 
 Never logged: passwords, secrets, PINs, emails, tokens, IPs (same rule as today).
@@ -200,14 +201,14 @@ node --env-file=.env.local scripts/issue-passwords.mjs --project <ref> --pepper-
 - `manage-staff` logic tests: new actions and readers.
 - Components: Home (default view, toggle, remembered choice, first-time view, PIN closed fallback), first-time view, ChangePassword, Profile PIN card, Staff (no codes, Reset PIN).
 - `scripts/issue-passwords.test.mjs` (`node --test`): list parsing, path refusals, skip and reissue decisions, no password in output.
-- pgTAP `supabase/tests/password_sign_in.test.sql`: limits, void after 10, expiry, removal, single-purpose, admin refused, unknown email reply, `clear_pin` ranks, `staff_not_set_up`, grants. Built in slice 1: 206 checks; `onboarding.test.sql`'s Not set up lists updated for the new meaning.
+- pgTAP `supabase/tests/password_sign_in.test.sql`: limits, void after 5, expiry, removal, single-purpose, admin refused, unknown email reply, `clear_pin` ranks, `staff_not_set_up`, grants. Built in slice 1: 206 checks; `onboarding.test.sql`'s Not set up lists updated for the new meaning.
 - `scripts/check-password-sign-in.mjs`: end-to-end proof on the dev server's local stack only (Karlos runs it).
 - e2e: demo-only changes (Staff page, Profile).
 
 ## 19. Security review points
 
 - Same reply and timing for every failure; dummy compare on unknown email.
-- Temporary password never yields a session; voids at 10; expires.
+- Temporary password never yields a session; voids at 5; expires.
 - Password and PIN paths share the per-address and per-email budgets, so switching ways doesn't double an attacker's tries.
 - Pepper is now load-bearing for passwords too; the recovery note must say so.
 - PIN taken check then set is not one transaction (same as Change PIN today); accepted.
@@ -251,10 +252,11 @@ Each step needs Karlos's OK. Read-only checks use the Supabase MCP.
 
 ## 22. Risks and accepted risks
 
-- Karlos is the only way to get a first or replacement password. Accepted for now (question 4, still open).
-- With 48 hours, a temporary password not used in time needs a reissue from Karlos, and nothing reissues automatically (open, section 6).
+- A first or replacement password comes from Karlos's script or from Tracy or RJ's button (decision 13). A manager who taps the button for someone holds that person's temporary password until it is passed on: whoever holds it can set the account up. Same trust as the setup codes it replaces.
+- With 48 hours, a temporary password not used in time needs a new one, and nothing makes one automatically (decision 11).
 - A guessed temporary password sets up someone's account. Kept small by 4 digits, the void rule and 48 hours.
-- Anyone who knows a work email can void that person's temporary password with 10 wrong tries. Accepted: Karlos reissues. (The 10-try rule awaits confirmation.)
+- **5 wrong tries (decision 12) make voiding easier.** Anyone who knows a work email can void that person's temporary password with 5 wrong tries (it was 10). Accepted: Karlos or a manager makes a new one. The count is on the row and doesn't fall with time, so the person's own typos add up too (5 over the 48 hours voids it).
+- **How the 5 meets the sign-in limits (proved in pgTAP).** Each try from one address is checked against the address limit (5 failed tries in 15 minutes; 20 for a trusted address; 3 for the unknown-address bucket) and the email-and-address limit (5 in 15 minutes), both before and again after the bcrypt compare. From one untrusted address the 5 wrong tries all fit: tries 1 to 4 get `wrong`, the 5th gets the same plain `wrong` reply and deletes the temporary password, and a 6th from that address gets `too_many` (as any 6th try there would, right or wrong, known email or not, so it tells nothing). From the unknown-address bucket only 3 fit in 15 minutes, so it takes two windows. From several addresses the 5 add up on the row the same way. A try refused with `too_many` is never counted on the row. The per-email 30 an hour is never the one that bites first.
 - `pg_cron` must be on in live for the removal job (it is: the alert settings migration already schedules one). If the job ever stops, expired rows stay but still can't be used.
 - Losing `PIN_PEPPER` now loses passwords as well as PINs. Recovery is documented.
 - A shared tablet that saves a password lets the next person in. Release note warns.
@@ -264,8 +266,7 @@ Each step needs Karlos's OK. Read-only checks use the Supabase MCP.
 
 - Forgot password by email, once email is set up.
 - Code sign-in should not let someone skip choosing a password while they are not set up.
-- A manager-run "first-time password" on the Staff page, if Karlos wants it (open).
-- Automatic fresh temporary passwords for people who haven't set their own, once delivery is decided (open).
+- Automatic fresh temporary passwords: decided not built (decision 11).
 - Removing the dormant setup-code database objects (`issue_setup_code`, `pin_reset_tokens` setup rows, the forgot-pin `setup` action). The app screens go in this phase.
 - `scripts/check-setup-code.mjs` (manual, local stack only) still expects the old Not set up meaning; retire it with the tidy.
 
@@ -274,9 +275,9 @@ Each step needs Karlos's OK. Read-only checks use the Supabase MCP.
 Answered 4 Dec unless marked open (details in section 25).
 
 1. **Temporary password format.** Fruit plus 4 numbers.
-2. **Expiry and voiding.** Expires after 48 hours, removed after 72. Voided after 10 wrong tries: **open, awaiting confirmation** (kept as planned).
+2. **Expiry and voiding.** Expires after 48 hours, removed after 72. Voided after 5 wrong tries (decision 12).
 3. **PIN at first sign-in.** Optional; the step says they can set it up later in Profile.
-4. **New hires.** **Open.** Through Karlos and the script for now.
+4. **New hires.** A "Make temporary password" button for Tracy and RJ on the Staff page, plus Karlos's script (decision 13). Who it is offered for is Claude's call, to confirm.
 5. **Staff "Reset PIN".** Only clears the PIN, after a confirmation pop-up.
 6. **Setup codes.** Out of the app now; database tidy later.
 7. **After the first-time step.** Sign the person straight in (unchanged).
@@ -287,11 +288,17 @@ Karlos decided:
 
 1. **Temporary password**: a fruit word plus 4 numbers (not 2).
 2. **Lifetime**: expires 48 hours after it is issued (the plan said 7 days) and is removed 72 hours after it is issued. Both are named in one place, the database functions `private.temp_password_expires_after()` and `private.temp_password_removed_after()`.
-3. **Open: automatic fresh temporary passwords** for people who haven't set their own. How they would be delivered is undecided. Designed so a later re-issue is simple (`issue_temp_password` with `p_reissue`, `password_states()`), but nothing generates one automatically.
-4. **Open: "deleted after 10 wrong tries"**: kept as planned, awaiting confirmation.
+3. **Automatic fresh temporary passwords**: closed by decision 11 (not built).
+4. **"Deleted after 10 wrong tries"**: replaced by decision 12 (5).
 5. **PIN at first sign-in is optional.** The first-time step says they can set it up later in Profile.
 6. **Staff page "Reset PIN" only clears the PIN.** A confirmation pop-up first says it removes the person's PIN and they will need to set a new one. (UI in slice 7.)
 7. **Setup codes**: the screens leave the app now; the leftover database objects are tidied later. No destructive database change: the migration stays additive.
-8. **Open: new hires.** How they get a temporary password stays as planned (Karlos's script).
+8. **New hires**: answered by decision 13.
 9. **Work email for everyone except the shared admin login.** The admin stays PIN only.
 10. **Order**: Phase 27 ships before Phase 26.
+
+Later on 4 Dec, Karlos decided:
+
+11. **Re-issue: nothing automatic.** When a temporary password has run out, Karlos re-runs his script. The "automatic re-issue" open item closes as not built.
+12. **Wrong tries: 5, not 10.** A temporary password is removed after 5 wrong tries (`private.temp_password_wrong_limit()`). This makes it easier for someone who knows a work email to void a temporary password; how it meets the per-address limit (also 5 in 15 minutes) is in section 22.
+13. **New hires: a button on the Staff page.** Tracy or RJ (branch manager and general manager; same rank and lock rules as `issue_setup_code` and `clear_pin`) taps "Make temporary password" for a person and the app shows it once on their screen to pass on. It goes through `manage-staff`, is logged in staff history, ends the person's sessions on a re-issue, and the plain password is returned once and never stored or logged. The person needs a work email first (Add person takes name, role and work email). Karlos's script stays as the other route. **Claude's design call, flagged for Karlos:** offered for any non-admin person who is "Not set up" (no password of their own: new hires and people whose temporary password ran out); never for the admin, yourself, or someone who has set their own password (section 12).
