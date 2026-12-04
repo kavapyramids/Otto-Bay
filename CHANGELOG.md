@@ -23,7 +23,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Profile:** Change password, and Set a PIN or Change PIN, both with your password.
 - **Staff page:** Add someone takes a work email; "Make temporary password" for anyone Not set up (shown once, with Copy, lasts 48 hours); "Reset PIN" asks first and only removes the PIN.
 - **Setup codes are gone from the app** (`/setup` goes to the start page).
-- **Reset password on the Staff page,** for someone who forgot theirs: it asks first, then gives a temporary password to pass on, signs them out everywhere and leaves their PIN alone.
+- **Reset password on the Staff page,** for someone who forgot theirs: it asks first, then gives a temporary password to pass on, signs them out everywhere and removes their PIN too (they choose a new one).
+- **Passwords need at least 10 characters** and can't be a common password (a bundled list, the demo password included), only numbers, the work email or a fruit and numbers.
+- **Make a new temporary password:** making one for someone who still has a live one says until when it lasts and asks before replacing it.
+- **Remove my PIN** on Profile, with your password (not for the admin, and not for someone whose PIN is their only way in).
+- **History shows sign-in changes** (temporary passwords, resets, chosen passwords, removed PINs) to Tracy, RJ and the admin; not in the activity feed.
+- **Easier to use with a screen reader and keyboard:** sign-in notices are read out, focus returns to the person's name after each Staff dialog, the clipboard is cleared however the password pop-up closes, and it reminds you to read the password out rather than message it. PIN boxes don't offer to save the PIN.
+- **Database review fixes (unapplied migration changed in place):** Reset PIN needs a work email; turning a login off waits for a password change under way; the stored password is read again under the locks; daily caps of 100 wrong tries on a work email (per trust group) and 50 on one login's own checks; setup codes can't be made by signed-in staff any more; `pin-sign-in` logs a warning when a work email's wrong-try budget closes.
+- **`issue-passwords.mjs`** refuses a list or out file inside any git repository (real paths compared) and warns when the out file is in OneDrive. `scripts/check-setup-code.mjs` and `scripts/check-clear-pins.mjs` are retired.
 - **Demo:** the sample people share one made-up password, shown on Profile in the demo only, so Change password and Set a PIN can be tried.
 - **`scripts/issue-passwords.mjs`** gives everyone on Karlos's private list a first-time password before the release (Karlos runs it); `scripts/check-password-sign-in.mjs` proves the whole sign-in on the local stack.
 
