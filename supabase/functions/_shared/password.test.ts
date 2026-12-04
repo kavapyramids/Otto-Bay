@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { DEMO_PASSWORD } from '../../../src/data/seed.ts'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
 import { COMMON_PASSWORDS, isCommonPassword, serverPasswordProblem } from './common-passwords.ts'
 import { pinPassword, readWorkEmail } from './guard.ts'
 import {
@@ -97,10 +95,13 @@ describe('serverPasswordProblem and the common-password list (common-passwords.t
   })
 
   it('is never imported by the app or by password.ts, so it stays out of the app bundle', () => {
-    const files = (dir: string): string[] =>
-      readdirSync(dir).flatMap((f) => (statSync(join(dir, f)).isDirectory() ? files(join(dir, f)) : [join(dir, f)]))
-    const app = files('src').filter((f) => /\.(ts|tsx)$/.test(f) && !/\.test\.tsx?$/.test(f))
-    for (const f of [...app, 'supabase/functions/_shared/password.ts']) expect(readFileSync(f, 'utf8'), f).not.toMatch(/common-passwords/)
+    const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx}', '!/src/**/*.test.{ts,tsx}', '/supabase/functions/_shared/password.ts'], {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    })
+    expect(Object.keys(sources).length).toBeGreaterThan(50)
+    for (const [file, text] of Object.entries(sources)) expect(text, file).not.toMatch(/common-passwords/)
   })
 })
 
