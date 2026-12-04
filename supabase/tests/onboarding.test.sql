@@ -101,12 +101,15 @@ insert into private.feedback_readers (staff_id) values ('0b000000-2400-4000-8000
 
 -- 1. Who can call them -------------------------------------------------------------------------------------------------
 select ok(not has_function_privilege('anon', 'public.issue_setup_code(uuid, text)', 'execute'), 'anon cannot make a setup code');
-select ok(has_function_privilege('authenticated', 'public.issue_setup_code(uuid, text)', 'execute'), 'a signed-in caller can try (the function decides)');
+select ok(not has_function_privilege('authenticated', 'public.issue_setup_code(uuid, text)', 'execute'),
+  'since Phase 27 (review fix A4) a signed-in caller can''t either: nothing calls it');
 select ok(not has_function_privilege('anon', 'public.staff_not_set_up()', 'execute'), 'anon cannot list who is not set up');
 select ok(has_function_privilege('authenticated', 'public.staff_not_set_up()', 'execute'), 'a signed-in caller can ask (empty unless a manager)');
 select ok(not has_function_privilege('authenticated', 'private.has_pin(text, jsonb)', 'execute')
   and not has_function_privilege('anon', 'private.has_pin(text, jsonb)', 'execute'), 'nobody outside the database calls has_pin');
 select hasnt_function('public', 'log_pin_reset', array['uuid'], 'log_pin_reset is gone: the Staff page resets through issue_setup_code');
+-- The checks below still prove issue_setup_code's rules, so this test gives the right back for itself (rolled back).
+grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 
 -- has_pin reads the mark as the PIN checks do: only pin_hmac = true counts.
 select is(private.has_pin(pg_temp.bcrypt(), '{"pin_hmac":true}'), true, 'a bcrypt password with the mark is a PIN');

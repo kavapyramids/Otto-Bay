@@ -1,5 +1,6 @@
--- Phase 27: sign in with work email and password first, PIN second (docs/handoffs/phase-27.md). Additive only: every
--- PIN path, the setup-code tables and functions, and the Auth hook stay as they are.
+-- Phase 27: sign in with work email and password first, PIN second (docs/handoffs/phase-27.md). Mostly additive: the
+-- PIN paths keep working (their limits gain the daily caps of review fix A8), the setup-code tables and functions stay
+-- (issue_setup_code loses its grant to signed-in callers, review fix A4), and the Auth hook stays as it is.
 -- A password lives in its own table, private.staff_passwords, as a bcrypt hash of a peppered value made by the Edge
 -- Functions (pinPassword of 'password:' plus the password, with PIN_PEPPER), so the database never sees a password and
 -- a stolen copy of the table can't be guessed offline without the pepper. The Supabase Auth password stays the PIN.
@@ -41,9 +42,21 @@ language sql volatile set search_path = '' as $$ select extensions.gen_salt('bf'
 -- addresses, every other caller (the unknown-address bucket included) only tries from untrusted ones. So a flood from
 -- outside closes that work email for outside callers only, and the person at the yard keeps signing in (with the
 -- yard's own limits: 20 an address and 5 an email an address in 15 minutes). For an outside caller nothing is looser:
--- they can't make trusted rows, so they still meet the same 30. Every other limit is exactly as
--- 20261201000000_audit_hardening.sql. Only email-keyed rows feed this count, and every insert of one sets trusted:
--- public.pin_sign_in (since H1) and the password functions below.
+-- they can't make trusted rows, so they still meet the same 30. Only email-keyed rows feed this count, and every insert
+-- of one sets trusted: public.pin_sign_in (since H1) and the password functions below.
+-- Review fix A8: two daily caps on top, so a slow guesser who stays under the hourly numbers still meets a wall: 100
+-- wrong tries a day on one work email per trust group (private.email_budget_closed), and 50 a day on one login's
+-- 'staff:<id>' tries (Change PIN, Change password, Set PIN, Remove my PIN). They apply to the work email and PIN path
+-- and to Change PIN too: tighter, never looser. To count them, rows with an account key are now kept a day (they were
+-- kept an hour); every other read of those rows has its own window of an hour or less, so no other number changes.
+-- Every other limit is exactly as 20261201000000_audit_hardening.sql.
+create function private.email_budget_closed(p_email_hash text, p_trusted boolean) returns boolean
+language sql security definer set search_path = '' as $$
+  select count(*) filter (where t.at > now() - interval '1 hour') >= 30 or count(*) >= 100
+  from private.pin_tries t
+  where t.account_key = p_email_hash and t.trusted = p_trusted and t.at > now() - interval '1 day';
+$$;
+
 create or replace function private.pin_tries_over(p_ip_hash text, p_ip_unknown boolean, p_email_hash text, p_staff uuid) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -52,7 +65,7 @@ declare
 begin
   delete from private.pin_tries where id in (
     select id from private.pin_tries
-    where at < now() - interval '1 day' or (not pin_only and at < now() - interval '1 hour')
+    where at < now() - interval '1 day' or (not pin_only and account_key is null and at < now() - interval '1 hour')
     for update skip locked);
   return (select count(*) from private.pin_tries where ip_hash = p_ip_hash and at > now() - interval '15 minutes')
            >= (case when p_ip_unknown then 3
@@ -61,10 +74,10 @@ begin
       or (p_email_hash is not null and (
             (select count(*) from private.pin_tries
              where account_key = p_email_hash and ip_hash = p_ip_hash and at > now() - interval '15 minutes') >= 5
-         or (select count(*) from private.pin_tries
-             where account_key = p_email_hash and trusted = v_trusted and at > now() - interval '1 hour') >= 30))
-      or (p_email_hash is null and p_staff is not null
-          and (select count(*) from private.pin_tries where account_key = v_key and at > now() - interval '15 minutes') >= 5);
+         or private.email_budget_closed(p_email_hash, v_trusted)))
+      or (p_email_hash is null and p_staff is not null and (
+            (select count(*) from private.pin_tries where account_key = v_key and at > now() - interval '15 minutes') >= 5
+         or (select count(*) from private.pin_tries where account_key = v_key and at > now() - interval '1 day') >= 50));
 end $$;
 
 -- One row per person: their own password (temporary false) or a first-time one (temporary true, issued at set_at).
@@ -138,11 +151,16 @@ end $$;
 --     (password_first_use) can use it;
 --   'wrong': anything else (unknown email, wrong or expired password, turned-off, deleted or banned login, the
 --     admin). Counted; a live first-time password also gets a wrong try. An unknown email still costs one compare.
+-- alarm is true on the wrong try that closes the email's budget for its trust group (30 an hour or 100 a day), so
+-- pin-sign-in can log a warning once (review fix B2); false otherwise.
+-- Review fix A6: the compare runs before the locks, so once they are held the row must still hold the hash that
+-- matched (a Reset password or a reissue can land in between); if not, the try is 'wrong'.
 create function public.password_sign_in(p_email text, p_email_hash text, p_secret text, p_ip_hash text, p_ip_unknown boolean)
-returns table (outcome text, email text, staff_id uuid)
+returns table (outcome text, email text, staff_id uuid, alarm boolean)
 language plpgsql security definer set search_path = '' as $$
 declare
   v_unknown boolean := coalesce(p_ip_unknown, true);
+  v_trusted boolean;
   v_id uuid;
   v_hash text;
   v_temp boolean;
@@ -153,30 +171,36 @@ begin
     raise exception 'password_sign_in needs the email, its hash, the secret and the address hash.' using errcode = '22023';
   end if;
   if private.pin_tries_over(p_ip_hash, v_unknown, p_email_hash, null) then
-    return query select 'too_many'::text, null::text, null::uuid;
+    return query select 'too_many'::text, null::text, null::uuid, false;
     return;
   end if;
   select a.staff_id, a.hash, a.temporary, a.usable into v_id, v_hash, v_temp, v_usable from private.password_account(p_email) a;
   v_match := coalesce(extensions.crypt(p_secret, coalesce(v_hash, private.password_salt())) = v_hash and v_usable, false);
   perform private.pin_tries_lock(p_ip_hash, p_email_hash, null);
   if private.pin_tries_over(p_ip_hash, v_unknown, p_email_hash, null) then
-    return query select 'too_many'::text, null::text, null::uuid;
+    return query select 'too_many'::text, null::text, null::uuid, false;
     return;
   end if;
+  if v_match then
+    perform 1 from private.staff_passwords p
+     where p.staff_id = v_id and p.hash = v_hash and private.password_usable(p.temporary, p.set_at) for share;
+    v_match := found;
+  end if;
   if v_match and v_temp then
-    return query select 'first_time'::text, null::text, null::uuid;
+    return query select 'first_time'::text, null::text, null::uuid, false;
     return;
   end if;
   if v_match then
     perform private.record_sign_in(p_ip_hash, v_id);
-    return query select 'ok'::text, u.email::text, u.id from auth.users u where u.id = v_id;
+    return query select 'ok'::text, u.email::text, u.id, false from auth.users u where u.id = v_id;
     return;
   end if;
-  insert into private.pin_tries (ip_hash, account_key, trusted) values (p_ip_hash, p_email_hash, private.ip_trusted(p_ip_hash, v_unknown));
+  v_trusted := private.ip_trusted(p_ip_hash, v_unknown);
+  insert into private.pin_tries (ip_hash, account_key, trusted) values (p_ip_hash, p_email_hash, v_trusted);
   if v_temp and v_usable then
     perform private.temp_password_wrong(v_id, v_hash);
   end if;
-  return query select 'wrong'::text, null::text, null::uuid;
+  return query select 'wrong'::text, null::text, null::uuid, private.email_budget_closed(p_email_hash, v_trusted);
 end $$;
 
 -- The first-time step: the first-time password (p_secret), the person's own new password (p_new_secret) and, if they
@@ -191,13 +215,14 @@ end $$;
 --     recorded. The Edge Function then sets the PIN on the Auth login and signs them in. If two first-time steps for
 --     one person race, only the first wins; the other gets 'wrong'.
 -- A new password equal to the first-time one is refused (the Edge Function checks the words first; this is the
--- backstop).
+-- backstop). alarm as password_sign_in's, on every counted outcome.
 create function public.password_first_use(p_email text, p_email_hash text, p_secret text, p_new_secret text, p_pin_password text,
   p_ip_hash text, p_ip_unknown boolean)
-returns table (outcome text, email text, staff_id uuid)
+returns table (outcome text, email text, staff_id uuid, alarm boolean)
 language plpgsql security definer set search_path = '' as $$
 declare
   v_unknown boolean := coalesce(p_ip_unknown, true);
+  v_trusted boolean := private.ip_trusted(p_ip_hash, coalesce(p_ip_unknown, true));
   v_id uuid;
   v_hash text;
   v_temp boolean;
@@ -211,7 +236,7 @@ begin
     raise exception 'password_first_use needs the email, its hash, both secrets and the address hash.' using errcode = '22023';
   end if;
   if private.pin_tries_over(p_ip_hash, v_unknown, p_email_hash, null) then
-    return query select 'too_many'::text, null::text, null::uuid;
+    return query select 'too_many'::text, null::text, null::uuid, false;
     return;
   end if;
   select a.staff_id, a.hash, a.temporary, a.usable into v_id, v_hash, v_temp, v_usable from private.password_account(p_email) a;
@@ -230,40 +255,40 @@ begin
   end if;
   perform private.pin_tries_lock(p_ip_hash, p_email_hash, null);
   if private.pin_tries_over(p_ip_hash, v_unknown, p_email_hash, null) then
-    return query select 'too_many'::text, null::text, null::uuid;
+    return query select 'too_many'::text, null::text, null::uuid, false;
     return;
   end if;
   if not v_match then
-    insert into private.pin_tries (ip_hash, account_key, trusted) values (p_ip_hash, p_email_hash, private.ip_trusted(p_ip_hash, v_unknown));
+    insert into private.pin_tries (ip_hash, account_key, trusted) values (p_ip_hash, p_email_hash, v_trusted);
     if v_temp and v_usable then
       perform private.temp_password_wrong(v_id, v_hash);
     end if;
-    return query select 'wrong'::text, null::text, null::uuid;
+    return query select 'wrong'::text, null::text, null::uuid, private.email_budget_closed(p_email_hash, v_trusted);
     return;
   end if;
   if v_taken then
-    insert into private.pin_tries (ip_hash, account_key, trusted) values (p_ip_hash, p_email_hash, private.ip_trusted(p_ip_hash, v_unknown));
+    insert into private.pin_tries (ip_hash, account_key, trusted) values (p_ip_hash, p_email_hash, v_trusted);
     update private.staff_passwords p set taken_tries = p.taken_tries + 1
      where p.staff_id = v_id and p.hash = v_hash and p.temporary
     returning p.taken_tries into v_count;
     if v_count >= 3 then
       delete from private.staff_passwords p where p.staff_id = v_id and p.hash = v_hash;
-      return query select 'used_up'::text, null::text, null::uuid;
+      return query select 'used_up'::text, null::text, null::uuid, private.email_budget_closed(p_email_hash, v_trusted);
       return;
     end if;
-    return query select 'taken'::text, null::text, null::uuid;
+    return query select 'taken'::text, null::text, null::uuid, private.email_budget_closed(p_email_hash, v_trusted);
     return;
   end if;
   update private.staff_passwords p
      set hash = v_new_hash, temporary = false, wrong_tries = 0, taken_tries = 0, set_at = now()
    where p.staff_id = v_id and p.hash = v_hash and p.temporary;
   if not found then
-    return query select 'wrong'::text, null::text, null::uuid;
+    return query select 'wrong'::text, null::text, null::uuid, false;
     return;
   end if;
   insert into public.task_log (staff_id, action, target_staff_id) values (v_id, 'password_set', v_id);
   perform private.record_sign_in(p_ip_hash, v_id);
-  return query select 'ok'::text, u.email::text, u.id from auth.users u where u.id = v_id;
+  return query select 'ok'::text, u.email::text, u.id, false from auth.users u where u.id = v_id;
 end $$;
 
 -- The current password, for Profile's Change password and Set or Change PIN: whether p_secret is the person's usable
@@ -359,6 +384,58 @@ begin
   return (private.password_check(p_staff, p_secret, p_ip_hash, p_ip_unknown, null, p_pin_password)).v_ok;
 end $$;
 
+-- Clears a login's PIN (the Auth password, its marks and GoTrue's token columns), ends its sessions but p_keep_session
+-- and its unused one-time sign-in links. The one place for it: Reset PIN, Reset password and Remove my PIN.
+create function private.drop_pin(p_staff uuid, p_keep_session uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  update auth.users u
+     set encrypted_password = '',
+         raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'pin_hmac' - 'pin_short',
+         recovery_token = '', confirmation_token = '', reauthentication_token = '',
+         email_change_token_new = '', email_change_token_current = '', phone_change_token = '',
+         updated_at = now()
+   where u.id = p_staff;
+  delete from auth.sessions where user_id = p_staff and id is distinct from p_keep_session;
+  delete from auth.one_time_tokens where user_id = p_staff;
+end $$;
+
+-- Review fix B3: Remove my PIN (Profile; manage-staff remove_my_pin, which has checked the caller's token). The
+-- password is checked as Change password checks it (private.password_check: the 'staff:<id>' limits, no bcrypt under
+-- a lock). Refused for the admin (it signs in by PIN only), and for anyone the PIN is the only way in for: no password
+-- of their own (a first-time one can't sign in) or no work email. On 'ok' the PIN goes, their other sessions end
+-- (p_session, the token's session, stays) and it is logged as their own pin_reset.
+create function public.remove_my_pin(p_staff uuid, p_session uuid, p_secret text, p_ip_hash text, p_ip_unknown boolean)
+returns text
+language plpgsql security definer set search_path = '' as $$
+declare
+  c record;
+begin
+  if p_staff is null or p_secret is null or p_ip_hash is null then
+    raise exception 'remove_my_pin needs the login, the secret and the address hash.' using errcode = '22023';
+  end if;
+  if exists (select 1 from public.staff s where s.id = p_staff and s.role = 'admin') then
+    raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
+  end if;
+  if not exists (select 1 from private.staff_passwords p where p.staff_id = p_staff and not p.temporary) then
+    raise exception 'You need a password of your own before you can remove your PIN.';
+  end if;
+  if not exists (select 1 from public.staff_emails e where e.staff_id = p_staff and e.work_email is not null) then
+    raise exception 'You need a work email before you can remove your PIN. Ask Tracy or RJ.';
+  end if;
+  if not exists (select 1 from auth.users u where u.id = p_staff and private.has_pin(u.encrypted_password, u.raw_app_meta_data)) then
+    raise exception 'You have no PIN to remove.';
+  end if;
+  c := private.password_check(p_staff, p_secret, p_ip_hash, p_ip_unknown, null, null);
+  if c.v_ok <> 'ok' then return c.v_ok; end if;
+  -- The password that matched must still be their own now the locks are held (as A6).
+  perform 1 from private.staff_passwords p where p.staff_id = p_staff and p.hash = c.v_hash and not p.temporary for share;
+  if not found then return 'wrong'; end if;
+  perform private.drop_pin(p_staff, p_session);
+  insert into public.task_log (staff_id, action, target_staff_id) values (p_staff, 'pin_reset', p_staff);
+  return 'ok';
+end $$;
+
 -- Karlos's script (service role) issues a first-time password (p_secret, the peppered value of it) and returns when it
 -- runs out. Sets the person's work email if they have none (an email used by someone else, or different from the one
 -- stored, is refused: change it on the Staff page first). Refuses the admin and a turned-off login. Refuses to replace
@@ -367,7 +444,8 @@ end $$;
 -- that work email (p_email_hash, the Edge Functions' keyed hash of the clean email), as a Forgot PIN reset does
 -- (review L7), so a new first-time password isn't refused for tries made before it. Logged as temp_password on the
 -- person's own login (the script has no caller). A work email set by someone else at the same moment is never
--- replaced (review L5): the email goes in only if they still have none, then is read again.
+-- replaced (review L5): the email goes in only if they still have none, then is read again. A row with no email (made by
+-- the ready-email switch) counts as none (review fix A1).
 create function public.issue_temp_password(p_staff uuid, p_email text, p_email_hash text, p_secret text, p_reissue boolean)
 returns timestamptz
 language plpgsql security definer set search_path = '' as $$
@@ -404,7 +482,7 @@ begin
   if v_old is null then
     begin
       insert into public.staff_emails (staff_id, work_email) values (p_staff, v_email)
-      on conflict (staff_id) do nothing;
+      on conflict (staff_id) do update set work_email = excluded.work_email where public.staff_emails.work_email is null;
     exception when unique_violation then
       raise exception 'Someone else already has that email.';
     end;
@@ -480,49 +558,58 @@ begin
   if not exists (select 1 from auth.users u where u.id = p_staff and private.has_pin(u.encrypted_password, u.raw_app_meta_data)) then
     raise exception 'They have no PIN to reset.';
   end if;
-  -- Review M2: never leave someone with no way in. A first-time password doesn't count (it can't sign in).
+  -- Review M2: never leave someone with no way in. A first-time password doesn't count (it can't sign in), and nor does
+  -- a password with no work email to sign in with (review fix A3).
   if not exists (select 1 from private.staff_passwords p where p.staff_id = p_staff and not p.temporary) then
     raise exception '% has no password yet. Make a temporary password first.', t.name;
   end if;
-  update auth.users u
-     set encrypted_password = '',
-         raw_app_meta_data = coalesce(u.raw_app_meta_data, '{}'::jsonb) - 'pin_hmac' - 'pin_short',
-         recovery_token = '', confirmation_token = '', reauthentication_token = '',
-         email_change_token_new = '', email_change_token_current = '', phone_change_token = '',
-         updated_at = now()
-   where u.id = p_staff;
-  delete from auth.sessions where user_id = p_staff;
-  delete from auth.one_time_tokens where user_id = p_staff;
+  if not exists (select 1 from public.staff_emails e where e.staff_id = p_staff and e.work_email is not null) then
+    raise exception '% has no work email yet. Add their work email first.', t.name;
+  end if;
+  perform private.drop_pin(p_staff, null);
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'pin_reset', p_staff);
 end $$;
 
 -- "Make temporary password" on the Staff page (Karlos, 4 Dec 2026, decision 13): the manage-staff Edge Function makes
 -- the password (newTempPassword), sends its peppered value (p_secret, 43 characters) and the keyed hash of the
 -- person's work email (p_email_hash, 64 hex), and calls this as the manager. The caller rules of public.clear_pin.
--- Only for someone with a work email. p_reset says which button it is, so a mis-tap never replaces a password:
---   false (Make temporary password): only for someone with no password of their own (a first-time one is replaced);
---   true (Reset password, for a forgotten password): only for someone with a password of their own, which it replaces.
--- Replacing anything ends their sessions and unused one-time sign-in links; their PIN is left alone. Clears the wrong
--- tries on that email (review L7). Logged as the manager's temp_password, with the note 'Password reset' for a reset.
--- Returns when it runs out. Lock order: the per-person lock issue_temp_password takes, the person's
--- password row, then every staff row (set_staff_active takes the row before the staff rows too). The new hash is made
--- before any lock.
-create function public.make_temp_password(p_staff uuid, p_secret text, p_email_hash text, p_reset boolean) returns timestamptz
+-- Only for someone with a work email. p_kind says which button it is, so a mis-tap never replaces a password:
+--   'new' (Make temporary password): only for someone with no password of their own, and not over a live first-time
+--     one (review fix A7: refused with when it runs out, and the hint 'temp_password_live', so the Staff page can offer
+--     to replace it); an expired one is replaced;
+--   'replace' (Make a new temporary password, after that refusal and a question): as 'new', over a live one too;
+--   'reset' (Reset password, for a forgotten password): only for someone with a password of their own, which it
+--     replaces. Their PIN goes too (review fix A5), exactly as Reset PIN clears it, so whoever knew the old password
+--     and PIN keeps neither; they choose a new PIN at the first-time step or in Profile.
+-- Replacing anything ends their sessions and unused one-time sign-in links. Clears the wrong tries on that email
+-- (review L7). Logged as the manager's temp_password, with the note 'Password reset' for a reset (and a pin_reset when
+-- a PIN went). Returns when it runs out. Lock order: the per-person lock issue_temp_password takes, the person's
+-- password row, for a reset their reset links and sign-in code (as clear_pin, before the staff rows), then every staff
+-- row (set_staff_active takes the row before the staff rows too). The new hash is made before any lock.
+create function public.make_temp_password(p_staff uuid, p_secret text, p_email_hash text, p_kind text) returns timestamptz
 language plpgsql security definer set search_path = '' as $$
 declare
   me public.staff := private.caller();
   t public.staff;
   v_hash text;
   v_had boolean;
+  v_temp boolean;
+  v_set_at timestamptz;
   v_own boolean;
+  v_pin boolean;
 begin
   if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
-  if p_secret is null or p_secret !~ '^[A-Za-z0-9_-]{43}$' or p_email_hash is null or p_email_hash !~ '^[0-9a-f]{64}$' or p_reset is null then
-    raise exception 'make_temp_password needs the 43-character secret, the 64-hex email hash and whether it is a reset.' using errcode = '22023';
+  if p_secret is null or p_secret !~ '^[A-Za-z0-9_-]{43}$' or p_email_hash is null or p_email_hash !~ '^[0-9a-f]{64}$'
+     or p_kind is null or p_kind not in ('new', 'replace', 'reset') then
+    raise exception 'make_temp_password needs the 43-character secret, the 64-hex email hash and new, replace or reset.' using errcode = '22023';
   end if;
   v_hash := extensions.crypt(p_secret, private.password_salt());
   perform pg_advisory_xact_lock(hashtextextended('staff_password:' || p_staff::text, 0));
-  select true into v_had from private.staff_passwords p where p.staff_id = p_staff for update;
+  select true, p.temporary, p.set_at into v_had, v_temp, v_set_at from private.staff_passwords p where p.staff_id = p_staff for update;
+  if p_kind = 'reset' then
+    delete from private.pin_reset_tokens where staff_id = p_staff;
+    delete from private.sign_in_codes where staff_id = p_staff;
+  end if;
   perform private.lock_staff();
   me := private.caller();
   if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
@@ -545,12 +632,17 @@ begin
   if not exists (select 1 from public.staff_emails e where e.staff_id = p_staff and e.work_email is not null) then
     raise exception '% has no work email yet. Add their work email first.', t.name;
   end if;
-  v_own := exists (select 1 from private.staff_passwords p where p.staff_id = p_staff and not p.temporary);
-  if v_own and not p_reset then
+  v_own := coalesce(v_had and not v_temp, false);
+  if v_own and p_kind <> 'reset' then
     raise exception '% has set their own password.', t.name;
   end if;
-  if p_reset and not v_own then
+  if p_kind = 'reset' and not v_own then
     raise exception '% has no password of their own to reset. Use Make temporary password.', t.name;
+  end if;
+  if p_kind = 'new' and coalesce(v_temp and private.password_usable(v_temp, v_set_at), false) then
+    raise exception '% already has a temporary password. It lasts until %.', t.name,
+      to_char((v_set_at + private.temp_password_expires_after()) at time zone 'Pacific/Auckland', 'Dy FMDD Mon "at" FMHH12:MI am')
+      using hint = 'temp_password_live';
   end if;
   insert into private.staff_passwords (staff_id, hash, temporary) values (p_staff, v_hash, true)
   on conflict (staff_id) do update set hash = excluded.hash, temporary = true, wrong_tries = 0, taken_tries = 0, set_at = now();
@@ -561,13 +653,22 @@ begin
   delete from private.pin_tries where id in (
     select id from private.pin_tries where account_key = p_email_hash for update skip locked);
   insert into public.task_log (staff_id, action, target_staff_id, note)
-  values (me.id, 'temp_password', p_staff, case when p_reset then 'Password reset' end);
+  values (me.id, 'temp_password', p_staff, case when p_kind = 'reset' then 'Password reset' end);
+  if p_kind = 'reset' then
+    v_pin := exists (select 1 from auth.users u where u.id = p_staff and private.has_pin(u.encrypted_password, u.raw_app_meta_data));
+    perform private.drop_pin(p_staff, null);
+    if v_pin then
+      insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'pin_reset', p_staff);
+    end if;
+  end if;
   return now() + private.temp_password_expires_after();
 end $$;
 
 -- Review L1: turning a login off also deletes their first-time password (a password of their own stays), so one made
 -- before can't be used if the login is turned back on. As 20261211000000_onboarding.sql with only that delete added,
 -- before every staff row is locked (the password row first, as make_temp_password and issue_temp_password take it).
+-- Review fix A2: turning off first takes the per-person lock those two take, so it waits for one under way instead of
+-- deleting the row underneath it.
 create or replace function public.set_staff_active(p_staff uuid, p_active boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -576,6 +677,7 @@ declare
 begin
   if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
   if not p_active then
+    perform pg_advisory_xact_lock(hashtextextended('staff_password:' || p_staff::text, 0));
     delete from private.pin_reset_tokens where staff_id = p_staff;
     delete from private.staff_passwords where staff_id = p_staff and temporary;
   end if;
@@ -623,6 +725,8 @@ language sql security definer set search_path = '' as $$
 $$;
 select cron.schedule('remove-old-temp-passwords', '7 * * * *', 'select private.remove_old_temp_passwords()');
 
+revoke execute on function private.email_budget_closed(text, boolean) from public, anon, authenticated, service_role;
+revoke execute on function private.drop_pin(uuid, uuid) from public, anon, authenticated, service_role;
 revoke execute on function private.temp_password_expires_after() from public, anon, authenticated, service_role;
 revoke execute on function private.temp_password_removed_after() from public, anon, authenticated, service_role;
 revoke execute on function private.temp_password_wrong_limit() from public, anon, authenticated, service_role;
@@ -640,6 +744,8 @@ revoke execute on function public.password_change(uuid, uuid, text, text, text, 
 revoke execute on function public.password_pin_check(uuid, text, text, text, boolean) from public, anon, authenticated;
 revoke execute on function public.issue_temp_password(uuid, text, text, text, boolean) from public, anon, authenticated;
 revoke execute on function public.password_states() from public, anon, authenticated;
+revoke execute on function public.remove_my_pin(uuid, uuid, text, text, boolean) from public, anon, authenticated;
+grant execute on function public.remove_my_pin(uuid, uuid, text, text, boolean) to service_role;
 grant execute on function public.password_sign_in(text, text, text, text, boolean) to service_role;
 grant execute on function public.password_first_use(text, text, text, text, text, text, boolean) to service_role;
 grant execute on function public.password_change(uuid, uuid, text, text, text, boolean) to service_role;
@@ -649,7 +755,11 @@ grant execute on function public.password_states() to service_role;
 
 revoke execute on function public.clear_pin(uuid) from public, anon;
 revoke execute on function public.my_sign_in_ways() from public, anon;
-revoke execute on function public.make_temp_password(uuid, text, text, boolean) from public, anon;
+revoke execute on function public.make_temp_password(uuid, text, text, text) from public, anon;
 grant execute on function public.clear_pin(uuid) to authenticated;
 grant execute on function public.my_sign_in_ways() to authenticated;
-grant execute on function public.make_temp_password(uuid, text, text, boolean) to authenticated;
+grant execute on function public.make_temp_password(uuid, text, text, text) to authenticated;
+
+-- Review fix A4: nothing in the app or the Edge Functions calls issue_setup_code any more (forgot-pin included), so a
+-- signed-in caller can't either. The function itself goes in the later tidy (docs/handoffs/phase-27.md section 23).
+revoke execute on function public.issue_setup_code(uuid, text) from authenticated;

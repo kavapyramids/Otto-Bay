@@ -6,6 +6,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path to extensions, public;
 select no_plan();
+-- Phase 27 (review fix A4) took issue_setup_code from signed-in callers; the checks below still prove its rules, so
+-- this test gives the right back for itself (rolled back with everything else).
+grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 
 -- Start from empty limits, so rows left on the local stack don't count.
 delete from private.pin_reset_requests;
