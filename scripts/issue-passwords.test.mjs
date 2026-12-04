@@ -1,10 +1,11 @@
 // The pure parts of issue-passwords.mjs: `node --test scripts/issue-passwords.test.mjs`. Touches no database.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
-import { args, argsProblem, decide, expiryWords, outLine, parseList, pathProblem, REPO } from './issue-passwords.mjs'
+import { args, argsProblem, decide, expiryWords, gitAbove, inOneDrive, outLine, parseList, pathProblem, realPath, REPO } from './issue-passwords.mjs'
 import { isTempShaped, newTempPassword } from '../supabase/functions/_shared/password.ts'
 
 test('uses the shared temporary password maker from _shared/password.ts, not a copy of its own', async () => {
@@ -38,9 +39,10 @@ test('refuses the wrong project, a missing or wrong pepper and a bad digest', ()
 test('refuses a list or out file inside the project folder, or none', () => {
   assert.match(pathProblem(undefined, 'list'), /Give --list/)
   assert.match(pathProblem(join(REPO, 'people.txt'), 'list'), /inside the project folder/)
-  assert.match(pathProblem(join(REPO, 'docs', 'x', 'out.txt'), 'out'), /--out is inside/)
-  assert.match(pathProblem(REPO.toUpperCase(), 'out'), /inside/)
-  assert.equal(pathProblem(join(REPO, '..', 'Private', 'people.txt'), 'list'), null)
+  assert.match(pathProblem(join(REPO, 'docs', 'out.txt'), 'out'), /--out is inside/)
+  assert.match(pathProblem(REPO.toUpperCase(), 'out', REPO, (d) => d, () => false), /inside/)
+  assert.equal(pathProblem(join(tmpdir(), 'people.txt'), 'list'), null)
+  assert.match(pathProblem(join(tmpdir(), 'no-such-folder-p27', 'people.txt'), 'list'), /folder doesn't exist/)
   assert.match(argsProblem(argv().map((a) => (a === out ? join(REPO, 'out.txt') : a)), env), /--out is inside/)
 })
 
@@ -89,4 +91,35 @@ test('skips their own password or a live first-time one; issues for none or expi
 test('the out line: login, email, password and the expiry in yard time, with no commas in the date', () => {
   assert.equal(expiryWords('2026-12-06T02:00:00Z'), 'Sun 6 Dec 2026 3:00 pm')
   assert.equal(outLine({ login: 'ana', email: 'ana@example.com' }, 'feijoa0427', '2026-12-06T02:00:00Z'), 'ana, ana@example.com, feijoa0427, Sun 6 Dec 2026 3:00 pm\n')
+})
+
+test('compares real paths: a link or short name that leads into the project is still inside it', () => {
+  const link = resolve(tmpdir(), 'looks-outside')
+  const real = (dir) => (dir === link ? REPO : dir)
+  assert.equal(realPath(join(link, 'out.txt'), real), join(REPO, 'out.txt'))
+  assert.match(pathProblem(join(link, 'out.txt'), 'out', REPO, real, () => false), /--out is inside the project folder/)
+})
+
+test('refuses a path under any folder with a .git entry, however far up, and finds none outside', () => {
+  const top = resolve(tmpdir(), 'other-repo')
+  const has = (p) => p === join(top, '.git')
+  assert.equal(gitAbove(join(top, 'a', 'b', 'out.txt'), has), top)
+  assert.equal(gitAbove(join(tmpdir(), 'out.txt'), () => false), null)
+  assert.match(pathProblem(join(top, 'a', 'out.txt'), 'out', REPO, (d) => d, has), /inside a git repository/)
+  const dir = mkdtempSync(join(tmpdir(), 'p27-git-'))
+  try {
+    mkdirSync(join(dir, '.git'))
+    mkdirSync(join(dir, 'private'))
+    assert.match(pathProblem(join(dir, 'private', 'people.txt'), 'list'), /--list is inside a git repository/)
+  } finally {
+    rmSync(dir, { recursive: true })
+  }
+})
+
+test('knows a OneDrive folder by the Windows OneDrive variables or by its name', () => {
+  const root = resolve(tmpdir(), 'Synced')
+  assert.equal(inOneDrive(join(root, 'Private', 'out.txt'), { OneDrive: root }), true)
+  assert.equal(inOneDrive(join(tmpdir(), 'OneDrive - Example', 'out.txt'), {}), true)
+  assert.equal(inOneDrive(join(tmpdir(), 'Private', 'out.txt'), { OneDrive: root }), false)
+  assert.equal(inOneDrive(join(tmpdir(), 'onedrivenot', 'out.txt'), {}), false)
 })

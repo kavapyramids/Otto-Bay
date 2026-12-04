@@ -4,12 +4,17 @@
 //   - a first-time password never opens a session; the first-time step with and without a PIN; 5 wrong tries void it;
 //   - Change password keeps this session and ends the others; Set a PIN with the password;
 //   - Reset PIN (clear_pin) is refused for someone with no password of their own;
-//   - Make temporary password and Reset password, with the rank, self and admin refusals; Add person with a work email;
+//   - the password rules (10 characters, the common-password list, the demo password) at the first-time step and in
+//     Change password, checked before anything is spent;
+//   - Make temporary password and Reset password, with the rank, self and admin refusals; Reset password also removes
+//     the PIN; a second Make temporary password over a live one is refused (offering a replace) until a replace is
+//     asked for, which stops the old one; Add person with a work email;
+//   - Remove my PIN: refused with a wrong password, then the PIN stops and the password still signs in;
 //   - whose password and which session come from the token (a forged staffId in the body is ignored);
 //   - an ended session is refused;
 //   - issue-passwords.mjs: issues, the password signs in through pin-sign-in, a second run skips, --reissue replaces,
 //     and it refuses a turned-off login, the admin and a path inside the repo; its email hash is the functions' one.
-// Needs, from the repo root (as scripts/check-clear-pins.mjs), with a scratch env file outside the repo holding a
+// Needs, from the repo root, with a scratch env file outside the repo holding a
 // made-up PIN_PEPPER (32+ characters) and Turnstile's published always-pass test secret as TURNSTILE_SECRET_KEY:
 //   supabase start
 //   supabase functions serve --env-file <scratch file>
@@ -177,6 +182,12 @@ try {
   const unknown = await signIn(`nobody${tag}@example.com`, 'not-the-password-1')
   check(same(unknown, wrong), 'an unknown email gets exactly the reply a wrong password gets', `${shape(unknown)} vs ${shape(wrong)}`)
 
+  // The password rules are checked before anything is spent: the first-time password still works afterwards.
+  const weak = await Promise.all(['nine-char', 'password123', 'demo-password'].map((p) => firstStep(gina.email, ginaTemp, p, null)))
+  check(weak.every((r) => r.status === 400 && r.json?.code === 'weak_password') && /at least 10 characters/.test(weak[0].json?.message ?? '') && /common/.test(weak[1].json?.message ?? ''),
+    'the first-time step refuses 9 characters, a common password and the demo password', weak.map(shape).join(', '))
+  check((await signIn(gina.email, ginaTemp)).json?.first_time === true, 'a refused new password leaves the first-time password working')
+
   // The first-time step, without a PIN (Gina) and with one (Rosa).
   const ginaOwn = newPassword()
   const ginaA = await session(await firstStep(gina.email, ginaTemp, ginaOwn, null))
@@ -204,6 +215,9 @@ try {
   check(same(await signIn(gina.email, ginaOwn), wrong) && !!(await session(await signIn(gina.email, ginaNew))), 'the old password stops, the new one signs in')
   const badChange = await staffCall(ginaA, { action: 'change_password', oldPassword: 'not-mine-at-all', newPassword: newPassword() })
   check(badChange.status === 400 && /didn't match/.test(badChange.json?.error ?? ''), 'Change password with a wrong password now is refused')
+  const shortChange = await staffCall(ginaA, { action: 'change_password', oldPassword: ginaNew, newPassword: 'nine-char' })
+  check(shortChange.status === 400 && /at least 10 characters/.test(shortChange.json?.error ?? '') && !!(await session(await signIn(gina.email, ginaNew))),
+    'Change password refuses a new password under 10 characters and keeps the old one')
 
   // Set a PIN with the password.
   const ginaPin = goodPin()
@@ -228,30 +242,40 @@ try {
     'Reset PIN: the PIN stops, the password still signs in')
 
   // Make temporary password and Reset password, as a manager.
-  const sidSet = await setUp(sid)
+  const sidPin = goodPin()
+  const sidSet = await setUp(sid, sidPin)
   const sidOther = await session(await signIn(sid.email, sidSet.own))
-  const made1 = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: nell.id, reset: false })
+  const made1 = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: nell.id, kind: 'new' })
   check(made1.status === 200 && (await signIn(nell.email, made1.json?.temporaryPassword ?? '')).json?.first_time === true, 'Make temporary password for someone not set up: it opens the first-time step')
-  const notMade = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: sid.id, reset: false })
+  const overLive = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: nell.id, kind: 'new' })
+  check(overLive.status === 400 && overLive.json?.canReplace === true && /already has a temporary password\. It lasts until /.test(overLive.json?.error ?? '') &&
+    (await signIn(nell.email, made1.json?.temporaryPassword ?? '')).json?.first_time === true,
+    'a second Make temporary password over a live one is refused, offers a replace, and the live one still works', shape(overLive))
+  const replaced = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: nell.id, kind: 'replace' })
+  check(replaced.status === 200 && same(await signIn(nell.email, made1.json?.temporaryPassword ?? ''), wrong) &&
+    (await signIn(nell.email, replaced.json?.temporaryPassword ?? '')).json?.first_time === true,
+    'Make a new temporary password (replace): the old one stops, the new one opens the first-time step', shape(replaced))
+  const notMade = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: sid.id, kind: 'new' })
   check(notMade.status === 400 && /has set their own password/.test(notMade.json?.error ?? '') && !!(await session(await signIn(sid.email, sidSet.own))),
     "Make temporary password never replaces someone's own password")
-  const reset = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: sid.id, reset: true })
+  const reset = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: sid.id, kind: 'reset' })
   check(reset.status === 200 && (await signIn(sid.email, reset.json?.temporaryPassword ?? '')).json?.first_time === true, 'Reset password gives a first-time password that opens the first-time step')
   check(same(await signIn(sid.email, sidSet.own), wrong), 'Reset password: their old password stops working')
+  check(same(await pinIn(sidPin), wrong), 'Reset password also removes their PIN')
   check(!(await live(sidSet.access)) && !(await live(sidOther)), 'Reset password ends all their sessions')
   const ended = await staffCall(sidSet.access, { action: 'change_password', oldPassword: sidSet.own, newPassword: newPassword() })
   check(ended.status !== 200, 'an ended session is refused by manage-staff', `HTTP ${ended.status}`)
-  const again = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: sid.id, reset: true })
+  const again = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: sid.id, kind: 'reset' })
   check(again.status === 400 && /no password of their own to reset/.test(again.json?.error ?? ''), 'Reset password on someone with no password of their own is refused')
-  const rank = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: gina.id, reset: true })
+  const rank = await staffCall(miaSet.access, { action: 'make_temp_password', staffId: gina.id, kind: 'reset' })
   check(rank.status === 400 && !!(await session(await signIn(gina.email, ginaNew))), "a manager can't reset a general manager's password", `HTTP ${rank.status}`)
   // Reset PIN ended Rosa's sessions, so she signs in again first.
   const rosaNow = await session(await signIn(rosa.email, rosaSet.own))
-  const groomer = await staffCall(rosaNow, { action: 'make_temp_password', staffId: nell.id, reset: false })
+  const groomer = await staffCall(rosaNow, { action: 'make_temp_password', staffId: nell.id, kind: 'new' })
   check(groomer.status === 400 && groomer.json?.error === 'You are not allowed to do that.', "a groomer can't make a temporary password", groomer.json?.error)
-  const onAdmin = await staffCall(ginaC, { action: 'make_temp_password', staffId: kay.id, reset: true })
+  const onAdmin = await staffCall(ginaC, { action: 'make_temp_password', staffId: kay.id, kind: 'reset' })
   check(onAdmin.status === 400 && onAdmin.json?.error === 'This login is managed by KP Enterprise.', 'nobody can reset the admin')
-  const self = await staffCall(ginaC, { action: 'make_temp_password', staffId: gina.id, reset: true })
+  const self = await staffCall(ginaC, { action: 'make_temp_password', staffId: gina.id, kind: 'reset' })
   check(self.status === 400 && self.json?.error === 'Use Change password on your Profile.', 'nobody resets their own password from the Staff page')
 
   // Add person with a work email.
@@ -261,8 +285,16 @@ try {
   const ivo = psql(`select s.id from public.staff s join public.staff_emails e on e.staff_id = s.id where e.work_email = 'ivo${tag}@example.com'`)
   if (ivo) made.push(ivo)
   check(added.status === 200 && added.json?.added === true && !!ivo, 'Add person with a work email')
-  const madeIvo = await staffCall(ginaC, { action: 'make_temp_password', staffId: ivo, reset: false })
+  const madeIvo = await staffCall(ginaC, { action: 'make_temp_password', staffId: ivo, kind: 'new' })
   check(madeIvo.status === 200 && (await signIn(`ivo${tag}@example.com`, madeIvo.json?.temporaryPassword ?? '')).json?.first_time === true, 'the added person signs in with a temporary password')
+
+  // Remove my PIN (Gina has a PIN and her own password): a wrong password changes nothing; the right one removes it.
+  const badRemove = await staffCall(ginaC, { action: 'remove_my_pin', password: 'not-mine-at-all' })
+  check(badRemove.status === 400 && /didn't match/.test(badRemove.json?.error ?? '') && !!(await session(await pinIn(ginaPin))), 'Remove my PIN with a wrong password is refused and the PIN still works')
+  const removed = await staffCall(ginaC, { action: 'remove_my_pin', password: ginaNew })
+  check(removed.status === 200 && same(await pinIn(ginaPin), wrong) && !!(await session(await signIn(gina.email, ginaNew))), 'Remove my PIN: the PIN stops, the password still signs in', shape(removed))
+  const none = await staffCall(ginaC, { action: 'remove_my_pin', password: ginaNew })
+  check(none.status === 400 && none.json?.error === 'You have no PIN to remove.', 'Remove my PIN again: they have none', none.json?.error)
 
   // scripts/issue-passwords.mjs against this stack.
   const uma = await makeLogin('Uma', 'groomer', { noEmail: true })

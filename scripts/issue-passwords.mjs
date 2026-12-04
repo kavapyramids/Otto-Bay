@@ -16,7 +16,8 @@
 // Afterwards clear the pepper: `Remove-Item Env:PIN_PEPPER` (PowerShell) or `unset PIN_PEPPER`.
 //
 // It refuses and changes nothing unless the project matches VITE_SUPABASE_URL (`local` for the local stack), the
-// SHA-256 of the pepper (trimmed) is the digest you pass, the list and out file are outside the repo, and every line
+// SHA-256 of the pepper (trimmed) is the digest you pass, the list and out file are outside every git repository (no
+// `.git` in any folder above them, after links are followed), and every line
 // names an active login that isn't the admin, once, with a work email. Anyone who already has their own password or a
 // first-time one still in date is skipped, so running it again after adding a line only touches the new person.
 // `--reissue <login>` (once per person) replaces that person's password on purpose: their sessions end, their PIN stays.
@@ -24,12 +25,14 @@
 //
 // The password and its stored secret are made exactly as manage-staff makes them (_shared/password.ts, _shared/guard.ts),
 // so SUPABASE_SERVICE_ROLE_KEY must be the same key the Edge Functions see (it keys the work email's wrong-try count).
+// The out file is plain text and only as private as the folder you pick: on Windows nothing about the file itself
+// keeps other programs or accounts from reading it, and a OneDrive folder copies it to the cloud (the script warns).
 // Check for the pure parts: `node --test scripts/issue-passwords.test.mjs`.
 
 import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
-import { appendFileSync, closeSync, openSync, readFileSync } from 'node:fs'
-import { dirname, isAbsolute, relative, resolve } from 'node:path'
+import { appendFileSync, closeSync, existsSync, openSync, readFileSync, realpathSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { keyedHash, readPepper, readWorkEmail } from '../supabase/functions/_shared/guard.ts'
 import { emailKey, newTempPassword, passwordSecret } from '../supabase/functions/_shared/password.ts'
@@ -51,11 +54,45 @@ export function projectFor(url) {
   return host === '127.0.0.1' || host === 'localhost' ? 'local' : host.split('.')[0]
 }
 
-/** Why this path can't be used (missing, or inside the repo, where git could pick it up), or null. */
-export function pathProblem(path, flag, repo = REPO) {
+/** A file's real path when it may not exist yet: its folder's real path (links and short names followed) and its name. */
+export const realPath = (path, real = realpathSync.native) => {
+  const full = resolve(path)
+  return join(real(dirname(full)), basename(full))
+}
+
+/** The nearest folder above a path that has a `.git` entry (a folder, or a worktree's file), or null. */
+export function gitAbove(path, has = existsSync) {
+  for (let dir = dirname(path); ; dir = dirname(dir)) {
+    if (has(join(dir, '.git'))) return dir
+    if (dirname(dir) === dir) return null
+  }
+}
+
+/** Whether `path` is `folder` or somewhere under it (case ignored, as on Windows). */
+const inside = (folder, path) => {
+  const rel = relative(folder.toLowerCase(), path.toLowerCase())
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))
+}
+
+/** Whether a path is in a OneDrive folder (which copies it to the cloud): under one Windows names, or any folder so called. */
+export const inOneDrive = (path, env = process.env) =>
+  [env.OneDrive, env.OneDriveConsumer, env.OneDriveCommercial].some((root) => root && inside(root, path)) ||
+  path.split(/[\\/]/).some((part) => /^onedrive\b/i.test(part))
+
+/**
+ * Why this path can't be used, or null: missing, its folder missing, or inside the project or any other git repository
+ * (where git could pick it up), compared after links are followed. `real` and `has` are for the tests.
+ */
+export function pathProblem(path, flag, repo = REPO, real = realpathSync.native, has = existsSync) {
   if (!path) return `Give --${flag} <path>, a file outside the project folder.`
-  const rel = relative(repo.toLowerCase(), resolve(path).toLowerCase())
-  if (rel === '' || (!rel.startsWith('..') && !isAbsolute(rel))) return `--${flag} is inside the project folder. Keep it outside, with your private files.`
+  let full
+  try {
+    full = realPath(path, real)
+  } catch {
+    return `--${flag}'s folder doesn't exist. Make it first, outside the project folder.`
+  }
+  if (inside(real(repo), full)) return `--${flag} is inside the project folder. Keep it outside, with your private files.`
+  if (gitAbove(full, has)) return `--${flag} is inside a git repository, where it could be committed. Keep it in a folder git doesn't track.`
   return null
 }
 
@@ -154,7 +191,9 @@ async function main() {
   const todo = plan.filter((p) => p.act === 'issue')
   if (dryRun) return console.log(`Dry run: ${todo.length} to issue, ${plan.length - todo.length} to skip. Nothing was changed.`)
 
-  // The out file must take a line before any password is made, or a made password would have nowhere to go.
+  if (inOneDrive(realPath(arg(argv, 'out')))) console.warn('Warning: the out file is in a OneDrive folder, so the passwords are copied to the cloud. A folder OneDrive does not sync is safer.')
+  // The out file must take a line before any password is made, or a made password would have nowhere to go. The mode
+  // keeps it to this account on Linux and macOS only; on Windows it does nothing.
   closeSync(openSync(arg(argv, 'out'), 'a', 0o600))
   let issued = 0
   const failed = []
