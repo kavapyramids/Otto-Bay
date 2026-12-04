@@ -399,6 +399,9 @@ isOneToOne: false
 "claim_task":
 { Args: { "p_task": string }; Returns: undefined
                            },
+"clear_pin":
+{ Args: { "p_staff": string }; Returns: undefined
+                           },
 "create_task":
 { Args: { "p_assigned_to"?: string,"p_choice"?: string,"p_details"?: string,"p_done_by"?: string,"p_priority"?: Database["public"]['Enums']["task_priority"],"p_rego"?: string,"p_scheduled_for"?: string,"p_start_by"?: string,"p_type": Database["public"]['Enums']["task_type"] }; Returns: string
                            },
@@ -427,8 +430,37 @@ isOneToOne: false
 "issue_setup_code":
 { Args: { "p_code_hash": string,"p_staff": string }; Returns: undefined
                            },
+"issue_temp_password":
+{ Args: { "p_email": string,"p_reissue": boolean,"p_secret": string,"p_staff": string }; Returns: string
+                           },
 "mark_feedback_seen":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"my_sign_in_ways":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "has_password": boolean,"has_pin": boolean
+            }[]
+                           },
+"password_change":
+{ Args: { "p_ip_hash": string,"p_ip_unknown": boolean,"p_new_secret": string,"p_old_secret": string,"p_session": string,"p_staff": string }; Returns: string
+                           },
+"password_first_use":
+{ Args: { "p_email": string,"p_email_hash": string,"p_ip_hash": string,"p_ip_unknown": boolean,"p_new_secret": string,"p_pin_password": string,"p_secret": string }; Returns: {
+              "email": string,"outcome": string,"staff_id": string
+            }[]
+                           },
+"password_pin_check":
+{ Args: { "p_ip_hash": string,"p_ip_unknown": boolean,"p_pin_password": string,"p_secret": string,"p_staff": string }; Returns: string
+                           },
+"password_sign_in":
+{ Args: { "p_email": string,"p_email_hash": string,"p_ip_hash": string,"p_ip_unknown": boolean,"p_secret": string }; Returns: {
+              "email": string,"outcome": string,"staff_id": string
+            }[]
+                           },
+"password_states":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "active": boolean,"expires_at": string,"login": string,"state": string,"work_email": string
+            }[]
                            },
 "pin_change_check":
 { Args: { "p_ip_hash": string,"p_ip_unknown": boolean,"p_new": string,"p_new_pin": string,"p_old": string,"p_old_pin": string,"p_staff": string }; Returns: string
@@ -525,7 +557,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "car_status": "needs_groom"|"ready"|"sold"|"on_hold","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed"|"setup_code","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"
+            "car_status": "needs_groom"|"ready"|"sold"|"on_hold","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed"|"setup_code"|"temp_password"|"password_set","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -645,7 +677,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "car_status": ["needs_groom", "ready", "sold", "on_hold"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed", "setup_code"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other"]
+            "car_status": ["needs_groom", "ready", "sold", "on_hold"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed", "setup_code", "temp_password", "password_set"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other"]
           }
         }
 } as const
