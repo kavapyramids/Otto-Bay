@@ -1,9 +1,9 @@
 // For a full reset only (e.g. after a database reset): creates (or puts back) one Supabase Auth login per seed staff
-// member, and the matching public.staff rows. It gives nobody a PIN and writes no PIN file: every login it makes counts as
-// "Not set up" (a new login has no password, so Auth gives it a random one nobody knows; a login it resets gets a random
-// throwaway password and loses its pin_hmac and pin_short marks, which is what private.has_pin checks). The KP admin signs
-// in (scripts/create-admin.mjs) and gives out setup codes on the Staff page; everyone then sets their own PIN at
-// First time here? Day-to-day staff changes (adding people, turning logins off, setup codes) happen on the Staff page.
+// member, and the matching public.staff rows. It gives nobody a PIN or a password and writes no PIN file: every login it
+// makes counts as "Not set up" (no password of their own; its Auth password is a random one nobody knows, without the
+// pin_hmac and pin_short marks, so it has no PIN either). The KP admin signs in (scripts/create-admin.mjs); work emails
+// go on the Staff page, then each person gets a temporary password there (Make temporary password) or from
+// scripts/issue-passwords.mjs and chooses their own at the first-time step. Day-to-day staff changes happen on the Staff page.
 // A login that is turned off (public.staff.active false) is left exactly as it is: not turned back on, not renamed.
 // This script doesn't make work emails either: add those on the Staff page.
 // Run from the project folder, naming the project it is meant for (the first part of its Supabase URL, or `local` for

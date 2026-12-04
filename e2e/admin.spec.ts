@@ -24,7 +24,9 @@ test('the admin has six tabs, works an Any groomer job, and no manager can see i
 
   // Its profile says who manages it.
   await openProfilePage(page, 'Profile')
-  await expect(page.getByText('This login is managed by KP Enterprise. Change your PIN below.')).toBeVisible()
+  // The demo signs in by picking a name, so no Change PIN form shows and the line doesn't point at one (review fix C6).
+  await expect(page.getByText('This login is managed by KP Enterprise.', { exact: true })).toBeVisible()
+  await expect(page.getByText(/Change your PIN below/)).toHaveCount(0)
 
   // A manager sees no admin on the Staff page or in the For picker. (The Profile page has its own Switch person button, so leave it first.)
   await openTab(page, 'Office')
