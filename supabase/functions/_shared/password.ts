@@ -81,6 +81,12 @@ export function readPassword(value: unknown): string | null {
  */
 export const passwordSecret = (password: string, pepper: string): Promise<string> => pinPassword(`password:${password.normalize('NFC')}`, pepper)
 
+/**
+ * The text an email's keyed hash is made from (keyedHash with the service key): the email trimmed and in lower case,
+ * as readWorkEmail and public.staff_emails hold it, so pin-sign-in's limits and manage-staff's clear-up name one key.
+ */
+export const emailKey = (email: string): string => `email:${email.trim().toLowerCase()}`
+
 /** The last whole multiple of n at or below 2^32: random values at or past it are thrown away, so no pick comes up more often. */
 export const RANDOM_LIMIT = (n: number): number => Math.floor(2 ** 32 / n) * n
 

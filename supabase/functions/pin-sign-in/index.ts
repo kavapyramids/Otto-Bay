@@ -17,7 +17,7 @@
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, readToken, reply, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { passwordSecret } from '../_shared/password.ts'
+import { emailKey, passwordSecret } from '../_shared/password.ts'
 import { CAPTCHA_FAILED, passwordRefusal, PIN_NOT_SAVED, readPasswordRequest, readSignIn, refusalFor, WRONG, type Outcome, type PasswordOutcome, type PasswordRequest } from './logic.ts'
 
 const NOT_WORKING = { code: 'unexpected_failure' }
@@ -103,7 +103,7 @@ Deno.serve(async (req) => {
   if (passwordRequest !== null) {
     if ('status' in passwordRequest) return reply(passwordRequest.status, { ...passwordRequest })
     try {
-      const keys = { ipHash: await keyedHash(`ip:${ip}`, adminKey), ipUnknown: ip === UNKNOWN_IP, emailHash: await keyedHash(`email:${passwordRequest.email}`, adminKey) }
+      const keys = { ipHash: await keyedHash(`ip:${ip}`, adminKey), ipUnknown: ip === UNKNOWN_IP, emailHash: await keyedHash(emailKey(passwordRequest.email), adminKey) }
       return await passwordPath(admin, passwordRequest, keys, pepper)
     } catch (e) {
       // Only which step failed and its error code: never the password, the email, the link or a message that might hold them.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { pinPassword } from './guard.ts'
+import { pinPassword, readWorkEmail } from './guard.ts'
 import {
+  emailKey,
   isTempShaped,
   newTempPassword,
   PASSWORD_MAX,
@@ -136,5 +137,12 @@ describe('isTempShaped', () => {
     expect(isTempShaped('kiwi 1234')).toBe(false)
     expect(isTempShaped('kiwifruit1234')).toBe(false)
     expect(isTempShaped('1234kiwi')).toBe(false)
+  })
+})
+
+describe('emailKey (what an email\'s keyed hash is made from)', () => {
+  it('is the email trimmed and in lower case, as readWorkEmail stores it, so every function hashes the same text', () => {
+    expect(emailKey(' Rosie@Example.COM ')).toBe('email:rosie@example.com')
+    for (const typed of ['rosie@example.com', '  ROSIE@example.com', 'Rosie@Example.Com\t']) expect(emailKey(typed)).toBe(`email:${readWorkEmail(typed)}`)
   })
 })

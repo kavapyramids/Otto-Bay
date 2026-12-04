@@ -1,6 +1,27 @@
 import { describe, expect, it } from 'vitest'
-import { NEW_PIN_SHAPE, PIN_TAKEN, WEAK_PIN } from '../_shared/guard.ts'
-import { ADDED_NO_CODE, ADMIN_LOCKED, canManageStaff, firstCode, freeLogin, newPin, PIN_LIMIT, readRequest, refusalWords, targetRefusal, uniquePin, WRONG_OLD_PIN } from './logic.ts'
+import { NEW_PIN_SHAPE, PIN_TAKEN, TOO_MANY_TRIES, WEAK_PIN } from '../_shared/guard.ts'
+import { PASSWORD_WORDS } from '../_shared/password.ts'
+import {
+  ADD_NEEDS_EMAIL,
+  ADDED_NO_CODE,
+  addedNoEmail,
+  ADMIN_LOCKED,
+  canManageStaff,
+  firstCode,
+  freeLogin,
+  newPin,
+  NOT_AN_EMAIL,
+  passwordReplyWords,
+  PIN_LIMIT,
+  readRequest,
+  refusalWords,
+  SETUP_CODES_GONE,
+  targetRefusal,
+  tokenSessionId,
+  uniquePin,
+  WRONG_OLD_PIN,
+  WRONG_PASSWORD,
+} from './logic.ts'
 
 describe('the admin login (Phase 13)', () => {
   it('is never a role anyone can give', () => {
@@ -108,10 +129,16 @@ describe('uniquePin', () => {
 
 describe('readRequest', () => {
   it('reads the actions', () => {
-    expect(readRequest({ action: 'add', name: ' Ana ', role: 'sales' })).toEqual({ action: 'add', name: 'Ana', role: 'sales' })
+    expect(readRequest({ action: 'add', name: ' Ana ', role: 'sales', email: 'ana@example.com' })).toEqual({
+      action: 'add',
+      name: 'Ana',
+      role: 'sales',
+      email: 'ana@example.com',
+    })
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
-    expect(readRequest({ action: 'setup_code', staffId: id })).toEqual({ action: 'setup_code', staffId: id })
     expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
+    expect(readRequest({ action: 'clear_pin', staffId: id })).toEqual({ action: 'clear_pin', staffId: id })
+    expect(readRequest({ action: 'make_temp_password', staffId: id })).toEqual({ action: 'make_temp_password', staffId: id })
   })
 
   it('reads a Change PIN: both PINs are 8 numbers, and the new one is not weak', () => {
@@ -135,7 +162,8 @@ describe('readRequest', () => {
     expect(readRequest({ action: 'delete' })).toBe("That request didn't make sense.")
     expect(readRequest({ action: 'add', name: '', role: 'sales' })).toBe('A name needs 1 to 30 characters.')
     expect(readRequest({ action: 'add', name: 'Ana', role: 'boss' })).toBe('Pick a role.')
-    expect(readRequest({ action: 'setup_code', staffId: 'rosie' })).toBe('Unknown staff member.')
+    expect(readRequest({ action: 'clear_pin', staffId: 'rosie' })).toBe('Unknown staff member.')
+    expect(readRequest({ action: 'make_temp_password' })).toBe('Unknown staff member.')
     // The old action, which handed a manager a PIN the server made, is gone.
     expect(readRequest({ action: 'reset_pin', staffId: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f' })).toBe("That request didn't make sense.")
     expect(readRequest({ action: 'set_active', staffId: '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f', active: 'no' })).toBe("That request didn't make sense.")
@@ -156,5 +184,88 @@ describe('firstCode (add, then the first setup code)', () => {
     expect(logged).toEqual(['issue_setup_code (57014)'])
     expect(ADDED_NO_CODE).toMatch(/added/)
     expect(ADDED_NO_CODE).toMatch(/Setup code/)
+  })
+})
+
+describe('readRequest (Phase 27: passwords)', () => {
+  const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+
+  it('add needs a work email, stored trimmed and in lower case (as readWorkEmail)', () => {
+    expect(readRequest({ action: 'add', name: 'Ana', role: 'sales', email: ' Ana.K@Example.COM ' })).toMatchObject({ email: 'ana.k@example.com' })
+    for (const missing of [undefined, null, '', '   ']) expect(readRequest({ action: 'add', name: 'Ana', role: 'sales', email: missing })).toBe(ADD_NEEDS_EMAIL)
+    for (const bad of ['ana', 'ana@', 42]) expect(readRequest({ action: 'add', name: 'Ana', role: 'sales', email: bad })).toBe(NOT_AN_EMAIL)
+    expect(NOT_AN_EMAIL).toBe("That doesn't look like an email address.")
+  })
+
+  it('setup codes are gone from the app (the database objects stay until the tidy)', () => {
+    expect(readRequest({ action: 'setup_code', staffId: id })).toBe(SETUP_CODES_GONE)
+    expect(SETUP_CODES_GONE).toMatch(/Make temporary password/)
+  })
+
+  it('reads Change password: the current one exactly as typed, the new one by the password rules', () => {
+    expect(readRequest({ action: 'change_password', oldPassword: ' old one ', newPassword: 'harbour lights 7', captchaToken: 't' })).toEqual({
+      action: 'change_password',
+      oldPassword: ' old one ',
+      newPassword: 'harbour lights 7',
+      captchaToken: 't',
+    })
+    for (const bad of ['', 42, undefined, 'x'.repeat(65)]) expect(readRequest({ action: 'change_password', oldPassword: bad, newPassword: 'harbour lights 7' })).toBe(WRONG_PASSWORD)
+    expect(readRequest({ action: 'change_password', oldPassword: 'x', newPassword: 'short' })).toBe(PASSWORD_WORDS.short)
+    expect(readRequest({ action: 'change_password', oldPassword: 'x', newPassword: 'feijoa1234' })).toBe(PASSWORD_WORDS.temp)
+    expect(readRequest({ action: 'change_password', oldPassword: 'x', newPassword: '12345678' })).toBe(PASSWORD_WORDS.digits)
+  })
+
+  it('never takes whose password or which session from the body: those come from the caller\'s own token', () => {
+    const out = readRequest({ action: 'change_password', oldPassword: 'x', newPassword: 'harbour lights 7', staffId: id, session: id, p_staff: id })
+    expect(out).toEqual({ action: 'change_password', oldPassword: 'x', newPassword: 'harbour lights 7', captchaToken: null })
+    const pin = readRequest({ action: 'change_pin', password: 'x', newPin: '48213906', staffId: id, p_session: id })
+    expect(pin).toEqual({ action: 'change_pin', password: 'x', newPin: '48213906', captchaToken: null })
+  })
+
+  it('reads Set or change PIN with the password; the admin keeps the old-PIN form', () => {
+    expect(readRequest({ action: 'change_pin', password: 'harbour lights 7', newPin: '48213906', captchaToken: 't' })).toEqual({
+      action: 'change_pin',
+      password: 'harbour lights 7',
+      newPin: '48213906',
+      captchaToken: 't',
+    })
+    expect(readRequest({ action: 'change_pin', password: '', newPin: '48213906' })).toBe(WRONG_PASSWORD)
+    expect(readRequest({ action: 'change_pin', password: 'x', newPin: '12345678' })).toBe(WEAK_PIN)
+    expect(readRequest({ action: 'change_pin', password: 'x', newPin: '123' })).toBe(NEW_PIN_SHAPE)
+    expect(readRequest({ action: 'change_pin', oldPin: '58203917', newPin: '48213906' })).toMatchObject({ oldPin: '58203917' })
+  })
+})
+
+describe('passwordReplyWords (password_change and password_pin_check)', () => {
+  it('has words for each outcome; anything unexpected reads as wrong', () => {
+    expect(passwordReplyWords('wrong')).toBe(WRONG_PASSWORD)
+    expect(passwordReplyWords('taken')).toBe(PIN_TAKEN)
+    expect(passwordReplyWords('too_many')).toBe(TOO_MANY_TRIES)
+    expect(passwordReplyWords('???')).toBe(WRONG_PASSWORD)
+    expect(WRONG_PASSWORD).toBe("Your password now didn't match. Try again.")
+  })
+})
+
+describe('tokenSessionId (the session of the caller\'s own token)', () => {
+  const jwt = (payload: unknown) => `h.${btoa(JSON.stringify(payload)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')}.s`
+  const sid = '0b6f2c1d-3e4a-4b5c-8d6e-7f8091a2b3c4'
+
+  it('reads session_id from the token Supabase Auth issued (getUser has checked it)', () => {
+    expect(tokenSessionId(jwt({ sub: 'x', session_id: sid }))).toBe(sid)
+  })
+
+  it('is null when there is none or it is not a uuid, so every session ends rather than the wrong one staying', () => {
+    expect(tokenSessionId(jwt({ sub: 'x' }))).toBeNull()
+    expect(tokenSessionId(jwt({ session_id: 'nope' }))).toBeNull()
+    expect(tokenSessionId('not-a-token')).toBeNull()
+    expect(tokenSessionId('a.%%%.b')).toBeNull()
+  })
+})
+
+describe('addedNoEmail', () => {
+  it('says the person is added and how to add the email, with the database\'s words', () => {
+    expect(addedNoEmail('Someone else already has that email.')).toBe(
+      "They're added, but their work email wasn't saved: Someone else already has that email. Add it on their row.",
+    )
   })
 })
