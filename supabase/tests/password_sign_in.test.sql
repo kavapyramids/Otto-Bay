@@ -759,14 +759,14 @@ select ok(not has_function_privilege('anon', 'public.unlock_sign_in(uuid, text)'
   'a signed-in caller can try unlock_sign_in (the function decides); anon cannot');
 -- Jo's work email has wrong tries in both trust groups and on his login; others have theirs.
 insert into private.pin_tries (ip_hash, account_key, trusted) values
-  ('ip-u1', pg_temp.hx('jo'), false), ('ip-u1', pg_temp.hx('jo'), false), ('ip-u1', pg_temp.hx('jo'), true),
-  ('ip-u1', 'staff:' || pg_temp.id(11), false), ('ip-u1', pg_temp.hx('other'), false), ('ip-u1', 'staff:' || pg_temp.id(12), false),
-  ('ip-u2', 'staff:' || pg_temp.id(3), false);
+  ('ip-unl1', pg_temp.hx('jo'), false), ('ip-unl1', pg_temp.hx('jo'), false), ('ip-unl1', pg_temp.hx('jo'), true),
+  ('ip-unl1', 'staff:' || pg_temp.id(11), false), ('ip-unl1', pg_temp.hx('other'), false), ('ip-unl1', 'staff:' || pg_temp.id(12), false),
+  ('ip-unl2', 'staff:' || pg_temp.id(3), false);
 select is(pg_temp.unlock(2, 11, pg_temp.hx('jo')), 'ok', 'a manager unlocks Jo''s sign-in');
-select is((select string_agg(coalesce(account_key, '-'), ',' order by account_key nulls first) from private.pin_tries where ip_hash = 'ip-u1'),
+select is((select string_agg(coalesce(account_key, '-'), ',' order by account_key nulls first) from private.pin_tries where ip_hash = 'ip-unl1'),
   '-,-,-,-,' || pg_temp.hx('other') || ',staff:' || pg_temp.id(12),
   'his email''s tries (both groups) and his login''s are taken off him, no one else''s');
-select is((select count(*)::int from private.pin_tries where ip_hash = 'ip-u1'), 6, 'the rows stay, so the address limit still counts them');
+select is((select count(*)::int from private.pin_tries where ip_hash = 'ip-unl1'), 6, 'the rows stay, so the address limit still counts them');
 select is((select string_agg(action::text, ',') from public.task_log where staff_id = pg_temp.id(2) and target_staff_id = pg_temp.id(11)),
   'sign_in_unlocked', 'logged as the manager''s sign_in_unlocked');
 select is(pg_temp.unlock(2, 2, pg_temp.hx('mia')), 'P0001: Ask someone else to unlock your sign-in.', 'nobody unlocks themselves');
@@ -781,10 +781,10 @@ select is(pg_temp.unlock(2, 11, 'eh:jo'), '22023: unlock_sign_in needs the 64-he
 select is(pg_temp.try_claims(jsonb_build_object('sub', pg_temp.id(1), 'role', 'authenticated', 'session_id', 'cccccccc-2700-4000-8000-0000000000ee'),
     format('select public.unlock_sign_in(%L::uuid, %L)', pg_temp.id(11), pg_temp.hx('jo'))),
   '42501: You are not signed in as a staff member.', 'nor on an ended session');
-select is((select account_key from private.pin_tries where ip_hash = 'ip-u2'), 'staff:' || pg_temp.id(3), 'the refusals changed nothing');
+select is((select account_key from private.pin_tries where ip_hash = 'ip-unl2'), 'staff:' || pg_temp.id(3), 'the refusals changed nothing');
 select is(pg_temp.unlock(1, 3, pg_temp.hx('max')), 'ok', 'a general manager unlocks a manager');
 select is(pg_temp.unlock(7, 10, pg_temp.hx('rhea')), 'ok', 'the admin unlocks a feedback reader');
-select is((select account_key from private.pin_tries where ip_hash = 'ip-u2'), null, 'Max''s login tries are off him');
+select is((select account_key from private.pin_tries where ip_hash = 'ip-unl2'), null, 'Max''s login tries are off him');
 
 -- 13. Set PIN with the password: the re-check under the locks, and the check after the PIN is set (Phase 27 fix) ------
 -- Lou, a groomer with a password of his own and a work email.
@@ -838,7 +838,7 @@ select is(pg_temp.email(1, 16, '   '), 'P0001: Kai signs in with this email. Giv
 select is(pg_temp.email(1, 11, null), 'P0001: Jo signs in with this email. Give them a new one, don''t clear it.', 'nor Jo''s (no PIN, no password yet)');
 select is((select work_email from public.staff_emails where staff_id = pg_temp.id(16)), 'kai@example.com', 'his email stays');
 select is(pg_temp.email(1, 16, 'kai2@example.com'), 'ok', 'a new one is fine');
-select is(pg_temp.email(1, 13, null), 'ok', 'clearing nothing (Ivy has no work email) is fine');
+select is(pg_temp.email(1, 3, null), 'ok', 'clearing nothing (Max has no work email now) is fine');
 update auth.users set encrypted_password = pg_temp.bf('pin-lou'), raw_app_meta_data = '{"provider":"email","pin_hmac":true}' where id = pg_temp.id(17);
 select is(pg_temp.email(1, 17, null), 'ok', 'someone with a PIN can have it cleared');
 select is((select work_email from public.staff_emails where staff_id = pg_temp.id(17)), null, 'and it is cleared');
