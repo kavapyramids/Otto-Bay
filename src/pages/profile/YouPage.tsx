@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { BTN } from '../../components/TaskCard.tsx'
+import { DEMO_PASSWORD } from '../../data/seed.ts'
 import type { SignInWays } from '../../data/store.ts'
 import { isAdmin } from '../../domain/permissions.ts'
 import { ROLE_NAME } from '../../lib/status.ts'
@@ -103,12 +104,18 @@ const NO_PASSWORD = 'You have no password of your own yet. Ask Tracy or RJ for a
 
 function PasswordAndPin({ email }: { email: string | null }) {
   const { ways, problem, reload } = useSignInWays()
+  const { authKind } = useApp()
   const waiting = problem ? <LoadProblem text={problem} retry={reload} /> : <p className="text-ink-muted">…</p>
   const noPassword = <p className="text-ink-muted">{NO_PASSWORD}</p>
   return (
     <>
       <Section id="change-password" title="Change password">
         {!ways ? waiting : ways.hasPassword ? <ChangePassword email={email} /> : noPassword}
+        {authKind === 'pick' && (
+          <p className="text-sm text-ink-muted">
+            Demo: the sample people's password is <span translate="no" className="font-mono">{DEMO_PASSWORD}</span>.
+          </p>
+        )}
       </Section>
       {/* The id stays change-pin, so /pin and the Staff page's Change PIN link land here. */}
       <Section id="change-pin" title={ways?.hasPin ? 'Change PIN' : ways ? 'Set a PIN' : 'PIN'}>

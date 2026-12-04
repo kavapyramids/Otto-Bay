@@ -16,6 +16,12 @@ export const STAFF: Staff[] = [
   { id: 'charlie', name: 'Charlie', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true },
 ]
 
+/**
+ * Demo only: the one made-up password every sample person above starts with, so Profile's Change password and Set a
+ * PIN can be tried. Never in a migration or on live; Profile shows it as a hint only in the demo.
+ */
+export const DEMO_PASSWORD = 'demo-password'
+
 export const YARDS: Yard[] = [
   { id: 'moorhouse', name: 'Moorhouse' },
   { id: 'st-david', name: 'St David St' },

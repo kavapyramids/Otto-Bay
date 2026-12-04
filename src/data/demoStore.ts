@@ -13,7 +13,7 @@ import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteP
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
-import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
+import { CARS, DEMO_PASSWORD, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
 
 /** The demo's KP admin login (Phase 13), shown only with ?admin. Never in the seed or the sample data. */
@@ -190,7 +190,9 @@ export function createDemoStore(
 
   const writeNotSetUp = (ids: string[]) => storage.setItem(SETUP_KEY, JSON.stringify({ notSetUp: ids }))
 
-  const secretOf = (staffId: string): DemoSecret => secrets.get(staffId) ?? {}
+  /** Sample people start with DEMO_PASSWORD until they change it (or a reset removes it); anyone added starts with nothing. */
+  const secretOf = (staffId: string): DemoSecret =>
+    secrets.get(staffId) ?? (STAFF.some((s) => s.id === staffId) ? { password: DEMO_PASSWORD } : {})
   const setSecret = (staffId: string, change: DemoSecret) => secrets.set(staffId, { ...secretOf(staffId), ...change })
 
   /** An active, non-admin login by work email (trimmed, lower case), or null: every miss gets the same reply. */

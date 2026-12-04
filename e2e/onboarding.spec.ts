@@ -203,6 +203,20 @@ test('Reset password asks first, gives a temporary password, the old password st
   await signedInAs(page, 'Jo')
 })
 
+test("a sample person tries Set a PIN with the demo's password, shown as a demo hint on Profile", async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  await openProfilePage(page, 'Profile')
+  const hint = page.getByText(/^Demo: the sample people's password is /)
+  await expect(hint).toBeVisible()
+  const password = ((await hint.locator('[translate="no"]').textContent()) ?? '').trim()
+  await page.getByLabel('Your password', { exact: true }).fill(password)
+  await page.getByLabel('New PIN', { exact: true }).fill(PIN)
+  await page.getByLabel('New PIN again', { exact: true }).fill(PIN)
+  await page.getByRole('button', { name: 'Set PIN', exact: true }).click()
+  await expect(page.getByText('Your PIN is set.')).toBeVisible()
+})
+
 test('Copy puts the temporary password on the clipboard', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'clipboard permissions are Chromium only')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

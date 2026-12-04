@@ -9,7 +9,7 @@ import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRu
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
 import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
 import { createDemoStore, DEMO_KEY, DemoRefusal } from './demoStore.ts'
-import { CARS, CHARLIE_HISTORY, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
+import { CARS, CHARLIE_HISTORY, DEMO_PASSWORD, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import type { AppState, TaskDraft } from './store.ts'
 
 /** In-memory stand-in for window.localStorage. */
@@ -608,6 +608,17 @@ describe('passwords and PINs in the demo (Phase 27)', () => {
     const { jo } = await newHire()
     expect(await store.notSetUp('tracy')).toEqual([jo])
     expect(await store.notSetUp('rosie')).toEqual([])
+  })
+
+  it("the sample people share the demo's made-up password, so Change password and Set a PIN can be tried", async () => {
+    expect(() => store.logins.setPin('rosie', 'not-it-at-all', PIN)).toThrow(WRONG_PASSWORD)
+    store.logins.setPin('rosie', DEMO_PASSWORD, PIN)
+    expect(store.logins.pin(PIN)).toBe('rosie')
+    store.logins.changePassword('rosie', DEMO_PASSWORD, OWN)
+    expect(() => store.logins.changePassword('rosie', DEMO_PASSWORD, 'pohutukawa-77')).toThrow(WRONG_PASSWORD)
+    // Someone added in the demo has no such password.
+    const { jo } = await newHire()
+    expect(() => store.logins.setPin(jo, DEMO_PASSWORD, '73920584')).toThrow(WRONG_PASSWORD)
   })
 
   it('a temporary password is a fruit and 4 numbers for 48 hours, logged temp_password, and only opens the first-time step', async () => {
