@@ -46,6 +46,9 @@ export function yardAt(day: string, hhmm: string): string {
 /** "HH:MM" at the yard when `iso` happens (the time box for a booked job). */
 export const yardClock = (iso: string): string => format(new TZDate(iso, YARD_TZ), 'HH:mm')
 
+/** "Thu 10 Dec at 3:05 pm", yard time: the same words make_temp_password's to_char gives. */
+export const expiryWords = (iso: string): string => format(new TZDate(iso, YARD_TZ), "EEE d MMM 'at' h:mm aaa")
+
 /** "Start by 2:00 pm" or "Done by 12:30 am tomorrow" for a card, or null when the task has no time. */
 export function timedLabel(task: Task, now: Date): string | null {
   const [kind, when] = task.startBy ? ['Start by', task.startBy] : task.doneBy ? ['Done by', task.doneBy] : [null, null]

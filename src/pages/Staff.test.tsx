@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN } from '../domain/fixtures.ts'
-import type { AppState, DataStore } from '../data/store.ts'
+import { TempPasswordLive, type AppState, type DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 import ChangePin from './ChangePin.tsx'
 import Staff from './Staff.tsx'
@@ -33,7 +33,7 @@ const EMPTY: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars
 /** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that makes temporary passwords. Everyone is set up unless `extra` says otherwise. */
 function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', extra: Partial<DataStore> = {}): Backend {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
   const store = {
     load: async () => state,
     subscribe: () => () => {},
@@ -125,14 +125,37 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     renderPage(<Staff />, notYet(['rosie'], { makeTempPassword }))
     await instant().click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
     const dialog = await screen.findByRole('dialog', { name: 'Temporary password for Rosie' })
-    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie', false)
+    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie', 'new')
     const shown = screen.getByText('feijoa4821')
     expect(shown.getAttribute('translate')).toBe('no')
     // 02:00 UTC is 3:00 pm in the yard (NZDT).
     expect(dialog.textContent).toContain('It lasts 48 hours, until Sun 6 Dec at 3:00 pm.')
     expect(dialog.textContent).toContain("It won't be shown again.")
+    expect(dialog.textContent).toContain('Read it out to Rosie or show them this screen, rather than sending it in a message.')
     await instant().click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByText('feijoa4821')).toBeNull()
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Rosie'))
+  })
+
+  it('over a still-usable temporary password it asks first, with until when; Make a new one replaces it', async () => {
+    const words = 'Rosie already has a temporary password. It lasts until Sun 6 Dec at 3:00 pm.'
+    const makeTempPassword = vi.fn(async (_me: string, _who: string, kind: string) => {
+      if (kind === 'new') throw new TempPasswordLive(words)
+      return { temporaryPassword: 'guava7310', expiresAt: '2026-12-06T02:00:00Z' }
+    })
+    renderPage(<Staff />, notYet(['rosie'], { makeTempPassword }))
+    await instant().click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
+    expect(await screen.findByText(words)).toBeTruthy()
+    expect(screen.getByText('Make a new temporary password for Rosie? The one they have now stops working.')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await instant().click(screen.getByRole('button', { name: 'Keep the one they have' }))
+    expect(screen.queryByText(words)).toBeNull()
+    expect(makeTempPassword).toHaveBeenCalledTimes(1)
+    await instant().click(screen.getByRole('button', { name: 'Make a temporary password for Rosie' }))
+    await instant().click(await screen.findByRole('button', { name: 'Make a new temporary password' }))
+    await screen.findByRole('dialog', { name: 'Temporary password for Rosie' })
+    expect(makeTempPassword).toHaveBeenLastCalledWith('rj', 'rosie', 'replace')
+    expect(screen.getByText('guava7310')).toBeTruthy()
   })
 
   it('a set-up person gets Reset password, behind a question; Yes shows the temporary password once', async () => {
@@ -141,12 +164,13 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     expect(screen.queryByRole('button', { name: "Reset RJ's password" })).toBeNull()
     await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
     const ask = await screen.findByRole('dialog', { name: "Reset Rosie's password?" })
-    expect(ask.textContent).toContain("This removes Rosie's password and signs them out everywhere.")
+    expect(ask.textContent).toContain("This removes Rosie's password and PIN and signs them out everywhere.")
+    expect(ask.textContent).toContain('picks a new PIN there or later in Profile')
     expect(ask.textContent).toContain('temporary password to pass on')
     expect(makeTempPassword).not.toHaveBeenCalled()
     await instant().click(screen.getByRole('button', { name: 'Reset password' }))
     await screen.findByRole('dialog', { name: 'Temporary password for Rosie' })
-    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie', true)
+    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie', 'reset')
     expect(screen.getByText('feijoa4821')).toBeTruthy()
   })
 
@@ -174,6 +198,26 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('a refused Reset password closes the question and puts focus back on the name', async () => {
+    renderPage(<Staff />, notYet([], { makeTempPassword: async () => Promise.reject(new Error('Rosie has no password of their own to reset. Use Make temporary password.')) }))
+    await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
+    await instant().click(await screen.findByRole('button', { name: 'Reset password' }))
+    expect(await screen.findByText('Rosie has no password of their own to reset. Use Make temporary password.')).toBeTruthy()
+    expect(screen.queryByRole('dialog')).toBeNull()
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Rosie'))
+  })
+
+  it('Esc on the temporary password clears a copied one from the clipboard too', async () => {
+    const user = instant()
+    renderPage(<Staff />, notYet(['rosie']))
+    await user.click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
+    await user.click(await screen.findByRole('button', { name: 'Copy' }))
+    await screen.findByText('Copied')
+    act(() => screen.getByRole('dialog', { name: 'Temporary password for Rosie' }).dispatchEvent(new Event('close')))
+    await waitFor(async () => expect(await navigator.clipboard.readText()).toBe(''))
+    expect(screen.queryByText('feijoa4821')).toBeNull()
+  })
+
   it('Done after Copy clears the clipboard too (best effort)', async () => {
     // user-event puts its own clipboard in place for the test, so one setup is used throughout.
     const user = instant()
@@ -199,6 +243,7 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     await instant().click(screen.getByRole('button', { name: 'Remove PIN' }))
     expect(clearPin).toHaveBeenCalledWith('rj', 'rosie')
     expect(await screen.findByText("Rosie's PIN is removed.")).toBeTruthy()
+    await waitFor(() => expect(document.activeElement?.textContent).toBe('Rosie'))
   })
 
   it("says so when it can't tell who is not set up, and Reset PIN is off with the reason", async () => {

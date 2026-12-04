@@ -30,7 +30,7 @@ function signedOut(
     signInWithPassword: over.signInWithPassword ?? (async () => 'signed_in'),
     firstTimeStep: over.firstTimeStep ?? (async () => {}),
     changePassword: async () => {},
-    setPinWithPassword: async () => {},
+    setPinWithPassword: async () => {}, removeMyPin: async () => {},
     changePin: async () => {},
     resetPin: async () => {},
     ...(over.code ?? { askCode: async () => 'sent', codeSignIn: async () => {} }),
@@ -93,8 +93,10 @@ describe('email and password sign-in (Phase 27)', () => {
   it('"Forgot your password?" says to ask Tracy or RJ, and sends nothing', async () => {
     const signInWithPassword = vi.fn<Auth['signInWithPassword']>()
     renderHome(signedOut({ signInWithPassword }))
+    // The live region is there, empty, before it is filled, so filling it is read out.
+    const statuses = screen.getAllByRole('status')
     await userEvent.click(screen.getByRole('button', { name: 'Forgot your password?' }))
-    expect(screen.getByText(FORGOT_PASSWORD).getAttribute('role')).toBe('status')
+    expect(statuses).toContain(screen.getByText(FORGOT_PASSWORD))
     expect(signInWithPassword).not.toHaveBeenCalled()
   })
 })
@@ -118,7 +120,7 @@ describe('PIN instead, remembered on this device', () => {
     renderHome(signedOut())
     expect(pinBox().type).toBe('password')
     expect(pinBox().inputMode).toBe('numeric')
-    expect(pinBox().getAttribute('autocomplete')).toBe('current-password')
+    expect(pinBox().getAttribute('autocomplete')).toBe('off')
     // Exactly 8 numbers since Phase 24 (SIGN_IN_PIN_MIN is PIN_LENGTH).
     expect(pinBox().pattern).toBe('[0-9]{8,8}')
     expect(pinBox().classList).toContain('w-full')
@@ -180,7 +182,7 @@ describe('the first-time step', () => {
 
   it('opens after the right temporary password, with the rules up front and the PIN optional', async () => {
     await reachFirstTime(async () => {})
-    expect(screen.getByText(/at least 8 characters/)).toBeTruthy()
+    expect(screen.getByText(/at least 10 characters/i)).toBeTruthy()
     expect(screen.getByText(/set it up later in Profile/)).toBeTruthy()
     expect(screen.getByText('Next time, sign in with your email and password, or with your PIN.')).toBeTruthy()
     for (const name of ['New password', 'New password again'])

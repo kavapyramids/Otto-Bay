@@ -31,9 +31,6 @@ export function pickDataSource(env: Env): DataSource {
   return hasKeys ? 'supabase' : 'demo'
 }
 
-/** Each person's login is a placeholder on the reserved .test domain, so no real email is ever sent. */
-export const loginEmail = (personId: string) => `${personId}@groomersbay.test`
-
 /** One name on the sign-in picker. `id` is what signIn takes: the staff id (demo) or the login (rj, rosie2). */
 export interface SignInPerson {
   id: string
@@ -115,6 +112,8 @@ export interface Auth {
   changePassword(oldPassword: string, newPassword: string, captchaToken?: string): Promise<void>
   /** The signed-in person sets or changes their PIN with their password. Their other sessions end; this one is renewed. */
   setPinWithPassword(password: string, newPin: string, captchaToken?: string): Promise<void>
+  /** The signed-in person removes their own PIN with their password (review fix B3). Their other sessions end; this one stays. */
+  removeMyPin(password: string, captchaToken?: string): Promise<void>
   /** The signed-in person changes their own PIN with the old one: the admin only (it has no password). Real logins only. */
   changePin(oldPin: string, newPin: string, captchaToken?: string): Promise<void>
   /** A new PIN from a Forgot PIN link's token. Doesn't sign in. Throws the server's words. Real logins only. */
@@ -213,6 +212,9 @@ function demoAuth(store: DataStore, logins: DemoLogins): Auth {
     async setPinWithPassword(password, newPin) {
       logins.setPin(signedIn(), password, newPin)
     },
+    async removeMyPin(password) {
+      logins.removePin(signedIn(), password)
+    },
     async changePin() {
       throw new Error('The demo has no PINs.')
     },
@@ -290,6 +292,11 @@ export function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
     },
     async setPinWithPassword(password, newPin, captchaToken) {
       await changePinWith({ action: 'change_pin', password, newPin, captchaToken })
+    },
+    async removeMyPin(password, captchaToken) {
+      // manage-staff checks the robot check, the per-login tries and the password, then ends the other sessions only.
+      const { error } = await db.functions.invoke('manage-staff', { body: { action: 'remove_my_pin', password, captchaToken } })
+      if (error) throw new Error(await functionError(error))
     },
     async changePin(oldPin, newPin, captchaToken) {
       await changePinWith({ action: 'change_pin', oldPin, newPin, captchaToken })

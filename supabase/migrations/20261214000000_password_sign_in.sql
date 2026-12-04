@@ -432,7 +432,8 @@ begin
   perform 1 from private.staff_passwords p where p.staff_id = p_staff and p.hash = c.v_hash and not p.temporary for share;
   if not found then return 'wrong'; end if;
   perform private.drop_pin(p_staff, p_session);
-  insert into public.task_log (staff_id, action, target_staff_id) values (p_staff, 'pin_reset', p_staff);
+  -- The note tells it apart from a Forgot PIN link's reset (also the person's own pin_reset) on the History page.
+  insert into public.task_log (staff_id, action, target_staff_id, note) values (p_staff, 'pin_reset', p_staff, 'PIN removed');
   return 'ok';
 end $$;
 

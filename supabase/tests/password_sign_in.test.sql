@@ -523,8 +523,8 @@ select is((select string_agg(id::text, ',') from auth.sessions where user_id = p
   'her other sessions end, this one stays');
 select is((select count(*)::int from auth.one_time_tokens where user_id = pg_temp.id(9)), 0, 'and an unused one-time sign-in link goes');
 select is(pg_temp.pw_is(9, 'new-nell'), true, 'her password stays');
-select is((select string_agg(row(l.staff_id = pg_temp.id(9), l.action)::text, ',') from public.task_log l
-           where l.target_staff_id = pg_temp.id(9) and l.action = 'pin_reset'), '(t,pin_reset)', 'logged as her own PIN reset');
+select is((select string_agg(row(l.staff_id = pg_temp.id(9), l.action, l.note)::text, ',') from public.task_log l
+           where l.target_staff_id = pg_temp.id(9) and l.action = 'pin_reset'), '(t,pin_reset,"PIN removed")', 'logged as her own PIN reset, noted PIN removed');
 select is(pg_temp.remove_pin(9, null, 'new-nell', 'ip-rp4'), 'P0001: You have no PIN to remove.', 'a second time there is nothing to remove');
 select is(pg_temp.remove_pin(3, null, 'x', 'ip-rp5'), 'P0001: You need a password of your own before you can remove your PIN.',
   'not for Max, with a PIN and no password');

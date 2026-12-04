@@ -7,7 +7,7 @@ import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
-import ChangePassword, { PinWithPassword } from './ChangePassword.tsx'
+import ChangePassword, { PinWithPassword, RemoveMyPin } from './ChangePassword.tsx'
 
 afterEach(cleanup)
 
@@ -71,11 +71,46 @@ describe('Set a PIN with the password', () => {
     const user = instant()
     await user.type(await screen.findByLabelText('Your password'), 'kowhai-tide-41')
     const [pin, again] = screen.getAllByLabelText(/new PIN/i)
+    for (const box of [pin, again]) expect(box.getAttribute('autocomplete')).toBe('off')
     await user.type(pin, '58203917')
     await user.type(again, '58203917')
     await user.click(screen.getByRole('button', { name: 'Set PIN' }))
     expect(await screen.findByText('Your PIN is set.')).toBeTruthy()
     expect(setPinWithPassword).toHaveBeenCalledWith('kowhai-tide-41', '58203917', undefined)
     expect(onDone).toHaveBeenCalledOnce()
+  })
+})
+
+describe('Remove my PIN', () => {
+  it('sits behind a button; Keep my PIN closes it, and nothing is sent', async () => {
+    const removeMyPin = vi.fn(async () => {})
+    show(<RemoveMyPin onDone={() => {}} />, { removeMyPin })
+    const user = instant()
+    await user.click(await screen.findByRole('button', { name: 'Remove my PIN' }))
+    expect(screen.getByRole('form', { name: 'Remove your PIN?' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Keep my PIN' }))
+    expect(screen.queryByLabelText('Your password')).toBeNull()
+    expect(removeMyPin).not.toHaveBeenCalled()
+  })
+
+  it('sends the password, then hands its words back to show', async () => {
+    const removeMyPin = vi.fn(async () => {})
+    const onDone = vi.fn()
+    show(<RemoveMyPin onDone={onDone} />, { removeMyPin })
+    const user = instant()
+    await user.click(await screen.findByRole('button', { name: 'Remove my PIN' }))
+    await user.type(screen.getByLabelText('Your password'), 'kowhai-tide-41')
+    await user.click(screen.getByRole('button', { name: 'Remove PIN' }))
+    expect(removeMyPin).toHaveBeenCalledWith('kowhai-tide-41', undefined)
+    expect(onDone).toHaveBeenCalledWith('Your PIN is removed. Sign in with your work email and password, or set a new PIN above.')
+  })
+
+  it("shows the server's words when the password is wrong", async () => {
+    show(<RemoveMyPin onDone={() => {}} />, { removeMyPin: async () => Promise.reject(new Error("That password isn't right.")) })
+    const user = instant()
+    await user.click(await screen.findByRole('button', { name: 'Remove my PIN' }))
+    await user.type(screen.getByLabelText('Your password'), 'not-mine-99')
+    await user.click(screen.getByRole('button', { name: 'Remove PIN' }))
+    expect(await screen.findByText("That password isn't right.")).toBeTruthy()
   })
 })

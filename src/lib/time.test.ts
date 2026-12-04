@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { makeTask } from '../domain/fixtures.ts'
-import { lateMinutes, nextAt, timeLabel, timedLabel, yardAt, yardClock } from './time.ts'
+import { expiryWords, lateMinutes, nextAt, timeLabel, timedLabel, yardAt, yardClock } from './time.ts'
+
+describe('expiryWords (when a temporary password lasts until, as the database words it)', () => {
+  it('is yard time, the short day, no leading zeros and a lower-case am or pm', () => {
+    expect(expiryWords('2026-12-06T02:05:00Z')).toBe('Sun 6 Dec at 3:05 pm')
+    expect(expiryWords('2026-12-09T20:30:00Z')).toBe('Thu 10 Dec at 9:30 am')
+  })
+})
 
 describe('yardAt (a booked job\'s time on its yard day)', () => {
   it('reads the clock at the yard, not the device: 00:30 in NZ in summer is the day before in UTC', () => {

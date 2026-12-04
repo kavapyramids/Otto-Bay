@@ -91,9 +91,13 @@ function SignIn({ onNames }: { onNames?: () => void }) {
 
 /** The one-line notice above a sign-in form: read out when it appears. */
 function Notice({ text }: { text: string | null }) {
+  // The form mounts with its notice already chosen, and a live region that mounts full isn't read out: it mounts empty
+  // and is filled straight after (review fix C5).
+  const [shown, setShown] = useState<string | null>(null)
+  useEffect(() => setShown(text), [text])
   return (
     <p role="status" className="font-semibold empty:hidden">
-      {text}
+      {shown}
     </p>
   )
 }
@@ -166,11 +170,10 @@ function PasswordForm({ notice, onPin, onCode, onFirstTime, extra }: PasswordFor
           Sign in
         </button>
       </form>
-      {forgot && (
-        <p role="status" className="font-semibold">
-          {FORGOT_PASSWORD}
-        </p>
-      )}
+      {/* Always mounted, so filling it is read out. */}
+      <p role="status" className="font-semibold empty:hidden">
+        {forgot ? FORGOT_PASSWORD : null}
+      </p>
       <div className="flex flex-wrap gap-x-6">
         <button type="button" onClick={onPin} className={LINK_BTN}>
           Sign in with PIN instead
@@ -237,7 +240,8 @@ function PinForm({ notice, onPassword, onClosed, extra }: PinFormProps) {
           name="pin"
           type="password"
           inputMode="numeric"
-          autoComplete="current-password"
+          // Not saved by a password manager: it would offer the PIN as the password on the email form (review fix C1).
+          autoComplete="off"
           pattern={`[0-9]{${SIGN_IN_PIN_MIN},${PIN_LENGTH}}`}
           minLength={SIGN_IN_PIN_MIN}
           maxLength={PIN_LENGTH}

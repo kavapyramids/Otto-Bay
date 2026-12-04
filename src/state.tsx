@@ -31,6 +31,7 @@ interface AppContextValue {
   firstTimeStep: Auth['firstTimeStep']
   changePassword: Auth['changePassword']
   setPinWithPassword: Auth['setPinWithPassword']
+  removeMyPin: Auth['removeMyPin']
   askCode: Auth['askCode']
   codeSignIn: Auth['codeSignIn']
   resetPin: Auth['resetPin']
@@ -165,6 +166,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
         firstTimeStep: auth.firstTimeStep,
         changePassword: auth.changePassword,
         setPinWithPassword: auth.setPinWithPassword,
+        removeMyPin: auth.removeMyPin,
         askCode: auth.askCode,
         codeSignIn: auth.codeSignIn,
         resetPin: auth.resetPin,

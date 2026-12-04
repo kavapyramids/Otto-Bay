@@ -35,7 +35,7 @@ if (!process.argv.includes('--project') || asked !== target) {
 }
 
 const db = createClient(url, serviceKey, { auth: { persistSession: false, autoRefreshToken: false } })
-const email = (id) => `${id}@groomersbay.test` // same as loginEmail() in src/data/backend.ts
+const email = (id) => `${id}@groomersbay.test` // the placeholder login address, as manage-staff makes it
 // A password nobody knows or keeps: it only stops an old PIN from still working. No mark, so the login is Not set up.
 const throwaway = () => randomBytes(32).toString('base64url')
 

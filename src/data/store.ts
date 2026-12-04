@@ -5,6 +5,7 @@ import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
 import type { CarNote } from '../domain/carNotes.ts'
 import type { AlertSetting, AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
+import type { TempKind } from '../../supabase/functions/manage-staff/logic.ts'
 
 /**
  * The one data interface (plan section 4). Phase 1 has the localStorage demo version (demoStore.ts);
@@ -57,6 +58,8 @@ export interface LogEntry {
   rego: string | null
   /** A car note ("Moved to Moorhouse for the weekend"), or why a job moved to Any groomer ("Eyad is off"). Max 200. */
   note: string | null
+  /** Whose login a staff, password or PIN entry was about (task_log.target_staff_id). Left out where there is none. */
+  targetId?: string | null
 }
 
 /** What a car's history lists: status changes, and moves and removals with their notes. */
@@ -93,6 +96,12 @@ export interface TempPassword {
   temporaryPassword: string
   expiresAt: string
 }
+
+/** Which Make temporary password: 'new', 'replace' or 'reset' (manage-staff's readRequest reads the same three). */
+export type { TempKind }
+
+/** Make temporary password refused because a usable one is still out: the Staff page offers Make a new temporary password. */
+export class TempPasswordLive extends Error {}
 
 /** Which ways in the signed-in person has (Profile): a usable password (a temporary one too), and a PIN. */
 export interface SignInWays {
@@ -196,12 +205,14 @@ export interface DataStore {
    */
   clearPin(staffId: string, targetId: string): Promise<AppState>
   /**
-   * Make temporary password (Phase 27; tempPasswordProblem decides) for someone with a work email. reset false: only for
-   * someone Not set up. reset true (Reset password): only for someone with their own password, which it removes, ending
-   * their sessions; their PIN stays. Said outright, so a mis-tap never replaces a password. Shown once, never stored.
-   * Logged temp_password (note 'Password reset' for a reset); the caller reloads.
+   * Make temporary password (Phase 27; tempPasswordProblem decides) for someone with a work email. 'new': only for
+   * someone Not set up with no usable temporary password (else TempPasswordLive, with when it lasts until). 'replace':
+   * the same, over a usable one (Make a new temporary password, after a confirm). 'reset' (Reset password): only for
+   * someone with their own password, which it removes along with their PIN, ending their sessions. Said outright, so a
+   * mis-tap never replaces a password. Shown once, never stored. Logged temp_password (note 'Password reset' for a reset,
+   * plus pin_reset if they had a PIN); the caller reloads.
    */
-  makeTempPassword(staffId: string, targetId: string, reset: boolean): Promise<TempPassword>
+  makeTempPassword(staffId: string, targetId: string, kind: TempKind): Promise<TempPassword>
   /** The ids of people with no password of their own yet (the Staff page's Not set up). Empty for anyone who can't manage staff. */
   notSetUp(staffId: string): Promise<string[]>
   /** Which ways in the signed-in person has, for Profile's password and PIN cards. */

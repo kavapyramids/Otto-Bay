@@ -6,7 +6,7 @@ import { isAdmin } from '../../domain/permissions.ts'
 import { ROLE_NAME } from '../../lib/status.ts'
 import { words } from '../../lib/words.ts'
 import { useApp } from '../../state.tsx'
-import ChangePassword, { PinWithPassword } from '../ChangePassword.tsx'
+import ChangePassword, { PinWithPassword, RemoveMyPin } from '../ChangePassword.tsx'
 import ChangePin from '../ChangePin.tsx'
 import Section from './Section.tsx'
 import { useMyProfile } from './useMyProfile.ts'
@@ -70,7 +70,8 @@ export default function YouPage() {
           <dt className="label self-center">Role</dt>
           <dd>{ROLE_NAME[me.role]}</dd>
           {admin ? (
-            <dd className="col-span-2 text-ink-muted">This login is managed by KP Enterprise. Change your PIN below.</dd>
+            // The demo has no PINs, so it shows no Change PIN form to point at.
+            <dd className="col-span-2 text-ink-muted">This login is managed by KP Enterprise.{authKind === 'pin' && ' Change your PIN below.'}</dd>
           ) : (
             <>
               <dt className="label self-center">Work email</dt>
@@ -105,6 +106,8 @@ const NO_PASSWORD = 'You have no password of your own yet. Ask Tracy or RJ for a
 function PasswordAndPin({ email }: { email: string | null }) {
   const { ways, problem, reload } = useSignInWays()
   const { authKind } = useApp()
+  // Kept here, not in Remove my PIN's form, which goes once the PIN has: a live region that stays mounted, so it is read out.
+  const [pinNote, setPinNote] = useState<string | null>(null)
   const waiting = problem ? <LoadProblem text={problem} retry={reload} /> : <p className="text-ink-muted">…</p>
   const noPassword = <p className="text-ink-muted">{NO_PASSWORD}</p>
   return (
@@ -119,7 +122,32 @@ function PasswordAndPin({ email }: { email: string | null }) {
       </Section>
       {/* The id stays change-pin, so /pin and the Staff page's Change PIN link land here. */}
       <Section id="change-pin" title={ways?.hasPin ? 'Change PIN' : ways ? 'Set a PIN' : 'PIN'}>
-        {!ways ? waiting : ways.hasPassword ? <PinWithPassword hasPin={ways.hasPin} onDone={reload} /> : noPassword}
+        <p role="status" className="font-semibold text-free empty:hidden">
+          {pinNote}
+        </p>
+        {!ways ? (
+          waiting
+        ) : ways.hasPassword ? (
+          <>
+            <PinWithPassword
+              hasPin={ways.hasPin}
+              onDone={() => {
+                setPinNote(null)
+                reload()
+              }}
+            />
+            {ways.hasPin && (
+              <RemoveMyPin
+                onDone={(note) => {
+                  setPinNote(note)
+                  reload()
+                }}
+              />
+            )}
+          </>
+        ) : (
+          noPassword
+        )}
       </Section>
     </>
   )

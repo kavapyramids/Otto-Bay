@@ -171,14 +171,14 @@ test('Reset PIN asks first, then the PIN stops working and the password still do
   await signedInAs(page, 'Jo')
 })
 
-test('Reset password asks first, gives a temporary password, the old password stops working and the PIN still does', async ({ page }) => {
+test('Reset password asks first, gives a temporary password, and the old password and PIN both stop working', async ({ page }) => {
   await newHire(page, PIN)
   await signInAs(page, 'RJ')
   await page.getByRole('link', { name: 'Staff' }).click()
   const row = page.getByRole('listitem').filter({ hasText: 'jo@example.com' })
   await row.getByRole('button', { name: "Reset Jo's password" }).click()
   const ask = page.getByRole('dialog', { name: "Reset Jo's password?" })
-  await expect(ask.getByText(/signs them out everywhere/)).toBeVisible()
+  await expect(ask.getByText(/password and PIN and signs them out everywhere/)).toBeVisible()
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toBeHidden()
   await row.getByRole('button', { name: "Reset Jo's password" }).click()
@@ -194,12 +194,48 @@ test('Reset password asks first, gives a temporary password, the old password st
   await expect(page.getByRole('alert')).toHaveText("That email and password didn't match. Try again.")
   await page.getByRole('button', { name: 'Sign in with PIN instead' }).click()
   await pinSignIn(page, PIN)
-  await signedInAs(page, 'Jo')
+  await expect(page.getByRole('alert')).toBeVisible()
 
-  await openSignIn(page)
   await page.getByRole('button', { name: 'Sign in with email and password instead' }).click()
   await passwordSignIn(page, 'jo@example.com', temporary)
-  await firstTime(page, 'pohutukawa-77', null)
+  await firstTime(page, 'pohutukawa-77', PIN)
+  await signedInAs(page, 'Jo')
+})
+
+test('Make temporary password over a still-usable one asks first, and Make a new temporary password replaces it', async ({ page }) => {
+  await page.goto('/')
+  const first = await addWithTempPassword(page, 'Jo', 'jo@example.com')
+  const row = page.getByRole('listitem').filter({ hasText: 'jo@example.com' })
+  await row.getByRole('button', { name: 'Make a temporary password for Jo' }).click()
+  await expect(row.getByText(/^Jo already has a temporary password\. It lasts until /)).toBeVisible()
+  await row.getByRole('button', { name: 'Make a new temporary password' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Temporary password for Jo' })
+  const second = ((await dialog.locator('[translate="no"]').textContent()) ?? '').trim()
+  await dialog.getByRole('button', { name: 'Done' }).click()
+
+  await openSignIn(page)
+  await passwordSignIn(page, 'jo@example.com', first)
+  await expect(page.getByRole('alert')).toHaveText("That email and password didn't match. Try again.")
+  await passwordSignIn(page, 'jo@example.com', second)
+  await expect(page.getByRole('heading', { name: 'Welcome to Ottobay' })).toBeVisible()
+})
+
+test('Remove my PIN on Profile needs the password, then the PIN stops working and the password still does', async ({ page }) => {
+  await newHire(page, PIN)
+  await openProfilePage(page, 'Profile')
+  await page.getByRole('button', { name: 'Remove my PIN' }).click()
+  const form = page.getByRole('form', { name: 'Remove your PIN?' })
+  await form.getByLabel('Your password', { exact: true }).fill(OWN)
+  await form.getByRole('button', { name: 'Remove PIN' }).click()
+  await expect(page.getByText(/^Your PIN is removed\./)).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Set a PIN' })).toBeVisible()
+
+  await openSignIn(page)
+  await page.getByRole('button', { name: 'Sign in with PIN instead' }).click()
+  await pinSignIn(page, PIN)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await page.getByRole('button', { name: 'Sign in with email and password instead' }).click()
+  await passwordSignIn(page, 'jo@example.com', OWN)
   await signedInAs(page, 'Jo')
 })
 

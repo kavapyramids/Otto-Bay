@@ -8,7 +8,7 @@ import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
 import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
-import { CAR_ACTIONS, type AppState, type DataStore, type MyProfile } from './store.ts'
+import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
 const RELOAD_DELAY_MS = 250
@@ -290,8 +290,15 @@ export function createSupabaseStore(db: Db): DataStore {
       return refreshed()
     },
 
-    async makeTempPassword(_staffId, targetId, reset) {
-      const { temporaryPassword, expiresAt } = await manageStaff({ action: 'make_temp_password', staffId: targetId, reset })
+    async makeTempPassword(_staffId, targetId, kind) {
+      const { data, error } = await db.functions.invoke<Record<string, unknown>>(MANAGE_STAFF, { body: { action: 'make_temp_password', staffId: targetId, kind } })
+      if (error) {
+        // canReplace: a usable temporary password is still out, so the Staff page can offer to replace it.
+        const body = error instanceof FunctionsHttpError ? ((await error.context.clone().json().catch(() => null)) as { canReplace?: unknown } | null) : null
+        const words = await functionError(error)
+        throw body?.canReplace === true ? new TempPasswordLive(words) : new Error(words)
+      }
+      const { temporaryPassword, expiresAt } = data ?? {}
       if (typeof temporaryPassword !== 'string' || typeof expiresAt !== 'string') throw new Error(SOMETHING_WENT_WRONG)
       return { temporaryPassword, expiresAt }
     },

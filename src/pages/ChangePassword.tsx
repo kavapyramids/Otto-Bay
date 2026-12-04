@@ -2,13 +2,13 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Captcha } from '../components/Captcha.tsx'
 import { NewPinFields } from '../components/NewPinFields.tsx'
 import { PasswordField } from '../components/PasswordField.tsx'
-import { BTN_MAIN } from '../components/TaskCard.tsx'
+import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { newPasswordProblem, newPinProblem } from '../domain/permissions.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH } from '../lib/pinLength.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
-import { PASSWORD_MIN } from '../../supabase/functions/_shared/password.ts'
+import { PASSWORD_RULES } from '../../supabase/functions/_shared/password.ts'
 
 /**
  * A Profile form's shared parts: the status line (read out, and focused after a refusal), the robot check, and one try at
@@ -68,7 +68,7 @@ export default function ChangePassword({ email }: { email: string | null }) {
     <form onSubmit={form.submit} className="space-y-4">
       <PasswordField name="current" label="Your password now" autoComplete="current-password" />
       <p id="change-password-rules" className="text-sm text-ink-muted">
-        At least {PASSWORD_MIN} characters. Not only numbers, and not your work email.
+        {PASSWORD_RULES}
       </p>
       <PasswordField name="password" label="New password" autoComplete="new-password" describedBy="change-password-rules" />
       <PasswordField name="password-again" label="New password again" autoComplete="new-password" />
@@ -106,6 +106,48 @@ export function PinWithPassword({ hasPin, onDone }: { hasPin: boolean; onDone: (
       <button type="submit" disabled={form.disabled} className={BTN_MAIN}>
         {hasPin ? 'Change PIN' : 'Set PIN'}
       </button>
+    </form>
+  )
+}
+
+/**
+ * Remove my PIN on Profile (review fix B3): behind a button, then the password proves who they are. Every other session
+ * they have ends; this one stays. `onDone` gets the words to show, since this form goes once the PIN has.
+ */
+export function RemoveMyPin({ onDone }: { onDone: (words: string) => void }) {
+  const { removeMyPin } = useApp()
+  const [open, setOpen] = useState(false)
+  const form = useProfileForm(
+    async (data, captchaToken) => {
+      await removeMyPin(field(data, 'password'), captchaToken)
+      onDone('Your PIN is removed. Sign in with your work email and password, or set a new PIN above.')
+      return ''
+    },
+    () => null,
+  )
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={BTN}>
+        Remove my PIN
+      </button>
+    )
+  return (
+    <form onSubmit={form.submit} aria-labelledby="remove-my-pin-title" className="space-y-4 border-t border-line pt-4">
+      <h3 id="remove-my-pin-title" className="font-semibold">
+        Remove your PIN?
+      </h3>
+      <p className="text-ink-muted">You'll sign in with your work email and password until you set a new PIN. Your other devices are signed out.</p>
+      <PasswordField name="password" label="Your password" autoComplete="current-password" autoFocus />
+      {form.captcha}
+      {form.status}
+      <div className="flex flex-wrap gap-2">
+        <button type="submit" disabled={form.disabled} className={BTN_MAIN}>
+          Remove PIN
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className={BTN}>
+          Keep my PIN
+        </button>
+      </div>
     </form>
   )
 }

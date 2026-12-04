@@ -1,8 +1,6 @@
-import { TZDate } from '@date-fns/tz'
-import { format } from 'date-fns'
 import { useEffect, useRef, useState } from 'react'
 import type { TempPassword } from '../data/store.ts'
-import { YARD_TZ } from '../lib/time.ts'
+import { expiryWords } from '../lib/time.ts'
 import { BTN, BTN_MAIN } from './TaskCard.tsx'
 
 /** Opens a native <dialog> as a modal when it mounts (like the bay pop-up): focus is trapped and Esc closes it. */
@@ -53,8 +51,8 @@ export function ResetPasswordDialog({ name, busy, onConfirm, onClose }: { name: 
           Reset {name}'s password?
         </h2>
         <p id="reset-password-words">
-          This removes {name}'s password and signs them out everywhere. You get a temporary password to pass on: {name} signs in
-          with it and chooses a new password. Their PIN, if they have one, still works.
+          This removes {name}'s password and PIN and signs them out everywhere. You get a temporary password to pass on: {name}
+          signs in with it and chooses a new password, then picks a new PIN there or later in Profile.
         </p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={() => ref.current?.close()} className={BTN} disabled={busy} autoFocus>
@@ -68,9 +66,6 @@ export function ResetPasswordDialog({ name, busy, onConfirm, onClose }: { name: 
     </dialog>
   )
 }
-
-/** "Thu 10 Dec at 3:05 pm", yard time. */
-const expiryWords = (iso: string) => format(new TZDate(iso, YARD_TZ), "EEE d MMM 'at' h:mm aaa")
 
 /**
  * A temporary password, shown once (Make temporary password): large enough to read out, with a Copy button. Nothing
@@ -89,13 +84,13 @@ export function TempPasswordDialog({ name, made, onClose }: { name: string; made
       setCopy('failed')
     }
   }
-  /** Done: if it was copied, best-effort clear the clipboard too, so it isn't left there to paste later. */
-  function done() {
+  /** However it closes (Done or Esc): if it was copied, best-effort clear the clipboard too, so it isn't left there to paste later. */
+  function closed() {
     if (copy === 'done') navigator.clipboard.writeText('').catch(() => {})
-    ref.current?.close()
+    onClose()
   }
   return (
-    <dialog ref={ref} onClose={onClose} aria-labelledby="temp-password-title">
+    <dialog ref={ref} onClose={closed} aria-labelledby="temp-password-title">
       <div className="max-w-sm space-y-4">
         <h2 id="temp-password-title" className="font-display text-xl font-semibold">
           Temporary password for {name}
@@ -116,9 +111,10 @@ export function TempPasswordDialog({ name, made, onClose }: { name: string; made
         <p>
           It lasts 48 hours, until {expiryWords(made.expiresAt)}. {name} signs in with their work email and this password, then chooses their own.
         </p>
+        <p>Read it out to {name} or show them this screen, rather than sending it in a message.</p>
         <p className="font-semibold">It won't be shown again.</p>
         <div className="flex justify-end">
-          <button type="button" onClick={done} className={BTN_MAIN} autoFocus>
+          <button type="button" onClick={() => ref.current?.close()} className={BTN_MAIN} autoFocus>
             Done
           </button>
         </div>

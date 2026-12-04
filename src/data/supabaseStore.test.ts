@@ -3,6 +3,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { SOMETHING_WENT_WRONG } from '../lib/words.ts'
+import { TempPasswordLive } from './store.ts'
 import { createSupabaseStore, functionError, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
 
 /** Just enough of the Supabase client to watch channels being opened and closed. */
@@ -166,19 +167,32 @@ describe('supabaseStore staff writes (Phase 7)', () => {
 
   it('makes a temporary password through manage-staff and hands it back once', async () => {
     const { store, calls } = staffDb(async () => ({ data: { temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' }, error: null }))
-    expect(await store.makeTempPassword('rj', 'id-1', false)).toEqual({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' })
-    expect(calls).toEqual([['manage-staff', { action: 'make_temp_password', staffId: 'id-1', reset: false }]])
+    expect(await store.makeTempPassword('rj', 'id-1', 'new')).toEqual({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' })
+    expect(calls).toEqual([['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'new' }]])
   })
 
-  it('Reset password says reset outright to manage-staff', async () => {
+  it('Reset password and Make a new temporary password say which outright to manage-staff', async () => {
     const { store, calls } = staffDb(async () => ({ data: { temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' }, error: null }))
-    await store.makeTempPassword('rj', 'id-1', true)
-    expect(calls).toEqual([['manage-staff', { action: 'make_temp_password', staffId: 'id-1', reset: true }]])
+    await store.makeTempPassword('rj', 'id-1', 'reset')
+    await store.makeTempPassword('rj', 'id-1', 'replace')
+    expect(calls).toEqual([
+      ['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'reset' }],
+      ['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'replace' }],
+    ])
+  })
+
+  it('a refusal over a still-usable temporary password comes back as TempPasswordLive, with the words', async () => {
+    const words = 'Jo already has a temporary password. It lasts until Sun 6 Dec at 3:00 pm.'
+    const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: words, canReplace: true }), { status: 400 }))
+    const { store } = staffDb(async () => ({ data: null, error: refused }))
+    const thrown = await store.makeTempPassword('rj', 'id-1', 'new').catch((e: unknown) => e)
+    expect(thrown).toBeInstanceOf(TempPasswordLive)
+    expect((thrown as Error).message).toBe(words)
   })
 
   it('a reply with no temporary password is a failure, not a blank one', async () => {
     const { store } = staffDb(async () => ({ data: {}, error: null }))
-    await expect(store.makeTempPassword('rj', 'id-1', false)).rejects.toThrow(SOMETHING_WENT_WRONG)
+    await expect(store.makeTempPassword('rj', 'id-1', 'new')).rejects.toThrow(SOMETHING_WENT_WRONG)
   })
 
   it('Reset PIN clears the PIN through manage-staff', async () => {
@@ -190,7 +204,9 @@ describe('supabaseStore staff writes (Phase 7)', () => {
   it("shows the function's own words when it refuses", async () => {
     const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: 'You are not allowed to do that.' }), { status: 400 }))
     const { store } = staffDb(async () => ({ data: null, error: refused }))
-    await expect(store.makeTempPassword('rosie', 'martin', false)).rejects.toThrow('You are not allowed to do that.')
+    const thrown = await store.makeTempPassword('rosie', 'martin', 'new').catch((e: unknown) => e)
+    expect((thrown as Error).message).toBe('You are not allowed to do that.')
+    expect(thrown).not.toBeInstanceOf(TempPasswordLive)
   })
 
   it('lists who is not set up from staff_not_set_up', async () => {

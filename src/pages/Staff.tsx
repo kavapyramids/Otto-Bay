@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router'
 import { RemovePinDialog, ResetPasswordDialog, TempPasswordDialog } from '../components/CredentialDialogs.tsx'
 import PageHead from '../components/PageHead.tsx'
-import type { TempPassword } from '../data/store.ts'
+import { TempPasswordLive, type TempKind, type TempPassword } from '../data/store.ts'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import { canActOn, canManageStaff, isAdmin, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, tempPasswordProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
@@ -174,7 +174,7 @@ export function AddPerson({ role: fixedRole }: { role?: Role }) {
   )
 }
 
-type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-pin' | 'confirm-password'
+type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-pin' | 'confirm-password' | 'confirm-replace'
 
 interface RowProps {
   person: Person
@@ -212,11 +212,17 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     setDone(null)
   }
 
-  // The question replaced the row's buttons, so on Keep focus goes to the person's name rather than to the page body.
+  // The question replaced the row's buttons, so when it goes focus moves to the person's name rather than to the page
+  // body. After a pop-up, only once it has gone (the rest of the page can't take focus while it is open): an effect.
   const nameRef = useRef<HTMLParagraphElement>(null)
+  const [refocus, setRefocus] = useState(0)
+  useEffect(() => {
+    if (refocus) nameRef.current?.focus()
+  }, [refocus])
+  const toName = () => setRefocus((n) => n + 1)
   const keep = () => {
     go('view')
-    nameRef.current?.focus()
+    toName()
   }
 
   /** Shows the rule's words instead of asking the store, when the rules can tell already. */
@@ -262,6 +268,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     // A refusal ("They have no PIN to reset.") shows in the page banner once the pop-up closes.
     const next = await act((store) => store.clearPin(me.id, person.id))
     setMode('view')
+    toName()
     if (next) setDone(`${person.name}'s PIN is removed.`)
   }
 
@@ -270,23 +277,28 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     tempPasswordProblem(me, person) ?? (emailsReady && !email ? `${person.name} has no work email yet. Add their work email first.` : null)
 
   /**
-   * Not through act: the password is shown once from this reply, and nothing in the board changes. reset: Reset
-   * password (after its question), which replaces their own password; otherwise Make temporary password.
+   * Not through act: the password is shown once from this reply, and nothing in the board changes. 'reset': Reset
+   * password (after its question), which replaces their own password and PIN. 'new': Make temporary password; when one
+   * is still usable the row asks first, and 'replace' makes the new one.
    */
-  async function makeTempPassword(reset: boolean) {
+  async function makeTempPassword(kind: TempKind) {
     const rule = tempRule()
     setProblem(rule)
     setDone(null)
     if (rule) return setMode('view')
     setMaking(true)
+    let next: Mode = 'view'
     try {
-      setMade(await store.makeTempPassword(me.id, person.id, reset))
-      if (reset) onPasswordReset()
+      setMade(await store.makeTempPassword(me.id, person.id, kind))
+      if (kind === 'reset') onPasswordReset()
     } catch (e) {
+      if (e instanceof TempPasswordLive) next = 'confirm-replace'
       setProblem(words(e))
+      // A refused Reset password closed its pop-up: focus goes back to the name.
+      if (kind === 'reset') toName()
     } finally {
       setMaking(false)
-      setMode('view')
+      setMode(next)
     }
   }
 
@@ -349,7 +361,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                     type="button"
                     className={`${ROW_BTN} col-span-3`}
                     disabled={making}
-                    onClick={() => void makeTempPassword(false)}
+                    onClick={() => void makeTempPassword('new')}
                     aria-label={`Make a temporary password for ${person.name}`}
                   >
                     {making ? 'Making…' : 'Make temporary password'}
@@ -439,11 +451,34 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
         </div>
       )}
 
+      {mode === 'confirm-replace' && (
+        <div className="space-y-2 rounded-sm bg-overdue-tint p-3">
+          <p className="font-semibold">Make a new temporary password for {person.name}? The one they have now stops working.</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={BTN_MAIN} onClick={() => void makeTempPassword('replace')} disabled={making} autoFocus>
+              {making ? 'Making…' : 'Make a new temporary password'}
+            </button>
+            <button type="button" className={BTN} onClick={keep}>
+              Keep the one they have
+            </button>
+          </div>
+        </div>
+      )}
+
       {mode === 'confirm-pin' && <RemovePinDialog name={person.name} busy={busy} onConfirm={() => void removePin()} onClose={keep} />}
       {mode === 'confirm-password' && (
-        <ResetPasswordDialog name={person.name} busy={making} onConfirm={() => void makeTempPassword(true)} onClose={keep} />
+        <ResetPasswordDialog name={person.name} busy={making} onConfirm={() => void makeTempPassword('reset')} onClose={keep} />
       )}
-      {made && <TempPasswordDialog name={person.name} made={made} onClose={() => setMade(null)} />}
+      {made && (
+        <TempPasswordDialog
+          name={person.name}
+          made={made}
+          onClose={() => {
+            setMade(null)
+            toName()
+          }}
+        />
+      )}
 
       <p role="status" className="font-semibold empty:hidden">
         {done}

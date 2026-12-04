@@ -98,6 +98,7 @@ export const toLog = (r: Row<'task_log'>): LogEntry => ({
   taskId: r.task_id,
   rego: r.rego,
   note: r.note,
+  targetId: r.target_staff_id ?? undefined,
 })
 
 /** Blank fields are left out, so the function's defaults (null) apply. */

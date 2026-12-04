@@ -1,11 +1,9 @@
 import { ALERT_SETTINGS, alertSettings, DEFAULT_ALERT_SETTINGS, yardDate } from '../../supabase/functions/_shared/alertRules.ts'
-import { PIN_TAKEN } from '../../supabase/functions/_shared/guard.ts'
-import { newTempPassword, passwordProblem } from '../../supabase/functions/_shared/password.ts'
-import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
+import { ADD_NEEDS_EMAIL } from '../../supabase/functions/manage-staff/logic.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, newPinProblem, pinResetProblem, tempPasswordProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
@@ -13,7 +11,8 @@ import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteP
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { layoutProblem } from '../domain/yards.ts'
-import { CARS, DEMO_PASSWORD, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
+import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
+import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
 
 /** The demo's KP admin login (Phase 13), shown only with ?admin. Never in the seed or the sample data. */
@@ -26,39 +25,9 @@ const KEY = DEMO_KEY
 const EMAILS_KEY = `${DEMO_KEY}-emails`
 /** Who has no password of their own yet (Phase 27's Not set up), kept apart like the real private tables. Sample people start set up. */
 const SETUP_KEY = `${DEMO_KEY}-setup`
-/** A temporary password lasts this long, and is voided after this many wrong tries (the database's numbers). */
-const TEMP_HOURS = 48
-const TEMP_WRONG_LIMIT = 5
 
-/** A refusal with the code the real pin-sign-in function would send, so demoAuth turns it into the same words (signInError). */
-export class DemoRefusal extends Error {
-  code: string
-  constructor(code: string, message = '') {
-    super(message)
-    this.code = code
-  }
-}
+export { DemoRefusal, type DemoLogins } from './demoLogins.ts'
 
-/**
- * The demo's sign-in checks, used by demoAuth (backend.ts). Each returns the staff id it signed in, or throws a DemoRefusal
- * (sign-in) or the server's words (Profile).
- */
-export interface DemoLogins {
-  /** Work email and password: their id, or 'first_time' for the right temporary password (nobody is signed in). */
-  password(email: string, password: string): string | 'first_time'
-  /** The first-time step: their own password and, if given, a PIN. Signs them in (returns their id). */
-  firstTime(email: string, temporary: string, newPassword: string, newPin: string | null): string
-  pin(pin: string): string
-  changePassword(staffId: string, oldPassword: string, newPassword: string): void
-  setPin(staffId: string, password: string, newPin: string): void
-}
-
-/** One person's demo secrets. A temporary password counts wrong tries, like the real one. */
-interface DemoSecret {
-  password?: string
-  temp?: { value: string; expiresAt: number; wrong: number }
-  pin?: string
-}
 const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }
 
 /** One person's stored profile, with the defaults for anything not stored (profiles saved before the alert switches have none). */
@@ -131,11 +100,6 @@ export function createDemoStore(
   const urls = new Map<string, string>()
   /** Photos by car note id, oldest first, with who added each and when: memory only, so a reload keeps the notes and loses the pictures. */
   const notePhotos = new Map<string, { path: string; by: string; at: string }[]>()
-  /**
-   * ponytail: passwords and PINs live in this page's memory only (never in localStorage), so a reload forgets them: the
-   * sample people have a password nobody knows and no PIN. Fine for a demo; the real ones are peppered hashes in Supabase.
-   */
-  const secrets = new Map<string, DemoSecret>()
 
   /** The demo admin (Phase 13) is added only when asked for (`options.admin`); otherwise any admin in storage is dropped. */
   const withAdminOnlyIfAsked = (state: AppState): AppState => {
@@ -177,87 +141,9 @@ export function createDemoStore(
 
   const writeEmails = (emails: Record<string, MyProfile>) => storage.setItem(EMAILS_KEY, JSON.stringify(emails))
 
-  /** Who is Not set up. An unreadable book (or one from before Phase 27) counts as everyone set up, the same as after a reset. */
-  function readNotSetUp(): string[] {
-    try {
-      const book = JSON.parse(storage.getItem(SETUP_KEY) ?? 'null') as { notSetUp?: unknown } | null
-      if (Array.isArray(book?.notSetUp)) return book.notSetUp.filter((id): id is string => typeof id === 'string')
-    } catch {
-      // Deliberate: see above.
-    }
-    return []
-  }
-
-  const writeNotSetUp = (ids: string[]) => storage.setItem(SETUP_KEY, JSON.stringify({ notSetUp: ids }))
-
-  /** Sample people start with DEMO_PASSWORD until they change it (or a reset removes it); anyone added starts with nothing. */
-  const secretOf = (staffId: string): DemoSecret =>
-    secrets.get(staffId) ?? (STAFF.some((s) => s.id === staffId) ? { password: DEMO_PASSWORD } : {})
-  const setSecret = (staffId: string, change: DemoSecret) => secrets.set(staffId, { ...secretOf(staffId), ...change })
-
-  /** An active, non-admin login by work email (trimmed, lower case), or null: every miss gets the same reply. */
-  function byEmail(email: string): Staff | null {
-    const wanted = email.trim().toLowerCase()
-    const id = Object.entries(readEmails()).find(([, p]) => p.workEmail === wanted)?.[0]
-    return read().staff.find((s) => s.id === id && s.active && !isAdmin(s)) ?? null
-  }
-
-  /** password_sign_in: their own password, or the right live temporary one (each wrong try counts toward voiding it). */
-  function checkPassword(email: string, password: string): { person: Staff; first: boolean } {
-    const person = byEmail(email)
-    if (!person) throw new DemoRefusal('invalid_credentials')
-    const secret = secretOf(person.id)
-    if (!readNotSetUp().includes(person.id)) {
-      if (secret.password !== undefined && secret.password === password) return { person, first: false }
-      throw new DemoRefusal('invalid_credentials')
-    }
-    const temp = secret.temp
-    if (temp && temp.expiresAt > now().getTime() && temp.value === password) return { person, first: true }
-    if (temp) setSecret(person.id, { temp: temp.wrong + 1 >= TEMP_WRONG_LIMIT ? undefined : { ...temp, wrong: temp.wrong + 1 } })
-    throw new DemoRefusal('invalid_credentials')
-  }
-
-  /** A new PIN that passes the rules and is nobody else's, or the server's words. */
-  function checkNewPin(staffId: string, pin: string, Refusal: (code: string, words: string) => Error): void {
-    const rule = newPinProblem(pin, pin, '')
-    if (rule) throw Refusal('weak_pin', rule)
-    if ([...secrets].some(([id, s]) => id !== staffId && s.pin === pin)) throw Refusal('pin_taken', PIN_TAKEN)
-  }
-
-  const logins: DemoLogins = {
-    password(email, password) {
-      const { person, first } = checkPassword(email, password)
-      return first ? 'first_time' : person.id
-    },
-    firstTime(email, temporary, newPassword, newPin) {
-      const { person, first } = checkPassword(email, temporary)
-      if (!first) throw new DemoRefusal('invalid_credentials')
-      const rule = passwordProblem(newPassword, { email, temporary })
-      if (rule) throw new DemoRefusal('weak_password', rule)
-      if (newPin !== null) checkNewPin(person.id, newPin, (code, words) => new DemoRefusal(code, words))
-      setSecret(person.id, { password: newPassword, temp: undefined, ...(newPin !== null ? { pin: newPin } : {}) })
-      writeNotSetUp(readNotSetUp().filter((id) => id !== person.id))
-      write(withLog(read(), person.id, 'password_set', {}))
-      return person.id
-    },
-    pin(pin) {
-      const id = [...secrets].find(([, s]) => s.pin === pin)?.[0]
-      if (!id || !read().staff.some((s) => s.id === id && s.active)) throw new DemoRefusal('invalid_credentials')
-      return id
-    },
-    changePassword(staffId, oldPassword, newPassword) {
-      actor(read(), staffId)
-      if (secretOf(staffId).password !== oldPassword) throw new Error(WRONG_PASSWORD)
-      refuse(passwordProblem(newPassword, { email: readEmails()[staffId]?.workEmail ?? null }))
-      setSecret(staffId, { password: newPassword })
-    },
-    setPin(staffId, password, newPin) {
-      actor(read(), staffId)
-      if (secretOf(staffId).password !== password) throw new Error(WRONG_PASSWORD)
-      checkNewPin(staffId, newPin, (_code, words) => new Error(words))
-      setSecret(staffId, { pin: newPin })
-    },
-  }
+  /** Passwords, PINs and the Not set up book (demoLogins.ts), with the Staff page's credential writes. */
+  const creds = createDemoLogins({ storage, setupKey: SETUP_KEY, now, read, write, withLog, actor, readEmails })
+  const { logins } = creds
 
   function actor(state: AppState, staffId: string): Staff {
     const staff = state.staff.find((s) => s.id === staffId)
@@ -299,9 +185,9 @@ export function createDemoStore(
     state: AppState,
     staffId: string,
     action: LogEntry['action'],
-    ids: { taskId?: string | null; rego?: string | null; note?: string | null },
+    ids: { taskId?: string | null; rego?: string | null; note?: string | null; targetId?: string | null },
   ): AppState {
-    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null }
+    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null, ...(ids.targetId ? { targetId: ids.targetId } : {}) }
     return { ...state, log: [...state.log, entry] }
   }
 
@@ -601,7 +487,7 @@ export function createDemoStore(
       const state = changeStaff(staffId, null, person, 'staff_added')
       const emails = readEmails()
       writeEmails({ ...emails, [person.id]: { ...profileOf(emails, person.id), workEmail: email } })
-      writeNotSetUp([...readNotSetUp(), person.id])
+      creds.addNotSetUp(person.id)
       return { state, notice: null }
     },
 
@@ -614,51 +500,24 @@ export function createDemoStore(
     async setStaffActive(staffId, targetId, active) {
       const target = findStaff(read(), targetId)
       const next = changeStaff(staffId, target, { ...target, active }, 'staff_changed')
-      // Turning a login off voids its temporary password, as set_staff_active does (review L1).
-      if (!active) setSecret(targetId, { temp: undefined })
+      if (!active) creds.voidTemp(targetId)
       return next
     },
 
     async clearPin(staffId, targetId) {
-      const state = read()
-      const target = state.staff.find((s) => s.id === targetId)
-      refuse(pinResetProblem(actor(state, staffId), target))
-      if (!target || secretOf(targetId).pin === undefined) throw new Error('They have no PIN to reset.')
-      if (readNotSetUp().includes(targetId)) throw new Error(`${target.name} has no password yet. Make a temporary password first.`)
-      setSecret(targetId, { pin: undefined })
-      return write(withLog(state, staffId, 'pin_reset', {}))
+      return creds.clearPin(staffId, targetId)
     },
 
-    async makeTempPassword(staffId, targetId, reset) {
-      const state = read()
-      const target = state.staff.find((s) => s.id === targetId)
-      refuse(tempPasswordProblem(actor(state, staffId), target))
-      if (!target) throw new Error('Unknown staff member.')
-      // Same words and order as make_temp_password in the database.
-      if (!readEmails()[targetId]?.workEmail) throw new Error(`${target.name} has no work email yet. Add their work email first.`)
-      const ownPassword = !readNotSetUp().includes(targetId)
-      if (ownPassword && !reset) throw new Error(`${target.name} has set their own password.`)
-      if (reset && !ownPassword) throw new Error(`${target.name} has no password of their own to reset. Use Make temporary password.`)
-      const temporaryPassword = newTempPassword()
-      const expiresAt = now().getTime() + TEMP_HOURS * 3_600_000
-      // Reset password removes their own password (they choose a new one with this); their PIN stays.
-      setSecret(targetId, { temp: { value: temporaryPassword, expiresAt, wrong: 0 }, ...(reset ? { password: undefined } : {}) })
-      if (reset) writeNotSetUp([...readNotSetUp(), targetId])
-      write(withLog(state, staffId, 'temp_password', { note: reset ? 'Password reset' : null }))
-      return { temporaryPassword, expiresAt: new Date(expiresAt).toISOString() }
+    async makeTempPassword(staffId, targetId, kind) {
+      return creds.makeTempPassword(staffId, targetId, kind)
     },
 
     async notSetUp(staffId) {
-      const state = read()
-      if (!canManageStaff(actor(state, staffId))) return []
-      return readNotSetUp().filter((id) => state.staff.some((s) => s.id === id && !isAdmin(s)))
+      return creds.notSetUp(staffId)
     },
 
     async mySignInWays(staffId) {
-      actor(read(), staffId)
-      const { temp, pin } = secretOf(staffId)
-      const liveTemp = !!temp && temp.expiresAt > now().getTime()
-      return { hasPassword: !readNotSetUp().includes(staffId) || liveTemp, hasPin: pin !== undefined }
+      return creds.mySignInWays(staffId)
     },
 
     async loadHistory(query, page) {
@@ -881,8 +740,7 @@ export function createDemoStore(
       files.clear()
       storage.removeItem(KEY)
       storage.removeItem(EMAILS_KEY)
-      storage.removeItem(SETUP_KEY)
-      secrets.clear()
+      creds.clear()
       return read()
     },
 

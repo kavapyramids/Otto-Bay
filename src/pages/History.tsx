@@ -4,12 +4,14 @@ import { ArrowLeft, Download, Flag } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import CarNotes from '../components/CarNotes.tsx'
+import Fold from '../components/Fold.tsx'
 import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
 import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
-import { canExportHistory, staffName, visibleStaff } from '../domain/permissions.ts'
+import { credentialLines } from '../domain/credentialLog.ts'
+import { canExportHistory, canManageStaff, staffName, visibleStaff } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { words } from '../lib/words.ts'
@@ -182,6 +184,8 @@ export default function History() {
       {/* A car that has left the yard keeps its damage notes (shown only when it has some). */}
       {filters.rego && !state.cars.some((c) => c.rego === filters.rego) && <CarNotes key={filters.rego} rego={filters.rego} inYard={false} hideWhenEmpty />}
 
+      {canManageStaff(me) && <SignInChanges />}
+
       {failed && (
         <p role="alert" className="font-semibold text-alert">
           The history couldn't load. {failed}
@@ -243,6 +247,31 @@ export default function History() {
         </button>
       )}
     </div>
+  )
+}
+
+/**
+ * Managers, general managers and the admin see who made temporary passwords, chose their own, and reset or removed
+ * PINs (credentialLines), from the log the board already has: the last 7 days.
+ */
+function SignInChanges() {
+  const { state } = useApp()
+  const me = useMe()
+  const lines = credentialLines(state.log, state.staff)
+  return (
+    <Fold id="history-sign-in" person={me.id} title="Sign-in changes, last 7 days" count={lines.length}>
+      {lines.length ? (
+        <ul aria-label="Sign-in changes" className="space-y-1 text-sm">
+          {lines.map((l) => (
+            <li key={l.id}>
+              <span className="font-mono text-ink-muted">{when(l.at)}</span> {l.text}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-ink-muted">No passwords or PINs have changed in the last 7 days.</p>
+      )}
+    </Fold>
   )
 }
 

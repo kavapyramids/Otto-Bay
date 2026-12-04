@@ -434,7 +434,7 @@ isOneToOne: false
 { Args: { "p_email": string,"p_email_hash": string,"p_reissue": boolean,"p_secret": string,"p_staff": string }; Returns: string
                            },
 "make_temp_password":
-{ Args: { "p_email_hash": string,"p_reset": boolean,"p_secret": string,"p_staff": string }; Returns: string
+{ Args: { "p_email_hash": string,"p_kind": string,"p_secret": string,"p_staff": string }; Returns: string
                            },
 "mark_feedback_seen":
 { Args: Record<PropertyKey, never>; Returns: undefined
@@ -449,7 +449,7 @@ isOneToOne: false
                            },
 "password_first_use":
 { Args: { "p_email": string,"p_email_hash": string,"p_ip_hash": string,"p_ip_unknown": boolean,"p_new_secret": string,"p_pin_password": string,"p_secret": string }; Returns: {
-              "email": string,"outcome": string,"staff_id": string
+              "alarm": boolean,"email": string,"outcome": string,"staff_id": string
             }[]
                            },
 "password_pin_check":
@@ -457,7 +457,7 @@ isOneToOne: false
                            },
 "password_sign_in":
 { Args: { "p_email": string,"p_email_hash": string,"p_ip_hash": string,"p_ip_unknown": boolean,"p_secret": string }; Returns: {
-              "email": string,"outcome": string,"staff_id": string
+              "alarm": boolean,"email": string,"outcome": string,"staff_id": string
             }[]
                            },
 "password_states":
@@ -494,6 +494,9 @@ isOneToOne: false
                            },
 "remove_car":
 { Args: { "p_note"?: string,"p_rego": string }; Returns: undefined
+                           },
+"remove_my_pin":
+{ Args: { "p_ip_hash": string,"p_ip_unknown": boolean,"p_secret": string,"p_session": string,"p_staff": string }; Returns: string
                            },
 "remove_push_subscription":
 { Args: { "p_endpoint": string }; Returns: undefined
