@@ -290,8 +290,8 @@ export function createSupabaseStore(db: Db): DataStore {
       return refreshed()
     },
 
-    async makeTempPassword(_staffId, targetId) {
-      const { temporaryPassword, expiresAt } = await manageStaff({ action: 'make_temp_password', staffId: targetId })
+    async makeTempPassword(_staffId, targetId, reset) {
+      const { temporaryPassword, expiresAt } = await manageStaff({ action: 'make_temp_password', staffId: targetId, reset })
       if (typeof temporaryPassword !== 'string' || typeof expiresAt !== 'string') throw new Error(SOMETHING_WENT_WRONG)
       return { temporaryPassword, expiresAt }
     },

@@ -171,6 +171,38 @@ test('Reset PIN asks first, then the PIN stops working and the password still do
   await signedInAs(page, 'Jo')
 })
 
+test('Reset password asks first, gives a temporary password, the old password stops working and the PIN still does', async ({ page }) => {
+  await newHire(page, PIN)
+  await signInAs(page, 'RJ')
+  await page.getByRole('link', { name: 'Staff' }).click()
+  const row = page.getByRole('listitem').filter({ hasText: 'jo@example.com' })
+  await row.getByRole('button', { name: "Reset Jo's password" }).click()
+  const ask = page.getByRole('dialog', { name: "Reset Jo's password?" })
+  await expect(ask.getByText(/signs them out everywhere/)).toBeVisible()
+  await ask.getByRole('button', { name: 'Cancel' }).click()
+  await expect(ask).toBeHidden()
+  await row.getByRole('button', { name: "Reset Jo's password" }).click()
+  await page.getByRole('dialog', { name: "Reset Jo's password?" }).getByRole('button', { name: 'Reset password' }).click()
+  const shown = page.getByRole('dialog', { name: 'Temporary password for Jo' })
+  const temporary = ((await shown.locator('[translate="no"]').textContent()) ?? '').trim()
+  expect(temporary).toMatch(/^[a-z]+[0-9]{4}$/)
+  await shown.getByRole('button', { name: 'Done' }).click()
+  await expect(row.getByText('Not set up')).toBeVisible()
+
+  await openSignIn(page)
+  await passwordSignIn(page, 'jo@example.com', OWN)
+  await expect(page.getByRole('alert')).toHaveText("That email and password didn't match. Try again.")
+  await page.getByRole('button', { name: 'Sign in with PIN instead' }).click()
+  await pinSignIn(page, PIN)
+  await signedInAs(page, 'Jo')
+
+  await openSignIn(page)
+  await page.getByRole('button', { name: 'Sign in with email and password instead' }).click()
+  await passwordSignIn(page, 'jo@example.com', temporary)
+  await firstTime(page, 'pohutukawa-77', null)
+  await signedInAs(page, 'Jo')
+})
+
 test('Copy puts the temporary password on the clipboard', async ({ page, context, browserName }) => {
   test.skip(browserName !== 'chromium', 'clipboard permissions are Chromium only')
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])

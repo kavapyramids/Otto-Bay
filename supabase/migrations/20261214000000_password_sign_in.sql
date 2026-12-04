@@ -499,22 +499,26 @@ end $$;
 -- "Make temporary password" on the Staff page (Karlos, 4 Dec 2026, decision 13): the manage-staff Edge Function makes
 -- the password (newTempPassword), sends its peppered value (p_secret, 43 characters) and the keyed hash of the
 -- person's work email (p_email_hash, 64 hex), and calls this as the manager. The caller rules of public.clear_pin.
--- Only for someone with a work email and no password of their own (a first-time one is replaced: their sessions and
--- unused one-time sign-in links end). Clears the wrong tries on that email (review L7). Logged as the manager's
--- temp_password. Returns when it runs out. Lock order: the per-person lock issue_temp_password takes, the person's
+-- Only for someone with a work email. p_reset says which button it is, so a mis-tap never replaces a password:
+--   false (Make temporary password): only for someone with no password of their own (a first-time one is replaced);
+--   true (Reset password, for a forgotten password): only for someone with a password of their own, which it replaces.
+-- Replacing anything ends their sessions and unused one-time sign-in links; their PIN is left alone. Clears the wrong
+-- tries on that email (review L7). Logged as the manager's temp_password, with the note 'Password reset' for a reset.
+-- Returns when it runs out. Lock order: the per-person lock issue_temp_password takes, the person's
 -- password row, then every staff row (set_staff_active takes the row before the staff rows too). The new hash is made
 -- before any lock.
-create function public.make_temp_password(p_staff uuid, p_secret text, p_email_hash text) returns timestamptz
+create function public.make_temp_password(p_staff uuid, p_secret text, p_email_hash text, p_reset boolean) returns timestamptz
 language plpgsql security definer set search_path = '' as $$
 declare
   me public.staff := private.caller();
   t public.staff;
   v_hash text;
   v_had boolean;
+  v_own boolean;
 begin
   if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
-  if p_secret is null or p_secret !~ '^[A-Za-z0-9_-]{43}$' or p_email_hash is null or p_email_hash !~ '^[0-9a-f]{64}$' then
-    raise exception 'make_temp_password needs the 43-character secret and the 64-hex email hash.' using errcode = '22023';
+  if p_secret is null or p_secret !~ '^[A-Za-z0-9_-]{43}$' or p_email_hash is null or p_email_hash !~ '^[0-9a-f]{64}$' or p_reset is null then
+    raise exception 'make_temp_password needs the 43-character secret, the 64-hex email hash and whether it is a reset.' using errcode = '22023';
   end if;
   v_hash := extensions.crypt(p_secret, private.password_salt());
   perform pg_advisory_xact_lock(hashtextextended('staff_password:' || p_staff::text, 0));
@@ -541,8 +545,12 @@ begin
   if not exists (select 1 from public.staff_emails e where e.staff_id = p_staff and e.work_email is not null) then
     raise exception '% has no work email yet. Add their work email first.', t.name;
   end if;
-  if exists (select 1 from private.staff_passwords p where p.staff_id = p_staff and not p.temporary) then
+  v_own := exists (select 1 from private.staff_passwords p where p.staff_id = p_staff and not p.temporary);
+  if v_own and not p_reset then
     raise exception '% has set their own password.', t.name;
+  end if;
+  if p_reset and not v_own then
+    raise exception '% has no password of their own to reset. Use Make temporary password.', t.name;
   end if;
   insert into private.staff_passwords (staff_id, hash, temporary) values (p_staff, v_hash, true)
   on conflict (staff_id) do update set hash = excluded.hash, temporary = true, wrong_tries = 0, taken_tries = 0, set_at = now();
@@ -552,7 +560,8 @@ begin
   end if;
   delete from private.pin_tries where id in (
     select id from private.pin_tries where account_key = p_email_hash for update skip locked);
-  insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'temp_password', p_staff);
+  insert into public.task_log (staff_id, action, target_staff_id, note)
+  values (me.id, 'temp_password', p_staff, case when p_reset then 'Password reset' end);
   return now() + private.temp_password_expires_after();
 end $$;
 
@@ -640,7 +649,7 @@ grant execute on function public.password_states() to service_role;
 
 revoke execute on function public.clear_pin(uuid) from public, anon;
 revoke execute on function public.my_sign_in_ways() from public, anon;
-revoke execute on function public.make_temp_password(uuid, text, text) from public, anon;
+revoke execute on function public.make_temp_password(uuid, text, text, boolean) from public, anon;
 grant execute on function public.clear_pin(uuid) to authenticated;
 grant execute on function public.my_sign_in_ways() to authenticated;
-grant execute on function public.make_temp_password(uuid, text, text) to authenticated;
+grant execute on function public.make_temp_password(uuid, text, text, boolean) to authenticated;

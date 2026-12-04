@@ -434,7 +434,7 @@ isOneToOne: false
 { Args: { "p_email": string,"p_email_hash": string,"p_reissue": boolean,"p_secret": string,"p_staff": string }; Returns: string
                            },
 "make_temp_password":
-{ Args: { "p_email_hash": string,"p_secret": string,"p_staff": string }; Returns: string
+{ Args: { "p_email_hash": string,"p_reset": boolean,"p_secret": string,"p_staff": string }; Returns: string
                            },
 "mark_feedback_seen":
 { Args: Record<PropertyKey, never>; Returns: undefined

@@ -40,6 +40,35 @@ export function RemovePinDialog({ name, busy, onConfirm, onClose }: { name: stri
   )
 }
 
+/**
+ * Reset password's question (a forgotten password). Mount it to open it; onClose runs however it closes. On Yes the
+ * caller makes the temporary password and shows it in TempPasswordDialog.
+ */
+export function ResetPasswordDialog({ name, busy, onConfirm, onClose }: { name: string; busy: boolean; onConfirm: () => void; onClose: () => void }) {
+  const ref = useModal()
+  return (
+    <dialog ref={ref} onClose={onClose} onCancel={(e) => busy && e.preventDefault()} aria-labelledby="reset-password-title" aria-describedby="reset-password-words">
+      <div className="max-w-sm space-y-4">
+        <h2 id="reset-password-title" className="font-display text-xl font-semibold">
+          Reset {name}'s password?
+        </h2>
+        <p id="reset-password-words">
+          This removes {name}'s password and signs them out everywhere. You get a temporary password to pass on: {name} signs in
+          with it and chooses a new password. Their PIN, if they have one, still works.
+        </p>
+        <div className="flex justify-end gap-2">
+          <button type="button" onClick={() => ref.current?.close()} className={BTN} disabled={busy} autoFocus>
+            Cancel
+          </button>
+          <button type="button" onClick={onConfirm} className={BTN_MAIN} disabled={busy}>
+            {busy ? 'Saving…' : 'Reset password'}
+          </button>
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
 /** "Thu 10 Dec at 3:05 pm", yard time. */
 const expiryWords = (iso: string) => format(new TZDate(iso, YARD_TZ), "EEE d MMM 'at' h:mm aaa")
 

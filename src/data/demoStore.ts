@@ -627,16 +627,22 @@ export function createDemoStore(
       return write(withLog(state, staffId, 'pin_reset', {}))
     },
 
-    async makeTempPassword(staffId, targetId) {
+    async makeTempPassword(staffId, targetId, reset) {
       const state = read()
       const target = state.staff.find((s) => s.id === targetId)
       refuse(tempPasswordProblem(actor(state, staffId), target))
-      if (!target || !readNotSetUp().includes(targetId)) throw new Error(`${target?.name ?? 'They'} has set their own password.`)
+      if (!target) throw new Error('Unknown staff member.')
+      // Same words and order as make_temp_password in the database.
       if (!readEmails()[targetId]?.workEmail) throw new Error(`${target.name} has no work email yet. Add their work email first.`)
+      const ownPassword = !readNotSetUp().includes(targetId)
+      if (ownPassword && !reset) throw new Error(`${target.name} has set their own password.`)
+      if (reset && !ownPassword) throw new Error(`${target.name} has no password of their own to reset. Use Make temporary password.`)
       const temporaryPassword = newTempPassword()
       const expiresAt = now().getTime() + TEMP_HOURS * 3_600_000
-      setSecret(targetId, { temp: { value: temporaryPassword, expiresAt, wrong: 0 } })
-      write(withLog(state, staffId, 'temp_password', {}))
+      // Reset password removes their own password (they choose a new one with this); their PIN stays.
+      setSecret(targetId, { temp: { value: temporaryPassword, expiresAt, wrong: 0 }, ...(reset ? { password: undefined } : {}) })
+      if (reset) writeNotSetUp([...readNotSetUp(), targetId])
+      write(withLog(state, staffId, 'temp_password', { note: reset ? 'Password reset' : null }))
       return { temporaryPassword, expiresAt: new Date(expiresAt).toISOString() }
     },
 

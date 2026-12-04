@@ -18,7 +18,8 @@ export type StaffRequest =
   | { action: 'add'; name: string; role: Role; email: string }
   | { action: 'set_active'; staffId: string; active: boolean }
   | { action: 'clear_pin'; staffId: string }
-  | { action: 'make_temp_password'; staffId: string }
+  /** reset: Reset password (replaces their own password); false: Make temporary password (refused if they have one). */
+  | { action: 'make_temp_password'; staffId: string; reset: boolean }
   | { action: 'change_pin'; oldPin: string; newPin: string; captchaToken: string | null }
   | { action: 'change_pin'; password: string; newPin: string; captchaToken: string | null }
   | { action: 'change_password'; oldPassword: string; newPassword: string; captchaToken: string | null }
@@ -121,7 +122,10 @@ export function readRequest(body: unknown): StaffRequest | string {
   if (b.action !== 'set_active' && b.action !== 'clear_pin' && b.action !== 'make_temp_password') return NONSENSE
   if (typeof b.staffId !== 'string' || !UUID.test(b.staffId)) return 'Unknown staff member.'
   if (b.action === 'clear_pin') return { action: 'clear_pin', staffId: b.staffId }
-  if (b.action === 'make_temp_password') return { action: 'make_temp_password', staffId: b.staffId }
+  if (b.action === 'make_temp_password') {
+    if (b.reset !== undefined && typeof b.reset !== 'boolean') return NONSENSE
+    return { action: 'make_temp_password', staffId: b.staffId, reset: b.reset === true }
+  }
   if (typeof b.active !== 'boolean') return NONSENSE
   return { action: 'set_active', staffId: b.staffId, active: b.active }
 }

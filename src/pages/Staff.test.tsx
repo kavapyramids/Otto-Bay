@@ -125,7 +125,7 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     renderPage(<Staff />, notYet(['rosie'], { makeTempPassword }))
     await instant().click(await screen.findByRole('button', { name: 'Make a temporary password for Rosie' }))
     const dialog = await screen.findByRole('dialog', { name: 'Temporary password for Rosie' })
-    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie')
+    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie', false)
     const shown = screen.getByText('feijoa4821')
     expect(shown.getAttribute('translate')).toBe('no')
     // 02:00 UTC is 3:00 pm in the yard (NZDT).
@@ -133,6 +133,30 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     expect(dialog.textContent).toContain("It won't be shown again.")
     await instant().click(screen.getByRole('button', { name: 'Done' }))
     expect(screen.queryByText('feijoa4821')).toBeNull()
+  })
+
+  it('a set-up person gets Reset password, behind a question; Yes shows the temporary password once', async () => {
+    const makeTempPassword = vi.fn(async () => ({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T02:00:00Z' }))
+    renderPage(<Staff />, notYet([], { makeTempPassword, workEmails: async () => ({ rosie: 'rosie@example.com' }) }))
+    expect(screen.queryByRole('button', { name: "Reset RJ's password" })).toBeNull()
+    await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
+    const ask = await screen.findByRole('dialog', { name: "Reset Rosie's password?" })
+    expect(ask.textContent).toContain("This removes Rosie's password and signs them out everywhere.")
+    expect(ask.textContent).toContain('temporary password to pass on')
+    expect(makeTempPassword).not.toHaveBeenCalled()
+    await instant().click(screen.getByRole('button', { name: 'Reset password' }))
+    await screen.findByRole('dialog', { name: 'Temporary password for Rosie' })
+    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie', true)
+    expect(screen.getByText('feijoa4821')).toBeTruthy()
+  })
+
+  it('Cancel on the Reset password question changes nothing', async () => {
+    const makeTempPassword = vi.fn()
+    renderPage(<Staff />, notYet([], { makeTempPassword }))
+    await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
+    await instant().click(await screen.findByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(makeTempPassword).not.toHaveBeenCalled()
   })
 
   it('says to add a work email first, without asking the store', async () => {

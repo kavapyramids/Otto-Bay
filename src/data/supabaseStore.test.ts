@@ -166,13 +166,19 @@ describe('supabaseStore staff writes (Phase 7)', () => {
 
   it('makes a temporary password through manage-staff and hands it back once', async () => {
     const { store, calls } = staffDb(async () => ({ data: { temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' }, error: null }))
-    expect(await store.makeTempPassword('rj', 'id-1')).toEqual({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' })
-    expect(calls).toEqual([['manage-staff', { action: 'make_temp_password', staffId: 'id-1' }]])
+    expect(await store.makeTempPassword('rj', 'id-1', false)).toEqual({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' })
+    expect(calls).toEqual([['manage-staff', { action: 'make_temp_password', staffId: 'id-1', reset: false }]])
+  })
+
+  it('Reset password says reset outright to manage-staff', async () => {
+    const { store, calls } = staffDb(async () => ({ data: { temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' }, error: null }))
+    await store.makeTempPassword('rj', 'id-1', true)
+    expect(calls).toEqual([['manage-staff', { action: 'make_temp_password', staffId: 'id-1', reset: true }]])
   })
 
   it('a reply with no temporary password is a failure, not a blank one', async () => {
     const { store } = staffDb(async () => ({ data: {}, error: null }))
-    await expect(store.makeTempPassword('rj', 'id-1')).rejects.toThrow(SOMETHING_WENT_WRONG)
+    await expect(store.makeTempPassword('rj', 'id-1', false)).rejects.toThrow(SOMETHING_WENT_WRONG)
   })
 
   it('Reset PIN clears the PIN through manage-staff', async () => {
@@ -184,7 +190,7 @@ describe('supabaseStore staff writes (Phase 7)', () => {
   it("shows the function's own words when it refuses", async () => {
     const refused = new FunctionsHttpError(new Response(JSON.stringify({ error: 'You are not allowed to do that.' }), { status: 400 }))
     const { store } = staffDb(async () => ({ data: null, error: refused }))
-    await expect(store.makeTempPassword('rosie', 'martin')).rejects.toThrow('You are not allowed to do that.')
+    await expect(store.makeTempPassword('rosie', 'martin', false)).rejects.toThrow('You are not allowed to do that.')
   })
 
   it('lists who is not set up from staff_not_set_up', async () => {

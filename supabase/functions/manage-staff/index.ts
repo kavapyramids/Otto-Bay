@@ -13,7 +13,8 @@
 // Phase 27 (docs/handoffs/phase-27.md): add takes a work email and makes no code; setup_code is refused. New actions:
 // change_password (their current password, a new one by the password rules), change_pin with { password } (set or
 // change a PIN with the password; the admin keeps { oldPin }), clear_pin (Reset PIN: clears the PIN only) and
-// make_temp_password (a first-time password for a person, shown once to the manager, never stored or logged here).
+// make_temp_password (a first-time password for a person, shown once to the manager, never stored or logged here;
+// with reset: true it is Reset password, replacing a forgotten password of their own).
 // Whose password and which session always come from the caller's own token, never the request, and that session is
 // confirmed live in the database first. Passwords, temporary passwords and their secrets are never logged.
 
@@ -222,9 +223,10 @@ async function changePassword(admin: SupabaseClient, req: Request, staffId: stri
  * Make temporary password (Phase 27, decision 13): made here, sent to public.make_temp_password as its peppered
  * secret with the keyed hash of the person's work email (its wrong tries are cleared), as the manager, who gets the
  * plain password once in this reply. The database checks every rule and has the words; a person with no work email
- * gets its refusal (the hash of no email is never used).
+ * gets its refusal (the hash of no email is never used). `reset` (Reset password, for a forgotten password) replaces a
+ * password of their own; without it a person who has one is refused, so a mis-tap changes nothing.
  */
-async function makeTempPassword(user: SupabaseClient, admin: SupabaseClient, staffId: string, adminKey: string, pepper: string): Promise<{ temporaryPassword: string; expiresAt: string }> {
+async function makeTempPassword(user: SupabaseClient, admin: SupabaseClient, staffId: string, reset: boolean, adminKey: string, pepper: string): Promise<{ temporaryPassword: string; expiresAt: string }> {
   const { data: row, error } = await admin.from('staff_emails').select('work_email').eq('staff_id', staffId).maybeSingle()
   adminOk(error, 'read work email')
   const temporaryPassword = newTempPassword()
@@ -232,6 +234,7 @@ async function makeTempPassword(user: SupabaseClient, admin: SupabaseClient, sta
     p_staff: staffId,
     p_secret: await passwordSecret(temporaryPassword, pepper),
     p_email_hash: await keyedHash(emailKey((row as { work_email: string } | null)?.work_email ?? ''), adminKey),
+    p_reset: reset,
   })
   return { temporaryPassword, expiresAt: String(expiresAt) }
 }
@@ -304,7 +307,7 @@ Deno.serve(async (req) => {
 
     if (request.action === 'make_temp_password') {
       await refuseAdminTarget(admin, request.staffId)
-      return reply(200, await makeTempPassword(user, admin, request.staffId, adminKey, pepper))
+      return reply(200, await makeTempPassword(user, admin, request.staffId, request.reset, adminKey, pepper))
     }
 
     if (request.action === 'change_password') {

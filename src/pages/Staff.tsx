@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, Navigate } from 'react-router'
-import { RemovePinDialog, TempPasswordDialog } from '../components/CredentialDialogs.tsx'
+import { RemovePinDialog, ResetPasswordDialog, TempPasswordDialog } from '../components/CredentialDialogs.tsx'
 import PageHead from '../components/PageHead.tsx'
 import type { TempPassword } from '../data/store.ts'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
@@ -35,6 +35,8 @@ export default function Staff() {
   const [emailsProblem, setEmailsProblem] = useState<string | null>(null)
   const [notSetUp, setNotSetUp] = useState<string[] | null>(null)
   const [notSetUpProblem, setNotSetUpProblem] = useState<string | null>(null)
+  // Reset password changes who is Not set up without changing the app state, so it asks for a fresh read.
+  const [readAgain, setReadAgain] = useState(0)
   useEffect(() => {
     let live = true
     store.workEmails(me.id).then(
@@ -60,7 +62,7 @@ export default function Staff() {
     return () => {
       live = false
     }
-  }, [store, me.id, state])
+  }, [store, me.id, state, readAgain])
   if (!canManageStaff(me)) return <Navigate to="/office" replace />
 
   return (
@@ -86,6 +88,7 @@ export default function Staff() {
               emailsReady={emails !== null && !emailsProblem}
               notSetUp={notSetUp?.includes(person.id) ?? false}
               setUpKnown={notSetUp !== null && !notSetUpProblem}
+              onPasswordReset={() => setReadAgain((n) => n + 1)}
             />
           ))}
         </ul>
@@ -171,7 +174,7 @@ export function AddPerson({ role: fixedRole }: { role?: Role }) {
   )
 }
 
-type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-pin'
+type Mode = 'view' | 'edit' | 'confirm-off' | 'confirm-pin' | 'confirm-password'
 
 interface RowProps {
   person: Person
@@ -184,9 +187,11 @@ interface RowProps {
   notSetUp: boolean
   /** Whether notSetUp can be trusted yet: false while it loads or when it couldn't be read. */
   setUpKnown: boolean
+  /** After Reset password: they are Not set up now, so the list is read again. */
+  onPasswordReset: () => void
 }
 
-function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown }: RowProps) {
+function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPasswordReset }: RowProps) {
   const { state, store, act, busy } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
@@ -260,20 +265,36 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown }: RowProps
     if (next) setDone(`${person.name}'s PIN is removed.`)
   }
 
-  /** Not through act: the password is shown once from this reply, and nothing in the board changes. */
-  async function makeTempPassword() {
-    const rule = tempPasswordProblem(me, person) ?? (emailsReady && !email ? `${person.name} has no work email yet. Add their work email first.` : null)
+  /** The rule's words for a temporary password here, or null. */
+  const tempRule = () =>
+    tempPasswordProblem(me, person) ?? (emailsReady && !email ? `${person.name} has no work email yet. Add their work email first.` : null)
+
+  /**
+   * Not through act: the password is shown once from this reply, and nothing in the board changes. reset: Reset
+   * password (after its question), which replaces their own password; otherwise Make temporary password.
+   */
+  async function makeTempPassword(reset: boolean) {
+    const rule = tempRule()
     setProblem(rule)
     setDone(null)
-    if (rule) return
+    if (rule) return setMode('view')
     setMaking(true)
     try {
-      setMade(await store.makeTempPassword(me.id, person.id))
+      setMade(await store.makeTempPassword(me.id, person.id, reset))
+      if (reset) onPasswordReset()
     } catch (e) {
       setProblem(words(e))
     } finally {
       setMaking(false)
+      setMode('view')
     }
+  }
+
+  function askResetPassword() {
+    const rule = tempRule()
+    setDone(null)
+    setProblem(rule)
+    if (!rule) setMode('confirm-password')
   }
 
   function askOff() {
@@ -328,10 +349,23 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown }: RowProps
                     type="button"
                     className={`${ROW_BTN} col-span-3`}
                     disabled={making}
-                    onClick={() => void makeTempPassword()}
+                    onClick={() => void makeTempPassword(false)}
                     aria-label={`Make a temporary password for ${person.name}`}
                   >
                     {making ? 'Making…' : 'Make temporary password'}
+                  </button>
+                )}
+                {!notSetUp && !isMe && (
+                  <button
+                    type="button"
+                    className={`${ROW_BTN} col-span-3`}
+                    disabled={!setUpKnown || making}
+                    onClick={askResetPassword}
+                    aria-label={
+                      setUpKnown ? `Reset ${person.name}'s password` : `Reset ${person.name}'s password: can't tell yet whether they are set up`
+                    }
+                  >
+                    {making ? 'Making…' : 'Reset password'}
                   </button>
                 )}
               </>
@@ -406,6 +440,9 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown }: RowProps
       )}
 
       {mode === 'confirm-pin' && <RemovePinDialog name={person.name} busy={busy} onConfirm={() => void removePin()} onClose={keep} />}
+      {mode === 'confirm-password' && (
+        <ResetPasswordDialog name={person.name} busy={making} onConfirm={() => void makeTempPassword(true)} onClose={keep} />
+      )}
       {made && <TempPasswordDialog name={person.name} made={made} onClose={() => setMade(null)} />}
 
       <p role="status" className="font-semibold empty:hidden">

@@ -196,10 +196,12 @@ export interface DataStore {
    */
   clearPin(staffId: string, targetId: string): Promise<AppState>
   /**
-   * Make temporary password (Phase 27; tempPasswordProblem decides) for someone Not set up who has a work email. Shown
-   * once, never stored. Logged temp_password; the caller reloads.
+   * Make temporary password (Phase 27; tempPasswordProblem decides) for someone with a work email. reset false: only for
+   * someone Not set up. reset true (Reset password): only for someone with their own password, which it removes, ending
+   * their sessions; their PIN stays. Said outright, so a mis-tap never replaces a password. Shown once, never stored.
+   * Logged temp_password (note 'Password reset' for a reset); the caller reloads.
    */
-  makeTempPassword(staffId: string, targetId: string): Promise<TempPassword>
+  makeTempPassword(staffId: string, targetId: string, reset: boolean): Promise<TempPassword>
   /** The ids of people with no password of their own yet (the Staff page's Not set up). Empty for anyone who can't manage staff. */
   notSetUp(staffId: string): Promise<string[]>
   /** Which ways in the signed-in person has, for Profile's password and PIN cards. */

@@ -136,7 +136,15 @@ describe('readRequest', () => {
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
     expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
     expect(readRequest({ action: 'clear_pin', staffId: id })).toEqual({ action: 'clear_pin', staffId: id })
-    expect(readRequest({ action: 'make_temp_password', staffId: id })).toEqual({ action: 'make_temp_password', staffId: id })
+    expect(readRequest({ action: 'make_temp_password', staffId: id })).toEqual({ action: 'make_temp_password', staffId: id, reset: false })
+  })
+
+  it('reads Reset password: Make temporary password with reset said outright, never guessed', () => {
+    const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: true })).toEqual({ action: 'make_temp_password', staffId: id, reset: true })
+    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: false })).toEqual({ action: 'make_temp_password', staffId: id, reset: false })
+    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: 'yes' })).toBe("That request didn't make sense.")
+    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: 1 })).toBe("That request didn't make sense.")
   })
 
   it('reads a Change PIN: both PINs are 8 numbers, and the new one is not weak', () => {
