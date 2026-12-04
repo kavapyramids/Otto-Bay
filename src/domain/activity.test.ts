@@ -65,7 +65,7 @@ describe('activityLines', () => {
   })
 
   it('never shows staff, PIN, sign-in, shift or yard actions', () => {
-    const hidden: LogEntry['action'][] = ['shift_changed', 'yard_edited', 'staff_added', 'staff_changed', 'pin_reset', 'setup_code', 'code_sign_in']
+    const hidden: LogEntry['action'][] = ['shift_changed', 'yard_edited', 'staff_added', 'staff_changed', 'pin_reset', 'setup_code', 'code_sign_in', 'temp_password', 'password_set']
     expect(text(hidden.map((action) => entry({ action })))).toEqual([])
   })
 

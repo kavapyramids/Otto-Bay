@@ -47,6 +47,9 @@ export interface LogEntry {
     | 'setup_code'
     /** Signed in with an emailed code: the person's own row, kept like a PIN reset and never shown on the board. */
     | 'code_sign_in'
+    /** Phase 27: a first-time password issued, and a person's own password set. The person's own row, never shown. */
+    | 'temp_password'
+    | 'password_set'
     | 'claimed'
     | 'reassigned'
     | 'released'
