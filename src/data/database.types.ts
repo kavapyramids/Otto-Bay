@@ -43,6 +43,20 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"board_pings": {
+                  Row: {
+                    "at": string,"id": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"id"?: never
+                  }
+                  Update: {
+                    "at"?: string,"id"?: never
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"car_note_photos": {
                   Row: {
                     "added_by": string,"created_at": string,"id": string,"note_id": string,"path": string
