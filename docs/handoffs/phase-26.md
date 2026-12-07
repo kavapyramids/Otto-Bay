@@ -33,7 +33,7 @@ The Calendar tab (`/calendar`) shows one week of booked jobs today. Replace the 
 - End to end (`e2e/calendar.spec.ts`, fixed clock, desktop and phone): month heading, tap a day and see its jobs, next month, limit buttons disabled, Edit and Cancel still work.
 
 ## What is not included
-- No new read: the tasks are already in memory. No database, policy, function or migration change. Every role sees the same Calendar as before.
+- No new read: the tasks are already in memory. No database change for the calendar itself (the admin naming below, added 8 Dec 2026, has one migration). Every role sees the same Calendar as before.
 - The Send a job date field stays the native date input.
 - Past days do not show finished jobs.
 - No drag to reschedule and no booking by tapping an empty day.
@@ -104,3 +104,44 @@ Everything passes. The dark-mode priority dots are the lowest (4.3 to 4.4) and s
 - **Flaky `e2e/map-keys.spec.ts` ("the map is one tab stop ...")**: real cause was in the test. Escape closes the bay's pop-up, and the page hands focus back to the bay in the dialog's `close` event. That event can land after the dialog stops counting as open, so the test's `toHaveCount(0)` passed early, then the test focused the bay and pressed Tab, and the late event pulled focus back onto the bay (the failing run showed focus on the very bay that had been opened). Fixed by waiting for the bay to be focused after Escape, the behaviour the page promises. No sleeps or retries. It failed about 1 run in 5 on the Windows PC before; after the fix 40 of 40 passed there, and the spec passed 15 repeats on the dev server.
 - **`e2e/alert-settings.spec.ts:33` (the Eyad button timeout) and the map-zoom "iPad portrait" test:** each seen once; no race found and neither reproduced in repeated runs on the dev server, so left alone.
 - **Docs carried over from Phase 27:** `phase-27.md` rollback uses live's real migration version and has a "Phase 27 done" note; `session-notes.md` records Phase 27 live and the no-testing-on-live rule; `CLAUDE.md` has the no-testing-on-live rule (live description and Rules); the first-time and Profile screenshots in `screens/phase-27/` are retaken (demo data) with the current rule line.
+
+## What the admin login did is for the admin only (8 Dec 2026)
+Karlos: "Users cannot see what the super admin did. They can only see people on site." Rides in this phase's PR (one PR per phase).
+
+**What staff see now**
+- Wherever something the admin login did still has to show (a job it sent, is on, or finished; the asker on a card; the Calendar; Today so far; the reports' "asked by"; a damage note or photo it added; History and its CSV; the activity feed; a push, email or in-app alert), the name is **Office**, not "Karlos (KP)".
+- Only the admin login itself sees the admin's own actions in History and the activity feed, and only the admin sees "Karlos (KP)". A general manager sees Office like everyone else.
+- A refused claim says "Office's already on it." or "That job is for Office." when the job is the admin's.
+- Feedback is unchanged: staff write to KP there on purpose, so replies still say "Karlos (KP)".
+
+**How**
+- Migration `20261215000000_admin_actions_hidden.sql`:
+  - A **restrictive** read rule on `public.task_log`, "admin actions for admin": a row whose actor (`staff_id`) is an admin is readable only when the caller's role is admin. It only narrows the existing rules (Phase 27's sign-in rule still applies on top). The caller's role and the admin ids are each read once per query, so the board's load stays cheap. `job_history` is `security_invoker`, so it follows the rule too.
+  - `car_notes_for` (same signature, grants kept): the admin as author or photo adder is "Office" unless the caller is an admin.
+  - `claim_task` (same signature, grants kept): the owner in its two refusals is "Office" when that is the admin and the caller isn't. Every other refusal that names a person only names groomers, so nothing else changed.
+  - No new functions, so no new grants.
+- App: one rule in `src/domain/permissions.ts`: `displayName(person, viewer)` and `staffName(staff, id, fallback, viewer)` give "Karlos (KP)" to an admin viewer and `OFFICE` to everyone else; `seenBy(entries, staff, viewer)` drops the admin's log rows for a non-admin viewer. Every page passes the signed-in person. The demo store does the same as the database: `state.tsx` filters the log per viewer, and `loadHistory`, `carStatusLog` and `carNotesFor` take the viewer's id.
+- Alerts: `alertName` in `supabase/functions/_shared/alertRules.ts` names the admin "Office" in push, email and in-app text (and the day-before reminder), except to the admin.
+
+**Decisions (mine, for Karlos to confirm)**
+- A job whose asker can't be found (a login removed) still says "Someone"; a card whose asker is missing says "Office".
+- The admin, reading its own alerts, sees its plain name ("Karlos"), as before, not "Karlos (KP)".
+- An admin sees another admin by name in a claim refusal ("Karlos's already on it."), as before.
+
+**Limits, honestly**
+- The admin's staff row and `tasks.created_by` / `assigned_to` are still readable by signed-in staff. The name is no longer shown, but it is not secret: anyone reading the database directly can still tell which jobs were the admin's.
+- **Realtime follows the read rule**, so staff devices no longer hear the admin's actions as they happen: when the admin claims, finishes or edits a job, a staff board doesn't reload until the next change by someone else, a refresh or the tab coming back into view. Push alerts from `send-alerts` still go out. If that matters, a later fix is a separate published "ping" table with no actor in it.
+- A job the admin cancelled shows in staff History with its created time instead of its cancelled time (the cancel row is the admin's, so staff can't read it).
+- A job the admin finished still shows in staff History (it comes from `tasks`), as done by Office.
+
+**Live steps, in order (Karlos's OK for each; nothing done yet)**
+1. Apply migration `20261215000000_admin_actions_hidden.sql` through the Supabase CLI or MCP.
+2. Redeploy `send-alerts` and `forgot-pin` (both import `_shared/alertRules.ts`): `supabase functions deploy send-alerts --project-ref <ref>` and the same for `forgot-pin` (add `--use-api` without Docker). Never deploy `forgot-pin` between 03:55 and 06:00 UTC.
+3. Production deployment of `main` after the merge (the usual Vercel API deploy), then check `/`, `/office` and `/groomer` load.
+
+**Rollback**
+- `drop policy "admin actions for admin" on public.task_log;`
+- Restore the previous function bodies in a new migration: `car_notes_for` exactly as in `20261213000000_note_photos_later.sql` and `claim_task` exactly as in `20261205000000_booked_jobs.sql` (`create or replace`, same signatures, so grants stay).
+- Redeploy `send-alerts` and `forgot-pin` from the previous commit, and the previous app build.
+
+**Checks (8 Dec 2026, on the dev server):** typecheck and build clean; lint 0 errors (6 warnings: the 2 known in `state.tsx` and 4 in the Phase 25 mockup script `docs/handoffs/screens/phase-25/mockups/round-2/src/gen.mjs`, none from this change); unit 1314 pass; e2e 220 passed, 9 skipped, 1 failed: `map-zoom.spec.ts` "a groomer lands on the Map after signing in" timed out waiting for the Eyad sign-in button (the same flake as the alert-settings one above); `map-zoom.spec.ts` and `admin.spec.ts` then passed 5 repeats each (150 passed, 20 skipped, 0 failed). pgTAP from a fresh local database (`supabase db reset`, all migrations through `20261215000000`): 2024 checks in 12 files pass (`admin_actions_hidden.test.sql` 25); generated types match `src/data/database.types.ts`; `check-claim-race.mjs` passes. `check-car-note-files.mjs` not run (no file guard change).
