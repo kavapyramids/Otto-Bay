@@ -36,7 +36,7 @@ grant execute on function private.admin_ids() to authenticated;
 -- the admin ids are each read once per query (InitPlans), so it stays cheap on the board's 7-day load. staff_id is
 -- never null. Realtime follows it: staff devices don't hear the admin's inserts (hence the pings below).
 create policy "admin actions for admin" on public.task_log as restrictive for select to authenticated
-  using ((select private.my_role()) = 'admin' or staff_id <> all ((select private.admin_ids())));
+  using ((select private.my_role()) = 'admin' or staff_id <> all ((select private.admin_ids())::uuid[]));
 comment on policy "admin actions for admin" on public.task_log is
   'Phase 26: rows a login with role admin did (by its current role) are read only by an admin. Staff see Office instead.';
 
