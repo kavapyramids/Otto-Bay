@@ -121,9 +121,13 @@ export function matchesHistory(row: HistoryRow, q: HistoryQuery): boolean {
 
 const iso = (at: string) => new Date(at).toISOString()
 
-/** History rows from the tasks and log the demo store holds (the job_history view does the same in Postgres). */
-export function historyRows(tasks: Task[], log: LogEntry[]): HistoryRow[] {
-  const cancelledAt = new Map(log.filter((e) => e.action === 'cancelled' && e.taskId).map((e) => [e.taskId!, e.at]))
+/**
+ * History rows from the tasks and log the demo store holds (the job_history view does the same in Postgres). `log` is
+ * the log as the viewer reads it; when each job was cancelled comes from `fullLog`, so a job the admin cancelled still
+ * shows its time to staff who never see the admin's row (private.cancelled_at, Phase 26).
+ */
+export function historyRows(tasks: Task[], log: LogEntry[], fullLog: LogEntry[] = log): HistoryRow[] {
+  const cancelledAt = new Map(fullLog.filter((e) => e.action === 'cancelled' && e.taskId).map((e) => [e.taskId!, e.at]))
   const jobs = tasks
     .filter((t) => t.status === 'done' || t.status === 'cancelled')
     .map((t): HistoryRow => ({

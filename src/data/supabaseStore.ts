@@ -445,11 +445,12 @@ export function createSupabaseStore(db: Db): DataStore {
       }
       // A fresh topic each time: the client hands back a still-closing channel of the same name, and adding
       // listeners to it throws (React StrictMode's double mount, or sign out then straight back in).
-      // Only task_log is published (Phase 7): every write logs a row, and its key is a plain number, so a
-      // signed-out listener never sees a rego. Row-level security keeps the inserts themselves to staff.
+      // Every write logs a task_log row, and each one adds a board_pings row: just a number and a time, nobody's name
+      // or rego. The app listens to the pings, not the log, because staff can't read the admin's log rows (Phase 26)
+      // and Realtime only sends an insert to someone who could read it. Row-level security keeps pings to staff.
       const channel = db
         .channel(`groomers-bay-${++channelCount}`)
-        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'task_log' }, soon)
+        .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'board_pings' }, soon)
         // Catch up on anything missed while the connection was down (e.g. a phone that went to sleep).
         .subscribe((status) => {
           if (status === 'SUBSCRIBED') soon()

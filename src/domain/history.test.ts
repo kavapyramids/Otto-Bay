@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
+import { seenBy } from './permissions.ts'
 import type { Staff } from './types.ts'
 import { carSummary, groupByDay, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from './history.ts'
 
@@ -31,6 +32,16 @@ describe('history rows (Phase 6, task 3)', () => {
   it('a cancelled job is dated when it was cancelled; a sorted-myself one keeps who and which rego', () => {
     expect(rows.find((r) => r.id === 'gone')?.at).toBe(new Date('2026-11-22T09:30:00+13:00').toISOString())
     expect(rows[0]).toMatchObject({ kind: 'sorted_myself', askedBy: 'tama', rego: 'GBC727', type: null, flagged: false })
+  })
+
+  it('a job the admin cancelled is still dated when it was cancelled for staff, who never see the admin's rows (Phase 26)', () => {
+    const full: LogEntry[] = [
+      { at: '2026-11-22T09:45:00+13:00', staffId: 'karlos', action: 'cancelled', taskId: 'gone', rego: null, note: null },
+      { at: '2026-11-22T10:00:00+13:00', staffId: 'karlos', action: 'sorted_myself', taskId: null, rego: 'GBC999', note: null },
+    ]
+    const seen = seenBy(full, [...STAFF, ADMIN], STAFF.find((s) => s.id === 'rj'))
+    const theirs = historyRows([cancelled], seen, full)
+    expect(theirs.map((r) => [r.id, r.at])).toEqual([['gone', new Date('2026-11-22T09:45:00+13:00').toISOString()]])
   })
 
   it('each row knows its groomer (Phase 8); nobody for a sorted-myself one', () => {

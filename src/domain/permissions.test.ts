@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
-import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSeeSignInChanges, canSetCarStatus, displayName, isAdmin, seenBy, staffName, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSeeSignInChanges, canSetCarStatus, displayName, isAdmin, seenBy, staffName, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem, OFFICE_NAME_PROBLEM } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -179,6 +179,14 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     for (const name of fine) expect(staffNameProblem(name), name).toBeNull()
     for (const s of STAFF) expect(staffNameProblem(s.name), s.name).toBeNull()
     expect(staffNameProblem(ADMIN.name)).toBeNull()
+  })
+
+  it('nobody else can be named Office, what staff see for the admin (Phase 26)', () => {
+    // NFKC, any case, with spaces, hyphens and apostrophes taken out. U+FB03 is the "ffi" ligature, which NFKC makes "ffi".
+    for (const name of ['Office', 'office', ' OFFICE ', 'Off ice', 'Off-ice', "O'ffice", 'O’ffice', 'Oﬃce', 'Ｏｆｆｉｃｅ']) {
+      expect(staffNameProblem(name), name).toBe(OFFICE_NAME_PROBLEM)
+    }
+    for (const name of ['Officer', 'Offices', 'Ofice']) expect(staffNameProblem(name), name).toBeNull()
   })
 
   it('a work email is blank (none) or looks like an address, up to 254 characters', () => {

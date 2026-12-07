@@ -197,8 +197,14 @@ export function staffNameProblem(name: string): string | null {
   if (v.length < 1 || v.length > 30) return 'A name needs 1 to 30 characters.'
   // The admin's jobs show "<name> (KP)", so nobody else can pass as KP: after NFKC only letters, marks, spaces,
   // hyphens and apostrophes, so no bracket or look-alike gets through.
-  return /^[\p{L}\p{M} '’-]+$/u.test(v.normalize('NFKC')) ? null : 'Names can only have letters, spaces, hyphens and apostrophes.'
+  const nfkc = v.normalize('NFKC')
+  if (!/^[\p{L}\p{M} '’-]+$/u.test(nfkc)) return 'Names can only have letters, spaces, hyphens and apostrophes.'
+  // Staff see the admin as Office (Phase 26), so nobody else is: in any case, and with spaces, hyphens and apostrophes out.
+  return nfkc.toLowerCase().replace(/[ '’-]/g, '') === 'office' ? OFFICE_NAME_PROBLEM : null
 }
+
+/** Same words as private.clean_name in the database. */
+export const OFFICE_NAME_PROBLEM = 'Office is the name staff see for KP Enterprise. Pick another name.'
 
 /**
  * A work email (Phase 10): blank clears it, otherwise a basic "name@place.nz" shape, at most 254 characters.

@@ -536,7 +536,7 @@ export function createDemoStore(
 
     async loadHistory(query, page, staffId) {
       const state = read()
-      const rows = historyRows(state.tasks, logFor(state, staffId)).filter((r) => matchesHistory(r, query))
+      const rows = historyRows(state.tasks, logFor(state, staffId), state.log).filter((r) => matchesHistory(r, query))
       const start = page * HISTORY_PAGE
       return { rows: rows.slice(start, start + HISTORY_PAGE), more: rows.length > start + HISTORY_PAGE }
     },

@@ -138,8 +138,11 @@ export const isLive = (task: Pick<QueueTask, 'scheduledFor'>, now: Date): boolea
 /** Booked for a later day at the yard: the calendar's jobs. */
 export const isBooked = (task: Pick<QueueTask, 'scheduledFor'>, now: Date): boolean => !isLive(task, now)
 
-/** Same for the same change on every device and the server: the in-app banner id and the push tag, so the OS replaces instead of doubling. */
-export const entryId = (e: AlertEntry): string => `${e.at}|${e.staffId}|${e.action}|${e.taskId ?? ''}`
+/**
+ * Same for the same change on every device and the server: the in-app banner id and the push tag, so the OS replaces instead
+ * of doubling. Never who did it: the tag reaches every phone told, and the admin's id is not theirs to see (Phase 26).
+ */
+export const entryId = (e: AlertEntry): string => `${e.at}|${e.action}|${e.taskId ?? ''}`
 
 export interface AlertInput {
   /** The entry's task as it is now, and every queued task (for "top of your queue"). Others are ignored. */
