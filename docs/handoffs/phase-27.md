@@ -309,7 +309,7 @@ Then one `execute_sql` call holding one transaction, in this order:
 6. `select cron.unschedule('remove-old-temp-passwords');`
 7. Drop the 24 new functions, then the table: `public.password_sign_in`, `public.password_first_use`, `public.password_change`, `public.password_pin_check`, `public.password_pin_confirm`, `public.remove_my_pin`, `public.issue_temp_password`, `public.password_states`, `public.clear_pin`, `public.make_temp_password`, `public.unlock_sign_in`, `public.my_sign_in_ways`, `private.password_check`, `private.drop_pin`, `private.record_sign_in`, `private.temp_password_wrong`, `private.password_account`, `private.password_usable`, `private.email_budget_closed`, `private.remove_old_temp_passwords`, `private.password_salt`, `private.temp_password_wrong_limit`, `private.temp_password_removed_after`, `private.temp_password_expires_after` (each with its argument types, as in the migration); then `drop policy "sign-in changes for gm and admin" on public.task_log;` and `drop table private.staff_passwords;`.
 
-Then remove the migration's row from the migration list in the same call: `delete from supabase_migrations.schema_migrations where version = '20261214000000';`. The `log_action` values `temp_password`, `password_set` and `sign_in_unlocked` stay (Postgres can't drop an enum value; unused, they do nothing). Every password and temporary password made since step 2 is gone with the table; work emails set since step 2 stay. `pin_tries` rows the new code kept for a day are trimmed to the old hour by the restored `pin_tries_over` on its next run.
+Then remove the migration's row from the migration list in the same call: `delete from supabase_migrations.schema_migrations where version = '20261204173506';`. Live stamps its own version when `apply_migration` runs: it recorded this migration as version `20261204173506`, name `password_sign_in`, not the file's `20261214000000`. Read the real version first (`select version, name from supabase_migrations.schema_migrations where name = 'password_sign_in';`) and delete that row. The `log_action` values `temp_password`, `password_set` and `sign_in_unlocked` stay (Postgres can't drop an enum value; unused, they do nothing). Every password and temporary password made since step 2 is gone with the table; work emails set since step 2 stay. `pin_tries` rows the new code kept for a day are trimmed to the old hour by the restored `pin_tries_over` on its next run.
 
 ## 22. Risks and accepted risks
 
@@ -536,3 +536,11 @@ On `phase-27-password-sign-in`, nothing merged, nothing live. The migration was 
 - **App checks** (`check.sh all` at `2e5ab37`): typecheck pass; lint 0 errors, 6 known warnings; unit 1279 passed; build pass; e2e 218 passed, 8 skipped, 0 failed.
 - **Bundle:** the built app has no entry of the list (searched `dist` for several, `sunshine` among them); the list file is about 30 KB of source in the two functions.
 - **Not retaken:** the screenshots; the first-time and Profile ones are from slice 7, and their rule line is the earlier wording.
+
+## Phase 27 done
+
+- **Merged:** PR #49 at `69e8894`.
+- **Live, 5 Dec 2026, steps 1 to 4 done:** the migration applied (recorded by live as version `20261204173506`, name `password_sign_in`), `pin-sign-in` v11 and `manage-staff` v18 deployed, and the production deployment of `main` is ready.
+- **Step 5:** Karlos signed in as the admin and tested the board.
+- **Next:** the first round of set-up (managers, then their staff) happens through the Staff page during the week of 8 Dec 2026 (steps 6 to 10 above).
+- **Rollback:** the previous versions are `pin-sign-in` v10 and `manage-staff` v17. Step 2's rollback deletes the migration row by its real version, `20261204173506`.
