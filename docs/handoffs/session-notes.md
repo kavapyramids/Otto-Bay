@@ -3,7 +3,7 @@
 The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 8 Dec 2026, end of Phase 26's build, for a fresh chat (see "8 Dec 2026, end of the chat", which is the newest and wins); before that, 8 Dec 2026 with Phase 27 live and the no-testing-on-live rule (see "8 Dec 2026: Phase 27 is live"); before that, 4 Dec 2026, with Karlos's Phase 27 decisions (see "4 Dec 2026, later"); before that, after Phase 24 went live and the Phase 25 PR opened (see "4 Dec 2026"). Before that: 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
 ## 8 Dec 2026, end of the chat: where things stand for a fresh chat (newest; where it differs from anything below, this wins)
-Karlos is moving to a new chat because this one is too long. Read this section, then `loop-advisor-fable.md` (its "Where we are" part is stale, from 29 Nov; this section replaces it) and `phase-28.md`.
+Karlos is moving to a new chat because this one is too long. Read this section, then `loop-advisor-fable.md` (its "Where we are" part is stale, from 29 Nov; this section replaces it) and `phase-28-plus.md`.
 
 ### Live state
 - **`main` is at `69e8894`** and holds Phases 1 to 25 and 27. Phase 19 (native apps) was never built.
@@ -28,6 +28,8 @@ New chat: tick each box here as it is done.
 
 ### Decisions made 8 Dec
 - **No testing on the live site.** Test on the dev server's test copies (browser storage only). A full test copy with its own database was offered, not agreed: ask before building it.
+- **Karlos approved the Phase 26 push and PR, and the merge once it is clean and green** (8 Dec 2026: "I think phase 26 is ready for a push ... and we can go ahead with that. Once it's clean and green, we can merge to main."). Live steps still need his OK by name.
+- **The queue after Phase 26 is decided** (map editor rework, sign-in tidy, forgot password by email, a second test copy with a real database, an in-app banner for admin-sent jobs; native apps on the back burner). Work continues in a new chat from `phase-28-plus.md`, which holds the queue, how he wants the work run, and the points still to confirm with him.
 - **Staff see "Office" for what the admin login did.** Only the admin login sees its own actions, including actions on staff logins (temporary passwords, PIN resets, unlocks); a general manager does not. Accepted risk: Karlos was asked twice and answered "admin only". The admin's name is hidden, not secret (ids stay readable in the database).
 
 ### How Karlos wants the work run (standing rules)

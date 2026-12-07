@@ -78,7 +78,7 @@ Review agents that didn't write the code: `code-reviewer` (every phase), `securi
 12. **Compact.** A sonnet worker brings `session-notes.md` up to date (where the project stands, decisions, live lessons, what's open, what the next phase starts with). You then ask Karlos to run `/compact` with a one-line instruction to keep those notes. You can't run it yourself. After the compact, re-read this file and `session-notes.md`, then go back to step 1 for the next phase.
 
 ## Where we are (29 Nov 2026)
-**Stale (8 Dec 2026): this part and "The queue from here" are from 29 Nov. For the current state read the top of `session-notes.md` ("8 Dec 2026, end of the chat") and `phase-28.md`. The role, loop and stop-and-ask rules in this file still apply.**
+**Stale (8 Dec 2026): this part and "The queue from here" are from 29 Nov. For the current state read the top of `session-notes.md` ("8 Dec 2026, end of the chat") and `phase-28-plus.md`. The role, loop and stop-and-ask rules in this file still apply.**
 
 **Short version (full detail in the "STATE AT 29 NOV 2026" section at the top of `session-notes.md`; read it first).**
 - Live: production serves `main` at `f6cc8a3` (`dpl_6NXxZoheBKDD3jvgN7tsnpaREdTX`, deployed 29 Nov) on both addresses, Phases 1 to 17 (Phase 16 switched off). Demo mode on; never press "Reset demo data", never run `check-live.mjs`. The admin login does not exist on live yet (Karlos runs `create-admin.mjs --new`).
