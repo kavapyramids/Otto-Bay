@@ -34,7 +34,7 @@ describe('history rows (Phase 6, task 3)', () => {
     expect(rows[0]).toMatchObject({ kind: 'sorted_myself', askedBy: 'tama', rego: 'GBC727', type: null, flagged: false })
   })
 
-  it('a job the admin cancelled is still dated when it was cancelled for staff, who never see the admin's rows (Phase 26)', () => {
+  it("a job the admin cancelled is still dated when it was cancelled for staff, who never see the admin's rows (Phase 26)", () => {
     const full: LogEntry[] = [
       { at: '2026-11-22T09:45:00+13:00', staffId: 'karlos', action: 'cancelled', taskId: 'gone', rego: null, note: null },
       { at: '2026-11-22T10:00:00+13:00', staffId: 'karlos', action: 'sorted_myself', taskId: null, rego: 'GBC999', note: null },

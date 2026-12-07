@@ -971,7 +971,7 @@ describe('the demo admin (Phase 13)', () => {
     await expect(admin.addStaff('rj', { name: 'Kay', role: 'admin', email: 'kay@example.com' })).rejects.toThrow(refused)
   })
 
-  it('a job the admin cancelled shows when it was cancelled in staff History, whose log has none of the admin's rows (Phase 26)', async () => {
+  it("a job the admin cancelled shows when it was cancelled in staff History, whose log has none of the admin's rows (Phase 26)", async () => {
     const admin = adminStore()
     const { taskId } = await admin.createTask('rosie', draft)
     const later = createDemoStore(storage, () => new Date('2026-11-24T11:00:00'), { admin: true })
