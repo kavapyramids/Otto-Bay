@@ -109,7 +109,7 @@ Everything passes. The dark-mode priority dots are the lowest (4.3 to 4.4) and s
 Karlos: "Users cannot see what the super admin did. They can only see people on site." Rides in this phase's PR (one PR per phase).
 
 **What staff see now**
-- Wherever something the admin login did still has to show (a job it sent, is on, or finished; the asker on a card; the Calendar; Today so far; the reports' "asked by"; a damage note or photo it added; History and its CSV; the activity feed; a push, email or in-app alert), the name is **Office**, not "Karlos (KP)".
+- Wherever something the admin login did still has to show (a job it sent, is on, or finished; the asker on a card; the Calendar; Today so far; the reports' "asked by"; a damage note or photo it added; History and its CSV; the activity feed; a push or email), the name is **Office**, not "Karlos (KP)".
 - Only the admin login itself sees the admin's own actions in History and the activity feed, and only the admin sees "Karlos (KP)". A general manager sees Office like everyone else.
 - A refused claim says "Office's already on it." or "That job is for Office." when the job is the admin's.
 - Feedback is unchanged: staff write to KP there on purpose, so replies still say "Karlos (KP)".
@@ -124,7 +124,7 @@ Karlos: "Users cannot see what the super admin did. They can only see people on 
   - `private.clean_name` (as in `20261203000100_admin_role.sql`, plus one rule): nobody else can be named Office, in any case, after NFKC, with spaces, hyphens and apostrophes taken out ("Office is the name staff see for KP Enterprise. Pick another name."). The migration stops with an error if a login is already named like that. The app's `staffNameProblem` has the same rule and words.
   - Grants: `admin_ids()` and `cancelled_at()` execute for `authenticated` only; `board_ping()` for nobody (it runs as a trigger); `board_pings` select for `authenticated` (staff only, by its rule), nothing else for anyone signed in, nothing for `anon`.
 - App: one rule in `src/domain/permissions.ts`: `displayName(person, viewer)` and `staffName(staff, id, fallback, viewer)` give "Karlos (KP)" to an admin viewer and `OFFICE` to everyone else; `seenBy(entries, staff, viewer)` drops the admin's log rows for a non-admin viewer. Every page passes the signed-in person. The demo store does the same as the database: `state.tsx` filters the log per viewer, and `loadHistory`, `carStatusLog` and `carNotesFor` take the viewer's id.
-- Alerts: `alertName` in `supabase/functions/_shared/alertRules.ts` names the admin "Office" in push, email and in-app text (and the day-before reminder), except to the admin. A push's tag (`entryId`) no longer carries the actor's staff id (it is the time, action and job); the in-app banner id is the same function, so a push and a banner for the same change still replace each other.
+- Alerts: `alertName` in `supabase/functions/_shared/alertRules.ts` names the admin "Office" in push and email text (and the day-before reminder), except to the admin. Staff get no in-app banner or chime for what the admin login does (see the limits below). A push's tag (`entryId`) no longer carries the actor's staff id (it is the time, action and job); the in-app banner id is the same function, so a push and a banner for the same change still replace each other.
 - A card whose asker isn't in the staff list says "Someone", as everywhere else; only a known admin is "Office".
 
 **Decisions (mine, for Karlos to confirm)**
@@ -138,11 +138,15 @@ Karlos: "Users cannot see what the super admin did. They can only see people on 
 - Hiding follows the actor's current role (see above).
 - Admin actions that target a staff login (temporary passwords, PIN resets, sign-ins unlocked, staff changes, turning a login off or on) are visible to the admin login only, the general manager included (Karlos, 8 Dec 2026: "No, admin only"). So a stolen admin login could reset a staff member's sign-in without anyone at the yard seeing it. Checked in `admin_actions_hidden.test.sql` (a general manager reads 0 of the admin's PIN resets).
 - A job the admin finished still shows in staff History (it comes from `tasks`), as done by Office.
+- Staff get no in-app banner or chime for something the admin login does: the banner is fed by `task_log`, whose admin rows staff can't read, and the board itself still updates through the ping. Push alerts still go out, saying "Office". A candidate for a later phase (a banner for jobs the admin sends).
+- "Nobody can be named Office" can be dodged by a manager using an invisible combining mark (for example U+034F) or look-alike letters from another alphabet. Insider-only; accepted for now.
+- Staff can read ping times, so a ping with no visible history row shows that the admin did something then (no name, no detail).
 
 **Live steps, in order (Karlos's OK for each; nothing done yet). Supabase MCP and Vercel MCP only, never the CLI or the SQL editor.**
 1. Supabase MCP `apply_migration`, name `admin_actions_hidden`, with the exact contents of `supabase/migrations/20261215000000_admin_actions_hidden.sql`: MD5 `f26fb3caed26bc9079076197a300c39a`, 10649 bytes (as committed, LF line endings). Live stamps its own version (the time it is applied), not `20261215000000`; note that version for the rollback.
 2. Supabase MCP `deploy_edge_function` for `send-alerts` (the push tag and Office names), then `forgot-pin` (it imports `_shared/alertRules.ts`, so it changes for bundling only). Never deploy `forgot-pin` between 03:55 and 06:00 UTC.
 3. Vercel MCP `create_deployment` of `main` (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, target production), then check `/`, `/office` and `/groomer` load. The migration must be live first: the new app listens to `board_pings`.
+   - Do steps 2 and 3 close together: tabs still open on the old build miss admin actions until they are reloaded. If applying the migration in step 1 fails on a lock timeout, retry it.
 
 **Rollback** (one new migration, named after `20261215000000`, applied through the Supabase MCP; never the SQL editor)
 - `drop policy "admin actions for admin" on public.task_log;`

@@ -204,6 +204,17 @@ select is(pg_temp.val_as('cccccccc-2600-4000-8000-000000000006', $$select count(
 select is(pg_temp.val_as('cccccccc-2600-4000-8000-000000000008', 'select count(*) from public.board_pings'), '0',
   'someone signed in who isn''t staff reads no pings');
 select matches(pg_temp.anon_read('select count(*) from public.board_pings'), '^(0|42501:)', 'signed out reads no pings');
+-- One statement adding two log rows is one ping (the trigger is per statement, not per row).
+update p26_ping set before = (select max(id) from public.board_pings);
+insert into public.task_log (staff_id, action, rego, note) values
+  ('cccccccc-2600-4000-8000-000000000006', 'sorted_myself', 'TAH270', 'p26-two'),
+  ('cccccccc-2600-4000-8000-000000000006', 'sorted_myself', 'TAH271', 'p26-two');
+select is((select count(*)::int from public.board_pings where id > (select before from p26_ping)), 1, 'one statement adding two log rows adds exactly one ping');
+-- Signed in, nobody can write to pings (the real attempt, not just the grant).
+select ok(pg_temp.try_as('cccccccc-2600-4000-8000-000000000003', 'insert into public.board_pings default values') like '42501:%', 'a general manager can''t insert a ping');
+select ok(pg_temp.try_as('cccccccc-2600-4000-8000-000000000003', 'update public.board_pings set at = now()') like '42501:%', 'or update one');
+select ok(pg_temp.try_as('cccccccc-2600-4000-8000-000000000003', 'delete from public.board_pings') like '42501:%', 'or delete one');
+select ok(not has_table_privilege('authenticated', 'public.board_pings', 'update'), 'and has no update privilege on board_pings');
 
 -- 7. Nobody else can be named Office ----------------------------------------------------------------------------------
 select throws_ok(format('select private.clean_name(%L)', n), 'P0001', 'Office is the name staff see for KP Enterprise. Pick another name.',

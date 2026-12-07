@@ -10,7 +10,7 @@ Written 8 Dec 2026 at the end of the chat that built Phases 24 to 27. Nothing he
 
 ## 2. Where things stand
 - `main` is at `69e8894`: Phases 1 to 25 and 27 are merged and live. Phase 19 (native apps) is on standby.
-- Phase 26 (Calendar month grid, admin actions shown as "Office" to staff, live board pings) is on `phase-26-calendar`, tip `b254cef`, built and reviewed, not pushed. Its migration `20261215000000_admin_actions_hidden.sql` is not applied.
+- Phase 26 (Calendar month grid, admin actions shown as "Office" to staff, live board pings) is on `phase-26-calendar`, tip as `git log` shows, built and reviewed, not pushed. Its migration `20261215000000_admin_actions_hidden.sql` is not applied.
 - Live: `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v16, `send-alerts` v20. Live has no jobs and no cars; 13 history rows, all real set-up.
 - Karlos is setting up managers and staff through the Staff page this week.
 - Rule since 8 Dec: no testing on the live site.
@@ -23,9 +23,10 @@ No document names a Phase 28. `plan.md` is the original pitch plan and stops at 
 3. **Forgot password by email** (`phase-27.md` section 23; session notes, "Later ideas"). Blocked: email needs a domain and Resend keys, which are Karlos's call (`session-notes.md`, "Emails are off").
 4. **Manager-only bay renaming** (session notes, "Later ideas"). Small feature, no decision needed beyond who counts as manager.
 5. **A full-database test copy on the dev server** (session notes, 8 Dec decisions). Offered, not agreed; ask before building. It would make "no testing on live" practical.
-6. **Phase 19, native apps** (`loop-phases-12-19.md`; on standby "until Karlos says"). Big; only on his word. The "one last clean-up week" after Phase 19 is in the same file.
+6. **In-app banner for jobs the admin sends** (Phase 26 limit: staff get no banner or chime for what the admin login does; push still goes out as "Office"). Small; needs a design that doesn't leak the admin's name.
+7. **Phase 19, native apps** (`loop-phases-12-19.md`; on standby "until Karlos says"). Big; only on his word. The "one last clean-up week" after Phase 19 is in the same file.
 
-Not a phase, but pending on Karlos: VAPID keys and Vault entries for push, Resend and a domain, retiring the old web address. Ask him which of 1 to 6 he wants (or something else) and write the plan in this file before building.
+Not a phase, but pending on Karlos: VAPID keys and Vault entries for push, Resend and a domain, retiring the old web address. Ask him which of 1 to 7 he wants (or something else) and write the plan in this file before building.
 
 ## 4. Constraints that carry over
 - **Migrations:** the next one is named after `20261215000000`. Merged and applied migrations are frozen: never edit one, add a new one. Pure ASCII (use `chr()`); compare MD5 and byte count before applying; live stamps its own version, so note it for the rollback.
@@ -36,7 +37,7 @@ Not a phase, but pending on Karlos: VAPID keys and Vault entries for push, Resen
 - **After a phase is merged and live:** write its done note, update `CHANGELOG.md` and session notes, then ask Karlos to compact or start fresh.
 
 ## 5. First steps for the new chat
-1. Read the three files above; run `git fetch` and confirm `main` is still `69e8894` and `phase-26-calendar` is at `b254cef` (brief a cheap worker; do not run commands yourself).
+1. Read the three files above; run `git fetch` and confirm `main` is still `69e8894` and `phase-26-calendar` tip is as `git log` shows (brief a cheap worker; do not run commands yourself).
 2. Tell Karlos in plain English where Phase 26 stands and ask: "Push the branch and open the PR?"
 3. Walk the checklist (merge, migration, two function deploys, production deploy, signed-out checks), stopping for his OK at each.
 4. Write "Phase 26 done" in `phase-26.md`; refresh session notes and the changelog.

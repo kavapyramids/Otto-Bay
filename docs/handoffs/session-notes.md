@@ -7,7 +7,7 @@ Karlos is moving to a new chat because this one is too long. Read this section, 
 
 ### Live state
 - **`main` is at `69e8894`** and holds Phases 1 to 25 and 27. Phase 19 (native apps) was never built.
-- **Phase 26 (Calendar month grid, plus "staff see Office for the admin's actions") is built on `phase-26-calendar`, tip `b254cef`, and is NOT pushed, merged or live.** No PR yet. Detail, checks and rollback: `phase-26.md`.
+- **Phase 26 (Calendar month grid, plus "staff see Office for the admin's actions") is built on `phase-26-calendar`, tip: see `git log`, and is NOT pushed, merged or live.** No PR yet. Detail, checks and rollback: `phase-26.md`.
 - **Live Edge Functions:** `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v16, `send-alerts` v20.
 - **Phase 27's migration** is recorded on live as version `20261204173506` (name `password_sign_in`; the file is `20261214000000`).
 - **Production is deployed by hand** through the Vercel connector (the free plan blocks git deploys of `karlos-h` commits), so a red Vercel check on a PR is expected, not a failure.
