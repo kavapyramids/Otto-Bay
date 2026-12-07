@@ -47,6 +47,9 @@ test('the map is one tab stop, arrows and Home/End move between bays, Enter open
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
+  // Closing hands focus back to the bay it was opened from. That happens in the dialog's close event, which can land after the
+  // dialog stops counting as open; wait for it, or it pulls focus back to the bay after the Tab below has already left the map.
+  await expect(map.locator(`[data-bay="${moved}"]`)).toBeFocused()
 
   // One Tab leaves the map; it does not walk through the other bays.
   await map.locator(`[data-bay="${moved}"]`).focus()
