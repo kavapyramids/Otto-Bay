@@ -222,7 +222,7 @@ describe('today at the yard (Phase 9)', () => {
   })
 })
 
-describe('the KP admin in the reports (Phase 13)', () => {
+describe('the KP admin in the reports (Phase 13, Phase 26)', () => {
   const staff = [...STAFF, ADMIN]
   const mine = done('2026-11-25T09:00:00', 10, 20, { assignedTo: 'karlos', createdBy: 'karlos' })
   const eyads = done('2026-11-25T10:00:00', 10, 30)
@@ -231,14 +231,16 @@ describe('the KP admin in the reports (Phase 13)', () => {
     const r = buildReport([mine, eyads], [], staff, 'today', NOW)
     expect(r.jobsDone).toBe(2)
     expect(r.byGroomer.map((g) => g.label)).toEqual(['Eyad', 'Charlie'])
-    expect(r.byAsker.map((b) => b.label)).toEqual(['Karlos (KP)', 'Rosie'])
+    expect(r.byAsker.map((b) => b.label)).toEqual(['Office', 'Rosie'])
+    expect(buildReport([mine, eyads], [], staff, 'today', NOW, ADMIN).byAsker.map((b) => b.label)).toEqual(['Karlos (KP)', 'Rosie'])
   })
 
-  it('"Today so far" counts its jobs; the groomers list leaves it out and the chart names it Karlos (KP)', () => {
+  it('"Today so far" counts its jobs; the groomers list leaves it out and the chart says Office to staff', () => {
     const today = todaySummary([mine, eyads], staff, NOW)
     expect(today.done).toBe(2)
     expect(today.groomers.map((g) => g.id)).toEqual(['eyad', 'charlie'])
-    expect(todayJobs([mine], staff, NOW)[0].who).toBe('Karlos (KP)')
+    for (const viewer of STAFF) expect(todayJobs([mine], staff, NOW, viewer)[0].who).toBe('Office')
+    expect(todayJobs([mine], staff, NOW, ADMIN)[0].who).toBe('Karlos (KP)')
   })
 })
 

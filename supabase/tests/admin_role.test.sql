@@ -303,7 +303,7 @@ reset role;
 select is((select rank from public.staff where id = 'aaaaaaaa-0000-4000-8000-000000000003'), 4::smallint,
   'the service role adds an admin with rank 4');
 
--- 7. Staff history about an admin login is for admins only; what an admin did stays visible -------------------------
+-- 7. Staff history about an admin login is for admins only, and since Phase 26 so is what an admin did -------------
 select is(pg_temp.val_as(who, $$select count(*) from public.task_log where target_staff_id in
     ('aaaaaaaa-0000-4000-8000-000000000001', 'aaaaaaaa-0000-4000-8000-000000000003')$$), '0',
   'staff history about an admin is hidden from ' || label)
@@ -311,12 +311,15 @@ from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'a general manager')
              ('bbbbbbbb-0000-4000-8000-000000000003', 'sales'), ('bbbbbbbb-0000-4000-8000-000000000004', 'a groomer')) v (who, label);
 select is(pg_temp.val_as('aaaaaaaa-0000-4000-8000-000000000001', $$select count(*) from public.task_log
     where target_staff_id = 'aaaaaaaa-0000-4000-8000-000000000003'$$), '2', 'an admin reads staff history about an admin');
-select ok(pg_temp.val_as('bbbbbbbb-0000-4000-8000-000000000003', $$select count(*) from public.task_log
+select is(pg_temp.val_as('bbbbbbbb-0000-4000-8000-000000000003', $$select count(*) from public.task_log
+    where staff_id = 'aaaaaaaa-0000-4000-8000-000000000001' and action in ('claimed', 'finished', 'car_saved')$$), '0',
+  'sales no longer sees the jobs and cars the admin did (Phase 26)');
+select ok(pg_temp.val_as('aaaaaaaa-0000-4000-8000-000000000002', $$select count(*) from public.task_log
     where staff_id = 'aaaaaaaa-0000-4000-8000-000000000001' and action in ('claimed', 'finished', 'car_saved')$$)::int >= 3,
-  'everyone still sees the jobs and cars the admin did');
-select ok(pg_temp.val_as('bbbbbbbb-0000-4000-8000-000000000001', $$select count(*) from public.task_log
-    where staff_id = 'aaaaaaaa-0000-4000-8000-000000000001' and target_staff_id = 'bbbbbbbb-0000-4000-8000-000000000001'$$)::int >= 1,
-  'everyone still sees what the admin did to other logins');
+  'an admin still sees them');
+select is(pg_temp.val_as('bbbbbbbb-0000-4000-8000-000000000001', $$select count(*) from public.task_log
+    where staff_id = 'aaaaaaaa-0000-4000-8000-000000000001' and target_staff_id = 'bbbbbbbb-0000-4000-8000-000000000001'$$), '0',
+  'nor does a general manager see what the admin did to them (Phase 26)');
 select is((select count(*)::int from public.task_log where action = 'pin_reset' and target_staff_id = 'aaaaaaaa-0000-4000-8000-000000000001'), 0,
   'no PIN reset was ever logged for the first admin');
 

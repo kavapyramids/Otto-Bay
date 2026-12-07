@@ -19,9 +19,10 @@ const ACTIONS: LogEntry['action'][] = ['temp_password', 'password_set', 'pin_res
 /** "Jo's", but "someone's" for a login that is gone. */
 const whose = (name: string) => `${name}'s`
 
-export function credentialLines(log: LogEntry[], staff: Staff[]): CredentialLine[] {
-  const name = (id: string | null | undefined) => staffName(staff, id ?? null, 'someone')
-  const Name = (id: string | null | undefined) => staffName(staff, id ?? null, 'Someone')
+/** `viewer`: the person looking, for names (staffName: the admin is Office to staff). */
+export function credentialLines(log: LogEntry[], staff: Staff[], viewer?: Staff | null): CredentialLine[] {
+  const name = (id: string | null | undefined) => staffName(staff, id ?? null, 'someone', viewer)
+  const Name = (id: string | null | undefined) => staffName(staff, id ?? null, 'Someone', viewer)
   const text = (e: LogEntry): string => {
     const own = e.staffId === e.targetId
     if (e.action === 'sign_in_unlocked') return `${Name(e.staffId)} unlocked ${whose(name(e.targetId))} sign-in`

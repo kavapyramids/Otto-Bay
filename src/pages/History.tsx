@@ -46,7 +46,7 @@ export default function History() {
 
   useEffect(() => {
     let live = true
-    store.loadHistory(toQuery(readFilters(new URLSearchParams(key))), page).then(
+    store.loadHistory(toQuery(readFilters(new URLSearchParams(key))), page, me.id).then(
       (r) => {
         if (!live) return
         // A job logged while they were reading shifts the pages along, so the next page can repeat a row.
@@ -64,7 +64,7 @@ export default function History() {
     return () => {
       live = false
     }
-  }, [key, page, store])
+  }, [key, page, store, me.id])
 
   // The form shows a draft, so typing never waits on the URL; a URL change from elsewhere (Clear filters, a
   // History link) replaces the draft.
@@ -79,7 +79,7 @@ export default function History() {
     setDraft(f)
     setParams(writeFilters(f), { replace: true })
   }
-  const name = (id: string) => staffName(state.staff, id, 'Someone')
+  const name = (id: string) => staffName(state.staff, id, 'Someone', me)
   const visible = visibleStaff(state.staff, me)
   const askers = visible.filter((s) => s.role !== 'groomer')
   const groomers = visible.filter((s) => s.role === 'groomer')
@@ -88,12 +88,12 @@ export default function History() {
     // Every page of the filtered list, not just the ones on screen.
     const all: HistoryRow[] = []
     for (let p = 0; ; p++) {
-      const r = await store.loadHistory(toQuery(filters), p)
+      const r = await store.loadHistory(toQuery(filters), p, me.id)
       all.push(...r.rows)
       if (!r.more) break
     }
     const link = document.createElement('a')
-    link.href = URL.createObjectURL(new Blob([historyCsv(all, state.staff)], { type: 'text/csv' }))
+    link.href = URL.createObjectURL(new Blob([historyCsv(all, state.staff, me)], { type: 'text/csv' }))
     link.download = `ottobay-history-${format(new Date(), 'yyyy-MM-dd')}.csv`
     link.click()
     URL.revokeObjectURL(link.href)
@@ -258,7 +258,7 @@ export default function History() {
 function SignInChanges() {
   const { state } = useApp()
   const me = useMe()
-  const lines = credentialLines(state.log, state.staff)
+  const lines = credentialLines(state.log, state.staff, me)
   return (
     <Fold id="history-sign-in" person={me.id} title="Sign-in changes, last 7 days" count={lines.length}>
       {lines.length ? (
@@ -280,22 +280,22 @@ const CAR_CHANGE: Partial<Record<LogEntry['action'], string>> = { car_status: 'S
 
 /** A car's history: when it was last groomed, how often this month, and its status changes. */
 function CarHistory({ rego }: { rego: string }) {
-  const { state, store, now } = useApp()
+  const { state, store, now, me } = useApp()
   const [changes, setChanges] = useState<LogEntry[] | null>(null)
   const [changesFailed, setChangesFailed] = useState(false)
   const summary = carSummary(state.tasks, rego, now)
-  const name = (id: string) => staffName(state.staff, id, 'Someone')
+  const name = (id: string) => staffName(state.staff, id, 'Someone', me)
 
   useEffect(() => {
     let live = true
-    store.carStatusLog(rego).then(
+    store.carStatusLog(rego, me?.id).then(
       (c) => live && (setChanges(c.filter((e) => CAR_ACTIONS.includes(e.action))), setChangesFailed(false)),
       () => live && setChangesFailed(true),
     )
     return () => {
       live = false
     }
-  }, [rego, store, state.cars])
+  }, [rego, store, state.cars, me?.id])
 
   return (
     <section aria-label={`History of ${rego}`} className="space-y-2 rounded-md border border-line bg-surface-alt p-4">

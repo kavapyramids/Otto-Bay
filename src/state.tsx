@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { defaultBackend, type Auth, type Backend } from './data/backend.ts'
 import { SavedNotRefreshed } from './data/supabaseStore.ts'
 import type { AppState, DataStore } from './data/store.ts'
+import { seenBy } from './domain/permissions.ts'
 import type { Staff } from './domain/types.ts'
 import { turnOffPush } from './lib/notify.ts'
 import { words } from './lib/words.ts'
@@ -142,8 +143,14 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
     }
   }, [auth, store, meId])
 
-  const current = state ?? EMPTY
-  const me = current.staff.find((s) => s.id === meId) ?? null
+  const me = (state ?? EMPTY).staff.find((s) => s.id === meId) ?? null
+  // What an admin did is for the admin only (Phase 26): the database already leaves those log rows out, and the demo
+  // store has everything, so this is its gate (and a second one for Supabase). The same state object when nothing is hidden.
+  const current = useMemo(() => {
+    const all = state ?? EMPTY
+    const log = seenBy(all.log, all.staff, me)
+    return log === all.log ? all : { ...all, log }
+  }, [state, me])
   if (meId && !state && loadError) {
     const retry = () => {
       setLoadError(null)

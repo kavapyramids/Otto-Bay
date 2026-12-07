@@ -20,7 +20,7 @@ export default function Reports() {
   const [range, setRange] = useState<ReportRange>('today')
   if (!can(me, 'viewReports')) return <Navigate to="/office" replace />
 
-  const r = buildReport(state.tasks, state.log, state.staff, range, now)
+  const r = buildReport(state.tasks, state.log, state.staff, range, now, me)
   const stats = [
     { label: 'Jobs done', value: String(r.jobsDone) },
     { label: 'Average wait', value: minLabel(r.avgWaitMin), note: 'From asking to Start' },

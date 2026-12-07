@@ -21,16 +21,35 @@ const ADMIN_PROBLEM = 'This login is managed by KP Enterprise.'
 export const visibleStaff = (staff: Staff[], viewer: Pick<Staff, 'role'> | null | undefined): Staff[] =>
   viewer && isAdmin(viewer) ? staff : staff.filter((s) => !isAdmin(s))
 
-/** A person's name on screen: the admin's carries " (KP)", e.g. "Karlos (KP)", so the site's staff can tell it apart. */
-export const displayName = (person: Pick<Staff, 'name' | 'role'>): string => (isAdmin(person) ? `${person.name} (KP)` : person.name)
+/** What staff see wherever something the admin login did is still shown (Phase 26: they only see people on site). */
+export const OFFICE = 'Office'
+
+type Viewer = Pick<Staff, 'role'> | null | undefined
+
+/**
+ * A person's name as `viewer` (the signed-in person) sees it. The admin's is "Karlos (KP)" to the admin only and
+ * "Office" to everyone else (Karlos, Phase 26); the same rule as car_notes_for and claim_task in the database.
+ */
+export const displayName = (person: Pick<Staff, 'name' | 'role'>, viewer: Viewer): string =>
+  !isAdmin(person) ? person.name : viewer && isAdmin(viewer) ? `${person.name} (KP)` : OFFICE
 
 /** "Eyad's" (as in "Eyad's on it"), but "Karlos (KP) is" after a name ending in ")", which only the admin's does. */
 export const nameIs = (name: string): string => (name.endsWith(')') ? `${name} is` : `${name}'s`)
 
-/** displayName of the person with this id, or `fallback` ("Someone", "Any groomer") when there's nobody. */
-export function staffName(staff: Staff[], id: string | null, fallback: string): string {
+/** displayName of the person with this id as `viewer` sees it, or `fallback` ("Someone", "Any groomer") when there's nobody. */
+export function staffName(staff: Staff[], id: string | null, fallback: string, viewer: Viewer): string {
   const person = staff.find((s) => s.id === id)
-  return person ? displayName(person) : fallback
+  return person ? displayName(person, viewer) : fallback
+}
+
+/**
+ * The log rows `viewer` may see: what an admin login did is for an admin only (Phase 26), the same as the database's
+ * "admin actions for admin" rule on task_log. The same array back when nothing is hidden.
+ */
+export function seenBy<T extends { staffId: string }>(entries: T[], staff: Staff[], viewer: Viewer): T[] {
+  if (viewer && isAdmin(viewer)) return entries
+  const admins = new Set(staff.filter(isAdmin).map((s) => s.id))
+  return entries.some((e) => admins.has(e.staffId)) ? entries.filter((e) => !admins.has(e.staffId)) : entries
 }
 
 const isBoss = (staff: Staff) => staff.role === 'manager' || staff.role === 'gm' || isAdmin(staff)

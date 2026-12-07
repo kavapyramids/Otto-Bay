@@ -105,12 +105,20 @@ describe('activityWhen', () => {
   })
 })
 
-describe('the KP admin in the activity feed (Phase 13)', () => {
-  it('names the admin as Karlos (KP), as the doer and as the one a job is for', () => {
-    const lines = (log: LogEntry[]) => activityLines(log, [task({ assignedTo: 'karlos' })], [...STAFF, ADMIN], 'tracy', 10).map(lineText)
-    expect(lines([entry({ action: 'finished', staffId: 'karlos' })])).toEqual(['Karlos (KP) finished GBA202 Groom car'])
-    expect(lines([entry({ action: 'claimed', staffId: 'karlos' })])).toEqual(['Karlos (KP) is on GBA202'])
+describe('the KP admin in the activity feed (Phase 13, Phase 26)', () => {
+  it("staff see the admin as Office, as the doer and as the one a job is for, never the admin's name", () => {
+    const lines = (log: LogEntry[], me = 'tracy') => activityLines(log, [task({ assignedTo: 'karlos' })], [...STAFF, ADMIN], me, 10).map(lineText)
+    for (const me of ['tracy', 'rj', 'eyad', 'rosie']) {
+      expect(lines([entry({ action: 'finished', staffId: 'karlos' })], me)).toEqual(['Office finished GBA202 Groom car'])
+      expect(lines([entry({ action: 'claimed', staffId: 'karlos' })], me)).toEqual(["Office's on GBA202"])
+    }
     expect(lines([entry({ action: 'claimed', staffId: 'eyad' })])).toEqual(["Eyad's on GBA202"])
-    expect(lines([entry({})])).toEqual(['Kiz sent GBA202 Groom car to Karlos (KP)'])
+    expect(lines([entry({})])).toEqual(['Kiz sent GBA202 Groom car to Office'])
+  })
+
+  it('the admin sees itself as you', () => {
+    const lines = (log: LogEntry[]) => activityLines(log, [task({ assignedTo: 'karlos' })], [...STAFF, ADMIN], 'karlos', 10).map(lineText)
+    expect(lines([entry({})])).toEqual(['Kiz sent GBA202 Groom car to you'])
+    expect(lines([entry({ action: 'finished', staffId: 'karlos' })])).toEqual(['You finished GBA202 Groom car'])
   })
 })

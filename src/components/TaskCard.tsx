@@ -2,7 +2,7 @@ import { format, isSameDay } from 'date-fns'
 import { Clock, Flag, MapPin, User } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
-import { nameIs, staffName } from '../domain/permissions.ts'
+import { nameIs, OFFICE, staffName } from '../domain/permissions.ts'
 import { isBooked } from '../domain/queue.ts'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
 import type { Priority, Task } from '../domain/types.ts'
@@ -60,9 +60,10 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
   const me = useMe()
   const { colour, label } = urgency(task, now)
   const style = CARD[colour]
-  const asker = staffName(state.staff, task.createdBy, task.createdBy)
+  // Whoever asked is always a person: never a raw id on the card, so anyone not in the list is Office (Phase 26).
+  const asker = staffName(state.staff, task.createdBy, OFFICE, me)
   const car = task.rego ? state.cars.find((c) => c.rego === task.rego) : undefined
-  const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, '') : ''
+  const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, '', me) : ''
   const timed = timedLabel(task, now)
   const finished = task.status === 'done' || task.status === 'cancelled'
 

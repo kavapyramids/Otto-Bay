@@ -37,9 +37,10 @@ describe('demo car notes', () => {
     expect(await store.carNotesFor('eyad', 'GBA202')).toEqual([])
   })
 
-  it('names the admin with (KP)', async () => {
+  it('names the admin as Office to staff and Karlos (KP) to the admin, as car_notes_for (Phase 26)', async () => {
     await store.addCarNote('karlos', 'GBA101', 'Chip in windscreen')
-    expect((await store.carNotesFor('eyad', 'GBA101'))[0].authorName).toBe('Karlos (KP)')
+    for (const viewer of ['eyad', 'rosie', 'tracy', 'rj']) expect((await store.carNotesFor(viewer, 'GBA101'))[0].authorName).toBe('Office')
+    expect((await store.carNotesFor('karlos', 'GBA101'))[0].authorName).toBe('Karlos (KP)')
   })
 
   it('refuses blank text, over 200 characters and an unknown car, in the database words', async () => {
@@ -129,7 +130,8 @@ describe('demo car note photos', () => {
     expect(await store.addCarNotePhotos('karlos', id, [jpeg()])).toEqual({ failed: [], error: null })
     const [note] = await store.carNotesFor('eyad', 'GBA101')
     expect(note.photoPaths).toHaveLength(2)
-    expect(note.photoAddedBy).toEqual(['Rosie', 'Karlos (KP)'])
+    expect(note.photoAddedBy).toEqual(['Rosie', 'Office'])
+    expect((await store.carNotesFor('karlos', 'GBA101'))[0].photoAddedBy).toEqual(['Rosie', 'Karlos (KP)'])
   })
 
   it('3 photos a note in total, whoever adds them', async () => {

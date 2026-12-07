@@ -210,6 +210,16 @@ const jobName = (t: AlertTask) => (t.rego ? `${t.rego}'s job` : `Your ${t.type} 
 /** Tracy and RJ, and KP's admin login (Phase 13), which is treated like the office for alerts. */
 const isBoss = (s: AlertStaff) => s.role === 'manager' || s.role === 'gm' || s.role === 'admin'
 
+/**
+ * A name in alert text for `to`, the person hearing it: KP's admin login is "Office" to everyone but an admin, the same
+ * as on screen (displayName in src/domain/permissions.ts, Phase 26). "Someone" for nobody in the list.
+ */
+export function alertName(staff: readonly AlertStaff[], id: string | null, to: Pick<AlertStaff, 'role'> | undefined): string {
+  const s = staff.find((p) => p.id === id)
+  if (!s) return 'Someone'
+  return s.role === 'admin' && to?.role !== 'admin' ? 'Office' : s.name
+}
+
 /** The page a push opens: My jobs for a groomer, the office for everyone else (the admin login included). */
 export const alertLink = (role: string): string => (role === 'groomer' ? '/groomer' : '/office')
 
@@ -225,7 +235,7 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   if (!me.active || e.staffId === me.id) return null
   const task = input.tasks.find((t) => t.id === e.taskId)
   if (!task) return null
-  const name = (id: string | null) => input.staff.find((s) => s.id === id)?.name ?? 'Someone'
+  const name = (id: string | null) => alertName(input.staff, id, me)
   const actor = name(e.staffId)
   const groomer = me.role === 'groomer'
   const forMe = task.assignedTo === me.id || (task.assignedTo === null && me.shiftStatus === 'on_shift')
@@ -328,13 +338,14 @@ export interface Reminder {
  */
 export function remindersFor(tasks: readonly AlertTask[], staff: readonly AlertStaff[], now: Date): Reminder[] {
   const day = nextYardDay(now)
-  const name = (id: string | null) => (id === null ? 'Any groomer' : (staff.find((s) => s.id === id)?.name ?? 'Someone'))
+  // Each line is for one person, so names are as they would see them (alertName).
+  const name = (id: string | null, to: string) => (id === null ? 'Any groomer' : alertName(staff, id, staff.find((s) => s.id === to)))
   const lines = new Map<string, string[]>()
   const add = (id: string, line: string) => lines.set(id, [...(lines.get(id) ?? []), line])
   for (const t of tasks) {
     if (t.scheduledFor !== day || t.status === 'done' || t.status === 'cancelled') continue
-    if (t.assignedTo !== null) add(t.assignedTo, `${title(t)}, from ${name(t.createdBy)}`)
-    if (t.createdBy !== t.assignedTo) add(t.createdBy, `${title(t)}, for ${name(t.assignedTo)}`)
+    if (t.assignedTo !== null) add(t.assignedTo, `${title(t)}, from ${name(t.createdBy, t.assignedTo)}`)
+    if (t.createdBy !== t.assignedTo) add(t.createdBy, `${title(t)}, for ${name(t.assignedTo, t.createdBy)}`)
   }
   return staff
     .filter((s) => s.active && lines.has(s.id))

@@ -197,9 +197,9 @@ function cell(value: string): string {
   return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe
 }
 
-/** The managers' CSV export of the filtered list, made in the browser. */
-export function historyCsv(rows: HistoryRow[], staff: Staff[]): string {
-  const name = (id: string) => staffName(staff, id, 'Someone')
+/** The managers' CSV export of the filtered list, made in the browser. Names as `viewer` sees them (staffName). */
+export function historyCsv(rows: HistoryRow[], staff: Staff[], viewer?: Staff | null): string {
+  const name = (id: string) => staffName(staff, id, 'Someone', viewer)
   const header = ['Date', 'Outcome', 'Job type', 'Rego', 'Asked by', 'Groomer', 'Flagged', 'Details', 'Note']
   const lines = rows.map((r) =>
     [

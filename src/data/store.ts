@@ -188,10 +188,13 @@ export interface DataStore {
   deleteTaskPhoto(staffId: string, path: string): Promise<{ notRemoved: string[] }>
   /** Tries again to remove job photo files a delete left behind; returns the paths still there. Never throws. */
   removeTaskPhotoFiles(paths: string[]): Promise<string[]>
-  /** One page (HISTORY_PAGE rows, newest first) of finished, cancelled and sorted-myself jobs. */
-  loadHistory(query: HistoryQuery, page: number): Promise<{ rows: HistoryRow[]; more: boolean }>
-  /** A car's history log entries (CAR_ACTIONS: status changes, moves and removals with their notes), newest first. */
-  carStatusLog(rego: string): Promise<LogEntry[]>
+  /**
+   * One page (HISTORY_PAGE rows, newest first) of finished, cancelled and sorted-myself jobs. `staffId`, the person
+   * looking: the demo leaves out what an admin did unless they are the admin (Phase 26); the database's rules do that.
+   */
+  loadHistory(query: HistoryQuery, page: number, staffId?: string): Promise<{ rows: HistoryRow[]; more: boolean }>
+  /** A car's history log entries (CAR_ACTIONS: status changes, moves and removals with their notes), newest first. `staffId` as for loadHistory. */
+  carStatusLog(rego: string, staffId?: string): Promise<LogEntry[]>
   /**
    * Tracy or RJ add someone with their work email (staffChangeProblem decides). The new person is Not set up: their
    * manager makes them a temporary password next. `notice`: they were added but their email wasn't saved (the words say so).

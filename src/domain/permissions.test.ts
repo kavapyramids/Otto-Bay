@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
-import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSeeSignInChanges, canSetCarStatus, displayName, isAdmin, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSeeSignInChanges, canSetCarStatus, displayName, isAdmin, seenBy, staffName, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -354,9 +354,28 @@ describe('the KP admin login (Phase 13)', () => {
     expect(visibleStaff(staff, ADMIN)).toEqual(staff)
   })
 
-  it('shows its name as Karlos (KP); everyone else keeps their own', () => {
-    expect(displayName(ADMIN)).toBe('Karlos (KP)')
-    expect(displayName(rj)).toBe('RJ')
+  it('shows its name as Karlos (KP) to the admin only; everyone else sees Office (Phase 26)', () => {
+    expect(displayName(ADMIN, ADMIN)).toBe('Karlos (KP)')
+    for (const viewer of [rj, tracy, eyad, who('rosie'), null, undefined]) expect(displayName(ADMIN, viewer)).toBe('Office')
+    for (const viewer of [rj, eyad, ADMIN, null]) expect(displayName(rj, viewer)).toBe('RJ')
+  })
+
+  it('staffName: names as the viewer sees them, the fallback for nobody', () => {
+    const staff = [...STAFF, ADMIN]
+    expect(staffName(staff, 'karlos', 'Someone', ADMIN)).toBe('Karlos (KP)')
+    expect(staffName(staff, 'karlos', 'Someone', rj)).toBe('Office')
+    expect(staffName(staff, 'eyad', 'Someone', rj)).toBe('Eyad')
+    expect(staffName(staff, 'gone', 'Someone', eyad)).toBe('Someone')
+    expect(staffName(staff, null, 'Any groomer', eyad)).toBe('Any groomer')
+  })
+
+  it("seenBy: the admin's own actions are for the admin only, as task_log's read rule (Phase 26)", () => {
+    const staff = [...STAFF, ADMIN]
+    const log = [{ staffId: 'eyad' }, { staffId: 'karlos' }, { staffId: 'rj' }]
+    for (const viewer of [rj, tracy, eyad, who('rosie'), null]) expect(seenBy(log, staff, viewer)).toEqual([{ staffId: 'eyad' }, { staffId: 'rj' }])
+    expect(seenBy(log, staff, ADMIN)).toBe(log)
+    const plain = [{ staffId: 'eyad' }]
+    expect(seenBy(plain, staff, eyad)).toBe(plain)
   })
 })
 

@@ -18,9 +18,9 @@ import { useApp } from '../state.tsx'
  * The rego plate opens the car on the Map, as it does everywhere.
  */
 function CalendarJob({ task, say, onDone }: { task: Task; say: (message: string) => void; onDone: (taskId: string) => void }) {
-  const { state, now } = useApp()
+  const { state, me, now } = useApp()
   const timed = timedLabel(task, now)
-  const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, 'Someone') : 'Any groomer'
+  const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, 'Someone', me) : 'Any groomer'
   return (
     <article id={jobCardId(task.id)} tabIndex={-1} aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`} className="min-w-0 rounded-md border border-line bg-surface p-2">
       {task.rego && <RegoPlate rego={task.rego} />}

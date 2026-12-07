@@ -241,6 +241,18 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
     })
   })
 
+  it("names KP's admin login as Office in every alert staff hear (Phase 26)", () => {
+    const admin = { ...STAFF.find((s) => s.id === 'rj')!, id: 'karlos', name: 'Karlos', role: 'admin' as const, rank: 4 }
+    const staff = [...STAFF, admin]
+    const fromAdmin = { ...job, createdBy: 'karlos', assignedTo: null }
+    expect(heard(entry('karlos', 'created'), input([fromAdmin], { staff }), staff).eyad).toBe('New job from Office: Groom car GBA202')
+    const done = { ...job, status: 'done' as const, assignedTo: 'karlos', flagged: true, finishNote: 'Chip in the windscreen' }
+    expect(heard(entry('karlos', 'finished'), input([done], { staff }), staff)).toMatchObject({
+      rosie: 'Office flagged GBA202: Chip in the windscreen',
+      rj: 'Office flagged GBA202: Chip in the windscreen',
+    })
+  })
+
   it('entryId is the same id the in-app banner and the push tag use', () => {
     expect(entryId(entry('rosie', 'created'))).toBe('2026-11-23T20:00:00.123+00:00|rosie|created|g1')
     expect(entryId({ ...entry('rosie', 'created'), taskId: null })).toBe('2026-11-23T20:00:00.123+00:00|rosie|created|')

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
+import type { Staff } from './types.ts'
 import { carSummary, groupByDay, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from './history.ts'
 
 const NONE: HistoryFilters = { from: null, to: null, type: null, askedBy: null, groomer: null, rego: null, flagged: false }
@@ -150,9 +151,12 @@ describe('history by day', () => {
   })
 })
 
-describe('the KP admin in history (Phase 13)', () => {
-  it('names the admin as Karlos (KP) in the CSV', () => {
+describe('the KP admin in history (Phase 13, Phase 26)', () => {
+  it('names the admin as Office in the CSV for staff, Karlos (KP) for the admin', () => {
     const row = { ...rows[1], askedBy: 'karlos', groomer: 'karlos' }
-    expect(historyCsv([row], [...STAFF, ADMIN]).split('\r\n')[1]).toBe('2026-11-24 10:00,Done,Groom car,GBA202,Karlos (KP),Karlos (KP),No,,All good')
+    const line = (viewer?: Staff) => historyCsv([row], [...STAFF, ADMIN], viewer).split('\r\n')[1]
+    expect(line(STAFF.find((s) => s.id === 'rj'))).toBe('2026-11-24 10:00,Done,Groom car,GBA202,Office,Office,No,,All good')
+    expect(line()).toBe('2026-11-24 10:00,Done,Groom car,GBA202,Office,Office,No,,All good')
+    expect(line(ADMIN)).toBe('2026-11-24 10:00,Done,Groom car,GBA202,Karlos (KP),Karlos (KP),No,,All good')
   })
 })

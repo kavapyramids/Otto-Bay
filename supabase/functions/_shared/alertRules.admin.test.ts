@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { alertFor, alertLink, type AlertEntry, type AlertInput, type AlertStaff, type AlertTask } from './alertRules.ts'
+import { alertFor, alertLink, alertName, remindersFor, type AlertEntry, type AlertInput, type AlertStaff, type AlertTask } from './alertRules.ts'
 
 // Phase 13: KP's admin login is treated like the office for alerts. (The main alert tests are in src/domain.)
 const staff = (id: string, role: string, shiftStatus = 'on_shift'): AlertStaff => ({ id, name: id, role, rank: 0, active: true, shiftStatus })
@@ -21,6 +21,33 @@ describe('alerts for the admin login', () => {
 
   it('hears about a flagged job like Tracy and RJ, without a sound', () => {
     expect(alertFor(admin, entry('eyad', 'finished'), input({ ...job, status: 'done', flagged: true }))).toEqual({ text: 'eyad flagged GBA202', sound: false, kind: 'flagged' })
+  })
+
+  it('is Office in what staff hear (Phase 26): a job it sends, starts, claims or finishes never names it', () => {
+    const fromAdmin = { ...job, createdBy: 'karlos' }
+    expect(alertFor(groomer, entry('karlos', 'created'), input(fromAdmin))?.text).toBe('Urgent job from Office: Groom car GBA202')
+    const rosie = staff('rosie', 'sales')
+    const forRosie = { ...job, status: 'in_progress', assignedTo: 'karlos' }
+    expect(alertFor(rosie, entry('karlos', 'started'), input(forRosie))?.text).toBe('Office started Groom car GBA202')
+    expect(alertFor(rosie, entry('karlos', 'claimed'), input(forRosie))?.text).toBe("Office's on GBA202")
+    expect(alertFor(rosie, entry('karlos', 'finished'), input({ ...forRosie, status: 'done' }))?.text).toBe('Office finished Groom car GBA202')
+    expect(alertFor(rosie, entry('rj', 'released'), input({ ...job, assignedTo: 'karlos' }))?.text).toBe("GBA202's job is back in the queue for Office.")
+  })
+
+  it('alertName: the admin is Office to everyone but an admin', () => {
+    const all = [admin, groomer]
+    expect(alertName(all, 'karlos', groomer)).toBe('Office')
+    expect(alertName(all, 'karlos', undefined)).toBe('Office')
+    expect(alertName(all, 'karlos', admin)).toBe('karlos')
+    expect(alertName(all, 'eyad', groomer)).toBe('eyad')
+    expect(alertName(all, 'gone', groomer)).toBe('Someone')
+  })
+
+  it('a day-before reminder for a job the admin booked says it is from Office', () => {
+    const booked = { ...job, createdBy: 'karlos', assignedTo: 'eyad', scheduledFor: '2026-11-25' }
+    const told = remindersFor([booked], [admin, groomer], new Date('2026-11-24T04:00:00Z'))
+    expect(told.find((r) => r.staff.id === 'eyad')?.text).toBe('Booked for tomorrow: Groom car GBA202, from Office')
+    expect(told.find((r) => r.staff.id === 'karlos')?.text).toBe('Booked for tomorrow: Groom car GBA202, for eyad')
   })
 
   it('opens the office from a push; a groomer opens My jobs', () => {
