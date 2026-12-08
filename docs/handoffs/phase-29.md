@@ -1,6 +1,6 @@
 # Handoff: Phase 29 (a live-like test copy on the dev server, plus extra map edge space)
 
-**Status (9 Dec 2026): in progress, local only (nothing pushed, no PR).** Karlos has given the go-ahead. The design is settled (see "Design" below), the map edge space is built (`efb77a4`), and the app's same-origin address handling is the next small change. The live-like copy itself is not built, and nothing on the dev server has changed yet. Branch `phase-29`, cut from `main` at `8f6d6ea` (Phase 28's merge, PR #51); it has no upstream on purpose. Loop rules: `loop-advisor-fable.md`. The wider queue: `phase-28-plus.md` (item 4).
+**Status (9 Dec 2026): in progress, local only (nothing pushed to GitHub, no PR).** Karlos has given the go-ahead. The design is settled (see "Design" below), the map edge space is built (`efb77a4`), the app's same-origin address handling is built (`469dff0`), and the live-like copy is built (`scripts/livelike.sh`) and running on the dev server from this branch (see "Live-like copy" and "Server changes" below). Left: slice 6 (docs, checks, reviews, screenshots) and Karlos's own phone test. Branch `phase-29`, cut from `main` at `8f6d6ea` (Phase 28's merge, PR #51); it has no upstream on purpose. Loop rules: `loop-advisor-fable.md`. The wider queue: `phase-28-plus.md` (item 4).
 
 **Where Phase 28 stands (9 Dec 2026):** done. Merged as `8f6d6ea` and live since 9 Dec 2026 (both migrations applied, production deployed). Phase 29 does not touch live.
 
@@ -23,6 +23,8 @@ His words, 9 Dec 2026: "I like that. A live-like copy on the dev server, testing
 7. **Extra map edge space, for both the Map and the editor layout.** His words from testing: "I just want there to be extra like space for when you like over like scroll on the edges ... a bit of extra space on the map, so it doesn't feel like you're just stuck in one place."
 
 ## Open for Karlos (confirm before the build starts)
+**Settled 9 Dec 2026:** images downloaded with his OK; plain http on port 3200, home network and private remote-access network only, never public, stack ports reachable on both accepted for made-up data (no firewall change); the usual sample names exactly as `create-logins.mjs` makes them, no admin login on the copy (he makes it himself if he wants one); lockouts as on live with `clear-lockouts`; restart policies set, and he arranges the reboot test. Still open: the reboot test and where the map feels stuck.
+
 - **Download the container images?** The second stack's first start downloads about 2 to 3 GB of images to the dev server (it has plenty of disk). Nothing is downloaded until he says yes.
 - **Port exposure.** The second stack's own ports (its API, database and so on) will be reachable on the home network and on the private remote-access network, protected only by the local stack's well-known default keys. It holds made-up data and no live secret. Is that acceptable, or should a firewall rule leave only the web port (3200) open? Advisor's lean: acceptable for made-up data; a firewall rule is cheap if he would rather.
 - **One reboot test?** Restarting the dev server once, to prove the copy comes back by itself, would interrupt his other test copies for a minute or two. Does he want it, and when?
@@ -105,20 +107,33 @@ Each is briefed separately by the advisor; adjust if the code says otherwise.
 - Nothing new is installed on the dev server without asking Karlos first.
 - No PINs, keys, `.env` values, server host names or addresses, real emails or dealership names in any file, commit or PR. First names only, made-up regos, NZ spelling, plain hyphens.
 
-## Server changes (filled in as they are made)
-**Nothing has been changed on the dev server yet.** The table lists the changes the design plans (marked planned, not made), with the undo for each.
+## Live-like copy (how to use it)
+It runs on the dev server, on port 3200, plain http. Open `http://<the dev server's home network address>:3200/` at home, or the same with its private remote-access name on the phone. Everything below is typed on the dev server (over ssh).
 
-| Change | Status | How to undo |
-|---|---|---|
-| A second clone of the repo, reset to the branch in progress, in its own folder | planned, not made | `scripts/livelike.sh remove`, or delete the folder |
-| The second local stack (project id `ottobay-livelike`, ports 55321, 55322, 55320, 55083) and its containers and volumes | planned, not made | `scripts/livelike.sh remove` (stops the stack and deletes its volumes) |
-| About 2 to 3 GB of container images downloaded on the first start | planned, not made; needs Karlos's OK | `docker image rm` for the stack's images, if the space is wanted back |
-| A patched `config.toml` in that clone (never committed) | planned, not made | Reset the clone; `remove` deletes it |
-| A secrets file outside the repo under the server user's config folder, owner-only, holding a made-up `PIN_PEPPER` and Turnstile's always-pass test secret | planned, not made | Delete the file |
-| A passwords file in the same folder for the made-up logins, owner-only | planned, not made | Delete the file |
-| An nginx container on port 3200 serving the build and passing the API paths through | planned, not made | `scripts/livelike.sh remove` |
-| A build output folder for the copy | planned, not made | Delete the folder |
-| No background service, no new packages, no firewall change, no change to the other test copies or the first stack | not planned | n/a |
+- **Follow a branch:** push it to the dev server's checks repo (as for the heavy checks), then `bash ~/code/ottobay-livelike/app/scripts/livelike.sh refresh <branch>`. It checks out the branch, carries on with that branch's own copy of the script, starts the stack if it is down, applies new migrations and keeps the data (if they fail, it resets), restarts the function runtime so it serves the branch's functions, builds the app pointed at the page's own address, checks the build, and serves it. About a minute.
+- **Fresh made-up data:** `... livelike.sh reset`. Database reset, the sample logins (`create-logins.mjs --project local`), the sample cars and jobs, then a first-time password for one login per role: RJ (general manager), Tracy (branch manager), Rosie (sales) and Charlie (groomer), with made-up work emails on the reserved `livelike.test` domain. Run it again when a first-time password has run out (they last 48 hours) or been used.
+- **Locked out:** `... livelike.sh clear-lockouts`. Forgets every wrong try on the copy (sign-in limits, Forgot PIN requests and wrong tries on first-time passwords). A first-time password already removed by 5 wrong tries needs `reset`.
+- **Is it up:** `... livelike.sh status` lists the containers and checks the app, sign-in service and functions through port 3200.
+- **Take it away:** `... livelike.sh remove --yes` stops the stack, deletes its data, the clone, the build and the web container. The secrets file stays.
+- **First time on a fresh server:** `git clone -b <branch> ~/code/ottobay-checks/repo.git ~/code/ottobay-livelike/app`, then `refresh <branch>`.
+- **Where the sign-in details are:** an owner-only file in the server user's config folder, `~/.config/ottobay-livelike/logins.txt`, one line per login: login, work email, first-time password, expiry. Read it over ssh. It is never printed, committed or sent anywhere. The secrets file sits next to it (`functions.env`, owner-only): exactly a made-up `PIN_PEPPER` and Cloudflare's always-pass Turnstile test secret. The script refuses any other line, a real Turnstile secret, or a file others can read. The function runtime reads it only when the stack first starts: after changing it, stop the stack (`~/.local/bin/supabase stop --project-id ottobay-livelike`, data kept) and refresh.
+- **Safety rails in the script:** it only talks to this copy's own stack on loopback port 55321 (read back from the stack's status) and its own database container; it refuses a clone linked to a hosted project or holding any `.env` file, never reads `.env.local`, checks the patched project id reads back as `ottobay-livelike`, accepts plain branch names only, and refuses a build that holds a hosted Supabase address, the live project's reference or a loopback API address.
+
+**What it proves:** sign-in with work email and first-time password, the first-time step, then own password and PIN, all through the real sign-in functions and database rules; the robot check (with Cloudflare's test keys); the 3-try lockout of the shared unknown-address bucket; the app working against a real database from either address. **What it does not prove:** photos, push alerts and install to home screen (they need https), emails (none are sent), the content security policy, the per-address and trusted-address sign-in limits (every tester is in the shared bucket), and anything specific to the production host.
+
+## Server changes
+Made 9 Dec 2026, all by `scripts/livelike.sh` except the secrets file. Nothing else on the server changed.
+
+| Change | How to undo |
+|---|---|
+| A clone of the repo in `~/code/ottobay-livelike/app`, from the checks repo, reset to the branch in progress (`git clean` keeps `node_modules`) | `livelike.sh remove --yes` |
+| The second local stack, project id `ottobay-livelike`: containers for the database, sign-in service, REST, realtime, storage, function runtime and gateway; volumes `supabase_db_`, `supabase_storage_` and `supabase_edge_runtime_ottobay-livelike`. Host ports 55321 (gateway) and 55322 (database); 55320 and 55083 are set aside for the shadow database and the function inspector but are only opened when used. Studio, imgproxy, mailpit, logflare, vector, postgres-meta and the pooler are not started. | `livelike.sh remove --yes` (stops it and deletes the volumes) |
+| Restart policy `unless-stopped` set on every container of the copy (the script sets it after each start and reset), so it comes back after a reboot | removed with the containers |
+| About 5.1 GB of Supabase container images (more than the 2 to 3 GB estimated; the first stack would use the same images) | `docker image rm` the `public.ecr.aws/supabase/*` images, if the space is wanted back and neither stack runs |
+| A patched `supabase/config.toml` in the clone: project id, the four ports, and the two function secrets read from the environment (never committed) | reset by every refresh; `remove` deletes it |
+| `~/.config/ottobay-livelike/` (owner-only): `functions.env` (made up on the server), `logins.txt` (the first-time passwords) and `list.txt` (logins and made-up work emails for the password script) | `remove` deletes the last two; delete the folder for the rest |
+| An nginx container, `ottobay-livelike-web`, on the host network, port 3200: serves `~/code/ottobay-livelike/site` and passes `/auth/v1`, `/rest/v1`, `/functions/v1`, `/storage/v1` and `/realtime/v1` (with websockets) to `127.0.0.1:55321`, dropping any `CF-Connecting-IP` a client sends, uploads up to 10 MB on those paths | `livelike.sh remove --yes` |
+| No background service, no new packages, no firewall change, no remote-access sharing (its serve and funnel settings are unchanged), and no change to the other test copies or the first stack | n/a |
 
 ## Known limits (expected)
 - Plain http only for now: the browser will not allow photos, push alerts or install-to-home-screen. Https comes later, on his word.
