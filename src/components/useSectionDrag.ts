@@ -79,7 +79,9 @@ const where = (edit: Edit | null, id: string) => {
  * capture phase, before the map's own gestures:
  * - mouse or pen: press on a section and move past TAP_SLOP, and it drags at once;
  * - touch: rest a finger on a section for HOLD_MS (it lifts, and the phone buzzes if it can), then drag. A finger that moves past
- *   TAP_SLOP first is left to the map (the page scrolls at Fit, the map pans when zoomed); a second finger hands back to the map (pinch);
+ *   TAP_SLOP first is left to the map (the page scrolls at Fit, the map pans when zoomed); a second finger before the lift hands back to
+ *   the map (pinch); a second finger after it puts the section back, and the first finger then does nothing until it lifts (the map
+ *   never heard its moves, so letting it pan again would jump the view);
  * - a size handle drags at once with any pointer.
  * While a drag is live the map gets no moves (so it neither pans nor scrolls) but still gets the lift, so it forgets the pointer.
  * The drop calls `onDrop` once with the change (one undo step), or with null when it ends where it started.
@@ -93,6 +95,8 @@ export function useSectionDrag(
   const wrap = useRef<HTMLDivElement>(null)
   const press = useRef<Press | null>(null)
   const swallow = useRef(false)
+  /** The finger whose lift a second finger cancelled: its moves are kept from the map until it lifts. */
+  const dead = useRef<number | null>(null)
   const [drag, setDrag] = useState<Drag | null>(null)
   const latest = useRef({ draft, cars, onDrop })
   useEffect(() => {
@@ -176,13 +180,17 @@ export function useSectionDrag(
   }
 
   const onPointerDownCapture = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId === dead.current) dead.current = null
     const old = press.current
     if (old && (e.pointerId === old.pointerId || e.pointerType === 'mouse')) {
       // The same pointer again, or the mouse (there is only one): that press lost its pointerup, so it is dropped and this one starts fresh.
       stop()
     } else if (old) {
       // A second finger: a pinch. Whatever was held goes back where it was.
-      if (old.live) e.stopPropagation()
+      if (old.live) {
+        e.stopPropagation()
+        dead.current = old.pointerId
+      }
       return stop()
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return
@@ -221,6 +229,7 @@ export function useSectionDrag(
   }
 
   const onPointerMoveCapture = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId === dead.current) return e.stopPropagation()
     const p = press.current
     if (!p || e.pointerId !== p.pointerId) return
     if (!p.live) {
@@ -238,6 +247,7 @@ export function useSectionDrag(
   }
 
   const onPointerUpCapture = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId === dead.current) dead.current = null
     const p = press.current
     if (!p || e.pointerId !== p.pointerId) return
     if (p.live) {
@@ -250,6 +260,7 @@ export function useSectionDrag(
   }
 
   const onPointerCancelCapture = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.pointerId === dead.current) dead.current = null
     if (press.current?.pointerId === e.pointerId) stop()
   }
 
