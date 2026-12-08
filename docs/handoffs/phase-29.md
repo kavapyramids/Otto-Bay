@@ -87,9 +87,16 @@ Each is briefed separately by the advisor; adjust if the code says otherwise.
 
 ## Map edge space (built 9 Dec 2026, commit `efb77a4`)
 - **Before:** the Map already had edge slack when zoomed in, but it was three quarters of what was zoomed away. That is tiny near full view, more than two screens at 4x, and enough to lose the yard. The editor could roam one full screen past each edge in every direction (measured from the screen, not the yard) and dragging empty space panned at any zoom.
-- **Now (Map):** the view can go a third of its own size past the yard on every side, at any zoom. There is none at full view, so one finger still scrolls the page there. The view can never leave the yard entirely. The clamp maths is in `src/lib/mapZoom.ts`, with tests first in `mapZoom.test.ts` and a browser test in `e2e/map-zoom.spec.ts`.
+- **Now (Map):** the view can go a third of its own size past the yard on every side, at any zoom. (First built with none at full view; replaced by "Map free scroll" below.) The view can never leave the yard entirely. The clamp maths is in `src/lib/mapZoom.ts`, with tests first in `mapZoom.test.ts` and a browser test in `e2e/map-zoom.spec.ts`.
 - **Editor:** no change. The room is already one full screen in every direction; one test pins it.
 - **What was found:** the "stuck" feeling Karlos described is most likely the Map at full view (it does not pan there by design: one finger scrolls the page) or, in the editor, a drag that starts on a section (that moves the section; dragging empty space pans). To ask him (see "Open for Karlos").
+
+## Map free scroll (built 9 Dec 2026)
+- **What changed:** one finger or a mouse drag pans the Map at every zoom, full view included. The view can go a third of its own size past each edge, and at least two thirds of the view always stays over the yard.
+- **The page still scrolls:** the map always takes touch itself, so the page scrolls from anywhere off the map. Measured: at least about 350 px off the map on a 375x812 phone, and 183 px on a landscape 812x375 phone.
+- **Zooming out:** the zoom-out button and Ctrl with the wheel snap back to the whole yard. A pinch never snaps.
+- **Smaller fixes:** a section added out in the slack grows the fit. Re-centring on a picked bay now happens when it is picked, not on every resize.
+- **Known gaps:** not yet tried on a real phone. `e2e/map-keys.spec.ts:16` failed once, then passed on a re-run (suspected focus race, in unrelated code).
 
 ## What it will not prove (accepted by Karlos)
 - Photos, push alerts and install-to-home-screen (they need https).
