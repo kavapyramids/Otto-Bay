@@ -5,11 +5,11 @@ create extension if not exists pgtap with schema extensions;
 set search_path to extensions, public;
 select no_plan();
 
--- Runs p_sql as a signed-in staff member, through the authenticated role like the API does. Returns 'ok', or
--- 'SQLSTATE: message' when it is refused. (As admin_role.test.sql.)
-create function pg_temp.try_as(p_who uuid, p_sql text) returns text language plpgsql as $$
+-- Runs p_sql with the given JWT claims, through the authenticated role like the API does. Returns 'ok', or
+-- 'SQLSTATE: message' when it is refused. (As alert_settings.test.sql.)
+create function pg_temp.try_claims(p_claims jsonb, p_sql text) returns text language plpgsql as $$
 begin
-  perform set_config('request.jwt.claims', json_build_object('sub', p_who, 'role', 'authenticated')::text, true);
+  perform set_config('request.jwt.claims', p_claims::text, true);
   execute 'set local role authenticated';
   begin
     execute p_sql;
@@ -23,19 +23,51 @@ begin
   return 'ok';
 end $$;
 
--- The save_yard_layout call that saves p_yard as it is now, with the bay names in p_names (code -> name; a bay not
--- listed is sent with "name": null) and without the bay p_drop. The bays in p_keep, or every bay when p_names is null,
--- are sent with no "name" key at all, as an app from before Phase 28 does. Built as the test owner, so the caller
--- only runs the call.
-create function pg_temp.save_sql(p_yard text, p_names jsonb, p_drop text default null, p_keep text[] default '{}')
-returns text language sql as $$
+create function pg_temp.try_as(p_who uuid, p_sql text) returns text language sql as $$
+  select pg_temp.try_claims(jsonb_build_object('sub', p_who, 'role', 'authenticated'), p_sql);
+$$;
+
+-- An ended session: a session_id that Auth doesn't have.
+create function pg_temp.try_ended(p_who uuid, p_sql text) returns text language sql as $$
+  select pg_temp.try_claims(jsonb_build_object('sub', p_who, 'role', 'authenticated',
+    'session_id', 'cccccccc-2800-4000-8000-0000000000ee'), p_sql);
+$$;
+
+-- p_yard's bays as save_yard_layout takes them, with the bay names in p_names (code -> name, sent as the JSON value
+-- given, so a number stays a number; a bay not listed is sent with "name": null) and without the bay p_drop. The bays
+-- in p_keep, or every bay when p_names is null, are sent with no "name" key at all, as an app from before Phase 28 does.
+create function pg_temp.slots_json(p_yard text, p_names jsonb, p_drop text default null, p_keep text[] default '{}')
+returns jsonb language sql as $$
+  select coalesce(jsonb_agg(jsonb_build_object('code', code, 'x', x, 'y', y, 'vertical', vertical, 'section_id', section_id)
+                            || case when p_names is null or code = any (p_keep) then '{}'::jsonb
+                                    else jsonb_build_object('name', p_names -> code) end), '[]')
+  from public.slots where yard_id = p_yard and code is distinct from p_drop;
+$$;
+
+-- The save_yard_layout call that saves p_yard's name and sections as they are now, with the bays p_slots. Built as the
+-- test owner, so the caller only runs the call.
+create function pg_temp.raw_sql(p_yard text, p_slots jsonb) returns text language sql as $$
   select format('select public.save_yard_layout(%L, %L, %L::jsonb, %L::jsonb)', p_yard,
     (select name from public.yards where id = p_yard),
     (select coalesce(jsonb_agg(to_jsonb(s) - 'yard_id'), '[]') from public.sections s where s.yard_id = p_yard),
-    (select coalesce(jsonb_agg(jsonb_build_object('code', code, 'x', x, 'y', y, 'vertical', vertical, 'section_id', section_id)
-                               || case when p_names is null or code = any (p_keep) then '{}'::jsonb
-                                       else jsonb_build_object('name', p_names ->> code) end), '[]')
-     from public.slots where yard_id = p_yard and code is distinct from p_drop));
+    p_slots);
+$$;
+
+-- The save of p_yard as it is now, with the names, dropped bay and kept names as in slots_json.
+create function pg_temp.save_sql(p_yard text, p_names jsonb, p_drop text default null, p_keep text[] default '{}')
+returns text language sql as $$
+  select pg_temp.raw_sql(p_yard, pg_temp.slots_json(p_yard, p_names, p_drop, p_keep));
+$$;
+
+-- The save an app tab from before Phase 28 sends after changing every section's letter to p_to: the same bays under
+-- their new codes, with no "name" keys.
+create function pg_temp.relettered_sql(p_yard text, p_to text) returns text language sql as $$
+  select format('select public.save_yard_layout(%L, %L, %L::jsonb, %L::jsonb)', p_yard,
+    (select name from public.yards where id = p_yard),
+    (select jsonb_agg((to_jsonb(s) - 'yard_id') || jsonb_build_object('prefix', p_to)) from public.sections s where s.yard_id = p_yard),
+    (select jsonb_agg(jsonb_build_object('code', p_to || substr(code, 2), 'x', x, 'y', y, 'vertical', vertical,
+                                         'section_id', section_id))
+     from public.slots where yard_id = p_yard));
 $$;
 
 create function pg_temp.bay_name(p_yard text, p_code text) returns text language sql as $$
@@ -45,11 +77,13 @@ $$;
 insert into auth.users (id, email, created_at) values
   ('28280000-0000-4000-8000-000000000001', 'tbnsales@groomersbay.test', now()),
   ('28280000-0000-4000-8000-000000000002', 'tbngroomer@groomersbay.test', now()),
-  ('28280000-0000-4000-8000-000000000003', 'tbnmanager@groomersbay.test', now());
+  ('28280000-0000-4000-8000-000000000003', 'tbnmanager@groomersbay.test', now()),
+  ('28280000-0000-4000-8000-000000000004', 'tbngm@groomersbay.test', now());
 insert into public.staff (id, login, name, role, rank) values
   ('28280000-0000-4000-8000-000000000001', 'tbnsales', 'Sal', 'sales', 1),
   ('28280000-0000-4000-8000-000000000002', 'tbngroomer', 'Gus', 'groomer', 0),
-  ('28280000-0000-4000-8000-000000000003', 'tbnmanager', 'Manny', 'manager', 2);
+  ('28280000-0000-4000-8000-000000000003', 'tbnmanager', 'Manny', 'manager', 2),
+  ('28280000-0000-4000-8000-000000000004', 'tbngm', 'Gemma', 'gm', 3);
 
 -- 1. Sales may save a layout now (Karlos, 8 Dec 2026), and the name is saved trimmed. ------------------------------
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "  Wash bay "}')),
@@ -61,6 +95,8 @@ select is(pg_temp.try_as('28280000-0000-4000-8000-000000000002', pg_temp.save_sq
   'ok', 'a groomer can still save a yard layout');
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000003', pg_temp.save_sql('st-david', '{"M1-1": "Wash bay"}')),
   'ok', 'a branch manager can still save a yard layout');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000004', pg_temp.save_sql('st-david', '{"M1-1": "Wash bay"}')),
+  'ok', 'a general manager can still save a yard layout');
 
 -- 2. Empty or spaces only means no name. A bay left out of the names has none. -------------------------------------
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "   ", "M1-2": ""}')),
@@ -75,6 +111,28 @@ select is(pg_temp.bay_name('st-david', 'M1-1'), 'ABCDEFGHIJ', 'the 10-character 
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "ABCDEFGHIJK"}')),
   'P0001: A bay name can be at most 10 characters.', '11 characters is refused');
 select is(pg_temp.bay_name('st-david', 'M1-1'), 'ABCDEFGHIJ', 'a refused save changes nothing');
+
+-- 3b. At least one letter: the map shows a name in place of the code, so a bay named "3" would read as bay 3. ------
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "3"}')),
+  'P0001: A bay name needs at least one letter.', 'a name of digits only is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "--"}')),
+  'P0001: A bay name needs at least one letter.', 'a name of hyphens only is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "3!"}')),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'the characters are checked before the letter');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Bay 3", "M1-2": "A1"}')),
+  'ok', 'a name with a letter and numbers is fine');
+select is(pg_temp.bay_name('st-david', 'M1-2'), 'A1', 'and is saved');
+-- A JSON number is read as its digits, so it has no letter. An object or array is read as its JSON text and refused.
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 123))),
+  'P0001: A bay name needs at least one letter.', 'a name that is a JSON number is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', jsonb_build_object('M1-1', '{}'::jsonb))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a name that is a JSON object is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', jsonb_build_object('M1-1', '["Wash"]'::jsonb))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a name that is a JSON array is refused');
+-- A bay that is not a JSON object.
+select is(left(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.raw_sql('st-david', pg_temp.slots_json('st-david', '{}') || '[1]'::jsonb)), 5),
+  '22023', 'a bay that is not an object is refused');
 
 -- 4. No two bays in one yard share a name, in any case. Another yard may use it. ---------------------------------------
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash", "M1-2": "Wash"}')),
@@ -94,6 +152,8 @@ select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sq
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Dry", "M1-2": "Wash"}')),
   'ok', 'two bays can swap names in one save');
 select is(pg_temp.bay_name('st-david', 'M1-2'), 'Wash', 'the swap is saved');
+select lives_ok('set constraints public.slots_name_unique immediate', 'the swapped names keep the table rule too');
+set constraints public.slots_name_unique deferred;
 
 -- 5. A name can't be another bay's code in that yard (any case). Its own code is fine. --------------------------------
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "m1-2"}')),
@@ -116,6 +176,9 @@ select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
     pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'Wa' || chr(10) || 'sh'))),
   'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a control character is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'Wash' || chr(10)))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a newline at the end is refused, not trimmed');
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
     pg_temp.save_sql('st-david', jsonb_build_object('M1-1', chr(9) || 'Wash'))),
   'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a tab at the start is refused, not trimmed');
@@ -156,9 +219,39 @@ select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
 select is(pg_temp.bay_name('st-david', 'M1-1'), null, 'clears the name');
 select is(pg_temp.bay_name('st-david', 'M1-2'), 'Rinse', 'and leaves the others as sent');
 
+-- 6c. An app from before Phase 28 that changes a section's letter: names are matched by code, so that section's
+-- names go (the migration's header says so). A yard of its own, with no cars.
+insert into public.yards (id, name, sort) values ('tbn-yard', 'Test yard', 99);
+insert into public.sections (id, yard_id, name, prefix, row_count, bays_per_row, facing, x, y) values
+  ('28280000-0000-4000-8000-0000000000a1', 'tbn-yard', 'Test rows', 'A', 1, 2, 'gate', 0, 0);
+insert into public.slots (yard_id, code, x, y, vertical, section_id, name) values
+  ('tbn-yard', 'A1-1', 0, 0, true, '28280000-0000-4000-8000-0000000000a1', 'Wash'),
+  ('tbn-yard', 'A1-2', 40, 0, true, '28280000-0000-4000-8000-0000000000a1', 'Dry');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.relettered_sql('tbn-yard', 'B')),
+  'ok', 'an old-app save that changes a section letter works');
+select is((select string_agg(code || '=' || coalesce(name, '-'), ',' order by code) from public.slots where yard_id = 'tbn-yard'),
+  'B1-1=-,B1-2=-', 'and that section''s bays lose their names');
+
+-- 6d. A name may be the code of a bay removed in the same save.
+create temp table gone as
+select s.code from public.slots s
+where s.yard_id = 'st-david' and s.code not in ('M1-1', 'M1-2')
+  and not exists (select 1 from public.cars c where c.yard_id = s.yard_id and c.slot = s.code)
+order by s.code desc limit 1;
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', (select code from gone)), (select code from gone))),
+  'ok', 'a name that is the code of a bay removed in the same save is fine');
+select is(pg_temp.bay_name('st-david', 'M1-1'), (select code from gone), 'and is saved');
+
 -- 7. Who may save: still never a signed-out caller or a turned-off login. --------------------------------------------
 select is(pg_temp.try_as('28280000-0000-4000-8000-0000000000ff', pg_temp.save_sql('st-david', '{}')),
   '42501: You are not signed in as a staff member.', 'a caller with no staff row is refused');
+select is(pg_temp.try_ended('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{}')),
+  '42501: You are not signed in as a staff member.', 'an ended session is refused');
+select is(has_function_privilege('anon', 'public.save_yard_layout(text,text,jsonb,jsonb)', 'execute'), false,
+  'a signed-out visitor can''t call it at all');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', $$select public.save_car('TBN002', 'Test car', 'Blue')$$),
+  '42501: You are not allowed to do that.', 'sales still can''t add or move a car');
 update public.staff set active = false where id = '28280000-0000-4000-8000-000000000001';
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{}')),
   '42501: This login is turned off. Ask Tracy or RJ.', 'a turned-off sales login is refused');
@@ -182,7 +275,24 @@ select throws_ok($$update public.slots set name = ' Wash' where yard_id = 'st-da
   '23514', null, 'the table refuses an untrimmed name');
 select throws_ok($$update public.slots set name = 'ABCDEFGHIJK' where yard_id = 'st-david' and code = 'M1-1'$$,
   '23514', null, 'the table refuses an 11-character name');
-set constraints public.slots_name_unique immediate;
+select throws_ok($$update public.slots set name = '3' where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'the table refuses a name with no letter');
+select throws_ok($$update public.slots set name = 'Wash' || chr(10) where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'the table refuses a newline at the end');
+select throws_ok($$update public.slots set name = '' where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'the table refuses an empty name');
+select is((select (contype, condeferrable, condeferred)::text from pg_constraint
+           where conname = 'slots_name_unique' and conrelid = 'public.slots'::regclass),
+  '(x,t,t)', 'slots_name_unique is an exclusion constraint, deferrable and initially deferred');
+-- Deferred: a duplicate made by two plain updates raises nothing until the rule is checked.
+update public.slots set name = null where yard_id = 'st-david';
+select lives_ok($$update public.slots set name = 'Rinse' where yard_id = 'st-david' and code = 'M1-1'$$, 'one bay called Rinse');
+select lives_ok($$update public.slots set name = 'rINSE' where yard_id = 'st-david' and code = 'M1-2'$$,
+  'a second one in another case raises nothing yet');
+select throws_ok('set constraints public.slots_name_unique immediate', '23P01', null,
+  'and is refused when the rule is checked');
+update public.slots set name = null where yard_id = 'st-david' and code = 'M1-2';
+select lives_ok('set constraints public.slots_name_unique immediate', 'with the second name gone, the rule holds');
 update public.slots set name = null where yard_id = 'st-david';
 update public.slots set name = 'Wash' where yard_id = 'st-david' and code = 'M1-1';
 select throws_ok($$update public.slots set name = 'wash' where yard_id = 'st-david' and code = 'M1-2'$$,

@@ -5,25 +5,32 @@
 --    - At most 10 characters.
 --    - Only A to Z, a to z, 0 to 9, spaces and hyphens, so no control, invisible or look-alike characters
 --      (a Cyrillic M can't pass for the code M1-2). Stored as that plain text.
+--    - At least one letter. The map shows a bay's name in place of its code, so a bay named "3" would read as bay 3.
 --    - No two bays in one yard share a name, in any case. Another yard may use it.
 --    - A name can't be the code of another bay in the same yard, in any case (its own code is fine).
 -- 2. save_yard_layout saves the name and lets sales save too: every active staff role now (it was groomer, manager,
 --    gm and admin). Who may add or move cars (save_car) does not change. A bay sent with no "name" key (an app tab
 --    opened before this release) keeps its saved name, so an old tab can't wipe them; "name": null or "" clears it.
--- Rollback: alter table public.slots drop column name (drops its rules too), then run the save_yard_layout definition
--- from 20261203000100_admin_role.sql again.
+--    Names are matched by code, so until every open tab has reloaded, an old tab that changes a section letter drops
+--    that section's names.
+-- Rollback, in this order: roll the app deployment back first. Then in ONE transaction: run the save_yard_layout
+-- definition from 20261203000100_admin_role.sql again, alter table public.slots drop constraint slots_name_unique,
+-- alter table public.slots drop column name, and delete version 20261216000000 from
+-- supabase_migrations.schema_migrations. Lost: every bay name, and sales can no longer save a layout.
 set local lock_timeout = '5s';
 
 -- 1. The column. The table refuses a name that breaks the rules even if a later function forgets them. -------------
 alter table public.slots add column name text
-  check (name is null or (length(name) between 1 and 10 and name = trim(name) and name ~ '^[A-Za-z0-9 -]+$'));
+  check (name is null or (length(name) between 1 and 10 and name = trim(name) and name ~ '^[A-Za-z0-9 -]+$'
+                          and name ~ '[A-Za-z]'));
 comment on column public.slots.name is
   'Phase 28: an optional label for the bay (code stays its identity). Rules in save_yard_layout and the check above.';
 
 -- One name per yard, in any case. Checked at the end of the transaction, so two bays can swap names in one save
--- (like sections_yard_id_prefix_key). save_yard_layout refuses duplicates first, in plain words.
+-- (like sections_yard_id_prefix_key). save_yard_layout refuses duplicates first, in plain words. Compared in the "C"
+-- collation (same equality), so an OS locale upgrade can't change how the index orders space and hyphen.
 alter table public.slots add constraint slots_name_unique
-  exclude using btree (yard_id with =, lower(name) with =) where (name is not null)
+  exclude using btree (yard_id with =, (lower(name) collate "C") with =) where (name is not null)
   deferrable initially deferred;
 
 -- 2. As 20261203000100_admin_role.sql (the newest definition), plus: sales may save, and each bay's name is cleaned,
@@ -79,6 +86,9 @@ begin
   end if;
   if exists (select 1 from pg_temp.new_slots where name !~ '^[A-Za-z0-9 -]+$') then
     raise exception 'Bay names can only have letters, numbers, spaces and hyphens.';
+  end if;
+  if exists (select 1 from pg_temp.new_slots where name !~ '[A-Za-z]') then
+    raise exception 'A bay name needs at least one letter.';
   end if;
   select a.name into v_bay
   from pg_temp.new_slots a join pg_temp.new_slots b on b.code > a.code and lower(b.name) = lower(a.name)
