@@ -266,7 +266,7 @@ refresh() {
 
 status() {
   echo "branch: $(cat "$ROOT/branch" 2>/dev/null || echo none) at $(git -C "$APP" rev-parse --short HEAD 2>/dev/null || echo none)"
-  docker ps -a --filter "label=com.supabase.cli.project=$PROJECT" --filter "name=^$WEB$" --format '{{.Names}}\t{{.Status}}' | sort
+  docker ps -a --filter "label=com.supabase.cli.project=$PROJECT" --format '{{.Names}}\t{{.Status}}' | sort
   docker ps -a --filter "name=^$WEB$" --format '{{.Names}}\t{{.Status}}'
   local web="http://127.0.0.1:$PORT"
   echo "app: $(curl -s -o /dev/null -w '%{http_code}' "$web/")"
