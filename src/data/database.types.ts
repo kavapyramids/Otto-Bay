@@ -353,6 +353,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"yard_layout_changes": {
+                  Row: {
+                    "after": NonNullable<Json>,"before": NonNullable<Json>,"log_id": number,"yard_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "after": NonNullable<Json>,"before": NonNullable<Json>,"log_id": number,"yard_id": string
+                  }
+                  Update: {
+                    "after"?: NonNullable<Json>,"before"?: NonNullable<Json>,"log_id"?: number,"yard_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "yard_layout_changes_log_id_fkey"
+      columns: ["log_id"]
+isOneToOne: true
+      referencedRelation: "task_log"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "yard_layout_changes_yard_id_fkey"
+      columns: ["yard_id"]
+isOneToOne: false
+      referencedRelation: "yards"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"yards": {
                   Row: {
                     "id": string,"name": string,"sort": number
@@ -580,6 +606,11 @@ isOneToOne: false
 { Args: { "p_assigned_to": string,"p_details": string,"p_done_by": string,"p_expected_edited_at": string,"p_priority": Database["public"]['Enums']["task_priority"],"p_rego": string,"p_start_by": string,"p_task": string }; Returns: undefined
                            } |
 { Args: { "p_assigned_to": string,"p_details": string,"p_done_by": string,"p_expected_edited_at": string,"p_priority": Database["public"]['Enums']["task_priority"],"p_rego": string,"p_scheduled_for": string,"p_start_by": string,"p_task": string }; Returns: undefined
+                           },
+"yard_layout_history":
+{ Args: { "p_before"?: number,"p_limit"?: number }; Returns: {
+              "after": Json,"at": string,"before": Json,"id": number,"who": string,"yard_id": string
+            }[]
                            }
           }
           Enums: {
