@@ -198,7 +198,7 @@ describe('Layout changes on History (Phase 28)', () => {
   })
 
   it('keeps one status element mounted, so the Loading… put into it is announced, and empties it once loaded', async () => {
-    let done = (_: { rows: never[]; more: boolean }) => {}
+    let done: (page: { rows: never[]; more: boolean }) => void = () => {}
     const layoutHistory = () => new Promise<{ rows: never[]; more: boolean }>((resolve) => (done = resolve))
     setup('eyad', { loadHistory, layoutHistory } as never)
     await screen.findByRole('article')
