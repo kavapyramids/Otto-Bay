@@ -53,6 +53,16 @@ describe('stepping rows and bays', () => {
   })
 })
 
+describe('editing a section keeps single removed bays removed', () => {
+  it('a move and a step leave the gap, and putting back still restores it', () => {
+    const gap = removeBay(layout(), 'M1-2')
+    expect(moveSection(gap, 's-m', 'down')!.slots.some((b) => b.code === 'M1-2')).toBe(false)
+    expect(stepSection(gap, 's-m', 'rows', 1)!.slots.some((b) => b.code === 'M1-2')).toBe(false)
+    expect(removedBays(stepSection(gap, 's-m', 'rows', 1)!, 's-m')).toBe(1)
+    expect(removedBays(setSection(gap, middle), 's-m')).toBe(0)
+  })
+})
+
 describe('adding a section', () => {
   it('takes the first free letter, never the fence letter, and sits below everything with room to spare', () => {
     expect(nextLetter(layout())).toBe('A')

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CARS, SECTIONS, SLOTS, YARDS } from '../data/seed.ts'
 import { canEditYards } from './permissions.ts'
 import type { Car, Section, Staff } from './types.ts'
+import { place } from './bayCode.ts'
 import { addBay, layoutOf, layoutProblem, overlappingSections, removeBay, removeSection, sameLayout, sectionBays, sectionAreas, sectionRect, setSection, type YardLayout } from './yards.ts'
 
 const fence: Section = { id: 's-l', yardId: 'moorhouse', name: 'Left fence', prefix: 'L', rows: 1, bays: 3, facing: 'left', x: 14, y: 30 }
@@ -63,6 +64,33 @@ describe('editing a layout', () => {
     expect(codes(next)).toEqual(['L-1', 'L-2', 'L-3', 'M1-1', 'M1-2', 'M1-3', 'M2-1', 'M2-2', 'M2-3'])
     expect(next.slots.find((s) => s.code === 'M1-1')?.x).toBe(120)
     expect(next.slots.find((s) => s.code === 'L-1')).toEqual(layout().slots[0])
+  })
+
+  describe('a bay removed on its own stays removed when its section changes', () => {
+    const without = () => removeBay(layout(), 'M1-2')
+    const edits: [string, Partial<Section>][] = [
+      ['a rename', { name: 'Middle block' }],
+      ['a move', { x: 120, y: 70 }],
+      ['a facing change', { facing: 'left' }],
+      ['a resize that keeps the position', { rows: 3, bays: 3 }],
+    ]
+    it.each(edits)('after %s', (_, change) => {
+      const next = setSection(without(), { ...middle, ...change })
+      expect(next.slots.filter((b) => b.sectionId === 's-m').map((b) => `${place(b.code).row},${place(b.code).bay}`)).not.toContain('0,1')
+    })
+
+    it('puts new bays from a resize in as normal, and a shrink drops bays outside the new size', () => {
+      expect(codes(setSection(without(), { ...middle, bays: 3 }))).toEqual(['L-1', 'L-2', 'L-3', 'M1-1', 'M1-3', 'M2-1', 'M2-2', 'M2-3'])
+      expect(codes(setSection(without(), { ...middle, rows: 1, bays: 1 }))).toEqual(['L-1', 'L-2', 'L-3', 'M1-1'])
+    })
+
+    it('a new letter keeps the same gap at the same row and bay', () => {
+      expect(codes(setSection(without(), { ...middle, prefix: 'N' }))).toEqual(['L-1', 'L-2', 'L-3', 'N1-1', 'N2-1', 'N2-2'])
+    })
+
+    it('setting a section as it already is puts every removed bay back', () => {
+      expect(codes(setSection(without(), middle))).toEqual(codes(layout()))
+    })
   })
 
   it('a new section is added with its bays', () => {
