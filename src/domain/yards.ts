@@ -55,14 +55,13 @@ export function layoutOf(state: { yards: Yard[]; sections: Section[]; slots: Slo
 
 /**
  * Adds a section, or changes one and redraws its bays. A bay taken out on its own stays out (by its row and bay, so a new letter keeps the
- * gap too); bays a resize adds appear. Setting a section exactly as it already is puts every removed bay back ("Put back removed bays").
+ * gap too); bays a resize adds appear.
  */
 export function setSection(layout: YardLayout, section: Section): YardLayout {
   const old = layout.sections.find((s) => s.id === section.id)
   const kept = new Set(layout.slots.map((b) => b.code))
   const at = (b: Slot) => `${place(b.code).row},${place(b.code).bay}`
-  const unchanged = old !== undefined && JSON.stringify(old) === JSON.stringify(section)
-  const gaps = new Set(old && !unchanged ? sectionBays(old).filter((b) => !kept.has(b.code)).map(at) : [])
+  const gaps = new Set(old ? sectionBays(old).filter((b) => !kept.has(b.code)).map(at) : [])
   return {
     ...layout,
     sections: old ? layout.sections.map((s) => (s.id === section.id ? section : s)) : [...layout.sections, section],

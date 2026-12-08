@@ -69,3 +69,9 @@ export const removedBays = (layout: YardLayout, sectionId: string): number => {
   const s = layout.sections.find((x) => x.id === sectionId)
   return s ? Math.max(0, sectionBays(s).length - layout.slots.filter((b) => b.sectionId === sectionId).length) : 0
 }
+
+/** The layout with every bay taken out of this section one by one put back. */
+export const putBackBays = (layout: YardLayout, sectionId: string): YardLayout => {
+  const s = layout.sections.find((x) => x.id === sectionId)
+  return s ? { ...layout, slots: [...layout.slots.filter((b) => b.sectionId !== sectionId), ...sectionBays(s)] } : layout
+}

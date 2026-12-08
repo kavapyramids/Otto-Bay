@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Section } from './types.ts'
 import { MAX_BAYS, MAX_ROWS, overlappingSections, removeBay, sectionBays, setSection, type YardLayout } from './yards.ts'
-import { MOVE_STEP, moveSection, newSection, nextLetter, removedBays, sectionSummary, setFace, stepSection } from './yardEdit.ts'
+import { MOVE_STEP, moveSection, newSection, nextLetter, putBackBays, removedBays, sectionSummary, setFace, stepSection } from './yardEdit.ts'
 
 const fence: Section = { id: 's-l', yardId: 'm', name: 'Left fence', prefix: 'L', rows: 1, bays: 4, facing: 'left', x: 14, y: 30 }
 const middle: Section = { id: 's-m', yardId: 'm', name: 'Middle rows', prefix: 'M', rows: 2, bays: 5, facing: 'gate', x: 110, y: 60 }
@@ -59,7 +59,15 @@ describe('editing a section keeps single removed bays removed', () => {
     expect(moveSection(gap, 's-m', 'down')!.slots.some((b) => b.code === 'M1-2')).toBe(false)
     expect(stepSection(gap, 's-m', 'rows', 1)!.slots.some((b) => b.code === 'M1-2')).toBe(false)
     expect(removedBays(stepSection(gap, 's-m', 'rows', 1)!, 's-m')).toBe(1)
-    expect(removedBays(setSection(gap, middle), 's-m')).toBe(0)
+    expect(removedBays(setSection(gap, middle), 's-m')).toBe(1)
+  })
+
+  it('putBackBays restores every removed bay of that section only', () => {
+    const gaps = removeBay(removeBay(layout(), 'M1-2'), 'L-1')
+    const back = putBackBays(gaps, 's-m')
+    expect(removedBays(back, 's-m')).toBe(0)
+    expect(back.slots.some((b) => b.code === 'L-1')).toBe(false)
+    expect(back.slots.find((b) => b.code === 'M1-2')).toEqual(layout().slots.find((b) => b.code === 'M1-2'))
   })
 })
 

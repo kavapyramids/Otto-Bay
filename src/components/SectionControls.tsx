@@ -2,7 +2,7 @@ import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Minus, Plus, Trash2 } from '
 import { useMemo, type Ref } from 'react'
 import type { Section } from '../domain/types.ts'
 import { FENCE, MAX_BAYS, MAX_ROWS, removeBay, removeSection, setSection, type YardLayout } from '../domain/yards.ts'
-import { moveSection, removedBays, setFace, stepSection, type Direction } from '../domain/yardEdit.ts'
+import { moveSection, putBackBays, removedBays, setFace, stepSection, type Direction } from '../domain/yardEdit.ts'
 import { BTN } from './TaskCard.tsx'
 
 /** What a control may do to the draft. `guard` asks for the refusal when a car would be left without its bay; `coalesce` folds typing into one undo step. */
@@ -154,7 +154,7 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
             </>
           )}
           {removed > 0 && (
-            <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(setSection(draft, s))}>
+            <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(putBackBays(draft, s.id))}>
               Put back removed bays
             </button>
           )}

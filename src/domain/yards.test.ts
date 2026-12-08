@@ -88,8 +88,8 @@ describe('editing a layout', () => {
       expect(codes(setSection(without(), { ...middle, prefix: 'N' }))).toEqual(['L-1', 'L-2', 'L-3', 'N1-1', 'N2-1', 'N2-2'])
     })
 
-    it('setting a section as it already is puts every removed bay back', () => {
-      expect(codes(setSection(without(), middle))).toEqual(codes(layout()))
+    it('setting a section exactly as it is leaves the gap', () => {
+      expect(setSection(without(), middle)).toEqual(without())
     })
   })
 
