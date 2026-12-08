@@ -122,10 +122,11 @@ export function bayNameProblem(slots: Slot[]): string | null {
  * the slots_name_not_code_like rule.
  */
 const CODE_LIKE = /^[a-z] *[0-9ilo]{0,2} *- *[0-9ilo]{1,2}$/
-const looksLikeCode = (name: string) => CODE_LIKE.test(name.normalize('NFD').replace(/̄/g, '').toLowerCase())
+const looksLikeCode = (name: string) => CODE_LIKE.test(name.normalize('NFD').replace(/\u0304/g, '').toLowerCase())
 
 /** Controls (C0, DEL, C1), zero-width and direction marks, word joiners and the byte-order mark: as save_yard_layout. */
-const HIDDEN = /[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const HIDDEN = /[\u0000-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/
 const hasHidden = (name: string) => HIDDEN.test(name.normalize('NFKC'))
 const HIDDEN_WORDS = "Names can't have hidden characters."
 

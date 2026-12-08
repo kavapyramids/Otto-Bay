@@ -154,12 +154,12 @@ describe('layout rules', () => {
 
   it("yard and section names can't have hidden characters (controls, zero-width, direction marks), as save_yard_layout", () => {
     const words = "Names can't have hidden characters."
-    for (const bad of ['Yard​', 'Ya\u0007rd', 'Yard\t', 'Ya\u007Frd', 'Ya\u0085rd', 'Ya‎rd', '‮Yard', 'Ya⁦rd', '﻿Yard']) {
+    for (const bad of ['Yard\u200B', 'Ya\u0007rd', 'Yard\t', 'Ya\u007Frd', 'Ya\u0085rd', 'Ya\u200Erd', '\u202EYard', 'Ya\u2066rd', '\uFEFFYard']) {
       expect(layoutProblem({ ...layout(), name: bad }, [])).toBe(words)
       expect(layoutProblem(setSection(layout(), { ...middle, name: bad }), [])).toBe(words)
     }
     expect(layoutProblem({ ...layout(), name: ' Whānau yard ' }, [])).toBeNull()
-    expect(layoutProblem(setSection(layout(), { ...middle, name: 'Ｗash rows' }), [])).toBeNull()
+    expect(layoutProblem(setSection(layout(), { ...middle, name: '\uFF37ash rows' }), [])).toBeNull()
   })
 })
 
