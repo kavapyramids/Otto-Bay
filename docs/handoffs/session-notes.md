@@ -1,6 +1,45 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 8 Dec 2026, evening, after Phase 28's second round (see "8 Dec 2026, evening", the newest); before that, 8 Dec 2026 after Phase 26 went live (see "8 Dec 2026, end of the chat" and its "Live state", which are the newest and win; the section is a fresh-chat brief written before the merge, and its Phase 26 lines are updated here); before that, 8 Dec 2026, end of Phase 26's build, for a fresh chat; before that, 8 Dec 2026 with Phase 27 live and the no-testing-on-live rule (see "8 Dec 2026: Phase 27 is live"); before that, 4 Dec 2026, with Karlos's Phase 27 decisions (see "4 Dec 2026, later"); before that, after Phase 24 went live and the Phase 25 PR opened (see "4 Dec 2026"). Before that: 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 9 Dec 2026, with Phase 28 live and Phase 29 in progress (see "9 Dec 2026", the newest); before that, 8 Dec 2026, evening, after Phase 28's second round (see "8 Dec 2026, evening"); before that, 8 Dec 2026 after Phase 26 went live (see "8 Dec 2026, end of the chat" and its "Live state", which are the newest and win; the section is a fresh-chat brief written before the merge, and its Phase 26 lines are updated here); before that, 8 Dec 2026, end of Phase 26's build, for a fresh chat; before that, 8 Dec 2026 with Phase 27 live and the no-testing-on-live rule (see "8 Dec 2026: Phase 27 is live"); before that, 4 Dec 2026, with Karlos's Phase 27 decisions (see "4 Dec 2026, later"); before that, after Phase 24 went live and the Phase 25 PR opened (see "4 Dec 2026"). Before that: 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+
+## 9 Dec 2026: Phase 28 is live, Phase 29 is in progress (newest; where it differs from anything below, this wins)
+
+### Live state
+- **`main` is at `8f6d6ea07fe6583c32f2554661fc6ebff6dece7c`** (merge of PR #51, 8 Dec 2026) and holds Phases 1 to 28. Phase 19 (native apps) was never built.
+- **Phase 28 (the map editor rework) is merged and live since 9 Dec 2026 (NZ time).** Both migrations were applied through the Supabase connector, each with Karlos's OK by name: `bay_names` (file `20261216000000`, live version `20261208103148`, 19,149 bytes, MD5 `02da5320699e57bd552ea4af564e8ffa`) and `everyone_moves_cars` (file `20261217000000`, live version `20261208134135`, 6,074 bytes, MD5 `98924ec468788ef0e017642916e1bc83`). **Live now has 40 migrations.** Detail, rollback and lessons: `phase-28.md`, "Phase 28 done".
+- **Live Edge Functions are unchanged:** `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v17, `send-alerts` v21.
+- **Production deployment** `dpl_3zcNP89oxe7n5JP6WzqEMVvbhf1k` (`main` at `8f6d6ea`, created as `kavapyramids`, ready). All four production addresses point at it; signed-out checks of `/`, `/office`, `/groomer`, `/reset-pin` and an unknown path returned 200 on both `ottobay.vercel.app` and `groomers-bay.vercel.app`. The rollback target is `dpl_BS4pNewvy9qDZGtvDZXQHWEd7Lx5` (Phase 26). No testing was done signed in on live.
+- **The Vercel project is now called `ottobay`** (id unchanged). Asking for `groomers-bay` by name returns not found; the old address still works.
+- **Live data:** no cars, no jobs, 9 staff, 17 history rows.
+- **The next migration must be named after `20261217000000`.**
+
+### Phase 29 (in progress, local only)
+- **Branch `phase-29`** (worktree `.claude/worktrees/phase-29`), cut from `main` at `8f6d6ea`. It has no upstream on purpose and nothing is pushed. Commits so far: the Phase 29 handoff (`77d4290`) and the map edge space (`efb77a4`). Plan, design, server changes and questions: `phase-29.md`.
+- **Built so far:** extra map edge space (a third of the view past each edge at any zoom, none at full view, the yard never fully out of view). Nothing on the dev server has changed yet.
+- **Designed, not built:** the live-like copy on the dev server (one address for the app and the API, a second local stack on its own ports, the functions served by that stack's own runtime, one script to refresh, reset, clear lockouts, check status and remove). The background service Karlos approved turned out to be unnecessary.
+
+### Decided on 9 Dec 2026
+- Plain http first, https later; the copy follows the branch in progress; lockouts like live (3 wrong tries) with a clear-lockouts command; reachable on the home network and on his phone through his private remote-access network; extra map edge space on the Map and the editor. (Full list and his words: `phase-29.md`.)
+- Every role keeps all car permissions (add, move, remove, any status). This closes the two open car questions from Phase 28.
+- Free gaps between sections on the Map: still not built and not asked for again.
+- Quick repeat layout saves merging into one history entry: only on his word. Nobody asked.
+
+### Still open for Karlos (details in `phase-29.md`)
+- OK to download the stack's container images (about 2 to 3 GB, first start only)?
+- The second stack's own ports will be reachable on the home and private remote-access networks, with the local stack's well-known default keys and made-up data only. Acceptable, or should a firewall rule leave only the web port open?
+- Login names on the copy: Rosie and Charlie plus neutral made-up names for the two managers, or the usual sample names? Does he want an admin login there (he would make it himself)?
+- One reboot test of the dev server to prove the copy comes back by itself?
+- Map edge space: where exactly does it still feel stuck? (Most likely the Map at full view, where one finger scrolls the page by design, or a drag in the editor that starts on a section.)
+
+### Karlos's own jobs
+- Ask people with the app open to reload once, so they pick up the Phase 28 build.
+- Try naming a bay, and the Layout changes section in History, signed in on live.
+- The older list is unchanged: set up managers on the Staff page, signed-in checks of Phase 25, remove the leftover placeholder in the `job-photos` bucket if wanted, retire the old `groomers-bay.vercel.app` name (then update `TURNSTILE_HOSTNAMES` and the Turnstile widget), VAPID keys and Vault entries for push, Resend keys and a domain if email is wanted, and confirm the Auth hook (`public.refuse_password_sign_in`) is still on.
+
+### What the next chat starts with
+1. Read `loop-advisor-fable.md`, this section, `phase-29.md`, then `phase-28-plus.md`.
+2. Get Karlos's answers to the open questions above (one message).
+3. Then build Phase 29 from the design in `phase-29.md`: the app's `same-origin` address handling, the second stack and its script, the login seeding, the guide, checks and reviews. Stop and ask before every push, the PR, and each server change.
 
 ## 8 Dec 2026, evening: Phase 28 round two built, waiting for Karlos's OK to push (newest; where it differs from anything below, this wins)
 - **State:** Phase 28 (the map editor rework) is pushed and open as **PR #51** at `35d83b3` (CI `check` and `database` green; the `Vercel` check is red, as expected on the free plan). After Karlos tested it, a **second round** was built and reviewed: it is on the local branch `phase-28` (worktree `.claude/worktrees/phase-28`), tip `57574d4`, **not pushed**. **Nothing is merged and nothing is live.** The test copy on port 3028 of the dev server shows `57574d4`, in demo mode (browser storage only). Detail, checks, reviews, limits, live steps and rollback: `phase-28.md`; screenshots in `docs/handoffs/screens/phase-28/` (36 files).
