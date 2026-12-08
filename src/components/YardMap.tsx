@@ -14,6 +14,7 @@ import BayMap from './BayMap.tsx'
 import CarIcon from './CarIcon.tsx'
 import CarNotes from './CarNotes.tsx'
 import Drawer from './Drawer.tsx'
+import MoveCarPicker, { BayChoice } from './MoveCarPicker.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
 
@@ -88,12 +89,11 @@ export default function YardMap() {
         // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change.
         <CarPanel key={[focusCar.rego, focusCar.yardId, focusCar.slot, focusCar.colour, focusCar.make, focusCar.bodyType].join('|')} car={focusCar} editable={editable} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
       ) : (
-        <CarPanel
+        <EmptyBay
           key={`${yardId}-${focusSlot}`}
-          car={{ rego: '', make: '', colour: 'White', yardId, slot: focusSlot ?? '', status: 'needs_groom' }}
-          editable
-          onMoved={(c) => pick({ yard: yardId, car: c.rego })}
-          isNew
+          slot={slots.find((s) => s.code === focusSlot) ?? { yardId, code: focusSlot ?? '', x: 0, y: 0, vertical: false, sectionId: null }}
+          onAdded={(c) => pick({ yard: yardId, car: c.rego })}
+          onMoved={close}
         />
       )}
       {focusCar && <CarNotes key={focusCar.rego} rego={focusCar.rego} inYard />}
@@ -171,6 +171,21 @@ export default function YardMap() {
 
       {popup}
     </section>
+  )
+}
+
+/** An empty bay's pop-up: New car (the form, shown first) or Move a car here (any car on the board). */
+function EmptyBay({ slot, onAdded, onMoved }: { slot: Slot; onAdded: (car: Car) => void; onMoved: () => void }) {
+  const [mode, setMode] = useState<'new' | 'move'>('new')
+  return (
+    <div className="space-y-3">
+      <BayChoice mode={mode} onChange={setMode} />
+      {mode === 'new' ? (
+        <CarPanel car={{ rego: '', make: '', colour: 'White', yardId: slot.yardId, slot: slot.code, status: 'needs_groom' }} editable onMoved={onAdded} isNew />
+      ) : (
+        <MoveCarPicker slot={slot} titleId={POPUP_TITLE} onMoved={onMoved} />
+      )}
+    </div>
   )
 }
 

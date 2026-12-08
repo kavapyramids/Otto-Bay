@@ -324,3 +324,51 @@ describe('what sales see on the map', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 })
+
+describe('Move a car here (Phase 28)', () => {
+  const emptyBay = async (who = 'eyad') => {
+    const yard = open('/yards?yard=moorhouse', { 'M1-3': 'Wash' }, who)
+    await userEvent.click(await screen.findByRole('button', { name: 'Empty, Wash (M1-3)' }))
+    return yard
+  }
+
+  it('offers New car (the form, first) and Move a car here to a groomer', async () => {
+    await emptyBay()
+    const choice = await screen.findByRole('group', { name: 'What to do with this bay' })
+    expect(within(choice).getByRole('button', { name: 'New car' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(choice).getByRole('button', { name: 'Move a car here' })).toBeTruthy()
+    expect(screen.getByLabelText('Rego')).toBeTruthy()
+  })
+
+  it('offers nothing to sales', async () => {
+    await emptyBay('rosie')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('lists every car with where it is, and the search filters by rego', async () => {
+    await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    const list = await screen.findByRole('list', { name: 'Cars on the board' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(CARS.length)
+    expect(within(list).getByRole('button', { name: /GBA202.*Moorhouse, middle row 1, bay 2/ })).toBeTruthy()
+    const box = screen.getByLabelText('Find a car by rego')
+    await waitFor(() => expect(document.activeElement).toBe(box))
+    await userEvent.type(box, 'gb-a202')
+    expect(within(screen.getByRole('list', { name: 'Cars on the board' })).getAllByRole('listitem')).toHaveLength(1)
+    await userEvent.clear(box)
+    await userEvent.type(box, 'ZZZ')
+    expect(screen.getByText('No car matches that rego.')).toBeTruthy()
+  })
+
+  it('saves the car with only its yard and bay changed, then closes', async () => {
+    const yard = await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    await userEvent.click(within(await screen.findByRole('list', { name: 'Cars on the board' })).getByRole('button', { name: /GBA202/ }))
+    expect(screen.getByText('Move GBA202 from Moorhouse, middle row 1, bay 2 to Moorhouse, Wash (M1-3)?')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
+    await waitFor(() => expect(yard.saved).toHaveLength(1))
+    const before = CARS.find((c) => c.rego === 'GBA202')!
+    expect(yard.saved[0]).toEqual({ ...before, yardId: 'moorhouse', slot: 'M1-3' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+})

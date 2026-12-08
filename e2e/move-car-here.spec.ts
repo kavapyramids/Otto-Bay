@@ -1,0 +1,25 @@
+import { expect, test } from '@playwright/test'
+import { openTab, preferDrawnMap, switchPerson } from './helpers.ts'
+
+/** Phase 28: a groomer taps an empty bay, picks "Move a car here", and an existing car lands in that bay. */
+
+test('a groomer moves an existing car into an empty bay from the map', async ({ page }) => {
+  await preferDrawnMap(page)
+  await page.goto('/')
+  await switchPerson(page)
+  await page.getByRole('button', { name: /^Eyad/ }).click()
+  await openTab(page, 'Map')
+
+  await page.getByRole('button', { name: /^Empty, / }).first().click()
+  const popup = page.getByRole('dialog')
+  await popup.getByRole('button', { name: 'Move a car here' }).click()
+  await popup.getByLabel('Find a car by rego').fill('GBA202')
+  await popup.getByRole('list', { name: 'Cars on the board' }).getByRole('button', { name: /GBA202/ }).click()
+  await expect(popup.getByText(/^Move GBA202 from Moorhouse, middle row 1, bay 2 to /)).toBeVisible()
+  await popup.getByRole('button', { name: 'Move car' }).click()
+
+  await expect(page.locator('dialog[open]')).toHaveCount(0)
+  // Its old bay is empty now, and the car is drawn in the bay it was moved to.
+  await expect(page.getByRole('button', { name: /^GBA202, .*, bay 2/ })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^GBA202, / })).toHaveCount(1)
+})
