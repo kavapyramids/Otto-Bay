@@ -10,6 +10,28 @@ async function signInAs(page: Page, name: string) {
 
 const viewBoxWidth = (page: Page) => page.evaluate(() => Number(document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox')!.split(' ')[2]))
 
+const viewBoxNumbers = (page: Page) => page.evaluate(() => document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox')!.split(' ').map(Number))
+
+/** Phase 29: how much empty ground shows past the last bay on the right and at the bottom (screen px), and whether any bay is still on the map. */
+const edgeRoom = (page: Page) =>
+  page.evaluate(() => {
+    const map = document.querySelector('svg[aria-label$="yard map"]')!.getBoundingClientRect()
+    const bays = [...document.querySelectorAll('svg[aria-label$="yard map"] [data-i]')].map((b) => b.getBoundingClientRect())
+    return {
+      right: map.right - Math.max(...bays.map((b) => b.right)),
+      bottom: map.bottom - Math.max(...bays.map((b) => b.bottom)),
+      bayShown: bays.some((b) => b.right > map.left && b.left < map.right && b.bottom > map.top && b.top < map.bottom),
+    }
+  })
+
+/** Zooms out with the button until it stops, and checks the view is the whole yard again, with nothing left over. */
+async function zoomOutToFit(page: Page, fit: number[]) {
+  const out = page.getByRole('button', { name: 'Zoom out' })
+  for (let i = 0; i < 8 && (await out.isEnabled()); i++) await out.click()
+  const now = await viewBoxNumbers(page)
+  now.forEach((n, i) => expect(n).toBeCloseTo(fit[i], 0))
+}
+
 for (const [name, width, height] of [
   ['phone', 375, 812],
   ['iPad portrait', 820, 1180],
@@ -103,6 +125,28 @@ test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans
   await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(svg.getByRole('button', { name: name! })).toBeFocused()
+})
+
+test('zoomed in, a mouse drag goes past the right and bottom edges of the yard but never loses every bay, and zooming out gives the whole yard back (Phase 29)', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'mouse only')
+  await page.goto('/')
+  await signInAs(page, 'Eyad')
+  await openTab(page, 'Map')
+  const svg = page.getByRole('group', { name: /yard map$/ })
+  const fit = await viewBoxNumbers(page)
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click()
+  for (let i = 0; i < 8; i++) {
+    const at = (await svg.boundingBox())!
+    await page.mouse.move(at.x + at.width * 0.8, at.y + at.height * 0.8)
+    await page.mouse.down()
+    await page.mouse.move(at.x + at.width * 0.2, at.y + at.height * 0.2, { steps: 6 })
+    await page.mouse.up()
+  }
+  const room = await edgeRoom(page)
+  expect(room.right).toBeGreaterThan(20)
+  expect(room.bottom).toBeGreaterThan(20)
+  expect(room.bayShown).toBe(true)
+  await zoomOutToFit(page, fit)
 })
 
 test('a groomer lands on the Map after signing in', async ({ page }) => {
@@ -233,5 +277,24 @@ test.describe('touch', () => {
     await touch.drag(box.x + box.width / 2, box.y + box.height / 2, 60, -40)
     await expect.poll(() => viewBox(page)).not.toBe(zoomed)
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolledTo)
+  })
+
+  test('zoomed in, a finger drag goes past the right and bottom edges of the yard but never loses every bay, and zooming out gives the whole yard back (Phase 29)', async ({ page }) => {
+    await page.goto('/')
+    await signInAs(page, 'Eyad')
+    await openTab(page, 'Map')
+    const svg = page.getByRole('group', { name: /yard map$/ })
+    const fit = await viewBoxNumbers(page)
+    for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click()
+    const touch = await touches(page)
+    for (let i = 0; i < 8; i++) {
+      const at = (await svg.boundingBox())!
+      await touch.drag(at.x + at.width * 0.8, at.y + at.height * 0.8, -at.width * 0.6, -at.height * 0.6)
+    }
+    const room = await edgeRoom(page)
+    expect(room.right).toBeGreaterThan(20)
+    expect(room.bottom).toBeGreaterThan(20)
+    expect(room.bayShown).toBe(true)
+    await zoomOutToFit(page, fit)
   })
 })

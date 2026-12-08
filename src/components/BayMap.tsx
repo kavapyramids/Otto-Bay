@@ -92,7 +92,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
 
   const fit: Fit = useMemo(() => {
     const whole = !size ? fitView(bounds, bounds.w / bounds.h) : fill ? fitViewAbove(bounds, size.w, size.h, FILL_ROOM) : fitView(bounds, size.w / size.h)
-    return roam ? { ...whole, room: ROOM } : whole
+    return roam ? { ...whole, room: ROOM } : { ...whole, keep: bounds }
   }, [bounds, size, fill, roam])
   // The view fits a layout other than the one drawn (the editor holds it still after a drop): "Whole yard" then fits the drawn one.
   const held = framed !== null && (framed.x !== drawn.bounds.x || framed.y !== drawn.bounds.y || framed.w !== drawn.bounds.w || framed.h !== drawn.bounds.h)

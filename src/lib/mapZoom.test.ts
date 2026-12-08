@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EDGE_BAND, MAX_ZOOM, ROOM, centerOn, clampView, dragPans, edgePush, fitView, fitViewAbove, isFit, isZoomed, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type View } from './mapZoom.ts'
+import { EDGE_BAND, EDGE_SLACK, MAX_ZOOM, ROOM, centerOn, clampView, dragPans, edgePush, fitView, fitViewAbove, isFit, isZoomed, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type Fit, type View } from './mapZoom.ts'
 
 const content: View = { x: 0, y: 0, w: 200, h: 100 }
 const zoomOf = (v: View, fit: View) => fit.w / v.w
@@ -79,9 +79,11 @@ describe('centerOn', () => {
     const zoomed = zoomAt(fit, fit, 3, 0.5, 0.5)
     expect(zoomOf(centerOn(zoomed, fit, 100, 50, 0.5, 0.5, 2), fit)).toBeCloseTo(3)
   })
-  it('can bring a bay at the very edge up to the 30% line at 2x', () => {
-    const v = centerOn(fit, fit, 100, 100, 0.5, 0.3, 2)
-    expect(v.y + 0.3 * v.h).toBeCloseTo(100)
+  it('brings a bay at the very edge well into view, as near the centre as the edge slack allows (the map only asks for the centre)', () => {
+    const v = centerOn(fit, fit, 100, 100, 0.5, 0.5, 2)
+    expect(v.y + v.h).toBeGreaterThan(100)
+    expect((100 - v.y) / v.h).toBeGreaterThan(0.5)
+    expect((100 - v.y) / v.h).toBeLessThan(0.75)
   })
   it('stays at the fit view when no zoom is asked and it is not zoomed', () => {
     expect(centerOn(fit, fit, 10, 10, 0.5, 0.5, 1)).toEqual(fit)
@@ -204,4 +206,76 @@ describe('fitViewAbove', () => {
     expect(fitViewAbove(box, 0, 0, 84)).toEqual(box)
     expect(fitViewAbove(box, 400, 50, 84)).toEqual(fitView(box, 8))
   })
+})
+
+describe('slack past the edges on the Map page (Phase 29)', () => {
+  const fit = fitView(content, 2)
+  const zoomed = zoomAt(fit, fit, 2, 0.5, 0.5)
+  const far = (v: View, f = fit) => ({
+    right: clampView({ ...v, x: 1e6 }, f),
+    left: clampView({ ...v, x: -1e6 }, f),
+    down: clampView({ ...v, y: 1e6 }, f),
+    up: clampView({ ...v, y: -1e6 }, f),
+  })
+  it('a zoomed view can travel a third of its own size past each edge, the same on all four sides', () => {
+    const e = far(zoomed)
+    expect(e.right.x + zoomed.w - (fit.x + fit.w)).toBeCloseTo(EDGE_SLACK * zoomed.w)
+    expect(fit.x - e.left.x).toBeCloseTo(EDGE_SLACK * zoomed.w)
+    expect(e.down.y + zoomed.h - (fit.y + fit.h)).toBeCloseTo(EDGE_SLACK * zoomed.h)
+    expect(fit.y - e.up.y).toBeCloseTo(EDGE_SLACK * zoomed.h)
+  })
+  it('the slack scales with the view, so it is a third of the screen at every zoom', () => {
+    for (const z of [1.5, 3, MAX_ZOOM]) {
+      const v = zoomAt(fit, fit, z, 0.5, 0.5)
+      expect((clampView({ ...v, x: 1e6 }, fit).x + v.w - (fit.x + fit.w)) / v.w).toBeCloseTo(EDGE_SLACK)
+    }
+  })
+  it('there is none at Fit: the view cannot be moved at all', () => {
+    for (const e of Object.values(far(fit))) expect(e).toEqual(fit)
+    expect(panBy(fit, fit, 0.4, -0.4)).toEqual(fit)
+  })
+  it('just past Fit the slack is still small, then grows to its full size', () => {
+    const near = zoomAt(fit, fit, 1.05, 0.5, 0.5)
+    expect(clampView({ ...near, x: 1e6 }, fit).x + near.w - (fit.x + fit.w)).toBeLessThan(0.1 * near.w)
+  })
+  it('zooming out from the far edge returns the exact fitted view', () => {
+    const edge = clampView({ ...zoomed, x: 1e6, y: 1e6 }, fit)
+    let v = edge
+    for (let i = 0; i < 4; i++) v = zoomAt(v, fit, 1 / 1.5, 0.5, 0.5)
+    expect(v).toEqual(fit)
+    expect(zoomAt(edge, fit, 0.01, 0.9, 0.9)).toEqual(fit)
+  })
+  it('with the yard given, a view never leaves it behind: at least two thirds of the view (or of the yard) stays over it', () => {
+    const yard: View = { x: 60, y: 30, w: 80, h: 40 } // inset from the fit's edges
+    const f = { ...fit, keep: yard }
+    for (const z of [1.2, 2, MAX_ZOOM]) {
+      const v = zoomAt(f, f, z, 0.5, 0.5)
+      for (const e of Object.values(far(v, f))) {
+        const overX = Math.min(e.x + e.w, yard.x + yard.w) - Math.max(e.x, yard.x)
+        const overY = Math.min(e.y + e.h, yard.y + yard.h) - Math.max(e.y, yard.y)
+        expect(overX).toBeGreaterThanOrEqual((1 - EDGE_SLACK) * Math.min(e.w, yard.w) - 1e-6)
+        expect(overY).toBeGreaterThanOrEqual((1 - EDGE_SLACK) * Math.min(e.h, yard.h) - 1e-6)
+      }
+    }
+    expect(clampView({ ...fit, x: 9, y: 9 }, f)).toEqual(fit)
+  })
+})
+
+describe('the editor keeps its room in both directions on a phone and a laptop (Phase 29)', () => {
+  const yard: View = { x: 0, y: 0, w: 300, h: 180 }
+  for (const [name, bw, bh] of [['phone 375x700', 375, 700], ['laptop 1200x700', 1200, 700]] as const) {
+    it(`${name}: at Fit and at 4x, the view reaches a whole screen past each side (measured in screen px)`, () => {
+      const fit: Fit = { ...fitViewAbove(yard, bw, bh, 84), room: ROOM }
+      for (const z of [1, MAX_ZOOM]) {
+        const v = zoomAt(fit, fit, z, 0.5, 0.5)
+        const px = (yards: number) => (yards / v.w) * bw // yard units to screen px at this view
+        const r = clampView({ ...v, x: 1e6, y: 1e6 }, fit)
+        const l = clampView({ ...v, x: -1e6, y: -1e6 }, fit)
+        expect(px(r.x + r.w - (fit.x + fit.w))).toBeGreaterThanOrEqual(bw * ROOM - 1e-6)
+        expect(px(fit.x - l.x)).toBeGreaterThanOrEqual(bw * ROOM - 1e-6)
+        expect((r.y + r.h - (fit.y + fit.h)) / v.h * bh).toBeGreaterThanOrEqual(bh * ROOM - 1e-6)
+        expect(((fit.y - l.y) / v.h) * bh).toBeGreaterThanOrEqual(bh * ROOM - 1e-6)
+      }
+    })
+  }
 })
