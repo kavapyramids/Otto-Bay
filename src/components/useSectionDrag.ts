@@ -7,8 +7,10 @@ import { TAP_SLOP } from './useMapGestures.ts'
 
 /** On a touch screen a section lifts after a finger rests on it this long (ms); a finger that moves first scrolls or pans as before. */
 export const HOLD_MS = 400
-/** Edge auto-pan: at full push the view moves this share of itself each frame (about one view a second). */
-const EDGE_SPEED = 0.018
+/** Edge auto-pan: at full push the view moves this share of itself each millisecond (one view a second, at any frame rate). */
+const EDGE_SPEED = 0.001
+/** A frame that comes late (a slow phone, a busy tab) pans at most this much time's worth, so the view never leaps. */
+const EDGE_MAX_MS = 100
 /** With reduced motion the view steps instead: this share of itself, at most once every EDGE_STEP_MS. */
 const EDGE_STEP = 0.25
 const EDGE_STEP_MS = 450
@@ -33,9 +35,10 @@ interface Press {
   /** The pointer's latest place on screen. */
   cx: number
   cy: number
-  /** Edge auto-pan: the animation frame asked for, the view's corner last seen, and when a reduced-motion step was last taken. */
+  /** Edge auto-pan: the animation frame asked for, the view's corner last seen, when the last frame ran and a reduced-motion step was taken. */
   raf: number
   seen: string
+  ticked: number
   stepped: number
   live: boolean
   timer: ReturnType<typeof setTimeout> | undefined
@@ -136,13 +139,15 @@ export function useSectionDrag(
     if (box && panBy) {
       const push = edgePush(p.cx - box.left, p.cy - box.top, box.width, box.height, undefined, { x: p.cx - p.x, y: p.cy - p.y })
       if (push.x || push.y) {
-        if (!reduced) panBy(push.x * EDGE_SPEED, push.y * EDGE_SPEED)
+        const ms = p.ticked ? Math.min(t - p.ticked, EDGE_MAX_MS) : 0
+        if (!reduced) panBy(push.x * EDGE_SPEED * ms, push.y * EDGE_SPEED * ms)
         else if (t - p.stepped >= EDGE_STEP_MS) {
           p.stepped = t
           panBy(Math.sign(push.x) * EDGE_STEP, Math.sign(push.y) * EDGE_STEP)
         }
       }
     }
+    p.ticked = t
     // The pan shows up in the viewBox a frame later; the held section catches up when it does.
     const view = viewOf(wrap.current)
     const seen = `${view.x},${view.y}`
@@ -198,6 +203,7 @@ export function useSectionDrag(
       cy: e.clientY,
       raf: 0,
       seen: '',
+      ticked: 0,
       stepped: -Infinity,
       live: false,
       timer: undefined,

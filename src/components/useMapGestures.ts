@@ -108,5 +108,10 @@ export function useMapGestures(box: RefObject<HTMLDivElement | null>, fit: Fit, 
       dragged.current = false
     }
   }
-  return { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd, onLostPointerCapture: onPointerEnd, onClickCapture }
+  // Only the box's own capture ending: a finger is captured to what it first touched (a bay, the ground), and taking the capture to the
+  // box at the start of a drag ends that one, whose event bubbles up here; forgetting the finger then stopped the drag after one move.
+  const onLostPointerCapture = (e: PointerEvent<HTMLDivElement>) => {
+    if (e.target === e.currentTarget) onPointerEnd(e)
+  }
+  return { onPointerDown, onPointerMove, onPointerUp: onPointerEnd, onPointerCancel: onPointerEnd, onLostPointerCapture, onClickCapture }
 }

@@ -238,6 +238,8 @@ test.describe('dragging sections (Phase 28)', () => {
     const from = await emptySpot(page)
     await drag(page, isMobile, from, { x: from.x - 80, y: from.y }, { holdMs: 0, steps: 8 })
     await expect(section).toHaveAttribute('aria-pressed', 'true')
+    // Chromium swallows a tap while a touch drag's momentum is still running (map-zoom.spec.ts says the same), so let it stop.
+    if (isMobile) await page.waitForTimeout(500)
     await tap(page, isMobile, await emptySpot(page))
     await expect(section).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByText(/Tap a section on the map to edit it/)).toBeVisible()
