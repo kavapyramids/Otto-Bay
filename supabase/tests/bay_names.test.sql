@@ -162,8 +162,28 @@ select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sq
   'P0001: Another bay in this yard has the code R1-1. Pick another name.', 'any other bay''s code, in any section');
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "M1-1"}')),
   'ok', 'a bay may be named its own code');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "m1-1"}')),
+  'ok', 'and so is its own code in another case');
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "L-1"}')),
-  'ok', 'a code no bay in this yard has is fine (St David St has no fence)');
+  'P0001: That name looks like a bay code. Pick another name.',
+  'a code no bay in this yard has is still shaped like a code (St David St has no fence)');
+
+-- 5b. A name shaped like a bay code is refused (Phase 28 review): one letter, up to two row digits, a hyphen and one or
+-- two bay digits, with I, i and l read as 1, O and o as 0, a macron vowel as its plain vowel, spaces round the hyphen.
+create temp table code_like (name text, label text);
+insert into code_like values
+  ('Ml-2', 'Ml-2 (a small L for the 1)'), ('MI-2', 'MI-2 (a capital I for the 1)'), ('mi-2', 'mi-2'),
+  ('MO-1o', 'MO-1o (O and o for 0)'), ('Ol-12', 'Ol-12'), ('Al-1', 'Al-1'), ('Lo-1', 'Lo-1'), ('Z9-9', 'Z9-9'),
+  ('A-1', 'A-1 (a fence-style code)'), ('x-l', 'x-l'), ('M1 - 2', 'M1 - 2 (spaces round the hyphen)'),
+  ('B 1-2', 'B 1-2'), ('M12-34', 'M12-34'), (chr(256) || 'l-2', 'a macron A then l-2'), ('M' || chr(299) || '-2', 'M, a macron i, -2'),
+  ('Ml-1', 'Ml-1 on bay M1-1 (a look-alike of its own code)');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', jsonb_build_object('M1-1', c.name))),
+  'P0001: That name looks like a bay code. Pick another name.', c.label || ' is refused') from code_like c;
+create temp table not_code_like (name text);
+insert into not_code_like values ('Wash'), ('Bay 12'), ('Front-1'), ('Row-12'), ('AB-12'), ('Lot-1'), ('Pool-1'), ('Bay 7 - A'),
+  ('A1'), ('M12'), ('M1-2a'), ('M1-234'), ('T' || chr(257) || 'ne-1');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', jsonb_build_object('M1-1', c.name))),
+  'ok', c.name || ' is fine (a word of two or more letters, or not a code''s shape)') from not_code_like c;
 
 -- 6. Letters, numbers, spaces and hyphens only (after NFKC), so no control, invisible or look-alike characters. -------
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash!"}')),
@@ -275,7 +295,7 @@ select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.relette
 select is((select string_agg(code || '=' || coalesce(name, '-'), ',' order by code) from public.slots where yard_id = 'tbn-yard'),
   'B1-1=-,B1-2=-', 'and that section''s bays lose their names');
 
--- 6d. A name may be the code of a bay removed in the same save.
+-- 6d. The code of a bay removed in the same save is no other bay's code, but it is still shaped like one.
 create temp table gone as
 select s.code from public.slots s
 where s.yard_id = 'st-david' and s.code not in ('M1-1', 'M1-2')
@@ -283,8 +303,9 @@ where s.yard_id = 'st-david' and s.code not in ('M1-1', 'M1-2')
 order by s.code desc limit 1;
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
     pg_temp.save_sql('st-david', jsonb_build_object('M1-1', (select code from gone)), (select code from gone))),
-  'ok', 'a name that is the code of a bay removed in the same save is fine');
-select is(pg_temp.bay_name('st-david', 'M1-1'), (select code from gone), 'and is saved');
+  'P0001: That name looks like a bay code. Pick another name.',
+  'a name that is the code of a bay removed in the same save is refused as shaped like a code');
+select is(pg_temp.bay_name('st-david', 'M1-1'), null, 'and nothing is saved');
 
 -- 7. Who may save: still never a signed-out caller or a turned-off login. --------------------------------------------
 select is(pg_temp.try_as('28280000-0000-4000-8000-0000000000ff', pg_temp.save_sql('st-david', '{}')),
@@ -345,6 +366,19 @@ select lives_ok($$update public.slots set name = 'wash' where yard_id = 'moorhou
   'the table allows the name in another yard');
 set constraints public.slots_name_unique deferred;
 
+-- The table refuses a name shaped like a bay code too, but not the bay's own code.
+select throws_ok($$update public.slots set name = 'Ml-2' where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'the table refuses a name shaped like a bay code');
+select throws_ok($$update public.slots set name = chr(256) || 'l-2' where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'with a macron vowel read as its plain vowel');
+select lives_ok($$update public.slots set name = 'm1-1' where yard_id = 'st-david' and code = 'M1-1'$$,
+  'the table takes the bay''s own code');
+select lives_ok($$update public.slots set name = 'Front-1' where yard_id = 'st-david' and code = 'M1-1'$$,
+  'and a word before the number');
+select ok((select pg_get_constraintdef(oid) ~ 'lower\(translate\(.*COLLATE "C"\)' from pg_constraint
+           where conname = 'slots_name_unique' and conrelid = 'public.slots'::regclass),
+  'slots_name_unique runs lower() itself in the "C" collation, so the fold never depends on the locale');
+
 -- The table folds the macron vowels' case too, and takes no other accent.
 update public.slots set name = null where yard_id = 'st-david';
 set constraints public.slots_name_unique immediate;
@@ -359,6 +393,63 @@ select throws_ok($$update public.slots set name = 'B' || chr(259) || 'y' where y
 select throws_ok($$update public.slots set name = 'Wa' || chr(772) || 'sh' where yard_id = 'st-david' and code = 'M1-1'$$,
   '23514', null, 'the table refuses a combining macron that was not composed');
 set constraints public.slots_name_unique deferred;
+
+-- 10. Yard and section names: no hidden characters after NFKC and trimming (Phase 28 review). ------------------------
+-- The save of p_yard with the yard name p_name and, when p_section is given, its first section (by letter) renamed.
+create function pg_temp.names_sql(p_yard text, p_name text, p_section text default null) returns text language sql as $$
+  select format('select public.save_yard_layout(%L, %L, %L::jsonb, %L::jsonb)', p_yard, p_name,
+    (select jsonb_agg(case when p_section is not null and s.prefix = (select min(prefix) from public.sections where yard_id = p_yard)
+                           then (to_jsonb(s) - 'yard_id') || jsonb_build_object('name', p_section)
+                           else to_jsonb(s) - 'yard_id' end)
+     from public.sections s where s.yard_id = p_yard),
+    pg_temp.slots_json(p_yard, null));
+$$;
+create temp table hidden (ch text, label text);
+insert into hidden values (chr(8203), 'a zero-width space'), (chr(7), 'a bell (C0 control)'), (chr(127), 'DEL'),
+  (chr(133), 'a C1 control'), (chr(8206), 'a left-to-right mark'), (chr(8238), 'a right-to-left override'),
+  (chr(8294), 'a direction isolate'), (chr(65279), 'a byte-order mark');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.names_sql('st-david', 'St' || h.ch || ' David')),
+  'P0001: Names can''t have hidden characters.', 'a yard name with ' || h.label || ' is refused') from hidden h;
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.names_sql('st-david', (select name from public.yards where id = 'st-david'), 'Rows' || h.ch)),
+  'P0001: Names can''t have hidden characters.', 'a section name with ' || h.label || ' is refused') from hidden h;
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.names_sql('st-david', 'St David' || chr(9))),
+  'P0001: Names can''t have hidden characters.', 'a tab at the end of the yard name is refused, not trimmed');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.names_sql('st-david', ' Wh' || chr(257) || 'nau yard ', chr(65335) || 'ash rows')),
+  'ok', 'macron vowels, full-width letters and spaces round a name are fine');
+select is((select name from public.yards where id = 'st-david'), 'Wh' || chr(257) || 'nau yard', 'the yard name is saved trimmed');
+
+-- 11. The request's size: over 262144 bytes of JSON text is refused before anything is parsed (Phase 28 review). -----
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', repeat('a', 300000)))),
+  'P0001: That layout is not valid.', 'an oversized request is refused as not valid, not by the bay name rule');
+-- The largest request the other rules could let through: 50 sections with 40-character names of 2-byte letters and
+-- 1000 bays with 10 such letters each, every number as long as an integer gets. (It can't be saved: 26 letters only.)
+create temp table worst as
+select (select jsonb_agg(jsonb_build_object('id', gen_random_uuid(), 'name', repeat(chr(257), 40), 'prefix', 'M',
+          'row_count', 20, 'bays_per_row', 40, 'facing', 'right', 'x', -10000, 'y', -10000)) from generate_series(1, 50)) s,
+       (select jsonb_agg(jsonb_build_object('code', 'M20-40', 'x', -2147483648, 'y', -2147483648, 'vertical', false,
+          'section_id', gen_random_uuid(), 'name', repeat(chr(257), 10))) from generate_series(1, 1000)) b;
+select diag('Largest request the rules allow: ' || (select octet_length(s::text) + octet_length(b::text) from worst) || ' bytes');
+select ok((select octet_length(s::text) + octet_length(b::text) < 262144 * 0.75 from worst),
+  'the largest request the rules allow is well under the cap');
+-- A full-size layout that saves: 26 sections (every letter) with 40-character names, 1000 bays with 10-character names.
+insert into public.yards (id, name, sort) values ('tbn-big', 'Big yard', 96);
+create temp table big_sections as
+select gen_random_uuid() id, chr(64 + n) prefix, n from generate_series(1, 26) n;
+create temp table big as
+select (select jsonb_agg(jsonb_build_object('id', id, 'name', 'Section ' || prefix || ' ' || repeat(chr(257), 30), 'prefix', prefix,
+          'row_count', 20, 'bays_per_row', 2, 'facing', 'right', 'x', -10000 + n * 300, 'y', -10000)) from big_sections) s,
+       (select jsonb_agg(jsonb_build_object('code', prefix || r || '-' || b, 'x', -2000000000 - k, 'y', -2000000000 - k,
+          'vertical', false, 'section_id', id, 'name', repeat(chr(257), 6) || lpad(k::text, 4, '0')))
+        from (select s.id, s.prefix, r, b, row_number() over (order by s.n, r, b) k
+              from big_sections s, generate_series(1, 20) r, generate_series(1, 2) b) q where k <= 1000) b;
+select diag('Full-size layout that saves: ' || (select octet_length(s::text) + octet_length(b::text) from big) || ' bytes');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    (select format('select public.save_yard_layout(%L, %L, %L::jsonb, %L::jsonb)', 'tbn-big', 'Big yard', s, b) from big)),
+  'ok', 'a full-size layout (26 sections, 1000 named bays) still saves');
+select is((select count(*)::int from public.slots where yard_id = 'tbn-big' and name is not null), 1000, 'with all 1000 names');
 
 select * from finish();
 rollback;

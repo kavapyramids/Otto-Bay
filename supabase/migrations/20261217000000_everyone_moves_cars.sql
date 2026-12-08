@@ -11,8 +11,13 @@
 -- session checks (private.caller), the taken-bay refusals and the logging, is as it was. Same signatures, so
 -- create or replace keeps their grants (authenticated only). set_car_status keeps its "and p_status <> 'sold'": with
 -- every role listed it no longer refuses anyone, and it is left as it was on purpose.
--- Rollback: roll the app deployment back first, then run the three definitions named above again (they put the role
--- list back to groomer and admin) and delete version 20261217000000 from supabase_migrations.schema_migrations.
+-- Rollback: roll the app deployment back first. Then in ONE transaction (they put the role lists back to groomer and
+-- admin): save_car's earlier definition is a plain create function, so first
+--   drop function public.save_car(text, text, text, text, text, boolean, text, text);
+-- then run lines 16 to 65 of 20261208000100_car_body_type.sql (the create function and its revoke and grant; the drop
+-- took the grants, so they must run too; not line 14, whose 7-argument form no longer exists); then remove_car (lines
+-- 479 to 491) and set_car_status (lines 493 to 506) from 20261203000100_admin_role.sql, both create or replace, which
+-- keeps their grants; and delete version 20261217000000 from supabase_migrations.schema_migrations.
 set local lock_timeout = '5s';
 
 create or replace function public.save_car(p_rego text, p_make text, p_colour text, p_yard text default null,

@@ -118,6 +118,19 @@ select ok((select proconfig = array['search_path=""'] from pg_proc
   where oid = 'public.yard_layout_history(bigint, integer)'::regprocedure), 'with an empty search_path');
 select function_privs_are('private', 'yard_snapshot', array['text'], 'authenticated', array[]::text[],
   'nobody signed in can run private.yard_snapshot');
+select function_privs_are('private', 'yard_snapshot', array['text'], 'anon', array[]::text[],
+  'signed-out visitors can''t run private.yard_snapshot');
+select function_privs_are('public', 'yard_layout_history', array['bigint', 'integer'], 'service_role', array[]::text[],
+  'the service role can''t run yard_layout_history');
+-- PUBLIC is no role of its own: read it from the functions' access lists (a null list would mean PUBLIC may run it).
+create function pg_temp.public_runs(p_fn regprocedure) returns boolean language sql as $$
+  select proacl is null or exists (select 1 from aclexplode(proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE')
+  from pg_proc where oid = p_fn;
+$$;
+select is(pg_temp.public_runs('public.yard_layout_history(bigint, integer)'), false, 'PUBLIC can''t run yard_layout_history');
+select is(pg_temp.public_runs('private.yard_snapshot(text)'), false, 'PUBLIC can''t run private.yard_snapshot');
+select has_index('public', 'yard_layout_changes', 'yard_layout_changes_yard_log', array['yard_id', 'log_id'],
+  'yard_layout_changes has an index on (yard_id, log_id) for the 200-a-yard cap');
 
 -- 2. A move, a resize, a bay name and a removed bay are each kept with the right before and after. ------------------
 select is(pg_temp.try_as('28160000-0000-4000-8000-000000000001',
@@ -248,7 +261,39 @@ update public.staff set active = true where id in (select id from who);
 select is(pg_temp.try_as('28160000-0000-4000-8000-000000000001', $$select * from public.yard_layout_changes$$),
   '42501: permission denied for table yard_layout_changes', 'staff can''t read the table directly');
 
--- 6. An entry goes with its log row (as reset_demo deletes them). ----------------------------------------------------
+-- 6. Only the newest 200 entries a yard has are kept; their log rows stay, and other yards are untouched. --------
+insert into public.yards (id, name, sort) values ('lh-cap', 'Cap yard', 95);
+insert into public.sections (id, yard_id, name, prefix, row_count, bays_per_row, facing, x, y) values
+  ('28160000-0000-4000-8000-0000000000a3', 'lh-cap', 'Cap rows', 'A', 1, 1, 'gate', 0, 0);
+insert into public.slots (yard_id, code, x, y, vertical, section_id) values
+  ('lh-cap', 'A1-1', 0, 0, true, '28160000-0000-4000-8000-0000000000a3');
+create function pg_temp.cap_sql(p_name text) returns text language sql as $$
+  select format('select public.save_yard_layout(%L, %L, %L::jsonb, %L::jsonb)', 'lh-cap', p_name,
+    (select jsonb_agg(to_jsonb(s) - 'yard_id') from public.sections s where s.yard_id = 'lh-cap'),
+    (select jsonb_agg(jsonb_build_object('code', code, 'x', x, 'y', y, 'vertical', vertical, 'section_id', section_id))
+     from public.slots where yard_id = 'lh-cap'));
+$$;
+create temp table other_yard as select count(*)::int n from public.yard_layout_changes where yard_id = 'lh-yard';
+select is(pg_temp.try_as('28160000-0000-4000-8000-000000000002', pg_temp.cap_sql('Cap 1')), 'ok', 'the first save of a new yard');
+create temp table first_entry as select log_id from public.yard_layout_changes where yard_id = 'lh-cap';
+select is((select count(*)::int from first_entry), 1, 'keeps one entry');
+-- 200 more saves, each renaming the yard, so each changes something: 201 in all.
+select is((select count(*)::int from generate_series(2, 201) n
+           where pg_temp.try_as('28160000-0000-4000-8000-000000000002', pg_temp.cap_sql('Cap ' || n)) = 'ok'), 200,
+  '200 more saves that each change the yard');
+select is((select count(*)::int from public.yard_layout_changes where yard_id = 'lh-cap'), 200, 'the yard keeps 200 entries');
+select is((select count(*)::int from public.yard_layout_changes where log_id = (select log_id from first_entry)), 0,
+  'the oldest is gone');
+select is((select count(*)::int from public.task_log where id = (select log_id from first_entry) and action = 'yard_edited'), 1,
+  'its yard_edited log row stays');
+select is((select after ->> 'yard' from public.yard_layout_changes where yard_id = 'lh-cap' order by log_id desc limit 1), 'Cap 201',
+  'the newest is the last save');
+select is((select before ->> 'yard' from public.yard_layout_changes where yard_id = 'lh-cap' order by log_id limit 1), 'Cap 1',
+  'the oldest kept is the second save (from Cap 1)');
+select is((select count(*)::int from public.yard_layout_changes where yard_id = 'lh-yard'), (select n from other_yard),
+  'another yard''s entries are untouched');
+
+-- 7. An entry goes with its log row (the foreign key cascades). -----------------------------------------------------
 delete from public.task_log where id = (select log_id from ids limit 1);
 select is((select count(*)::int from public.yard_layout_changes where log_id = (select log_id from ids limit 1)), 0,
   'deleting the log row deletes its history entry');
