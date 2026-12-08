@@ -19,7 +19,7 @@ test('a groomer moves an existing car into an empty bay from the map', async ({ 
   await popup.getByRole('button', { name: 'Move car' }).click()
 
   await expect(page.locator('dialog[open]')).toHaveCount(0)
-  // Its old bay is empty now, and the car is drawn in the bay it was moved to.
-  await expect(page.getByRole('button', { name: /^GBA202, .*, bay 2/ })).toHaveCount(0)
+  // The car is drawn once, in the bay it was moved to, and its old bay is free.
+  await expect(page.getByRole('button', { name: /^Empty, middle row 1, bay 2/ })).toHaveCount(1)
   await expect(page.getByRole('button', { name: /^GBA202, / })).toHaveCount(1)
 })
