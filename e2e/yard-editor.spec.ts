@@ -138,6 +138,8 @@ test('sales can open and use the layout editor but still cannot add or move cars
   await pickSection(page, /^Middle rows section/)
   await expect(page.getByLabel('Section letter')).toBeVisible()
 
+  // The editor has no header to switch person from.
+  await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
   await page.getByRole('link', { name: 'Edit layout' }).click()
