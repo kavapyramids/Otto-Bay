@@ -168,6 +168,19 @@ describe('the yard map opens as the map on every screen', () => {
     expect(await screen.findByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
   })
 
+  it('every role, sales included, gets the add, move and status controls, and the hint is the same for all', async () => {
+    for (const who of ['rosie', 'tracy', 'eyad']) {
+      open('/yards?yard=moorhouse&car=GBA202', {}, who)
+      const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
+      expect(within(popup).getByRole('button', { name: 'Sold' })).toBeTruthy()
+      expect(within(popup).getByRole('button', { name: 'Remove car' })).toBeTruthy()
+      expect(screen.queryByText(/Only groomers/)).toBeNull()
+      cleanup()
+    }
+    open('/yards?yard=moorhouse', {}, 'rosie')
+    expect(await screen.findByText('Tap a bay to add, move or remove a car.')).toBeTruthy()
+  })
+
   it('opens the car in a pop-up named by its heading; closing it puts focus back on the bay', async () => {
     open('/yards?yard=moorhouse')
     const bay = await screen.findByRole('button', { name: /^GBA202, / })

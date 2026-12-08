@@ -56,12 +56,13 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, On hold' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
-  // The office can only mark it sold.
+  // Every role sets any status now, sales included: Rosie marks it sold.
   await signInAs(page, 'Rosie')
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
-  await page.getByRole('button', { name: 'Mark as sold' }).click()
-  await expect(page.getByRole('button', { name: 'Mark as sold' })).toHaveCount(0)
+  const rosieStatus = page.getByRole('group', { name: 'Status of GBA202' })
+  await rosieStatus.getByRole('button', { name: 'Sold' }).click()
+  await expect(rosieStatus.getByRole('button', { name: 'Sold' })).toHaveAttribute('aria-pressed', 'true')
   await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 2 sold, awaiting pickup')
 })
 
