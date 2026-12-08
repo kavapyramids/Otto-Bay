@@ -292,6 +292,25 @@ test.describe('touch', () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(scrolledTo)
   })
 
+  test('on a landscape phone (812x375) there is still page off the map to scroll from: a swipe on the heading scrolls the page (Phase 29)', async ({ page }) => {
+    await page.setViewportSize({ width: 812, height: 375 })
+    await page.goto('/')
+    await signInAs(page, 'Eyad')
+    await openTab(page, 'Map')
+    const numbers = await page.evaluate(() => {
+      const map = document.querySelector('[data-map]')!.getBoundingClientRect()
+      const bar = [...document.querySelectorAll('nav')].map((n) => n.getBoundingClientRect()).find((r) => r.bottom >= innerHeight - 1 && r.top > innerHeight / 2)
+      return { viewport: innerHeight, mapTop: map.top, mapHeight: map.height, barHeight: bar?.height ?? 0, page: document.documentElement.scrollHeight }
+    })
+    console.log('LANDSCAPE', JSON.stringify(numbers))
+    const head = (await page.getByRole('heading', { name: 'Map', level: 1 }).boundingBox())!
+    expect(head.y + head.height).toBeLessThanOrEqual(numbers.mapTop)
+    const before = await viewBox(page)
+    await (await touches(page)).drag(head.x + 10, head.y + head.height / 2, 0, -50)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    expect(await viewBox(page)).toBe(before)
+  })
+
   test('zoomed in, a finger drag goes past the right and bottom edges of the yard but never loses every bay, and zooming out gives the whole yard back (Phase 29)', async ({ page }) => {
     await page.goto('/')
     await signInAs(page, 'Eyad')

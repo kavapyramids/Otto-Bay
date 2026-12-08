@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Section } from '../domain/types.ts'
 import { sectionBays } from '../domain/yards.ts'
 import { drawLayout } from './mapDraw.ts'
-import { EDGE_BAND, EDGE_SLACK, MAX_ZOOM, ROOM, centerOn, clampView, edgePush, fitView, fitViewAbove, isFit, isZoomed, panBy, showsRect, wheelZooms, zoomAt, type Fit, type View } from './mapZoom.ts'
+import { EDGE_BAND, EDGE_SLACK, MAX_ZOOM, ROOM, centerOn, clampView, edgePush, fitView, fitViewAbove, isFit, isZoomed, panBy, showsRect, stepZoom, wheelZooms, zoomAt, type Fit, type View } from './mapZoom.ts'
 
 const content: View = { x: 0, y: 0, w: 200, h: 100 }
 const zoomOf = (v: View, fit: View) => fit.w / v.w
@@ -229,10 +229,17 @@ describe('slack past the edges on the Map page (Phase 29)', () => {
   })
   it('zooming out from the far edge returns the exact fitted view', () => {
     const edge = clampView({ ...zoomed, x: 1e6, y: 1e6 }, fit)
-    let v = edge
-    for (let i = 0; i < 4; i++) v = zoomAt(v, fit, 1 / 1.5, 0.5, 0.5)
-    expect(v).toEqual(fit)
-    expect(zoomAt(edge, fit, 0.01, 0.9, 0.9)).toEqual(fit)
+    let v: View | null = edge
+    for (let i = 0; i < 4 && v; i++) v = stepZoom(v, fit, 1 / 1.5, 0.5, 0.5)
+    expect(v).toBeNull()
+    expect(stepZoom(edge, fit, 0.01, 0.9, 0.9)).toBeNull()
+  })
+  it('a pinch never snaps: zooming out to Fit size leaves the view where it was, in the slack', () => {
+    const edge = clampView({ ...zoomed, x: 1e6, y: 1e6 }, fit)
+    const out = zoomAt(edge, fit, 0.01, 0.9, 0.9)
+    expect(out.w).toBe(fit.w)
+    expect(isFit(out, fit)).toBe(false)
+    expect(out).toEqual(clampView(out, fit))
   })
   it('with the yard given, a view never leaves it behind: at least two thirds of the view (or of the yard) stays over it', () => {
     const yard: View = { x: 60, y: 30, w: 80, h: 40 } // inset from the fit's edges

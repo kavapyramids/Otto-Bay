@@ -1,7 +1,7 @@
 import { Maximize2, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
-import { centerOn, clampView, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, zoomAt, type Fit, type View } from '../lib/mapZoom.ts'
+import { centerOn, clampView, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, stepZoom, type Fit, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
 import LotBays from './LotBays.tsx'
@@ -94,12 +94,12 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   }, [bounds, size, fill, roam])
   // The view fits a layout other than the one drawn (the editor holds it still after a drop): "Whole yard" then fits the drawn one.
   const held = framed !== null && (framed.x !== drawn.bounds.x || framed.y !== drawn.bounds.y || framed.w !== drawn.bounds.w || framed.h !== drawn.bounds.h)
-  // null means Fit. Anything else is clamped to the current fit, so a resized box never leaves a stale view.
+  // null means Fit, and follows the box as it is resized. Anything else is clamped to the current fit, so a resized box never leaves a stale view.
   const [view, setView] = useState<View | null>(null)
   const current = view ? clampView(view, fit) : fit
   const zoom = fit.w / current.w
   const update = useCallback(
-    (next: (v: View) => View) =>
+    (next: (v: View) => View | null) =>
       setView((v) => {
         const base = v ? clampView(v, fit) : fit
         const moved = next(base)
@@ -108,7 +108,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
       }),
     [fit],
   )
-  const zoomBy = (factor: number) => update((v) => zoomAt(v, fit, factor, 0.5, 0.5))
+  const zoomBy = (factor: number) => update((v) => stepZoom(v, fit, factor, 0.5, 0.5))
 
   const zoomed = isZoomed(current, fit)
   const whole = isFit(current, fit) && !held
@@ -119,17 +119,20 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   }, [panRef, update, fit])
 
   // A bay picked by a search link is panned into view if it is off screen (never zoomed). A tap is on a bay already in view.
-  const latest = useRef({ drawn, update })
+  const latest = useRef({ drawn, update, fit })
   useEffect(() => {
-    latest.current = { drawn, update }
+    latest.current = { drawn, update, fit }
   })
+  const measured = size !== null
+  const pickedDrawn = drawn.bays.some((x) => x.slot.code === picked)
   useEffect(() => {
-    const { drawn: now, update: up } = latest.current
+    const { drawn: now, update: up, fit: f } = latest.current
     const b = now.bays.find((x) => x.slot.code === picked)
     if (!b) return
-    up((v) => (showsRect(v, b, PAD) ? v : centerOn(v, fit, b.x + b.w / 2, b.y + b.h / 2, 0.5, 0.5, 1)))
-    // Again when the fit changes: the first real measurement of the box, and a rotation.
-  }, [picked, fit])
+    up((v) => (showsRect(v, b, PAD) ? v : centerOn(v, f, b.x + b.w / 2, b.y + b.h / 2, 0.5, 0.5, 1)))
+    // Again once the box is first measured and once the bay is first drawn, but not on every resize (a rotation, the phone's
+    // address bar folding away): that would pull the map back to the bay in the middle of a pan.
+  }, [picked, measured, pickedDrawn])
 
   // Keyboard: the map is one tab stop (roving tabindex). `active` is the bay that holds it: the last one focused or clicked.
   // Arrow keys go by where the bays are drawn, not where they are stored.

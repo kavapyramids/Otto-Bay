@@ -69,10 +69,17 @@ export function clampView(v: View, fit: Fit): View {
 /** Zooms by `factor` (above 1 zooms in) keeping the point at (fx, fy), as shares of the box, where it is. */
 export function zoomAt(v: View, fit: Fit, factor: number, fx: number, fy: number): View {
   const w = Math.min(fit.w, Math.max(fit.w / MAX_ZOOM, v.w / factor))
-  // Zooming all the way out on the Map page gives the whole yard back, not a view left in the slack (the editor keeps its place in its room).
-  if (factor < 1 && w === fit.w && !fit.room) return { x: fit.x, y: fit.y, w: fit.w, h: fit.h }
   const h = (w * fit.h) / fit.w
   return clampView({ x: v.x + fx * (v.w - w), y: v.y + fy * (v.h - h), w, h }, fit)
+}
+
+/**
+ * zoomAt for the - / + buttons and Ctrl + wheel: zooming all the way out on the Map page gives the whole yard back (null, as "Whole
+ * yard" does), not a view left in the slack. The editor keeps its place in its room. A pinch uses zoomAt, so it never snaps.
+ */
+export function stepZoom(v: View, fit: Fit, factor: number, fx: number, fy: number): View | null {
+  const next = zoomAt(v, fit, factor, fx, fy)
+  return factor < 1 && next.w === fit.w && !fit.room ? null : next
 }
 
 /** Moves the view by (dfx, dfy), as shares of the view's own size. */

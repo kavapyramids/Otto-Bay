@@ -71,10 +71,10 @@ describe('the Map page at full view (Phase 29)', () => {
     let b = 60
     fireEvent.pointerDown(ground, touch(1, a))
     fireEvent.pointerDown(ground, touch(2, b))
-    // Both fingers move right 1px at a time, one after the other, as real touches arrive: the gap shrinks, then grows back.
+    // Both fingers move right 1px at a time, one after the other, as real touches arrive: the gap grows a hair, then shrinks back.
     for (let i = 0; i < 10; i++) {
-      fireEvent.pointerMove(ground, touch(1, ++a))
       fireEvent.pointerMove(ground, touch(2, ++b))
+      fireEvent.pointerMove(ground, touch(1, ++a))
     }
     fireEvent.pointerUp(ground, touch(1, a))
     fireEvent.pointerUp(ground, touch(2, b))

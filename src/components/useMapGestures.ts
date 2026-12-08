@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type PointerEvent, type RefObject } from 'react'
-import { panBy, wheelZooms, zoomAt, type Fit, type View } from '../lib/mapZoom.ts'
+import { panBy, stepZoom, wheelZooms, zoomAt, type Fit, type View } from '../lib/mapZoom.ts'
 
 /** A finger or mouse that moves less than this (px) between down and up is a tap on a bay, not a drag. */
 export const TAP_SLOP = 6
@@ -8,7 +8,7 @@ export const TAP_SLOP = 6
  * The yard map's pointer and wheel gestures: one pointer drags, two pinch, Ctrl or Cmd plus the wheel zooms. A pointer that moved
  * more than TAP_SLOP was a drag, so its click is swallowed (`onClickCapture`).
  */
-export function useMapGestures(box: RefObject<HTMLDivElement | null>, fit: Fit, update: (next: (v: View) => View) => void) {
+export function useMapGestures(box: RefObject<HTMLDivElement | null>, fit: Fit, update: (next: (v: View) => View | null) => void) {
   // Pointer moves arrive faster than the screen draws: they queue here and are applied together, once a frame (and at once when the finger lifts).
   const queued = useRef<((v: View) => View)[]>([])
   const frame = useRef(0)
@@ -35,7 +35,7 @@ export function useMapGestures(box: RefObject<HTMLDivElement | null>, fit: Fit, 
       e.preventDefault()
       const r = el.getBoundingClientRect()
       const dy = e.deltaY * (e.deltaMode === 1 ? 16 : 1)
-      update((v) => zoomAt(v, fit, Math.exp(-dy * 0.002), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height))
+      update((v) => stepZoom(v, fit, Math.exp(-dy * 0.002), (e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height))
     }
     const onTouchMove = (e: TouchEvent) => e.touches.length > 1 && e.cancelable && e.preventDefault()
     el.addEventListener('wheel', onWheel, { passive: false })
