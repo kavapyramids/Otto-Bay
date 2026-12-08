@@ -21,6 +21,13 @@
 # Neither file is ever printed. Everything runs in main(), called on the last line, because refresh rewrites this file.
 set -euo pipefail
 
+# Nothing inherited may steer the CLI, Docker, Node or the build: the CLI honours SUPABASE_<SECTION>_<KEY> overrides
+# (SUPABASE_PROJECT_ID would point a database reset at another stack), and Vite reads VITE_ values.
+for v in $(compgen -e); do
+  case "$v" in SUPABASE_* | VITE_* | NODE_OPTIONS | DOCKER_HOST | DOCKER_CONTEXT | PIN_PEPPER | TURNSTILE_*) unset "$v" ;; esac
+done
+unset v
+
 ROOT="$HOME/code/ottobay-livelike"
 APP="$ROOT/app"
 SITE="$ROOT/site"
@@ -42,8 +49,7 @@ SITE_KEY=1x00000000000000000000AA
 # One made-up login per role (general manager, branch manager, sales, groomer), as create-logins.mjs makes them.
 ROLE_LOGINS=(rj tracy rosie charlie)
 EMAIL_DOMAIN=livelike.test # reserved for testing: nothing is ever delivered there
-SUPABASE="${SUPABASE:-$HOME/.local/bin/supabase}"
-unset SUPABASE_STACK
+SUPABASE="$HOME/.local/bin/supabase"
 
 die() {
   echo "livelike: $*" >&2
@@ -61,29 +67,37 @@ node_env() {
 
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$DB" 2>/dev/null)" = true ]; }
 
+# Before anything destructive: the database container that will be hit is this copy's, by the CLI's own label.
+assert_ours() {
+  [ "$(docker inspect -f '{{index .Config.Labels "com.supabase.cli.project"}}' "$DB" 2>/dev/null)" = "$PROJECT" ] ||
+    die "$DB is not labelled as project $PROJECT; refusing"
+}
+
 # Owner-only, exactly the two names, a long pepper, and the always-pass Turnstile test secret (never a real one).
 load_secrets() {
   [ -f "$SECRETS" ] && [ ! -L "$SECRETS" ] || die "no secrets file at $SECRETS (see the top of this script)"
   [ "$(stat -c %a "$SECRETS")" = 600 ] || die "the secrets file must be owner-only: chmod 600 $SECRETS"
-  local name value
+  local line
   PIN_PEPPER='' TURNSTILE_SECRET_KEY=''
-  while IFS='=' read -r name value; do
-    case "$name" in
-      PIN_PEPPER) PIN_PEPPER=$value ;;
-      TURNSTILE_SECRET_KEY) TURNSTILE_SECRET_KEY=$value ;;
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      PIN_PEPPER=*) PIN_PEPPER=${line#*=} ;;
+      TURNSTILE_SECRET_KEY=*) TURNSTILE_SECRET_KEY=${line#*=} ;;
       *) die "the secrets file may hold only PIN_PEPPER and TURNSTILE_SECRET_KEY lines" ;;
     esac
   done <"$SECRETS"
   [ "${#PIN_PEPPER}" -ge 32 ] || die "PIN_PEPPER must be at least 32 characters"
   [[ "$TURNSTILE_SECRET_KEY" =~ ^1x0{31}AA$ ]] || die "TURNSTILE_SECRET_KEY must be Cloudflare's always-pass test secret"
-  export PIN_PEPPER TURNSTILE_SECRET_KEY
 }
 
-# Never a clone linked to a hosted project, and never any .env file (Vite would read it into the build).
+# The CLI with the two function secrets in its environment, and only it (never npm, the build or the other scripts).
+sb_secrets() { PIN_PEPPER="$PIN_PEPPER" TURNSTILE_SECRET_KEY="$TURNSTILE_SECRET_KEY" sb "$@"; }
+
+# Never a clone linked to a hosted project, and never any .env file (Vite, the CLI and the function runtime read them).
 guard_clone() {
   [ ! -e "$APP/supabase/.temp/project-ref" ] || die "this clone is linked to a hosted Supabase project; refusing"
   local f
-  for f in "$APP"/.env "$APP"/.env.*; do
+  for f in "$APP"/.env "$APP"/.env.* "$APP"/supabase/.env "$APP"/supabase/.env.* "$APP"/supabase/functions/.env "$APP"/supabase/functions/.env.*; do
     if [ -e "$f" ] && [ "$f" != "$APP/.env.example" ]; then die "found $(basename "$f") in the clone; refusing"; fi
   done
 }
@@ -113,9 +127,10 @@ TOML
 stack_env() {
   [ -f "$APP/supabase/config.toml" ] && grep -qx "project_id = \"$PROJECT\"" "$APP/supabase/config.toml" || die "no live-like clone yet: run refresh <branch>"
   running || die "the copy's stack is not running: run refresh <branch>"
-  local key value
+  local line key value
   API_URL='' PUBLISHABLE='' SERVICE=''
-  while IFS='=' read -r key value; do
+  while IFS= read -r line; do
+    key=${line%%=*} value=${line#*=}
     value=${value#\"} value=${value%\"}
     case "$key" in
       API_URL) API_URL=$value ;;
@@ -130,7 +145,9 @@ stack_env() {
 # The functions read the secrets only at the stack's first start; Docker brings every container back after a reboot.
 start_stack() {
   load_secrets
-  running || sb start -x "$EXCLUDE"
+  # Its output lists the stack's keys: never printed (nor logged).
+  if ! running; then sb_secrets start -x "$EXCLUDE" >/dev/null && echo "Stack started."; fi
+  assert_ours
   keep_up
 }
 
@@ -154,14 +171,16 @@ issue_passwords() {
   )
   chmod 600 "$LOGINS" "$LIST"
   digest=$(printf %s "$PIN_PEPPER" | sha256sum | cut -d' ' -f1)
-  (cd "$APP" && VITE_SUPABASE_URL="$API" SUPABASE_SERVICE_ROLE_KEY="$SERVICE" \
+  (cd "$APP" && VITE_SUPABASE_URL="$API" SUPABASE_SERVICE_ROLE_KEY="$SERVICE" PIN_PEPPER="$PIN_PEPPER" \
     node scripts/issue-passwords.mjs --project local --pepper-sha256 "$digest" --list "$LIST" --out "$LOGINS")
 }
 
 reset_data() {
+  guard_clone
   load_secrets
   stack_env
-  sb db reset --no-seed
+  assert_ours
+  sb_secrets db reset --no-seed
   node_env
   (cd "$APP" && VITE_SUPABASE_URL="$API" SUPABASE_SERVICE_ROLE_KEY="$SERVICE" node scripts/create-logins.mjs --project local)
   psql_db "select private.seed_cars() where not exists (select 1 from public.cars);
@@ -200,8 +219,11 @@ build() {
 
 # Never a hosted Supabase project address, the live project or a loopback API address in what is served. A bare
 # supabase.co is not enough: supabase-js itself lists `*.supabase.co`, so the guard looks for a real host before it.
+# grep says 1 only when it read everything and found nothing: a match (0) or a read error (2) both abort.
 build_guard() {
-  if grep -rlE "[a-z0-9][a-z0-9-]*\.supabase\.(co|in)|$LIVE_REF|127\.0\.0\.1:5" "$1"; then die "ABORT: a Supabase or loopback address is in the build"; fi
+  local found=0
+  grep -rliE "[a-z0-9][a-z0-9-]*\.supabase\.(co|in)|$LIVE_REF|127\.0\.0\.1:5" "$1" || found=$?
+  [ "$found" = 1 ] || die "ABORT: a Supabase or loopback address is in the build (or it could not be read)"
 }
 
 serve() {
@@ -216,7 +238,10 @@ server {
   location / { add_header Cache-Control "no-cache"; try_files \$uri /index.html; }
   location /assets/ { add_header Cache-Control "public, max-age=31536000, immutable"; try_files \$uri =404; }
   # The API under the page's own address, only ever to this copy's gateway on loopback. A client's CF-Connecting-IP is
-  # dropped, so nobody picks their own sign-in bucket: every tester is in the shared unknown-address one, as designed.
+  # dropped, so through this port every tester is in the shared unknown-address sign-in bucket, as designed. This holds
+  # only here: the gateway (55321) and database (55322) ports are reachable on the home and remote-access networks too,
+  # where a caller can send their own header and pick a bucket, and the database takes the stack's default local
+  # password. Accepted for made-up data (no firewall rule).
   location ~ ^/(auth|rest|functions|storage|realtime)/v1/ {
     proxy_pass $API;
     proxy_http_version 1.1;
@@ -242,7 +267,7 @@ refresh() {
   git -C "$APP" fetch -q origin
   git -C "$APP" rev-parse -q --verify "origin/$br^{commit}" >/dev/null || die "no branch $br in the checks repo (push it there first)"
   git -C "$APP" reset -q --hard "origin/$br"
-  git -C "$APP" clean -qfd
+  git -C "$APP" clean -qfdx -e node_modules
   # Carry on with the branch's own copy of this script, so a change to it takes effect in this same refresh.
   if [ -z "${LIVELIKE_CHECKED_OUT:-}" ] && [ -f "$APP/scripts/livelike.sh" ]; then
     LIVELIKE_CHECKED_OUT=1 exec bash "$APP/scripts/livelike.sh" refresh "$br"
@@ -253,7 +278,7 @@ refresh() {
   stack_env
   deps
   if [ -s "$LOGINS" ]; then
-    sb migration up || { echo "The migrations did not apply cleanly; resetting the data."; reset_data; }
+    sb_secrets migration up || { echo "The migrations did not apply cleanly; resetting the data."; reset_data; }
   else
     reset_data
   fi
@@ -277,6 +302,7 @@ status() {
 remove() {
   [ "${1:-}" = --yes ] || die "remove deletes the copy's data, clone, build and web container: run remove --yes"
   docker rm -f "$WEB" >/dev/null 2>&1 || true
+  if docker inspect "$DB" >/dev/null 2>&1; then assert_ours; fi
   "$SUPABASE" stop --project-id "$PROJECT" --no-backup || true
   rm -rf "$ROOT"
   rm -f "$LOGINS" "$LIST"
