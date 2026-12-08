@@ -10,7 +10,7 @@ import { OFFICE_NAME_PROBLEM } from '../domain/permissions.ts'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
 import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
-import { createDemoStore, DEMO_KEY, DemoRefusal } from './demoStore.ts'
+import { createDemoStore, DEMO_KEY, DemoRefusal, LAYOUT_HISTORY_KEEP } from './demoStore.ts'
 import { CARS, CHARLIE_HISTORY, DEMO_PASSWORD, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import { TempPasswordLive, type AppState, type TaskDraft } from './store.ts'
 
@@ -438,6 +438,19 @@ describe('layout history (Phase 28)', () => {
     await admin.saveYardLayout(ADMIN.id, { ...moorhouse(before), name: 'KP yard' })
     expect((await admin.layoutHistory('rosie')).rows.map((r) => r.who)).toEqual(['Office'])
     expect((await admin.layoutHistory(ADMIN.id)).rows.map((r) => r.who)).toEqual([`${ADMIN.name} (KP)`])
+  })
+
+  it('keeps only the newest LAYOUT_HISTORY_KEEP entries of a yard, as save_yard_layout does; its log rows and other yards stay', async () => {
+    const start = await store.load()
+    await store.saveYardLayout('rj', { ...layoutOf(start, 'st-david'), name: 'St David kept' })
+    let state = start
+    for (let n = 1; n <= LAYOUT_HISTORY_KEEP + 1; n++) state = await store.saveYardLayout('rj', { ...moorhouse(state), name: `Yard ${n}` })
+    const kept = (yardId: string) => state.log.filter((e) => e.layout?.yardId === yardId)
+    expect(kept('moorhouse')).toHaveLength(LAYOUT_HISTORY_KEEP)
+    expect(kept('moorhouse').map((e) => e.layout!.after.yard)).not.toContain('Yard 1')
+    expect(kept('moorhouse').at(-1)!.layout!.after.yard).toBe(`Yard ${LAYOUT_HISTORY_KEEP + 1}`)
+    expect(kept('st-david')).toHaveLength(1)
+    expect(state.log.filter((e) => e.action === 'yard_edited')).toHaveLength(LAYOUT_HISTORY_KEEP + 2)
   })
 
   it('a turned-off login reads nothing', async () => {

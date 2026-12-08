@@ -111,8 +111,23 @@ export function bayNameProblem(slots: Slot[]): string | null {
     const other = slots.find((o) => o.code !== b.code && o.code.toLowerCase() === b.name.toLowerCase())
     if (other) return `Another bay in this yard has the code ${other.code}. Pick another name.`
   }
+  if (named.some((b) => b.name.toLowerCase() !== b.code.toLowerCase() && looksLikeCode(b.name))) return 'That name looks like a bay code. Pick another name.'
   return null
 }
+
+/**
+ * A bay code is one section letter (always exactly one, A to Z), up to two row digits, a hyphen and one or two bay digits: M1-2, M12-34, L-3.
+ * A name shaped like one, with I, i and l read as 1, O and o as 0, a macron vowel as its plain vowel, and spaces round the hyphen, would read
+ * as a bay on the map (Ml-2, M1 - 2). A word of two or more letters before the number (Front-1) can't be a code. As save_yard_layout and
+ * the slots_name_not_code_like rule.
+ */
+const CODE_LIKE = /^[a-z] *[0-9ilo]{0,2} *- *[0-9ilo]{1,2}$/
+const looksLikeCode = (name: string) => CODE_LIKE.test(name.normalize('NFD').replace(/̄/g, '').toLowerCase())
+
+/** Controls (C0, DEL, C1), zero-width and direction marks, word joiners and the byte-order mark: as save_yard_layout. */
+const HIDDEN = /[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/
+const hasHidden = (name: string) => HIDDEN.test(name.normalize('NFKC'))
+const HIDDEN_WORDS = "Names can't have hidden characters."
 
 export function removeSection(layout: YardLayout, sectionId: string): YardLayout {
   return {
@@ -181,8 +196,10 @@ export const moveFirst = (car: Car): string => `Move ${car.rego} out of bay ${ca
 /** The first thing stopping a save, in the editor's words, or null when the layout is good to save. */
 export function layoutProblem(layout: YardLayout, cars: Car[]): string | null {
   if (!layout.name.trim()) return 'Give the yard a name.'
+  if (hasHidden(layout.name)) return HIDDEN_WORDS
   for (const s of layout.sections) {
     if (!s.name.trim()) return 'Give every section a name.'
+    if (hasHidden(s.name)) return HIDDEN_WORDS
     if (!/^[A-Z]$/.test(s.prefix)) return 'A section letter is one capital letter, A to Z.'
     if (s.prefix === FENCE && s.rows !== 1) return `The fence (${FENCE}) is a single line of bays.`
     if (!(s.rows >= 1 && s.rows <= MAX_ROWS && s.bays >= 1 && s.bays <= MAX_BAYS))

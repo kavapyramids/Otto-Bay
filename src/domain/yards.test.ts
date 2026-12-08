@@ -151,6 +151,16 @@ describe('layout rules', () => {
     expect(layoutProblem(setSection(layout(), { ...middle, bays: 41 }), [])).toBe('Middle rows needs 1 to 20 rows and 1 to 40 bays a row.')
     expect(layoutProblem(setSection(layout(), { ...fence, rows: 2 }), [])).toBe('The fence (L) is a single line of bays.')
   })
+
+  it("yard and section names can't have hidden characters (controls, zero-width, direction marks), as save_yard_layout", () => {
+    const words = "Names can't have hidden characters."
+    for (const bad of ['Yard​', 'Ya\u0007rd', 'Yard\t', 'Ya\u007Frd', 'Ya\u0085rd', 'Ya‎rd', '‮Yard', 'Ya⁦rd', '﻿Yard']) {
+      expect(layoutProblem({ ...layout(), name: bad }, [])).toBe(words)
+      expect(layoutProblem(setSection(layout(), { ...middle, name: bad }), [])).toBe(words)
+    }
+    expect(layoutProblem({ ...layout(), name: ' Whānau yard ' }, [])).toBeNull()
+    expect(layoutProblem(setSection(layout(), { ...middle, name: 'Ｗash rows' }), [])).toBeNull()
+  })
 })
 
 describe('sections may not overlap (Phase 25)', () => {
@@ -331,7 +341,37 @@ describe('bay names (Phase 28): a label only, the code stays the bay', () => {
   it("a name can't be another bay's code in the yard, in any case; its own code is fine", () => {
     expect(layoutProblem(named(layout(), { 'M1-1': 'm1-2' }), [])).toBe('Another bay in this yard has the code M1-2. Pick another name.')
     expect(layoutProblem(named(layout(), { 'M1-1': 'L-3' }), [])).toBe('Another bay in this yard has the code L-3. Pick another name.')
-    expect(layoutProblem(named(layout(), { 'M1-1': 'M1-1', 'L-1': 'R1-1' }), [])).toBeNull()
+    expect(layoutProblem(named(layout(), { 'M1-1': 'M1-1', 'M1-2': 'm1-2' }), [])).toBeNull()
+    // A code no bay in the yard has is still shaped like one (below).
+    expect(layoutProblem(named(layout(), { 'M1-1': 'M1-1', 'L-1': 'R1-1' }), [])).toBe('That name looks like a bay code. Pick another name.')
+  })
+
+  describe('a name shaped like a bay code is refused (Phase 28 review)', () => {
+    const words = 'That name looks like a bay code. Pick another name.'
+    // A code is one letter, up to two row digits, a hyphen and one or two bay digits (M1-2, M12-34, L-3). I, i and l read as 1, O and o as 0.
+    it.each(['Ml-2', 'MI-2', 'mi-2', 'MO-1o', 'Ol-12', 'Al-1', 'Lo-1', 'R1-1', 'Z9-9', 'A-1', 'x-l', 'M1 - 2', 'B 1-2', 'M12-34'])('%s', (bad) => {
+      expect(layoutProblem(named(layout(), { 'M1-1': bad }), [])).toBe(words)
+    })
+
+    it('a macron vowel reads as its plain vowel: Āl-2 and Mī-2 look like codes', () => {
+      expect(layoutProblem(named(layout(), { 'M1-1': 'Āl-2' }), [])).toBe(words)
+      expect(layoutProblem(named(layout(), { 'M1-1': 'Mī-2' }), [])).toBe(words)
+      expect(layoutProblem(named(layout(), { 'M1-1': 'Tāne-1' }), [])).toBeNull()
+    })
+
+    it('a word of two or more letters before the number is fine: no section letter is longer than one', () => {
+      for (const ok of ['Wash', 'Bay 12', 'Front-1', 'Row-12', 'AB-12', 'Lot-1', 'Pool-1', 'Bay 7 - A', 'A1', 'M12', 'M1-2a', 'M1-234'])
+        expect(layoutProblem(named(layout(), { 'M1-1': ok }), [])).toBeNull()
+    })
+
+    it("a bay's own code, in any case, is still fine; a look-alike of it is not", () => {
+      expect(layoutProblem(named(layout(), { 'M1-1': 'm1-1' }), [])).toBeNull()
+      expect(layoutProblem(named(layout(), { 'M1-1': 'Ml-1' }), [])).toBe(words)
+    })
+
+    it("another bay's real code keeps its own words, which name the bay", () => {
+      expect(layoutProblem(named(layout(), { 'M1-1': 'm1-2' }), [])).toBe('Another bay in this yard has the code M1-2. Pick another name.')
+    })
   })
 
   it('a name problem is reported before a car in the way, as the database does', () => {

@@ -29,6 +29,16 @@ const SETUP_KEY = `${DEMO_KEY}-setup`
 
 export { DemoRefusal, type DemoLogins } from './demoLogins.ts'
 
+/** Layout history entries kept per yard, as save_yard_layout keeps 200: a save past it drops that yard's oldest. The log rows stay. */
+export const LAYOUT_HISTORY_KEEP = 200
+
+/** The state with only the newest LAYOUT_HISTORY_KEEP layout entries of one yard; older ones lose their before and after. */
+function keepNewestLayouts(state: AppState, yardId: string): AppState {
+  const mine = state.log.flatMap((e, i) => (e.layout?.yardId === yardId ? [i] : []))
+  const drop = new Set(mine.slice(0, Math.max(0, mine.length - LAYOUT_HISTORY_KEEP)))
+  return drop.size ? { ...state, log: state.log.map((e, i) => (drop.has(i) ? { ...e, layout: undefined } : e)) } : state
+}
+
 const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }
 
 /** One person's stored profile, with the defaults for anything not stored (profiles saved before the alert switches have none). */
@@ -459,7 +469,8 @@ export function createDemoStore(
       // Every save is logged, as save_yard_layout does; one that changed something keeps the yard before and after.
       const before = layoutSnapshot(layoutOf(state, layout.yardId))
       const after = layoutSnapshot(layoutOf(next, layout.yardId))
-      return write(withLog(next, staffId, 'yard_edited', sameSnapshot(before, after) ? {} : { layout: { yardId: layout.yardId, before, after } }))
+      if (sameSnapshot(before, after)) return write(withLog(next, staffId, 'yard_edited', {}))
+      return write(keepNewestLayouts(withLog(next, staffId, 'yard_edited', { layout: { yardId: layout.yardId, before, after } }), layout.yardId))
     },
 
     async addTaskPhotos(staffId, taskId, blobs) {
