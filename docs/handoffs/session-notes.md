@@ -1,34 +1,37 @@
 # Ottobay (formerly Groomers Bay): decisions, direction and plans
 
-The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 8 Dec 2026, end of Phase 26's build, for a fresh chat (see "8 Dec 2026, end of the chat", which is the newest and wins); before that, 8 Dec 2026 with Phase 27 live and the no-testing-on-live rule (see "8 Dec 2026: Phase 27 is live"); before that, 4 Dec 2026, with Karlos's Phase 27 decisions (see "4 Dec 2026, later"); before that, after Phase 24 went live and the Phase 25 PR opened (see "4 Dec 2026"). Before that: 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
+The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 8 Dec 2026, after Phase 26 went live (see "8 Dec 2026, end of the chat" and its "Live state", which are the newest and win; the section is a fresh-chat brief written before the merge, and its Phase 26 lines are updated here); before that, 8 Dec 2026, end of Phase 26's build, for a fresh chat; before that, 8 Dec 2026 with Phase 27 live and the no-testing-on-live rule (see "8 Dec 2026: Phase 27 is live"); before that, 4 Dec 2026, with Karlos's Phase 27 decisions (see "4 Dec 2026, later"); before that, after Phase 24 went live and the Phase 25 PR opened (see "4 Dec 2026"). Before that: 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
 ## 8 Dec 2026, end of the chat: where things stand for a fresh chat (newest; where it differs from anything below, this wins)
-Karlos is moving to a new chat because this one is too long. Read this section, then `loop-advisor-fable.md` (its "Where we are" part is stale, from 29 Nov; this section replaces it) and `phase-28-plus.md`.
+Karlos is moving to a new chat because this one is too long. Read this section, then `loop-advisor-fable.md` (its "Where we are" now points here) and `phase-28-plus.md`.
 
 ### Live state
-- **`main` is at `69e8894`** and holds Phases 1 to 25 and 27. Phase 19 (native apps) was never built.
-- **Phase 26 (Calendar month grid, plus "staff see Office for the admin's actions") is built on `phase-26-calendar`, tip: see `git log`, and is NOT pushed, merged or live.** No PR yet. Detail, checks and rollback: `phase-26.md`.
-- **Live Edge Functions:** `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v16, `send-alerts` v20.
+- **`main` is at `43bf29781f4a3cef712bc7fcb6500298ccb1aa30`** (merge of PR #50) and holds Phases 1 to 27 (25, 26 and 27 live). Phase 19 (native apps) was never built.
+- **Phase 26 (Calendar month grid, plus "staff see Office for the admin's actions") is merged (PR #50, `43bf297`) and LIVE since 8 Dec 2026 (about 00:22 to 00:37 UTC).** Detail, checks and rollback: `phase-26.md` ("Phase 26 done").
+- **Live Edge Functions:** `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v17, `send-alerts` v21.
+- **Phase 26's migration** `admin_actions_hidden` is recorded on live as version `20261208002413` (the file is `20261215000000`; MD5 `f26fb3caed26bc9079076197a300c39a`, 10,649 bytes). Live has 3 cron jobs now (`remove-old-board-pings` is one).
+- **Production deployment** `dpl_BS4pNewvy9qDZGtvDZXQHWEd7Lx5` (sha `43bf297`, READY); the rollback target is the previous `dpl_CX1C1SxqVcdEPo16iHVUjiNzHX4s`.
+- **The next migration must be named after `20261215000000`.**
+- **This notes commit** sits on the local branch `phase-28` (worktree `.claude/worktrees/phase-28`), unpushed, and rides in the Phase 28 PR.
 - **Phase 27's migration** is recorded on live as version `20261204173506` (name `password_sign_in`; the file is `20261214000000`).
 - **Production is deployed by hand** through the Vercel connector (the free plan blocks git deploys of `karlos-h` commits), so a red Vercel check on a PR is expected, not a failure.
 - **Live data:** no jobs and no cars. History has 13 rows, all real set-up.
 
-### Phase 26 steps still open (in order; each needs Karlos's OK by name; details in `phase-26.md`, "Live steps" and "Rollback")
-New chat: tick each box here as it is done.
-- [ ] 1. Push the branch and open the PR (ask Karlos first). Title `PR #<n> - Phase 26: ...`.
-- [ ] 2. Merge when CI is clean and green (his standing words: "merge when clean and green"). The red Vercel check is expected.
-- [ ] 3. Supabase MCP `apply_migration` `admin_actions_hidden` (`20261215000000_admin_actions_hidden.sql`; check MD5 and byte count first; note the live version for the rollback).
-- [ ] 4. Redeploy `send-alerts`, then `forgot-pin` (Supabase MCP; never between 03:55 and 06:00 UTC).
-- [ ] 5. Production deploy of `main` through the Vercel MCP (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, production). The migration must be live first.
-- [ ] 6. Signed-out checks: `/`, `/office`, `/groomer` and `/calendar` load. Signed-in checks are Karlos's.
-- [ ] 7. Write "Phase 26 done" in `phase-26.md`, update this file and `CHANGELOG.md`, then ask Karlos to compact or start fresh.
+### Phase 26 steps (all done 8 Dec 2026, each with Karlos's OK; details in `phase-26.md`, "Phase 26 done")
+- [x] 1. Push the branch and open the PR (PR #50). Title `PR #<n> - Phase 26: ...`.
+- [x] 2. Merged (`43bf297`) when CI was clean and green (his standing words: "merge when clean and green"). The red Vercel check is expected.
+- [x] 3. Applied through the Supabase connector (live version `20261208002413`): `apply_migration` `admin_actions_hidden` (`20261215000000_admin_actions_hidden.sql`; check MD5 and byte count first; note the live version for the rollback).
+- [x] 4. Redeployed `send-alerts` v21, then `forgot-pin` v17 (Supabase MCP; never between 03:55 and 06:00 UTC).
+- [x] 5. Production deploy of `main` through the Vercel MCP (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, production). The migration must be live first.
+- [x] 6. Signed-out checks: `/`, `/office` and `/groomer` return 200. Signed-in checks (the Calendar, "Office" naming, live board pings in a browser) were NOT done on live (no testing on live) and neither Edge Function was called; they were covered by dev-server tests only. Signed-in checks are Karlos's.
+- [x] 7. "Phase 26 done" is in `phase-26.md`; this file and `CHANGELOG.md` are updated. Next: ask Karlos to compact or start fresh.
 
 ### 8 Dec 2026 events
 - Karlos asked for test data on live to be cleared. A read-only count found no jobs or cars on live, only 9 history rows from a 5 Dec car test (made-up rego). They were deleted with his confirmation. Live history now has 13 rows, all real set-up. His job tests had run on a browser-only test copy, not on live.
 
 ### Decisions made 8 Dec
 - **No testing on the live site.** Test on the dev server's test copies (browser storage only). A full test copy with its own database was offered, not agreed: ask before building it.
-- **Karlos approved the Phase 26 push and PR, and the merge once it is clean and green** (8 Dec 2026: "I think phase 26 is ready for a push ... and we can go ahead with that. Once it's clean and green, we can merge to main."). Live steps still need his OK by name.
+- **Karlos approved the Phase 26 push, PR and merge once clean and green** (8 Dec 2026: "I think phase 26 is ready for a push ... and we can go ahead with that. Once it's clean and green, we can merge to main."), then the three live steps ("Yes, run all three"). All done.
 - **The queue after Phase 26 is decided** (map editor rework, sign-in tidy, forgot password by email, a second test copy with a real database, an in-app banner for admin-sent jobs; native apps on the back burner). Work continues in a new chat from `phase-28-plus.md`, which holds the queue, how he wants the work run, and the points still to confirm with him.
 - **Staff see "Office" for what the admin login did.** Only the admin login sees its own actions, including actions on staff logins (temporary passwords, PIN resets, unlocks); a general manager does not. Accepted risk: Karlos was asked twice and answered "admin only". The admin's name is hidden, not secret (ids stay readable in the database).
 

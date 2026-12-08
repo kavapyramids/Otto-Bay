@@ -1,11 +1,12 @@
 # Phase 28 plus handoff (starting brief for a fresh chat)
 
-Written 8 Dec 2026 at the end of the chat that built Phases 24 to 27 and Phase 26's branch. This file covers Phase 28 AND the phases after it. It is a living queue: see section C. Nothing in section D is built yet.
+Written 8 Dec 2026 at the end of the chat that built Phases 24 to 27 and Phase 26; updated after Phase 26 went live. This file covers Phase 28 AND the phases after it. It is a living queue: see section C. Nothing in section D is built yet.
 
 ## A. Start here
-1. Read `docs/handoffs/loop-advisor-fable.md` (the advisor loop; its "Where we are" and "The queue" parts are stale, its rules apply), then `docs/handoffs/session-notes.md` (top section "8 Dec 2026, end of the chat"), then this file, then `CLAUDE.md`.
-2. **First job: finish Phase 26.** Tick off whatever is still unticked in the session notes checklist (detail and rollback in `phase-26.md`). If its PR is not merged, merge it when it is clean and green (Karlos has approved that). Then each live step (migration, `send-alerts` and `forgot-pin` redeploys, production deploy, signed-out checks) is approved by Karlos by name, one at a time.
-3. Then plan Phase 28 from the queue in section D, show Karlos the plan in plain English, and **wait for his go-ahead before any building.**
+1. Read `docs/handoffs/loop-advisor-fable.md` (the advisor loop; its rules apply, its "The queue from here" part is history), then `docs/handoffs/session-notes.md` (top section "8 Dec 2026, end of the chat"), then this file, then `CLAUDE.md`.
+2. **Phase 26 is merged (PR #50, `43bf297`) and live (8 Dec 2026). Nothing is left over from it.** Detail: `phase-26.md`, "Phase 26 done".
+3. **First job: plan Phase 28** from the queue in section D, show Karlos the plan in plain English, and **wait for his go-ahead before any building.**
+4. Work continues on the local branch `phase-28` in the worktree `.claude/worktrees/phase-28` (cut from `main` at `43bf297`; rename the branch once the phase's scope is named, if wanted). It is unpushed and carries the Phase 26 docs commit, which rides in the Phase 28 PR.
 
 ## B. How Karlos wants the work run
 His words, 8 Dec 2026: "continue to act like an advisor, allocating tasks and jobs to different models based on the complexity of the task, where cheaper models handle easier and simple tasks and more expensive models handle more complex tasks. And you oversee and oversight every sub-agent. They come back to you with their work and you review it and only step in when you need to."
@@ -78,6 +79,6 @@ Native apps: the Phase 19 plan in `loop-phases-12-19.md`, on standby, followed b
 ## E. Constraints that carry over
 - **Migrations:** the next one is named after `20261215000000`. Applied and merged migrations are frozen: never edit one, add a new one. Pure ASCII (use `chr()`); compare MD5 and byte count before applying; live stamps its own version, so note it for the rollback. Not written to be run twice.
 - **Live steps:** Supabase and Vercel connectors only, each with Karlos's OK by name. **Never deploy `forgot-pin` between 03:55 and 06:00 UTC.** Never deploy `main` while it expects an unapplied migration. `supabase/config.toml` is local only: never push it to live. New functions get no execute rights by default; grant what each needs.
-- **Live state at the time of writing:** `main` at `69e8894` (Phases 1 to 25 and 27) until Phase 26 merges; live functions `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v16, `send-alerts` v20 (Phase 26 redeploys the last two); live has no jobs and no cars, and 13 history rows, all real set-up. Production is deployed by hand through the Vercel connector, as `kavapyramids`, git source `kavapyramids/Groomers-Bay`.
+- **Where things stand (8 Dec 2026, after Phase 26 went live):** `main` at `43bf29781f4a3cef712bc7fcb6500298ccb1aa30` (Phases 1 to 27); live functions `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v17, `send-alerts` v21; Phase 26's migration is live as version `20261208002413`; production deployment `dpl_BS4pNewvy9qDZGtvDZXQHWEd7Lx5` (rollback target `dpl_CX1C1SxqVcdEPo16iHVUjiNzHX4s`); live has no jobs and no cars, and 13 history rows, all real set-up. Production is deployed by hand through the Vercel connector, as `kavapyramids`, git source `kavapyramids/Groomers-Bay`.
 - **Privacy:** never open `.env.local` or `*.local.md`. No secrets, PINs, keys, server host names or addresses, real emails or dealership names in the repo, commits or PRs. First names only; made-up regos; NZ spelling; plain hyphens. "Demo site" means the separate pitch site. Own app, never framed as built for one client. Karlos's admin PIN is never written anywhere.
 - **PR rules:** branch per phase, never on `main`; no attribution lines; PR title `PR #<n> - Phase <n>: <what it does>` (plain hyphen), set with `gh pr edit` once the number is known; the seven description sections from `CLAUDE.md`; a "Phase <n> done" note in the handoff.
