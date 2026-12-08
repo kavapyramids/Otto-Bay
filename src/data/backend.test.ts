@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { TOO_MANY_TRIES, USE_EMAIL, WRONG_PIN, demoAdmin, pickDataSource, pinAuth, signInError } from './backend.ts'
+import { TOO_MANY_TRIES, USE_EMAIL, WRONG_PIN, apiUrl, demoAdmin, pickDataSource, pinAuth, signInError } from './backend.ts'
 
 const keys = { VITE_SUPABASE_URL: 'https://x.supabase.co', VITE_SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_x' }
 
@@ -25,6 +25,29 @@ describe('pickDataSource (VITE_DATA_SOURCE)', () => {
   it('refuses supabase without its settings, and unknown values', () => {
     expect(() => pickDataSource({ VITE_DATA_SOURCE: 'supabase' })).toThrow(/needs VITE_SUPABASE_URL/)
     expect(() => pickDataSource({ ...keys, VITE_DATA_SOURCE: 'firebase' })).toThrow(/Unknown VITE_DATA_SOURCE/)
+  })
+})
+
+describe('apiUrl (VITE_SUPABASE_URL=same-origin)', () => {
+  const origin = 'http://192.0.2.10:3200'
+
+  it('same-origin means the address the page was opened on', () => {
+    expect(apiUrl('same-origin', origin)).toBe(origin)
+  })
+
+  it('any other value is returned unchanged', () => {
+    expect(apiUrl('https://x.supabase.co', origin)).toBe('https://x.supabase.co')
+    expect(apiUrl('http://127.0.0.1:54321', origin)).toBe('http://127.0.0.1:54321')
+    expect(apiUrl('Same-Origin', origin)).toBe('Same-Origin')
+  })
+
+  it('empty stays empty, so the demo store is still picked exactly as before', () => {
+    expect(apiUrl('', origin)).toBe('')
+    expect(pickDataSource({ VITE_SUPABASE_URL: apiUrl('', origin), VITE_SUPABASE_PUBLISHABLE_KEY: 'k' })).toBe('demo')
+  })
+
+  it('same-origin still counts as a Supabase setting', () => {
+    expect(pickDataSource({ VITE_SUPABASE_URL: 'same-origin', VITE_SUPABASE_PUBLISHABLE_KEY: 'k' })).toBe('supabase')
   })
 })
 

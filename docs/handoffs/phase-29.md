@@ -44,7 +44,7 @@ Written in plain English. Nothing below has been built yet, except where it says
 
 **One address for everything.** The copy's web server (an nginx container on port 3200) serves the app and also passes `/auth/v1`, `/rest/v1`, `/functions/v1`, `/storage/v1` and `/realtime/v1` (with the websocket upgrade) through to the test database's own gateway. So the app talks to whatever address it was opened on, whether that is the home network address or the private remote-access name, and there is only one address to know and no cross-origin rules. The web server strips any `CF-Connecting-IP` header a client sends (so nobody can pick their own sign-in bucket) and allows uploads up to 10 MB on the storage path.
 
-**App change (Job B, next).** A build value `VITE_SUPABASE_URL=same-origin` means "use the page's own origin". Any other value, or none, behaves exactly as before. This is the only change to `src/`.
+**App change (built 9 Dec 2026).** A build value `VITE_SUPABASE_URL=same-origin` means "use the page's own origin". Any other value, or none, behaves exactly as before. This is the only change to `src/data/backend.ts` (plus a comment in `src/vite-env.d.ts`); `apiUrl` is used in the one place the client is created, and nothing else in the app reads the address.
 
 **A second stack.** Its own folder on the dev server, a clone reset to the branch in progress, project id `ottobay-livelike`, ports: API 55321, database 55322, shadow database 55320, function inspector 55083. It starts without studio, imgproxy, mailpit, logflare, vector, postgres-meta and the pooler; realtime, storage and the function runtime stay. Its config differences are patched into that clone's `config.toml` after each reset and are never committed; the script aborts unless the patched project id reads back as `ottobay-livelike`. When the branch changes, `supabase migration up` keeps the data; if that fails, the script resets.
 
@@ -63,7 +63,7 @@ Written in plain English. Nothing below has been built yet, except where it says
 **Server size.** 4 cores, about 12 GB of memory free, plenty of disk. The stack idles at roughly 1 to 1.5 GB. The first start downloads about 2 to 3 GB of images.
 
 **To prove during the build:**
-- Production builds are unaffected by the app change: build with live-style values before and after the change and compare (Job B did this; see its result below once recorded).
+- Production builds are unaffected by the app change: build with live-style values before and after the change and compare. **Done 9 Dec 2026:** two unminified builds with the same dummy live-style values (a made-up `.invalid` address and a dummy publishable key) differed only in the new `apiUrl` function and the one `createClient` call that uses it; the stylesheet was identical, and the file name changed only because the script's content changed.
 - Turnstile's test keys work on plain http from a phone.
 - The function runtime comes back after a restart.
 - The seeding scripts and the functions agree on keys.
