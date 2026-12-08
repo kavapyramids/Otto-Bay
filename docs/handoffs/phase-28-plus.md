@@ -32,12 +32,14 @@ It covers Phase 28 onwards. When a phase finishes, mark it done here (date, PR, 
 ## D. The queue, as Karlos decided it on 8 Dec 2026
 Decided, except where marked "to confirm".
 
+Order changed by Karlos on 8 Dec 2026: Phase 28 is item 1 (in progress, `phase-28.md`); item 4 (the dev-server copy with a real database and working sign-in, a 'live-like' site to test on before anything goes to live) is next as Phase 29, ahead of items 2 and 3.
+
 ### 1. Map editor rework
 His words: no "More" button, "show everything all at once so people can see it"; "zoom out, zoom in, scroll across the map and adjust everything"; "make each section smaller or bigger"; "make things draggable and move around, make it more dynamic. Instead of having all of these buttons"; "click and drag or touch and drag, touch and hold".
 - Tapping an empty bay in the editor stays as it is now ("It looks good").
 - Tapping an empty bay on the map pops up an option to add a car, listing all cars, because a car already in the yard may be moved there.
 - Anyone who can edit the map can also rename bays and sections (his answer to manager-only bay renaming: "for the map anyone can edit it and put in the names as well").
-- **To confirm:** does "anyone" mean every role that can open the editor today (groomers, managers, general manager; not sales) or truly every role? Is one bay per arrow tap right? Should "Add photo" show on cars that have left the yard?
+- **Answered 8 Dec 2026** (full plan and decisions in `phase-28.md`): every role can edit the yard layout, sales included; moving and adding cars stays with groomers and the admin; the move arrows and steppers go; bay names are at most 10 characters and unique in a yard; "Add photo" stays on cars that have left the yard; a tap on an empty bay in the editor stays as now. Not answered, advisor's defaults: a dragged section snaps one bay at a time; on a phone the controls show when a section is selected.
 
 ### 2. Sign-in tidy
 - Hide "Reset PIN" for someone with no PIN; it shows again once they set one (needs a database read).
@@ -72,7 +74,7 @@ Native apps: the Phase 19 plan in `loop-phases-12-19.md`, on standby, followed b
 - Confirm the Auth hook (`public.refuse_password_sign_in`) is still on in the dashboard.
 
 ### Open small questions (from the session notes)
-- Map editor: tap on an empty bay selects its section only, or also marks the bay? One bay per arrow tap? "Add photo" on cars that have left? (Listed above under item 1.)
+- Answered 8 Dec 2026 (see item 1 and `phase-28.md`): the editor's empty-bay tap stays as now (selects the section and marks the bay); one bay per drag step is the advisor's default; "Add photo" stays on cars that have left the yard.
 - Hide "Reset PIN" for someone with no PIN (item 2).
 - Should the daily sign-in caps also cover email and PIN, and Change PIN (item 2)?
 

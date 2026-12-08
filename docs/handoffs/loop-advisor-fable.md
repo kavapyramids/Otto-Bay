@@ -79,20 +79,14 @@ Review agents that didn't write the code: `code-reviewer` (every phase), `securi
 
 ## Where we are
 Current state: `docs/handoffs/session-notes.md` (top section, "8 Dec 2026, end of the chat", and its Live state).
-The queue and next job: `docs/handoffs/phase-28-plus.md`. ("The queue from here" below is from 29 Nov and is history.)
+The queue and next job: `docs/handoffs/phase-28-plus.md`.
 
 ## The queue from here
-1. **Phase 13, admin login** (`phase-13.md`). Merged and live; only Karlos's `create-admin.mjs --new` run and first admin sign-in remain.
-2. **Emailed one-time sign-in code** (`email-code-sign-in.md`). Merged and live (PR #21, 28 Nov). Sends nothing until `groomersbay.com` and the Resend secrets exist.
-3. **Ottobay rebrand, then trial fixes (Karlos's order of 28 Nov).** The rebrand (PR #22 brand kit and PR #23 app rebrand) is merged into `main` at `665695a`; it comes before Phase 14. The rebrand is live (see `session-notes.md`). Eyad's trial fixes are parked until Karlos sends Eyad's list and the PR title (after Eyad's day on the iPad). This is its own piece of work, separate from Phase 13: its own branch from `main` and its own PR, even if Phase 13's PR is still open. Ask Karlos for Eyad's list and for the PR title, since `CLAUDE.md` only has the Phase and Docs formats. If a fix touches files Phase 13 changed, tell Karlos which PR should merge first.
-4. **Phases 14 to 19**, in order (Phases 14, 15 and 17 are live; Phase 16 is live but switched off; next is Phase 18): 14 calendar of booked jobs (live), 15 feedback (live), 16 car photos on notes (live, switched off until the paid plan), 17 clean-up and hardening, 18 car icons, 19 native apps. Each handoff is a draft, refreshed in step 3. `loop-phases-12-19.md` has each "done when".
-5. **One last clean-up week** after Phase 19, before the app is called finished. Plan it with Karlos when Phase 19 is merged.
+The queue now lives in `docs/handoffs/phase-28-plus.md`.
+Phases 13 to 18 and 20 to 27 are merged and live. Phase 19 (native apps) was never built and is on standby.
 
-## Phase 13: things that must not go wrong
-- **Karlos's admin PIN is never written anywhere:** no file, commit, command line, worker brief, PR or note. Never ask him to type it in chat. The login is made by a script that reads the PIN from a hidden prompt, and **Karlos runs it himself in his own terminal** after the migration is live and he has approved it. Give him the command; don't run it.
-- The `admin` role is set only from the database. Nobody at Miles can make, change, reset or turn off an admin login, and it never shows in Miles's staff lists, groomer columns, the "For" picker or the by-groomer report.
-- The role touches database functions and sign-in. An opus worker does the migration and the role checks, tests first. `security-reviewer` and `database-reviewer` are both required.
-- **Settle with Karlos before building:** can the admin login have a work email and use Forgot PIN? The safe default is no: `manage-staff`, `forgot-pin` and the Staff page refuse to reset, change or turn off an admin. The creation script needs `PIN_PEPPER` and its saved copy (`--pepper-sha256`), so remind Karlos to have them ready.
+## Standing rule from Phase 13
+- **Karlos's admin PIN is never written anywhere:** no file, commit, command line, worker brief, PR or note. Never ask him to type it in chat. He runs the admin script himself in his own terminal; give him the command, don't run it.
 
 ## When to stop and ask Karlos
 Ask once per stop, with every question together, then wait. Always stop for:
