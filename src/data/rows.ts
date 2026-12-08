@@ -3,6 +3,7 @@ import type { LockChoice, TaskChanges } from '../domain/queue.ts'
 import type { Car, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
 import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
+import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { Database } from './database.types.ts'
 import type { LogEntry, TaskDraft } from './store.ts'
 
@@ -97,6 +98,16 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   assignedTo: r.assigned_to,
   // A row from a database without the column (before Phase 14) is ready now, never booked.
   scheduledFor: r.scheduled_for ?? null,
+})
+
+/** One layout history entry. The snapshots are made by the database (private.yard_snapshot) in LayoutSnapshot's shape. */
+export const toLayoutChange = (r: Database['public']['Functions']['yard_layout_history']['Returns'][number]): LayoutChange => ({
+  id: r.id,
+  at: new Date(r.at).toISOString(),
+  who: r.who,
+  yardId: r.yard_id,
+  before: r.before as unknown as LayoutSnapshot,
+  after: r.after as unknown as LayoutSnapshot,
 })
 
 export const toLog = (r: Row<'task_log'>): LogEntry => ({

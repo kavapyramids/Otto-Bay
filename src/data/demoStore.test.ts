@@ -4,6 +4,7 @@ import sampleSql from '../../supabase/migrations/20261202000000_two_yards.sql?ra
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
+import { layoutChangeLines } from '../domain/layoutHistory.ts'
 import { ADMIN } from '../domain/fixtures.ts'
 import { OFFICE_NAME_PROBLEM } from '../domain/permissions.ts'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
@@ -399,6 +400,49 @@ describe('car status through the store', () => {
     const sold = cars.find((c) => c.status === 'sold')!
     const moved = await store.saveCar('eyad', { ...sold, yardId: null, slot: null, status: 'ready' })
     expect(statusOf(moved, sold.rego)).toBe('sold')
+  })
+})
+
+describe('layout history (Phase 28)', () => {
+  const moorhouse = (state: AppState) => layoutOf(state, 'moorhouse')
+  const fenceOf = (state: AppState) => state.sections.find((s) => s.yardId === 'moorhouse' && s.prefix === 'L')!
+
+  it('keeps a save that changed something, for every role to read, newest first, with what changed', async () => {
+    const before = await store.load()
+    await store.saveYardLayout('tracy', { ...addBay(moorhouse(before), fenceOf(before).id), name: 'Moorhouse display' })
+    const second = await store.load()
+    await store.saveYardLayout('eyad', removeBay(moorhouse(second), 'L-5'))
+    for (const reader of ['rosie', 'eyad', 'rj']) {
+      const { rows, more } = await store.layoutHistory(reader)
+      expect(rows.map((r) => r.who)).toEqual(['Eyad', 'Tracy'])
+      expect(more).toBe(false)
+    }
+    const [newest, oldest] = (await store.layoutHistory('rosie')).rows
+    expect(oldest).toMatchObject({ yardId: 'moorhouse' })
+    expect(layoutChangeLines(oldest.before, oldest.after)).toEqual(['Renamed the yard to Moorhouse display.', 'Added 1 bay to Left fence.'])
+    expect(layoutChangeLines(newest.before, newest.after)).toEqual(['Removed 1 bay from Left fence.'])
+    // The next page starts after the oldest entry shown.
+    expect((await store.layoutHistory('rosie', newest.id)).rows.map((r) => r.who)).toEqual(['Tracy'])
+  })
+
+  it('a save that changes nothing is still logged but keeps no history entry', async () => {
+    const before = await store.load()
+    const state = await store.saveYardLayout('rosie', moorhouse(before))
+    expect(state.log.at(-1)).toMatchObject({ staffId: 'rosie', action: 'yard_edited' })
+    expect((await store.layoutHistory('rosie')).rows).toEqual([])
+  })
+
+  it("the admin's saves read Office to everyone but the admin", async () => {
+    const admin = createDemoStore(storage, () => NOW, { admin: true })
+    const before = await admin.load()
+    await admin.saveYardLayout(ADMIN.id, { ...moorhouse(before), name: 'KP yard' })
+    expect((await admin.layoutHistory('rosie')).rows.map((r) => r.who)).toEqual(['Office'])
+    expect((await admin.layoutHistory(ADMIN.id)).rows.map((r) => r.who)).toEqual([`${ADMIN.name} (KP)`])
+  })
+
+  it('a turned-off login reads nothing', async () => {
+    await store.setStaffActive('rj', 'rosie', false)
+    await expect(store.layoutHistory('rosie')).rejects.toThrow('This login is turned off. Ask Tracy or RJ.')
   })
 })
 

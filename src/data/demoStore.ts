@@ -10,7 +10,8 @@ import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
 import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
-import { cleanBayName, layoutProblem } from '../domain/yards.ts'
+import { cleanBayName, layoutOf, layoutProblem } from '../domain/yards.ts'
+import { LAYOUT_HISTORY_PAGE, layoutSnapshot, sameSnapshot, type LayoutChange } from '../domain/layoutHistory.ts'
 import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
@@ -194,9 +195,9 @@ export function createDemoStore(
     state: AppState,
     staffId: string,
     action: LogEntry['action'],
-    ids: { taskId?: string | null; rego?: string | null; note?: string | null; targetId?: string | null },
+    ids: { taskId?: string | null; rego?: string | null; note?: string | null; targetId?: string | null; layout?: LogEntry['layout'] },
   ): AppState {
-    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null, ...(ids.targetId ? { targetId: ids.targetId } : {}) }
+    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null, ...(ids.targetId ? { targetId: ids.targetId } : {}), ...(ids.layout ? { layout: ids.layout } : {}) }
     return { ...state, log: [...state.log, entry] }
   }
 
@@ -455,7 +456,10 @@ export function createDemoStore(
           return { ...s, yardId: layout.yardId, ...(clean ? { name: clean } : {}) }
         })],
       }
-      return write(withLog(next, staffId, 'yard_edited', {}))
+      // Every save is logged, as save_yard_layout does; one that changed something keeps the yard before and after.
+      const before = layoutSnapshot(layoutOf(state, layout.yardId))
+      const after = layoutSnapshot(layoutOf(next, layout.yardId))
+      return write(withLog(next, staffId, 'yard_edited', sameSnapshot(before, after) ? {} : { layout: { yardId: layout.yardId, before, after } }))
     },
 
     async addTaskPhotos(staffId, taskId, blobs) {
@@ -543,6 +547,19 @@ export function createDemoStore(
       const rows = historyRows(state.tasks, logFor(state, staffId), state.log).filter((r) => matchesHistory(r, query))
       const start = page * HISTORY_PAGE
       return { rows: rows.slice(start, start + HISTORY_PAGE), more: rows.length > start + HISTORY_PAGE }
+    },
+
+    // Every role reads every entry, the admin's too, named as the reader may see it ("Office"), as yard_layout_history does.
+    // An entry's id is its place in the log, which only grows.
+    async layoutHistory(staffId, before) {
+      const state = read()
+      actor(state, staffId)
+      const name = nameFor(state, staffId)
+      const all = state.log
+        .flatMap((e, i): LayoutChange[] => (e.layout ? [{ id: i + 1, at: e.at, who: name(e.staffId), yardId: e.layout.yardId, before: e.layout.before, after: e.layout.after }] : []))
+        .reverse()
+      const older = before === undefined ? all : all.filter((c) => c.id < before)
+      return { rows: older.slice(0, LAYOUT_HISTORY_PAGE), more: older.length > LAYOUT_HISTORY_PAGE }
     },
 
     async carStatusLog(rego, staffId) {

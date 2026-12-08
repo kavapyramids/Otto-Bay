@@ -273,6 +273,40 @@ describe('bay names (Phase 28): a label only, the code stays the bay', () => {
       expect(layoutProblem(named(layout(), { 'M1-1': bad }), [])).toBe(words)
   })
 
+  describe('Maori macron vowels (Karlos, 8 Dec 2026)', () => {
+    const lower = '\u0101\u0113\u012B\u014D\u016B'
+    const upper = '\u0100\u0112\u012A\u014C\u016A'
+
+    it('are letters a name may have, upper or lower case; other accented letters stay refused', () => {
+      expect(layoutProblem(named(layout(), { 'M1-1': `Wh${lower[0]}nau`, 'M1-2': upper, 'L-1': lower[3] + lower[4] }), [])).toBeNull()
+      for (const bad of ['Caf\u00E9', '\u00E4', '\u0103', '\u0233', '\u0101\u0301'])
+        expect(layoutProblem(named(layout(), { 'M1-1': bad }), [])).toBe('Bay names can only have letters, numbers, spaces and hyphens.')
+    })
+
+    it('a vowel typed with a combining macron is saved as the one character', () => {
+      expect(cleanBayName('Wha\u0304nau')).toBe('Wh\u0101nau')
+      expect(cleanBayName('O\u0304')).toBe('\u014C')
+      expect(layoutProblem(named(layout(), { 'M1-1': 'Wha\u0304nau' }), [])).toBeNull()
+    })
+
+    it('count as one character each towards the 10', () => {
+      expect([...lower, ...upper].every((c) => c.length === 1)).toBe(true)
+      expect(layoutProblem(named(layout(), { 'M1-1': lower + upper }), [])).toBeNull()
+      expect(layoutProblem(named(layout(), { 'M1-1': `${lower}${upper}a` }), [])).toBe('A bay name can be at most 10 characters.')
+      // Ten vowels typed with combining macrons are ten characters once composed.
+      expect(layoutProblem(named(layout(), { 'M1-1': 'a\u0304'.repeat(10) }), [])).toBeNull()
+    })
+
+    it('count as the letter a name needs', () => {
+      expect(layoutProblem(named(layout(), { 'M1-1': `1 ${upper[1]}` }), [])).toBeNull()
+    })
+
+    it('upper and lower case are the same name', () => {
+      expect(layoutProblem(named(layout(), { 'M1-1': `T${lower[0]}ne`, 'M1-2': `T${upper[0]}NE` }), [])).toBe(`Another bay in this yard is already called T${lower[0]}ne.`)
+      expect(layoutProblem(named(layout(), { 'M1-1': `T${lower[0]}ne`, 'M1-2': 'Tane' }), [])).toBeNull()
+    })
+  })
+
   it('a name needs at least one letter, so a bay named "3" is never read as bay 3 (checked after the characters)', () => {
     const words = 'A bay name needs at least one letter.'
     for (const bad of ['3', '12', '--', ' - ', '1-2', '1234567890'])

@@ -198,6 +198,49 @@ select is(pg_temp.bay_name('st-david', 'M1-2'), 'Dry', 'no-break spaces round a 
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Bay 7 - A"}')),
   'ok', 'letters, numbers, spaces and hyphens are fine');
 
+-- 6a. The Maori macron vowels are letters (Karlos, 8 Dec 2026): chr(256) 274 298 332 362 upper, chr(257) 275 299 333
+-- 363 lower. Other accented letters stay refused.
+create function pg_temp.macrons() returns text language sql as $$
+  select chr(256) || chr(274) || chr(298) || chr(332) || chr(362) || chr(257) || chr(275) || chr(299) || chr(333) || chr(363);
+$$;
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'Wh' || chr(257) || 'nau', 'M1-2', substr(pg_temp.macrons(), 1, 5)))),
+  'ok', 'macron vowels, lower and upper case, are fine');
+select is(pg_temp.bay_name('st-david', 'M1-1'), 'Wh' || chr(257) || 'nau', 'a lower-case macron vowel is saved');
+select is(pg_temp.bay_name('st-david', 'M1-2'), substr(pg_temp.macrons(), 1, 5), 'upper-case ones are saved');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'Wha' || chr(772) || 'nau'))),
+  'ok', 'a vowel with a combining macron');
+select is(pg_temp.bay_name('st-david', 'M1-1'), 'Wh' || chr(257) || 'nau', 'is saved as the one macron vowel (NFKC)');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', pg_temp.macrons()))),
+  'ok', 'ten macron vowels are ten characters, not twenty bytes');
+select is(length(pg_temp.bay_name('st-david', 'M1-1')), 10, 'all ten are saved');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', repeat('a' || chr(772), 10)))),
+  'ok', 'ten vowels typed with combining macrons are ten characters once composed');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', pg_temp.macrons() || 'a'))),
+  'P0001: A bay name can be at most 10 characters.', 'eleven characters with macron vowels is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', '1 ' || chr(275)))),
+  'ok', 'a macron vowel is the letter a name needs');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'B' || chr(259) || 'y'))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'an a with a breve is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'B' || chr(563)))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a y with a macron is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', chr(257) || chr(769)))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a macron vowel with another accent on it is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'T' || chr(257) || 'ne', 'M1-2', 'T' || chr(256) || 'NE'))),
+  'P0001: Another bay in this yard is already called T' || chr(257) || 'ne.', 'an upper and a lower macron vowel are the same name');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'T' || chr(257) || 'ne', 'M1-2', 'Tane'))),
+  'ok', 'a macron vowel and the plain vowel are different names');
+
 -- 6b. An app from before Phase 28 sends no "name" key: each bay keeps its saved name. A null name clears it. -------
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash", "M1-2": "Dry"}')),
   'ok', 'two names');
@@ -300,6 +343,21 @@ select throws_ok($$update public.slots set name = 'wash' where yard_id = 'st-dav
 update public.slots set name = null where yard_id = 'moorhouse';
 select lives_ok($$update public.slots set name = 'wash' where yard_id = 'moorhouse' and code = 'M1-2'$$,
   'the table allows the name in another yard');
+set constraints public.slots_name_unique deferred;
+
+-- The table folds the macron vowels' case too, and takes no other accent.
+update public.slots set name = null where yard_id = 'st-david';
+set constraints public.slots_name_unique immediate;
+select lives_ok($$update public.slots set name = 'T' || chr(257) || 'ne' where yard_id = 'st-david' and code = 'M1-1'$$,
+  'the table takes a macron vowel');
+select throws_ok($$update public.slots set name = 'T' || chr(256) || 'NE' where yard_id = 'st-david' and code = 'M1-2'$$,
+  '23P01', null, 'the table refuses the same name with an upper-case macron vowel');
+select lives_ok($$update public.slots set name = 'Tane' where yard_id = 'st-david' and code = 'M1-2'$$,
+  'the table takes the plain-vowel name as another name');
+select throws_ok($$update public.slots set name = 'B' || chr(259) || 'y' where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'the table refuses another accented letter');
+select throws_ok($$update public.slots set name = 'Wa' || chr(772) || 'sh' where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'the table refuses a combining macron that was not composed');
 set constraints public.slots_name_unique deferred;
 
 select * from finish();

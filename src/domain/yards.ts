@@ -85,9 +85,14 @@ export function setBayName(layout: YardLayout, bayCode: string, name: string): Y
   return { ...layout, slots: layout.slots.map((b) => (b.code === bayCode ? { ...b, name: name || undefined } : b)) }
 }
 
+// The Maori macron vowels, upper and lower case, are letters too (Karlos, 8 Dec 2026). One character each after NFKC.
+const NAME_CHARS = /^[A-Za-z0-9 \u0100\u0112\u012A\u014C\u016A\u0101\u0113\u012B\u014D\u016B-]+$/
+const NAME_LETTER = /[A-Za-z\u0100\u0112\u012A\u014C\u016A\u0101\u0113\u012B\u014D\u016B]/
+
 /**
- * The first bay-name problem in a yard's bays, in the words and order save_yard_layout uses, or null. Letters A to Z, numbers, spaces and
- * hyphens only, so no control, invisible or look-alike characters (a Cyrillic M can't pass for the code M1-2).
+ * The first bay-name problem in a yard's bays, in the words and order save_yard_layout uses, or null. Letters A to Z, the macron vowels,
+ * numbers, spaces and hyphens only, so no control, invisible or look-alike characters (a Cyrillic M can't pass for the code M1-2).
+ * Case is ignored when names are compared (toLowerCase takes each upper macron vowel to its lower one, as the database's translate does).
  */
 export function bayNameProblem(slots: Slot[]): string | null {
   const named = slots.flatMap((b) => {
@@ -95,9 +100,9 @@ export function bayNameProblem(slots: Slot[]): string | null {
     return name ? [{ code: b.code, name }] : []
   })
   if (named.some((b) => b.name.length > MAX_BAY_NAME)) return `A bay name can be at most ${MAX_BAY_NAME} characters.`
-  if (named.some((b) => !/^[A-Za-z0-9 -]+$/.test(b.name))) return 'Bay names can only have letters, numbers, spaces and hyphens.'
+  if (named.some((b) => !NAME_CHARS.test(b.name))) return 'Bay names can only have letters, numbers, spaces and hyphens.'
   // The map draws a name in place of the code, so a bay named "3" would read as bay 3.
-  if (named.some((b) => !/[A-Za-z]/.test(b.name))) return 'A bay name needs at least one letter.'
+  if (named.some((b) => !NAME_LETTER.test(b.name))) return 'A bay name needs at least one letter.'
   // Quotes the same bay as the database: the lowest code that has a later bay with its name.
   const byCode = [...named].sort((a, b) => (a.code < b.code ? -1 : 1))
   const dup = byCode.find((b, i) => byCode.slice(i + 1).some((o) => o.name.toLowerCase() === b.name.toLowerCase()))

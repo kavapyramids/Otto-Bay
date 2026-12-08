@@ -4,6 +4,7 @@ import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
 import type { CarNote } from '../domain/carNotes.ts'
+import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { AlertSetting, AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { TempKind } from '../../supabase/functions/manage-staff/logic.ts'
 
@@ -62,6 +63,8 @@ export interface LogEntry {
   note: string | null
   /** Whose login a staff, password or PIN entry was about (task_log.target_staff_id). Left out where there is none. */
   targetId?: string | null
+  /** Demo store only: a yard_edited save that changed something keeps the yard before and after (the database keeps them in yard_layout_changes). */
+  layout?: { yardId: string; before: LayoutSnapshot; after: LayoutSnapshot }
 }
 
 /** What a car's history lists: status changes, and moves and removals with their notes. */
@@ -195,6 +198,12 @@ export interface DataStore {
   loadHistory(query: HistoryQuery, page: number, staffId?: string): Promise<{ rows: HistoryRow[]; more: boolean }>
   /** A car's history log entries (CAR_ACTIONS: status changes, moves and removals with their notes), newest first. `staffId` as for loadHistory. */
   carStatusLog(rego: string, staffId?: string): Promise<LogEntry[]>
+  /**
+   * The layout history (Phase 28): every yard's layout saves that changed something, newest first, LAYOUT_HISTORY_PAGE at a
+   * time. `before` is the id of the oldest entry already shown (left out for the first page). Every staff role may read it;
+   * the admin is "Office" to everyone but an admin. layoutChangeLines turns an entry's before and after into words.
+   */
+  layoutHistory(staffId: string, before?: number): Promise<{ rows: LayoutChange[]; more: boolean }>
   /**
    * Tracy or RJ add someone with their work email (staffChangeProblem decides). The new person is Not set up: their
    * manager makes them a temporary password next. `notice`: they were added but their email wasn't saved (the words say so).
