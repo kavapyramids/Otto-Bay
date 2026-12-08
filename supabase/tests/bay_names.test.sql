@@ -375,7 +375,7 @@ select lives_ok($$update public.slots set name = 'm1-1' where yard_id = 'st-davi
   'the table takes the bay''s own code');
 select lives_ok($$update public.slots set name = 'Front-1' where yard_id = 'st-david' and code = 'M1-1'$$,
   'and a word before the number');
-select ok((select pg_get_constraintdef(oid) ~ 'lower\(translate\(.*COLLATE "C"\)' from pg_constraint
+select ok((select pg_get_constraintdef(oid) ~ 'lower\(\(translate\(.*\) COLLATE "C"\)\) WITH =' from pg_constraint
            where conname = 'slots_name_unique' and conrelid = 'public.slots'::regclass),
   'slots_name_unique runs lower() itself in the "C" collation, so the fold never depends on the locale');
 
