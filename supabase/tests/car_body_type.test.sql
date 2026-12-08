@@ -173,8 +173,8 @@ select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
   $$select public.save_car('TBT015', 'Test car', 'Red', null, null, true, null, 'van')$$),
   'P0001: Rego already exists', 'adding a rego that exists is still refused');
 select is(pg_temp.body('TBT015'), 'hatch', 'and keeps its body type');
-select is((select count(*)::int from public.task_log where rego like 'TBT01%' and action = 'car_saved'), 15,
-  'each saved car is logged once, refusals are not');
+select is((select count(*)::int from public.task_log where rego like 'TBT01%' and action = 'car_saved'), 18,
+  'each saved car is logged once, refusals are not (18: sales, a manager and a general manager save too since 20261217000000)');
 
 select * from finish();
 rollback;
