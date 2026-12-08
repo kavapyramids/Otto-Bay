@@ -302,7 +302,7 @@ test.describe('touch', () => {
       const bar = [...document.querySelectorAll('nav')].map((n) => n.getBoundingClientRect()).find((r) => r.bottom >= innerHeight - 1 && r.top > innerHeight / 2)
       return { viewport: innerHeight, mapTop: map.top, mapHeight: map.height, barHeight: bar?.height ?? 0, page: document.documentElement.scrollHeight }
     })
-    console.log('LANDSCAPE', JSON.stringify(numbers))
+    // Measured 8 Dec 2026: the map starts 314px down and is 192px tall (its minimum) in a 375px screen, so 183px or more is always off it.
     const head = (await page.getByRole('heading', { name: 'Map', level: 1 }).boundingBox())!
     expect(head.y + head.height).toBeLessThanOrEqual(numbers.mapTop)
     const before = await viewBox(page)
