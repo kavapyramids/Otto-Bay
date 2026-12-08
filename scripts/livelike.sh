@@ -195,8 +195,13 @@ build() {
   rm -rf dist
   env -u VITE_VAPID_PUBLIC_KEY -u VITE_DEMO_ADMIN VITE_DATA_SOURCE=supabase VITE_SUPABASE_URL=same-origin \
     VITE_SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE" VITE_TURNSTILE_SITE_KEY="$SITE_KEY" npm run build --silent
-  # Build guard: never a hosted Supabase address, the live project or a loopback API address in what is served.
-  if grep -rlE "supabase\.(co|in)|$LIVE_REF|127\.0\.0\.1:5" dist; then die "ABORT: a Supabase or loopback address is in the build"; fi
+  build_guard dist
+}
+
+# Never a hosted Supabase project address, the live project or a loopback API address in what is served. A bare
+# supabase.co is not enough: supabase-js itself lists `*.supabase.co`, so the guard looks for a real host before it.
+build_guard() {
+  if grep -rlE "[a-z0-9][a-z0-9-]*\.supabase\.(co|in)|$LIVE_REF|127\.0\.0\.1:5" "$1"; then die "ABORT: a Supabase or loopback address is in the build"; fi
 }
 
 serve() {
