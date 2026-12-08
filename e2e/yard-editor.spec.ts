@@ -263,7 +263,9 @@ test.describe('dragging sections (Phase 28)', () => {
       const r = document.querySelector(`[data-section="${id}"] .section-hit`)!
       return Number(r.getAttribute('x')) + Number(r.getAttribute('width'))
     }, R)).toBeGreaterThan(edge)
-    expect(await viewBox(page)).toEqual(during)
+    // Same corner and scale, so nothing moved under the finger (on a phone the sheet opens on the drop, so the box gets shorter).
+    const after = await viewBox(page)
+    expect({ x: after.x, y: after.y, w: after.w }).toEqual({ x: during.x, y: during.y, w: during.w })
     await expect(undo(page)).toBeEnabled()
   })
 
