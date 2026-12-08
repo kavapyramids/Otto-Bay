@@ -352,8 +352,9 @@ function LayoutChangeList({ open, yards }: { open: boolean; yards: { id: string;
                 <span className="font-mono text-ink-muted">{when(r.at)}</span> <span className="font-semibold">{r.who}</span> in {yards.find((y) => y.id === r.yardId)?.name ?? r.after.yard}
               </p>
               <ul className="list-disc pl-5 text-ink-muted">
-                {layoutChangeLines(r.before, r.after).map((line) => (
-                  <li key={line}>{line}</li>
+                {/* Section names can repeat (only letters are unique), so two lines can read the same: the index keeps their keys apart. */}
+                {layoutChangeLines(r.before, r.after).map((line, i) => (
+                  <li key={`${i}:${line}`}>{line}</li>
                 ))}
               </ul>
             </li>
@@ -361,7 +362,10 @@ function LayoutChangeList({ open, yards }: { open: boolean; yards: { id: string;
         </ol>
       )}
       {loaded && rows.length === 0 && <p className="text-sm text-ink-muted">No layout changes yet.</p>}
-      {loading && <p role="status" className="text-sm text-ink-muted">Loading…</p>}
+      {/* Mounted from the start (out of sight while empty, never display:none), so the Loading… put into it is announced. */}
+      <p role="status" className={loading ? 'text-sm text-ink-muted' : 'sr-only'}>
+        {loading ? 'Loading…' : ''}
+      </p>
       {failed && !loading && (
         <button type="button" className={`${BTN} min-h-11`} onClick={() => load(rows.at(-1)?.id)}>
           Try again

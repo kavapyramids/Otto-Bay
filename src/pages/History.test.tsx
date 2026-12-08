@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -195,5 +195,20 @@ describe('Layout changes on History (Phase 28)', () => {
     await screen.findByRole('article')
     await open()
     expect((await screen.findByRole('status')).textContent).toBe('Loading…')
+  })
+
+  it('keeps one status element mounted, so the Loading… put into it is announced, and empties it once loaded', async () => {
+    let done = (_: { rows: never[]; more: boolean }) => {}
+    const layoutHistory = () => new Promise<{ rows: never[]; more: boolean }>((resolve) => (done = resolve))
+    setup('eyad', { loadHistory, layoutHistory } as never)
+    await screen.findByRole('article')
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
+    await open()
+    expect(status.textContent).toBe('Loading…')
+    act(() => done({ rows: [], more: false }))
+    expect(await screen.findByText('No layout changes yet.')).toBeTruthy()
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status.textContent).toBe('')
   })
 })

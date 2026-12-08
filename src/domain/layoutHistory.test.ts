@@ -98,3 +98,12 @@ describe('layoutChangeLines: what a layout save changed, in plain words', () => 
     expect(layoutChangeLines(before, { ...before, bays: { ...before.bays, 'Z-1': null } })).toEqual(['Changed the layout.'])
   })
 })
+
+describe('layoutChangeLines with two sections of the same name', () => {
+  it('can say the same line twice (only letters are unique), so a list of them must not be keyed by the line alone', () => {
+    const twin = { ...fence, id: 's3', name: 'Middle rows', prefix: 'B', x: 0, y: 300 }
+    const before = { ...layout(), sections: [fence, middle, twin], slots: [...sectionBays(middle), ...sectionBays(fence), ...sectionBays(twin)] }
+    const after = { ...before, sections: [fence, { ...middle, x: 100 }, { ...twin, x: 100 }] }
+    expect(lines(before, after)).toEqual(['Moved Middle rows.', 'Moved Middle rows.'])
+  })
+})
