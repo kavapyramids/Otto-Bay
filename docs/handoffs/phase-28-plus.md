@@ -1,12 +1,12 @@
 # Phase 28 plus handoff (starting brief for a fresh chat)
 
-Written 8 Dec 2026 at the end of the chat that built Phases 24 to 27 and Phase 26; updated after Phase 26 went live. This file covers Phase 28 AND the phases after it. It is a living queue: see section C. Nothing in section D is built yet.
+Written 8 Dec 2026 at the end of the chat that built Phases 24 to 27 and Phase 26; updated after Phase 26 went live, and again after Phase 28's second round. This file covers Phase 28 AND the phases after it. It is a living queue: see section C. Only item 1 of section D is built (waiting for merge); the rest is not.
 
 ## A. Start here
 1. Read `docs/handoffs/loop-advisor-fable.md` (the advisor loop; its rules apply, its "The queue from here" part is history), then `docs/handoffs/session-notes.md` (top section "8 Dec 2026, end of the chat"), then this file, then `CLAUDE.md`.
 2. **Phase 26 is merged (PR #50, `43bf297`) and live (8 Dec 2026). Nothing is left over from it.** Detail: `phase-26.md`, "Phase 26 done".
-3. **First job: plan Phase 28** from the queue in section D, show Karlos the plan in plain English, and **wait for his go-ahead before any building.**
-4. Work continues on the local branch `phase-28` in the worktree `.claude/worktrees/phase-28` (cut from `main` at `43bf297`; rename the branch once the phase's scope is named, if wanted). It is unpushed and carries the Phase 26 docs commit, which rides in the Phase 28 PR.
+3. **First job: finish Phase 28** (item 1 below). It is pushed as PR #51 at `35d83b3`; round two (built after Karlos tested) is local on `phase-28` and waits for his OK to push. Then merge when CI is clean and green, the live steps in `phase-28.md` (each with his OK by name), and then **plan Phase 29** (item 4) and wait for his go-ahead before building.
+4. Work is on the branch `phase-28` in the worktree `.claude/worktrees/phase-28` (cut from `main` at `43bf297`). The Phase 26 docs commit rides in the Phase 28 PR.
 
 ## B. How Karlos wants the work run
 His words, 8 Dec 2026: "continue to act like an advisor, allocating tasks and jobs to different models based on the complexity of the task, where cheaper models handle easier and simple tasks and more expensive models handle more complex tasks. And you oversee and oversight every sub-agent. They come back to you with their work and you review it and only step in when you need to."
@@ -35,12 +35,13 @@ Decided, except where marked "to confirm".
 Order changed by Karlos on 8 Dec 2026: Phase 28 is item 1 (in progress, `phase-28.md`); item 4 (the dev-server copy with a real database and working sign-in, a 'live-like' site to test on before anything goes to live) is next as Phase 29, ahead of items 2 and 3.
 
 ### 1. Map editor rework
-**Built and reviewed 8 Dec 2026 (branch `phase-28`, tip `93cc5b0`); NOT done: not pushed, no PR, nothing live. Waiting for Karlos's test on the dev server's test copy and his OK to push.** What was built, the checks, the reviews and the live steps: `phase-28.md`.
+**Built and reviewed 8 Dec 2026; NOT done: not merged, not live.** Pushed as PR #51 at `35d83b3` (CI `check` and `database` green; the `Vercel` check is red as expected). A second round, built after Karlos tested, is local only (branch tip `57574d4`) and waits for his OK to push. What was built, the checks, the reviews, the live steps and the rollback: `phase-28.md`.
 His words: no "More" button, "show everything all at once so people can see it"; "zoom out, zoom in, scroll across the map and adjust everything"; "make each section smaller or bigger"; "make things draggable and move around, make it more dynamic. Instead of having all of these buttons"; "click and drag or touch and drag, touch and hold".
 - Tapping an empty bay in the editor stays as it is now ("It looks good").
 - Tapping an empty bay on the map pops up an option to add a car, listing all cars, because a car already in the yard may be moved there.
 - Anyone who can edit the map can also rename bays and sections (his answer to manager-only bay renaming: "for the map anyone can edit it and put in the names as well").
-- **Answered 8 Dec 2026** (full plan and decisions in `phase-28.md`): every role can edit the yard layout, sales included; moving and adding cars stays with groomers and the admin; the move arrows and steppers go; bay names are at most 10 characters and unique in a yard; "Add photo" stays on cars that have left the yard; a tap on an empty bay in the editor stays as now. Not answered, advisor's defaults: a dragged section snaps one bay at a time; on a phone the controls show when a section is selected.
+- **Answered 8 Dec 2026** (full plan and decisions in `phase-28.md`): every role can edit the yard layout, sales included; the move arrows and steppers go; bay names are at most 10 characters and unique in a yard; "Add photo" stays on cars that have left the yard; a tap on an empty bay in the editor stays as now. Not answered, advisor's defaults: a dragged section snaps one bay at a time; on a phone the controls show when a section is selected.
+- **Answered 8 Dec 2026 after his test (round two):** every role adds, moves, removes and sets the status of cars ("a salesperson should be able to add or move a car, just like the groomers and the admins and the managers"; this replaces the earlier "stays with groomers and the admin"); macrons are allowed in bay names; no limit on how a layout can change, with a quiet "Layout changes" section in History that every role can read ("everyone can see the history of the layout change, but that will be in its own section of history changes"); dragging pans past the yard's edge and a tap on empty space deselects.
 
 ### 2. Sign-in tidy
 - Hide "Reset PIN" for someone with no PIN; it shows again once they set one (needs a database read).
@@ -57,7 +58,7 @@ His words: "2 types of site on the dev server, one with the demo site and one wi
 Carried from Phase 26: staff boards update and push says "Office", but there is no banner or chime. Needs a design that does not leak the admin's name.
 
 ### 6. Carried limits from Phase 26 (revisit when relevant)
-- Phase 28 adds its own known limits (touch on real iPhones and iPads, long names, old tabs, no save limit, History does not say what changed in a save): see "Known limits and things to check by hand" in `phase-28.md`.
+- Phase 28 adds its own known limits (touch on real iPhones and iPads, a pinch not starting once a section is lifted, "Kai" and "Kāi" both allowed, "Office" layout changes showing their time to everyone, a car removal being a hard delete, deleted sections rebuilt by hand from the history, long names, old tabs): see "Known limits and things to check by hand" in `phase-28.md`.
 - The "nobody named Office" rule can be dodged with invisible or look-alike characters.
 - Staff can read ping times.
 - The admin's name is hidden, not secret (ids stay readable in the database).
@@ -76,13 +77,14 @@ Native apps: the Phase 19 plan in `loop-phases-12-19.md`, on standby, followed b
 - Confirm the Auth hook (`public.refuse_password_sign_in`) is still on in the dashboard.
 
 ### Open small questions (from the session notes)
-- **Phase 28, for Karlos after his test:** allow macrons in bay names (accented letters are refused for now)? Free gaps between sections on the Map (no squeezing, plus a one-off migration; costed at half a day to a day)? A limit on how often a layout can be saved, and a "what changed" line in History, now that every role can edit?
+- **Phase 28, still open for Karlos:** should every role be able to **remove a car that is on a job in progress** (today they can; the app asks to confirm)? Should every role be able to **mark a car Ready** (today they can)? **Free gaps between sections on the Map** (no squeezing, plus a one-off migration; costed at half a day to a day)?
+- **Answered 8 Dec 2026, Phase 28:** macrons in bay names (yes, allowed); a limit on how often a layout can be saved (no limit, his words: "there should be no limit to how a layout can be changed"); a "what changed" line in History (yes, a quiet "Layout changes" section for every role); who may add or move cars (every role).
 - Answered 8 Dec 2026 (see item 1 and `phase-28.md`): the editor's empty-bay tap stays as now (selects the section and marks the bay); one bay per drag step is the advisor's default; "Add photo" stays on cars that have left the yard.
 - Hide "Reset PIN" for someone with no PIN (item 2).
 - Should the daily sign-in caps also cover email and PIN, and Change PIN (item 2)?
 
 ## E. Constraints that carry over
-- **Migrations:** the next one is named after `20261215000000`. Applied and merged migrations are frozen: never edit one, add a new one. Pure ASCII (use `chr()`); compare MD5 and byte count before applying; live stamps its own version, so note it for the rollback. Not written to be run twice.
+- **Migrations:** the next one is named after `20261217000000` (Phase 28's two migrations, `20261216000000_bay_names.sql` and `20261217000000_everyone_moves_cars.sql`, are not live yet). Applied and merged migrations are frozen: never edit one, add a new one. Pure ASCII (use `chr()`); compare MD5 and byte count before applying; live stamps its own version, so note it for the rollback. Not written to be run twice.
 - **Live steps:** Supabase and Vercel connectors only, each with Karlos's OK by name. **Never deploy `forgot-pin` between 03:55 and 06:00 UTC.** Never deploy `main` while it expects an unapplied migration. `supabase/config.toml` is local only: never push it to live. New functions get no execute rights by default; grant what each needs.
 - **Where things stand (8 Dec 2026, after Phase 26 went live):** `main` at `43bf29781f4a3cef712bc7fcb6500298ccb1aa30` (Phases 1 to 27); live functions `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v17, `send-alerts` v21; Phase 26's migration is live as version `20261208002413`; production deployment `dpl_BS4pNewvy9qDZGtvDZXQHWEd7Lx5` (rollback target `dpl_CX1C1SxqVcdEPo16iHVUjiNzHX4s`); live has no jobs and no cars, and 13 history rows, all real set-up. Production is deployed by hand through the Vercel connector, as `kavapyramids`, git source `kavapyramids/Groomers-Bay`.
 - **Privacy:** never open `.env.local` or `*.local.md`. No secrets, PINs, keys, server host names or addresses, real emails or dealership names in the repo, commits or PRs. First names only; made-up regos; NZ spelling; plain hyphens. "Demo site" means the separate pitch site. Own app, never framed as built for one client. Karlos's admin PIN is never written anywhere.
