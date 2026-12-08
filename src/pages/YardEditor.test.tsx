@@ -134,6 +134,34 @@ describe('YardEditor (Phase 25)', () => {
     expect(screen.getByRole('button', { name: 'Show section controls' })).toBeTruthy()
   })
 
+  it('a tap on the empty map puts the section down: the idle hint is back (Phase 28)', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(middle())
+    await user.click(document.querySelector('[data-map] svg')!)
+    expect(middle().getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText(/Tap a section on the map to edit it/)).toBeTruthy()
+  })
+
+  it('a tap on a section, a bay or Add section does not put the selection down', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(middle())
+    await user.click(middle())
+    expect(middle().getAttribute('aria-pressed')).toBe('true')
+    await user.click(document.querySelector('[data-bay]')!)
+    expect(screen.queryByText(/Tap a section on the map to edit it/)).toBeNull()
+  })
+
+  it('Escape on the map puts the selected section down', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(middle())
+    await press(user, middle(), '{Escape}')
+    expect(middle().getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText(/Tap a section on the map to edit it/)).toBeTruthy()
+  })
+
   it('a change that would strand a car is refused, with a link to the car', async () => {
     const user = userEvent.setup()
     await setup('tracy', '/yards/edit?yard=st-david')

@@ -1,11 +1,17 @@
-import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react'
 import type { Car } from '../domain/types.ts'
 import { dragEdit, type Edit, type Grab } from '../domain/yardEdit.ts'
 import type { YardLayout } from '../domain/yards.ts'
+import { edgePush } from '../lib/mapZoom.ts'
 import { TAP_SLOP } from './useMapGestures.ts'
 
 /** On a touch screen a section lifts after a finger rests on it this long (ms); a finger that moves first scrolls or pans as before. */
 export const HOLD_MS = 400
+/** Edge auto-pan: at full push the view moves this share of itself each frame (about one view a second). */
+const EDGE_SPEED = 0.018
+/** With reduced motion the view steps instead: this share of itself, at most once every EDGE_STEP_MS. */
+const EDGE_STEP = 0.25
+const EDGE_STEP_MS = 450
 
 /** A drag in progress: what is held, and the change it would make if dropped now (null: none yet). */
 export interface Drag {
@@ -21,6 +27,16 @@ interface Press {
   grab: Grab
   /** Map units per screen pixel when the press began. */
   scale: number
+  /** Where the view's corner was when the press began: a view that pans under a held section carries the section with it. */
+  vx: number
+  vy: number
+  /** The pointer's latest place on screen. */
+  cx: number
+  cy: number
+  /** Edge auto-pan: the animation frame asked for, the view's corner last seen, and when a reduced-motion step was last taken. */
+  raf: number
+  seen: string
+  stepped: number
   live: boolean
   timer: ReturnType<typeof setTimeout> | undefined
   /** The held section's place and size last shown, so the preview redraws only when it snaps to somewhere new. */
@@ -42,12 +58,12 @@ function grabAt(target: EventTarget, draft: YardLayout): Grab | null {
   return owner ? { kind: 'move', id: owner } : null
 }
 
-/** Map units per screen pixel: the map's viewBox always has its box's shape, so one number does both ways. */
-function unitsPerPx(wrap: HTMLElement | null): number {
+/** The map's view corner and its map units per screen pixel (the viewBox always has its box's shape, so one number does both ways). */
+function viewOf(wrap: HTMLElement | null) {
   const svg = wrap?.querySelector('svg')
   const width = svg?.getBoundingClientRect().width ?? 0
-  const view = Number(svg?.getAttribute('viewBox')?.split(' ')[2])
-  return width > 0 && view > 0 ? view / width : 1
+  const [x = 0, y = 0, w = 0] = (svg?.getAttribute('viewBox') ?? '').split(' ').map(Number)
+  return { x: x || 0, y: y || 0, scale: width > 0 && w > 0 ? w / width : 1 }
 }
 
 const where = (edit: Edit | null, id: string) => {
@@ -65,7 +81,12 @@ const where = (edit: Edit | null, id: string) => {
  * While a drag is live the map gets no moves (so it neither pans nor scrolls) but still gets the lift, so it forgets the pointer.
  * The drop calls `onDrop` once with the change (one undo step), or with null when it ends where it started.
  */
-export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Drag) => void) {
+export function useSectionDrag(
+  draft: YardLayout,
+  cars: Car[],
+  onDrop: (drag: Drag) => void,
+  pan?: RefObject<((dfx: number, dfy: number) => void) | null>,
+) {
   const wrap = useRef<HTMLDivElement>(null)
   const press = useRef<Press | null>(null)
   const swallow = useRef(false)
@@ -77,10 +98,59 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
 
   const stop = () => {
     clearTimeout(press.current?.timer)
+    cancelAnimationFrame(press.current?.raf ?? 0)
     press.current = null
     setDrag(null)
   }
-  useEffect(() => () => clearTimeout(press.current?.timer), [])
+  useEffect(
+    () => () => {
+      clearTimeout(press.current?.timer)
+      cancelAnimationFrame(press.current?.raf ?? 0)
+    },
+    [],
+  )
+
+  /** Works out the change a drop now would make, from the pointer and how far the view has panned since the press. */
+  const follow = (p: Press) => {
+    const view = viewOf(wrap.current)
+    const dx = (p.cx - p.x) * p.scale + view.x - p.vx
+    const dy = (p.cy - p.y) * p.scale + view.y - p.vy
+    const { draft: now, cars: parked } = latest.current
+    const edit = dragEdit(now, parked, p.grab, dx, dy)
+    const at = where(edit, p.grab.id)
+    if (at === p.shown) return
+    p.shown = at
+    p.edit = edit
+    setDrag({ grab: p.grab, edit })
+  }
+
+  /**
+   * Edge auto-pan, once a frame while something is held: near an edge of the map's box the view pans that way (smoothly, or in steps
+   * with reduced motion), and the held section goes with it, so it can be carried past what was first on screen.
+   */
+  const edge = (p: Press, reduced: boolean) => (t: number) => {
+    if (press.current !== p) return
+    const box = wrap.current?.querySelector('[data-map]')?.getBoundingClientRect()
+    const panBy = pan?.current
+    if (box && panBy) {
+      const push = edgePush(p.cx - box.left, p.cy - box.top, box.width, box.height)
+      if (push.x || push.y) {
+        if (!reduced) panBy(push.x * EDGE_SPEED, push.y * EDGE_SPEED)
+        else if (t - p.stepped >= EDGE_STEP_MS) {
+          p.stepped = t
+          panBy(Math.sign(push.x) * EDGE_STEP, Math.sign(push.y) * EDGE_STEP)
+        }
+      }
+    }
+    // The pan shows up in the viewBox a frame later; the held section catches up when it does.
+    const view = viewOf(wrap.current)
+    const seen = `${view.x},${view.y}`
+    if (seen !== p.seen) {
+      p.seen = seen
+      follow(p)
+    }
+    p.raf = requestAnimationFrame(edge(p, reduced))
+  }
 
   // A lifted section owns the finger: the page must not scroll under it. Needs a non-passive listener.
   useEffect(() => {
@@ -94,6 +164,9 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
   const lift = (p: Press) => {
     p.live = true
     setDrag({ grab: p.grab, edit: null })
+    const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    p.seen = ''
+    p.raf = requestAnimationFrame(edge(p, reduced))
   }
 
   const onPointerDownCapture = (e: PointerEvent<HTMLDivElement>) => {
@@ -110,7 +183,26 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
     const grab = grabAt(e.target, latest.current.draft)
     if (!grab) return
     const touch = e.pointerType === 'touch'
-    const p: Press = { pointerId: e.pointerId, touch, x: e.clientX, y: e.clientY, grab, scale: unitsPerPx(wrap.current), live: false, timer: undefined, shown: '', edit: null }
+    const view = viewOf(wrap.current)
+    const p: Press = {
+      pointerId: e.pointerId,
+      touch,
+      x: e.clientX,
+      y: e.clientY,
+      grab,
+      scale: view.scale,
+      vx: view.x,
+      vy: view.y,
+      cx: e.clientX,
+      cy: e.clientY,
+      raf: 0,
+      seen: '',
+      stepped: -Infinity,
+      live: false,
+      timer: undefined,
+      shown: '',
+      edit: null,
+    }
     press.current = p
     if (grab.kind === 'resize') e.stopPropagation()
     else if (touch)
@@ -124,10 +216,8 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
   const onPointerMoveCapture = (e: PointerEvent<HTMLDivElement>) => {
     const p = press.current
     if (!p || e.pointerId !== p.pointerId) return
-    const dx = e.clientX - p.x
-    const dy = e.clientY - p.y
     if (!p.live) {
-      if (Math.hypot(dx, dy) < TAP_SLOP) return
+      if (Math.hypot(e.clientX - p.x, e.clientY - p.y) < TAP_SLOP) return
       // A quick swipe on a section is a scroll or a pan, as before.
       if (p.touch && p.grab.kind === 'move') return stop()
       lift(p)
@@ -135,13 +225,9 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
       if (!p.touch) (e.target as Element).closest?.('[data-map]')?.setPointerCapture?.(e.pointerId)
     }
     e.stopPropagation()
-    const { draft: now, cars: parked } = latest.current
-    const edit = dragEdit(now, parked, p.grab, dx * p.scale, dy * p.scale)
-    const at = where(edit, p.grab.id)
-    if (at === p.shown) return
-    p.shown = at
-    p.edit = edit
-    setDrag({ grab: p.grab, edit })
+    p.cx = e.clientX
+    p.cy = e.clientY
+    follow(p)
   }
 
   const onPointerUpCapture = (e: PointerEvent<HTMLDivElement>) => {

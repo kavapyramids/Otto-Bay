@@ -6,10 +6,19 @@ export interface View {
   h: number
 }
 
+/** A fitted (whole-yard) view, with any spare room the view may be panned into past its edges, as a share of its size each way. */
+export interface Fit extends View {
+  room?: number
+}
+
 /** The most a person can zoom in: a bay is comfortably tappable at 4x. */
 export const MAX_ZOOM = 4
 /** How far past the yard's edge a zoomed view may go, as a share of what is zoomed away (so any bay can be brought clear of the details sheet). */
 const SLACK = 0.75
+/** The layout editor's spare room (Phase 28): a whole-yard view of empty ground past each edge, to drag sections clear of the others. */
+export const ROOM = 1
+/** Edge auto-pan: a carried section near the map box's edge (this many px) pans the view that way. */
+export const EDGE_BAND = 48
 
 /** The whole yard, grown on its short side to the box's shape (width over height) so nothing is cut off or stretched. */
 export function fitView(content: View, aspect: number): View {
@@ -32,12 +41,13 @@ export function fitViewAbove(content: View, width: number, height: number, room:
   return { ...fit, h: fit.h + (room * fit.w) / width }
 }
 
-/** Keeps a view between Fit and MAX_ZOOM, in the fit view's shape, and not drifting off the yard. */
-export function clampView(v: View, fit: View): View {
+/** Keeps a view between Fit and MAX_ZOOM, in the fit view's shape, and not drifting off the yard (past its spare room, if it has any). */
+export function clampView(v: View, fit: Fit): View {
   const w = Math.min(fit.w, Math.max(fit.w / MAX_ZOOM, v.w))
   const h = (w * fit.h) / fit.w
-  const sx = (fit.w - w) * SLACK
-  const sy = (fit.h - h) * SLACK
+  const room = fit.room ?? 0
+  const sx = (fit.w - w) * SLACK + room * fit.w
+  const sy = (fit.h - h) * SLACK + room * fit.h
   return {
     x: Math.min(fit.x + fit.w - w + sx, Math.max(fit.x - sx, v.x)),
     y: Math.min(fit.y + fit.h - h + sy, Math.max(fit.y - sy, v.y)),
@@ -47,19 +57,19 @@ export function clampView(v: View, fit: View): View {
 }
 
 /** Zooms by `factor` (above 1 zooms in) keeping the point at (fx, fy), as shares of the box, where it is. */
-export function zoomAt(v: View, fit: View, factor: number, fx: number, fy: number): View {
+export function zoomAt(v: View, fit: Fit, factor: number, fx: number, fy: number): View {
   const w = Math.min(fit.w, Math.max(fit.w / MAX_ZOOM, v.w / factor))
   const h = (w * fit.h) / fit.w
   return clampView({ x: v.x + fx * (v.w - w), y: v.y + fy * (v.h - h), w, h }, fit)
 }
 
 /** Moves the view by (dfx, dfy), as shares of the view's own size. */
-export function panBy(v: View, fit: View, dfx: number, dfy: number): View {
+export function panBy(v: View, fit: Fit, dfx: number, dfy: number): View {
   return clampView({ ...v, x: v.x + dfx * v.w, y: v.y + dfy * v.h }, fit)
 }
 
 /** Puts the yard point (px, py) at (fx, fy) of the box, zooming in to at least `minZoom` (never out). */
-export function centerOn(v: View, fit: View, px: number, py: number, fx: number, fy: number, minZoom: number): View {
+export function centerOn(v: View, fit: Fit, px: number, py: number, fx: number, fy: number, minZoom: number): View {
   const w = Math.min(v.w, fit.w / minZoom)
   const h = (w * fit.h) / fit.w
   return clampView({ x: px - fx * w, y: py - fy * h, w, h }, fit)
@@ -85,7 +95,28 @@ export function wheelZooms(e: { ctrlKey: boolean; metaKey: boolean }): boolean {
   return e.ctrlKey || e.metaKey
 }
 
-/** A one-pointer drag moves the map only when it is zoomed in; at Fit it leaves the page to scroll. */
-export function dragPans(zoomed: boolean): boolean {
-  return zoomed
+/** Whether the view is the whole yard: not zoomed in and not panned away (a hair of float noise allowed). */
+export function isFit(v: View, fit: View): boolean {
+  return !isZoomed(v, fit) && Math.abs(v.x - fit.x) <= fit.w * 0.01 && Math.abs(v.y - fit.y) <= fit.h * 0.01
+}
+
+/**
+ * A one-pointer drag moves the map only when it is zoomed in; at Fit it leaves the page to scroll. Where the map roams (the layout
+ * editor, a full-screen page with nothing to scroll) it moves the map at any zoom.
+ */
+export function dragPans(zoomed: boolean, roam = false): boolean {
+  return zoomed || roam
+}
+
+/** How far into the edge band one coordinate is: -1 at or past the start, 1 at or past the end, 0 clear of both. */
+function push(p: number, size: number, band: number): number {
+  const b = Math.min(band, size / 4)
+  if (p < b) return -Math.min(1, (b - p) / b)
+  if (p > size - b) return Math.min(1, (p - (size - b)) / b)
+  return 0
+}
+
+/** Edge auto-pan: how hard a pointer at (x, y) px in a `width` by `height` box pushes the view each way (-1 to 1; 0 away from the edges). */
+export function edgePush(x: number, y: number, width: number, height: number, band = EDGE_BAND): { x: number; y: number } {
+  return { x: push(x, width, band), y: push(y, height, band) }
 }

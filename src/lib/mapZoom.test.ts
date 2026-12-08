@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_ZOOM, centerOn, clampView, dragPans, fitView, fitViewAbove, isZoomed, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type View } from './mapZoom.ts'
+import { EDGE_BAND, MAX_ZOOM, ROOM, centerOn, clampView, dragPans, edgePush, fitView, fitViewAbove, isFit, isZoomed, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type View } from './mapZoom.ts'
 
 const content: View = { x: 0, y: 0, w: 200, h: 100 }
 const zoomOf = (v: View, fit: View) => fit.w / v.w
@@ -120,6 +120,64 @@ describe('gesture rules', () => {
   it('a touch or mouse drag pans only when zoomed in', () => {
     expect(dragPans(false)).toBe(false)
     expect(dragPans(true)).toBe(true)
+  })
+})
+
+describe('spare room round the yard (the layout editor, Phase 28)', () => {
+  const fit = fitView(content, 2)
+  const roomy = { ...fit, room: ROOM }
+  it('a fit with room can be panned past the yard on every side, even at Fit, by up to room times its size', () => {
+    expect(panBy(roomy, roomy, 0.5, 0)).toEqual({ ...fit, x: fit.x + 0.5 * fit.w })
+    expect(panBy(roomy, roomy, -0.5, 0.25)).toEqual({ ...fit, x: fit.x - 0.5 * fit.w, y: fit.y + 0.25 * fit.h })
+    const far = clampView({ ...fit, x: 1e6, y: -1e6 }, roomy)
+    expect(far.x).toBeCloseTo(fit.x + ROOM * fit.w)
+    expect(far.y).toBeCloseTo(fit.y - ROOM * fit.h)
+  })
+  it('the room is at least a whole yard each way, and bounded', () => {
+    expect(ROOM).toBeGreaterThanOrEqual(1)
+    expect(ROOM).toBeLessThanOrEqual(3)
+  })
+  it('zoomed in, the room adds to the usual slack', () => {
+    const zoomed = zoomAt(roomy, roomy, 2, 0.5, 0.5)
+    const plain = clampView({ ...zoomed, x: 1e6 }, fit)
+    expect(clampView({ ...zoomed, x: 1e6 }, roomy).x).toBeCloseTo(plain.x + ROOM * fit.w)
+  })
+  it('room never lets the view zoom out past Fit', () => {
+    expect(clampView({ x: 0, y: 0, w: fit.w * 3, h: fit.h * 3 }, roomy).w).toBe(fit.w)
+  })
+  it('a drag pans at any zoom where the map roams; elsewhere only when zoomed in', () => {
+    expect(dragPans(false, true)).toBe(true)
+    expect(dragPans(true, true)).toBe(true)
+    expect(dragPans(false)).toBe(false)
+  })
+  it('isFit: true only for the whole-yard view, not for one panned or zoomed away from it', () => {
+    expect(isFit(fit, fit)).toBe(true)
+    expect(isFit({ ...fit, x: fit.x + fit.w * 0.001 }, fit)).toBe(true)
+    expect(isFit(panBy(roomy, roomy, 0.2, 0), fit)).toBe(false)
+    expect(isFit(zoomAt(fit, fit, 1.5, 0.5, 0.5), fit)).toBe(false)
+  })
+})
+
+describe('edgePush (edge auto-pan while a section is carried)', () => {
+  const W = 400
+  const H = 300
+  it('is nothing away from the edges', () => {
+    expect(edgePush(200, 150, W, H)).toEqual({ x: 0, y: 0 })
+    expect(edgePush(EDGE_BAND, H - EDGE_BAND, W, H)).toEqual({ x: 0, y: 0 })
+  })
+  it('grows from 0 to 1 across the band, pointing at the near edge', () => {
+    expect(edgePush(EDGE_BAND / 2, 150, W, H)).toEqual({ x: -0.5, y: 0 })
+    expect(edgePush(W - EDGE_BAND / 4, 150, W, H)).toEqual({ x: 0.75, y: 0 })
+    expect(edgePush(200, 0, W, H)).toEqual({ x: 0, y: -1 })
+    expect(edgePush(0, H, W, H)).toEqual({ x: -1, y: 1 })
+  })
+  it('a pointer outside the box (a captured mouse) pushes fully, never more', () => {
+    expect(edgePush(-80, 150, W, H)).toEqual({ x: -1, y: 0 })
+    expect(edgePush(200, H + 500, W, H)).toEqual({ x: 0, y: 1 })
+  })
+  it('a box too small for two bands uses a quarter of its size as the band', () => {
+    expect(edgePush(50, 10, 100, 40)).toEqual({ x: 0, y: 0 })
+    expect(edgePush(0, 0, 100, 40)).toEqual({ x: -1, y: -1 })
   })
 })
 

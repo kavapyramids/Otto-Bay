@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronUp, Hand, Plus, Undo2, X } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link, Navigate, useBlocker, useNavigate, useSearchParams } from 'react-router'
 import BayMap from '../components/BayMap.tsx'
 import Drawer from '../components/Drawer.tsx'
@@ -13,7 +13,7 @@ import { MOVE_STEP, moveSection, newSection, resizeField, resizeSection, section
 import type { Section } from '../domain/types.ts'
 import { layoutOf, layoutProblem, moveFirst, sameLayout, setSection, strandedCar, type YardLayout } from '../domain/yards.ts'
 import type { Drawn } from '../lib/mapDraw.ts'
-import type { View } from '../lib/mapZoom.ts'
+import type { Fit, View } from '../lib/mapZoom.ts'
 import { useApp, useMe } from '../state.tsx'
 
 /** How many undo steps are kept. */
@@ -71,6 +71,10 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const [pickedBay, setPickedBay] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [open, setOpen] = useState(false)
+  // After a drop the view keeps fitting the layout from before the drag, so the map does not jump under the finger. Any other change,
+  // Undo, Save and "Whole yard" fit the layout as it is.
+  const [fitTo, setFitTo] = useState<YardLayout | null>(null)
+  const pan = useRef<((dfx: number, dfy: number) => void) | null>(null)
   const lastKey = useRef<string | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
@@ -116,6 +120,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     if (!(how.coalesce && how.coalesce === lastKey.current)) setPast((p) => [...p.slice(-(UNDO_STEPS - 1)), draft])
     lastKey.current = how.coalesce ?? null
     setDraft(next)
+    setFitTo(null)
     setNotice(null)
     keepPicks(next)
   }
@@ -125,6 +130,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     setPast(past.slice(0, -1))
     lastKey.current = null
     setDraft(back)
+    setFitTo(null)
     setNotice(null)
     keepPicks(back)
   }
@@ -137,8 +143,8 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     focusName.current = true
   }
   const pick = (id: string | null, bay: string | null = null) => {
-    // On a phone the sheet opens by itself when a section is picked (it can still be folded away).
-    if (id) setOpen(true)
+    // On a phone the sheet opens by itself when a section is picked (it can still be folded away), and folds when nothing is.
+    setOpen(id !== null)
     setSelected(id)
     setPickedBay(bay)
     setNotice(null)
@@ -148,6 +154,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     const before = draft
     const settled = settle(draft)
     setDraft(settled)
+    setFitTo(null)
     if (await act((store) => store.saveYardLayout(me.id, settled))) setNotice({ text: 'Saved. The map is updated for everyone.' })
     else setDraft(before)
   }
@@ -161,10 +168,23 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     setSaid(s.x !== was.x || s.y !== was.y ? `${s.name} moved.` : `${s.name} is now ${sizeWords(s)}.`)
   }
   // A drop picks the section (its controls show by themselves on a phone), then keeps or refuses the change.
-  const { drag, wrap, handlers } = useSectionDrag(draft, state.cars, ({ grab, edit }: Drag) => {
-    pick(grab.id)
-    keep(edit, grab.id)
-  })
+  const { drag, wrap, handlers } = useSectionDrag(
+    draft,
+    state.cars,
+    ({ grab, edit }: Drag) => {
+      const hold = fitTo ?? draft
+      pick(grab.id)
+      keep(edit, grab.id)
+      setFitTo(hold)
+    },
+    pan,
+  )
+  // A tap or click on the empty map (not a section, bay or handle) puts the selection down. A pan is not a tap: its click never gets here.
+  const onMapClick = (e: MouseEvent<HTMLDivElement>) => {
+    const t = e.target
+    if (!(t instanceof Element) || !t.closest('[data-map]') || t.closest('[data-section], [data-bay], [data-handle]')) return
+    if (selected || pickedBay) pick(null)
+  }
   const onArrow = (id: string, key: ArrowKey, shift: boolean) => {
     const s = draft.sections.find((x) => x.id === id)
     if (!s) return
@@ -179,7 +199,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const held = drag ? { id: drag.grab.id, refused: Boolean(drag.edit?.problem) } : null
   const heldSection = drag ? shown.sections.find((x) => x.id === drag.grab.id) : undefined
   const readout = readoutFor(drag, heldSection)
-  const outlines = (drawn: Drawn, fit: View) => (
+  const outlines = (drawn: Drawn, fit: Fit) => (
     <SectionOutlines drawn={drawn} fit={fit} selected={selected} onSelect={(id) => pick(id)} held={held} onArrow={onArrow} keysHintId={keysHintId} />
   )
   // The handles of the selected section (or the one being resized); hidden while a whole section is dragged.
@@ -210,7 +230,16 @@ function LayoutEditor({ yardId }: { yardId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div ref={wrap} {...handlers} className="relative min-h-0 flex-1 [-webkit-touch-callout:none]">
+        <div
+          ref={wrap}
+          {...handlers}
+          onClick={onMapClick}
+          // Escape on the map puts the selection down too (Escape in the open phone sheet folds it, as before).
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && (selected || pickedBay)) pick(null)
+          }}
+          className="relative min-h-0 flex-1 [-webkit-touch-callout:none]"
+        >
           <p id={keysHintId} className="sr-only">
             Arrow keys move the section one bay. Shift and an arrow key changes its size.
           </p>
@@ -223,7 +252,10 @@ function LayoutEditor({ yardId }: { yardId: string }) {
               exact
               slots={shown.slots}
               sections={shown.sections}
-              frame={drag ? draft : undefined}
+              frame={fitTo ?? (drag ? draft : undefined)}
+              roam
+              panRef={pan}
+              onWholeYard={() => setFitTo(null)}
               cars={state.cars}
               tasks={state.tasks}
               label={`Preview of ${draft.name}`}

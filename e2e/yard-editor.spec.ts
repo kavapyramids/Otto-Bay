@@ -79,6 +79,31 @@ async function drag(page: Page, touch: boolean, from: Point, to: Point, { holdMs
 }
 
 const M = 'moorhouse-M'
+const R = 'moorhouse-R'
+
+/** The lot's viewBox, in map units. */
+const viewBox = (page: Page) =>
+  page.evaluate(() => {
+    const [x, y, w, h] = document.querySelector('svg[aria-label^="Preview of"]')!.getAttribute('viewBox')!.split(' ').map(Number)
+    return { x, y, w, h }
+  })
+
+/** A point on the empty lot (no section, bay, handle or button under it), low down and near the middle first. */
+const emptySpot = (page: Page) =>
+  page.evaluate(() => {
+    const box = document.querySelector('[data-map]')!.getBoundingClientRect()
+    for (let fy = 0.8; fy > 0.1; fy -= 0.05)
+      for (const fx of [0.5, 0.6, 0.4, 0.7, 0.3, 0.8, 0.2]) {
+        const x = box.left + box.width * fx
+        const y = box.top + box.height * fy
+        const el = document.elementFromPoint(x, y)
+        if (el?.closest('[data-map]') && !el.closest('[data-section], [data-bay], [data-handle], button')) return { x, y }
+      }
+    throw new Error('no empty spot on the lot')
+  })
+
+/** A tap (a phone) or a click (a mouse). */
+const tap = (page: Page, touch: boolean, p: Point) => (touch ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y))
 
 test('the editor is a page of just editing: no tab bar, a slim top bar, the lot fills the rest', async ({ page }) => {
   await openEditor(page, 'Tracy')
@@ -185,6 +210,71 @@ test.describe('dragging sections (Phase 28)', () => {
     await page.waitForTimeout(500)
     expect(await outlineAt(page, M)).toEqual(start)
     await expect(undo(page)).toBeDisabled()
+  })
+
+  test('dragging the empty lot pans it even at Fit; Whole yard brings it back', async ({ page, isMobile }) => {
+    await openEditor(page, 'Tracy')
+    const fit = await viewBox(page)
+    const whole = page.getByRole('button', { name: 'Show the whole yard' })
+    await expect(whole).toBeDisabled()
+    const from = await emptySpot(page)
+    await drag(page, isMobile, from, { x: from.x - 100, y: from.y - 60 }, { holdMs: 0, steps: 8 })
+    await expect.poll(async () => (await viewBox(page)).x).toBeGreaterThan(fit.x)
+    expect((await viewBox(page)).y).toBeGreaterThan(fit.y)
+    expect((await viewBox(page)).w).toBeCloseTo(fit.w)
+    await expect(undo(page)).toBeDisabled()
+    await whole.click()
+    await expect.poll(() => viewBox(page)).toEqual(fit)
+  })
+
+  test('a tap on the empty lot puts the section down; a pan does not; the name chip picks its section', async ({ page, isMobile }) => {
+    await openEditor(page, 'Tracy')
+    const section = page.locator(`[data-section="${M}"]`)
+    // The name chip was not hit-tested when not selected (fill none): a press on it fell through to the ground.
+    const chip = await middleOf(page, `[data-section="${R}"] .section-chip`)
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-section]')?.getAttribute('data-section'), chip)).toBe(R)
+    await pickSection(page, /^Middle rows section/)
+    await expect(section).toHaveAttribute('aria-pressed', 'true')
+    const from = await emptySpot(page)
+    await drag(page, isMobile, from, { x: from.x - 80, y: from.y }, { holdMs: 0, steps: 8 })
+    await expect(section).toHaveAttribute('aria-pressed', 'true')
+    await tap(page, isMobile, await emptySpot(page))
+    await expect(section).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByText(/Tap a section on the map to edit it/)).toBeVisible()
+  })
+
+  test('a section dragged into the spare room past the yard edge drops there, and the view does not jump', async ({ page, isMobile }) => {
+    await openEditor(page, 'Tracy')
+    const edge = await page.evaluate(() =>
+      Math.max(...[...document.querySelectorAll('[data-section] .section-hit')].map((r) => Number(r.getAttribute('x')) + Number(r.getAttribute('width')))),
+    )
+    // Pan left first, so there is room on screen to the right of the yard.
+    const spot = await emptySpot(page)
+    await drag(page, isMobile, spot, { x: spot.x - 120, y: spot.y }, { holdMs: 0, steps: 8 })
+    const start = await outlineAt(page, R)
+    const k = await pxPerUnit(page)
+    const from = await middleOf(page, '[data-bay="R1-1"]')
+    let during = { x: 0, y: 0, w: 0, h: 0 }
+    await drag(page, isMobile, from, { x: from.x + (3 * 28 + 4) * k, y: from.y }, { mid: async () => void (during = await viewBox(page)) })
+    await expect.poll(() => outlineAt(page, R)).toEqual({ x: start.x + 84, y: start.y })
+    expect(await page.evaluate((id) => {
+      const r = document.querySelector(`[data-section="${id}"] .section-hit`)!
+      return Number(r.getAttribute('x')) + Number(r.getAttribute('width'))
+    }, R)).toBeGreaterThan(edge)
+    expect(await viewBox(page)).toEqual(during)
+    await expect(undo(page)).toBeEnabled()
+  })
+
+  test('holding a section at the edge of the map pans the view, carrying it past what was first on screen', async ({ page, isMobile }) => {
+    await openEditor(page, 'Tracy')
+    const first = await viewBox(page)
+    const box = (await page.locator('[data-map]').boundingBox())!
+    const from = await middleOf(page, '[data-bay="R1-1"]')
+    await drag(page, isMobile, from, { x: box.x + box.width - 4, y: from.y }, {
+      mid: () => expect.poll(async () => (await viewBox(page)).x, { timeout: 5000 }).toBeGreaterThan(first.x + first.w * 0.9),
+    })
+    await expect.poll(async () => (await outlineAt(page, R)).x).toBeGreaterThan(first.x + first.w)
+    await expect(undo(page)).toBeEnabled()
   })
 
   test('the handle on the end of the rows adds a whole bay to each row, says the size while dragging, and is one Undo', async ({ page, isMobile }) => {

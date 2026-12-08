@@ -1,7 +1,7 @@
 import { Maximize2, Minus, Plus } from 'lucide-react'
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
-import { centerOn, clampView, fitView, fitViewAbove, isZoomed, MAX_ZOOM, showsRect, touchActionFor, zoomAt, type View } from '../lib/mapZoom.ts'
+import { centerOn, clampView, dragPans, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, touchActionFor, zoomAt, type Fit, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
 import LotBays from './LotBays.tsx'
@@ -39,13 +39,22 @@ interface BayMapProps {
   /** The layout editor's full-screen lot: the map fills the space its parent gives it (no border; the zoom buttons sit over a corner). */
   fill?: boolean
   /** Extra drawing between the ground and the bays (the editor's section outlines), given the drawn layout and the fitted view. */
-  underlay?: (drawn: Drawn, fit: View) => ReactNode
+  underlay?: (drawn: Drawn, fit: Fit) => ReactNode
   /** Screen controls over the map (the editor's size handles), given the drawn layout and the view; placed in % of the map's box. */
   overlay?: (drawn: Drawn, view: View) => ReactNode
   /** The layout editor: every section is drawn exactly where it is stored, with no pulling in (Phase 28). */
   exact?: boolean
   /** While a drag previews a changed layout, the view still fits this one, so the map does not rescale under the finger. */
   frame?: { slots: Slot[]; sections: Section[] }
+  /**
+   * The layout editor (Phase 28): one pointer pans at any zoom (the page has nothing to scroll), and the view can go past the yard's
+   * edges into spare room (ROOM), to drag sections clear of the others.
+   */
+  roam?: boolean
+  /** Filled with a way to pan the view by a share of its size, for the editor's edge auto-pan while a section is carried. */
+  panRef?: RefObject<((dfx: number, dfy: number) => void) | null>
+  /** "Whole yard" was pressed (the editor then fits the layout as it is now). */
+  onWholeYard?: () => void
 }
 
 /**
@@ -54,7 +63,7 @@ interface BayMapProps {
  * Ctrl + wheel and the - / + / Whole yard buttons change the SVG viewBox only (the page never zooms or scrolls sideways).
  * Not zoomed in, one finger and a plain wheel scroll the page; zoomed in, one finger pans the map.
  */
-export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, children, fill = false, underlay, overlay, exact = false, frame }: BayMapProps) {
+export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, children, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard }: BayMapProps) {
   const drawn = useMemo(() => drawLayout(slots, sections, !exact), [slots, sections, exact])
   const framed = useMemo(() => (frame ? drawLayout(frame.slots, frame.sections, !exact).bounds : null), [frame, exact])
   const bounds = framed ?? drawn.bounds
@@ -81,10 +90,12 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
     return () => watch.disconnect()
   }, [])
 
-  const fit = useMemo(() => {
-    if (!size) return fitView(bounds, bounds.w / bounds.h)
-    return fill ? fitViewAbove(bounds, size.w, size.h, FILL_ROOM) : fitView(bounds, size.w / size.h)
-  }, [bounds, size, fill])
+  const fit: Fit = useMemo(() => {
+    const whole = !size ? fitView(bounds, bounds.w / bounds.h) : fill ? fitViewAbove(bounds, size.w, size.h, FILL_ROOM) : fitView(bounds, size.w / size.h)
+    return roam ? { ...whole, room: ROOM } : whole
+  }, [bounds, size, fill, roam])
+  // The view fits a layout other than the one drawn (the editor holds it still after a drop): "Whole yard" then fits the drawn one.
+  const held = framed !== null && (framed.x !== drawn.bounds.x || framed.y !== drawn.bounds.y || framed.w !== drawn.bounds.w || framed.h !== drawn.bounds.h)
   // null means Fit. Anything else is clamped to the current fit, so a resized box never leaves a stale view.
   const [view, setView] = useState<View | null>(null)
   const current = view ? clampView(view, fit) : fit
@@ -102,8 +113,13 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   const zoomBy = (factor: number) => update((v) => zoomAt(v, fit, factor, 0.5, 0.5))
 
   const zoomed = isZoomed(current, fit)
+  const pans = dragPans(zoomed, roam)
+  const whole = roam ? isFit(current, fit) && !held : !zoomed
 
-  const gestures = useMapGestures(box, fit, zoomed, update)
+  const gestures = useMapGestures(box, fit, pans, update)
+  useEffect(() => {
+    if (panRef) panRef.current = (dfx, dfy) => update((v) => panBy(v, fit, dfx, dfy))
+  }, [panRef, update, fit])
 
   // A bay picked by a search link is panned into view if it is off screen (never zoomed). A tap is on a bay already in view.
   const latest = useRef({ drawn, update })
@@ -176,9 +192,12 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
       <button
         type="button"
         aria-label="Show the whole yard"
-        className={`${ZOOM_BTN} gap-2 ${zoomed ? 'text-brand-text outline-2 -outline-offset-2 outline-brand-text' : ''}`}
-        disabled={!zoomed}
-        onClick={() => setView(null)}
+        className={`${ZOOM_BTN} gap-2 ${whole ? '' : 'text-brand-text outline-2 -outline-offset-2 outline-brand-text'}`}
+        disabled={whole}
+        onClick={() => {
+          setView(null)
+          onWholeYard?.()
+        }}
       >
         <span className="flex items-center gap-2">
           <Maximize2 className="size-4" aria-hidden />
@@ -197,8 +216,8 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         ref={box}
         data-map
         {...gestures}
-        // pan-y at Fit: one finger scrolls the page. Zoomed in the map owns the touch (it pans, two fingers pinch).
-        style={fill ? { touchAction: touchActionFor(zoomed) } : { touchAction: touchActionFor(zoomed), aspectRatio: bounds.w / bounds.h }}
+        // pan-y at Fit: one finger scrolls the page. Zoomed in (or in the editor) the map owns the touch (it pans, two fingers pinch).
+        style={fill ? { touchAction: touchActionFor(pans) } : { touchAction: touchActionFor(pans), aspectRatio: bounds.w / bounds.h }}
         className={
           fill
             ? 'relative size-full overflow-hidden bg-surface-alt select-none'

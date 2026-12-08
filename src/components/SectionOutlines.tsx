@@ -1,7 +1,7 @@
 import type { KeyboardEvent } from 'react'
 import { sectionSummary } from '../domain/yardEdit.ts'
 import { BAY_PITCH, NAME_CHAR, type Drawn } from '../lib/mapDraw.ts'
-import type { View } from '../lib/mapZoom.ts'
+import type { Fit, View } from '../lib/mapZoom.ts'
 
 /**
  * The layout editor's drawing over the lot (Phase 25), under the bays: a faint dot grid at bay spacing and, round each section, a dashed
@@ -12,7 +12,7 @@ import type { View } from '../lib/mapZoom.ts'
  */
 interface Props {
   drawn: Drawn
-  fit: View
+  fit: Fit
   selected: string | null
   onSelect: (sectionId: string) => void
   /** The section being dragged (Phase 28): drawn lifted, or dashed in the alert colour where it can't be dropped. */
@@ -31,6 +31,7 @@ const PAD = 5
 const TAGS_PAD = 16
 
 export default function SectionOutlines({ drawn, fit, selected, onSelect, held = null, onArrow, keysHintId }: Props) {
+  const room = fit.room ?? 0
   const key = (id: string) => (e: KeyboardEvent<SVGGElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
@@ -46,7 +47,8 @@ export default function SectionOutlines({ drawn, fit, selected, onSelect, held =
       <pattern id="editGrid" width={BAY_PITCH} height={BAY_PITCH} patternUnits="userSpaceOnUse">
         <circle cx="1" cy="1" r="0.8" fill="var(--lot-line)" fillOpacity="0.5" />
       </pattern>
-      <rect x={fit.x} y={fit.y} width={fit.w} height={fit.h} fill="url(#editGrid)" pointerEvents="none" aria-hidden />
+      {/* The grid covers the spare room round the yard too, so it reads as ground a section can be dragged onto. */}
+      <rect x={fit.x - room * fit.w} y={fit.y - room * fit.h} width={fit.w * (1 + 2 * room)} height={fit.h * (1 + 2 * room)} fill="url(#editGrid)" pointerEvents="none" aria-hidden />
       {drawn.blocks.map((b) => {
         const s = b.section
         if (!s) return null
@@ -82,7 +84,7 @@ export default function SectionOutlines({ drawn, fit, selected, onSelect, held =
               strokeWidth={lifted ? 4 : on ? 2.6 : 1.2}
               strokeDasharray={refused ? '7 4' : on ? undefined : '5 4'}
             />
-            <rect {...chip} className="section-chip" fill={on ? 'var(--lot-select)' : 'none'} fillOpacity={on ? 0.3 : 1} stroke={on ? 'none' : 'var(--lot-line)'} strokeWidth={1} />
+            <rect {...chip} className="section-chip" fill={on ? 'var(--lot-select)' : 'transparent'} fillOpacity={on ? 0.3 : 1} stroke={on ? 'none' : 'var(--lot-line)'} strokeWidth={1} />
           </g>
         )
       })}
