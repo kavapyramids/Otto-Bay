@@ -80,7 +80,7 @@ test('+ zooms in, - zooms out and Whole yard goes back to the whole yard, and bo
   expect(await viewBoxWidth(page)).toBeCloseTo(fit, 1)
 })
 
-test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans only when zoomed and never opens a bay; a tap opens the pop-up', async ({ page, isMobile }) => {
+test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans the map and never opens a bay; a tap opens the pop-up', async ({ page, isMobile }) => {
   test.skip(isMobile, 'mouse only')
   await page.goto('/')
   await signInAs(page, 'Eyad')
@@ -249,22 +249,35 @@ test.describe('touch', () => {
     await expect(page.getByRole('dialog')).toBeVisible()
   })
 
-  test('one finger swiping from the unzoomed map scrolls the page; once zoomed in, the same swipe pans the map and the page stays', async ({ page }) => {
+  test('at full view one finger pans the map, not the page, and stops a third of the view past each edge; a swipe off the map scrolls the page; zoomed in, a swipe pans the map (Phase 29)', async ({ page }) => {
     await page.goto('/')
     await signInAs(page, 'Eyad')
     await openTab(page, 'Map')
     const svg = page.getByRole('group', { name: /yard map$/ })
-    const at = (await svg.boundingBox())!
-    const cx = at.x + at.width / 2
-    const cy = at.y + at.height / 2
     const touch = await touches(page)
-    const fit = await viewBox(page)
+    const fit = await viewBoxNumbers(page)
     expect(await page.evaluate(() => window.scrollY)).toBe(0)
 
-    // Not zoomed: the swipe belongs to the page.
-    await touch.drag(cx, cy + 60, 0, -50)
+    // Full view: the swipe belongs to the map. Dragged far to the left the view stops a third of itself past the right edge, and back.
+    for (const [from, dx] of [[0.8, -0.6], [0.2, 0.6]] as const) {
+      for (let i = 0; i < 3; i++) {
+        const at = (await svg.boundingBox())!
+        await touch.drag(at.x + at.width * from, at.y + at.height / 2, at.width * dx, 0)
+      }
+      await expect.poll(async () => (await viewBoxNumbers(page))[0]).toBeCloseTo(fit[0] - Math.sign(dx) * (fit[2] / 3), 0)
+      const [, y, w] = await viewBoxNumbers(page)
+      expect(y).toBeCloseTo(fit[1], 0)
+      expect(w).toBeCloseTo(fit[2], 1)
+      expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    }
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+
+    // Off the map (the page heading) the same swipe scrolls the page, and the map stays where it is.
+    const before = await viewBox(page)
+    const head = (await page.getByRole('heading', { name: 'Map', level: 1 }).boundingBox())!
+    await touch.drag(head.x + 10, head.y + head.height / 2, 0, -50)
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
-    expect(await viewBox(page)).toBe(fit)
+    expect(await viewBox(page)).toBe(before)
     await page.evaluate(() => window.scrollTo(0, 0))
 
     // Zoomed in: it belongs to the map.

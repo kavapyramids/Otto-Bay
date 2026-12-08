@@ -5,10 +5,10 @@ import { panBy, wheelZooms, zoomAt, type Fit, type View } from '../lib/mapZoom.t
 export const TAP_SLOP = 6
 
 /**
- * The yard map's pointer and wheel gestures: one pointer drags when `pans` (zoomed in, or the layout editor), two pinch, Ctrl or Cmd
- * plus the wheel zooms. A pointer that moved more than TAP_SLOP was a drag, so its click is swallowed (`onClickCapture`).
+ * The yard map's pointer and wheel gestures: one pointer drags, two pinch, Ctrl or Cmd plus the wheel zooms. A pointer that moved
+ * more than TAP_SLOP was a drag, so its click is swallowed (`onClickCapture`).
  */
-export function useMapGestures(box: RefObject<HTMLDivElement | null>, fit: Fit, pans: boolean, update: (next: (v: View) => View) => void) {
+export function useMapGestures(box: RefObject<HTMLDivElement | null>, fit: Fit, update: (next: (v: View) => View) => void) {
   // Pointer moves arrive faster than the screen draws: they queue here and are applied together, once a frame (and at once when the finger lifts).
   const queued = useRef<((v: View) => View)[]>([])
   const frame = useRef(0)
@@ -67,9 +67,8 @@ export function useMapGestures(box: RefObject<HTMLDivElement | null>, fit: Fit, 
         if (Math.hypot(now.x - start.current.x, now.y - start.current.y) < TAP_SLOP) return
         dragged.current = true
         // Keep a dragging mouse tracked outside the box. Not before: capture would send the click to the box, not the bay.
-        if (pans) e.currentTarget.setPointerCapture(e.pointerId)
+        e.currentTarget.setPointerCapture(e.pointerId)
       }
-      if (!pans) return pointers.current.set(e.pointerId, now)
       later((v) => panBy(v, fit, -(now.x - was.x) / r.width, -(now.y - was.y) / r.height))
     } else if (pointers.current.size === 2) {
       const other = [...pointers.current].find(([id]) => id !== e.pointerId)![1]

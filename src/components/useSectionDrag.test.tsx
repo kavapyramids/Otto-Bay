@@ -57,7 +57,7 @@ describe('a second finger and the map underneath (Phase 28)', () => {
   function Editor({ onDrop }: { onDrop: () => void }) {
     const { drag, wrap, handlers } = useSectionDrag(draft, [], onDrop)
     const box = useRef<HTMLDivElement>(null)
-    const gestures = useMapGestures(box, FIT, true, update)
+    const gestures = useMapGestures(box, FIT, update)
     return (
       <div ref={wrap} {...handlers}>
         <div ref={box} data-map {...gestures}>

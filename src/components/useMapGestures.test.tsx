@@ -23,7 +23,7 @@ beforeEach(() => {
 
 function Harness() {
   const box = useRef<HTMLDivElement>(null)
-  const gestures = useMapGestures(box, FIT, true, update)
+  const gestures = useMapGestures(box, FIT, update)
   return (
     <div ref={box} data-testid="box" {...gestures}>
       <span>ground</span>
