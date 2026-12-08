@@ -273,11 +273,25 @@ describe('bay names (Phase 28): a label only, the code stays the bay', () => {
       expect(layoutProblem(named(layout(), { 'M1-1': bad }), [])).toBe(words)
   })
 
+  it('a name needs at least one letter, so a bay named "3" is never read as bay 3 (checked after the characters)', () => {
+    const words = 'A bay name needs at least one letter.'
+    for (const bad of ['3', '12', '--', ' - ', '1-2', '1234567890'])
+      expect(layoutProblem(named(layout(), { 'M1-1': bad }), [])).toBe(words)
+    expect(layoutProblem(named(layout(), { 'M1-1': '3!' }), [])).toBe('Bay names can only have letters, numbers, spaces and hyphens.')
+    expect(layoutProblem(named(layout(), { 'M1-1': '12345678901' }), [])).toBe('A bay name can be at most 10 characters.')
+    expect(layoutProblem(named(layout(), { 'M1-1': 'Bay 3', 'M1-2': 'A1' }), [])).toBeNull()
+  })
+
   it('no two bays in one yard share a name, in any case', () => {
     const words = 'Another bay in this yard is already called Wash.'
     expect(layoutProblem(named(layout(), { 'M1-1': 'Wash', 'M1-2': 'Wash' }), [])).toBe(words)
     expect(layoutProblem(named(layout(), { 'M1-1': 'Wash', 'M1-2': 'wASH' }), [])).toBe(words)
     expect(layoutProblem(named(layout(), { 'M1-1': 'Wash', 'L-2': ' Wash ' }), [])).toBe(words)
+  })
+
+  it('a repeated name quotes the bay with the lower code, as the database does, whatever the order of the bays', () => {
+    const l = named(layout(), { 'M1-1': 'wash', 'M1-2': 'WASH' })
+    expect(layoutProblem({ ...l, slots: [...l.slots].reverse() }, [])).toBe('Another bay in this yard is already called wash.')
   })
 
   it("a name can't be another bay's code in the yard, in any case; its own code is fine", () => {

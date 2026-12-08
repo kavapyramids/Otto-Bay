@@ -96,12 +96,12 @@ export function bayNameProblem(slots: Slot[]): string | null {
   })
   if (named.some((b) => b.name.length > MAX_BAY_NAME)) return `A bay name can be at most ${MAX_BAY_NAME} characters.`
   if (named.some((b) => !/^[A-Za-z0-9 -]+$/.test(b.name))) return 'Bay names can only have letters, numbers, spaces and hyphens.'
-  const seen = new Map<string, string>()
-  for (const b of named) {
-    const first = seen.get(b.name.toLowerCase())
-    if (first !== undefined) return `Another bay in this yard is already called ${first}.`
-    seen.set(b.name.toLowerCase(), b.name)
-  }
+  // The map draws a name in place of the code, so a bay named "3" would read as bay 3.
+  if (named.some((b) => !/[A-Za-z]/.test(b.name))) return 'A bay name needs at least one letter.'
+  // Quotes the same bay as the database: the lowest code that has a later bay with its name.
+  const byCode = [...named].sort((a, b) => (a.code < b.code ? -1 : 1))
+  const dup = byCode.find((b, i) => byCode.slice(i + 1).some((o) => o.name.toLowerCase() === b.name.toLowerCase()))
+  if (dup) return `Another bay in this yard is already called ${dup.name}.`
   for (const b of named) {
     const other = slots.find((o) => o.code !== b.code && o.code.toLowerCase() === b.name.toLowerCase())
     if (other) return `Another bay in this yard has the code ${other.code}. Pick another name.`
