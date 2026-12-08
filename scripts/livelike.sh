@@ -11,7 +11,8 @@
 #   livelike.sh remove --yes       stop the stack and delete its data, the clone, the build and the web container
 #
 # The branch comes from the checks repo on the dev server (push it there first). First run:
-#   git clone ~/code/ottobay-checks/repo.git ~/code/ottobay-livelike/app && bash ~/code/ottobay-livelike/app/scripts/livelike.sh refresh <branch>
+#   git clone -b <branch> ~/code/ottobay-checks/repo.git ~/code/ottobay-livelike/app
+#   bash ~/code/ottobay-livelike/app/scripts/livelike.sh refresh <branch>
 # After that: bash ~/code/ottobay-livelike/app/scripts/livelike.sh <command>
 #
 # Secrets file (owner-only, outside every repo): ~/.config/ottobay-livelike/functions.env with exactly two lines,
@@ -177,15 +178,20 @@ clear_lockouts() {
   echo "Lockouts cleared (wrong tries forgotten). A first-time password already removed by wrong tries needs reset."
 }
 
+# The app's packages (the seeding scripts need them too), installed again only when the lock file changes.
+deps() {
+  node_env
+  local lock
+  lock=$(sha256sum "$APP/package-lock.json" | cut -d' ' -f1)
+  if [ ! -d "$APP/node_modules" ] || [ "$(cat "$ROOT/.lockhash" 2>/dev/null)" != "$lock" ]; then
+    (cd "$APP" && npm ci --no-audit --no-fund --loglevel=error)
+    echo "$lock" >"$ROOT/.lockhash"
+  fi
+}
+
 build() {
   node_env
   cd "$APP"
-  local lock
-  lock=$(sha256sum package-lock.json | cut -d' ' -f1)
-  if [ ! -d node_modules ] || [ "$(cat "$ROOT/.lockhash" 2>/dev/null)" != "$lock" ]; then
-    npm ci --no-audit --no-fund --loglevel=error
-    echo "$lock" >"$ROOT/.lockhash"
-  fi
   rm -rf dist
   env -u VITE_VAPID_PUBLIC_KEY -u VITE_DEMO_ADMIN VITE_DATA_SOURCE=supabase VITE_SUPABASE_URL=same-origin \
     VITE_SUPABASE_PUBLISHABLE_KEY="$PUBLISHABLE" VITE_TURNSTILE_SITE_KEY="$SITE_KEY" npm run build --silent
@@ -236,6 +242,7 @@ refresh() {
   guard_clone
   start_stack
   stack_env
+  deps
   if [ -s "$LOGINS" ]; then
     sb migration up --local || { echo "The migrations did not apply cleanly; resetting the data."; reset_data; }
   else
