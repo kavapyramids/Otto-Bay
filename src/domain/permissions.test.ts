@@ -15,11 +15,15 @@ describe('who can do what (plan section 4, role rules)', () => {
     expect(can(eyad, 'createTask')).toBe(false)
   })
 
-  it('only the groomer starts and finishes tasks and edits cars', () => {
-    for (const action of ['startTask', 'finishTask', 'editCars'] as const) {
+  it('only the groomer starts and finishes tasks', () => {
+    for (const action of ['startTask', 'finishTask'] as const) {
       expect(can(eyad, action)).toBe(true)
       for (const person of office) expect(can(person, action)).toBe(false)
     }
+  })
+
+  it('every role adds, moves and removes cars, as a groomer does (Karlos, 8 Dec 2026)', () => {
+    for (const person of [eyad, ...office]) expect(can(person, 'editCars')).toBe(true)
   })
 
   it('only groomers claim an Any-groomer job', () => {

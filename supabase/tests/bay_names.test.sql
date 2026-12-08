@@ -251,7 +251,7 @@ select is(pg_temp.try_ended('28280000-0000-4000-8000-000000000001', pg_temp.save
 select is(has_function_privilege('anon', 'public.save_yard_layout(text,text,jsonb,jsonb)', 'execute'), false,
   'a signed-out visitor can''t call it at all');
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', $$select public.save_car('TBN002', 'Test car', 'Blue')$$),
-  '42501: You are not allowed to do that.', 'sales still can''t add or move a car');
+  'ok', 'sales can add a car too (20261217000000_everyone_moves_cars.sql)');
 update public.staff set active = false where id = '28280000-0000-4000-8000-000000000001';
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{}')),
   '42501: This login is turned off. Ask Tracy or RJ.', 'a turned-off sales login is refused');

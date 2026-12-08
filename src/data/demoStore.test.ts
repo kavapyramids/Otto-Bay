@@ -305,14 +305,16 @@ describe('cars through the store', () => {
     const after = await store.load()
     expect(after.cars.find((c) => c.rego === cars[0].rego)?.make).toBe(cars[0].make)
     expect(after.cars.some((c) => c.rego === 'TST101')).toBe(false)
-    // Someone who may not edit cars hears that first, as in the database.
-    await expect(store.saveCar('rj', bad)).rejects.toThrow(/not allowed/)
+    await expect(store.saveCar('rj', bad)).rejects.toThrow('Pick a body type from the list.')
   })
 
-  it('office staff cannot edit cars', async () => {
+  it('office staff edit, move and remove cars too (Karlos, 8 Dec 2026)', async () => {
     const { cars } = await store.load()
-    await expect(store.saveCar('rj', cars[0])).rejects.toThrow(/not allowed/)
-    await expect(store.removeCar('rj', cars[0].rego)).rejects.toThrow(/not allowed/)
+    const moved = await store.saveCar('rj', { ...cars[0], yardId: null, slot: null })
+    expect(moved.cars.find((c) => c.rego === cars[0].rego)?.slot).toBeNull()
+    expect(moved.log.at(-1)).toMatchObject({ staffId: 'rj', action: 'car_saved', rego: cars[0].rego })
+    const removed = await store.removeCar('rosie', cars[0].rego)
+    expect(removed.cars.some((c) => c.rego === cars[0].rego)).toBe(false)
   })
 
   it('will not park two cars in one slot or in a slot that does not exist', async () => {
@@ -359,9 +361,9 @@ describe('car status through the store', () => {
     expect(again.log).toHaveLength(state.log.length)
   })
 
-  it('office staff can mark a car sold, and nothing else', async () => {
+  it('office staff set any status too (Karlos, 8 Dec 2026)', async () => {
     expect(statusOf(await store.setCarStatus('rosie', 'GBA202', 'sold'), 'GBA202')).toBe('sold')
-    await expect(store.setCarStatus('rj', 'GBA202', 'ready')).rejects.toThrow(/not allowed/)
+    expect(statusOf(await store.setCarStatus('rj', 'GBA202', 'ready'), 'GBA202')).toBe('ready')
     await expect(store.setCarStatus('eyad', 'NOPE1', 'ready')).rejects.toThrow(/Unknown car/)
   })
 
@@ -377,9 +379,8 @@ describe('car status through the store', () => {
     expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBB616')).toBe('needs_groom')
   })
 
-  it('"Cleaned": Eyad clears an on-hold car to Ready without a job (logged); the office cannot', async () => {
+  it('"Cleaned": Eyad clears an on-hold car to Ready without a job (logged)', async () => {
     await store.setCarStatus('eyad', 'GBA202', 'on_hold')
-    await expect(store.setCarStatus('tracy', 'GBA202', 'ready')).rejects.toThrow(/not allowed/)
     const cleaned = await store.setCarStatus('eyad', 'GBA202', 'ready')
     expect(statusOf(cleaned, 'GBA202')).toBe('ready')
     expect(cleaned.log.at(-1)).toMatchObject({ staffId: 'eyad', action: 'car_status', rego: 'GBA202' })

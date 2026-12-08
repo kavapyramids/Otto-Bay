@@ -60,7 +60,7 @@ export function bayCountLine(slots: Slot[], cars: Car[]): string {
 
 /**
  * A groomer's "Cleaned" button: a car on hold or needing a groom goes straight to Ready, without a job.
- * Who may press it is canSetCarStatus(staff, 'ready'): the groomer only.
+ * Who may press it is canSetCarStatus(staff, 'ready'): every role since 8 Dec 2026.
  */
 export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom' || car.status === 'on_hold'
 

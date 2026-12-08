@@ -320,12 +320,12 @@ describe('named bays (Phase 28)', () => {
 })
 
 describe('what sales see on the map', () => {
-  it('can open the layout editor, but the hint says only groomers add or move cars, and a free bay does not open', async () => {
+  it('can open the layout editor and add or move cars like a groomer (Karlos, 8 Dec 2026)', async () => {
     open('/yards?yard=moorhouse', {}, 'rosie')
     expect(await screen.findByRole('link', { name: 'Edit layout' })).toBeTruthy()
-    expect(screen.getByText('Tap a car to see where it is. Only groomers can add or move cars.')).toBeTruthy()
+    expect(screen.getByText('Tap a bay to add, move or remove a car.')).toBeTruthy()
     await userEvent.click((await screen.findAllByRole('button', { name: /^Empty, / }))[0])
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(await screen.findByRole('group', { name: 'What to do with this bay' })).toBeTruthy()
   })
 })
 
@@ -344,9 +344,10 @@ describe('Move a car here (Phase 28)', () => {
     expect(screen.getByLabelText('Rego')).toBeTruthy()
   })
 
-  it('offers nothing to sales', async () => {
+  it('offers the same to sales (Karlos, 8 Dec 2026)', async () => {
     await emptyBay('rosie')
-    expect(screen.queryByRole('dialog')).toBeNull()
+    const choice = await screen.findByRole('group', { name: 'What to do with this bay' })
+    expect(within(choice).getByRole('button', { name: 'Move a car here' })).toBeTruthy()
   })
 
   it('lists every car with where it is, and the search filters by rego', async () => {

@@ -82,7 +82,7 @@ select function_privs_are('public', 'save_car', array['text', 'text', 'text', 't
 select is(pg_temp.try_anon($$select public.save_car('TBT010', 'Test car', 'Red')$$),
   '42501: permission denied for function save_car', 'a signed-out call is refused');
 
--- Who may add and edit cars: unchanged (groomers and the admin; nobody else).
+-- Who may add and edit cars: every staff role since 20261217000000_everyone_moves_cars.sql (Karlos, 8 Dec 2026).
 select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',
   $$select public.save_car('TBT011', 'Ford Ranger', 'White', null, null, true, null, 'ute')$$), 'ok', 'a groomer adds a car with a body type');
 select is(pg_temp.body('TBT011'), 'ute', 'the body type is stored');
@@ -90,18 +90,15 @@ select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000002',
   $$select public.save_car('TBT012', 'Test car', 'Blue', null, null, true, null, 'van')$$), 'ok', 'the admin adds a car with a body type');
 select is(pg_temp.body('TBT012'), 'van', 'the admin''s body type is stored');
 select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000003',
-  $$select public.save_car('TBT013', 'Test car', 'Blue', null, null, true, null, 'van')$$),
-  '42501: You are not allowed to do that.', 'sales cannot add a car');
+  $$select public.save_car('TBT013', 'Test car', 'Blue', null, null, true, null, 'van')$$), 'ok', 'sales adds a car');
 select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000004',
-  $$select public.save_car('TBT011', 'Ford Ranger', 'White', null, null, false, null, 'sedan')$$),
-  '42501: You are not allowed to do that.', 'a manager cannot edit a car');
+  $$select public.save_car('TBT011', 'Ford Ranger', 'White', null, null, false, null, 'hatch')$$), 'ok', 'a manager edits a car');
 select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000005',
-  $$select public.save_car('TBT011', 'Ford Ranger', 'White', null, null, false, null, 'sedan')$$),
-  '42501: You are not allowed to do that.', 'a general manager cannot edit a car');
-select is(pg_temp.body('TBT011'), 'ute', 'a refused edit changes nothing');
+  $$select public.save_car('TBT011', 'Ford Ranger', 'White', null, null, false, null, 'sedan')$$), 'ok', 'a general manager edits a car');
+select is(pg_temp.body('TBT011'), 'sedan', 'their edits are stored');
 select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000003',
   $$select public.save_car('TBT011', 'Ford Ranger', 'White', null, null, false, null, 'wagon')$$),
-  '42501: You are not allowed to do that.', 'someone who may not edit cars hears that first, before any check on the value');
+  '22023: Pick a body type from the list.', 'a body type not on the list is still refused');
 
 -- Editing: a new value replaces the old, null goes back to the guess, and the old call shape still works.
 select is(pg_temp.try_as('cccccccc-1800-4000-8000-000000000001',

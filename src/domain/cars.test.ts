@@ -47,12 +47,9 @@ describe('car status (handoff Phase 5, task 2)', () => {
     expect(statusSummary(yardCounts([], [], 'st-david'))).toBe('No cars')
   })
 
-  it('Eyad sets any status; office staff can only mark a car sold', () => {
-    for (const status of ['needs_groom', 'ready', 'sold', 'on_hold'] as const) expect(canSetCarStatus(who('eyad'), status)).toBe(true)
-    for (const id of ['rj', 'tracy', 'rosie']) {
-      expect(canSetCarStatus(who(id), 'sold')).toBe(true)
-      for (const status of ['needs_groom', 'ready', 'on_hold'] as const) expect(canSetCarStatus(who(id), status)).toBe(false)
-    }
+  it('every role sets any status, as a groomer does (Karlos, 8 Dec 2026)', () => {
+    for (const id of ['eyad', 'rj', 'tracy', 'rosie'])
+      for (const status of ['needs_groom', 'ready', 'sold', 'on_hold'] as const) expect(canSetCarStatus(who(id), status)).toBe(true)
   })
 
   it('On hold stays until Eyad clears it: "Cleaned" shows for a car on hold or needing a groom, never for sold or ready', () => {
@@ -60,9 +57,9 @@ describe('car status (handoff Phase 5, task 2)', () => {
     expect(canMarkCleaned(car({ status: 'needs_groom' }))).toBe(true)
     expect(canMarkCleaned(car({ status: 'ready' }))).toBe(false)
     expect(canMarkCleaned(car({ status: 'sold' }))).toBe(false)
-    // Only the groomer clears a car: the office can't set Ready.
+    // Anyone may clear a car now, office staff too.
     expect(canSetCarStatus(who('eyad'), 'ready')).toBe(true)
-    expect(canSetCarStatus(who('rosie'), 'ready')).toBe(false)
+    expect(canSetCarStatus(who('rosie'), 'ready')).toBe(true)
   })
 })
 
