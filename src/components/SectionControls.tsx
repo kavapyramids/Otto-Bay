@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react'
-import { useId, type Ref } from 'react'
+import { useEffect, useId, useRef, type Ref } from 'react'
 import type { Section } from '../domain/types.ts'
 import { MAX_BAY_NAME, removeBay, removeSection, setBayName, setSection, type YardLayout } from '../domain/yards.ts'
 import { putBackBays, removedBays, setFace, sizeWords } from '../domain/yardEdit.ts'
@@ -41,6 +41,11 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
   const bayName = draft.slots.find((b) => b.code === bay)?.name ?? ''
   const removed = removedBays(draft, s.id)
   const nose = s.facing === 'gate'
+  // A picked bay's row comes first in the panel and is scrolled into view, so on a phone it is never below the fold of the sheet.
+  const bayRow = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (bay) bayRow.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [bay])
 
   return (
     <div className="grid gap-4">
@@ -105,8 +110,8 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
       </div>
 
       {bay && (
-        <div className="grid grid-cols-[auto_1fr_auto] items-end gap-2">
-          <span className="grid min-h-11 items-center">
+        <div ref={bayRow} className="order-first grid grid-cols-[auto_1fr_auto] items-end gap-2">
+          <span className="grid min-h-11 items-center whitespace-nowrap">
             Bay <span className="font-mono font-semibold">{bay}</span>
           </span>
           <label className="grid gap-1">

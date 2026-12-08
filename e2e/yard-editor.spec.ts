@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openTab, switchPerson } from './helpers.ts'
 
-/** Phase 6, task 1: Tracy and RJ change a yard's layout. Phase 12: the groomers can too. Phase 28: sales too (still not cars). */
+/** Phase 6, task 1: Tracy and RJ change a yard's layout. Phase 12: the groomers can too. Phase 28: sales too and cars too (every role adds and moves cars). */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
@@ -357,30 +357,36 @@ test('a new section letter that would strand a car is refused at once; there is 
   await expect(page.getByLabel('Section letter')).toHaveValue('M')
 })
 
-test('name a bay, save, and see the name on the Map; the zoom buttons are in the editor', async ({ page }) => {
+test('name a bay (with a macron vowel), save, and see the name on the Map; the zoom buttons are in the editor', async ({ page }) => {
   await openEditor(page, 'Tracy')
   await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Show the whole yard' })).toBeVisible()
   await pickSection(page, /^Middle rows section/)
   await lot(page).getByRole('button', { name: /^Empty, middle row 2, bay 1/ }).focus()
   await page.keyboard.press('Enter')
-  await page.getByLabel('Bay name').fill('Wash')
+  await page.getByLabel('Bay name').fill('Wāhi')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Saved. The map is updated for everyone.')).toBeVisible()
   await page.getByRole('link', { name: 'Close' }).click()
   await expect(page.getByRole('heading', { name: 'Yards' })).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: 'Empty, Wash (M2-1)' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: 'Empty, Wāhi (M2-1)' })).toBeVisible()
 })
 
-test('sales can open and use the layout editor but still cannot add or move cars; Eyad can lay out a yard', async ({ page }) => {
+test('sales can add a car and open the layout editor; Eyad can lay out a yard', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await openTab(page, 'Map')
   await expect(page.getByRole('heading', { name: 'Yards' })).toBeVisible()
-  await expect(page.getByText('Only groomers can add or move cars.')).toBeVisible()
-  // A free bay does not open the add-a-car form for sales.
+  await expect(page.getByText('Tap a bay to add, move or remove a car.')).toBeVisible()
+  // A free bay opens the add-a-car form for sales, as for everyone.
   await page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: /^Empty, / }).first().click()
-  await expect(page.getByText(/^Add a car/)).toHaveCount(0)
+  const popup = page.getByRole('dialog')
+  await expect(popup.getByRole('heading', { name: /^Add a car/ })).toBeVisible()
+  await popup.getByLabel('Rego').fill('GBZ777')
+  await popup.getByLabel('Make and model').fill('Mazda 3')
+  await popup.getByRole('button', { name: 'Add car' }).click()
+  await popup.getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('button', { name: /^GBZ777, / })).toBeVisible()
   await page.getByRole('link', { name: 'Edit layout' }).click()
   await expect(page.getByRole('heading', { name: 'Edit layout' })).toBeAttached()
   await expect(page).toHaveURL(/yards\/edit/)
@@ -394,6 +400,27 @@ test('sales can open and use the layout editor but still cannot add or move cars
   await page.getByRole('link', { name: 'Edit layout' }).click()
   await expect(page.getByRole('heading', { name: 'Edit layout' })).toBeAttached()
   await expect(page).toHaveURL(/yards\/edit/)
+})
+
+test('on a phone a picked bay shows its whole row (label on one line, name box, Remove bay) inside the screen', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'phone only')
+  await openEditor(page, 'Tracy')
+  await page.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }).focus()
+  await page.keyboard.press('Enter')
+  const box = page.getByLabel('Bay name')
+  await expect(box).toBeVisible()
+  const view = page.viewportSize()!
+  for (const el of [box, page.getByRole('button', { name: 'Remove bay' }), page.getByText('M2-1', { exact: true })]) {
+    const b = (await el.boundingBox())!
+    expect(b.y).toBeGreaterThanOrEqual(0)
+    expect(b.y + b.height).toBeLessThanOrEqual(view.height)
+    expect(b.x + b.width).toBeLessThanOrEqual(view.width)
+  }
+  // "Bay M2-1" stays on one line.
+  const label = page.getByText('M2-1', { exact: true }).locator('xpath=..')
+  const lineHeight = await label.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight))
+  expect((await label.boundingBox())!.height).toBeLessThan(lineHeight * 1.5 + 1)
+  await expectNoSidewaysScroll(page)
 })
 
 test('on a phone the whole yard fits the screen with no swipe hint, and a car far to the right is still reachable', async ({ page, isMobile }) => {

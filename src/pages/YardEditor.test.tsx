@@ -353,6 +353,18 @@ describe('YardEditor (Phase 25)', () => {
     expect(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ })).toBeTruthy()
   })
 
+  it('a bay name with a macron vowel can be typed, shows on the map and saves', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }))
+    await user.type(screen.getByLabelText('Bay name'), 'Wāhi')
+    expect((screen.getByLabelText('Bay name') as HTMLInputElement).value).toBe('Wāhi')
+    expect(screen.getByRole('button', { name: 'Empty, Wāhi (M2-1)' })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText('Saved. The map is updated for everyone.')).toBeTruthy()
+  })
+
   it('a bad or repeated bay name shows in the usual place and blocks Save', async () => {
     const user = userEvent.setup()
     await setup('tracy')
