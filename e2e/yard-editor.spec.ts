@@ -418,8 +418,12 @@ test('on a phone a picked bay shows its whole row (label on one line, name box, 
   }
   // "Bay M2-1" stays on one line.
   const label = page.getByText('M2-1', { exact: true }).locator('xpath=..')
-  const lineHeight = await label.evaluate((e) => parseFloat(getComputedStyle(e).lineHeight))
-  expect((await label.boundingBox())!.height).toBeLessThan(lineHeight * 1.5 + 1)
+  const tops = await label.evaluate((e) => {
+    const range = document.createRange()
+    range.selectNodeContents(e)
+    return [...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))
+  })
+  expect(Math.max(...tops) - Math.min(...tops), 'the label wraps').toBeLessThanOrEqual(2)
   await expectNoSidewaysScroll(page)
 })
 
