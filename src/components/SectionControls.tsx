@@ -111,7 +111,7 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
 
       {bay && (
         <div ref={bayRow} className="order-first grid grid-cols-[auto_1fr_auto] items-end gap-2">
-          <span className="grid min-h-11 items-center whitespace-nowrap">
+          <span className="flex min-h-11 items-center gap-1 whitespace-nowrap">
             Bay <span className="font-mono font-semibold">{bay}</span>
           </span>
           <label className="grid gap-1">
