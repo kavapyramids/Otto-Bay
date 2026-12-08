@@ -171,7 +171,7 @@ export interface DataStore {
   /** A groomer sets any status; office staff can only mark a car sold (canSetCarStatus). Logged as car_status. */
   setCarStatus(staffId: string, rego: string, status: CarStatus): Promise<AppState>
   /**
-   * Tracy or RJ save one yard's name, sections and bays as one batch (canEditYards, layoutProblem).
+   * Any staff member saves one yard's name, sections and bays (with their names) as one batch (canEditYards, layoutProblem).
    * Refuses to remove a bay with a car in it. Logged as yard_edited.
    */
   saveYardLayout(staffId: string, layout: YardLayout): Promise<AppState>

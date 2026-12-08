@@ -70,8 +70,11 @@ export const canResetDemo = (staff: Staff): boolean => staff.role === 'gm' || is
 /** Tracy and RJ put an In progress job back in the queue or give it to another groomer (Phase 8). Same rule as release_task. */
 export const canRelease = (staff: Staff): boolean => isBoss(staff)
 
-/** Groomers, Tracy (branch manager), RJ (GM) and the admin change yard layouts; sales can't (Karlos, 26 Nov, for the iPad trial). Same rule as save_yard_layout. */
-export const canEditYards = (staff: Staff): boolean => staff.role !== 'sales'
+/**
+ * Every staff role changes yard layouts, sales included: "everyone should be able to edit the yard" (Karlos, 8 Dec 2026). Same rule as
+ * save_yard_layout. Adding and moving cars is still can(me, 'editCars').
+ */
+export const canEditYards = (_staff: Staff): boolean => true
 
 /**
  * Sign-in changes on History: RJ (general manager) and the admin only, not a branch manager (Karlos, 4 Dec 2026). The

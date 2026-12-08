@@ -36,7 +36,7 @@ interface Notice {
 /**
  * The yard layout editor (Phase 25): a page of just editing, with no tabs (App hides the header on this address). The lot is drawn live
  * from the draft with the same drawing as the Map tab. Phone: a bottom sheet for the picked section; laptop: a panel on the right.
- * For the groomers, Tracy and RJ; sales are sent away. The rules are in src/domain/yards.ts and yardEdit.ts.
+ * For every staff role, sales too (Phase 28). The rules are in src/domain/yards.ts and yardEdit.ts.
  */
 export default function YardEditor() {
   const { state } = useApp()

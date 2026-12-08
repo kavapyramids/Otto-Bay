@@ -417,11 +417,21 @@ describe('yard layouts (Phase 6)', () => {
     expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'yard_edited', taskId: null, rego: null })
   })
 
-  it('Eyad, Tracy and RJ; sales are refused', async () => {
+  it('every role saves a layout, sales included (Phase 28)', async () => {
     const layout = moorhouse(await store.load())
-    await expect(store.saveYardLayout('rosie', layout)).rejects.toThrow(/not allowed/)
+    await expect(store.saveYardLayout('rosie', layout)).resolves.toBeTruthy()
     await expect(store.saveYardLayout('eyad', layout)).resolves.toBeTruthy()
     await expect(store.saveYardLayout('rj', layout)).resolves.toBeTruthy()
+  })
+
+  it('saves bay names cleaned, and refuses one that breaks the rules (Phase 28)', async () => {
+    const layout = moorhouse(await store.load())
+    const name = (code: string, n: string) => ({ ...layout, slots: layout.slots.map((b) => (b.code === code ? { ...b, name: n } : b)) })
+    const saved = await store.saveYardLayout('rosie', name('M1-1', '  Wash '))
+    expect(saved.slots.find((b) => b.yardId === 'moorhouse' && b.code === 'M1-1')?.name).toBe('Wash')
+    const cleared = await store.saveYardLayout('rosie', name('M1-1', '   '))
+    expect(cleared.slots.find((b) => b.yardId === 'moorhouse' && b.code === 'M1-1')).not.toHaveProperty('name')
+    await expect(store.saveYardLayout('rosie', name('M1-1', 'm1-2'))).rejects.toThrow('Another bay in this yard has the code M1-2. Pick another name.')
   })
 
   it('refuses to remove a bay with a car in it, and saves nothing', async () => {

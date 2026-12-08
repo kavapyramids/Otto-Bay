@@ -3,7 +3,7 @@ import { CARS, SECTIONS, SLOTS, YARDS } from '../data/seed.ts'
 import { canEditYards } from './permissions.ts'
 import type { Car, Section, Staff } from './types.ts'
 import { place } from './bayCode.ts'
-import { addBay, layoutOf, layoutProblem, overlappingSections, removeBay, removeSection, sameLayout, sectionBays, sectionAreas, sectionRect, setSection, type YardLayout } from './yards.ts'
+import { addBay, cleanBayName, layoutOf, layoutProblem, overlappingSections, removeBay, removeSection, sameLayout, sectionBays, sectionAreas, sectionRect, setSection, type YardLayout } from './yards.ts'
 
 const fence: Section = { id: 's-l', yardId: 'moorhouse', name: 'Left fence', prefix: 'L', rows: 1, bays: 3, facing: 'left', x: 14, y: 30 }
 const middle: Section = { id: 's-m', yardId: 'moorhouse', name: 'Middle rows', prefix: 'M', rows: 2, bays: 2, facing: 'gate', x: 110, y: 60 }
@@ -234,10 +234,103 @@ describe('sameLayout: an unsaved-changes check that ignores order and spaces', (
 describe('who edits yards', () => {
   const staff = (role: Staff['role']): Staff => ({ id: role, name: role, role, rank: 0, shiftStatus: 'on_shift', active: true })
 
-  it('the groomers, the branch manager and the general manager; sales see the maps read-only', () => {
-    expect(canEditYards(staff('manager'))).toBe(true)
-    expect(canEditYards(staff('gm'))).toBe(true)
-    expect(canEditYards(staff('groomer'))).toBe(true)
-    expect(canEditYards(staff('sales'))).toBe(false)
+  it('every staff role, sales included (Karlos, 8 Dec 2026)', () => {
+    for (const role of ['groomer', 'sales', 'manager', 'gm', 'admin'] as const) expect(canEditYards(staff(role))).toBe(true)
+  })
+})
+
+describe('bay names (Phase 28): a label only, the code stays the bay', () => {
+  const named = (l: YardLayout, names: Record<string, string>): YardLayout => ({
+    ...l,
+    slots: l.slots.map((b) => (b.code in names ? { ...b, name: names[b.code] } : b)),
+  })
+  const nameOf = (l: YardLayout, code: string) => l.slots.find((b) => b.code === code)?.name
+
+  it('cleanBayName: NFKC, spaces trimmed from the ends, empty is no name', () => {
+    expect(cleanBayName('  Wash bay ')).toBe('Wash bay')
+    expect(cleanBayName('   ')).toBeUndefined()
+    expect(cleanBayName('')).toBeUndefined()
+    expect(cleanBayName(undefined)).toBeUndefined()
+    expect(cleanBayName('\uFF37ash')).toBe('Wash')
+    expect(cleanBayName('\u00A0Dry\u00A0')).toBe('Dry')
+    // Only spaces are trimmed, like the database's trim(); a tab stays and is refused below.
+    expect(cleanBayName('\tWash')).toBe('\tWash')
+  })
+
+  it('names that keep the rules have no problem', () => {
+    expect(layoutProblem(named(layout(), { 'M1-1': 'Wash bay', 'M1-2': ' Bay 7 - A ', 'L-1': '   ' }), [])).toBeNull()
+    expect(layoutProblem(named(layout(), { 'M1-1': 'ABCDEFGHIJ' }), [])).toBeNull()
+  })
+
+  it('at most 10 characters, after trimming', () => {
+    expect(layoutProblem(named(layout(), { 'M1-1': ' ABCDEFGHIJ ' }), [])).toBeNull()
+    expect(layoutProblem(named(layout(), { 'M1-1': 'ABCDEFGHIJK' }), [])).toBe('A bay name can be at most 10 characters.')
+  })
+
+  it('only letters A to Z, numbers, spaces and hyphens: no control, invisible or look-alike characters', () => {
+    const words = 'Bay names can only have letters, numbers, spaces and hyphens.'
+    for (const bad of ['Wash!', '<b>', 'Wa\u200Bsh', 'Wa\nsh', '\tWash', '\u041C1-2', 'Caf\u00E9'])
+      expect(layoutProblem(named(layout(), { 'M1-1': bad }), [])).toBe(words)
+  })
+
+  it('no two bays in one yard share a name, in any case', () => {
+    const words = 'Another bay in this yard is already called Wash.'
+    expect(layoutProblem(named(layout(), { 'M1-1': 'Wash', 'M1-2': 'Wash' }), [])).toBe(words)
+    expect(layoutProblem(named(layout(), { 'M1-1': 'Wash', 'M1-2': 'wASH' }), [])).toBe(words)
+    expect(layoutProblem(named(layout(), { 'M1-1': 'Wash', 'L-2': ' Wash ' }), [])).toBe(words)
+  })
+
+  it("a name can't be another bay's code in the yard, in any case; its own code is fine", () => {
+    expect(layoutProblem(named(layout(), { 'M1-1': 'm1-2' }), [])).toBe('Another bay in this yard has the code M1-2. Pick another name.')
+    expect(layoutProblem(named(layout(), { 'M1-1': 'L-3' }), [])).toBe('Another bay in this yard has the code L-3. Pick another name.')
+    expect(layoutProblem(named(layout(), { 'M1-1': 'M1-1', 'L-1': 'R1-1' }), [])).toBeNull()
+  })
+
+  it('a name problem is reported before a car in the way, as the database does', () => {
+    const l = named(removeBay(layout(), 'M1-2'), { 'M1-1': 'Wash!' })
+    expect(layoutProblem(l, [parked('GBA202', 'M1-2')])).toBe('Bay names can only have letters, numbers, spaces and hyphens.')
+  })
+
+  describe('names stay with their bay (by row and bay) when the section changes', () => {
+    const withNames = () => named(layout(), { 'M1-2': 'Wash', 'M2-1': 'Dry', 'L-1': 'Gate' })
+    const edits: [string, Partial<Section>][] = [
+      ['a rename', { name: 'Middle block' }],
+      ['a move', { x: 120, y: 70 }],
+      ['a facing change', { facing: 'left' }],
+      ['a resize', { rows: 3, bays: 3 }],
+    ]
+    it.each(edits)('after %s', (_, change) => {
+      const next = setSection(withNames(), { ...middle, ...change })
+      expect(nameOf(next, 'M1-2')).toBe('Wash')
+      expect(nameOf(next, 'M2-1')).toBe('Dry')
+      expect(nameOf(next, 'L-1')).toBe('Gate')
+      expect(next.slots.filter((b) => b.name).length).toBe(3)
+    })
+
+    it('a new letter keeps each name at the same row and bay', () => {
+      const next = setSection(withNames(), { ...middle, prefix: 'N' })
+      expect(nameOf(next, 'N1-2')).toBe('Wash')
+      expect(nameOf(next, 'N2-1')).toBe('Dry')
+    })
+
+    it('a shrink drops the names of bays that are gone; bays a resize adds have no name', () => {
+      const next = setSection(withNames(), { ...middle, rows: 1, bays: 3 })
+      expect(codes(next)).toEqual(['L-1', 'L-2', 'L-3', 'M1-1', 'M1-2', 'M1-3'])
+      expect(nameOf(next, 'M1-2')).toBe('Wash')
+      expect(nameOf(next, 'M1-3')).toBeUndefined()
+      expect(next.slots.some((b) => b.name === 'Dry')).toBe(false)
+    })
+
+    it('a bay removed on its own stays removed, and the names round it stay', () => {
+      const next = setSection(removeBay(withNames(), 'M1-1'), { ...middle, x: 120 })
+      expect(codes(next)).not.toContain('M1-1')
+      expect(nameOf(next, 'M1-2')).toBe('Wash')
+    })
+  })
+
+  it('a changed name is an unsaved change; spaces round it are not', () => {
+    expect(sameLayout(layout(), named(layout(), { 'M1-1': 'Wash' }))).toBe(false)
+    expect(sameLayout(named(layout(), { 'M1-1': 'Wash' }), named(layout(), { 'M1-1': ' Wash ' }))).toBe(true)
+    expect(sameLayout(layout(), named(layout(), { 'M1-1': '  ' }))).toBe(true)
   })
 })

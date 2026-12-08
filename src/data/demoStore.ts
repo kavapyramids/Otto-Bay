@@ -10,7 +10,7 @@ import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
 import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
-import { layoutProblem } from '../domain/yards.ts'
+import { cleanBayName, layoutProblem } from '../domain/yards.ts'
 import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
@@ -449,7 +449,11 @@ export function createDemoStore(
         ...state,
         yards: state.yards.map((y) => (y.id === layout.yardId ? { ...y, name: layout.name.trim() } : y)),
         sections: [...others(state.sections), ...layout.sections.map((s) => ({ ...s, yardId: layout.yardId }))],
-        slots: [...others(state.slots), ...layout.slots.map((s) => ({ ...s, yardId: layout.yardId }))],
+        // Names saved as the database saves them (cleanBayName); a blank one is no name.
+        slots: [...others(state.slots), ...layout.slots.map(({ name, ...s }) => {
+          const clean = cleanBayName(name)
+          return { ...s, yardId: layout.yardId, ...(clean ? { name: clean } : {}) }
+        })],
       }
       return write(withLog(next, staffId, 'yard_edited', {}))
     },

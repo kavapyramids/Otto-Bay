@@ -18,7 +18,15 @@ export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, ro
 
 export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.id, name: r.name })
 
-export const toSlot = (r: Row<'slots'>): Slot => ({ yardId: r.yard_id, code: r.code, x: r.x, y: r.y, vertical: r.vertical, sectionId: r.section_id })
+export const toSlot = (r: Row<'slots'>): Slot => ({
+  yardId: r.yard_id,
+  code: r.code,
+  x: r.x,
+  y: r.y,
+  vertical: r.vertical,
+  sectionId: r.section_id,
+  ...(r.name ? { name: r.name } : {}),
+})
 
 export const toPhoto = (r: Row<'task_photos'>): TaskPhoto => ({ taskId: r.task_id, path: r.path, uploadedBy: r.uploaded_by, uploadedAt: r.uploaded_at })
 
@@ -54,7 +62,7 @@ export function saveYardLayoutArgs(layout: YardLayout): Args<'save_yard_layout'>
     p_yard: layout.yardId,
     p_name: layout.name,
     p_sections: layout.sections.map((s) => ({ id: s.id, name: s.name, prefix: s.prefix, row_count: s.rows, bays_per_row: s.bays, facing: s.facing, x: s.x, y: s.y })),
-    p_slots: layout.slots.map((s) => ({ code: s.code, x: s.x, y: s.y, vertical: s.vertical, section_id: s.sectionId })),
+    p_slots: layout.slots.map((s) => ({ code: s.code, x: s.x, y: s.y, vertical: s.vertical, section_id: s.sectionId, name: s.name ?? null })),
   }
 }
 

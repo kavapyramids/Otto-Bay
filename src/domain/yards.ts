@@ -54,19 +54,54 @@ export function layoutOf(state: { yards: Yard[]; sections: Section[]; slots: Slo
 }
 
 /**
- * Adds a section, or changes one and redraws its bays. A bay taken out on its own stays out (by its row and bay, so a new letter keeps the
- * gap too); bays a resize adds appear.
+ * Adds a section, or changes one and redraws its bays. A bay taken out on its own stays out, and a bay's name stays with it (both by its
+ * row and bay, so a new letter keeps them too); bays a resize adds appear, without names.
  */
 export function setSection(layout: YardLayout, section: Section): YardLayout {
   const old = layout.sections.find((s) => s.id === section.id)
   const kept = new Set(layout.slots.map((b) => b.code))
   const at = (b: Slot) => `${place(b.code).row},${place(b.code).bay}`
   const gaps = new Set(old ? sectionBays(old).filter((b) => !kept.has(b.code)).map(at) : [])
+  const names = new Map(layout.slots.filter((b) => b.sectionId === section.id && b.name).map((b) => [at(b), b.name]))
+  const redrawn = sectionBays(section)
+    .filter((b) => !gaps.has(at(b)))
+    .map((b) => (names.has(at(b)) ? { ...b, name: names.get(at(b)) } : b))
   return {
     ...layout,
     sections: old ? layout.sections.map((s) => (s.id === section.id ? section : s)) : [...layout.sections, section],
-    slots: [...layout.slots.filter((b) => b.sectionId !== section.id), ...sectionBays(section).filter((b) => !gaps.has(at(b)))],
+    slots: [...layout.slots.filter((b) => b.sectionId !== section.id), ...redrawn],
   }
+}
+
+export const MAX_BAY_NAME = 10
+
+/** A bay name as it is saved: NFKC, spaces (only spaces, like the database's trim) taken off the ends, and empty is no name. */
+export function cleanBayName(name: string | undefined): string | undefined {
+  return (name ?? '').normalize('NFKC').replace(/^ +| +$/g, '') || undefined
+}
+
+/**
+ * The first bay-name problem in a yard's bays, in the words and order save_yard_layout uses, or null. Letters A to Z, numbers, spaces and
+ * hyphens only, so no control, invisible or look-alike characters (a Cyrillic M can't pass for the code M1-2).
+ */
+export function bayNameProblem(slots: Slot[]): string | null {
+  const named = slots.flatMap((b) => {
+    const name = cleanBayName(b.name)
+    return name ? [{ code: b.code, name }] : []
+  })
+  if (named.some((b) => b.name.length > MAX_BAY_NAME)) return `A bay name can be at most ${MAX_BAY_NAME} characters.`
+  if (named.some((b) => !/^[A-Za-z0-9 -]+$/.test(b.name))) return 'Bay names can only have letters, numbers, spaces and hyphens.'
+  const seen = new Map<string, string>()
+  for (const b of named) {
+    const first = seen.get(b.name.toLowerCase())
+    if (first !== undefined) return `Another bay in this yard is already called ${first}.`
+    seen.set(b.name.toLowerCase(), b.name)
+  }
+  for (const b of named) {
+    const other = slots.find((o) => o.code !== b.code && o.code.toLowerCase() === b.name.toLowerCase())
+    if (other) return `Another bay in this yard has the code ${other.code}. Pick another name.`
+  }
+  return null
 }
 
 export function removeSection(layout: YardLayout, sectionId: string): YardLayout {
@@ -149,6 +184,8 @@ export function layoutProblem(layout: YardLayout, cars: Car[]): string | null {
   const codes = new Set(layout.slots.map((b) => b.code))
   if (codes.size !== layout.slots.length) return 'Two bays have the same code.'
   if (overlappingSections(layout)) return 'Two sections overlap. Move one of them.'
+  const nameProblem = bayNameProblem(layout.slots)
+  if (nameProblem) return nameProblem
   const stranded = strandedCar(layout, cars)
   if (stranded) return moveFirst(stranded)
   return null
@@ -156,9 +193,10 @@ export function layoutProblem(layout: YardLayout, cars: Car[]): string | null {
 
 const byKey = <T>(items: T[], key: (t: T) => string): T[] => [...items].sort((a, b) => key(a).localeCompare(key(b)))
 
-/** A layout as the editor compares it for unsaved changes: name trimmed, sections and bays in a fixed order (a reload may return them in any order). */
+/** A layout as the editor compares it for unsaved changes: names cleaned, sections and bays in a fixed order (a reload may return them in any order). */
 function normalised(l: YardLayout): string {
-  return JSON.stringify({ ...l, name: l.name.trim(), sections: byKey(l.sections, (s) => s.id), slots: byKey(l.slots, (b) => b.code) })
+  const slots = l.slots.map((b) => ({ ...b, name: cleanBayName(b.name) }))
+  return JSON.stringify({ ...l, name: l.name.trim(), sections: byKey(l.sections, (s) => s.id), slots: byKey(slots, (b) => b.code) })
 }
 
 /** Whether two layouts are the same yard, ignoring the order of sections and bays and spaces round the name. */

@@ -45,10 +45,9 @@ const middle = () => screen.getByRole('button', { name: /^Middle rows section/ }
 const rowsOutput = () => screen.getByRole('group', { name: 'Rows' }).querySelector('output')!.textContent
 
 describe('YardEditor (Phase 25)', () => {
-  it('sends sales away', async () => {
-    const router = await setup('rosie').catch(() => null)
-    expect(router).toBeNull()
-    expect(await screen.findByText('Office')).toBeTruthy()
+  it('sales may edit the layout too (Phase 28)', async () => {
+    await setup('rosie')
+    expect(screen.getByText('Tap a section on the map to edit it.')).toBeTruthy()
   })
 
   it('idle: a hint and Add section, no section controls', async () => {
