@@ -10,6 +10,7 @@ import YardMenu from '../components/YardMenu.tsx'
 import { useSectionDrag, type Drag } from '../components/useSectionDrag.ts'
 import { canEditYards } from '../domain/permissions.ts'
 import { MOVE_STEP, moveSection, newSection, resizeField, resizeSection, sectionSummary, settle, sizeWords, type Edit } from '../domain/yardEdit.ts'
+import type { Section } from '../domain/types.ts'
 import { layoutOf, layoutProblem, moveFirst, sameLayout, setSection, strandedCar, type YardLayout } from '../domain/yards.ts'
 import type { Drawn } from '../lib/mapDraw.ts'
 import type { View } from '../lib/mapZoom.ts'
@@ -48,6 +49,14 @@ export default function YardEditor() {
   const yardId = state.yards.some((y) => y.id === asked) ? asked! : state.yards[0].id
   // A fresh draft for each yard.
   return <LayoutEditor key={yardId} yardId={yardId} />
+}
+
+/** The words over the map while a section is held: why a drop is refused, the new size, or (before it has moved) what to do. */
+function readoutFor(drag: Drag | null, section: Section | undefined): string | null {
+  if (!drag || !section) return null
+  if (drag.edit?.problem) return drag.edit.problem
+  if (drag.grab.kind === 'resize') return sizeWords(section)
+  return drag.edit ? null : `Drag ${section.name} to move it.`
 }
 
 function LayoutEditor({ yardId }: { yardId: string }) {
@@ -169,7 +178,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const shown = drag?.edit?.layout ?? draft
   const held = drag ? { id: drag.grab.id, refused: Boolean(drag.edit?.problem) } : null
   const heldSection = drag ? shown.sections.find((x) => x.id === drag.grab.id) : undefined
-  const readout = !drag || !heldSection ? null : (drag.edit?.problem ?? (drag.grab.kind === 'resize' ? sizeWords(heldSection) : drag.edit ? null : `Drag ${heldSection.name} to move it.`))
+  const readout = readoutFor(drag, heldSection)
   const outlines = (drawn: Drawn, fit: View) => (
     <SectionOutlines drawn={drawn} fit={fit} selected={selected} onSelect={(id) => pick(id)} held={held} onArrow={onArrow} keysHintId={keysHintId} />
   )

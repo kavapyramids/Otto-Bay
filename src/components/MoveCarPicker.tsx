@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { NOTE_MAX } from '../domain/cars.ts'
 import type { Car, Slot } from '../domain/types.ts'
 import { findCars, tidyRego } from '../lib/search.ts'
@@ -43,27 +43,40 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
   const { state, me, act, busy } = useApp()
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<Car | null>(null)
+  const [gone, setGone] = useState(false)
   const search = useRef<HTMLInputElement>(null)
-  useEffect(() => search.current?.focus(), [])
+  const title = useRef<HTMLHeadingElement>(null)
+  // Picking a car or pressing Back unmounts the focused control, so focus is put on purpose: the confirm heading, or the search box.
+  useEffect(() => (picked ? title : search).current?.focus(), [picked])
 
   const yardName = state.yards.find((y) => y.id === slot.yardId)?.name ?? slot.yardId
   const here = `${yardName}, ${bayLabel(slot, true)}`
   const q = tidyRego(query)
   // Cars in this yard first, then everywhere else, each A to Z; a search puts the ones starting with it first.
-  const cars = q
-    ? findCars(state.cars, query, state.cars.length)
-    : [...state.cars].sort((a, b) => Number(b.yardId === slot.yardId) - Number(a.yardId === slot.yardId) || a.rego.localeCompare(b.rego))
+  const cars = useMemo(
+    () =>
+      q
+        ? findCars(state.cars, query, state.cars.length)
+        : [...state.cars].sort((a, b) => Number(b.yardId === slot.yardId) - Number(a.yardId === slot.yardId) || a.rego.localeCompare(b.rego)),
+    [q, query, state.cars, slot.yardId],
+  )
 
   async function move(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!picked || !me) return
     const note = String(new FormData(e.currentTarget).get('note') ?? '').trim() || undefined
-    const next: Car = { ...picked, yardId: slot.yardId, slot: slot.code }
+    // The car as the board has it now (someone may have changed or removed it since it was picked): only its yard and bay change.
+    const current = state.cars.find((c) => c.rego === picked.rego)
+    if (!current) {
+      setGone(true)
+      return setPicked(null)
+    }
+    const next: Car = { ...current, yardId: slot.yardId, slot: slot.code }
     if (await act((store) => store.saveCar(me.id, next, false, note))) onMoved()
   }
 
   const heading = (
-    <h3 id={titleId} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
+    <h3 ref={title} id={titleId} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
       Move a car to {bayTitle(slot)}
     </h3>
   )
@@ -92,6 +105,11 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
   return (
     <div className="space-y-3">
       {heading}
+      {gone && (
+        <p role="alert" className="font-semibold text-alert">
+          That car is no longer on the board.
+        </p>
+      )}
       <label className="grid gap-1">
         <span className="label">Find a car by rego</span>
         <input ref={search} type="search" value={query} onChange={(e) => setQuery(e.target.value)} autoComplete="off" placeholder="Rego" className="font-mono uppercase placeholder:font-sans placeholder:normal-case" />
@@ -100,7 +118,7 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
         <ul aria-label="Cars on the board" className="max-h-[50vh] space-y-1 overflow-y-auto">
           {cars.map((car) => (
             <li key={car.rego}>
-              <button type="button" onClick={() => setPicked(car)} className="flex min-h-11 w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm border border-line px-2 py-1 text-left hover:bg-surface-alt">
+              <button type="button" onClick={() => (setGone(false), setPicked(car))} className="flex min-h-11 w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm border border-line px-2 py-1 text-left hover:bg-surface-alt">
                 <RegoPlate rego={car.rego} />
                 <span className="inline-flex items-center gap-1.5 text-sm">
                   <CarIcon car={car} size={20} decorative />

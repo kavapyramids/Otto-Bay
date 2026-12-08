@@ -208,14 +208,42 @@ test.describe('dragging sections (Phase 28)', () => {
   })
 })
 
-test('the bottom handle adds a whole row (mouse)', async ({ page, isMobile }) => {
-  test.skip(isMobile, 'mouse only; on a phone the zoom buttons can sit over this handle at Fit')
+test('the bottom handle adds a whole row (mouse or finger)', async ({ page, isMobile }) => {
   await openEditor(page, 'Tracy')
   await pickSection(page, /^Middle rows section/)
   const k = await pxPerUnit(page)
   const from = await middleOf(page, `[data-handle="y"][data-for="${M}"]`)
-  await drag(page, false, from, { x: from.x, y: from.y + 75 * k }, { mid: () => expect(page.locator('[data-readout]')).toHaveText('3 rows of 4 bays') })
+  await drag(page, isMobile, from, { x: from.x, y: from.y + 75 * k }, { holdMs: 0, mid: () => expect(page.locator('[data-readout]')).toHaveText('3 rows of 4 bays') })
   await expect(page.getByText('3 rows of 4 bays', { exact: true })).toBeVisible()
+})
+
+test('at Fit nothing covers either size handle of the lowest section (not the zoom buttons, not Add section)', async ({ page }) => {
+  await openEditor(page, 'Tracy')
+  // The section whose outline reaches lowest down the lot.
+  const lowest = await page.evaluate(() => {
+    const ends = [...document.querySelectorAll('[data-section]')].map((g) => {
+      const r = g.querySelector('.section-hit')!
+      return { id: g.getAttribute('data-section')!, end: Number(r.getAttribute('y')) + Number(r.getAttribute('height')) }
+    })
+    return ends.sort((a, b) => b.end - a.end)[0].id
+  })
+  await page.locator(`[data-section="${lowest}"]`).focus()
+  await page.keyboard.press('Enter')
+  const controls = [page.getByRole('group', { name: 'Zoom the map' }), page.getByRole('button', { name: 'Add section' })]
+  for (const axis of ['x', 'y']) {
+    const handle = page.locator(`[data-handle="${axis}"][data-for="${lowest}"]`)
+    await expect(handle).toBeAttached()
+    const box = (await handle.boundingBox())!
+    const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+    // What a touch on the middle of the handle would land on.
+    expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-handle]')?.getAttribute('data-handle') ?? null, centre), `handle ${axis} is covered`).toBe(axis)
+    // And the handle's whole 44 px box clears both buttons.
+    for (const control of controls) {
+      const c = (await control.boundingBox())!
+      const apart = box.x + box.width <= c.x || c.x + c.width <= box.x || box.y + box.height <= c.y || c.y + c.height <= box.y
+      expect(apart, `handle ${axis} overlaps a button`).toBe(true)
+    }
+  }
 })
 
 test('a layout that breaks the rules cannot be saved', async ({ page }) => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_ZOOM, centerOn, clampView, dragPans, fitView, isZoomed, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type View } from './mapZoom.ts'
+import { MAX_ZOOM, centerOn, clampView, dragPans, fitView, fitViewAbove, isZoomed, panBy, showsRect, touchActionFor, wheelZooms, zoomAt, type View } from './mapZoom.ts'
 
 const content: View = { x: 0, y: 0, w: 200, h: 100 }
 const zoomOf = (v: View, fit: View) => fit.w / v.w
@@ -120,5 +120,24 @@ describe('gesture rules', () => {
   it('a touch or mouse drag pans only when zoomed in', () => {
     expect(dragPans(false)).toBe(false)
     expect(dragPans(true)).toBe(true)
+  })
+})
+
+describe('fitViewAbove', () => {
+  const box = { x: 0, y: 0, w: 200, h: 100 }
+  it('fits the yard above a strip of room, then grows the view by that strip at the bottom, in the box shape', () => {
+    // A 400 by 300 px box with 100 px kept clear: the yard fits 400 by 200 px, so 2 yard units per px.
+    const fit = fitViewAbove(box, 400, 300, 100)
+    expect(fit).toEqual({ x: 0, y: 0, w: 200, h: 150 })
+    expect(fit.w / fit.h).toBeCloseTo(400 / 300)
+  })
+  it('leaves the yard at the top and its own size when the box is taller than needed', () => {
+    const fit = fitViewAbove(box, 200, 400, 100)
+    expect(fit.w / fit.h).toBeCloseTo(200 / 400)
+    expect(fit.y + fit.h).toBeGreaterThan(box.y + box.h)
+  })
+  it('falls back to a plain fit when the box is not measured or is shorter than the room', () => {
+    expect(fitViewAbove(box, 0, 0, 84)).toEqual(box)
+    expect(fitViewAbove(box, 400, 50, 84)).toEqual(fitView(box, 8))
   })
 })

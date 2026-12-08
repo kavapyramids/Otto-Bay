@@ -31,7 +31,7 @@ export type Grab = { kind: 'move'; id: string } | { kind: 'resize'; id: string; 
 /**
  * The layout as the map draws it: every gap the map would close up (wider than SECTION_GAP) is closed in the stored layout too, so
  * the editor can draw it exactly as stored. Bay codes, names and removed bays stay as they are. The same layout comes back when there
- * is nothing to close, and also when closing up would make labels cross (ponytail: that yard keeps its gap, as the map already draws it).
+ * is nothing to close, and also when closing up would make two sections' areas overlap (overlappingSections: bays, row tags or name strip; ponytail: that yard keeps its gap, as the map already draws it).
  */
 export function settle(layout: YardLayout): YardLayout {
   const moved = new Map(drawLayout(layout.slots, layout.sections).blocks.map((b) => [b.key, b.moved]))

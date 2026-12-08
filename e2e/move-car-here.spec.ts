@@ -10,7 +10,8 @@ test('a groomer moves an existing car into an empty bay from the map', async ({ 
   await page.getByRole('button', { name: /^Eyad/ }).click()
   await openTab(page, 'Map')
 
-  await page.getByRole('button', { name: /^Empty, / }).first().click()
+  // A bay named here, not "whichever empty bay is first", so a change to the sample data cannot move it.
+  await page.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }).click()
   const popup = page.getByRole('dialog')
   await popup.getByRole('button', { name: 'Move a car here' }).click()
   await popup.getByLabel('Find a car by rego').fill('GBA202')

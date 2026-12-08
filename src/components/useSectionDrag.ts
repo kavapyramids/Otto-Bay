@@ -97,9 +97,13 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
   }
 
   const onPointerDownCapture = (e: PointerEvent<HTMLDivElement>) => {
-    if (press.current) {
+    const old = press.current
+    if (old && (e.pointerId === old.pointerId || e.pointerType === 'mouse')) {
+      // The same pointer again, or the mouse (there is only one): that press lost its pointerup, so it is dropped and this one starts fresh.
+      stop()
+    } else if (old) {
       // A second finger: a pinch. Whatever was held goes back where it was.
-      if (press.current.live) e.stopPropagation()
+      if (old.live) e.stopPropagation()
       return stop()
     }
     if (e.pointerType === 'mouse' && e.button !== 0) return

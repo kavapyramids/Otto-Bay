@@ -1,7 +1,7 @@
 import { Maximize2, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
-import { centerOn, clampView, fitView, isZoomed, MAX_ZOOM, showsRect, touchActionFor, zoomAt, type View } from '../lib/mapZoom.ts'
+import { centerOn, clampView, fitView, fitViewAbove, isZoomed, MAX_ZOOM, showsRect, touchActionFor, zoomAt, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
 import LotBays from './LotBays.tsx'
@@ -14,6 +14,11 @@ const PAD = 10
 const BUTTON_STEP = 1.5
 const NO_SECTIONS: Section[] = []
 const NO_REGOS: ReadonlySet<string> = new Set()
+/**
+ * The editor's lot keeps this many px clear along the bottom at Fit: the zoom buttons and Add section sit over it (12 px up, 44 px
+ * tall), so the lowest section's size handle (44 px box, a little above the bottom of the drawing) is never under one.
+ */
+const FILL_ROOM = 84
 const ZOOM_BTN = 'grid min-h-11 min-w-11 place-items-center px-3 font-semibold hover:bg-surface-alt disabled:opacity-50 focus-visible:-outline-offset-2'
 
 interface BayMapProps {
@@ -60,13 +65,14 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
     [tasks, mine],
   )
 
-  // The box's shape (width over height); the view is always this shape so the yard is never stretched.
-  const [aspect, setAspect] = useState(bounds.w / bounds.h)
+  // The box's size; the view is always its shape so the yard is never stretched. Null until measured.
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
     const measure = () => {
-      if (el.clientWidth > 0 && el.clientHeight > 0) setAspect(el.clientWidth / el.clientHeight)
+      const { clientWidth: w, clientHeight: h } = el
+      if (w > 0 && h > 0) setSize((s) => (s && s.w === w && s.h === h ? s : { w, h }))
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -75,7 +81,10 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
     return () => watch.disconnect()
   }, [])
 
-  const fit = useMemo(() => fitView(bounds, aspect), [bounds, aspect])
+  const fit = useMemo(() => {
+    if (!size) return fitView(bounds, bounds.w / bounds.h)
+    return fill ? fitViewAbove(bounds, size.w, size.h, FILL_ROOM) : fitView(bounds, size.w / size.h)
+  }, [bounds, size, fill])
   // null means Fit. Anything else is clamped to the current fit, so a resized box never leaves a stale view.
   const [view, setView] = useState<View | null>(null)
   const current = view ? clampView(view, fit) : fit

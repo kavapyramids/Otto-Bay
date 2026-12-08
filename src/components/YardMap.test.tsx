@@ -45,6 +45,10 @@ function open(entry: string, named: Record<string, string> = {}, who = 'eyad') {
   )
   return {
     saved,
+    someoneRemoves: (rego: string) => {
+      state = { ...state, cars: state.cars.filter((c) => c.rego !== rego) }
+      changed()
+    },
     someoneElseSets: (rego: string, change: Partial<AppState['cars'][number]>) => {
       state = { ...state, cars: state.cars.map((c) => (c.rego === rego ? { ...c, ...change } : c)) }
       changed()
@@ -370,5 +374,39 @@ describe('Move a car here (Phase 28)', () => {
     const before = CARS.find((c) => c.rego === 'GBA202')!
     expect(yard.saved[0]).toEqual({ ...before, yardId: 'moorhouse', slot: 'M1-3' })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  const pick = async () => userEvent.click(within(await screen.findByRole('list', { name: 'Cars on the board' })).getByRole('button', { name: /GBA202/ }))
+
+  it('puts focus on the confirm heading after a car is picked, and on the search box after Back', async () => {
+    await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    await pick()
+    const heading = screen.getByRole('heading', { name: /^Move a car to / })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Find a car by rego')))
+  })
+
+  it('saves the car as the board has it now, with only its yard and bay changed', async () => {
+    const yard = await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    await pick()
+    act(() => yard.someoneElseSets('GBA202', { colour: 'Blue', status: 'ready' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
+    await waitFor(() => expect(yard.saved).toHaveLength(1))
+    const now = { ...CARS.find((c) => c.rego === 'GBA202')!, colour: 'Blue', status: 'ready' }
+    expect(yard.saved[0]).toEqual({ ...now, yardId: 'moorhouse', slot: 'M1-3' })
+  })
+
+  it('a car that has gone since it was picked is not saved: a plain message, back to the list', async () => {
+    const yard = await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    await pick()
+    act(() => yard.someoneRemoves('GBA202'))
+    await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('That car is no longer on the board.')
+    expect(screen.getByRole('list', { name: 'Cars on the board' })).toBeTruthy()
+    expect(yard.saved).toHaveLength(0)
   })
 })

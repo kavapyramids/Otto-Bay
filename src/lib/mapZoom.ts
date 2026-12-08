@@ -22,6 +22,16 @@ export function fitView(content: View, aspect: number): View {
   return { x: content.x - (w - content.w) / 2, y: content.y, w, h: content.h }
 }
 
+/**
+ * Like fitView for a box `width` by `height` px, but the yard is fitted into the box less its bottom `room` px, and the view is
+ * grown by that much at the bottom (same shape as the box). Controls laid over the bottom of the box then never cover the yard.
+ */
+export function fitViewAbove(content: View, width: number, height: number, room: number): View {
+  if (!(width > 0 && height > room)) return fitView(content, width / height)
+  const fit = fitView(content, width / (height - room))
+  return { ...fit, h: fit.h + (room * fit.w) / width }
+}
+
 /** Keeps a view between Fit and MAX_ZOOM, in the fit view's shape, and not drifting off the yard. */
 export function clampView(v: View, fit: View): View {
   const w = Math.min(fit.w, Math.max(fit.w / MAX_ZOOM, v.w))

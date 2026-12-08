@@ -339,6 +339,15 @@ describe('YardEditor (Phase 25)', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Another bay in this yard is already called Wash.')
   })
 
+  it('a bay name of only numbers is refused on screen and blocks Save', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }))
+    await user.type(screen.getByLabelText('Bay name'), '12')
+    expect((await screen.findByRole('alert')).textContent).toBe('A bay name needs at least one letter.')
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
   it('Save sends the bay name', async () => {
     const user = userEvent.setup()
     await setup('tracy')

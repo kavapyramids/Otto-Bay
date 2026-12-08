@@ -7,6 +7,8 @@ import type { View } from '../lib/mapZoom.ts'
  * The layout editor's drawing over the lot (Phase 25), under the bays: a faint dot grid at bay spacing and, round each section, a dashed
  * outline with a name chip. A section is a keyboard-reachable button. The picked one is a solid thick outline in teal on a halo with a
  * tinted fill: a different shape, so it never depends on colour alone. Taps on the bays themselves go to the bays (they are drawn later).
+ * Phase 28: a section is also dragged (useSectionDrag finds it by `data-section`), drawn lifted, or dashed in the alert colour while a
+ * drop would be refused; and the picked section's arrow keys move it one bay, with Shift change its size (`onArrow`). SizeHandles below.
  */
 interface Props {
   drawn: Drawn
