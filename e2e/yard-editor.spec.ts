@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openTab, switchPerson } from './helpers.ts'
 
-/** Phase 6, task 1: Tracy and RJ change a yard's layout. Phase 12: the groomers can too; sales see the maps read-only. */
+/** Phase 6, task 1: Tracy and RJ change a yard's layout. Phase 12: the groomers can too. Phase 28: sales too (still not cars). */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
@@ -21,13 +21,11 @@ async function openEditor(page: Page, who: string) {
   await expect(page.getByRole('heading', { name: 'Edit layout' })).toBeAttached()
 }
 
-/** Picks a section on the lot; opens the controls (a phone starts with them folded to one line). */
+/** Picks a section on the lot; its controls open by themselves on a phone. */
 async function pickSection(page: Page, name: RegExp) {
   // By keyboard: the section's outline sits under its bays, so a tap lands on a bay (which also picks the section).
   await page.getByRole('button', { name }).focus()
   await page.keyboard.press('Enter')
-  const open = page.getByRole('button', { name: 'Show section controls' })
-  if (await open.isVisible()) await open.click()
 }
 
 const lot = (page: Page) => page.getByRole('group', { name: /^Preview of / })
@@ -95,21 +93,50 @@ test('a change that would strand a car is refused and links to the car', async (
 
 test('a layout that breaks the rules cannot be saved', async ({ page }) => {
   await openEditor(page, 'RJ')
-  await pickSection(page, /^Middle rows section/)
-  await page.getByText('More', { exact: true }).click()
+  await page.getByRole('button', { name: 'Add section' }).click()
   await page.getByLabel('Section letter').fill('L')
-  await expect(page.getByRole('alert')).toHaveText('The fence (L) is a single line of bays.')
+  await expect(page.getByRole('alert')).toHaveText('Two sections use the letter L. Give each section its own letter.')
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
 })
 
-test('sales see the maps read-only and the editor sends them back; Eyad can lay out a yard', async ({ page }) => {
+test('a new section letter that would strand a car is refused at once; there is no More fold', async ({ page }) => {
+  await openEditor(page, 'Tracy')
+  await pickSection(page, /^Middle rows section/)
+  await expect(page.getByText('More', { exact: true })).toHaveCount(0)
+  await page.getByLabel('Section letter').fill('N')
+  await expect(page.getByRole('link', { name: 'Open GBA202' })).toBeVisible()
+  await expect(page.getByLabel('Section letter')).toHaveValue('M')
+})
+
+test('name a bay, save, and see the name on the Map; the zoom buttons are in the editor', async ({ page }) => {
+  await openEditor(page, 'Tracy')
+  await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Show the whole yard' })).toBeVisible()
+  await pickSection(page, /^Middle rows section/)
+  await lot(page).getByRole('button', { name: /^Empty, middle row 2, bay 1/ }).focus()
+  await page.keyboard.press('Enter')
+  await page.getByLabel('Bay name').fill('Wash')
+  await page.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByText('Saved. The map is updated for everyone.')).toBeVisible()
+  await page.getByRole('link', { name: 'Close' }).click()
+  await expect(page.getByRole('heading', { name: 'Yards' })).toBeVisible()
+  await expect(page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: 'Empty, Wash (M2-1)' })).toBeVisible()
+})
+
+test('sales can open and use the layout editor but still cannot add or move cars; Eyad can lay out a yard', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await openTab(page, 'Map')
   await expect(page.getByRole('heading', { name: 'Yards' })).toBeVisible()
-  await expect(page.getByRole('link', { name: 'Edit layout' })).toHaveCount(0)
-  await page.goto('/yards/edit')
-  await expect(page).toHaveURL(/\/office$/)
+  await expect(page.getByText('Only groomers can add or move cars.')).toBeVisible()
+  // A free bay does not open the add-a-car form for sales.
+  await page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: /^Empty, / }).first().click()
+  await expect(page.getByText(/^Add a car/)).toHaveCount(0)
+  await page.getByRole('link', { name: 'Edit layout' }).click()
+  await expect(page.getByRole('heading', { name: 'Edit layout' })).toBeAttached()
+  await expect(page).toHaveURL(/yards\/edit/)
+  await pickSection(page, /^Middle rows section/)
+  await expect(page.getByLabel('Section letter')).toBeVisible()
 
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
@@ -150,6 +177,10 @@ test.describe('on an iPad (820 by 1180, touch)', () => {
     await signInAs(page, 'Eyad')
     await page.goto('/yards/edit')
     await expect(page.getByRole('heading', { name: 'Edit layout' })).toBeAttached()
+    // With a section and a bay picked, so the letter, the Bay name box and the zoom buttons are all on screen.
+    await page.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }).focus()
+    await page.keyboard.press('Enter')
+    await expect(page.getByLabel('Bay name')).toBeVisible()
     await expectNoSidewaysScroll(page)
     const short = await page.evaluate(() =>
       [...document.querySelectorAll('main button, main select, main input, main a')]

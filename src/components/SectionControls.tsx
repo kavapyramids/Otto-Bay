@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Minus, Plus, Trash2 } from 'lucide-react'
-import { useMemo, type Ref } from 'react'
+import { useId, useMemo, type Ref } from 'react'
 import type { Section } from '../domain/types.ts'
-import { FENCE, MAX_BAYS, MAX_ROWS, removeBay, removeSection, setSection, type YardLayout } from '../domain/yards.ts'
+import { FENCE, MAX_BAYS, MAX_BAY_NAME, MAX_ROWS, removeBay, removeSection, setBayName, setSection, type YardLayout } from '../domain/yards.ts'
 import { moveSection, putBackBays, removedBays, setFace, stepSection, type Direction } from '../domain/yardEdit.ts'
 import { BTN } from './TaskCard.tsx'
 
@@ -77,26 +77,43 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
   const fence = s.prefix === FENCE
   const maxRows = fence ? 1 : MAX_ROWS
   const moves = useMemo(() => ARROWS.map(([dir]) => moveSection(draft, s.id, dir)), [draft, s.id])
-  const put = (next: Section, how?: { coalesce: string }) => apply(setSection(draft, next), how)
+  const put = (next: Section, how?: { coalesce: string; guard?: boolean }) => apply(setSection(draft, next), how)
+  const codeId = useId()
   const step = (field: 'rows' | 'bays') => (delta: 1 | -1) => {
     const next = stepSection(draft, s.id, field, delta)
     if (next) apply(next, { guard: delta < 0 })
   }
   const bay = pickedBay && draft.slots.some((b) => b.code === pickedBay && b.sectionId === s.id) ? pickedBay : null
+  const bayName = draft.slots.find((b) => b.code === bay)?.name ?? ''
   const removed = removedBays(draft, s.id)
   const nose = s.facing === 'gate'
 
   return (
     <div className="grid gap-4">
-      <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+      <div className="grid grid-cols-[1fr_auto_auto] items-end gap-2">
         <label className="grid gap-1">
           <span className={HEAD}>Name</span>
           <input ref={nameRef} value={s.name} maxLength={40} onChange={(e) => put({ ...s, name: e.target.value }, { coalesce: `name:${s.id}` })} />
+        </label>
+        <label className="grid gap-1">
+          <span className={HEAD}>Section letter</span>
+          {/* A new letter renames every bay, so one with a car in it is refused at once; the letter is selected on focus so it can be typed over. */}
+          <input
+            value={s.prefix}
+            maxLength={1}
+            aria-describedby={codeId}
+            className="w-20 font-mono uppercase"
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => put({ ...s, prefix: e.target.value.toUpperCase() }, { coalesce: `letter:${s.id}`, guard: true })}
+          />
         </label>
         <button type="button" aria-label="Remove section" className={`${SQUARE} text-alert`} onClick={() => apply(removeSection(draft, s.id), { guard: true })}>
           <Trash2 className="size-5" aria-hidden />
         </button>
       </div>
+      <p id={codeId} className="-mt-2 text-sm text-ink-muted">
+        The letter starts every bay code here (M1-3). Changing it renames the bays. L is the fence, a single row.
+      </p>
 
       <div role="group" aria-label="Bays face" className="grid gap-1">
         <span className={HEAD} aria-hidden>
@@ -141,34 +158,33 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
         </div>
       </div>
 
-      {(bay || removed > 0) && (
-        <div className="flex flex-wrap items-center gap-2">
-          {bay && (
-            <>
-              <span>
-                Bay <span className="font-mono font-semibold">{bay}</span>
-              </span>
-              <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(removeBay(draft, bay), { guard: true })}>
-                Remove bay
-              </button>
-            </>
-          )}
-          {removed > 0 && (
-            <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(putBackBays(draft, s.id))}>
-              Put back removed bays
-            </button>
-          )}
+      {bay && (
+        <div className="grid grid-cols-[auto_1fr_auto] items-end gap-2">
+          <span className="grid min-h-11 items-center">
+            Bay <span className="font-mono font-semibold">{bay}</span>
+          </span>
+          <label className="grid gap-1">
+            <span className={HEAD}>Bay name</span>
+            <input
+              value={bayName}
+              maxLength={MAX_BAY_NAME}
+              placeholder="Optional"
+              autoComplete="off"
+              onChange={(e) => apply(setBayName(draft, bay, e.target.value), { coalesce: `bay-name:${bay}` })}
+            />
+          </label>
+          <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(removeBay(draft, bay), { guard: true })}>
+            Remove bay
+          </button>
         </div>
       )}
-
-      <details className="group">
-        <summary className="flex min-h-11 cursor-pointer items-center font-semibold">More</summary>
-        <label className="grid gap-1 pb-1">
-          <span className={HEAD}>Section letter</span>
-          <input value={s.prefix} maxLength={1} className="w-20 font-mono uppercase" onChange={(e) => put({ ...s, prefix: e.target.value.toUpperCase() }, { coalesce: `letter:${s.id}` })} />
-          <span className="text-sm text-ink-muted">The letter starts every bay code here (M1-3). Changing it renames the bays. L is the fence, a single row.</span>
-        </label>
-      </details>
+      {removed > 0 && (
+        <div>
+          <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(putBackBays(draft, s.id))}>
+            Put back removed bays
+          </button>
+        </div>
+      )}
     </div>
   )
 }

@@ -80,6 +80,11 @@ export function cleanBayName(name: string | undefined): string | undefined {
   return (name ?? '').normalize('NFKC').replace(/^ +| +$/g, '') || undefined
 }
 
+/** The layout with one bay's name set as typed (the saved form is cleanBayName); empty takes the name off. */
+export function setBayName(layout: YardLayout, bayCode: string, name: string): YardLayout {
+  return { ...layout, slots: layout.slots.map((b) => (b.code === bayCode ? { ...b, name: name || undefined } : b)) }
+}
+
 /**
  * The first bay-name problem in a yard's bays, in the words and order save_yard_layout uses, or null. Letters A to Z, numbers, spaces and
  * hyphens only, so no control, invisible or look-alike characters (a Cyrillic M can't pass for the code M1-2).

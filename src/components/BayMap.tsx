@@ -31,7 +31,7 @@ interface BayMapProps {
   onPick: (slot: Slot, car: Car | undefined) => void
   /** Sits at the right end of the row under the map, level with the zoom buttons. */
   children?: ReactNode
-  /** The layout editor's full-screen lot: the map fills the space its parent gives it (no border, no zoom buttons). */
+  /** The layout editor's full-screen lot: the map fills the space its parent gives it (no border; the zoom buttons sit over a corner). */
   fill?: boolean
   /** Extra drawing between the ground and the bays (the editor's section outlines), given the drawn layout and the fitted view. */
   underlay?: (drawn: Drawn, fit: View) => ReactNode
@@ -148,6 +148,30 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   )
   const ring = picked ? drawn.bays.find((b) => b.slot.code === picked) : undefined
 
+  // The same three buttons under the map, or (the editor's full-screen lot, where "Whole yard" is just its icon) over its corner.
+  const zoomButtons = (
+    <div role="group" aria-label="Zoom the map" className="inline-flex divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
+      <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={!zoomed} onClick={() => zoomBy(1 / BUTTON_STEP)}>
+        <Minus className="size-5" aria-hidden />
+      </button>
+      <button type="button" aria-label="Zoom in" className={ZOOM_BTN} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
+        <Plus className="size-5" aria-hidden />
+      </button>
+      <button
+        type="button"
+        aria-label="Show the whole yard"
+        className={`${ZOOM_BTN} gap-2 ${zoomed ? 'text-brand-text outline-2 -outline-offset-2 outline-brand-text' : ''}`}
+        disabled={!zoomed}
+        onClick={() => setView(null)}
+      >
+        <span className="flex items-center gap-2">
+          <Maximize2 className="size-4" aria-hidden />
+          {!fill && 'Whole yard'}
+        </span>
+      </button>
+    </div>
+  )
+
   return (
     <div className={fill ? 'relative size-full' : 'relative'}>
       <p id={hintId} className="sr-only">
@@ -190,28 +214,9 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
           )}
         </svg>
       </div>
-      {!fill && (
+      {fill ? <div className="absolute bottom-3 left-3 z-10 rounded-sm shadow-md lg:right-3 lg:bottom-4 lg:left-auto">{zoomButtons}</div> : (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          <div role="group" aria-label="Zoom the map" className="inline-flex divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
-            <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={!zoomed} onClick={() => zoomBy(1 / BUTTON_STEP)}>
-              <Minus className="size-5" aria-hidden />
-            </button>
-            <button type="button" aria-label="Zoom in" className={ZOOM_BTN} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
-              <Plus className="size-5" aria-hidden />
-            </button>
-            <button
-              type="button"
-              aria-label="Show the whole yard"
-              className={`${ZOOM_BTN} gap-2 ${zoomed ? 'text-brand-text outline-2 -outline-offset-2 outline-brand-text' : ''}`}
-              disabled={!zoomed}
-              onClick={() => setView(null)}
-            >
-              <span className="flex items-center gap-2">
-                <Maximize2 className="size-4" aria-hidden />
-                Whole yard
-              </span>
-            </button>
-          </div>
+          {zoomButtons}
           {children}
         </div>
       )}

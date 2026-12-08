@@ -80,7 +80,7 @@ export default function RegoSearch({ me }: { me: Staff }) {
                           {car.colour} {car.make}
                         </span>
                       </span>
-                      <span className="mt-1 block text-sm">{carPlace(car, state.yards)}</span>
+                      <span className="mt-1 block text-sm">{carPlace(car, state.yards, state.slots)}</span>
                       <span className="mt-0.5 flex flex-wrap items-center gap-x-3">
                         <StatusTag status={shownStatus(car, state.tasks)} />
                         {job && (

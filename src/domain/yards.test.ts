@@ -3,7 +3,7 @@ import { CARS, SECTIONS, SLOTS, YARDS } from '../data/seed.ts'
 import { canEditYards } from './permissions.ts'
 import type { Car, Section, Staff } from './types.ts'
 import { place } from './bayCode.ts'
-import { addBay, cleanBayName, layoutOf, layoutProblem, overlappingSections, removeBay, removeSection, sameLayout, sectionBays, sectionAreas, sectionRect, setSection, type YardLayout } from './yards.ts'
+import { addBay, cleanBayName, layoutOf, layoutProblem, overlappingSections, removeBay, removeSection, sameLayout, sectionBays, sectionAreas, sectionRect, setBayName, setSection, type YardLayout } from './yards.ts'
 
 const fence: Section = { id: 's-l', yardId: 'moorhouse', name: 'Left fence', prefix: 'L', rows: 1, bays: 3, facing: 'left', x: 14, y: 30 }
 const middle: Section = { id: 's-m', yardId: 'moorhouse', name: 'Middle rows', prefix: 'M', rows: 2, bays: 2, facing: 'gate', x: 110, y: 60 }
@@ -332,5 +332,22 @@ describe('bay names (Phase 28): a label only, the code stays the bay', () => {
     expect(sameLayout(layout(), named(layout(), { 'M1-1': 'Wash' }))).toBe(false)
     expect(sameLayout(named(layout(), { 'M1-1': 'Wash' }), named(layout(), { 'M1-1': ' Wash ' }))).toBe(true)
     expect(sameLayout(layout(), named(layout(), { 'M1-1': '  ' }))).toBe(true)
+  })
+})
+
+describe('setBayName (Phase 28)', () => {
+  const layout = layoutOf({ yards: YARDS, sections: SECTIONS, slots: SLOTS }, 'moorhouse')
+
+  it('names one bay and leaves the rest alone; empty takes the name off', () => {
+    const named = setBayName(layout, 'M1-3', 'Wash')
+    expect(named.slots.filter((b) => b.name).map((b) => [b.code, b.name])).toEqual([['M1-3', 'Wash']])
+    expect(named.slots).toHaveLength(layout.slots.length)
+    const cleared = setBayName(named, 'M1-3', '')
+    expect(cleared.slots.find((b) => b.code === 'M1-3')?.name).toBeUndefined()
+    expect(sameLayout(cleared, layout)).toBe(true)
+  })
+
+  it('keeps what was typed (a trailing space is cleaned when saved, not while typing)', () => {
+    expect(setBayName(layout, 'M1-3', 'Wash ').slots.find((b) => b.code === 'M1-3')?.name).toBe('Wash ')
   })
 })

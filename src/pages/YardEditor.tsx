@@ -122,6 +122,8 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     setFocusName(true)
   }
   const pick = (id: string | null, bay: string | null = null) => {
+    // On a phone the sheet opens by itself when a section is picked (it can still be folded away).
+    if (id) setOpen(true)
     setSelected(id)
     setPickedBay(bay)
     setNotice(null)

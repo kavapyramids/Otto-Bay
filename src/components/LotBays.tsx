@@ -1,10 +1,11 @@
 import { memo, type CSSProperties, type KeyboardEvent } from 'react'
 import { STATUS_LABEL, shownStatus } from '../domain/cars.ts'
 import type { Car, Task } from '../domain/types.ts'
+import { cleanBayName } from '../domain/yards.ts'
 import { carIconName } from '../lib/carIcon.ts'
 import type { Drawn } from '../lib/mapDraw.ts'
 import { paint } from '../lib/paint.ts'
-import { slotLabel } from '../lib/slots.ts'
+import { bayLabel } from '../lib/slots.ts'
 import { StatusBadge } from './CarStatus.tsx'
 
 /**
@@ -16,6 +17,13 @@ import { StatusBadge } from './CarStatus.tsx'
 const REGO_FIT = 30
 /** A rego is at most this big in map units (a 6 letter rego is about 8). */
 const REGO_MAX = 9
+/**
+ * A free bay with a name shows the name instead of its number, along the bay's long side (turned on its side in a nose-in bay, like a
+ * rego). A letter is about this many font sizes wide, and the name keeps this much of the long side free; the font shrinks so a
+ * 10 character name (the most allowed) fits, about 6.7 units. The full name and the code are in the bay's accessible name.
+ */
+const NAME_EM = 0.6
+const NAME_PAD = 4
 
 export interface BaysProps {
   drawn: Drawn
@@ -42,9 +50,10 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
         const yours = !!car && mineRegos.has(car.rego)
         const shown = car ? shownStatus(car, tasks) : null
         const name = car
-          ? `${car.rego}, ${carIconName(car)}, ${slotLabel(slot.code)}, ${STATUS_LABEL[shown!]}${yours ? ', your job' : ''}`
-          : `Empty, ${slotLabel(slot.code)}`
+          ? `${car.rego}, ${carIconName(car)}, ${bayLabel(slot, true)}, ${STATUS_LABEL[shown!]}${yours ? ', your job' : ''}`
+          : `Empty, ${bayLabel(slot, true)}`
         const ink = car ? paint(car.colour) : null
+        const named = cleanBayName(slot.name)
         return (
           <g
             // Position too: a layout being edited can repeat a code until it is fixed (saving refuses it).
@@ -94,16 +103,15 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
               </g>
             ) : (
               <text
-                x={x + w / 2}
-                y={y + h / 2 + 0.6}
+                transform={`translate(${x + w / 2} ${y + h / 2 + 0.6})${named && slot.vertical ? ' rotate(-90)' : ''}`}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fontSize={12}
+                fontSize={named ? Math.min(12, (Math.max(w, h) - NAME_PAD) / (NAME_EM * named.length)) : 12}
                 fontWeight={600}
                 className="font-display lot-text pointer-events-none"
                 fill="var(--lot-label)"
               >
-                {b.number}
+                {named ?? b.number}
               </text>
             )}
             {car && shown && <StatusBadge status={shown} cx={x + w - 1.5} cy={y + 1.5} />}

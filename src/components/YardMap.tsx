@@ -7,7 +7,7 @@ import { isLive } from '../domain/queue.ts'
 import { can, canEditYards, canSetCarStatus } from '../domain/permissions.ts'
 import type { Car, CarStatus, Slot } from '../domain/types.ts'
 import { PAINT } from '../lib/paint.ts'
-import { carPlace, slotLabel } from '../lib/slots.ts'
+import { bayLabel, bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import BayList from './BayList.tsx'
 import BayMap from './BayMap.tsx'
@@ -105,7 +105,7 @@ export default function YardMap() {
       Edit layout
     </Link>
   )
-  const hint = <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only groomers can change the yards.'}</p>
+  const hint = <p className="text-sm text-ink-muted">{editable ? 'Tap a bay to add, move or remove a car.' : 'Tap a car to see where it is. Only groomers can add or move cars.'}</p>
 
   return (
     <section ref={ref} aria-labelledby="yards-heading" className="space-y-3">
@@ -215,9 +215,12 @@ interface CarPanelProps {
   onMoved: (car: Car) => void
 }
 
-/** The pop-up's heading, which names the dialog. A bay is named by its code: "Add a car, bay M1-3", "GBB616, bay R2-2". */
+/** The pop-up's heading, which names the dialog. A bay is named by its code ("Add a car, bay M1-3", "GBB616, bay R2-2") or, when it has a name, "GBB616, Wash (R2-2)". */
 const POPUP_TITLE = 'car-popup-title'
-const popupTitle = (car: Car) => (car.rego ? `${car.rego}, bay ${car.slot}` : `Add a car, bay ${car.slot}`)
+const popupTitle = (car: Car, slots: Slot[]) => {
+  const bay = bayTitle(slots.find((s) => s.yardId === car.yardId && s.code === car.slot) ?? { code: car.slot ?? '' })
+  return car.rego ? `${car.rego}, ${bay}` : `Add a car, ${bay}`
+}
 
 /** Details of the tapped car; for the groomer, a form to add, edit, move (to any yard) or remove it. */
 function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
@@ -230,7 +233,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
     return (
       <div className="space-y-2">
         <h3 id={POPUP_TITLE} data-autofocus tabIndex={-1} className="pr-12 font-display text-lg font-semibold outline-none">
-          {popupTitle(car)}
+          {popupTitle(car, state.slots)}
         </h3>
         <p className="flex flex-wrap items-center gap-2">
           <RegoPlate rego={car.rego} />
@@ -239,7 +242,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
             {car.colour} {car.make}
           </span>
         </p>
-        <p className="text-sm text-ink-muted">{carPlace(car, state.yards)}</p>
+        <p className="text-sm text-ink-muted">{carPlace(car, state.yards, state.slots)}</p>
         <div className="flex flex-wrap items-center gap-3">
           <StatusTag status={shown} />
           <HistoryLink rego={car.rego} />
@@ -320,11 +323,11 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
       <div className="flex items-center justify-between gap-3 pr-12">
         {/* A new car's pop-up opens on Rego (the keyboard is the point); an existing car's on this heading, so no keyboard pops up. */}
         <h3 id={POPUP_TITLE} data-autofocus={isNew ? undefined : ''} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
-          {popupTitle(car)}
+          {popupTitle(car, state.slots)}
         </h3>
         {!isNew && <CarIcon car={car} size={24} />}
       </div>
-      {!isNew && <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards)}</p>}
+      {!isNew && <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards, state.slots)}</p>}
       {statusButtons}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1">
@@ -364,7 +367,7 @@ function CarPanel({ car, editable, isNew = false, onMoved }: CarPanelProps) {
                   .filter((s) => s.yardId === y.id)
                   .map((s) => (
                     <option key={s.code} value={`${y.id}|${s.code}`}>
-                      {y.name}, {slotLabel(s.code)}
+                      {y.name}, {bayLabel(s, true)}
                     </option>
                   ))}
               </optgroup>
