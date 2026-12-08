@@ -1,0 +1,169 @@
+-- Phase 28: bay names, and every staff role (sales too) may save a yard layout. pgTAP, run against the local stack
+-- only (never live), all inside one transaction that is rolled back. Run with `supabase test db`.
+begin;
+create extension if not exists pgtap with schema extensions;
+set search_path to extensions, public;
+select no_plan();
+
+-- Runs p_sql as a signed-in staff member, through the authenticated role like the API does. Returns 'ok', or
+-- 'SQLSTATE: message' when it is refused. (As admin_role.test.sql.)
+create function pg_temp.try_as(p_who uuid, p_sql text) returns text language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p_who, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    execute p_sql;
+  exception when others then
+    execute 'reset role';
+    return sqlstate || ': ' || sqlerrm;
+  end;
+  execute 'reset role';
+  return 'ok';
+end $$;
+
+-- The save_yard_layout call that saves p_yard as it is now, with the bay names in p_names (code -> name; a bay not
+-- listed has no name) and without the bay p_drop. Built as the test owner, so the caller only runs the call.
+create function pg_temp.save_sql(p_yard text, p_names jsonb, p_drop text default null) returns text language sql as $$
+  select format('select public.save_yard_layout(%L, %L, %L::jsonb, %L::jsonb)', p_yard,
+    (select name from public.yards where id = p_yard),
+    (select coalesce(jsonb_agg(to_jsonb(s) - 'yard_id'), '[]') from public.sections s where s.yard_id = p_yard),
+    (select coalesce(jsonb_agg(jsonb_build_object('code', code, 'x', x, 'y', y, 'vertical', vertical,
+                                                  'section_id', section_id, 'name', p_names ->> code)), '[]')
+     from public.slots where yard_id = p_yard and code is distinct from p_drop));
+$$;
+
+create function pg_temp.bay_name(p_yard text, p_code text) returns text language sql as $$
+  select name from public.slots where yard_id = p_yard and code = p_code;
+$$;
+
+insert into auth.users (id, email, created_at) values
+  ('28280000-0000-4000-8000-000000000001', 'tbnsales@groomersbay.test', now()),
+  ('28280000-0000-4000-8000-000000000002', 'tbngroomer@groomersbay.test', now()),
+  ('28280000-0000-4000-8000-000000000003', 'tbnmanager@groomersbay.test', now());
+insert into public.staff (id, login, name, role, rank) values
+  ('28280000-0000-4000-8000-000000000001', 'tbnsales', 'Sal', 'sales', 1),
+  ('28280000-0000-4000-8000-000000000002', 'tbngroomer', 'Gus', 'groomer', 0),
+  ('28280000-0000-4000-8000-000000000003', 'tbnmanager', 'Manny', 'manager', 2);
+
+-- 1. Sales may save a layout now (Karlos, 8 Dec 2026), and the name is saved trimmed. ------------------------------
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "  Wash bay "}')),
+  'ok', 'sales can save a yard layout');
+select is(pg_temp.bay_name('st-david', 'M1-1'), 'Wash bay', 'the bay name is saved and read back, trimmed');
+select is((select count(*)::int from public.task_log where staff_id = '28280000-0000-4000-8000-000000000001' and action = 'yard_edited'),
+  1, 'the save is logged as yard_edited');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000002', pg_temp.save_sql('st-david', '{"M1-1": "Wash bay"}')),
+  'ok', 'a groomer can still save a yard layout');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000003', pg_temp.save_sql('st-david', '{"M1-1": "Wash bay"}')),
+  'ok', 'a branch manager can still save a yard layout');
+
+-- 2. Empty or spaces only means no name. A bay left out of the names has none. -------------------------------------
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "   ", "M1-2": ""}')),
+  'ok', 'a blank name saves');
+select is(pg_temp.bay_name('st-david', 'M1-1'), null, 'spaces only becomes no name');
+select is(pg_temp.bay_name('st-david', 'M1-2'), null, 'an empty name becomes no name');
+
+-- 3. At most 10 characters, after trimming. --------------------------------------------------------------------------
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": " ABCDEFGHIJ "}')),
+  'ok', '10 characters (with spaces round them) is fine');
+select is(pg_temp.bay_name('st-david', 'M1-1'), 'ABCDEFGHIJ', 'the 10-character name is saved');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "ABCDEFGHIJK"}')),
+  'P0001: A bay name can be at most 10 characters.', '11 characters is refused');
+select is(pg_temp.bay_name('st-david', 'M1-1'), 'ABCDEFGHIJ', 'a refused save changes nothing');
+
+-- 4. No two bays in one yard share a name, in any case. Another yard may use it. ---------------------------------------
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash", "M1-2": "Wash"}')),
+  'P0001: Another bay in this yard is already called Wash.', 'the same name twice in a yard is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash", "M1-2": "wASH"}')),
+  'P0001: Another bay in this yard is already called Wash.', 'the same name in another case is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash", "M1-2": " Wash "}')),
+  'P0001: Another bay in this yard is already called Wash.', 'the same name with spaces round it is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash"}')),
+  'ok', 'one bay called Wash in St David St');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('moorhouse', '{"M1-1": "Wash"}')),
+  'ok', 'a bay in another yard may have the same name');
+select is(pg_temp.bay_name('moorhouse', 'M1-1'), 'Wash', 'and it is saved');
+-- Two bays swapping names in one save is fine (the database rule is checked at the end of the transaction).
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash", "M1-2": "Dry"}')),
+  'ok', 'two names');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Dry", "M1-2": "Wash"}')),
+  'ok', 'two bays can swap names in one save');
+select is(pg_temp.bay_name('st-david', 'M1-2'), 'Wash', 'the swap is saved');
+
+-- 5. A name can't be another bay's code in that yard (any case). Its own code is fine. --------------------------------
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "m1-2"}')),
+  'P0001: Another bay in this yard has the code M1-2. Pick another name.', 'a name that is another bay''s code is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "R1-1"}')),
+  'P0001: Another bay in this yard has the code R1-1. Pick another name.', 'any other bay''s code, in any section');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "M1-1"}')),
+  'ok', 'a bay may be named its own code');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "L-1"}')),
+  'ok', 'a code no bay in this yard has is fine (St David St has no fence)');
+
+-- 6. Letters, numbers, spaces and hyphens only (after NFKC), so no control, invisible or look-alike characters. -------
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash!"}')),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'punctuation is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "<b>"}')),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'markup is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'Wa' || chr(8203) || 'sh'))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a zero-width space is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'Wa' || chr(10) || 'sh'))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a control character is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', chr(9) || 'Wash'))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a tab at the start is refused, not trimmed');
+-- A Cyrillic capital Em looks like M: "M1-2" spelt with it is not another bay's code, so it must be refused here.
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', chr(1052) || '1-2'))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'a look-alike letter is refused');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', 'Caf' || chr(233)))),
+  'P0001: Bay names can only have letters, numbers, spaces and hyphens.', 'letters outside A to Z are refused');
+-- Full-width letters are the plain ones after NFKC, and are saved plain.
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', chr(65335) || 'ash', 'M1-2', chr(160) || 'Dry' || chr(160)))),
+  'ok', 'full-width letters and no-break spaces are made plain');
+select is(pg_temp.bay_name('st-david', 'M1-1'), 'Wash', 'saved as plain letters');
+select is(pg_temp.bay_name('st-david', 'M1-2'), 'Dry', 'no-break spaces round a name are trimmed');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Bay 7 - A"}')),
+  'ok', 'letters, numbers, spaces and hyphens are fine');
+
+-- 7. Who may save: still never a signed-out caller or a turned-off login. --------------------------------------------
+select is(pg_temp.try_as('28280000-0000-4000-8000-0000000000ff', pg_temp.save_sql('st-david', '{}')),
+  '42501: You are not signed in as a staff member.', 'a caller with no staff row is refused');
+update public.staff set active = false where id = '28280000-0000-4000-8000-000000000001';
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{}')),
+  '42501: This login is turned off. Ask Tracy or RJ.', 'a turned-off sales login is refused');
+update public.staff set active = true where id = '28280000-0000-4000-8000-000000000001';
+
+-- 8. A car in a bay the layout no longer has is still refused. -------------------------------------------------------
+insert into public.cars (rego, make, colour, yard_id, slot)
+select 'TBN001', 'Toyota', 'Red', 'st-david', s.code
+from public.slots s
+where s.yard_id = 'st-david' and not exists (select 1 from public.cars c where c.yard_id = s.yard_id and c.slot = s.code)
+order by s.code limit 1;
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', '{}', (select slot from public.cars where rego = 'TBN001'))),
+  'P0001: Move TBN001 out of bay ' || (select slot from public.cars where rego = 'TBN001') || ' first.',
+  'sales can''t remove a bay with a car in it');
+
+-- 9. The table's own rules back the function up. ---------------------------------------------------------------------
+select throws_ok($$update public.slots set name = 'Wash!' where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'the table refuses a disallowed name');
+select throws_ok($$update public.slots set name = ' Wash' where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'the table refuses an untrimmed name');
+select throws_ok($$update public.slots set name = 'ABCDEFGHIJK' where yard_id = 'st-david' and code = 'M1-1'$$,
+  '23514', null, 'the table refuses an 11-character name');
+set constraints public.slots_name_unique immediate;
+update public.slots set name = null where yard_id = 'st-david';
+update public.slots set name = 'Wash' where yard_id = 'st-david' and code = 'M1-1';
+select throws_ok($$update public.slots set name = 'wash' where yard_id = 'st-david' and code = 'M1-2'$$,
+  '23P01', null, 'the table refuses a second bay with the same name in a yard');
+update public.slots set name = null where yard_id = 'moorhouse';
+select lives_ok($$update public.slots set name = 'wash' where yard_id = 'moorhouse' and code = 'M1-2'$$,
+  'the table allows the name in another yard');
+set constraints public.slots_name_unique deferred;
+
+select * from finish();
+rollback;
