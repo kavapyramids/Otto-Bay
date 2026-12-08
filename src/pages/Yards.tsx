@@ -37,7 +37,7 @@ function ReadyCars() {
                 <CarIcon car={c} size={20} decorative />
                 {c.colour} {c.make}
               </span>
-              <span className="text-sm text-ink-muted">{carPlace(c, state.yards)}</span>
+              <span className="text-sm text-ink-muted">{carPlace(c, state.yards, state.slots)}</span>
             </li>
           ))}
         </ul>

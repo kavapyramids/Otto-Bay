@@ -237,3 +237,19 @@ describe('the new look of the bays', () => {
     expect(xs(bays[1]) - xs(bays[0])).toBe(28)
   })
 })
+
+describe('the editor lot (fill) keeps the zoom buttons', () => {
+  it('has Zoom in, Zoom out and the whole-yard button, and Zoom in changes the view', async () => {
+    const user = userEvent.setup()
+    render(<BayMap fill slots={SLOTS} cars={[]} tasks={[]} label="Fill map" picked={null} onPick={vi.fn()} />)
+    const view = () => screen.getByRole('group', { name: 'Fill map' }).getAttribute('viewBox')
+    const before = view()
+    expect((screen.getByRole('button', { name: 'Zoom out' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Zoom in' }))
+    expect(view()).not.toBe(before)
+    await user.click(screen.getByRole('button', { name: 'Show the whole yard' }))
+    expect(view()).toBe(before)
+    // Only its icon is drawn in the editor; the name is the same.
+    expect(screen.queryByText('Whole yard')).toBeNull()
+  })
+})

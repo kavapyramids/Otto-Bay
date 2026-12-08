@@ -2,12 +2,13 @@ import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
 import { alertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { FeedbackItem } from '../domain/feedback.ts'
 import { HISTORY_PAGE } from '../domain/history.ts'
+import { LAYOUT_HISTORY_PAGE } from '../domain/layoutHistory.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
 import { rangeStart } from '../domain/reports.ts'
 import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
-import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
@@ -336,6 +337,12 @@ export function createSupabaseStore(db: Db): DataStore {
     async carStatusLog(rego) {
       const rows = check(await db.from('task_log').select('*').eq('rego', rego).in('action', CAR_ACTIONS).order('id', { ascending: false }).limit(HISTORY_PAGE))
       return rows.map(toLog)
+    },
+
+    async layoutHistory(_staffId, before) {
+      // One row past the page says whether there is more.
+      const rows = check(await db.rpc('yard_layout_history', { p_before: before ?? undefined, p_limit: LAYOUT_HISTORY_PAGE + 1 }))
+      return { rows: rows.slice(0, LAYOUT_HISTORY_PAGE).map(toLayoutChange), more: rows.length > LAYOUT_HISTORY_PAGE }
     },
 
     // Work emails live in their own table (staff_emails): row-level security shows your own row, or everyone's to

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,10 +8,14 @@ import { CARS, STAFF } from '../data/seed.ts'
 import type { AppState, DataStore, LogEntry } from '../data/store.ts'
 import { ADMIN } from '../domain/fixtures.ts'
 import { HISTORY_PAGE, type HistoryRow } from '../domain/history.ts'
+import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import { AppProvider } from '../state.tsx'
 import History from './History.tsx'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 const row = (n: number): HistoryRow => ({
   id: `job-${n}`,
@@ -123,5 +127,88 @@ describe('Sign-in changes on History (review fix C3)', () => {
       expect(screen.queryByText(/Sign-in changes/)).toBeNull()
       cleanup()
     }
+  })
+})
+
+describe('Layout changes on History (Phase 28)', () => {
+  const loadHistory = async () => ({ rows: [row(1)], more: false })
+  const snap = (yard: string, sections: LayoutSnapshot['sections'] = []): LayoutSnapshot => ({ yard, sections, bays: {} })
+  const change = (id: number, who = 'Tracy'): LayoutChange => ({
+    id,
+    at: '2026-12-04T02:00:00Z',
+    who,
+    yardId: 'moorhouse',
+    before: snap('Moorhouse'),
+    after: snap('Moorhouse', [{ id: 's1', name: 'Left fence', letter: 'L', rows: 1, perRow: 3, facing: 'left', x: 0, y: 0 }]),
+  })
+  const open = () => userEvent.click(screen.getByText('Layout changes'))
+
+  it('every role sees it folded, and asks for nothing until it is opened', async () => {
+    for (const who of ['rosie', 'eyad', 'tracy', 'rj']) {
+      const layoutHistory = vi.fn(async () => ({ rows: [change(2)], more: false }))
+      setup(who, { loadHistory, layoutHistory } as never)
+      await screen.findByRole('article')
+      expect(screen.getByRole('heading', { name: 'Layout changes' })).toBeTruthy()
+      expect(layoutHistory).not.toHaveBeenCalled()
+      await open()
+      const list = await screen.findByRole('list', { name: 'Layout changes' })
+      expect(layoutHistory).toHaveBeenCalledWith(who, undefined)
+      expect(list.textContent).toContain('Tracy in Moorhouse')
+      expect(list.textContent).toContain('Added Left fence, 1 row of 3 bays.')
+      cleanup()
+      localStorage.clear()
+    }
+  })
+
+  it('says there are none yet, in plain words', async () => {
+    setup('eyad', { loadHistory, layoutHistory: async () => ({ rows: [], more: false }) } as never)
+    await screen.findByRole('article')
+    await open()
+    expect(await screen.findByText('No layout changes yet.')).toBeTruthy()
+  })
+
+  it('"Show more" asks for the entries before the last one shown, and never lists one twice', async () => {
+    const layoutHistory = vi.fn(async (_who: string, before?: number) => (before === undefined ? { rows: [change(5), change(4)], more: true } : { rows: [change(4), change(3, 'Eyad')], more: false }))
+    setup('rosie', { loadHistory, layoutHistory } as never)
+    await screen.findByRole('article')
+    await open()
+    await userEvent.click(await screen.findByRole('button', { name: 'Show more' }))
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Layout changes' })).getAllByRole('listitem', { hidden: false }).filter((li) => li.textContent?.includes(' in Moorhouse'))).toHaveLength(3))
+    expect(layoutHistory).toHaveBeenLastCalledWith('rosie', 4)
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull()
+  })
+
+  it('a failed load says so, and Try again loads it', async () => {
+    let calls = 0
+    const layoutHistory = async () => (++calls === 1 ? Promise.reject(new TypeError('Failed to fetch')) : { rows: [change(2)], more: false })
+    setup('eyad', { loadHistory, layoutHistory } as never)
+    await screen.findByRole('article')
+    await open()
+    expect((await screen.findByRole('alert')).textContent).toBe("The layout changes couldn't load. Couldn't reach Ottobay. Check your connection and try again.")
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(await screen.findByRole('list', { name: 'Layout changes' })).toBeTruthy()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('shows Loading while it loads', async () => {
+    setup('eyad', { loadHistory, layoutHistory: () => new Promise(() => {}) } as never)
+    await screen.findByRole('article')
+    await open()
+    expect((await screen.findByRole('status')).textContent).toBe('Loading…')
+  })
+
+  it('keeps one status element mounted, so the Loading… put into it is announced, and empties it once loaded', async () => {
+    let done: (page: { rows: never[]; more: boolean }) => void = () => {}
+    const layoutHistory = () => new Promise<{ rows: never[]; more: boolean }>((resolve) => (done = resolve))
+    setup('eyad', { loadHistory, layoutHistory } as never)
+    await screen.findByRole('article')
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
+    await open()
+    expect(status.textContent).toBe('Loading…')
+    act(() => done({ rows: [], more: false }))
+    expect(await screen.findByText('No layout changes yet.')).toBeTruthy()
+    expect(screen.getByRole('status')).toBe(status)
+    expect(status.textContent).toBe('')
   })
 })

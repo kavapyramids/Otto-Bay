@@ -195,7 +195,7 @@ select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004', $$select public.save_car('TGRM01', 'Test car', 'Blue')$$), 'ok',
   'a groomer still saves a car');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000003', $$select public.save_car('TSAL01', 'Test car', 'Blue')$$),
-  '42501: You are not allowed to do that.', 'sales still can''t save a car');
+  'ok', 'sales saves a car too (20261217000000_everyone_moves_cars.sql)');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000002',
   $$select public.set_work_email('bbbbbbbb-0000-4000-8000-000000000002', 'tmanager@example.com')$$),
   'P0001: Ask RJ to change your own work email.', 'a branch manager still can''t set their own work email');

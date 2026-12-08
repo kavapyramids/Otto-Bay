@@ -10,7 +10,8 @@ import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
 import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
-import { layoutProblem } from '../domain/yards.ts'
+import { cleanBayName, layoutOf, layoutProblem } from '../domain/yards.ts'
+import { LAYOUT_HISTORY_PAGE, layoutSnapshot, sameSnapshot, type LayoutChange } from '../domain/layoutHistory.ts'
 import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
@@ -27,6 +28,16 @@ const EMAILS_KEY = `${DEMO_KEY}-emails`
 const SETUP_KEY = `${DEMO_KEY}-setup`
 
 export { DemoRefusal, type DemoLogins } from './demoLogins.ts'
+
+/** Layout history entries kept per yard, as save_yard_layout keeps 200: a save past it drops that yard's oldest. The log rows stay. */
+export const LAYOUT_HISTORY_KEEP = 200
+
+/** The state with only the newest LAYOUT_HISTORY_KEEP layout entries of one yard; older ones lose their before and after. */
+function keepNewestLayouts(state: AppState, yardId: string): AppState {
+  const mine = state.log.flatMap((e, i) => (e.layout?.yardId === yardId ? [i] : []))
+  const drop = new Set(mine.slice(0, Math.max(0, mine.length - LAYOUT_HISTORY_KEEP)))
+  return drop.size ? { ...state, log: state.log.map((e, i) => (drop.has(i) ? { ...e, layout: undefined } : e)) } : state
+}
 
 const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }
 
@@ -194,9 +205,9 @@ export function createDemoStore(
     state: AppState,
     staffId: string,
     action: LogEntry['action'],
-    ids: { taskId?: string | null; rego?: string | null; note?: string | null; targetId?: string | null },
+    ids: { taskId?: string | null; rego?: string | null; note?: string | null; targetId?: string | null; layout?: LogEntry['layout'] },
   ): AppState {
-    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null, ...(ids.targetId ? { targetId: ids.targetId } : {}) }
+    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null, ...(ids.targetId ? { targetId: ids.targetId } : {}), ...(ids.layout ? { layout: ids.layout } : {}) }
     return { ...state, log: [...state.log, entry] }
   }
 
@@ -449,9 +460,17 @@ export function createDemoStore(
         ...state,
         yards: state.yards.map((y) => (y.id === layout.yardId ? { ...y, name: layout.name.trim() } : y)),
         sections: [...others(state.sections), ...layout.sections.map((s) => ({ ...s, yardId: layout.yardId }))],
-        slots: [...others(state.slots), ...layout.slots.map((s) => ({ ...s, yardId: layout.yardId }))],
+        // Names saved as the database saves them (cleanBayName); a blank one is no name.
+        slots: [...others(state.slots), ...layout.slots.map(({ name, ...s }) => {
+          const clean = cleanBayName(name)
+          return { ...s, yardId: layout.yardId, ...(clean ? { name: clean } : {}) }
+        })],
       }
-      return write(withLog(next, staffId, 'yard_edited', {}))
+      // Every save is logged, as save_yard_layout does; one that changed something keeps the yard before and after.
+      const before = layoutSnapshot(layoutOf(state, layout.yardId))
+      const after = layoutSnapshot(layoutOf(next, layout.yardId))
+      if (sameSnapshot(before, after)) return write(withLog(next, staffId, 'yard_edited', {}))
+      return write(keepNewestLayouts(withLog(next, staffId, 'yard_edited', { layout: { yardId: layout.yardId, before, after } }), layout.yardId))
     },
 
     async addTaskPhotos(staffId, taskId, blobs) {
@@ -539,6 +558,19 @@ export function createDemoStore(
       const rows = historyRows(state.tasks, logFor(state, staffId), state.log).filter((r) => matchesHistory(r, query))
       const start = page * HISTORY_PAGE
       return { rows: rows.slice(start, start + HISTORY_PAGE), more: rows.length > start + HISTORY_PAGE }
+    },
+
+    // Every role reads every entry, the admin's too, named as the reader may see it ("Office"), as yard_layout_history does.
+    // An entry's id is its place in the log, which only grows.
+    async layoutHistory(staffId, before) {
+      const state = read()
+      actor(state, staffId)
+      const name = nameFor(state, staffId)
+      const all = state.log
+        .flatMap((e, i): LayoutChange[] => (e.layout ? [{ id: i + 1, at: e.at, who: name(e.staffId), yardId: e.layout.yardId, before: e.layout.before, after: e.layout.after }] : []))
+        .reverse()
+      const older = before === undefined ? all : all.filter((c) => c.id < before)
+      return { rows: older.slice(0, LAYOUT_HISTORY_PAGE), more: older.length > LAYOUT_HISTORY_PAGE }
     },
 
     async carStatusLog(rego, staffId) {

@@ -117,7 +117,7 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
           <li className="flex items-center gap-1">
             <MapPin className="size-4" aria-hidden />
             <Link to={`/yards?car=${encodeURIComponent(car.rego)}`} className="underline hover:text-ink max-sm:inline-flex max-sm:min-h-11 max-sm:items-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
-              {carPlace(car, state.yards)}
+              {carPlace(car, state.yards, state.slots)}
             </Link>
           </li>
         )}

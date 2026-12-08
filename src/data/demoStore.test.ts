@@ -4,12 +4,13 @@ import sampleSql from '../../supabase/migrations/20261202000000_two_yards.sql?ra
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
+import { layoutChangeLines } from '../domain/layoutHistory.ts'
 import { ADMIN } from '../domain/fixtures.ts'
 import { OFFICE_NAME_PROBLEM } from '../domain/permissions.ts'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
 import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
-import { createDemoStore, DEMO_KEY, DemoRefusal } from './demoStore.ts'
+import { createDemoStore, DEMO_KEY, DemoRefusal, LAYOUT_HISTORY_KEEP } from './demoStore.ts'
 import { CARS, CHARLIE_HISTORY, DEMO_PASSWORD, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import { TempPasswordLive, type AppState, type TaskDraft } from './store.ts'
 
@@ -305,14 +306,16 @@ describe('cars through the store', () => {
     const after = await store.load()
     expect(after.cars.find((c) => c.rego === cars[0].rego)?.make).toBe(cars[0].make)
     expect(after.cars.some((c) => c.rego === 'TST101')).toBe(false)
-    // Someone who may not edit cars hears that first, as in the database.
-    await expect(store.saveCar('rj', bad)).rejects.toThrow(/not allowed/)
+    await expect(store.saveCar('rj', bad)).rejects.toThrow('Pick a body type from the list.')
   })
 
-  it('office staff cannot edit cars', async () => {
+  it('office staff edit, move and remove cars too (Karlos, 8 Dec 2026)', async () => {
     const { cars } = await store.load()
-    await expect(store.saveCar('rj', cars[0])).rejects.toThrow(/not allowed/)
-    await expect(store.removeCar('rj', cars[0].rego)).rejects.toThrow(/not allowed/)
+    const moved = await store.saveCar('rj', { ...cars[0], yardId: null, slot: null })
+    expect(moved.cars.find((c) => c.rego === cars[0].rego)?.slot).toBeNull()
+    expect(moved.log.at(-1)).toMatchObject({ staffId: 'rj', action: 'car_saved', rego: cars[0].rego })
+    const removed = await store.removeCar('rosie', cars[0].rego)
+    expect(removed.cars.some((c) => c.rego === cars[0].rego)).toBe(false)
   })
 
   it('will not park two cars in one slot or in a slot that does not exist', async () => {
@@ -359,9 +362,9 @@ describe('car status through the store', () => {
     expect(again.log).toHaveLength(state.log.length)
   })
 
-  it('office staff can mark a car sold, and nothing else', async () => {
+  it('office staff set any status too (Karlos, 8 Dec 2026)', async () => {
     expect(statusOf(await store.setCarStatus('rosie', 'GBA202', 'sold'), 'GBA202')).toBe('sold')
-    await expect(store.setCarStatus('rj', 'GBA202', 'ready')).rejects.toThrow(/not allowed/)
+    expect(statusOf(await store.setCarStatus('rj', 'GBA202', 'ready'), 'GBA202')).toBe('ready')
     await expect(store.setCarStatus('eyad', 'NOPE1', 'ready')).rejects.toThrow(/Unknown car/)
   })
 
@@ -377,9 +380,8 @@ describe('car status through the store', () => {
     expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBB616')).toBe('needs_groom')
   })
 
-  it('"Cleaned": Eyad clears an on-hold car to Ready without a job (logged); the office cannot', async () => {
+  it('"Cleaned": Eyad clears an on-hold car to Ready without a job (logged)', async () => {
     await store.setCarStatus('eyad', 'GBA202', 'on_hold')
-    await expect(store.setCarStatus('tracy', 'GBA202', 'ready')).rejects.toThrow(/not allowed/)
     const cleaned = await store.setCarStatus('eyad', 'GBA202', 'ready')
     expect(statusOf(cleaned, 'GBA202')).toBe('ready')
     expect(cleaned.log.at(-1)).toMatchObject({ staffId: 'eyad', action: 'car_status', rego: 'GBA202' })
@@ -401,6 +403,62 @@ describe('car status through the store', () => {
   })
 })
 
+describe('layout history (Phase 28)', () => {
+  const moorhouse = (state: AppState) => layoutOf(state, 'moorhouse')
+  const fenceOf = (state: AppState) => state.sections.find((s) => s.yardId === 'moorhouse' && s.prefix === 'L')!
+
+  it('keeps a save that changed something, for every role to read, newest first, with what changed', async () => {
+    const before = await store.load()
+    await store.saveYardLayout('tracy', { ...addBay(moorhouse(before), fenceOf(before).id), name: 'Moorhouse display' })
+    const second = await store.load()
+    await store.saveYardLayout('eyad', removeBay(moorhouse(second), 'L-5'))
+    for (const reader of ['rosie', 'eyad', 'rj']) {
+      const { rows, more } = await store.layoutHistory(reader)
+      expect(rows.map((r) => r.who)).toEqual(['Eyad', 'Tracy'])
+      expect(more).toBe(false)
+    }
+    const [newest, oldest] = (await store.layoutHistory('rosie')).rows
+    expect(oldest).toMatchObject({ yardId: 'moorhouse' })
+    expect(layoutChangeLines(oldest.before, oldest.after)).toEqual(['Renamed the yard to Moorhouse display.', 'Added 1 bay to Left fence.'])
+    expect(layoutChangeLines(newest.before, newest.after)).toEqual(['Removed 1 bay from Left fence.'])
+    // The next page starts after the oldest entry shown.
+    expect((await store.layoutHistory('rosie', newest.id)).rows.map((r) => r.who)).toEqual(['Tracy'])
+  })
+
+  it('a save that changes nothing is still logged but keeps no history entry', async () => {
+    const before = await store.load()
+    const state = await store.saveYardLayout('rosie', moorhouse(before))
+    expect(state.log.at(-1)).toMatchObject({ staffId: 'rosie', action: 'yard_edited' })
+    expect((await store.layoutHistory('rosie')).rows).toEqual([])
+  })
+
+  it("the admin's saves read Office to everyone but the admin", async () => {
+    const admin = createDemoStore(storage, () => NOW, { admin: true })
+    const before = await admin.load()
+    await admin.saveYardLayout(ADMIN.id, { ...moorhouse(before), name: 'KP yard' })
+    expect((await admin.layoutHistory('rosie')).rows.map((r) => r.who)).toEqual(['Office'])
+    expect((await admin.layoutHistory(ADMIN.id)).rows.map((r) => r.who)).toEqual([`${ADMIN.name} (KP)`])
+  })
+
+  it('keeps only the newest LAYOUT_HISTORY_KEEP entries of a yard, as save_yard_layout does; its log rows and other yards stay', async () => {
+    const start = await store.load()
+    await store.saveYardLayout('rj', { ...layoutOf(start, 'st-david'), name: 'St David kept' })
+    let state = start
+    for (let n = 1; n <= LAYOUT_HISTORY_KEEP + 1; n++) state = await store.saveYardLayout('rj', { ...moorhouse(state), name: `Yard ${n}` })
+    const kept = (yardId: string) => state.log.filter((e) => e.layout?.yardId === yardId)
+    expect(kept('moorhouse')).toHaveLength(LAYOUT_HISTORY_KEEP)
+    expect(kept('moorhouse').map((e) => e.layout!.after.yard)).not.toContain('Yard 1')
+    expect(kept('moorhouse').at(-1)!.layout!.after.yard).toBe(`Yard ${LAYOUT_HISTORY_KEEP + 1}`)
+    expect(kept('st-david')).toHaveLength(1)
+    expect(state.log.filter((e) => e.action === 'yard_edited')).toHaveLength(LAYOUT_HISTORY_KEEP + 2)
+  })
+
+  it('a turned-off login reads nothing', async () => {
+    await store.setStaffActive('rj', 'rosie', false)
+    await expect(store.layoutHistory('rosie')).rejects.toThrow('This login is turned off. Ask Tracy or RJ.')
+  })
+})
+
 describe('yard layouts (Phase 6)', () => {
   const moorhouse = (state: AppState) => layoutOf(state, 'moorhouse')
 
@@ -417,11 +475,21 @@ describe('yard layouts (Phase 6)', () => {
     expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'yard_edited', taskId: null, rego: null })
   })
 
-  it('Eyad, Tracy and RJ; sales are refused', async () => {
+  it('every role saves a layout, sales included (Phase 28)', async () => {
     const layout = moorhouse(await store.load())
-    await expect(store.saveYardLayout('rosie', layout)).rejects.toThrow(/not allowed/)
+    await expect(store.saveYardLayout('rosie', layout)).resolves.toBeTruthy()
     await expect(store.saveYardLayout('eyad', layout)).resolves.toBeTruthy()
     await expect(store.saveYardLayout('rj', layout)).resolves.toBeTruthy()
+  })
+
+  it('saves bay names cleaned, and refuses one that breaks the rules (Phase 28)', async () => {
+    const layout = moorhouse(await store.load())
+    const name = (code: string, n: string) => ({ ...layout, slots: layout.slots.map((b) => (b.code === code ? { ...b, name: n } : b)) })
+    const saved = await store.saveYardLayout('rosie', name('M1-1', '  Wash '))
+    expect(saved.slots.find((b) => b.yardId === 'moorhouse' && b.code === 'M1-1')?.name).toBe('Wash')
+    const cleared = await store.saveYardLayout('rosie', name('M1-1', '   '))
+    expect(cleared.slots.find((b) => b.yardId === 'moorhouse' && b.code === 'M1-1')).not.toHaveProperty('name')
+    await expect(store.saveYardLayout('rosie', name('M1-1', 'm1-2'))).rejects.toThrow('Another bay in this yard has the code M1-2. Pick another name.')
   })
 
   it('refuses to remove a bay with a car in it, and saves nothing', async () => {

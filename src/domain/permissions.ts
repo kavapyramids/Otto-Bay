@@ -61,6 +61,8 @@ export function can(staff: Staff, action: Action): boolean {
   if (isAdmin(staff)) return true
   const isGroomer = staff.role === 'groomer'
   if (action === 'viewReports' || action === 'reprioritise') return isBoss(staff)
+  // Every role adds, moves and removes cars: "a salesperson should be able to add or move a car, just like the groomers" (Karlos, 8 Dec 2026).
+  if (action === 'editCars') return true
   return action === 'createTask' ? !isGroomer : isGroomer
 }
 
@@ -70,8 +72,11 @@ export const canResetDemo = (staff: Staff): boolean => staff.role === 'gm' || is
 /** Tracy and RJ put an In progress job back in the queue or give it to another groomer (Phase 8). Same rule as release_task. */
 export const canRelease = (staff: Staff): boolean => isBoss(staff)
 
-/** Groomers, Tracy (branch manager), RJ (GM) and the admin change yard layouts; sales can't (Karlos, 26 Nov, for the iPad trial). Same rule as save_yard_layout. */
-export const canEditYards = (staff: Staff): boolean => staff.role !== 'sales'
+/**
+ * Every staff role changes yard layouts, sales included: "everyone should be able to edit the yard" (Karlos, 8 Dec 2026). Same rule as
+ * save_yard_layout. Adding and moving cars, can(me, 'editCars'), is open to every role too.
+ */
+export const canEditYards = (_staff: Staff): boolean => true
 
 /**
  * Sign-in changes on History: RJ (general manager) and the admin only, not a branch manager (Karlos, 4 Dec 2026). The
@@ -88,11 +93,11 @@ export function canEdit(staff: Staff, task: Task): boolean {
 }
 
 /**
- * A groomer sets any car status. Office staff can only mark a car "Sold, awaiting pickup" (they know when it sells);
- * A groomer changes it from there. Same rule as set_car_status in the database.
+ * Every role sets any car status, as a groomer does (Karlos, 8 Dec 2026; it was the groomer, with office staff only
+ * marking Sold). Same rule as set_car_status in the database. Kept as a rule so the callers stay as they are.
  */
-export function canSetCarStatus(staff: Staff, status: CarStatus): boolean {
-  return worksJobs(staff) || status === 'sold'
+export function canSetCarStatus(_staff: Staff, _status: CarStatus): boolean {
+  return true
 }
 
 /** Anyone can cancel their own queued task; Tracy (manager) and RJ (GM) can cancel any unfinished task. */

@@ -73,6 +73,8 @@ export interface DrawnBlock extends Rect {
   nameY: number
   tags: RowTag[]
   arrows: Arrow[]
+  /** How far the map pulled this block in from where it is stored (0, 0 when nothing was squeezed). */
+  moved: { x: number; y: number }
 }
 
 /** A painted arrow in an aisle between two rows: along the aisle, pointing right (nose-in rows) or down (side-on columns). */
@@ -148,8 +150,11 @@ const union = (rects: Rect[]): Rect => {
   return { x, y, w: Math.max(...rects.map((r) => r.x + r.w)) - x, h: Math.max(...rects.map((r) => r.y + r.h)) - y }
 }
 
-/** Turns stored slots and sections into drawn rectangles. Bays come back in the same order as `slots`. */
-export function drawLayout(slots: Slot[], sections: Section[]): Drawn {
+/**
+ * Turns stored slots and sections into drawn rectangles. Bays come back in the same order as `slots`.
+ * `squeeze` false (the layout editor) draws every section exactly where it is stored, with no pulling in.
+ */
+export function drawLayout(slots: Slot[], sections: Section[], squeeze = true): Drawn {
   if (!slots.length) return { bays: [], blocks: [], arrows: [], bounds: NO_BOUNDS }
   const byId = new Map(sections.map((s) => [s.id, s]))
   const placed = slots.map((s, i) => placeOne(s, i, s.sectionId ? byId.get(s.sectionId) : undefined))
@@ -163,13 +168,14 @@ export function drawLayout(slots: Slot[], sections: Section[]): Drawn {
   }
   const rawBlocks = [...groups].map(([key, members]) => ({ key, members, rect: union(members) }))
 
-  const shiftX = pullIn(rawBlocks.map((b) => ({ a: b.rect.x, b: b.rect.x + b.rect.w })), SECTION_GAP)
-  const shiftY = pullIn(rawBlocks.map((b) => ({ a: b.rect.y, b: b.rect.y + b.rect.h })), SECTION_GAP)
+  const none = () => 0
+  const shiftX = squeeze ? pullIn(rawBlocks.map((b) => ({ a: b.rect.x, b: b.rect.x + b.rect.w })), SECTION_GAP) : none
+  const shiftY = squeeze ? pullIn(rawBlocks.map((b) => ({ a: b.rect.y, b: b.rect.y + b.rect.h })), SECTION_GAP) : none
 
   const bays: DrawnBay[] = new Array(placed.length)
   const blocks: DrawnBlock[] = rawBlocks.map(({ key, members, rect }) => {
-    const dx = -shiftX(rect.x)
-    const dy = -shiftY(rect.y)
+    const dx = 0 - shiftX(rect.x)
+    const dy = 0 - shiftY(rect.y)
     for (const m of members) {
       bays[m.index] = { slot: m.slot, x: m.x + dx, y: m.y + dy, w: m.w, h: m.h, number: m.number, back: m.back, sectionId: m.section?.id ?? null }
     }
@@ -188,7 +194,8 @@ export function drawLayout(slots: Slot[], sections: Section[]): Drawn {
 }
 
 function blockOf(key: string, section: Section | null, members: Placed[], rect: Rect, dx: number, dy: number): DrawnBlock {
-  if (!section) return { ...rect, key, section: null, label: '', nameX: rect.x, nameY: rect.y, tags: [], arrows: [] }
+  const moved = { x: dx, y: dy }
+  if (!section) return { ...rect, key, section: null, label: '', nameX: rect.x, nameY: rect.y, tags: [], arrows: [], moved }
   const across = section.facing === 'gate'
   const rows = [...new Set(members.map((m) => m.row))].sort((a, b) => a - b)
   const tags: RowTag[] = rows.map((row) => {
@@ -198,7 +205,7 @@ function blockOf(key: string, section: Section | null, members: Placed[], rect: 
       ? { text, x: section.x + dx - TAG_LEFT, y: lead.y + dy + BAY_LONG / 2 + 3, anchor: 'end' as const }
       : { text, x: lead.x + dx + BAY_LONG / 2, y: section.y + dy - TAG_ABOVE, anchor: 'middle' as const }
   })
-  return { ...rect, key, section, label: sectionLabel(section, rect.w), nameX: rect.x, nameY: rect.y - (across ? NAME_ABOVE_GATE : NAME_ABOVE_SIDE), tags, arrows: aisleArrows(across, rows, members, dx, dy) }
+  return { ...rect, key, section, label: sectionLabel(section, rect.w), nameX: rect.x, nameY: rect.y - (across ? NAME_ABOVE_GATE : NAME_ABOVE_SIDE), tags, arrows: aisleArrows(across, rows, members, dx, dy), moved }
 }
 
 /** Arrows in the aisle after each row that has another row right behind it: two when the block is long enough, else one in the middle. */

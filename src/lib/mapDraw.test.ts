@@ -102,6 +102,18 @@ describe('drawLayout section gaps', () => {
     }
   })
 
+  it('says how far each block was pulled in, and with squeeze off draws every section where it is stored (the editor, Phase 28)', () => {
+    const { sections, slots } = yardOf('moorhouse')
+    const moved = drawLayout(slots, sections).blocks.map((b) => b.moved)
+    expect(moved.some((m) => m.x < 0)).toBe(true)
+    for (const m of moved) expect(Number.isInteger(m.x) && Number.isInteger(m.y)).toBe(true)
+    const exact = drawLayout(slots, sections, false)
+    for (const b of exact.blocks) {
+      expect(b.moved).toEqual({ x: 0, y: 0 })
+      expect([b.x, b.y]).toEqual([b.section!.x, b.section!.y])
+    }
+  })
+
   it('keeps a smaller gap as it is', () => {
     const near: Section = { id: 'a', yardId: 'y', name: 'A', prefix: 'A', rows: 1, bays: 2, facing: 'gate', x: 0, y: 0 }
     const next: Section = { ...near, id: 'b', name: 'B', prefix: 'B', x: 0 + 2 * 28 - 2 + 10, y: 0 }

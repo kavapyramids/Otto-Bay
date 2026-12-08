@@ -1,6 +1,6 @@
 import { shownStatus } from '../domain/cars.ts'
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
-import { slotLabel } from '../lib/slots.ts'
+import { bayLabel } from '../lib/slots.ts'
 import { StatusTag } from './CarStatus.tsx'
 import CarIcon from './CarIcon.tsx'
 import { PLATE } from './TaskCard.tsx'
@@ -46,7 +46,7 @@ export default function BayList({ slots, sections, cars, tasks, label, picked, o
                     className={`flex min-h-11 w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left ${isPicked ? 'border-brand bg-surface-alt ring-2 ring-brand' : 'border-line bg-surface hover:bg-surface-alt'}`}
                   >
                     <span className="min-w-0 space-y-1">
-                      <span className="block font-semibold">{slotLabel(s.code)}</span>
+                      <span className="block font-semibold">{bayLabel(s, true)}</span>
                       {car && (
                         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                           <span className={PLATE}>{car.rego}</span>

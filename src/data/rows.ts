@@ -3,6 +3,7 @@ import type { LockChoice, TaskChanges } from '../domain/queue.ts'
 import type { Car, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
 import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
+import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { Database } from './database.types.ts'
 import type { LogEntry, TaskDraft } from './store.ts'
 
@@ -18,7 +19,15 @@ export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, ro
 
 export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.id, name: r.name })
 
-export const toSlot = (r: Row<'slots'>): Slot => ({ yardId: r.yard_id, code: r.code, x: r.x, y: r.y, vertical: r.vertical, sectionId: r.section_id })
+export const toSlot = (r: Row<'slots'>): Slot => ({
+  yardId: r.yard_id,
+  code: r.code,
+  x: r.x,
+  y: r.y,
+  vertical: r.vertical,
+  sectionId: r.section_id,
+  ...(r.name ? { name: r.name } : {}),
+})
 
 export const toPhoto = (r: Row<'task_photos'>): TaskPhoto => ({ taskId: r.task_id, path: r.path, uploadedBy: r.uploaded_by, uploadedAt: r.uploaded_at })
 
@@ -54,7 +63,7 @@ export function saveYardLayoutArgs(layout: YardLayout): Args<'save_yard_layout'>
     p_yard: layout.yardId,
     p_name: layout.name,
     p_sections: layout.sections.map((s) => ({ id: s.id, name: s.name, prefix: s.prefix, row_count: s.rows, bays_per_row: s.bays, facing: s.facing, x: s.x, y: s.y })),
-    p_slots: layout.slots.map((s) => ({ code: s.code, x: s.x, y: s.y, vertical: s.vertical, section_id: s.sectionId })),
+    p_slots: layout.slots.map((s) => ({ code: s.code, x: s.x, y: s.y, vertical: s.vertical, section_id: s.sectionId, name: s.name ?? null })),
   }
 }
 
@@ -89,6 +98,16 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   assignedTo: r.assigned_to,
   // A row from a database without the column (before Phase 14) is ready now, never booked.
   scheduledFor: r.scheduled_for ?? null,
+})
+
+/** One layout history entry. The snapshots are made by the database (private.yard_snapshot) in LayoutSnapshot's shape. */
+export const toLayoutChange = (r: Database['public']['Functions']['yard_layout_history']['Returns'][number]): LayoutChange => ({
+  id: r.id,
+  at: new Date(r.at).toISOString(),
+  who: r.who,
+  yardId: r.yard_id,
+  before: r.before as unknown as LayoutSnapshot,
+  after: r.after as unknown as LayoutSnapshot,
 })
 
 export const toLog = (r: Row<'task_log'>): LogEntry => ({

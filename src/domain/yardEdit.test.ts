@@ -1,55 +1,162 @@
 import { describe, expect, it } from 'vitest'
 import type { Section } from './types.ts'
-import { MAX_BAYS, MAX_ROWS, overlappingSections, removeBay, sectionBays, setSection, type YardLayout } from './yards.ts'
-import { MOVE_STEP, moveSection, newSection, nextLetter, removedBays, sectionSummary, setFace, stepSection } from './yardEdit.ts'
+import { CARS, SECTIONS, SLOTS } from '../data/seed.ts'
+import { drawLayout } from '../lib/mapDraw.ts'
+import { MAX_BAYS, MAX_ROWS, layoutProblem, overlappingSections, removeBay, sectionBays, setBayName, setSection, type YardLayout } from './yards.ts'
+import { MOVE_STEP, dragEdit, moveSection, newSection, nextLetter, putBackBays, removedBays, resizeField, resizeSection, sectionSummary, setFace, settle, sizeWords, snap } from './yardEdit.ts'
 
 const fence: Section = { id: 's-l', yardId: 'm', name: 'Left fence', prefix: 'L', rows: 1, bays: 4, facing: 'left', x: 14, y: 30 }
 const middle: Section = { id: 's-m', yardId: 'm', name: 'Middle rows', prefix: 'M', rows: 2, bays: 5, facing: 'gate', x: 110, y: 60 }
 const layout = (): YardLayout => ({ yardId: 'm', name: 'Moorhouse', sections: [fence, middle], slots: [...sectionBays(fence), ...sectionBays(middle)] })
 const xy = (l: YardLayout, id: string) => l.sections.find((s) => s.id === id)!
 
-describe('moving a section one bay at a time', () => {
-  it('moves by one bay (28 units) and redraws its bays', () => {
+describe('settling a layout to where the map draws it (Phase 28)', () => {
+  const look = (l: YardLayout, squeeze = true) =>
+    drawLayout(l.slots, l.sections, squeeze).bays.map((b) => `${b.slot.code}:${b.x},${b.y}`).join(' ')
+  const seeded = (yardId: string): YardLayout => ({ yardId, name: yardId, sections: SECTIONS.filter((s) => s.yardId === yardId), slots: SLOTS.filter((s) => s.yardId === yardId) })
+  const YARDS = ['moorhouse', 'st-david'].map(seeded)
+
+  it('the map draws a layout and its settled form the same, and the settled form needs no squeezing', () => {
+    for (const y of [...YARDS, layout()]) {
+      const settled = settle(y)
+      expect(look(settled)).toBe(look(y))
+      expect(look(settled, false)).toBe(look(y))
+    }
+  })
+
+  it('is idempotent, and gives back the very same layout when there is nothing to close up', () => {
+    for (const y of [...YARDS, layout()]) {
+      const once = settle(y)
+      expect(settle(once)).toBe(once)
+    }
+  })
+
+  it('moves a section and its bays together by whole units, keeping codes, names, removed bays and order', () => {
+    const named = setBayName(removeBay(layout(), 'M1-2'), 'M2-1', 'Wash')
+    const settled = settle(named)
+    expect(xy(settled, 's-m')).toMatchObject({ x: 90, y: 60 })
+    expect(settled.slots.map((b) => b.code)).toEqual(named.slots.map((b) => b.code))
+    expect(settled.slots.find((b) => b.code === 'M2-1')?.name).toBe('Wash')
+    expect(removedBays(settled, 's-m')).toBe(1)
+    expect(settled.slots.find((b) => b.code === 'M1-1')!.x).toBe(named.slots.find((b) => b.code === 'M1-1')!.x - 20)
+    for (const s of settled.sections) {
+      expect(Number.isInteger(s.x) && Number.isInteger(s.y)).toBe(true)
+      expect(Math.abs(s.x) <= 10000 && Math.abs(s.y) <= 10000).toBe(true)
+    }
+  })
+
+  it('cars keep their bays (no bay code changes), and every sample yard still saves', () => {
+    for (const y of YARDS) {
+      const settled = settle(y)
+      expect(new Set(settled.slots.map((b) => b.code))).toEqual(new Set(y.slots.map((b) => b.code)))
+      expect(layoutProblem(settled, CARS)).toBeNull()
+    }
+  })
+
+  it('keeps the layout as it is when closing the gaps would make labels cross (a yard never opens with an overlap)', () => {
+    // A long full name over a narrow block reaches 28 units past it; pulled to a 32 gap, it would sit on the next block's row tags.
+    const a: Section = { id: 'a', yardId: 'm', name: 'Eight ch', prefix: 'A', rows: 1, bays: 1, facing: 'gate', x: 0, y: 100 }
+    const b: Section = { id: 'b', yardId: 'm', name: 'B', prefix: 'B', rows: 1, bays: 1, facing: 'gate', x: 200, y: 50 }
+    const far: YardLayout = { yardId: 'm', name: 'M', sections: [a, b], slots: [...sectionBays(a), ...sectionBays(b)] }
+    expect(overlappingSections(far)).toBeNull()
+    expect(settle(far)).toBe(far)
+  })
+})
+
+describe('dragging a section (Phase 28)', () => {
+  it('snaps a drag to whole bays (28 units) either way', () => {
     expect(MOVE_STEP).toBe(28)
-    const next = moveSection(layout(), 's-m', 'down')!
-    expect(xy(next, 's-m')).toMatchObject({ x: 110, y: 88 })
-    expect(next.slots.find((b) => b.code === 'M1-1')?.y).toBe(88)
-    expect(xy(moveSection(layout(), 's-m', 'up')!, 's-m').y).toBe(32)
+    expect(snap(13)).toBe(0)
+    expect(snap(15)).toBe(28)
+    expect(snap(-15)).toBe(-28)
+    expect(Object.is(snap(-3), 0)).toBe(true)
   })
 
-  it('is refused (null) when it would overlap another section', () => {
-    // The fence ends at x 58, so the middle block (x 110) can go left to x 82, but 54 would cross it.
-    const once = moveSection(layout(), 's-m', 'left')!
-    expect(xy(once, 's-m').x).toBe(82)
-    expect(moveSection(once, 's-m', 'left')).toBeNull()
+  it('moves a section and its bays by the drop, in whole numbers', () => {
+    const edit = moveSection(layout(), 's-m', 56, 28)!
+    expect(edit.problem).toBeNull()
+    expect(xy(edit.layout, 's-m')).toMatchObject({ x: 166, y: 88 })
+    expect(edit.layout.slots.find((b) => b.code === 'M1-1')).toMatchObject({ x: 166, y: 88 })
   })
 
-  it('is refused when moving would not change the drawing (a section the map already pulls in)', () => {
-    // Moving the far-right section away to the right is pulled back to a 32 gap, so the drawing is the same.
-    const l = setSection(layout(), { ...middle, x: 110 + 28 * 20 })
-    expect(moveSection(l, 's-m', 'right')).toBeNull()
+  it('a drop where it started is no change (null), so nothing is recorded', () => {
+    expect(moveSection(layout(), 's-m', 0, 0)).toBeNull()
+    expect(moveSection(layout(), 'nope', 28, 0)).toBeNull()
+  })
+
+  it('a drop on another section is refused, naming the section in the way', () => {
+    // The fence ends at x 58; the middle block (x 110) may come to x 82 but not 54.
+    expect(moveSection(layout(), 's-m', -28, 0)!.problem).toBeNull()
+    expect(moveSection(layout(), 's-m', -56, 0)!.problem).toBe('Left fence is in the way.')
+  })
+
+  it('a drop past the database limits (10,000 either way) is refused', () => {
+    expect(moveSection(layout(), 's-m', 10000, 0)!.problem).toBe('That is too far from the rest of the yard.')
+    expect(moveSection(layout(), 's-l', 0, -10031)!.problem).toBe('That is too far from the rest of the yard.')
   })
 
   it('never changes the layout it was given', () => {
     const before = layout()
     const copy = structuredClone(before)
-    moveSection(before, 's-m', 'down')
+    moveSection(before, 's-m', 28, 28)
     expect(before).toEqual(copy)
   })
 })
 
-describe('stepping rows and bays', () => {
-  it('adds and takes away one at a time, keeping the stored bays in step', () => {
-    expect(xy(stepSection(layout(), 's-m', 'rows', 1)!, 's-m').rows).toBe(3)
-    expect(stepSection(layout(), 's-m', 'bays', -1)!.slots.filter((b) => b.sectionId === 's-m')).toHaveLength(8)
+describe('resizing a section with its handles (Phase 28)', () => {
+  it('the right handle changes bays in a row for a nose-in section and rows for a side-on one; the bottom handle the other', () => {
+    expect(resizeField(middle, 'x')).toBe('bays')
+    expect(resizeField(middle, 'y')).toBe('rows')
+    expect(resizeField(fence, 'x')).toBe('rows')
+    expect(resizeField(fence, 'y')).toBe('bays')
   })
 
-  it('stops at the limits: 1 row minimum, the fence is one row, 20 rows and 40 bays at most', () => {
-    expect(stepSection(setSection(layout(), { ...middle, rows: 1 }), 's-m', 'rows', -1)).toBeNull()
-    expect(stepSection(layout(), 's-l', 'rows', 1)).toBeNull()
-    expect(stepSection(setSection(layout(), { ...middle, rows: MAX_ROWS }), 's-m', 'rows', 1)).toBeNull()
-    expect(stepSection(setSection(layout(), { ...middle, bays: MAX_BAYS }), 's-m', 'bays', 1)).toBeNull()
-    expect(stepSection(setSection(layout(), { ...middle, bays: 1 }), 's-m', 'bays', -1)).toBeNull()
+  it('a handle drag is whole bays (28 units) or whole rows (70 units)', () => {
+    expect(dragEdit(layout(), [], { kind: 'resize', id: 's-m', axis: 'x' }, 30, 0)!.layout.sections[1].bays).toBe(6)
+    expect(dragEdit(layout(), [], { kind: 'resize', id: 's-m', axis: 'y' }, 0, 34)).toBeNull()
+    expect(dragEdit(layout(), [], { kind: 'resize', id: 's-m', axis: 'y' }, 0, 36)!.layout.sections[1].rows).toBe(3)
+    expect(dragEdit(layout(), [], { kind: 'move', id: 's-m' }, 20, -50)!.layout.sections[1]).toMatchObject({ x: 138, y: 4 })
+  })
+
+  it('stops at the limits: at least 1, the fence is one row, 20 rows and 40 bays at most', () => {
+    expect(xy(resizeSection(layout(), 's-m', 'y', 99, [])!.layout, 's-m').rows).toBe(MAX_ROWS)
+    expect(xy(resizeSection(layout(), 's-m', 'x', 99, [])!.layout, 's-m').bays).toBe(MAX_BAYS)
+    expect(xy(resizeSection(layout(), 's-m', 'x', -5, [])!.layout, 's-m').bays).toBe(1)
+    expect(resizeSection(layout(), 's-l', 'x', 3, [])).toBeNull()
+    expect(resizeSection(layout(), 's-m', 'y', 2, [])).toBeNull()
+  })
+
+  it('shrinking over a car is refused with the car, so the words can link to it', () => {
+    const car = { rego: 'ABC123', make: 'x', colour: 'x', yardId: 'm', slot: 'M2-5', status: 'ready' as const }
+    const edit = resizeSection(layout(), 's-m', 'y', 1, [car])!
+    expect(edit.problem).toBe('Move ABC123 out of bay M2-5 first.')
+    expect(edit.rego).toBe('ABC123')
+  })
+
+  it('growing into another section is refused', () => {
+    const near = setSection(layout(), { ...middle, x: 60, y: 200 })
+    expect(resizeSection(near, 's-l', 'y', 8, [])!.problem).toBe('Middle rows is in the way.')
+  })
+
+  it('keeps single removed bays removed', () => {
+    const gap = removeBay(layout(), 'M1-2')
+    expect(moveSection(gap, 's-m', 0, 28)!.layout.slots.some((b) => b.code === 'M1-2')).toBe(false)
+    expect(removedBays(resizeSection(gap, 's-m', 'y', 3, [])!.layout, 's-m')).toBe(1)
+  })
+
+  it('says the size in plain words', () => {
+    expect(sizeWords(middle)).toBe('2 rows of 5 bays')
+    expect(sizeWords({ ...middle, rows: 1, bays: 1 })).toBe('1 row of 1 bay')
+  })
+})
+
+describe('putting back removed bays', () => {
+  it('putBackBays restores every removed bay of that section only', () => {
+    const gaps = removeBay(removeBay(layout(), 'M1-2'), 'L-1')
+    const back = putBackBays(gaps, 's-m')
+    expect(removedBays(back, 's-m')).toBe(0)
+    expect(back.slots.some((b) => b.code === 'L-1')).toBe(false)
+    expect(back.slots.find((b) => b.code === 'M1-2')).toEqual(layout().slots.find((b) => b.code === 'M1-2'))
   })
 })
 
@@ -60,7 +167,8 @@ describe('adding a section', () => {
     const s = newSection(layout(), 'new')
     expect(s).toMatchObject({ id: 'new', yardId: 'm', name: 'New section', prefix: 'A', rows: 1, bays: 4, facing: 'gate', x: 14 })
     expect(overlappingSections(setSection(layout(), s))).toBeNull()
-    expect(s.y).toBeGreaterThan(60 + 70 + 44)
+    // One section gap (32) below the lowest block, so Save never closes it up.
+    expect(s.y).toBe(60 + 70 + 44 + 32)
   })
 
   it('goes to the top left of an empty lot', () => {

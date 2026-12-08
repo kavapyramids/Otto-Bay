@@ -1,4 +1,5 @@
-import type { Car, Yard } from '../domain/types.ts'
+import type { Car, Slot, Yard } from '../domain/types.ts'
+import { cleanBayName } from '../domain/yards.ts'
 
 /** Plain words for a slot code (v0.1.0 scheme): L-3 is the fence, M1-2 a middle row, R2-4 a side row. */
 export function slotLabel(code: string): string {
@@ -7,9 +8,24 @@ export function slotLabel(code: string): string {
   return `${row.startsWith('M') ? 'middle row' : 'row'} ${row.slice(1)}, bay ${bay}`
 }
 
-/** Where a car is parked, e.g. "Moorhouse, row 2, bay 4". */
-export function carPlace(car: Pick<Car, 'yardId' | 'slot'>, yards: Yard[]): string {
+type Named = Pick<Slot, 'code' | 'name'>
+
+/**
+ * A bay as people read it (Phase 28), the one place that decides: its name when it has one ("Wash"; with `withCode`, "Wash (M1-3)",
+ * for titles and lists where the code says which bay), else the plain words for its code, as before.
+ */
+export function bayLabel(slot: Named, withCode = false): string {
+  const name = cleanBayName(slot.name)
+  return !name ? slotLabel(slot.code) : withCode ? `${name} (${slot.code})` : name
+}
+
+/** A pop-up title's bay: "bay M1-3", or "Wash (M1-3)" when the bay has a name. */
+export const bayTitle = (slot: Named): string => (cleanBayName(slot.name) ? bayLabel(slot, true) : `bay ${slot.code}`)
+
+/** Where a car is parked, e.g. "Moorhouse, row 2, bay 4". Give the slots to use a bay's name: "Moorhouse, Wash (M1-3)". */
+export function carPlace(car: Pick<Car, 'yardId' | 'slot'>, yards: Yard[], slots: Slot[] = []): string {
   if (!car.yardId || !car.slot) return 'Not in a yard'
   const yard = yards.find((y) => y.id === car.yardId)?.name ?? car.yardId
-  return `${yard}, ${slotLabel(car.slot)}`
+  const slot = slots.find((s) => s.yardId === car.yardId && s.code === car.slot)
+  return `${yard}, ${slot ? bayLabel(slot, true) : slotLabel(car.slot)}`
 }

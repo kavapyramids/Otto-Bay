@@ -1,7 +1,7 @@
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { ArrowLeft, Download, Flag } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import CarNotes from '../components/CarNotes.tsx'
 import Fold from '../components/Fold.tsx'
@@ -11,6 +11,7 @@ import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
 import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
 import { credentialLines } from '../domain/credentialLog.ts'
+import { layoutChangeLines, type LayoutChange } from '../domain/layoutHistory.ts'
 import { canExportHistory, canSeeSignInChanges, staffName, visibleStaff } from '../domain/permissions.ts'
 import { TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
@@ -185,6 +186,7 @@ export default function History() {
       {filters.rego && !state.cars.some((c) => c.rego === filters.rego) && <CarNotes key={filters.rego} rego={filters.rego} inYard={false} hideWhenEmpty />}
 
       {canSeeSignInChanges(me) && <SignInChanges />}
+      <LayoutChanges />
 
       {failed && (
         <p role="alert" className="font-semibold text-alert">
@@ -273,6 +275,108 @@ function SignInChanges() {
         <p className="text-sm text-ink-muted">No passwords or PINs have changed in the last 7 days.</p>
       )}
     </Fold>
+  )
+}
+
+/**
+ * The quiet layout history (Phase 28), for every role: who changed a yard's layout, when, and what. Folded by default, and
+ * nothing is requested until the section is first opened. Kept out of the job list and the Office feed on purpose.
+ */
+function LayoutChanges() {
+  const { state } = useApp()
+  const me = useMe()
+  return (
+    <Fold id="history-layout" person={me.id} title="Layout changes" summary="Who changed the yard maps, and what they changed.">
+      {(open) => <LayoutChangeList open={open} yards={state.yards} />}
+    </Fold>
+  )
+}
+
+function LayoutChangeList({ open, yards }: { open: boolean; yards: { id: string; name: string }[] }) {
+  const { store } = useApp()
+  const me = useMe()
+  const [rows, setRows] = useState<LayoutChange[]>([])
+  const [more, setMore] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState(false)
+  const asked = useRef(false)
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+
+  const load = useCallback(
+    (before?: number) => {
+      setLoading(true)
+      setFailed(null)
+      store.layoutHistory(me.id, before).then(
+        (r) => {
+          if (!alive.current) return
+          setRows((have) => [...have, ...r.rows.filter((n) => !have.some((h) => h.id === n.id))])
+          setMore(r.more)
+          setLoaded(true)
+          setLoading(false)
+        },
+        (e: unknown) => {
+          if (!alive.current) return
+          setFailed(words(e))
+          setLoading(false)
+        },
+      )
+    },
+    [store, me.id],
+  )
+  // Nothing is asked until the section is first opened.
+  useEffect(() => {
+    if (!open || asked.current) return
+    asked.current = true
+    load()
+  }, [open, load])
+
+  return (
+    <>
+      {failed && (
+        <p role="alert" className="font-semibold text-alert">
+          The layout changes couldn't load. {failed}
+        </p>
+      )}
+      {rows.length > 0 && (
+        <ol aria-label="Layout changes" className="space-y-3 text-sm">
+          {rows.map((r) => (
+            <li key={r.id}>
+              <p>
+                <span className="font-mono text-ink-muted">{when(r.at)}</span> <span className="font-semibold">{r.who}</span> in {yards.find((y) => y.id === r.yardId)?.name ?? r.after.yard}
+              </p>
+              <ul className="list-disc pl-5 text-ink-muted">
+                {/* Section names can repeat (only letters are unique), so two lines can read the same: the index keeps their keys apart. */}
+                {layoutChangeLines(r.before, r.after).map((line, i) => (
+                  <li key={`${i}:${line}`}>{line}</li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ol>
+      )}
+      {loaded && rows.length === 0 && <p className="text-sm text-ink-muted">No layout changes yet.</p>}
+      {/* Mounted from the start (out of sight while empty, never display:none), so the Loading… put into it is announced. */}
+      <p role="status" className={loading ? 'text-sm text-ink-muted' : 'sr-only'}>
+        {loading ? 'Loading…' : ''}
+      </p>
+      {failed && !loading && (
+        <button type="button" className={`${BTN} min-h-11`} onClick={() => load(rows.at(-1)?.id)}>
+          Try again
+        </button>
+      )}
+      {more && !loading && !failed && (
+        <button type="button" className={`${BTN} min-h-11`} onClick={() => load(rows.at(-1)?.id)}>
+          Show more
+        </button>
+      )}
+    </>
   )
 }
 

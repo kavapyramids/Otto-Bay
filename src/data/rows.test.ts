@@ -93,7 +93,7 @@ describe('database rows to app shapes', () => {
     expect(toCar({ ...row, body_type: null }).bodyType).toBeNull()
     expect(toCar(row as Parameters<typeof toCar>[0]).bodyType).toBeNull()
     expect(toCar({ ...row, body_type: 'hovercraft' }).bodyType).toBeNull()
-    expect(toSlot({ yard_id: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' })).toEqual({
+    expect(toSlot({ yard_id: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1', name: null })).toStrictEqual({
       yardId: 'moorhouse',
       code: 'L-1',
       x: 14,
@@ -101,6 +101,7 @@ describe('database rows to app shapes', () => {
       vertical: false,
       sectionId: 's1',
     })
+    expect(toSlot({ yard_id: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1', name: 'Wash' }).name).toBe('Wash')
     expect(toLog({ id: 7, at: '2026-11-24T01:00:00+00:00', staff_id: 'u1', action: 'sorted_myself', task_id: null, target_staff_id: null, rego: 'GBA101', note: 'Moved to Moorhouse for the weekend' })).toEqual({
       at: '2026-11-24T01:00:00+00:00',
       staffId: 'u1',
@@ -176,8 +177,15 @@ describe('yard layouts', () => {
       p_yard: 'moorhouse',
       p_name: ' Moorhouse ',
       p_sections: [{ id: 's1', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 }],
-      p_slots: [{ code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1' }],
+      p_slots: [{ code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1', name: null }],
     })
+  })
+
+  it('sends each bay name (Phase 28), as typed: save_yard_layout cleans and checks it', () => {
+    const slot = { yardId: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, sectionId: 's1', name: ' Wash ' }
+    expect(saveYardLayoutArgs({ yardId: 'moorhouse', name: 'Moorhouse', sections: [section], slots: [slot] }).p_slots).toEqual([
+      { code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1', name: ' Wash ' },
+    ])
   })
 })
 

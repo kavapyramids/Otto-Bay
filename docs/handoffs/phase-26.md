@@ -1,6 +1,6 @@
 # Handoff: Phase 26 (the calendar month grid)
 
-**Status: built on branch `phase-26-calendar` (3 Dec 2026), not pushed.** Karlos approved the plan on 3 Dec 2026 ("We will go on the calendar plan") with the recommended answers below. Loop rules: `loop-advisor-fable.md`.
+**Status: merged (PR #50, `43bf297`) and live since 8 Dec 2026; see "Phase 26 done" at the bottom. Built on branch `phase-26-calendar` (3 Dec 2026).** Karlos approved the plan on 3 Dec 2026 ("We will go on the calendar plan") with the recommended answers below. Loop rules: `loop-advisor-fable.md`.
 
 ## Goal
 Karlos, in his words: "the calendar. I would like the calendar to actually like show the dates like a grid. I want there to be an actual calendar, so they can see the dates and everything of the month."
@@ -97,7 +97,6 @@ Everything passes. The dark-mode priority dots are the lowest (4.3 to 4.4) and s
 
 **Review fixes (4 Dec 2026):** review verdict: Approve, no critical or high. Three small fixes: (1) `MonthGrid.tsx` declares `focusDay` above the effect that uses it, which clears its lint warning; (2) `Calendar.test.tsx` runs on a fixed clock (only `Date` is faked, so `userEvent` is unaffected) and the month-stepping helper that only coped with the real date is gone; (3) `Calendar.tsx` draws the jobs list only when the day has jobs, so an empty day shows just "Nothing booked for this day." (test added).
 
-"Phase 26 done" is added here after it is merged and live.
 
 ## Rebase onto `main` and a flaky test (8 Dec 2026)
 - **Rebased** onto `origin/main` (`69e8894`, Phases 1 to 25 and 27). One conflict, in the `CLAUDE.md` Layout lines: kept `main`'s text and re-added this phase's `MonthGrid.tsx` entry and "month, week and day maths". No migration or function change in this phase, so nothing else moved.
@@ -115,7 +114,7 @@ Karlos: "Users cannot see what the super admin did. They can only see people on 
 - Feedback is unchanged: staff write to KP there on purpose, so replies still say "Karlos (KP)".
 
 **How**
-- Migration `20261215000000_admin_actions_hidden.sql` (one migration, not applied anywhere live yet):
+- Migration `20261215000000_admin_actions_hidden.sql` (one migration; applied on live 8 Dec 2026 as version `20261208002413`):
   - A **restrictive** read rule on `public.task_log`, "admin actions for admin": a row whose actor (`staff_id`) is an admin is readable only when the caller's role is admin. It only narrows the existing rules (Phase 27's sign-in rule still applies on top). The admin ids come from `private.admin_ids()` (security definer, so no rule on `public.staff` can ever empty the list and show the rows), and the caller's role and the ids are each read once per query (InitPlans, checked with `explain`), so the board's load stays cheap. Hiding follows the actor's **current** role: a turned-off admin's rows stay hidden; a login that stops being an admin would show its rows again. `job_history` is `security_invoker`, so it follows the rule too. The header supersedes the note in `20261203000100_admin_role.sql` that everything an admin did stays visible.
   - **Board pings.** Realtime only sends an insert to someone who could read the row, so staff boards stopped hearing the admin's actions. Every statement that writes to `task_log` now adds a row to `public.board_pings` (an id and a time, no name, no rego; trigger `task_log_board_ping`, function `private.board_ping()`), which staff can read and which is in the Realtime publication. The app reloads on `board_pings` inserts instead of `task_log` ones (`subscribe` in `src/data/supabaseStore.ts`). `task_log` stays in the publication as it was. pg_cron job `remove-old-board-pings` (minute 37 of every hour, as postgres) deletes pings over a day old.
   - `private.cancelled_at(task)` (security definer, only the latest cancel time of one job) and `job_history` redefined with the same columns, so a job the admin cancelled shows its cancel time to staff, not its created time. The demo does the same (`historyRows` takes the full log for cancel times).
@@ -142,16 +141,29 @@ Karlos: "Users cannot see what the super admin did. They can only see people on 
 - "Nobody can be named Office" can be dodged by a manager using an invisible combining mark (for example U+034F) or look-alike letters from another alphabet. Insider-only; accepted for now.
 - Staff can read ping times, so a ping with no visible history row shows that the admin did something then (no name, no detail).
 
-**Live steps, in order (Karlos's OK for each; nothing done yet). Supabase MCP and Vercel MCP only, never the CLI or the SQL editor.**
-1. Supabase MCP `apply_migration`, name `admin_actions_hidden`, with the exact contents of `supabase/migrations/20261215000000_admin_actions_hidden.sql`: MD5 `f26fb3caed26bc9079076197a300c39a`, 10649 bytes (as committed, LF line endings). Live stamps its own version (the time it is applied), not `20261215000000`; note that version for the rollback.
+**Live steps, in order (Karlos's OK for each; all done 8 Dec 2026, see "Phase 26 done"). Supabase MCP and Vercel MCP only, never the CLI or the SQL editor.**
+1. Supabase MCP `apply_migration`, name `admin_actions_hidden`, with the exact contents of `supabase/migrations/20261215000000_admin_actions_hidden.sql`: MD5 `f26fb3caed26bc9079076197a300c39a`, 10649 bytes (as committed, LF line endings). Live stamped its own version, `20261208002413`, not `20261215000000`; that is the version to reference in the rollback.
 2. Supabase MCP `deploy_edge_function` for `send-alerts` (the push tag and Office names), then `forgot-pin` (it imports `_shared/alertRules.ts`, so it changes for bundling only). Never deploy `forgot-pin` between 03:55 and 06:00 UTC.
 3. Vercel MCP `create_deployment` of `main` (git source `kavapyramids/Groomers-Bay`, ref `main`, the merge sha, target production), then check `/`, `/office` and `/groomer` load. The migration must be live first: the new app listens to `board_pings`.
    - Do steps 2 and 3 close together: tabs still open on the old build miss admin actions until they are reloaded. If applying the migration in step 1 fails on a lock timeout, retry it.
 
 **Rollback** (one new migration, named after `20261215000000`, applied through the Supabase MCP; never the SQL editor)
+- (Live migration version to reverse: `20261208002413`.)
 - `drop policy "admin actions for admin" on public.task_log;`
 - `select cron.unschedule('remove-old-board-pings');`, `drop trigger task_log_board_ping on public.task_log;`, `alter publication supabase_realtime drop table public.board_pings;`, `drop table public.board_pings;`, `drop function private.board_ping();`
 - Restore the previous bodies (`create or replace`, same signatures, so grants stay): `car_notes_for` as in `20261213000000_note_photos_later.sql`, `claim_task` as in `20261205000000_booked_jobs.sql`, `private.clean_name` as in `20261203000100_admin_role.sql`, and the `job_history` view as in `20261127000000_more_groomers.sql`. Then drop `private.cancelled_at(uuid)` and `private.admin_ids()` (after the view and the policy no longer use them).
 - Redeploy `send-alerts` and `forgot-pin` from the previous commit, and the previous app build. Roll the app back first: the new app listens to `board_pings`, which the rollback removes; the old app listens to `task_log`.
 
 **Checks (8 Dec 2026, on the dev server):** first round (before the review fixes): unit 1314 pass; e2e 220 passed, 9 skipped, 1 failed (`map-zoom.spec.ts` "a groomer lands on the Map after signing in" timed out on the Eyad sign-in button; it and `admin.spec.ts` then passed 5 repeats each); pgTAP 2024 checks. After the review fixes (commit `12ce8a3`): typecheck and build clean; lint 0 errors (the same 6 warnings: 2 in `state.tsx`, 4 in the Phase 25 mockup script); unit 1320 pass; e2e 221 passed, 9 skipped, 0 failed (the map-zoom sign-in test passed; no race found, so the test is unchanged). pgTAP from a fresh local database (`supabase db reset`, all migrations through `20261215000000`): 2063 checks in 12 files pass (`admin_actions_hidden.test.sql` 64). The policy's plan shows the admin ids as one InitPlan. The migration's "already named Office" stop was tried on the local stack (a login named "Off-ice" stops it; none lets it through). Generated types match `src/data/database.types.ts` (only `board_pings` is new). Not checked: a ping arriving through Realtime on a real device (the read rule Realtime uses is checked by pgTAP).
+
+
+## Phase 26 done (8 Dec 2026)
+Live on 8 Dec 2026 (NZ time; about 00:22 to 00:37 UTC), each step with Karlos's OK. He approved push, PR and merge when clean and green, then "Yes, run all three" for the three live steps.
+
+- **PR #50** "Phase 26: Calendar, and staff see "Office" for the admin's actions" merged to `main` as `43bf29781f4a3cef712bc7fcb6500298ccb1aa30`. CI green on the PR and on `main`; the red `Vercel` check is the expected free-plan block.
+- **Migration** `admin_actions_hidden` applied through the Supabase connector. Live recorded it as version `20261208002413` (file `20261215000000_admin_actions_hidden.sql`, MD5 `f26fb3caed26bc9079076197a300c39a`, 10,649 bytes). Verified: the restrictive policy "admin actions for admin" on `task_log`; `board_pings` with row-level security and in the realtime publication; trigger `task_log_board_ping`; cron job `remove-old-board-pings` (minute 37, hourly; live now has 3 cron jobs); function grants as intended; row counts unchanged (`task_log` 13, `staff` 9).
+- **Edge Functions:** `send-alerts` v20 to v21 and `forgot-pin` v16 to v17, both ACTIVE, `verify_jwt` unchanged, deployed files match `main`. `pin-sign-in` v11 and `manage-staff` v18 are unchanged.
+- **Production deployment** `dpl_BS4pNewvy9qDZGtvDZXQHWEd7Lx5` (sha `43bf297`), READY. The rollback target is the previous deployment `dpl_CX1C1SxqVcdEPo16iHVUjiNzHX4s`. Signed-out checks: `/`, `/office` and `/groomer` return 200; main script `index-C-M-13JZ.js`.
+- **Not checked on live** (Karlos's rule of no testing on live): signed-in behaviour (the Calendar, "Office" naming, live board pings arriving in a browser), and neither Edge Function was called. These were covered by tests on the dev server only. Signed-in checks are Karlos's.
+- **Rollback** is as in the Rollback section above, using live version `20261208002413`; roll the app back to `dpl_CX1C1SxqVcdEPo16iHVUjiNzHX4s` first.
+- **Next:** Phase 28 planning, from `phase-28-plus.md`.

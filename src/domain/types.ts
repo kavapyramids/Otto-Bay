@@ -69,6 +69,8 @@ export interface Slot {
   vertical: boolean
   /** The section that made this bay (domain/yards.ts). */
   sectionId: string | null
+  /** Phase 28: an optional label, at most 10 characters (bayNameProblem in domain/yards.ts). The code stays the bay. */
+  name?: string
 }
 
 /** Which way the cars in a section face: nose-in towards the gate, or side-on to the left or right. */

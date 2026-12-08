@@ -1,17 +1,19 @@
 import { ChevronDown, ChevronUp, Hand, Plus, Undo2, X } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { Link, Navigate, useBlocker, useNavigate, useSearchParams } from 'react-router'
 import BayMap from '../components/BayMap.tsx'
 import Drawer from '../components/Drawer.tsx'
 import SectionControls, { type Apply } from '../components/SectionControls.tsx'
-import SectionOutlines from '../components/SectionOutlines.tsx'
+import SectionOutlines, { SizeHandles, type ArrowKey } from '../components/SectionOutlines.tsx'
 import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import YardMenu from '../components/YardMenu.tsx'
+import { useSectionDrag, type Drag } from '../components/useSectionDrag.ts'
 import { canEditYards } from '../domain/permissions.ts'
-import { newSection, sectionSummary } from '../domain/yardEdit.ts'
+import { MOVE_STEP, moveSection, newSection, resizeField, resizeSection, sectionSummary, settle, sizeWords, type Edit } from '../domain/yardEdit.ts'
+import type { Section } from '../domain/types.ts'
 import { layoutOf, layoutProblem, moveFirst, sameLayout, setSection, strandedCar, type YardLayout } from '../domain/yards.ts'
 import type { Drawn } from '../lib/mapDraw.ts'
-import type { View } from '../lib/mapZoom.ts'
+import type { Fit, View } from '../lib/mapZoom.ts'
 import { useApp, useMe } from '../state.tsx'
 
 /** How many undo steps are kept. */
@@ -36,7 +38,7 @@ interface Notice {
 /**
  * The yard layout editor (Phase 25): a page of just editing, with no tabs (App hides the header on this address). The lot is drawn live
  * from the draft with the same drawing as the Map tab. Phone: a bottom sheet for the picked section; laptop: a panel on the right.
- * For the groomers, Tracy and RJ; sales are sent away. The rules are in src/domain/yards.ts and yardEdit.ts.
+ * For every staff role, sales too (Phase 28). The rules are in src/domain/yards.ts and yardEdit.ts.
  */
 export default function YardEditor() {
   const { state } = useApp()
@@ -49,24 +51,42 @@ export default function YardEditor() {
   return <LayoutEditor key={yardId} yardId={yardId} />
 }
 
+/** The words over the map while a section is held: why a drop is refused, the new size, or (before it has moved) what to do. */
+function readoutFor(drag: Drag | null, section: Section | undefined): string | null {
+  if (!drag || !section) return null
+  if (drag.edit?.problem) return drag.edit.problem
+  if (drag.grab.kind === 'resize') return sizeWords(section)
+  return drag.edit ? null : `Drag ${section.name} to move it.`
+}
+
 function LayoutEditor({ yardId }: { yardId: string }) {
   const { state, act, busy } = useApp()
   const me = useMe()
   const navigate = useNavigate()
   // ponytail: the draft is taken once; a save from another device while editing is overwritten by this one.
-  const [draft, setDraft] = useState<YardLayout>(() => layoutOf(state, yardId))
+  // Settled (Phase 28): stored exactly where the map draws it, so the editor can draw it as stored and a drop stays where it lands.
+  const [draft, setDraft] = useState<YardLayout>(() => settle(layoutOf(state, yardId)))
   const [past, setPast] = useState<YardLayout[]>([])
   const [selected, setSelected] = useState<string | null>(null)
   const [pickedBay, setPickedBay] = useState<string | null>(null)
   const [notice, setNotice] = useState<Notice | null>(null)
   const [open, setOpen] = useState(false)
+  // After a drop the view keeps fitting the layout from before the drag, so the map does not jump under the finger. Any other change,
+  // Undo, Save and "Whole yard" fit the layout as it is.
+  const [fitTo, setFitTo] = useState<YardLayout | null>(null)
+  const pan = useRef<((dfx: number, dfy: number) => void) | null>(null)
   const lastKey = useRef<string | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const nameInput = useRef<HTMLInputElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
-  const [focusName, setFocusName] = useState(false)
+  // Add section puts focus in the new section's Name box once its controls are on screen.
+  const focusName = useRef(false)
+  // What the arrow keys and drops did, for screen readers (polite).
+  const [said, setSaid] = useState('')
+  const keysHintId = useId()
 
-  const saved = layoutOf(state, yardId)
+  // Compared settled too, so opening the editor on a yard with wide gaps is not an unsaved change.
+  const saved = useMemo(() => settle(layoutOf({ yards: state.yards, sections: state.sections, slots: state.slots }, yardId)), [state.yards, state.sections, state.slots, yardId])
   const problem = layoutProblem(draft, state.cars)
   const changed = !sameLayout(draft, saved)
   const section = draft.sections.find((s) => s.id === selected) ?? null
@@ -80,11 +100,10 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [changed])
   useEffect(() => {
-    if (focusName && open) {
-      nameInput.current?.focus()
-      setFocusName(false)
-    }
-  }, [focusName, open])
+    if (!focusName.current || !open) return
+    nameInput.current?.focus()
+    focusName.current = false
+  })
 
   const keepPicks = (next: YardLayout) => {
     if (selected && !next.sections.some((s) => s.id === selected)) {
@@ -101,6 +120,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     if (!(how.coalesce && how.coalesce === lastKey.current)) setPast((p) => [...p.slice(-(UNDO_STEPS - 1)), draft])
     lastKey.current = how.coalesce ?? null
     setDraft(next)
+    setFitTo(null)
     setNotice(null)
     keepPicks(next)
   }
@@ -110,6 +130,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     setPast(past.slice(0, -1))
     lastKey.current = null
     setDraft(back)
+    setFitTo(null)
     setNotice(null)
     keepPicks(back)
   }
@@ -119,22 +140,71 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     setSelected(s.id)
     setPickedBay(null)
     setOpen(true)
-    setFocusName(true)
+    focusName.current = true
   }
   const pick = (id: string | null, bay: string | null = null) => {
+    // On a phone the sheet opens by itself when a section is picked (it can still be folded away), and folds when nothing is.
+    setOpen(id !== null)
     setSelected(id)
     setPickedBay(bay)
     setNotice(null)
   }
   async function save() {
-    if (await act((store) => store.saveYardLayout(me.id, draft))) setNotice({ text: 'Saved. The map is updated for everyone.' })
+    // Settled again, so the editor then shows what the map shows. Set first, so the saved layout never flashes up as a change.
+    const before = draft
+    const settled = settle(draft)
+    setDraft(settled)
+    setFitTo(null)
+    if (await act((store) => store.saveYardLayout(me.id, settled))) setNotice({ text: 'Saved. The map is updated for everyone.' })
+    else setDraft(before)
   }
-  const outlines = useCallback(
-    (drawn: Drawn, fit: View) => <SectionOutlines drawn={drawn} fit={fit} selected={selected} onSelect={(id) => pick(id)} />,
-    // pick only sets state, so it never needs to be a dependency.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [selected],
+  /** A move or a resize: kept (one undo step) and said, or refused in the notice with the section left where it was. */
+  const keep = (edit: Edit | null, id: string) => {
+    if (!edit) return
+    if (edit.problem) return setNotice({ text: edit.problem, rego: edit.rego })
+    apply(edit.layout)
+    const s = edit.layout.sections.find((x) => x.id === id)!
+    const was = draft.sections.find((x) => x.id === id)!
+    setSaid(s.x !== was.x || s.y !== was.y ? `${s.name} moved.` : `${s.name} is now ${sizeWords(s)}.`)
+  }
+  // A drop picks the section (its controls show by themselves on a phone), then keeps or refuses the change.
+  const { drag, wrap, handlers } = useSectionDrag(
+    draft,
+    state.cars,
+    ({ grab, edit }: Drag) => {
+      const hold = fitTo ?? draft
+      pick(grab.id)
+      keep(edit, grab.id)
+      setFitTo(hold)
+    },
+    pan,
   )
+  // A tap or click on the empty map (not a section, bay or handle) puts the selection down. A pan is not a tap: its click never gets here.
+  const onMapClick = (e: MouseEvent<HTMLDivElement>) => {
+    const t = e.target
+    if (!(t instanceof Element) || !t.closest('[data-map]') || t.closest('[data-section], [data-bay], [data-handle]')) return
+    if (selected || pickedBay) pick(null)
+  }
+  const onArrow = (id: string, key: ArrowKey, shift: boolean) => {
+    const s = draft.sections.find((x) => x.id === id)
+    if (!s) return
+    const across = key === 'ArrowLeft' || key === 'ArrowRight'
+    const sign = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1
+    if (!shift) return keep(moveSection(draft, id, across ? sign * MOVE_STEP : 0, across ? 0 : sign * MOVE_STEP), id)
+    const axis = across ? 'x' : 'y'
+    keep(resizeSection(draft, id, axis, s[resizeField(s, axis)] + sign, state.cars), id)
+  }
+  // While a drag is live the map shows where the section would land; the view keeps fitting the draft, so nothing rescales underfoot.
+  const shown = drag?.edit?.layout ?? draft
+  const held = drag ? { id: drag.grab.id, refused: Boolean(drag.edit?.problem) } : null
+  const heldSection = drag ? shown.sections.find((x) => x.id === drag.grab.id) : undefined
+  const readout = readoutFor(drag, heldSection)
+  const outlines = (drawn: Drawn, fit: Fit) => (
+    <SectionOutlines drawn={drawn} fit={fit} selected={selected} onSelect={(id) => pick(id)} held={held} onArrow={onArrow} keysHintId={keysHintId} />
+  )
+  // The handles of the selected section (or the one being resized); hidden while a whole section is dragged.
+  const handles = (drawn: Drawn, view: View) =>
+    drag?.grab.kind === 'move' ? null : <SizeHandles drawn={drawn} sectionId={drag?.grab.id ?? selected} view={view} />
 
   return (
     <div className="flex h-dvh flex-col bg-surface">
@@ -160,13 +230,51 @@ function LayoutEditor({ yardId }: { yardId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-        <div className="relative min-h-0 flex-1">
+        <div
+          ref={wrap}
+          {...handlers}
+          onClick={onMapClick}
+          // Escape on the map puts the selection down too (Escape in the open phone sheet folds it, as before).
+          onKeyDown={(e) => {
+            if (e.key === 'Escape' && (selected || pickedBay)) pick(null)
+          }}
+          className="relative min-h-0 flex-1 [-webkit-touch-callout:none]"
+        >
+          <p id={keysHintId} className="sr-only">
+            Arrow keys move the section one bay. Shift and an arrow key changes its size.
+          </p>
+          <p aria-live="polite" className="sr-only">
+            {said}
+          </p>
           {draft.slots.length ? (
-            <BayMap fill slots={draft.slots} sections={draft.sections} cars={state.cars} tasks={state.tasks} label={`Preview of ${draft.name}`} picked={pickedBay} onPick={(slot) => pick(slot.sectionId ?? null, slot.code)} underlay={outlines} />
+            <BayMap
+              fill
+              exact
+              slots={shown.slots}
+              sections={shown.sections}
+              frame={fitTo ?? (drag ? draft : undefined)}
+              roam
+              panRef={pan}
+              onWholeYard={() => setFitTo(null)}
+              cars={state.cars}
+              tasks={state.tasks}
+              label={`Preview of ${draft.name}`}
+              picked={pickedBay}
+              onPick={(slot) => pick(slot.sectionId ?? null, slot.code)}
+              underlay={outlines}
+              overlay={handles}
+            />
           ) : (
             <p className="m-4 rounded-md border border-line bg-surface-alt p-4 text-ink-muted">No bays yet. Add a section.</p>
           )}
-          {(problem || notice) && (
+          {readout && (
+            <div aria-hidden className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
+              <p data-readout className={`max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold shadow-md ${drag?.edit?.problem ? 'border-alert text-alert' : 'border-line'}`}>
+                {readout}
+              </p>
+            </div>
+          )}
+          {!readout && (problem || notice) && (
             <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
               <p
                 role={problem ? 'alert' : 'status'}
@@ -233,7 +341,10 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           ) : (
             <p className="flex min-h-11 items-center gap-3 text-ink-muted">
               <Hand className="size-6 shrink-0" aria-hidden />
-              Tap a section on the map to edit it.
+              <span>
+                Tap a section on the map to edit it, or drag it to move it (on a phone, hold your finger on it first). Big empty gaps
+                between sections close up when you save.
+              </span>
             </p>
           )}
         </section>

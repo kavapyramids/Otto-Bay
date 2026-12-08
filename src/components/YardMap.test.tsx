@@ -23,10 +23,12 @@ beforeEach(() => {
   }
 })
 
-function open(entry: string) {
-  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [] }
+/** `named` names bays by code, `who` is the signed-in person. */
+function open(entry: string, named: Record<string, string> = {}, who = 'eyad') {
+  const slots = SLOTS.map((b) => (named[b.code] ? { ...b, name: named[b.code] } : b))
+  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots, cars: CARS, tasks: [], log: [], photos: [] }
   let changed: () => void = () => {}
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb('eyad'), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
   const saved: Car[] = []
   const store = {
     load: async () => state,
@@ -43,6 +45,10 @@ function open(entry: string) {
   )
   return {
     saved,
+    someoneRemoves: (rego: string) => {
+      state = { ...state, cars: state.cars.filter((c) => c.rego !== rego) }
+      changed()
+    },
     someoneElseSets: (rego: string, change: Partial<AppState['cars'][number]>) => {
       state = { ...state, cars: state.cars.map((c) => (c.rego === rego ? { ...c, ...change } : c)) }
       changed()
@@ -162,6 +168,19 @@ describe('the yard map opens as the map on every screen', () => {
     expect(await screen.findByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
   })
 
+  it('every role, sales included, gets the add, move and status controls, and the hint is the same for all', async () => {
+    for (const who of ['rosie', 'tracy', 'eyad']) {
+      open('/yards?yard=moorhouse&car=GBA202', {}, who)
+      const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
+      expect(within(popup).getByRole('button', { name: 'Sold' })).toBeTruthy()
+      expect(within(popup).getByRole('button', { name: 'Remove car' })).toBeTruthy()
+      expect(screen.queryByText(/Only groomers/)).toBeNull()
+      cleanup()
+    }
+    open('/yards?yard=moorhouse', {}, 'rosie')
+    expect(await screen.findByText('Tap a bay to add, move or remove a car.')).toBeTruthy()
+  })
+
   it('opens the car in a pop-up named by its heading; closing it puts focus back on the bay', async () => {
     open('/yards?yard=moorhouse')
     const bay = await screen.findByRole('button', { name: /^GBA202, / })
@@ -267,5 +286,141 @@ describe('the body type on the car form (Phase 18)', () => {
     await waitFor(async () => expect((await bodyType()).value).toBe('van'))
     act(() => other.someoneElseSets('GBA202', { bodyType: null }))
     await waitFor(async () => expect((await bodyType()).value).toBe(''))
+  })
+})
+
+describe('named bays (Phase 28)', () => {
+  it('the list, the map and the pop-up show a bay name with its code; unnamed bays read as before', async () => {
+    open('/yards?yard=moorhouse&car=GBA202', { 'M1-2': 'Wash', 'M1-3': 'Detail' })
+    // The car's pop-up title and place line.
+    const popup = await screen.findByRole('dialog', { name: 'GBA202, Wash (M1-2)' })
+    expect(within(popup).getAllByText('Moorhouse, Wash (M1-2)').length).toBeGreaterThan(0)
+    // The Bay select: named options carry the code, unnamed ones the plain words.
+    const options = within(popup).getAllByRole('option').map((o) => o.textContent)
+    expect(options).toContain('Moorhouse, Detail (M1-3)')
+    expect(options).toContain('Moorhouse, middle row 1, bay 4')
+    // The map's bays: accessible names.
+    expect(screen.getByRole('button', { name: 'Empty, Detail (M1-3)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^GBB404, .*middle row 1, bay 1/ })).toBeTruthy()
+  })
+
+  it('a free named bay draws its name instead of its number, fitted to the bay', async () => {
+    open('/yards?yard=moorhouse', { 'M1-3': 'Detail', 'M1-4': 'Longest ba' })
+    const bay = (await screen.findByRole('button', { name: 'Empty, Detail (M1-3)' })).querySelector('text')!
+    expect(bay.textContent).toBe('Detail')
+    const long = screen.getByRole('button', { name: 'Empty, Longest ba (M1-4)' }).querySelector('text')!
+    expect(long.textContent).toBe('Longest ba')
+    // Ten characters shrink to fit the 44 unit side of the bay (about 6.7), a short name keeps the full size.
+    expect(Number(long.getAttribute('font-size'))).toBeLessThan(7)
+    expect(Number(bay.getAttribute('font-size'))).toBeGreaterThan(Number(long.getAttribute('font-size')))
+    // A nose-in bay is 26 across, so its name runs along the long side, turned on its side.
+    expect(bay.getAttribute('transform')).toContain('rotate(-90)')
+  })
+
+  it('the list shows the name with the code', async () => {
+    localStorage.setItem('gb-yard-view', 'list')
+    open('/yards?yard=moorhouse', { 'M1-3': 'Detail' })
+    expect(await screen.findByRole('button', { name: /Detail \(M1-3\)/ })).toBeTruthy()
+    localStorage.removeItem('gb-yard-view')
+  })
+
+  it('an unnamed free bay is still drawn as its number', async () => {
+    open('/yards?yard=moorhouse')
+    const bay = (await screen.findAllByRole('button', { name: /^Empty, / }))[0].querySelector('text')!
+    expect(bay.textContent).toMatch(/^\d+$/)
+    expect(bay.getAttribute('transform')).not.toContain('rotate')
+  })
+})
+
+describe('what sales see on the map', () => {
+  it('can open the layout editor and add or move cars like a groomer (Karlos, 8 Dec 2026)', async () => {
+    open('/yards?yard=moorhouse', {}, 'rosie')
+    expect(await screen.findByRole('link', { name: 'Edit layout' })).toBeTruthy()
+    expect(screen.getByText('Tap a bay to add, move or remove a car.')).toBeTruthy()
+    await userEvent.click((await screen.findAllByRole('button', { name: /^Empty, / }))[0])
+    expect(await screen.findByRole('group', { name: 'What to do with this bay' })).toBeTruthy()
+  })
+})
+
+describe('Move a car here (Phase 28)', () => {
+  const emptyBay = async (who = 'eyad') => {
+    const yard = open('/yards?yard=moorhouse', { 'M1-3': 'Wash' }, who)
+    await userEvent.click(await screen.findByRole('button', { name: 'Empty, Wash (M1-3)' }))
+    return yard
+  }
+
+  it('offers New car (the form, first) and Move a car here to a groomer', async () => {
+    await emptyBay()
+    const choice = await screen.findByRole('group', { name: 'What to do with this bay' })
+    expect(within(choice).getByRole('button', { name: 'New car' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(choice).getByRole('button', { name: 'Move a car here' })).toBeTruthy()
+    expect(screen.getByLabelText('Rego')).toBeTruthy()
+  })
+
+  it('offers the same to sales (Karlos, 8 Dec 2026)', async () => {
+    await emptyBay('rosie')
+    const choice = await screen.findByRole('group', { name: 'What to do with this bay' })
+    expect(within(choice).getByRole('button', { name: 'Move a car here' })).toBeTruthy()
+  })
+
+  it('lists every car with where it is, and the search filters by rego', async () => {
+    await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    const list = await screen.findByRole('list', { name: 'Cars on the board' })
+    expect(within(list).getAllByRole('listitem')).toHaveLength(CARS.length)
+    expect(within(list).getByRole('button', { name: /GBA202.*Moorhouse, middle row 1, bay 2/ })).toBeTruthy()
+    const box = screen.getByLabelText('Find a car by rego')
+    await waitFor(() => expect(document.activeElement).toBe(box))
+    await userEvent.type(box, 'gb-a202')
+    expect(within(screen.getByRole('list', { name: 'Cars on the board' })).getAllByRole('listitem')).toHaveLength(1)
+    await userEvent.clear(box)
+    await userEvent.type(box, 'ZZZ')
+    expect(screen.getByText('No car matches that rego.')).toBeTruthy()
+  })
+
+  it('saves the car with only its yard and bay changed, then closes', async () => {
+    const yard = await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    await userEvent.click(within(await screen.findByRole('list', { name: 'Cars on the board' })).getByRole('button', { name: /GBA202/ }))
+    expect(screen.getByText('Move GBA202 from Moorhouse, middle row 1, bay 2 to Moorhouse, Wash (M1-3)?')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
+    await waitFor(() => expect(yard.saved).toHaveLength(1))
+    const before = CARS.find((c) => c.rego === 'GBA202')!
+    expect(yard.saved[0]).toEqual({ ...before, yardId: 'moorhouse', slot: 'M1-3' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  const pick = async () => userEvent.click(within(await screen.findByRole('list', { name: 'Cars on the board' })).getByRole('button', { name: /GBA202/ }))
+
+  it('puts focus on the confirm heading after a car is picked, and on the search box after Back', async () => {
+    await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    await pick()
+    const heading = screen.getByRole('heading', { name: /^Move a car to / })
+    await waitFor(() => expect(document.activeElement).toBe(heading))
+    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Find a car by rego')))
+  })
+
+  it('saves the car as the board has it now, with only its yard and bay changed', async () => {
+    const yard = await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    await pick()
+    act(() => yard.someoneElseSets('GBA202', { colour: 'Blue', status: 'ready' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
+    await waitFor(() => expect(yard.saved).toHaveLength(1))
+    const now = { ...CARS.find((c) => c.rego === 'GBA202')!, colour: 'Blue', status: 'ready' }
+    expect(yard.saved[0]).toEqual({ ...now, yardId: 'moorhouse', slot: 'M1-3' })
+  })
+
+  it('a car that has gone since it was picked is not saved: a plain message, back to the list', async () => {
+    const yard = await emptyBay()
+    await userEvent.click(await screen.findByRole('button', { name: 'Move a car here' }))
+    await pick()
+    act(() => yard.someoneRemoves('GBA202'))
+    await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
+    expect((await screen.findByRole('alert')).textContent).toBe('That car is no longer on the board.')
+    expect(screen.getByRole('list', { name: 'Cars on the board' })).toBeTruthy()
+    expect(yard.saved).toHaveLength(0)
   })
 })
