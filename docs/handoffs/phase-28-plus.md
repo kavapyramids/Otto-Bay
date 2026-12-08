@@ -5,7 +5,7 @@ Written 8 Dec 2026 at the end of the chat that built Phases 24 to 27 and Phase 2
 ## A. Start here
 1. Read `docs/handoffs/loop-advisor-fable.md` (the advisor loop; its rules apply, its "The queue from here" part is history), then `docs/handoffs/session-notes.md` (top section "8 Dec 2026, end of the chat"), then this file, then `CLAUDE.md`.
 2. **Phase 26 is merged (PR #50, `43bf297`) and live (8 Dec 2026). Nothing is left over from it.** Detail: `phase-26.md`, "Phase 26 done".
-3. **First job: finish Phase 28** (item 1 below). It is pushed as PR #51 at `35d83b3`; round two (built after Karlos tested) is local on `phase-28` and waits for his OK to push. Then merge when CI is clean and green, the live steps in `phase-28.md` (each with his OK by name), and then **plan Phase 29** (item 4) and wait for his go-ahead before building.
+3. **First job: finish Phase 28** (item 1 below). It is pushed as PR #51 at `35d83b3`; round two (built after Karlos tested) is local on `phase-28` and waits for his OK to push. Then merge when CI is clean and green, the live steps in `phase-28.md` (each with his OK by name), and then Phase 29 (item 4), which Karlos approved on 9 Dec 2026 and is planned in `phase-29.md`.
 4. Work is on the branch `phase-28` in the worktree `.claude/worktrees/phase-28` (cut from `main` at `43bf297`). The Phase 26 docs commit rides in the Phase 28 PR.
 
 ## B. How Karlos wants the work run
@@ -47,12 +47,16 @@ His words: no "More" button, "show everything all at once so people can see it";
 - Hide "Reset PIN" for someone with no PIN; it shows again once they set one (needs a database read).
 - Daily cap, his words: "The daily caps for resetting a pin is once a day." Advisor's reading: one PIN reset per person per day. **To confirm:** the exact rule (per person? who is counted?) and whether the existing daily caps should also cover email and PIN sign-in and Change PIN.
 - Remove the old setup-code and reset-PIN leftovers from the database, and `/reset-pin` and the old `forgot-pin` path if nothing needs them, "so it's clean and tidy". Strongest model; security and database reviews.
+- Revoke `EXECUTE` on `save_yard_layout` from `service_role`: it was granted in the first migration (November) and is still there. (Added 9 Dec 2026.)
+- If Karlos ever wants it: merge quick repeat layout saves by one person into one history entry, so the 200-per-yard layout history cap cannot be flushed by a burst of trivial saves. Not decided; only on his word. (Added 9 Dec 2026.)
 
 ### 3. Forgot password by email
 Build it now: a "Forgot password" button on sign-in; the person types their work email and is emailed a reset. His words: "We won't send it to any email. We'll just have the button there." Advisor's reading: build and test the whole flow, but no real emails go out until a sending domain and email keys exist. **To confirm:** what the screen should say meanwhile. Same care as Phase 27: never reveal whether an email is known; rate limits.
 
 ### 4. A second test copy on the dev server, with a real database
-His words: "2 types of site on the dev server, one with the demo site and one with the actual live site ... or the live configuration. I just want to be able to test the login on my dev server." Advisor's reading: keep the browser-only test copies and add one that runs against the dev server's own local database stack, with sign-in working like live, made-up logins only, and no live data or secrets. Plan it and confirm before building.
+**Phase 29: in progress (9 Dec 2026).** Branch `phase-29` (worktree `.claude/worktrees/phase-29`, cut from `main` at `8f6d6ea`). Plan, slices, decisions, limits and the questions still open for Karlos: `phase-29.md`. It also carries the extra map edge space as a small fix.
+His words: "2 types of site on the dev server, one with the demo site and one with the actual live site ... or the live configuration. I just want to be able to test the login on my dev server." Built as a live-like copy on the dev server's own local database stack, with sign-in working like live, made-up logins only, and no live data or secrets.
+**Answered 9 Dec 2026** (full list and his words in `phase-29.md`): plain http first, https later; the copy follows the branch in progress; lockouts like live (3 tries) with a clear-lockouts command; a background service on the dev server for the sign-in functions is approved (nothing new installed without asking); reachable on the home network and on his phone through his private remote-access network; extra map edge space for both the Map and the editor. Still to confirm: the made-up logins (his answer about "everyone on the server as real users" is read as describing live) and whether the copy gets an admin login.
 
 ### 5. In-app banner for jobs the admin login sends
 Carried from Phase 26: staff boards update and push says "Office", but there is no banner or chime. Needs a design that does not leak the admin's name.
