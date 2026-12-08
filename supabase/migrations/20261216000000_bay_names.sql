@@ -27,8 +27,8 @@
 --    no policies and no grants, and is not in the Realtime publication. Its rows go when their log row goes (reset_demo).
 --    A snapshot: {"yard": name, "sections": [{"id", "name", "letter", "rows", "perRow", "facing", "x", "y"}, ...]
 --    (by id), "bays": {code: name or null, ...}}. A save is capped at 50 sections and 1000 bays, a section name at 40
---    characters, a bay name at 10 and the yard name at 30, so a snapshot is at most about 32 kB of JSON and a row
---    about 64 kB before compression.
+--    characters, a bay name at 10 and the yard name at 30, so a snapshot is at most about 45 kB of JSON (a macron
+--    vowel is 2 bytes) and a row about 90 kB before compression.
 -- Rollback, in this order: roll the app deployment back first. Then in ONE transaction: drop function
 -- public.yard_layout_history(bigint, integer), drop table public.yard_layout_changes, run the save_yard_layout
 -- definition from 20261203000100_admin_role.sql again, drop function private.yard_snapshot(text), alter table
