@@ -116,7 +116,12 @@ function push(p: number, size: number, band: number): number {
   return 0
 }
 
-/** Edge auto-pan: how hard a pointer at (x, y) px in a `width` by `height` box pushes the view each way (-1 to 1; 0 away from the edges). */
-export function edgePush(x: number, y: number, width: number, height: number, band = EDGE_BAND): { x: number; y: number } {
-  return { x: push(x, width, band), y: push(y, height, band) }
+/**
+ * Edge auto-pan: how hard a pointer at (x, y) px in a `width` by `height` box pushes the view each way (-1 to 1; 0 away from the edges).
+ * Given `moved` (how far the pointer has gone since the press), an edge pushes only if the pointer went towards it, so a section
+ * picked up near an edge doesn't set the view creeping that way.
+ */
+export function edgePush(x: number, y: number, width: number, height: number, band = EDGE_BAND, moved?: { x: number; y: number }): { x: number; y: number } {
+  const toward = (p: number, d: number | undefined) => (d === undefined || Math.sign(d) === Math.sign(p) ? p : 0)
+  return { x: toward(push(x, width, band), moved?.x), y: toward(push(y, height, band), moved?.y) }
 }

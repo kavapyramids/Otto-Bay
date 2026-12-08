@@ -125,15 +125,16 @@ export function useSectionDrag(
   }
 
   /**
-   * Edge auto-pan, once a frame while something is held: near an edge of the map's box the view pans that way (smoothly, or in steps
-   * with reduced motion), and the held section goes with it, so it can be carried past what was first on screen.
+   * Edge auto-pan, once a frame while a section is carried (not for the size handles): near an edge of the map's box that the pointer
+   * has moved towards, the view pans that way (smoothly, or in steps with reduced motion), and the section goes with it, so it can be
+   * carried past what was first on screen.
    */
   const edge = (p: Press, reduced: boolean) => (t: number) => {
     if (press.current !== p) return
     const box = wrap.current?.querySelector('[data-map]')?.getBoundingClientRect()
     const panBy = pan?.current
     if (box && panBy) {
-      const push = edgePush(p.cx - box.left, p.cy - box.top, box.width, box.height)
+      const push = edgePush(p.cx - box.left, p.cy - box.top, box.width, box.height, undefined, { x: p.cx - p.x, y: p.cy - p.y })
       if (push.x || push.y) {
         if (!reduced) panBy(push.x * EDGE_SPEED, push.y * EDGE_SPEED)
         else if (t - p.stepped >= EDGE_STEP_MS) {
@@ -166,7 +167,7 @@ export function useSectionDrag(
     setDrag({ grab: p.grab, edit: null })
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     p.seen = ''
-    p.raf = requestAnimationFrame(edge(p, reduced))
+    if (p.grab.kind === 'move') p.raf = requestAnimationFrame(edge(p, reduced))
   }
 
   const onPointerDownCapture = (e: PointerEvent<HTMLDivElement>) => {

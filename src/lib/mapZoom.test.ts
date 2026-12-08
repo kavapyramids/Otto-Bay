@@ -175,6 +175,12 @@ describe('edgePush (edge auto-pan while a section is carried)', () => {
     expect(edgePush(-80, 150, W, H)).toEqual({ x: -1, y: 0 })
     expect(edgePush(200, H + 500, W, H)).toEqual({ x: 0, y: 1 })
   })
+  it('given how the pointer has moved since the press, an edge pushes only if the pointer went towards it', () => {
+    // Picked up near the top edge and carried sideways: no creeping upwards.
+    expect(edgePush(W - 10, 10, W, H, EDGE_BAND, { x: 50, y: 0 })).toEqual({ x: expect.closeTo(38 / 48), y: 0 })
+    expect(edgePush(200, 10, W, H, EDGE_BAND, { x: 0, y: -5 })).toEqual({ x: 0, y: expect.closeTo(-38 / 48) })
+    expect(edgePush(10, 10, W, H, EDGE_BAND, { x: 30, y: 30 })).toEqual({ x: 0, y: 0 })
+  })
   it('a box too small for two bands uses a quarter of its size as the band', () => {
     expect(edgePush(50, 10, 100, 40)).toEqual({ x: 0, y: 0 })
     expect(edgePush(0, 0, 100, 40)).toEqual({ x: -1, y: -1 })
