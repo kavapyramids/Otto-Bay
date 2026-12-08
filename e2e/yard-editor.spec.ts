@@ -30,6 +30,55 @@ async function pickSection(page: Page, name: RegExp) {
 
 const lot = (page: Page) => page.getByRole('group', { name: /^Preview of / })
 const bays = (page: Page) => lot(page).locator('[data-bay]')
+const undo = (page: Page) => page.getByRole('button', { name: 'Undo' })
+
+type Point = { x: number; y: number }
+
+/** The middle of an element on screen. */
+async function middleOf(page: Page, selector: string): Promise<Point> {
+  const box = (await page.locator(selector).first().boundingBox())!
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+/** Screen pixels per map unit right now (the lot's viewBox to its size on screen). */
+const pxPerUnit = (page: Page) =>
+  page.evaluate(() => {
+    const svg = document.querySelector('svg[aria-label^="Preview of"]')!
+    return svg.getBoundingClientRect().width / Number(svg.getAttribute('viewBox')!.split(' ')[2])
+  })
+
+/** Where a section's outline is, in map units. */
+const outlineAt = (page: Page, id: string) =>
+  page.evaluate((sid) => {
+    const r = document.querySelector(`[data-section="${sid}"] .section-hit`)!
+    return { x: Number(r.getAttribute('x')), y: Number(r.getAttribute('y')) }
+  }, id)
+
+/**
+ * Drags from one point to another: a mouse on a desktop; on a phone a finger (touch events through the DevTools protocol), which first
+ * rests `holdMs` (the editor lifts a section after 400 ms) and then moves in small steps. `mid` runs before the drop.
+ */
+async function drag(page: Page, touch: boolean, from: Point, to: Point, { holdMs = 600, steps = 12, mid }: { holdMs?: number; steps?: number; mid?: () => Promise<void> } = {}) {
+  const at = (i: number) => ({ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps })
+  if (!touch) {
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+    for (let i = 1; i <= steps; i++) await page.mouse.move(at(i).x, at(i).y)
+    await mid?.()
+    await page.mouse.up()
+    return
+  }
+  const cdp = await page.context().newCDPSession(page)
+  const touchAt = (p: Point) => [{ x: p.x, y: p.y, id: 1 }]
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touchAt(from) })
+  if (holdMs) await page.waitForTimeout(holdMs)
+  for (let i = 1; i <= steps; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touchAt(at(i)) })
+  await mid?.()
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await cdp.detach()
+}
+
+const M = 'moorhouse-M'
 
 test('the editor is a page of just editing: no tab bar, a slim top bar, the lot fills the rest', async ({ page }) => {
   await openEditor(page, 'Tracy')
@@ -37,28 +86,31 @@ test('the editor is a page of just editing: no tab bar, a slim top bar, the lot 
   await expect(page.getByRole('link', { name: 'Close' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
-  await expect(page.getByText('Tap a section on the map to edit it.')).toBeVisible()
+  await expect(page.getByText(/Tap a section on the map to edit it/)).toBeVisible()
   await expectNoSidewaysScroll(page)
 })
 
-test('select a section, add a row and see the lot change; Undo; blocked move; Save persists', async ({ page }) => {
+test('select a section, add a row with Shift and an arrow, see the lot change; Undo; a refused move; Save persists', async ({ page }) => {
   await openEditor(page, 'Tracy')
   const before = await bays(page).count()
   await pickSection(page, /^Middle rows section/)
-  await page.getByRole('button', { name: 'More rows' }).click()
-  await expect(page.getByRole('group', { name: 'Rows' }).locator('output')).toHaveText('3')
+  await expect(page.getByRole('button', { name: 'More rows' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Move left one bay' })).toHaveCount(0)
+  await page.keyboard.press('Shift+ArrowDown')
+  await expect(page.getByText('3 rows of 4 bays')).toBeVisible()
   expect(await bays(page).count()).toBeGreaterThan(before)
 
-  await page.getByRole('button', { name: 'Undo' }).click()
-  await expect(page.getByRole('group', { name: 'Rows' }).locator('output')).toHaveText('2')
+  await undo(page).click()
+  await expect(page.getByText('2 rows of 4 bays')).toBeVisible()
   await expect(bays(page)).toHaveCount(before)
 
-  // Somewhere the section cannot go: keep stepping an arrow until it is disabled.
-  const left = page.getByRole('button', { name: 'Move left one bay' })
-  for (let i = 0; i < 12 && (await left.isEnabled()); i++) await left.click()
-  await expect(left).toBeDisabled()
+  // The fence is one bay to the left: moving onto it is refused and changes nothing.
+  await page.getByRole('button', { name: /^Middle rows section/ }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByText('Left fence is in the way.')).toBeVisible()
+  await expect(undo(page)).toBeDisabled()
 
-  await page.getByRole('button', { name: 'More rows' }).click()
+  await page.keyboard.press('Shift+ArrowDown')
   await page.getByRole('button', { name: 'Save' }).click()
   await expect(page.getByText('Saved. The map is updated for everyone.')).toBeVisible()
 
@@ -66,13 +118,14 @@ test('select a section, add a row and see the lot change; Undo; blocked move; Sa
   await expect(page.getByRole('heading', { name: 'Yards' })).toBeVisible()
   await page.getByRole('link', { name: 'Edit layout' }).click()
   await pickSection(page, /^Middle rows section/)
-  await expect(page.getByRole('group', { name: 'Rows' }).locator('output')).toHaveText('3')
+  await expect(page.getByText('3 rows of 4 bays')).toBeVisible()
 })
 
 test('leaving with unsaved changes asks first', async ({ page }) => {
   await openEditor(page, 'RJ')
   await pickSection(page, /^Middle rows section/)
-  await page.getByRole('button', { name: 'More bays in each row' }).click()
+  await page.keyboard.press('Shift+ArrowRight')
+  await expect(page.getByText('2 rows of 5 bays')).toBeVisible()
   await page.getByRole('link', { name: 'Close' }).click()
   await expect(page.getByText('Leave without saving?')).toBeVisible()
   await page.getByRole('button', { name: 'Keep editing' }).click()
@@ -86,9 +139,70 @@ test('a change that would strand a car is refused and links to the car', async (
   await openEditor(page, 'Tracy')
   await page.goto('/yards/edit?yard=st-david')
   await pickSection(page, /^Middle rows section/)
-  await page.getByRole('button', { name: 'Fewer rows' }).click()
-  await expect(page.getByRole('group', { name: 'Rows' }).locator('output')).toHaveText('2')
+  await page.keyboard.press('Shift+ArrowUp')
+  await expect(page.getByText('2 rows of 3 bays')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open GBA525' })).toBeVisible()
+})
+
+test.describe('dragging sections (Phase 28)', () => {
+  test('a mouse drag (or a finger held, then dragged) moves a section by whole bays, even zoomed in; one drag is one Undo', async ({ page, isMobile }) => {
+    await openEditor(page, 'Tracy')
+    // Zoomed in, so the pointer has to go through the zoomed view to land on whole bays.
+    await page.getByRole('button', { name: 'Zoom in' }).click()
+    const start = await outlineAt(page, M)
+    const k = await pxPerUnit(page)
+    const from = await middleOf(page, '[data-bay="M1-1"]')
+    await drag(page, isMobile, from, { x: from.x, y: from.y + (2 * 28 + 4) * k })
+    await expect.poll(() => outlineAt(page, M)).toEqual({ x: start.x, y: start.y + 56 })
+    await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled()
+    await undo(page).click()
+    await expect.poll(() => outlineAt(page, M)).toEqual(start)
+    await expect(undo(page)).toBeDisabled()
+  })
+
+  test('a drop on another section is refused: it goes back and the notice says why', async ({ page, isMobile }) => {
+    await openEditor(page, 'Tracy')
+    const start = await outlineAt(page, M)
+    const k = await pxPerUnit(page)
+    const from = await middleOf(page, '[data-bay="M1-1"]')
+    await drag(page, isMobile, from, { x: from.x - 2 * 28 * k, y: from.y }, {
+      mid: async () => {
+        await expect(page.locator('[data-readout]')).toHaveText('Left fence is in the way.')
+        await expect(page.locator(`[data-section="${M}"] [data-refused]`)).toHaveCount(1)
+      },
+    })
+    await expect(page.getByText('Left fence is in the way.')).toBeVisible()
+    expect(await outlineAt(page, M)).toEqual(start)
+    await expect(undo(page)).toBeDisabled()
+  })
+
+  test('a quick swipe on a section does not move it (on a phone it scrolls or pans as before)', async ({ page, isMobile }) => {
+    test.skip(!isMobile, 'touch only')
+    await openEditor(page, 'Tracy')
+    const start = await outlineAt(page, M)
+    const from = await middleOf(page, '[data-bay="M1-1"]')
+    await drag(page, true, from, { x: from.x + 90, y: from.y + 40 }, { holdMs: 0, steps: 6 })
+    await page.waitForTimeout(500)
+    expect(await outlineAt(page, M)).toEqual(start)
+    await expect(undo(page)).toBeDisabled()
+  })
+
+  test('the bottom handle adds a whole row, says the size while dragging, and is one Undo', async ({ page, isMobile }) => {
+    await openEditor(page, 'Tracy')
+    await pickSection(page, /^Middle rows section/)
+    const k = await pxPerUnit(page)
+    const from = await middleOf(page, `[data-handle="y"][data-for="${M}"]`)
+    await drag(page, isMobile, from, { x: from.x, y: from.y + 75 * k }, {
+      holdMs: 0,
+      mid: async () => {
+        await expect(page.locator('[data-readout]')).toHaveText('3 rows of 4 bays')
+      },
+    })
+    await expect(page.getByText('3 rows of 4 bays')).toBeVisible()
+    await undo(page).click()
+    await expect(page.getByText('2 rows of 4 bays')).toBeVisible()
+    await expect(undo(page)).toBeDisabled()
+  })
 })
 
 test('a layout that breaks the rules cannot be saved', async ({ page }) => {
@@ -193,5 +307,9 @@ test.describe('on an iPad (820 by 1180, touch)', () => {
         .map((e) => e.textContent?.trim() || e.getAttribute('aria-label')),
     )
     expect(short).toEqual([])
+    // The picked section's size handles too.
+    const handles = await page.locator('[data-handle]').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()).map((b) => Math.min(b.width, b.height)))
+    expect(handles).toHaveLength(2)
+    for (const side of handles) expect(side).toBeGreaterThanOrEqual(43.5)
   })
 })
