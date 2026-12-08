@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, type PointerEvent, type RefObject } fro
 import { dragPans, panBy, wheelZooms, zoomAt, type View } from '../lib/mapZoom.ts'
 
 /** A finger or mouse that moves less than this (px) between down and up is a tap on a bay, not a drag. */
-const TAP_SLOP = 6
+export const TAP_SLOP = 6
 
 /**
  * The yard map's pointer and wheel gestures: one pointer drags (only when zoomed in), two pinch, Ctrl or Cmd plus the wheel zooms.

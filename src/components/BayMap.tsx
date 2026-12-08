@@ -35,6 +35,12 @@ interface BayMapProps {
   fill?: boolean
   /** Extra drawing between the ground and the bays (the editor's section outlines), given the drawn layout and the fitted view. */
   underlay?: (drawn: Drawn, fit: View) => ReactNode
+  /** Extra drawing over everything (the editor's size handles), given the drawn layout and how many map units one screen pixel is. */
+  overlay?: (drawn: Drawn, perPx: number) => ReactNode
+  /** The layout editor: every section is drawn exactly where it is stored, with no pulling in (Phase 28). */
+  exact?: boolean
+  /** While a drag previews a changed layout, the view still fits this one, so the map does not rescale under the finger. */
+  frame?: { slots: Slot[]; sections: Section[] }
 }
 
 /**
@@ -43,9 +49,10 @@ interface BayMapProps {
  * Ctrl + wheel and the - / + / Whole yard buttons change the SVG viewBox only (the page never zooms or scrolls sideways).
  * Not zoomed in, one finger and a plain wheel scroll the page; zoomed in, one finger pans the map.
  */
-export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, children, fill = false, underlay }: BayMapProps) {
-  const drawn = useMemo(() => drawLayout(slots, sections), [slots, sections])
-  const { bounds } = drawn
+export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, children, fill = false, underlay, overlay, exact = false, frame }: BayMapProps) {
+  const drawn = useMemo(() => drawLayout(slots, sections, !exact), [slots, sections, exact])
+  const framed = useMemo(() => (frame ? drawLayout(frame.slots, frame.sections, !exact).bounds : null), [frame, exact])
+  const bounds = framed ?? drawn.bounds
   const box = useRef<HTMLDivElement>(null)
   const parked = useMemo(() => new Map([...cars].reverse().map((c) => [`${c.yardId}:${c.slot}`, c])), [cars])
   const mineRegos = useMemo(
@@ -54,12 +61,13 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   )
 
   // The box's shape (width over height); the view is always this shape so the yard is never stretched.
-  const [aspect, setAspect] = useState(bounds.w / bounds.h)
+  const [size, setSize] = useState({ w: bounds.w, h: bounds.h })
+  const aspect = size.w / size.h
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
     const measure = () => {
-      if (el.clientWidth > 0 && el.clientHeight > 0) setAspect(el.clientWidth / el.clientHeight)
+      if (el.clientWidth > 0 && el.clientHeight > 0) setSize((was) => (was.w === el.clientWidth && was.h === el.clientHeight ? was : { w: el.clientWidth, h: el.clientHeight }))
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -179,6 +187,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
       </p>
       <div
         ref={box}
+        data-map
         {...gestures}
         // pan-y at Fit: one finger scrolls the page. Zoomed in the map owns the touch (it pans, two fingers pinch).
         style={fill ? { touchAction: touchActionFor(zoomed) } : { touchAction: touchActionFor(zoomed), aspectRatio: bounds.w / bounds.h }}
@@ -212,6 +221,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
               <rect x={ring.x - 1.6} y={ring.y - 1.6} width={ring.w + 3.2} height={ring.h + 3.2} rx={4.6} stroke="var(--lot-select)" strokeWidth={2.6} />
             </g>
           )}
+          {overlay?.(drawn, current.w / size.w)}
         </svg>
       </div>
       {fill ? <div className="absolute bottom-3 left-3 z-10 rounded-sm shadow-md lg:right-3 lg:bottom-4 lg:left-auto">{zoomButtons}</div> : (

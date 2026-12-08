@@ -6,8 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
-import { moveSection } from '../domain/yardEdit.ts'
-import { layoutOf, type YardLayout } from '../domain/yards.ts'
+import { type YardLayout } from '../domain/yards.ts'
 import { AppProvider } from '../state.tsx'
 import YardEditor from './YardEditor.tsx'
 
@@ -42,19 +41,25 @@ async function setup(who: string, at = '/yards/edit?yard=moorhouse', reload?: (s
 }
 
 const middle = () => screen.getByRole('button', { name: /^Middle rows section/ })
-const rowsOutput = () => screen.getByRole('group', { name: 'Rows' }).querySelector('output')!.textContent
+const said = () => document.querySelector('[aria-live="polite"].sr-only')!.textContent
+/** The selected section's keys: an arrow moves it one bay, Shift and an arrow changes its size. */
+async function press(user: ReturnType<typeof userEvent.setup>, section: HTMLElement, keys: string) {
+  section.focus()
+  await user.keyboard(keys)
+}
+const moreRows = (user: ReturnType<typeof userEvent.setup>) => press(user, middle(), '{Shift>}{ArrowDown}{/Shift}')
 
 describe('YardEditor (Phase 25)', () => {
   it('sales may edit the layout too (Phase 28)', async () => {
     await setup('rosie')
-    expect(screen.getByText('Tap a section on the map to edit it.')).toBeTruthy()
+    expect(screen.getByText(/Tap a section on the map to edit it/)).toBeTruthy()
   })
 
   it('idle: a hint and Add section, no section controls', async () => {
     await setup('tracy')
-    expect(screen.getByText('Tap a section on the map to edit it.')).toBeTruthy()
+    expect(screen.getByText(/Tap a section on the map to edit it/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Add section' })).toBeTruthy()
-    expect(screen.queryByRole('group', { name: 'Rows' })).toBeNull()
+    expect(screen.queryByText('Size')).toBeNull()
   })
 
   it('selecting a section opens its controls by themselves; the toggle folds them away and back', async () => {
@@ -72,30 +77,52 @@ describe('YardEditor (Phase 25)', () => {
     expect(screen.getByRole('button', { name: 'Hide section controls' })).toBeTruthy()
   })
 
-  it('steppers change the draft, say the new value, and Undo steps back', async () => {
+  it('the steppers and move arrows are gone: the size is plain words, with how to drag and the keys', async () => {
     const user = userEvent.setup()
     await setup('tracy')
     await user.click(middle())
-    expect(rowsOutput()).toBe('2')
-    await user.click(screen.getByRole('button', { name: 'More rows' }))
-    expect(rowsOutput()).toBe('3')
-    expect(screen.getByRole('group', { name: 'Rows' }).querySelector('output')!.getAttribute('aria-live')).toBe('polite')
+    for (const name of ['More rows', 'Fewer rows', 'More bays in each row', 'Move left one bay', 'Move up one bay']) expect(screen.queryByRole('button', { name })).toBeNull()
+    expect(screen.getByText('2 rows of 4 bays')).toBeTruthy()
+    expect(screen.getByText(/Drag the section on the map to move it/)).toBeTruthy()
+    expect(screen.getByText(/Big empty gaps between sections close up when you save/)).toBeTruthy()
+    expect(middle().getAttribute('aria-describedby')).toBeTruthy()
+  })
+
+  it('on the selected section an arrow moves it one bay and Shift with an arrow changes its size, said politely; each is one Undo step', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(middle())
+    await press(user, middle(), '{ArrowDown}')
+    expect(said()).toBe('Middle rows moved.')
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false)
+    await moreRows(user)
+    expect(said()).toBe('Middle rows is now 3 rows of 4 bays.')
+    expect(screen.getByText('3 rows of 4 bays')).toBeTruthy()
+    await press(user, middle(), '{Shift>}{ArrowRight}{/Shift}')
+    expect(screen.getByText('3 rows of 5 bays')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
-    expect(rowsOutput()).toBe('2')
+    expect(screen.getByText('3 rows of 4 bays')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(screen.getByText('2 rows of 4 bays')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('arrow keys do nothing on a section that is not selected (the bays keep their own arrow keys)', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await press(user, middle(), '{ArrowDown}')
     expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
-  it('a move that would change nothing is disabled', async () => {
+  it('a move onto another section is refused in the notice, and nothing changes', async () => {
     const user = userEvent.setup()
     await setup('tracy')
-    await user.click(screen.getByRole('button', { name: /^Left fence section/ }))
-    const layout = layoutOf({ yards: YARDS, sections: SECTIONS, slots: SLOTS }, 'moorhouse')
-    const fence = SECTIONS.find((x) => x.id === 'moorhouse-L')!
-    const names = { left: 'Move left one bay', up: 'Move up one bay', down: 'Move down one bay', right: 'Move right one bay' } as const
-    for (const dir of ['left', 'up', 'down', 'right'] as const) {
-      const button = screen.getByRole('button', { name: names[dir] }) as HTMLButtonElement
-      expect(button.disabled, dir).toBe(moveSection(layout, fence.id, dir) === null)
-    }
+    await user.click(middle())
+    await press(user, middle(), '{ArrowLeft}')
+    expect(await screen.findByText('Left fence is in the way.')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Undo' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('Escape collapses the open sheet', async () => {
@@ -110,9 +137,9 @@ describe('YardEditor (Phase 25)', () => {
   it('a change that would strand a car is refused, with a link to the car', async () => {
     const user = userEvent.setup()
     await setup('tracy', '/yards/edit?yard=st-david')
-    await user.click(screen.getByRole('button', { name: /^Middle rows section/ }))
-    await user.click(screen.getByRole('button', { name: 'Fewer rows' }))
-    expect(rowsOutput()).toBe('2')
+    await user.click(middle())
+    await press(user, middle(), '{Shift>}{ArrowUp}{/Shift}')
+    expect(screen.getByText('2 rows of 3 bays')).toBeTruthy()
     const link = await screen.findByRole('link', { name: 'Open GBA525' })
     expect(link.getAttribute('href')).toContain('car=GBA525')
   })
@@ -121,7 +148,7 @@ describe('YardEditor (Phase 25)', () => {
     const user = userEvent.setup()
     const router = await setup('tracy')
     await user.click(middle())
-    await user.click(screen.getByRole('button', { name: 'More rows' }))
+    await moreRows(user)
     await user.click(screen.getByRole('link', { name: 'Close' }))
     expect(await screen.findByText('Leave without saving?')).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Keep editing' }))
@@ -143,7 +170,7 @@ describe('YardEditor (Phase 25)', () => {
     const user = userEvent.setup()
     await setup('tracy')
     await user.click(middle())
-    await user.click(screen.getByRole('button', { name: 'More rows' }))
+    await moreRows(user)
     await user.click(screen.getByRole('button', { name: /change yard/ }))
     await user.click(screen.getByRole('button', { name: 'St David St' }))
     expect(await screen.findByText('Leave without saving?')).toBeTruthy()
@@ -154,10 +181,34 @@ describe('YardEditor (Phase 25)', () => {
     await setup('tracy')
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
     await user.click(middle())
-    await user.click(screen.getByRole('button', { name: 'More rows' }))
+    await moreRows(user)
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(await screen.findByText('Saved. The map is updated for everyone.')).toBeTruthy()
+  })
+
+  it('opens settled (no unsaved change), and Save closes up a wide gap so the editor then shows what the map shows', async () => {
+    const user = userEvent.setup()
+    const reload = (saved: YardLayout, before: AppState): AppState => ({
+      ...before,
+      sections: [...before.sections.filter((x) => x.yardId !== saved.yardId), ...saved.sections],
+      slots: [...before.slots.filter((x) => x.yardId !== saved.yardId), ...saved.slots],
+    })
+    await setup('tracy', '/yards/edit?yard=moorhouse', reload)
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    const right = () => screen.getByRole('button', { name: /^Right rows section/ })
+    await user.click(right())
+    await press(user, right(), '{ArrowRight}{ArrowRight}{ArrowRight}')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText('Saved. The map is updated for everyone.')).toBeTruthy()
+    const sent: YardLayout = save.mock.calls[0][1]
+    const middleRight = (s: YardLayout) => {
+      const m = s.sections.find((x) => x.prefix === 'M')!
+      return m.x + (m.bays - 1) * 28 + 26
+    }
+    // Pulled back to one section gap (32) from the middle rows, as the map draws it.
+    expect(sent.sections.find((x) => x.prefix === 'R')!.x).toBe(middleRight(sent) + 32)
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   it('after Save the reloaded layout, in the order the live loader returns, is not a change (Save is off again, leaving is not asked)', async () => {

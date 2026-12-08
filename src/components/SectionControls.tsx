@@ -1,8 +1,8 @@
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Minus, Plus, Trash2 } from 'lucide-react'
-import { useId, useMemo, type Ref } from 'react'
+import { Trash2 } from 'lucide-react'
+import { useId, type Ref } from 'react'
 import type { Section } from '../domain/types.ts'
-import { FENCE, MAX_BAYS, MAX_BAY_NAME, MAX_ROWS, removeBay, removeSection, setBayName, setSection, type YardLayout } from '../domain/yards.ts'
-import { moveSection, putBackBays, removedBays, setFace, stepSection, type Direction } from '../domain/yardEdit.ts'
+import { MAX_BAY_NAME, removeBay, removeSection, setBayName, setSection, type YardLayout } from '../domain/yards.ts'
+import { putBackBays, removedBays, setFace, sizeWords } from '../domain/yardEdit.ts'
 import { BTN } from './TaskCard.tsx'
 
 /** What a control may do to the draft. `guard` asks for the refusal when a car would be left without its bay; `coalesce` folds typing into one undo step. */
@@ -10,45 +10,6 @@ export type Apply = (next: YardLayout, how?: { guard?: boolean; coalesce?: strin
 
 const SQUARE = 'grid min-h-11 min-w-11 place-items-center rounded-sm border border-line bg-surface font-semibold text-ink hover:border-ink disabled:border-dashed disabled:text-ink-muted disabled:opacity-60'
 const HEAD = 'label'
-
-interface StepperProps {
-  label: string
-  /** "row" and "rows", for the button names "Fewer rows" and "More rows". */
-  noun: string
-  value: number
-  canLess: boolean
-  canMore: boolean
-  onStep: (delta: 1 | -1) => void
-}
-
-/** A number with minus and plus. The value is announced politely when it changes. */
-function Stepper({ label, noun, value, canLess, canMore, onStep }: StepperProps) {
-  return (
-    <div role="group" aria-label={label} className="grid gap-1">
-      <span className={HEAD} aria-hidden>
-        {label}
-      </span>
-      <div className="grid grid-cols-[2.75rem_1fr_2.75rem] divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
-        <button type="button" aria-label={`Fewer ${noun}`} disabled={!canLess} onClick={() => onStep(-1)} className="grid min-h-11 place-items-center hover:bg-surface-alt disabled:opacity-40 focus-visible:-outline-offset-2">
-          <Minus className="size-5" aria-hidden />
-        </button>
-        <output aria-live="polite" className="grid place-items-center font-display text-lg font-semibold">
-          {value}
-        </output>
-        <button type="button" aria-label={`More ${noun}`} disabled={!canMore} onClick={() => onStep(1)} className="grid min-h-11 place-items-center hover:bg-surface-alt disabled:opacity-40 focus-visible:-outline-offset-2">
-          <Plus className="size-5" aria-hidden />
-        </button>
-      </div>
-    </div>
-  )
-}
-
-const ARROWS: [Direction, typeof ArrowUp, string][] = [
-  ['left', ArrowLeft, 'Move left one bay'],
-  ['up', ArrowUp, 'Move up one bay'],
-  ['down', ArrowDown, 'Move down one bay'],
-  ['right', ArrowRight, 'Move right one bay'],
-]
 
 const NOSE = (
   <svg viewBox="0 0 32 24" className="h-6 w-8" aria-hidden fill="none" stroke="currentColor" strokeWidth="2">
@@ -74,15 +35,8 @@ interface Props {
 
 /** One section's controls: the same on the phone's bottom sheet and the laptop's side panel. */
 export default function SectionControls({ section: s, draft, apply, pickedBay, nameRef }: Props) {
-  const fence = s.prefix === FENCE
-  const maxRows = fence ? 1 : MAX_ROWS
-  const moves = useMemo(() => ARROWS.map(([dir]) => moveSection(draft, s.id, dir)), [draft, s.id])
   const put = (next: Section, how?: { coalesce: string; guard?: boolean }) => apply(setSection(draft, next), how)
   const codeId = useId()
-  const step = (field: 'rows' | 'bays') => (delta: 1 | -1) => {
-    const next = stepSection(draft, s.id, field, delta)
-    if (next) apply(next, { guard: delta < 0 })
-  }
   const bay = pickedBay && draft.slots.some((b) => b.code === pickedBay && b.sectionId === s.id) ? pickedBay : null
   const bayName = draft.slots.find((b) => b.code === bay)?.name ?? ''
   const removed = removedBays(draft, s.id)
@@ -140,22 +94,14 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <Stepper label="Rows" noun="rows" value={s.rows} canLess={s.rows > 1} canMore={s.rows < maxRows} onStep={step('rows')} />
-        <Stepper label="Bays in each row" noun="bays in each row" value={s.bays} canLess={s.bays > 1} canMore={s.bays < MAX_BAYS} onStep={step('bays')} />
-      </div>
-
-      <div role="group" aria-label="Move the section" className="flex items-center justify-between gap-2">
-        <span className="label" aria-hidden>
-          Move one bay
-        </span>
-        <div className="flex gap-2">
-          {ARROWS.map(([dir, Icon, name], i) => (
-            <button key={dir} type="button" aria-label={name} disabled={!moves[i]} className={SQUARE} onClick={() => moves[i] && apply(moves[i])}>
-              <Icon className="size-5" aria-hidden />
-            </button>
-          ))}
-        </div>
+      <div className="grid gap-1">
+        <span className={HEAD}>Size</span>
+        <p className="font-semibold">{sizeWords(s)}</p>
+        <p className="text-sm text-ink-muted">
+          Drag the section on the map to move it, and the handles on its end and bottom to change its size. On a phone, hold your finger on it first.
+          <span className="hidden pointer-fine:inline"> With the section picked, the arrow keys move it and Shift with an arrow changes its size.</span> Big
+          empty gaps between sections close up when you save.
+        </p>
       </div>
 
       {bay && (
