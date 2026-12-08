@@ -32,6 +32,13 @@ describe('supabaseStore.subscribe', () => {
     expect(topics[0]).not.toBe(topics[1])
     expect(removed).toEqual([topics[0]])
   })
+
+  it("reloads on board_pings inserts, not task_log ones: staff can't read the admin's log rows, so they'd never hear of them (Phase 26)", () => {
+    const listens: unknown[] = []
+    const ch = { on: (_: string, filter: unknown) => (listens.push(filter), ch), subscribe: () => ch }
+    createSupabaseStore({ channel: () => ch, removeChannel: async () => {} } as never).subscribe(() => {})
+    expect(listens).toEqual([{ event: 'INSERT', schema: 'public', table: 'board_pings' }])
+  })
 })
 
 describe('readAllPages', () => {

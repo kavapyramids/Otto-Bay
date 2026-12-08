@@ -408,8 +408,8 @@ select is(pg_temp.notes('cccccccc-1600-4000-8000-000000000002', 'tcn162'), 'Gus:
 select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',
     $$select string_agg(author_name || ': ' || body, ' | ' order by ordinality) from public.car_notes_for('TCN161') with ordinality
       where body in ('Dent on rear door', 'Wing mirror cracked', 'Scratch on bonnet')$$),
-  'Sal: Scratch on bonnet | Karlos (KP): Wing mirror cracked | Gus: Dent on rear door',
-  'newest first, with the author''s name, and the admin''s with (KP)');
+  'Sal: Scratch on bonnet | Office: Wing mirror cracked | Gus: Dent on rear door',
+  'newest first, with the author''s name, and the admin as Office (Phase 26)');
 select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',
     $$select array_to_string(photo_paths, ',') from public.car_notes_for('TCN161') where body = 'Dent on rear door'$$),
   (select string_agg(path, ',' order by created_at, path) from public.car_note_photos where note_id = pg_temp.nid('Dent on rear door')),
@@ -417,7 +417,7 @@ select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',
 select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000001',
     format($$select array_to_string(photo_added_by, ',') from public.car_notes_for('TCN161') where body = %L$$, body)), want,
   'with who added each photo, in the same order, on ' || body)
-from (values ('Dent on rear door', 'Gus,Sal,Mae'), ('Chip in windscreen', 'Mae,Gus,Karlos (KP)'), ('Wing mirror cracked', '')) v (body, want);
+from (values ('Dent on rear door', 'Gus,Sal,Mae'), ('Chip in windscreen', 'Mae,Gus,Office'), ('Wing mirror cracked', '')) v (body, want);
 select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000001',
     $$select bool_and(cardinality(photo_added_by) = cardinality(photo_paths)) from public.car_notes_for('TCN161')$$), 'true',
   'every note has one name for each photo');
@@ -436,7 +436,18 @@ select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',
   'photos with the same time come back in path order');
 select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',
     $$select author_name from public.car_notes_for('TCN161') where body = 'Wing mirror cracked'$$),
-  'Karlos (KP)', 'the admin''s name carries (KP)');
+  'Office', 'the admin is Office to sales (Phase 26)');
+-- Phase 26: what the admin wrote or added is named only to the admin; every other caller, the general manager too, sees Office.
+select is(pg_temp.val_as(who, $$select author_name || ' / ' || array_to_string(photo_added_by, ',') from public.car_notes_for('TCN161')
+    where body = 'Chip in windscreen'$$), want, 'the admin as ' || label || ' sees it')
+from (values ('cccccccc-1600-4000-8000-000000000001'::uuid, 'Mae / Mae,Gus,Office', 'a groomer'),
+             ('cccccccc-1600-4000-8000-000000000003', 'Mae / Mae,Gus,Office', 'a manager'),
+             ('cccccccc-1600-4000-8000-000000000004', 'Mae / Mae,Gus,Office', 'a general manager'),
+             ('cccccccc-1600-4000-8000-000000000005', 'Mae / Mae,Gus,Karlos (KP)', 'the admin')) v (who, want, label);
+select is(pg_temp.val_as(who, $$select author_name from public.car_notes_for('TCN161') where body = 'Wing mirror cracked'$$), want,
+  'the admin''s own note is ' || want || ' to ' || label)
+from (values ('cccccccc-1600-4000-8000-000000000004'::uuid, 'Office', 'a general manager'),
+             ('cccccccc-1600-4000-8000-000000000005', 'Karlos (KP)', 'the admin')) v (who, want, label);
 select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002', $$select count(*) from public.car_notes_for(null)$$), '0',
   'car_notes_for(null) gives nothing');
 select is(pg_temp.val_as('cccccccc-1600-4000-8000-000000000002',

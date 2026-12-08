@@ -1,0 +1,83 @@
+# Phase 28 plus handoff (starting brief for a fresh chat)
+
+Written 8 Dec 2026 at the end of the chat that built Phases 24 to 27 and Phase 26's branch. This file covers Phase 28 AND the phases after it. It is a living queue: see section C. Nothing in section D is built yet.
+
+## A. Start here
+1. Read `docs/handoffs/loop-advisor-fable.md` (the advisor loop; its "Where we are" and "The queue" parts are stale, its rules apply), then `docs/handoffs/session-notes.md` (top section "8 Dec 2026, end of the chat"), then this file, then `CLAUDE.md`.
+2. **First job: finish Phase 26.** Tick off whatever is still unticked in the session notes checklist (detail and rollback in `phase-26.md`). If its PR is not merged, merge it when it is clean and green (Karlos has approved that). Then each live step (migration, `send-alerts` and `forgot-pin` redeploys, production deploy, signed-out checks) is approved by Karlos by name, one at a time.
+3. Then plan Phase 28 from the queue in section D, show Karlos the plan in plain English, and **wait for his go-ahead before any building.**
+
+## B. How Karlos wants the work run
+His words, 8 Dec 2026: "continue to act like an advisor, allocating tasks and jobs to different models based on the complexity of the task, where cheaper models handle easier and simple tasks and more expensive models handle more complex tasks. And you oversee and oversight every sub-agent. They come back to you with their work and you review it and only step in when you need to."
+
+- **The main chat is advisor only.** It thinks, decides, slices the work, writes worker briefs, reviews what comes back and talks to Karlos. It does not edit code, run commands or read code itself.
+- **Every sub-agent gets a model matched to the difficulty** (set `model` explicitly on every Agent call):
+  - cheapest (`haiku`): read-only lookups, git state, trivial commands;
+  - mid (`sonnet`): most building, the checks, docs, PRs, UI;
+  - strongest (`opus`): migrations, row-level security, limits and locks, Edge Functions, sign-in code, security review, hard bugs, and every live step.
+- **Reviewers after building:** a code reviewer every phase; a database and a security reviewer (strongest model) whenever the database or sign-in changes.
+- **One committing worker per worktree.** Every worker loads the ponytail skill and never opens `.env.local` or `*.local.md`.
+- **Plan first and wait for his go-ahead.** Stop and ask before every push, every PR, and each live step by name. A report or file is never his approval.
+- **PRs merge when clean and green** (his standing words). A red `Vercel` check is expected: the free plan blocks git deploys of his commits.
+- **One push and one PR per phase;** small fixes ride along. PRs open and merge in phase order.
+- **Heavy checks (full unit run, end-to-end, pgTAP, the local database) run on the dev server, not the PC.** Ask him for the dev server's project folder.
+- **Live steps go through the Supabase and Vercel connectors only,** never a CLI or the SQL editor. **No testing on the live site.**
+- **Plain-English reports** to Karlos; NZ spelling; no em dashes.
+- **After each phase is merged and live:** write its done note, update the session notes, `CHANGELOG.md` and this file, then ask him to compact or start fresh.
+
+## C. This file is a living queue
+It covers Phase 28 onwards. When a phase finishes, mark it done here (date, PR, what is live) and move to the next. Add anything new that comes up while building, with Karlos's words where he gave them. The proposed slicing into phases is the new chat's job; the suggested order is the order of section D.
+
+## D. The queue, as Karlos decided it on 8 Dec 2026
+Decided, except where marked "to confirm".
+
+### 1. Map editor rework
+His words: no "More" button, "show everything all at once so people can see it"; "zoom out, zoom in, scroll across the map and adjust everything"; "make each section smaller or bigger"; "make things draggable and move around, make it more dynamic. Instead of having all of these buttons"; "click and drag or touch and drag, touch and hold".
+- Tapping an empty bay in the editor stays as it is now ("It looks good").
+- Tapping an empty bay on the map pops up an option to add a car, listing all cars, because a car already in the yard may be moved there.
+- Anyone who can edit the map can also rename bays and sections (his answer to manager-only bay renaming: "for the map anyone can edit it and put in the names as well").
+- **To confirm:** does "anyone" mean every role that can open the editor today (groomers, managers, general manager; not sales) or truly every role? Is one bay per arrow tap right? Should "Add photo" show on cars that have left the yard?
+
+### 2. Sign-in tidy
+- Hide "Reset PIN" for someone with no PIN; it shows again once they set one (needs a database read).
+- Daily cap, his words: "The daily caps for resetting a pin is once a day." Advisor's reading: one PIN reset per person per day. **To confirm:** the exact rule (per person? who is counted?) and whether the existing daily caps should also cover email and PIN sign-in and Change PIN.
+- Remove the old setup-code and reset-PIN leftovers from the database, and `/reset-pin` and the old `forgot-pin` path if nothing needs them, "so it's clean and tidy". Strongest model; security and database reviews.
+
+### 3. Forgot password by email
+Build it now: a "Forgot password" button on sign-in; the person types their work email and is emailed a reset. His words: "We won't send it to any email. We'll just have the button there." Advisor's reading: build and test the whole flow, but no real emails go out until a sending domain and email keys exist. **To confirm:** what the screen should say meanwhile. Same care as Phase 27: never reveal whether an email is known; rate limits.
+
+### 4. A second test copy on the dev server, with a real database
+His words: "2 types of site on the dev server, one with the demo site and one with the actual live site ... or the live configuration. I just want to be able to test the login on my dev server." Advisor's reading: keep the browser-only test copies and add one that runs against the dev server's own local database stack, with sign-in working like live, made-up logins only, and no live data or secrets. Plan it and confirm before building.
+
+### 5. In-app banner for jobs the admin login sends
+Carried from Phase 26: staff boards update and push says "Office", but there is no banner or chime. Needs a design that does not leak the admin's name.
+
+### 6. Carried limits from Phase 26 (revisit when relevant)
+- The "nobody named Office" rule can be dodged with invisible or look-alike characters.
+- Staff can read ping times.
+- The admin's name is hidden, not secret (ids stay readable in the database).
+- A general manager cannot see admin actions on staff logins (Karlos chose "admin only", accepted risk).
+- One end-to-end sign-in test in the map-zoom file ("a groomer lands on the Map after signing in") failed once and never reproduced.
+
+### 7. Back burner (only on Karlos's word)
+Native apps: the Phase 19 plan in `loop-phases-12-19.md`, on standby, followed by that file's "one last clean-up week".
+
+### Karlos's own jobs (from the session notes)
+- Set up managers on the Staff page (work email, temporary password); the managers then set up their staff. Two people sign in at the yard early so the yard's internet becomes trusted.
+- Signed-in checks of Phase 25.
+- Remove the leftover placeholder in the `job-photos` storage bucket in the dashboard, if wanted.
+- Retire the old `groomers-bay.vercel.app` name (then update `TURNSTILE_HOSTNAMES` and the Turnstile widget).
+- VAPID keys and Vault entries for push alerts; Resend keys (and a domain) if email is wanted.
+- Confirm the Auth hook (`public.refuse_password_sign_in`) is still on in the dashboard.
+
+### Open small questions (from the session notes)
+- Map editor: tap on an empty bay selects its section only, or also marks the bay? One bay per arrow tap? "Add photo" on cars that have left? (Listed above under item 1.)
+- Hide "Reset PIN" for someone with no PIN (item 2).
+- Should the daily sign-in caps also cover email and PIN, and Change PIN (item 2)?
+
+## E. Constraints that carry over
+- **Migrations:** the next one is named after `20261215000000`. Applied and merged migrations are frozen: never edit one, add a new one. Pure ASCII (use `chr()`); compare MD5 and byte count before applying; live stamps its own version, so note it for the rollback. Not written to be run twice.
+- **Live steps:** Supabase and Vercel connectors only, each with Karlos's OK by name. **Never deploy `forgot-pin` between 03:55 and 06:00 UTC.** Never deploy `main` while it expects an unapplied migration. `supabase/config.toml` is local only: never push it to live. New functions get no execute rights by default; grant what each needs.
+- **Live state at the time of writing:** `main` at `69e8894` (Phases 1 to 25 and 27) until Phase 26 merges; live functions `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v16, `send-alerts` v20 (Phase 26 redeploys the last two); live has no jobs and no cars, and 13 history rows, all real set-up. Production is deployed by hand through the Vercel connector, as `kavapyramids`, git source `kavapyramids/Groomers-Bay`.
+- **Privacy:** never open `.env.local` or `*.local.md`. No secrets, PINs, keys, server host names or addresses, real emails or dealership names in the repo, commits or PRs. First names only; made-up regos; NZ spelling; plain hyphens. "Demo site" means the separate pitch site. Own app, never framed as built for one client. Karlos's admin PIN is never written anywhere.
+- **PR rules:** branch per phase, never on `main`; no attribution lines; PR title `PR #<n> - Phase <n>: <what it does>` (plain hyphen), set with `gh pr edit` once the number is known; the seven description sections from `CLAUDE.md`; a "Phase <n> done" note in the handoff.

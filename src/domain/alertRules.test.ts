@@ -241,9 +241,22 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
     })
   })
 
-  it('entryId is the same id the in-app banner and the push tag use', () => {
-    expect(entryId(entry('rosie', 'created'))).toBe('2026-11-23T20:00:00.123+00:00|rosie|created|g1')
-    expect(entryId({ ...entry('rosie', 'created'), taskId: null })).toBe('2026-11-23T20:00:00.123+00:00|rosie|created|')
+  it("names KP's admin login as Office in every alert staff hear (Phase 26)", () => {
+    const admin = { ...STAFF.find((s) => s.id === 'rj')!, id: 'karlos', name: 'Karlos', role: 'admin' as const, rank: 4 }
+    const staff = [...STAFF, admin]
+    const fromAdmin = { ...job, createdBy: 'karlos', assignedTo: null }
+    expect(heard(entry('karlos', 'created'), input([fromAdmin], { staff }), staff).eyad).toBe('New job from Office: Groom car GBA202')
+    const done = { ...job, status: 'done' as const, assignedTo: 'karlos', flagged: true, finishNote: 'Chip in the windscreen' }
+    expect(heard(entry('karlos', 'finished'), input([done], { staff }), staff)).toMatchObject({
+      rosie: 'Office flagged GBA202: Chip in the windscreen',
+      rj: 'Office flagged GBA202: Chip in the windscreen',
+    })
+  })
+
+  it('entryId is the same id the in-app banner and the push tag use, and never says who did it (Phase 26)', () => {
+    expect(entryId(entry('rosie', 'created'))).toBe('2026-11-23T20:00:00.123+00:00|created|g1')
+    expect(entryId({ ...entry('rosie', 'created'), taskId: null })).toBe('2026-11-23T20:00:00.123+00:00|created|')
+    expect(entryId(entry('karlos', 'created'))).toBe(entryId(entry('rosie', 'created')))
   })
 })
 
@@ -475,6 +488,14 @@ describe('eventSends and reminderSends: what goes out, by the switches', () => {
     const { pushes } = eventSends(created, heard, settingsOf({ rosie: { push_my_requests: false } }), emails, URL)
     expect(pushes).toEqual([{ staffId: 'eyad', text: newJob.text, urgent: true, url: '/groomer', tag: entryId(created) }])
     expect(eventSends(created, heard, settingsOf({}), emails, URL).pushes.map((p) => p.staffId)).toEqual(['eyad', 'rosie'])
+  })
+
+  it("a push's tag never carries the id of whoever did it, so the admin's id never reaches a phone (Phase 26)", () => {
+    const fromAdmin = entry('karlos', 'created')
+    const { pushes } = eventSends(fromAdmin, [{ staff: eyad, alert: newJob }], settingsOf({}), emails, URL)
+    expect(pushes).toHaveLength(1)
+    expect(pushes[0].tag).not.toContain('karlos')
+    expect(pushes[0].tag).toBe(entryId(fromAdmin))
   })
 
   it('emails a new job only when it was created, the switch is on and there is a work email', () => {

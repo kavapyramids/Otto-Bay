@@ -90,7 +90,7 @@ export default function OfficeDashboard() {
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
   const flaggedToday = flagged.some((t) => Date.parse(t.finishedAt!) >= yardMidnight(now).getTime())
   const groomers = state.staff.filter((s) => s.role === 'groomer' && s.active)
-  const nameOf = (id: string | null) => staffName(state.staff, id, 'Any groomer')
+  const nameOf = (id: string | null) => staffName(state.staff, id, 'Any groomer', me)
   const clock = (iso: string) => format(new TZDate(iso, YARD_TZ), 'h:mm aaa')
 
   /** "Sent to Eyad. It's number 2 in Eyad's queue." Any groomer has no queue of its own, so no place is given. */
@@ -345,7 +345,7 @@ export default function OfficeDashboard() {
           {sent}
         </p>
 
-        <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now)} now={now} />
+        <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now, me)} now={now} />
 
         <h2 className="sr-only">Jobs by groomer</h2>
         {board}

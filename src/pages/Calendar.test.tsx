@@ -7,35 +7,36 @@ import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
-import { addDays, dayLabel, weekOf } from '../domain/calendar.ts'
+import { addDays, fullDayLabel, lastBookableDay, monthLabel, stepMonth } from '../domain/calendar.ts'
 import { makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
 import { AppProvider } from '../state.tsx'
 import Calendar from './Calendar.tsx'
 
-afterEach(cleanup)
+// A fixed clock (only Date is faked, so timers and userEvent run as normal), so the tests never depend on the day they run on.
+const NOW = new Date('2026-12-04T00:00:00Z') // 4 Dec 2026, 1pm in Christchurch
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(NOW)
+})
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
-function screenIs(width: 'phone' | 'wide') {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query.includes('min-width') ? width === 'wide' : false,
-    addEventListener: () => {},
-    removeEventListener: () => {},
-  }))
-}
+const today = yardDate(NOW)
+// Days relative to today.
+const later = addDays(today, 3)
+const nextWeek = addDays(today, 7)
 
-const today = yardDate(new Date())
-const thisWeek = weekOf(today)
-/** A day in next week, so the tests never depend on which weekday they run on. */
-const nextWeekDay = weekOf(addDays(today, 7))[2]
-
-async function setup(who: string, tasks: Task[], extra: Partial<DataStore> = {}) {
+async function setup(who: string, tasks: Task[], extra: Partial<DataStore> = {}, path = '/calendar') {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [] }
   const store = { load: async () => state, subscribe: () => () => {}, ...extra } as unknown as DataStore
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store, auth }
   render(
     <AppProvider backend={backend}>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <Calendar />
       </MemoryRouter>
     </AppProvider>,
@@ -43,51 +44,77 @@ async function setup(who: string, tasks: Task[], extra: Partial<DataStore> = {})
   await screen.findByRole('heading', { name: 'Calendar' })
 }
 
-describe('Calendar (Phase 14)', () => {
-  beforeEach(() => screenIs('wide'))
+const dayButton = (day: string) => new RegExp(`^(Today, )?${fullDayLabel(day)},`)
+/** Taps a day (all the days used here are in the month on show). */
+const tap = (user: ReturnType<typeof userEvent.setup>, day: string) => user.click(screen.getByRole('button', { name: dayButton(day) }))
+const jobsOn = (day: string) => screen.getByRole('list', { name: `Jobs on ${fullDayLabel(day)}` })
 
-  it('lists a week with jobs on two days, each under its day, with who it is for', async () => {
-    await setup('rj', [
-      makeTask({ id: 'a', type: 'Groom car', rego: 'GBA101', scheduledFor: thisWeek[4], assignedTo: null }),
-      makeTask({ id: 'b', type: 'Other', rego: 'GBA102', scheduledFor: thisWeek[1], assignedTo: 'eyad' }),
-    ])
-    const friday = screen.getByRole('list', { name: `Jobs on ${dayLabel(thisWeek[4])}` })
-    expect(within(friday).getByText('GBA101')).toBeTruthy()
-    expect(within(friday).getByText('Any groomer')).toBeTruthy()
-    const tuesday = screen.getByRole('list', { name: `Jobs on ${dayLabel(thisWeek[1])}` })
-    expect(within(tuesday).getByText('Eyad')).toBeTruthy()
-    expect(screen.queryByText('Nothing booked this week.')).toBeNull()
+describe('Calendar (Phase 26: the month grid)', () => {
+  it('shows this month with today picked, and lists today\'s jobs under its date', async () => {
+    await setup('rj', [makeTask({ id: 'a', type: 'Groom car', rego: 'GBA101', scheduledFor: today, assignedTo: null })])
+    expect(screen.getByRole('heading', { name: monthLabel(today) })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: new RegExp(fullDayLabel(today)) })).toBeTruthy()
+    expect(screen.getByRole('button', { name: new RegExp(`^Today, ${fullDayLabel(today)}, 1 job`) }).closest('[role=gridcell]')?.getAttribute('aria-selected')).toBe('true')
+    const list = jobsOn(today)
+    expect(within(list).getByText('GBA101')).toBeTruthy()
+    expect(within(list).getByText('Any groomer')).toBeTruthy()
   })
 
-  it('says so plainly when the week is empty, and a job with no day is not listed', async () => {
-    await setup('eyad', [makeTask({ id: 'now', rego: 'GBA999', scheduledFor: null })])
-    expect(screen.getByText('Nothing booked this week.')).toBeTruthy()
-    expect(screen.queryByText('GBA999')).toBeNull()
-  })
-
-  it('steps to next week and back, and This week returns', async () => {
+  it('a tapped day lists its jobs, with who each is for, and the last day goes', async () => {
     const user = userEvent.setup()
-    await setup('tracy', [makeTask({ id: 'n', rego: 'GBA303', scheduledFor: nextWeekDay })])
-    expect(screen.queryByText('GBA303')).toBeNull()
-    expect((screen.getByRole('button', { name: /Previous week/ }) as HTMLButtonElement).disabled).toBe(true)
-    await user.click(screen.getByRole('button', { name: /Next week/ }))
-    expect(screen.getByText('GBA303')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: /Previous week/ }))
-    expect(screen.queryByText('GBA303')).toBeNull()
-    await user.click(screen.getByRole('button', { name: /Next week/ }))
-    await user.click(screen.getByRole('button', { name: 'This week' }))
-    expect(screen.getByText('Nothing booked this week.')).toBeTruthy()
+    await setup('rj', [
+      makeTask({ id: 'a', rego: 'GBA101', scheduledFor: today }),
+      makeTask({ id: 'b', type: 'Other', rego: 'GBA102', scheduledFor: later, assignedTo: 'eyad' }),
+    ])
+    expect(screen.queryByText('GBA102')).toBeNull()
+    await tap(user, later)
+    expect(within(jobsOn(later)).getByText('Eyad')).toBeTruthy()
+    expect(screen.queryByText('GBA101')).toBeNull()
   })
 
-  it('on a phone shows empty days as one quiet line', async () => {
-    screenIs('phone')
-    await setup('rosie', [makeTask({ id: 'a', rego: 'GBA101', scheduledFor: thisWeek[4] })])
-    expect(screen.getAllByText('Nothing booked')).toHaveLength(6)
-    expect(screen.getByText('GBA101')).toBeTruthy()
+  it('says so plainly when the day is empty, and a job with no day is not listed', async () => {
+    await setup('eyad', [makeTask({ id: 'now', rego: 'GBA999', scheduledFor: null })])
+    expect(screen.getByText('Nothing booked for this day.')).toBeTruthy()
+    expect(screen.queryByText('GBA999')).toBeNull()
+    expect(screen.queryByRole('list', { name: /^Jobs on/ })).toBeNull()
+  })
+
+  it('opens on the day in the address, and falls back to today for a day that is not bookable', async () => {
+    await setup('rj', [makeTask({ id: 'n', rego: 'GBA303', scheduledFor: nextWeek })], {}, `/calendar?day=${nextWeek}`)
+    expect(screen.getByText('GBA303')).toBeTruthy()
+    cleanup()
+    for (const bad of [addDays(today, -1), addDays(lastBookableDay(today), 1), '2026-12-45', 'soon']) {
+      await setup('rj', [makeTask({ id: 'n', rego: 'GBA303', scheduledFor: nextWeek })], {}, `/calendar?day=${bad}`)
+      expect(screen.getByRole('heading', { name: new RegExp(fullDayLabel(today)) })).toBeTruthy()
+      expect(screen.queryByText('GBA303')).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('steps by a month with the buttons, stopping at this month and at the last bookable month', async () => {
+    const user = userEvent.setup()
+    await setup('tracy', [])
+    const prev = () => screen.getByRole('button', { name: /Previous month/ }) as HTMLButtonElement
+    const next = () => screen.getByRole('button', { name: /Next month/ }) as HTMLButtonElement
+    expect(prev().disabled).toBe(true)
+    await user.click(next())
+    expect(prev().disabled).toBe(false)
+    expect(screen.getByRole('heading', { name: monthLabel(stepMonth(today, 1)) })).toBeTruthy()
+    for (let i = 0; i < 4 && !next().disabled; i++) await user.click(next())
+    expect(next().disabled).toBe(true)
+    expect(screen.getByRole('heading', { name: monthLabel(lastBookableDay(today)) })).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'This month' }))
+    expect(screen.getByRole('heading', { name: monthLabel(today) })).toBeTruthy()
+    expect(prev().disabled).toBe(true)
+  })
+
+  it('marks the days with a job for the groomer who is signed in', async () => {
+    await setup('eyad', [makeTask({ id: 'a', scheduledFor: today, assignedTo: 'eyad' }), makeTask({ id: 'b', scheduledFor: later, assignedTo: null })])
+    expect(screen.getAllByTestId('mine-marker')).toHaveLength(1)
   })
 
   describe('Edit and Cancel', () => {
-    const booked = (day = thisWeek[4]) => makeTask({ id: 'b', rego: 'GBA101', createdBy: 'rosie', scheduledFor: day, editedAt: 'v1' })
+    const booked = (day = today) => makeTask({ id: 'b', rego: 'GBA101', createdBy: 'rosie', scheduledFor: day, editedAt: 'v1' })
     const buttons = () => screen.queryAllByRole('button', { name: /^(Edit|Cancel) / })
 
     it('a groomer sees no buttons', async () => {
@@ -96,7 +123,7 @@ describe('Calendar (Phase 14)', () => {
       expect(buttons()).toHaveLength(0)
     })
 
-    it("sales sees them on their own job only; Tracy and RJ on any", async () => {
+    it('sales sees them on their own job only; Tracy and RJ on any', async () => {
       await setup('martin', [booked()])
       expect(buttons()).toHaveLength(0)
       cleanup()
@@ -132,13 +159,14 @@ describe('Calendar (Phase 14)', () => {
 
     it('Edit opens the form with the day, and an untouched save sends the same day', async () => {
       const user = userEvent.setup()
-      const updateTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [booked(nextWeekDay)], log: [], photos: [] }))
-      await setup('rj', [booked(nextWeekDay)], { updateTask })
-      await user.click(screen.getByRole('button', { name: /Next week/ }))
+      const updateTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [booked(nextWeek)], log: [], photos: [] }))
+      await setup('rj', [booked(nextWeek)], { updateTask })
+      await tap(user, nextWeek)
       await user.click(screen.getByRole('button', { name: 'Edit Groom car GBA101' }))
-      expect((screen.getByLabelText('Day (optional)') as HTMLInputElement).value).toBe(nextWeekDay)
+      expect((screen.getByLabelText('Day (optional)') as HTMLInputElement).value).toBe(nextWeek)
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
-      expect(updateTask).toHaveBeenCalledWith('rj', 'b', expect.objectContaining({ scheduledFor: nextWeekDay }), 'v1')
+      expect(updateTask).toHaveBeenCalledWith('rj', 'b', expect.objectContaining({ scheduledFor: nextWeek }), 'v1')
     })
   })
 })
+

@@ -49,8 +49,9 @@ const SHOWN: Partial<Record<Action, { verb: string; tail?: string; withType?: bo
 }
 
 export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], meId: string, limit: number): ActivityLine[] {
-  const nameOf = (id: string | null) => (id === meId ? 'you' : staffName(staff, id, 'Any groomer'))
-  const who = (id: string) => (id === meId ? 'You' : staffName(staff, id, 'Someone'))
+  const viewer = staff.find((s) => s.id === meId)
+  const nameOf = (id: string | null) => (id === meId ? 'you' : staffName(staff, id, 'Any groomer', viewer))
+  const who = (id: string) => (id === meId ? 'You' : staffName(staff, id, 'Someone', viewer))
 
   return log
     .filter((e) => e.action in SHOWN || e.action === 'sorted_myself' || e.action === 'claimed' || e.action === 'reassigned')

@@ -79,11 +79,12 @@ function doneSince(tasks: Task[], from: number): Task[] {
     .sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt))
 }
 
-export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], range: ReportRange, now: Date): Report {
+/** `viewer`: the person looking, for names (staffName: the admin is Office to staff). */
+export function buildReport(tasks: Task[], log: LogEntry[], staff: Staff[], range: ReportRange, now: Date, viewer?: Staff | null): Report {
   const from = rangeStart(range, now).getTime()
   const inRange = (iso: string | null) => iso !== null && Date.parse(iso) >= from
   const done = doneSince(tasks, from)
-  const name = (id: string | null) => staffName(staff, id, 'Someone')
+  const name = (id: string | null) => staffName(staff, id, 'Someone', viewer)
   // The admin's jobs count in every total, but it never gets a groomer row (Phase 13).
   const groomed = done.filter((t) => !staff.some((s) => s.id === t.assignedTo && isAdmin(s)))
   const jobMin = (t: Task) => minutes(t.startedAt!, t.finishedAt!)
@@ -150,7 +151,7 @@ export interface TodaySummary {
 const JOB_STATUS: Partial<Record<Task['status'], JobStatus>> = { queued: 'waiting', in_progress: 'on_the_go', done: 'done' }
 
 /** Today's work in asked order: jobs still open (queued, from their day, or on the go) and jobs finished since NZ midnight. */
-export function todayJobs(tasks: Task[], staff: Staff[], now: Date): JobRow[] {
+export function todayJobs(tasks: Task[], staff: Staff[], now: Date, viewer?: Staff | null): JobRow[] {
   const finished = new Set(doneSince(tasks, yardMidnight(now).getTime()).map((t) => t.id))
   return tasks
     .filter((t) => (t.status === 'done' ? finished.has(t.id) : t.status === 'in_progress' || (t.status === 'queued' && isLive(t, now))))
@@ -159,7 +160,7 @@ export function todayJobs(tasks: Task[], staff: Staff[], now: Date): JobRow[] {
       return {
         id: t.id,
         label: t.rego ?? t.type,
-        who: staffName(staff, t.assignedTo, 'Any groomer'),
+        who: staffName(staff, t.assignedTo, 'Any groomer', viewer),
         askedAt: askedAt(t),
         startedAt: t.startedAt,
         finishedAt: t.finishedAt,

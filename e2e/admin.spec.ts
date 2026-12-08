@@ -32,6 +32,9 @@ test('the admin has six tabs, works an Any groomer job, and no manager can see i
   await openTab(page, 'Office')
   await switchPerson(page)
   await page.getByRole('button', { name: /^Tracy/ }).click()
+  // Phase 26: what the admin did never names it to staff: its finished job counts, its claim and finish aren't in the feed.
+  await expect(page.getByRole('heading', { name: 'Office', level: 1 })).toBeVisible()
+  await expect(page.getByText(/Karlos/)).toHaveCount(0)
   await openTab(page, 'Staff')
   await expect(page.getByRole('heading', { name: 'Staff', level: 1 })).toBeVisible()
   await expect(page.getByText('Karlos')).toHaveCount(0)

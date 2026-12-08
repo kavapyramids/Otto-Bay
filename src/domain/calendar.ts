@@ -1,10 +1,8 @@
-import { TZDate } from '@date-fns/tz'
-import { format } from 'date-fns'
 import { dueTime } from './queue.ts'
 import type { Task } from './types.ts'
 
 /**
- * The Calendar tab's date maths (Phase 14). Days are yard dates, 'YYYY-MM-DD' strings. Every step goes through
+ * The Calendar tab's date maths (Phase 14, month grid Phase 26). Days are yard dates, 'YYYY-MM-DD' strings. Every step goes through
  * noon UTC, so a daylight-saving change can never move a day.
  */
 
@@ -12,6 +10,18 @@ import type { Task } from './types.ts'
 const BOOKING_DAYS_AHEAD = 90
 
 const atNoon = (day: string) => new Date(`${day}T12:00:00Z`)
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+// Labels are read off the UTC fields of the noon-UTC date, so no device clock or time zone can move a day.
+const weekdayName = (day: string) => WEEKDAYS[atNoon(day).getUTCDay()]
+const monthName = (day: string) => MONTHS[atNoon(day).getUTCMonth()]
+
+/** Is `text` a real yard date, 'YYYY-MM-DD'? (For a day typed into the address.) */
+export function isYardDay(text: string): boolean {
+  const d = atNoon(text)
+  return /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === text
+}
 
 /** The day `n` days after `day` (negative for before). */
 export function addDays(day: string, n: number): string {
@@ -26,9 +36,6 @@ export function weekOf(day: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i))
 }
 
-/** The week `weeks` away from the one holding `day` (1 next, -1 last), as seven dates. */
-export const stepWeek = (day: string, weeks: number): string[] => weekOf(addDays(day, 7 * weeks))
-
 /** The last day a job can be booked for, counting from `today`. */
 export const lastBookableDay = (today: string): string => addDays(today, BOOKING_DAYS_AHEAD)
 
@@ -40,14 +47,40 @@ export const BOOKED_TOO_FAR = `A job can be booked up to ${BOOKING_DAYS_AHEAD} d
 export const bookedDayProblem = (day: string, today: string): string | null =>
   day < today ? BOOKED_PAST : day > lastBookableDay(today) ? BOOKED_TOO_FAR : null
 
-/** Can the calendar step to the next week? Only while that week starts inside the booking limit. */
-export const canStepForward = (day: string, today: string): boolean => stepWeek(day, 1)[0] <= lastBookableDay(today)
+/** Pulls `day` into the bookable range: today at the earliest, the last bookable day at the latest. */
+export const clampBookable = (day: string, today: string): string => (day < today ? today : day > lastBookableDay(today) ? lastBookableDay(today) : day)
 
-/** Can it step back? Never before the week that holds today: past days have nothing booked. */
-export const canStepBack = (day: string, today: string): boolean => weekOf(day)[0] > weekOf(today)[0]
+const monthOf = (day: string) => day.slice(0, 7)
+
+/** Can the calendar step to the last month? Never before the month that holds today: past days have nothing booked. */
+export const canStepMonthBack = (day: string, today: string): boolean => monthOf(day) > monthOf(today)
+
+/** Can it step to the next month? Only up to the month that holds the last bookable day. */
+export const canStepMonthForward = (day: string, today: string): boolean => monthOf(day) < monthOf(lastBookableDay(today))
+
+/** The same date `months` away (1 next, -1 last); the last day of the month when that month is shorter. */
+export function stepMonth(day: string, months: number): string {
+  const [year, month, date] = day.split('-').map(Number)
+  const index = year * 12 + (month - 1) + months
+  const [y, m] = [Math.floor(index / 12), index % 12]
+  const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate()
+  return `${String(y).padStart(4, '0')}-${String(m + 1).padStart(2, '0')}-${String(Math.min(date, last)).padStart(2, '0')}`
+}
+
+/** The month that holds `day` as six rows of seven yard dates, Monday to Sunday, starting on the Monday on or before the 1st. */
+export function monthGrid(day: string): string[][] {
+  const start = weekOf(`${monthOf(day)}-01`)[0]
+  return Array.from({ length: 6 }, (_, row) => weekOf(addDays(start, 7 * row)))
+}
 
 /** "Tue 1 Dec". */
-export const dayLabel = (day: string): string => format(new TZDate(atNoon(day), 'UTC'), 'EEE d MMM')
+export const dayLabel = (day: string): string => `${weekdayName(day).slice(0, 3)} ${Number(day.slice(8))} ${monthName(day).slice(0, 3)}`
+
+/** "Thursday 3 December". */
+export const fullDayLabel = (day: string): string => `${weekdayName(day)} ${Number(day.slice(8))} ${monthName(day)}`
+
+/** "December 2026". */
+export const monthLabel = (day: string): string => `${monthName(day)} ${day.slice(0, 4)}`
 
 /**
  * The queued jobs booked for each of `days`, earliest start-by or done-by first (jobs with no time last), then

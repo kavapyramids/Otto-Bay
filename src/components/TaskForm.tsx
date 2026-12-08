@@ -85,7 +85,8 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
   const future = day > today && !problem
   const dayWords = future ? format(new Date(`${day}T00:00:00`), 'EEEE d MMMM') : ''
   const ask = askFor(forId, future ? day : null)
-  const forName = staffName(staff, forId, 'Any groomer')
+  // The picker only offers groomers, so no viewer is needed: an admin here would be Office.
+  const forName = staffName(staff, forId, 'Any groomer', null)
   // Any groomer first, then each active groomer with their status word and how many are waiting for them.
   const lanes = boardLanes(staff, tasks)
   const options = [

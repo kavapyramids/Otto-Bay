@@ -52,6 +52,20 @@ Teal is the brand: the main button on a screen, the current tab, selected items,
 
 Free is a leafy green so it never reads as teal.
 
+**Inverted panel.** One working surface on a screen can sit on the page's opposite: dark in light mode, pale in dark mode, so it stands out (the Calendar's month grid; the yard map's ground is the same idea). Use it only for a block people work inside, one per screen. Cards, headings, buttons and side panels keep the normal theme. The tokens are the `panel-inverse` set:
+
+| Token | Light | Dark | Job |
+|---|---|---|---|
+| `panel-inverse` | #0E1B24 | #DCE3E6 | The panel |
+| `panel-inverse-ink` | #EAF2F4 | #0E1B24 | Main text on it |
+| `panel-inverse-muted` | #9DB0B8 | #40525B | Column heads, dimmed days |
+| `panel-inverse-line` | #5A6F7A | #6B7F89 | Borders (3:1) |
+| `panel-inverse-accent` | #3CC8C4 | #075E66 | Selected fill, today ring, focus ring, markers |
+| `panel-inverse-on-accent` | #04262A | #FFFFFF | Text on the accent |
+| `panel-inverse-high` / `-medium` | #FF7A7A / #F5C542 | #C62828 / #8A5F00 | Priority dots (low uses muted) |
+
+Meaning is still never by colour alone: selection is a fill, today a thick ring, and the words stay in the labels. In forced-colours mode the selected day uses the system Highlight colours.
+
 - **Status:** Free = `free`. On a job (Busy) = `brand`: being on a job is normal, not a problem. Off = `ink-muted`. Always show the word as well as the colour.
 - **Time warning on task cards** (time never changes the order; it only warms the card):
 

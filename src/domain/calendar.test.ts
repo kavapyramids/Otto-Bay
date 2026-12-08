@@ -1,5 +1,22 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, BOOKED_PAST, BOOKED_TOO_FAR, bookedByDay, bookedDayProblem, canStepBack, canStepForward, dayLabel, lastBookableDay, stepWeek, weekOf } from './calendar.ts'
+import {
+  addDays,
+  BOOKED_PAST,
+  BOOKED_TOO_FAR,
+  bookedByDay,
+  bookedDayProblem,
+  canStepMonthBack,
+  canStepMonthForward,
+  clampBookable,
+  dayLabel,
+  fullDayLabel,
+  isYardDay,
+  lastBookableDay,
+  monthGrid,
+  monthLabel,
+  stepMonth,
+  weekOf,
+} from './calendar.ts'
 import { makeTask } from './fixtures.ts'
 
 describe('bookedDayProblem: the one rule for the form and the demo (the database keeps its own copy)', () => {
@@ -36,28 +53,9 @@ describe('weekOf', () => {
   })
 })
 
-describe('stepWeek', () => {
-  it('moves a whole week either way', () => {
-    expect(stepWeek('2026-12-02', 1)[0]).toBe('2026-12-07')
-    expect(stepWeek('2026-12-02', -1)[0]).toBe('2026-11-23')
-    expect(stepWeek('2026-12-30', 1)).toEqual(['2027-01-04', '2027-01-05', '2027-01-06', '2027-01-07', '2027-01-08', '2027-01-09', '2027-01-10'])
-  })
-})
-
 describe('the 90 day limit', () => {
   it('counts from today', () => {
     expect(lastBookableDay('2026-11-28')).toBe('2027-02-26')
-  })
-
-  it('stops stepping forward once the next week starts past the limit', () => {
-    // Last bookable day 2027-02-26. The week of 22 Feb is reachable; the week of 1 Mar is not.
-    expect(canStepForward('2027-02-15', '2026-11-28')).toBe(true)
-    expect(canStepForward('2027-02-22', '2026-11-28')).toBe(false)
-  })
-
-  it('does not step back before the week holding today', () => {
-    expect(canStepBack('2026-12-02', '2026-11-28')).toBe(true)
-    expect(canStepBack('2026-11-27', '2026-11-28')).toBe(false)
   })
 })
 
@@ -103,5 +101,116 @@ describe('bookedByDay', () => {
       makeTask({ id: 'untimed-old', scheduledFor: day, createdAt: '2026-11-25T09:00:00Z' }),
     ]
     expect(bookedByDay(tasks, days).get(day)?.map((t) => t.id)).toEqual(['early', 'late', 'untimed-old', 'untimed-new'])
+  })
+})
+
+describe('monthGrid', () => {
+  it('is six rows of seven, Monday first, and holds every day of the month in order', () => {
+    const grid = monthGrid('2026-12-03')
+    expect(grid).toHaveLength(6)
+    for (const row of grid) expect(row).toHaveLength(7)
+    expect(grid[0]).toEqual(weekOf('2026-12-01')) // 1 Dec 2026 is a Tuesday: the first row starts on Monday 30 Nov
+    expect(grid[0][0]).toBe('2026-11-30')
+    const flat = grid.flat()
+    for (let i = 1; i < flat.length; i++) expect(flat[i]).toBe(addDays(flat[i - 1], 1))
+    expect(flat.filter((d) => d.startsWith('2026-12-'))).toHaveLength(31)
+  })
+
+  it('gives the same grid for any day of the month', () => {
+    expect(monthGrid('2026-12-31')).toEqual(monthGrid('2026-12-01'))
+  })
+
+  it('a month that starts on a Monday has no days before it, and still has six rows', () => {
+    const grid = monthGrid('2027-02-14') // 1 Feb 2027 is a Monday, 28 days
+    expect(grid[0][0]).toBe('2027-02-01')
+    expect(grid).toHaveLength(6)
+    expect(grid[4][6]).toBe('2027-03-07')
+  })
+
+  it('a month that starts on a Sunday shows six days of the month before on its first row', () => {
+    const grid = monthGrid('2026-11-10') // 1 Nov 2026 is a Sunday
+    expect(grid[0]).toEqual(['2026-10-26', '2026-10-27', '2026-10-28', '2026-10-29', '2026-10-30', '2026-10-31', '2026-11-01'])
+  })
+
+  it('a month that needs all six rows reaches into the next month on the last one', () => {
+    const grid = monthGrid('2026-11-10') // 30 days starting on a Sunday: the 30th is on row six
+    expect(grid[5][0]).toBe('2026-11-30')
+    expect(grid[5][6]).toBe('2026-12-06')
+  })
+
+  it('does not lose or repeat a day across the September 2026 and April 2027 NZ daylight-saving weekends', () => {
+    const sep = monthGrid('2026-09-15').flat()
+    expect(sep[0]).toBe('2026-08-31')
+    expect(sep[27]).toBe('2026-09-27') // the Sunday NZ clocks go forward
+    expect(sep[28]).toBe('2026-09-28')
+    expect(new Set(sep).size).toBe(42)
+    const apr = monthGrid('2027-04-15').flat()
+    expect(apr[0]).toBe('2027-03-29')
+    expect(apr[6]).toBe('2027-04-04') // the Sunday NZ clocks go back
+    expect(apr[7]).toBe('2027-04-05')
+    expect(new Set(apr).size).toBe(42)
+  })
+})
+
+describe('stepMonth', () => {
+  it('keeps the date, and across a year end', () => {
+    expect(stepMonth('2026-12-15', 1)).toBe('2027-01-15')
+    expect(stepMonth('2027-01-15', -1)).toBe('2026-12-15')
+    expect(stepMonth('2026-12-15', 0)).toBe('2026-12-15')
+  })
+
+  it('uses the last day when the new month is shorter', () => {
+    expect(stepMonth('2026-01-31', 1)).toBe('2026-02-28')
+    expect(stepMonth('2027-12-31', 2)).toBe('2028-02-29') // a leap year
+    expect(stepMonth('2026-03-31', -1)).toBe('2026-02-28')
+  })
+
+  it('is not moved by daylight saving', () => {
+    expect(stepMonth('2026-08-27', 1)).toBe('2026-09-27')
+    expect(stepMonth('2027-03-04', 1)).toBe('2027-04-04')
+  })
+})
+
+describe('the month arrows and the booking limit', () => {
+  // Today 3 Dec 2026: the last bookable day is 3 Mar 2027.
+  const today = '2026-12-03'
+
+  it('stop at the month holding today', () => {
+    expect(canStepMonthBack('2026-12-20', today)).toBe(false)
+    expect(canStepMonthBack('2027-01-02', today)).toBe(true)
+  })
+
+  it('stop at the month holding the last bookable day', () => {
+    expect(lastBookableDay(today)).toBe('2027-03-03')
+    expect(canStepMonthForward('2027-02-10', today)).toBe(true)
+    expect(canStepMonthForward('2027-03-01', today)).toBe(false)
+  })
+
+  it('clampBookable pulls a day into today up to the last bookable day', () => {
+    expect(clampBookable('2026-11-30', today)).toBe(today)
+    expect(clampBookable('2026-12-20', today)).toBe('2026-12-20')
+    expect(clampBookable('2027-03-31', today)).toBe('2027-03-03')
+  })
+
+  it('stepping a month from a late day then clamping stays inside the range', () => {
+    expect(clampBookable(stepMonth('2027-02-28', 1), today)).toBe('2027-03-03')
+    expect(clampBookable(stepMonth('2027-01-02', -1), today)).toBe('2026-12-03')
+  })
+})
+
+describe('monthLabel and fullDayLabel', () => {
+  it('read like December 2026 and Thursday 3 December, the same on any device clock', () => {
+    expect(monthLabel('2026-12-03')).toBe('December 2026')
+    expect(monthLabel('2027-01-01')).toBe('January 2027')
+    expect(fullDayLabel('2026-12-03')).toBe('Thursday 3 December')
+    expect(fullDayLabel('2026-09-27')).toBe('Sunday 27 September')
+  })
+})
+
+describe('isYardDay', () => {
+  it('takes a real date and refuses anything else', () => {
+    expect(isYardDay('2026-12-03')).toBe(true)
+    expect(isYardDay('2028-02-29')).toBe(true)
+    for (const bad of ['', 'today', '2026-12-45', '2027-02-29', '2026-1-3', '2026-12-03x', '12-03-2026']) expect(isYardDay(bad)).toBe(false)
   })
 })

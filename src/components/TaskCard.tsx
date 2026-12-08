@@ -60,9 +60,10 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
   const me = useMe()
   const { colour, label } = urgency(task, now)
   const style = CARD[colour]
-  const asker = staffName(state.staff, task.createdBy, task.createdBy)
+  // Never a raw id on the card: anyone not in the list is Someone, as everywhere else. Only a known admin is Office (Phase 26).
+  const asker = staffName(state.staff, task.createdBy, 'Someone', me)
   const car = task.rego ? state.cars.find((c) => c.rego === task.rego) : undefined
-  const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, '') : ''
+  const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, '', me) : ''
   const timed = timedLabel(task, now)
   const finished = task.status === 'done' || task.status === 'cancelled'
 

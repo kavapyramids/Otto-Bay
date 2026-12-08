@@ -11,7 +11,7 @@ import type { Staff } from './types.ts'
 export interface CarNote {
   id: string
   body: string
-  /** The admin's carries " (KP)". */
+  /** The admin's is "Karlos (KP)" to the admin and "Office" to everyone else (Phase 26). */
   authorName: string
   /** ISO time. */
   createdAt: string
@@ -19,7 +19,7 @@ export interface CarNote {
   mine: boolean
   /** Paths in the car-note-photos bucket, oldest first. */
   photoPaths: string[]
-  /** Who added each photo, in the same order (the admin's carries " (KP)"). */
+  /** Who added each photo, in the same order (the admin as for authorName). */
   photoAddedBy: string[]
 }
 

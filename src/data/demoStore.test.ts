@@ -5,6 +5,7 @@ import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { ADMIN } from '../domain/fixtures.ts'
+import { OFFICE_NAME_PROBLEM } from '../domain/permissions.ts'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
 import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
@@ -968,6 +969,21 @@ describe('the demo admin (Phase 13)', () => {
     await expect(admin.setStaffActive(ADMIN.id, ADMIN.id, false)).rejects.toThrow(refused)
     await expect(admin.setWorkEmail(ADMIN.id, ADMIN.id, 'k@example.nz')).rejects.toThrow(refused)
     await expect(admin.addStaff('rj', { name: 'Kay', role: 'admin', email: 'kay@example.com' })).rejects.toThrow(refused)
+  })
+
+  it("a job the admin cancelled shows when it was cancelled in staff History, whose log has none of the admin's rows (Phase 26)", async () => {
+    const admin = adminStore()
+    const { taskId } = await admin.createTask('rosie', draft)
+    const later = createDemoStore(storage, () => new Date('2026-11-24T11:00:00'), { admin: true })
+    await later.cancelTask(ADMIN.id, taskId!)
+    const all = { since: null, before: null, type: null, askedBy: null, groomer: null, rego: null, flaggedOnly: false }
+    const row = (await later.loadHistory(all, 0, 'rj')).rows.find((r) => r.id === taskId)
+    expect(row?.at).toBe(new Date('2026-11-24T11:00:00').toISOString())
+  })
+
+  it('nobody else can be named Office, what staff see for the admin', async () => {
+    await expect(store.addStaff('rj', { name: 'Off-ice', role: 'sales', email: 'o@example.com' })).rejects.toThrow(OFFICE_NAME_PROBLEM)
+    await expect(store.updateStaff('rj', 'rosie', { name: 'office', role: 'sales' })).rejects.toThrow(OFFICE_NAME_PROBLEM)
   })
 
   it('Reset demo data is for RJ and the admin only', async () => {

@@ -364,8 +364,8 @@ describe('CarNotes', () => {
     })
 
     it('names who added the photos, each once', async () => {
-      setup({ notes: [note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg', 'n1/c.jpg'], photoAddedBy: ['Eyad', 'Karlos (KP)', 'Eyad'] })] })
-      expect(await screen.findByText('Photos by Eyad, Karlos (KP)')).toBeTruthy()
+      setup({ notes: [note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg', 'n1/c.jpg'], photoAddedBy: ['Eyad', 'Office', 'Eyad'] })] })
+      expect(await screen.findByText('Photos by Eyad, Office')).toBeTruthy()
     })
 
     it('a photo that fails waits for Retry or Skip, in words that fit a saved note', async () => {

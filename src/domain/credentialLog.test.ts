@@ -54,8 +54,10 @@ describe('credentialLines (sign-in changes on the History page, for managers)', 
     expect(new Set(lines.map((l) => l.id)).size).toBe(2)
   })
 
-  it('names the admin as KP shows it, and someone unknown as someone', () => {
+  it('names the admin as Karlos (KP) to the admin and Office to everyone else, and someone unknown as someone', () => {
     const log = [entry('pin_reset', ADMIN.id, 'gone', '2026-12-04T01:00:00Z')]
-    expect(credentialLines(log, STAFF)[0].text).toBe("Karlos (KP) reset someone's PIN")
+    expect(credentialLines(log, STAFF, ADMIN)[0].text).toBe("Karlos (KP) reset someone's PIN")
+    expect(credentialLines(log, STAFF, STAFF[0])[0].text).toBe("Office reset someone's PIN")
+    expect(credentialLines(log, STAFF)[0].text).toBe("Office reset someone's PIN")
   })
 })

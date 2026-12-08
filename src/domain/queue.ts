@@ -23,7 +23,9 @@ function checkLive(t: Task, now: Date): void {
     throw new Error(`This job is booked for ${format(parseISO(t.scheduledFor), 'EEEE d MMMM')}. It can't be started before then.`)
 }
 
-const nameOf = (staff: Staff[], id: string | null) => staffName(staff, id, 'Someone')
+/** A name in a refusal, as `viewerId` sees it (the admin is Office to staff). */
+const nameOf = (staff: Staff[], id: string | null, viewerId?: string) =>
+  staffName(staff, id, 'Someone', staff.find((s) => s.id === viewerId))
 const isActiveGroomer = (staff: Staff[], id: string) => staff.some((s) => s.id === id && s.role === 'groomer' && s.active)
 
 /** "For" must be an active groomer, or null for Any groomer. */
@@ -99,9 +101,9 @@ export function claimTask(tasks: Task[], staff: Staff[], groomerId: string, id: 
     tasks,
     id,
     (t) => {
-      if (t.status === 'in_progress') throw new Error(`${nameIs(nameOf(staff, t.assignedTo))} already on it.`)
+      if (t.status === 'in_progress') throw new Error(`${nameIs(nameOf(staff, t.assignedTo, groomerId))} already on it.`)
       if (t.status !== 'queued') throw new Error('This task is already over.')
-      if (t.assignedTo !== null) throw new Error(`That job is for ${nameOf(staff, t.assignedTo)}.`)
+      if (t.assignedTo !== null) throw new Error(`That job is for ${nameOf(staff, t.assignedTo, groomerId)}.`)
       checkLive(t, now)
     },
     { status: 'in_progress', assignedTo: groomerId, startedAt: now.toISOString() },

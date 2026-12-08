@@ -39,7 +39,7 @@ At Miles Toyota Christchurch Central the groomer is Eyad, with more groomers abl
 - **Reports (managers only):** jobs done, average wait and job time, jobs finished late, flags and "sorted it myself", for today, this week or the last 7 days, with breakdowns by job type, by who asked, by the hour the jobs came in and by groomer (jobs done and average job time).
 
 **For KP (the admin login)**
-- One extra login, **Admin (KP)**, made from the database and never from the app. It can do everything the other roles can, including taking and finishing jobs like a groomer, and lands on Office. Miles's staff never see it in a list or a report, and nobody can change it from the Staff page. Jobs it does show as "Karlos (KP)". It has no work email and no Forgot PIN. Karlos makes it with `scripts/create-admin.mjs --new` in his own terminal (run again without `--new` to set a new PIN).
+- One extra login, **Admin (KP)**, made from the database and never from the app. It can do everything the other roles can, including taking and finishing jobs like a groomer, and lands on Office. Other staff never see it in a list or a report, and nobody can change it from the Staff page. Staff never see what it did by name: its jobs, notes and alerts say "Office", and its own history entries are shown only to the admin login. It has no work email and no Forgot PIN. Karlos makes it with `scripts/create-admin.mjs --new` in his own terminal (run again without `--new` to set a new PIN).
 
 **For each groomer**
 - A phone-first **My jobs** page: **Now** (your current task), **Up next** (Any-groomer jobs first, then your own queue), **Done today** and your recent activity.

@@ -3,7 +3,7 @@ import { ADD_NEEDS_EMAIL } from '../../supabase/functions/manage-staff/logic.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
 import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
-import { displayName, can, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
@@ -153,6 +153,15 @@ export function createDemoStore(
     return staff
   }
 
+  /** The log as `staffId` may read it: without an admin's actions unless they are the admin (seenBy, as task_log's rules). */
+  const logFor = (state: AppState, staffId: string | undefined) => seenBy(state.log, state.staff, state.staff.find((s) => s.id === staffId))
+
+  /** The same for any staff id, as car_notes_for names people: the admin is Office to everyone else. */
+  const nameFor = (state: AppState, staffId: string) => {
+    const viewer = state.staff.find((s) => s.id === staffId)
+    return (id: string) => staffName(state.staff, id, 'Someone', viewer)
+  }
+
   function findStaff(state: AppState, staffId: string): Staff {
     const staff = state.staff.find((s) => s.id === staffId)
     if (!staff) throw new Error('Unknown staff member.')
@@ -234,7 +243,8 @@ export function createDemoStore(
   function feedbackFor(me: Staff, onlyMine: boolean): FeedbackItem[] {
     const state = read()
     const today = yardDate(now())
-    const name = (id: string) => displayName(state.staff.find((s) => s.id === id) ?? { name: 'Someone', role: 'sales' })
+    // Feedback keeps "Karlos (KP)" for everyone, as the feedback functions do: staff write to KP there on purpose (Phase 26).
+    const name = (id: string) => displayName(state.staff.find((s) => s.id === id) ?? { name: 'Someone', role: 'sales' }, { role: 'admin' })
     const visible = readFeedbackBook().items.filter(
       (f) => f.staffId === me.id || (readsFeedback(me) && !onlyMine && (f.staffId !== null || f.day < today)),
     )
@@ -524,16 +534,16 @@ export function createDemoStore(
       return creds.mySignInWays(staffId)
     },
 
-    async loadHistory(query, page) {
+    async loadHistory(query, page, staffId) {
       const state = read()
-      const rows = historyRows(state.tasks, state.log).filter((r) => matchesHistory(r, query))
+      const rows = historyRows(state.tasks, logFor(state, staffId), state.log).filter((r) => matchesHistory(r, query))
       const start = page * HISTORY_PAGE
       return { rows: rows.slice(start, start + HISTORY_PAGE), more: rows.length > start + HISTORY_PAGE }
     },
 
-    async carStatusLog(rego) {
-      return read()
-        .log.filter((e) => CAR_ACTIONS.includes(e.action) && e.rego === rego)
+    async carStatusLog(rego, staffId) {
+      return logFor(read(), staffId)
+        .filter((e) => CAR_ACTIONS.includes(e.action) && e.rego === rego)
         .reverse()
     },
 
@@ -664,10 +674,7 @@ export function createDemoStore(
         .filter((n) => n.rego === key)
         .sort((a, b) => b.at.localeCompare(a.at) || a.id.localeCompare(b.id))
         .map((n): CarNote => {
-          const name = (id: string) => {
-            const who = state.staff.find((s) => s.id === id)
-            return who ? displayName(who) : 'Someone'
-          }
+          const name = nameFor(state, staffId)
           const photos = notePhotos.get(n.id) ?? []
           return { id: n.id, body: n.body, authorName: name(n.staffId), createdAt: n.at, mine: n.staffId === staffId, photoPaths: photos.map((p) => p.path), photoAddedBy: photos.map((p) => name(p.by)) }
         })
