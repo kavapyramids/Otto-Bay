@@ -41,7 +41,8 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
   const bayName = draft.slots.find((b) => b.code === bay)?.name ?? ''
   const removed = removedBays(draft, s.id)
   const nose = s.facing === 'gate'
-  // A picked bay's row comes first in the panel and is scrolled into view, so on a phone it is never below the fold of the sheet.
+  // A picked bay's row comes first in the panel (first in the DOM, so Tab and screen readers reach it first) and is scrolled into view,
+  // so on a phone it is never below the fold of the sheet.
   const bayRow = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (bay) bayRow.current?.scrollIntoView?.({ block: 'nearest' })
@@ -49,6 +50,26 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
 
   return (
     <div className="grid gap-4">
+      {bay && (
+        <div ref={bayRow} className="grid grid-cols-[auto_1fr_auto] items-end gap-2">
+          <span className="flex min-h-11 items-center gap-1 whitespace-nowrap">
+            Bay <span className="font-mono font-semibold">{bay}</span>
+          </span>
+          <label className="grid gap-1">
+            <span className={HEAD}>Bay name</span>
+            <input
+              value={bayName}
+              maxLength={MAX_BAY_NAME}
+              placeholder="Optional"
+              autoComplete="off"
+              onChange={(e) => apply(setBayName(draft, bay, e.target.value), { coalesce: `bay-name:${bay}` })}
+            />
+          </label>
+          <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(removeBay(draft, bay), { guard: true })}>
+            Remove bay
+          </button>
+        </div>
+      )}
       <div className="grid grid-cols-[1fr_auto_auto] items-end gap-2">
         <label className="grid gap-1">
           <span className={HEAD}>Name</span>
@@ -109,26 +130,6 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
         </p>
       </div>
 
-      {bay && (
-        <div ref={bayRow} className="order-first grid grid-cols-[auto_1fr_auto] items-end gap-2">
-          <span className="flex min-h-11 items-center gap-1 whitespace-nowrap">
-            Bay <span className="font-mono font-semibold">{bay}</span>
-          </span>
-          <label className="grid gap-1">
-            <span className={HEAD}>Bay name</span>
-            <input
-              value={bayName}
-              maxLength={MAX_BAY_NAME}
-              placeholder="Optional"
-              autoComplete="off"
-              onChange={(e) => apply(setBayName(draft, bay, e.target.value), { coalesce: `bay-name:${bay}` })}
-            />
-          </label>
-          <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(removeBay(draft, bay), { guard: true })}>
-            Remove bay
-          </button>
-        </div>
-      )}
       {removed > 0 && (
         <div>
           <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(putBackBays(draft, s.id))}>

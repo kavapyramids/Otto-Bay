@@ -353,6 +353,16 @@ describe('YardEditor (Phase 25)', () => {
     expect(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ })).toBeTruthy()
   })
 
+  it("a picked bay's row comes first in the DOM, so Tab and a screen reader reach the Bay name box before the section's controls", async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }))
+    const bayName = screen.getByLabelText('Bay name')
+    for (const later of [screen.getByLabelText('Name'), screen.getByRole('button', { name: 'Remove section' })]) {
+      expect(bayName.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+  })
+
   it('a bay name with a macron vowel can be typed, shows on the map and saves', async () => {
     const user = userEvent.setup()
     await setup('tracy')
