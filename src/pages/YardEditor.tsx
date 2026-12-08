@@ -169,13 +169,13 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const shown = drag?.edit?.layout ?? draft
   const held = drag ? { id: drag.grab.id, refused: Boolean(drag.edit?.problem) } : null
   const heldSection = drag ? shown.sections.find((x) => x.id === drag.grab.id) : undefined
-  const readout = drag?.edit?.problem ?? (drag?.grab.kind === 'resize' && heldSection ? sizeWords(heldSection) : null)
+  const readout = !drag || !heldSection ? null : (drag.edit?.problem ?? (drag.grab.kind === 'resize' ? sizeWords(heldSection) : drag.edit ? null : `Drag ${heldSection.name} to move it.`))
   const outlines = (drawn: Drawn, fit: View) => (
     <SectionOutlines drawn={drawn} fit={fit} selected={selected} onSelect={(id) => pick(id)} held={held} onArrow={onArrow} keysHintId={keysHintId} />
   )
   // The handles of the selected section (or the one being resized); hidden while a whole section is dragged.
-  const handles = (drawn: Drawn, perPx: number) =>
-    drag?.grab.kind === 'move' ? null : <SizeHandles drawn={drawn} sectionId={drag?.grab.id ?? selected} perPx={perPx} />
+  const handles = (drawn: Drawn, view: View) =>
+    drag?.grab.kind === 'move' ? null : <SizeHandles drawn={drawn} sectionId={drag?.grab.id ?? selected} view={view} />
 
   return (
     <div className="flex h-dvh flex-col bg-surface">

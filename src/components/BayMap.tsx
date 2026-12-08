@@ -35,8 +35,8 @@ interface BayMapProps {
   fill?: boolean
   /** Extra drawing between the ground and the bays (the editor's section outlines), given the drawn layout and the fitted view. */
   underlay?: (drawn: Drawn, fit: View) => ReactNode
-  /** Extra drawing over everything (the editor's size handles), given the drawn layout and how many map units one screen pixel is. */
-  overlay?: (drawn: Drawn, perPx: number) => ReactNode
+  /** Screen controls over the map (the editor's size handles), given the drawn layout and the view; placed in % of the map's box. */
+  overlay?: (drawn: Drawn, view: View) => ReactNode
   /** The layout editor: every section is drawn exactly where it is stored, with no pulling in (Phase 28). */
   exact?: boolean
   /** While a drag previews a changed layout, the view still fits this one, so the map does not rescale under the finger. */
@@ -61,13 +61,12 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   )
 
   // The box's shape (width over height); the view is always this shape so the yard is never stretched.
-  const [size, setSize] = useState({ w: bounds.w, h: bounds.h })
-  const aspect = size.w / size.h
+  const [aspect, setAspect] = useState(bounds.w / bounds.h)
   useLayoutEffect(() => {
     const el = box.current
     if (!el) return
     const measure = () => {
-      if (el.clientWidth > 0 && el.clientHeight > 0) setSize((was) => (was.w === el.clientWidth && was.h === el.clientHeight ? was : { w: el.clientWidth, h: el.clientHeight }))
+      if (el.clientWidth > 0 && el.clientHeight > 0) setAspect(el.clientWidth / el.clientHeight)
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return
@@ -193,7 +192,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         style={fill ? { touchAction: touchActionFor(zoomed) } : { touchAction: touchActionFor(zoomed), aspectRatio: bounds.w / bounds.h }}
         className={
           fill
-            ? 'size-full overflow-hidden bg-surface-alt select-none'
+            ? 'relative size-full overflow-hidden bg-surface-alt select-none'
             : 'max-h-[calc(100dvh-26rem)] min-h-48 w-full overflow-hidden sm:max-h-[calc(100dvh-24rem)] rounded-md border border-line bg-surface-alt select-none'
         }
       >
@@ -221,8 +220,8 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
               <rect x={ring.x - 1.6} y={ring.y - 1.6} width={ring.w + 3.2} height={ring.h + 3.2} rx={4.6} stroke="var(--lot-select)" strokeWidth={2.6} />
             </g>
           )}
-          {overlay?.(drawn, current.w / size.w)}
         </svg>
+        {overlay?.(drawn, current)}
       </div>
       {fill ? <div className="absolute bottom-3 left-3 z-10 rounded-sm shadow-md lg:right-3 lg:bottom-4 lg:left-auto">{zoomButtons}</div> : (
         <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">

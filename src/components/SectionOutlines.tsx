@@ -88,32 +88,31 @@ export default function SectionOutlines({ drawn, fit, selected, onSelect, held =
   )
 }
 
-/** A size handle is at least this many screen pixels square, at any zoom (WCAG target size, and a thumb). */
-export const HANDLE_PX = 44
+/** A size handle is this many screen pixels square, at any zoom (WCAG target size, and a thumb). */
+const HANDLE_PX = 44
 
 /**
- * The selected section's two size handles (Phase 28), drawn over the bays: one on the end of its rows (x) and one on its bottom (y).
- * Each is a 44 px target with a smaller pill inside, the same size on screen at any zoom. Pointer only: the keyboard uses Shift and
- * the arrow keys on the section, so the handles are hidden from screen readers.
+ * The selected section's two size handles (Phase 28), over the map: one on the end of its rows (x) and one on its bottom (y).
+ * Plain boxes over the map's box, placed in % of the view, so each is 44 px on screen at any zoom, with a smaller pill inside.
+ * Pointer only: the keyboard uses Shift and the arrow keys on the section, so the handles are hidden from screen readers.
  */
-export function SizeHandles({ drawn, sectionId, perPx }: { drawn: Drawn; sectionId: string | null; perPx: number }) {
+export function SizeHandles({ drawn, sectionId, view }: { drawn: Drawn; sectionId: string | null; view: View }) {
   const b = drawn.blocks.find((x) => x.key === sectionId)
   if (!b?.section) return null
-  const hit = HANDLE_PX * perPx
-  const long = 30 * perPx
-  const short = 14 * perPx
   const spots = [
-    { axis: 'x', cx: b.x + b.w + PAD, cy: b.y + b.h / 2, w: short, h: long },
-    { axis: 'y', cx: b.x + b.w / 2, cy: b.y + b.h + PAD, w: long, h: short },
+    { axis: 'x', cx: b.x + b.w + PAD, cy: b.y + b.h / 2, pill: 'h-8 w-4', cursor: 'cursor-ew-resize' },
+    { axis: 'y', cx: b.x + b.w / 2, cy: b.y + b.h + PAD, pill: 'h-4 w-8', cursor: 'cursor-ns-resize' },
   ]
-  return (
-    <g aria-hidden>
-      {spots.map(({ axis, cx, cy, w, h }) => (
-        <g key={axis} data-handle={axis} data-for={b.key} style={{ touchAction: 'none', cursor: axis === 'x' ? 'ew-resize' : 'ns-resize' }}>
-          <rect x={cx - hit / 2} y={cy - hit / 2} width={hit} height={hit} fill="transparent" />
-          <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={Math.min(w, h) / 2} fill="var(--lot-select)" stroke="var(--lot-halo)" strokeWidth={2.5 * perPx} />
-        </g>
-      ))}
-    </g>
-  )
+  return spots.map(({ axis, cx, cy, pill, cursor }) => (
+    <div
+      key={axis}
+      aria-hidden
+      data-handle={axis}
+      data-for={b.key}
+      className={`absolute grid -translate-x-1/2 -translate-y-1/2 touch-none place-items-center ${cursor}`}
+      style={{ left: `${((cx - view.x) / view.w) * 100}%`, top: `${((cy - view.y) / view.h) * 100}%`, width: HANDLE_PX, height: HANDLE_PX }}
+    >
+      <span className={`${pill} rounded-full border-2 border-(--lot-halo) bg-(--lot-select) shadow-sm`} />
+    </div>
+  ))
 }

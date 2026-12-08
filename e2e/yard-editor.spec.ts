@@ -97,11 +97,11 @@ test('select a section, add a row with Shift and an arrow, see the lot change; U
   await expect(page.getByRole('button', { name: 'More rows' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Move left one bay' })).toHaveCount(0)
   await page.keyboard.press('Shift+ArrowDown')
-  await expect(page.getByText('3 rows of 4 bays')).toBeVisible()
+  await expect(page.getByText('3 rows of 4 bays', { exact: true })).toBeVisible()
   expect(await bays(page).count()).toBeGreaterThan(before)
 
   await undo(page).click()
-  await expect(page.getByText('2 rows of 4 bays')).toBeVisible()
+  await expect(page.getByText('2 rows of 4 bays', { exact: true })).toBeVisible()
   await expect(bays(page)).toHaveCount(before)
 
   // The fence is one bay to the left: moving onto it is refused and changes nothing.
@@ -118,14 +118,14 @@ test('select a section, add a row with Shift and an arrow, see the lot change; U
   await expect(page.getByRole('heading', { name: 'Yards' })).toBeVisible()
   await page.getByRole('link', { name: 'Edit layout' }).click()
   await pickSection(page, /^Middle rows section/)
-  await expect(page.getByText('3 rows of 4 bays')).toBeVisible()
+  await expect(page.getByText('3 rows of 4 bays', { exact: true })).toBeVisible()
 })
 
 test('leaving with unsaved changes asks first', async ({ page }) => {
   await openEditor(page, 'RJ')
   await pickSection(page, /^Middle rows section/)
   await page.keyboard.press('Shift+ArrowRight')
-  await expect(page.getByText('2 rows of 5 bays')).toBeVisible()
+  await expect(page.getByText('2 rows of 5 bays', { exact: true })).toBeVisible()
   await page.getByRole('link', { name: 'Close' }).click()
   await expect(page.getByText('Leave without saving?')).toBeVisible()
   await page.getByRole('button', { name: 'Keep editing' }).click()
@@ -140,7 +140,7 @@ test('a change that would strand a car is refused and links to the car', async (
   await page.goto('/yards/edit?yard=st-david')
   await pickSection(page, /^Middle rows section/)
   await page.keyboard.press('Shift+ArrowUp')
-  await expect(page.getByText('2 rows of 3 bays')).toBeVisible()
+  await expect(page.getByText('2 rows of 3 bays', { exact: true })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Open GBA525' })).toBeVisible()
 })
 
@@ -198,9 +198,9 @@ test.describe('dragging sections (Phase 28)', () => {
         await expect(page.locator('[data-readout]')).toHaveText('3 rows of 4 bays')
       },
     })
-    await expect(page.getByText('3 rows of 4 bays')).toBeVisible()
+    await expect(page.getByText('3 rows of 4 bays', { exact: true })).toBeVisible()
     await undo(page).click()
-    await expect(page.getByText('2 rows of 4 bays')).toBeVisible()
+    await expect(page.getByText('2 rows of 4 bays', { exact: true })).toBeVisible()
     await expect(undo(page)).toBeDisabled()
   })
 })

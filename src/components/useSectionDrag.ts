@@ -25,6 +25,8 @@ interface Press {
   timer: ReturnType<typeof setTimeout> | undefined
   /** The held section's place and size last shown, so the preview redraws only when it snaps to somewhere new. */
   shown: string
+  /** The change a drop now would make (kept here too: the drop must not wait for a render). */
+  edit: Edit | null
 }
 
 /** What is under the pointer: a size handle, a section's outline or name chip, or one of its bays. */
@@ -68,9 +70,9 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
   const press = useRef<Press | null>(null)
   const swallow = useRef(false)
   const [drag, setDrag] = useState<Drag | null>(null)
-  const latest = useRef({ draft, cars, onDrop, drag })
+  const latest = useRef({ draft, cars, onDrop })
   useEffect(() => {
-    latest.current = { draft, cars, onDrop, drag }
+    latest.current = { draft, cars, onDrop }
   })
 
   const stop = () => {
@@ -104,7 +106,7 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
     const grab = grabAt(e.target, latest.current.draft)
     if (!grab) return
     const touch = e.pointerType === 'touch'
-    const p: Press = { pointerId: e.pointerId, touch, x: e.clientX, y: e.clientY, grab, scale: unitsPerPx(wrap.current), live: false, timer: undefined, shown: '' }
+    const p: Press = { pointerId: e.pointerId, touch, x: e.clientX, y: e.clientY, grab, scale: unitsPerPx(wrap.current), live: false, timer: undefined, shown: '', edit: null }
     press.current = p
     if (grab.kind === 'resize') e.stopPropagation()
     else if (touch)
@@ -134,6 +136,7 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
     const at = where(edit, p.grab.id)
     if (at === p.shown) return
     p.shown = at
+    p.edit = edit
     setDrag({ grab: p.grab, edit })
   }
 
@@ -144,8 +147,7 @@ export function useSectionDrag(draft: YardLayout, cars: Car[], onDrop: (drag: Dr
       // The click a drag ends with must not pick a bay or a section.
       swallow.current = true
       setTimeout(() => (swallow.current = false), 0)
-      const now = latest.current.drag
-      if (now) latest.current.onDrop(now)
+      latest.current.onDrop({ grab: p.grab, edit: p.edit })
     }
     stop()
   }
