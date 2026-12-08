@@ -8,7 +8,8 @@
 --    - No two bays in one yard share a name, in any case. Another yard may use it.
 --    - A name can't be the code of another bay in the same yard, in any case (its own code is fine).
 -- 2. save_yard_layout saves the name and lets sales save too: every active staff role now (it was groomer, manager,
---    gm and admin). Who may add or move cars (save_car) does not change.
+--    gm and admin). Who may add or move cars (save_car) does not change. A bay sent with no "name" key (an app tab
+--    opened before this release) keeps its saved name, so an old tab can't wipe them; "name": null or "" clears it.
 -- Rollback: alter table public.slots drop column name (drops its rules too), then run the save_yard_layout definition
 -- from 20261203000100_admin_role.sql again.
 set local lock_timeout = '5s';
@@ -49,7 +50,9 @@ begin
     select * from jsonb_to_recordset(p_sections)
       as s(id uuid, name text, prefix text, row_count smallint, bays_per_row smallint, facing public.facing, x integer, y integer);
   create temp table pg_temp.new_slots on commit drop as
-    select * from jsonb_to_recordset(p_slots) as b(code text, x integer, y integer, vertical boolean, section_id uuid, name text);
+    select b.*, e ? 'name' as has_name
+    from jsonb_array_elements(p_slots) e,
+         jsonb_to_record(e) as b(code text, x integer, y integer, vertical boolean, section_id uuid, name text);
 
   if exists (select 1 from pg_temp.new_sections where id is null)
      or exists (select 1 from pg_temp.new_slots where code is null or code !~ '^[A-Z][0-9]{0,2}-[0-9]{1,2}$' or x is null or y is null or vertical is null) then
@@ -65,7 +68,11 @@ begin
     raise exception 'That layout is not valid.';
   end if;
 
-  -- Bay names: NFKC, spaces trimmed, empty is none; then the rules in the header, in the app's order.
+  -- Bay names: a bay with no "name" key keeps its saved one; then NFKC, spaces trimmed, empty is none; then the rules
+  -- in the header, in the app's order, over every name the yard will have (kept ones too).
+  update pg_temp.new_slots n set name = s.name
+  from public.slots s
+  where not n.has_name and s.yard_id = p_yard and s.code = n.code;
   update pg_temp.new_slots set name = nullif(trim(normalize(name, NFKC)), '') where name is not null;
   if exists (select 1 from pg_temp.new_slots where length(name) > 10) then
     raise exception 'A bay name can be at most 10 characters.';

@@ -24,13 +24,17 @@ begin
 end $$;
 
 -- The save_yard_layout call that saves p_yard as it is now, with the bay names in p_names (code -> name; a bay not
--- listed has no name) and without the bay p_drop. Built as the test owner, so the caller only runs the call.
-create function pg_temp.save_sql(p_yard text, p_names jsonb, p_drop text default null) returns text language sql as $$
+-- listed is sent with "name": null) and without the bay p_drop. The bays in p_keep, or every bay when p_names is null,
+-- are sent with no "name" key at all, as an app from before Phase 28 does. Built as the test owner, so the caller
+-- only runs the call.
+create function pg_temp.save_sql(p_yard text, p_names jsonb, p_drop text default null, p_keep text[] default '{}')
+returns text language sql as $$
   select format('select public.save_yard_layout(%L, %L, %L::jsonb, %L::jsonb)', p_yard,
     (select name from public.yards where id = p_yard),
     (select coalesce(jsonb_agg(to_jsonb(s) - 'yard_id'), '[]') from public.sections s where s.yard_id = p_yard),
-    (select coalesce(jsonb_agg(jsonb_build_object('code', code, 'x', x, 'y', y, 'vertical', vertical,
-                                                  'section_id', section_id, 'name', p_names ->> code)), '[]')
+    (select coalesce(jsonb_agg(jsonb_build_object('code', code, 'x', x, 'y', y, 'vertical', vertical, 'section_id', section_id)
+                               || case when p_names is null or code = any (p_keep) then '{}'::jsonb
+                                       else jsonb_build_object('name', p_names ->> code) end), '[]')
      from public.slots where yard_id = p_yard and code is distinct from p_drop));
 $$;
 
@@ -130,6 +134,27 @@ select is(pg_temp.bay_name('st-david', 'M1-1'), 'Wash', 'saved as plain letters'
 select is(pg_temp.bay_name('st-david', 'M1-2'), 'Dry', 'no-break spaces round a name are trimmed');
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Bay 7 - A"}')),
   'ok', 'letters, numbers, spaces and hyphens are fine');
+
+-- 6b. An app from before Phase 28 sends no "name" key: each bay keeps its saved name. A null name clears it. -------
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-1": "Wash", "M1-2": "Dry"}')),
+  'ok', 'two names');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', null)),
+  'ok', 'a save with no name keys works');
+select is(pg_temp.bay_name('st-david', 'M1-1'), 'Wash', 'a bay sent with no name key keeps its name');
+select is(pg_temp.bay_name('st-david', 'M1-2'), 'Dry', 'and so does every other one');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-2": "Rinse"}', null, '{M1-1}')),
+  'ok', 'some bays sent with no name key, others with one');
+select is(pg_temp.bay_name('st-david', 'M1-1'), 'Wash', 'the bay with no name key keeps its name');
+select is(pg_temp.bay_name('st-david', 'M1-2'), 'Rinse', 'the bay with a name key gets the new name');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-2": "wASH"}', null, '{M1-1}')),
+  'P0001: Another bay in this yard is already called Wash.', 'a kept name still counts: another bay can''t take it');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', pg_temp.save_sql('st-david', '{"M1-2": "M1-1"}', null, '{M1-1}')),
+  'P0001: Another bay in this yard has the code M1-1. Pick another name.', 'and the code rule still runs with kept names');
+select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001',
+    pg_temp.save_sql('st-david', jsonb_build_object('M1-1', null, 'M1-2', 'Rinse'))),
+  'ok', 'a name key that is null');
+select is(pg_temp.bay_name('st-david', 'M1-1'), null, 'clears the name');
+select is(pg_temp.bay_name('st-david', 'M1-2'), 'Rinse', 'and leaves the others as sent');
 
 -- 7. Who may save: still never a signed-out caller or a turned-off login. --------------------------------------------
 select is(pg_temp.try_as('28280000-0000-4000-8000-0000000000ff', pg_temp.save_sql('st-david', '{}')),
