@@ -18,6 +18,8 @@ begin
     return sqlstate || ': ' || sqlerrm;
   end;
   execute 'reset role';
+  -- save_yard_layout's work tables go at commit; this test saves many times in one transaction, so drop them here.
+  drop table if exists pg_temp.new_sections, pg_temp.new_slots;
   return 'ok';
 end $$;
 

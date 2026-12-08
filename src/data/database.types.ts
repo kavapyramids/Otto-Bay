@@ -211,14 +211,14 @@ isOneToOne: false
                   ]
                 },"slots": {
                   Row: {
-                    "code": string,"section_id": string | null,"vertical": boolean,"x": number,"y": number,"yard_id": string
+                    "code": string,"name": string | null,"section_id": string | null,"vertical": boolean,"x": number,"y": number,"yard_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "code": string,"section_id"?: string | null,"vertical": boolean,"x": number,"y": number,"yard_id": string
+                    "code": string,"name"?: string | null,"section_id"?: string | null,"vertical": boolean,"x": number,"y": number,"yard_id": string
                   }
                   Update: {
-                    "code"?: string,"section_id"?: string | null,"vertical"?: boolean,"x"?: number,"y"?: number,"yard_id"?: string
+                    "code"?: string,"name"?: string | null,"section_id"?: string | null,"vertical"?: boolean,"x"?: number,"y"?: number,"yard_id"?: string
                   }
                   Relationships: [
                     {
