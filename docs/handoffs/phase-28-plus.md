@@ -35,6 +35,7 @@ Decided, except where marked "to confirm".
 Order changed by Karlos on 8 Dec 2026: Phase 28 is item 1 (in progress, `phase-28.md`); item 4 (the dev-server copy with a real database and working sign-in, a 'live-like' site to test on before anything goes to live) is next as Phase 29, ahead of items 2 and 3.
 
 ### 1. Map editor rework
+**Built and reviewed 8 Dec 2026 (branch `phase-28`, tip `93cc5b0`); NOT done: not pushed, no PR, nothing live. Waiting for Karlos's test on the dev server's test copy and his OK to push.** What was built, the checks, the reviews and the live steps: `phase-28.md`.
 His words: no "More" button, "show everything all at once so people can see it"; "zoom out, zoom in, scroll across the map and adjust everything"; "make each section smaller or bigger"; "make things draggable and move around, make it more dynamic. Instead of having all of these buttons"; "click and drag or touch and drag, touch and hold".
 - Tapping an empty bay in the editor stays as it is now ("It looks good").
 - Tapping an empty bay on the map pops up an option to add a car, listing all cars, because a car already in the yard may be moved there.
@@ -56,6 +57,7 @@ His words: "2 types of site on the dev server, one with the demo site and one wi
 Carried from Phase 26: staff boards update and push says "Office", but there is no banner or chime. Needs a design that does not leak the admin's name.
 
 ### 6. Carried limits from Phase 26 (revisit when relevant)
+- Phase 28 adds its own known limits (touch on real iPhones and iPads, long names, old tabs, no save limit, History does not say what changed in a save): see "Known limits and things to check by hand" in `phase-28.md`.
 - The "nobody named Office" rule can be dodged with invisible or look-alike characters.
 - Staff can read ping times.
 - The admin's name is hidden, not secret (ids stay readable in the database).
@@ -74,6 +76,7 @@ Native apps: the Phase 19 plan in `loop-phases-12-19.md`, on standby, followed b
 - Confirm the Auth hook (`public.refuse_password_sign_in`) is still on in the dashboard.
 
 ### Open small questions (from the session notes)
+- **Phase 28, for Karlos after his test:** allow macrons in bay names (accented letters are refused for now)? Free gaps between sections on the Map (no squeezing, plus a one-off migration; costed at half a day to a day)? A limit on how often a layout can be saved, and a "what changed" line in History, now that every role can edit?
 - Answered 8 Dec 2026 (see item 1 and `phase-28.md`): the editor's empty-bay tap stays as now (selects the section and marks the bay); one bay per drag step is the advisor's default; "Add photo" stays on cars that have left the yard.
 - Hide "Reset PIN" for someone with no PIN (item 2).
 - Should the daily sign-in caps also cover email and PIN, and Change PIN (item 2)?

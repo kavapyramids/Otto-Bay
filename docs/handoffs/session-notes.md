@@ -2,6 +2,17 @@
 
 The running record for Karlos and whoever picks up the work next. Updated at the end of every phase, and whenever Karlos decides something. The phase handoffs (`phase-<n>.md`) hold the detail; this file holds what must not be lost. Last updated 8 Dec 2026, after Phase 26 went live (see "8 Dec 2026, end of the chat" and its "Live state", which are the newest and win; the section is a fresh-chat brief written before the merge, and its Phase 26 lines are updated here); before that, 8 Dec 2026, end of Phase 26's build, for a fresh chat; before that, 8 Dec 2026 with Phase 27 live and the no-testing-on-live rule (see "8 Dec 2026: Phase 27 is live"); before that, 4 Dec 2026, with Karlos's Phase 27 decisions (see "4 Dec 2026, later"); before that, after Phase 24 went live and the Phase 25 PR opened (see "4 Dec 2026"). Before that: 3 Dec 2026, after Phase 23 went live (see "UPDATE OF 3 DEC 2026, after Phase 23"; his second message that day is in "Karlos, 3 Dec 2026"); the older state below is as of 2 Dec 2026, after Phases 20 to 22 went live (`main` at `ebac8db`) ("UPDATE OF 2 DEC 2026" is newest, then "UPDATE OF 1 DEC 2026", then "STATE AT 29 NOV 2026"; older sections are history): Phases 1 to 17, the emailed sign-in code (PR #21), the Ottobay rebrand (PRs #22, #23, #25) and the header fix (PR #29) merged and live; the admin login is waiting on Karlos running `create-admin.mjs --new`; Phase 16 (car damage notes) is live and switched on since 1 Dec but untested on live (no cars on the board); Phase 17 is done and live; next is Phase 18 after Karlos compacts.
 
+## 8 Dec 2026, later: Phase 28 built, waiting for Karlos (newest)
+- **State:** Phase 28 (the map editor rework) is built and reviewed on the local branch `phase-28` (worktree `.claude/worktrees/phase-28`), tip `93cc5b0`. **Not pushed, no PR, nothing live.** A test copy of it runs on the dev server on port 3028, in demo mode (browser storage only). Detail, checks, reviews, known limits and the live steps: `phase-28.md`; screenshots in `docs/handoffs/screens/phase-28/`.
+- **Karlos's decisions today (8 Dec 2026):**
+  - Every role edits the yard layout, sales included. Only groomers and the admin add or move cars; others send a job asking for the move.
+  - The move arrows and the plus and minus steppers are gone; dragging moves and resizes.
+  - Bay names are at most 10 characters, and no two bays in a yard share a name.
+  - Photos belong to the car, not the yard, so "Add photo" stays on cars that have left the yard.
+  - The dev-server copy with a real sign-in (a "live-like" test site) is **Phase 29**, ahead of the sign-in tidy.
+  - Work emails go in through the Staff page as the admin, not by hand in Supabase.
+- **Next step:** Karlos tests the editor and the Map pop-up on the test copy, then gives his OK to push and open the PR. Open questions for him are in `phase-28-plus.md` (macrons in bay names, free gaps on the Map, a save limit and a "what changed" line in History).
+
 ## 8 Dec 2026, end of the chat: where things stand for a fresh chat (newest; where it differs from anything below, this wins)
 Karlos is moving to a new chat because this one is too long. Read this section, then `loop-advisor-fable.md` (its "Where we are" now points here) and `phase-28-plus.md`.
 
