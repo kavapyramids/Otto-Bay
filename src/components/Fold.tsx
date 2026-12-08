@@ -36,7 +36,8 @@ interface FoldProps {
   forceOpen?: boolean
   /** The title's heading level: h2, or h3 when the fold sits under another section. */
   level?: 'h2' | 'h3'
-  children: ReactNode
+  /** A function gets whether the section is open, for content that should load only once it has been opened. */
+  children: ReactNode | ((open: boolean) => ReactNode)
 }
 
 export default function Fold({ id, person = '', title, count, summary, defaultOpen = false, forceOpen = false, level: Heading = 'h2', children }: FoldProps) {
@@ -66,7 +67,7 @@ export default function Fold({ id, person = '', title, count, summary, defaultOp
         {summary && !open && <span className="min-w-0 flex-1 truncate text-sm text-ink-muted">{summary}</span>}
         <ChevronDown aria-hidden className={`ml-auto size-5 shrink-0 text-ink-muted transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
       </summary>
-      <div className="space-y-3 px-4 pb-4">{children}</div>
+      <div className="space-y-3 px-4 pb-4">{typeof children === 'function' ? children(open) : children}</div>
     </details>
   )
 }
