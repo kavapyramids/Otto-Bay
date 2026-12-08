@@ -243,13 +243,17 @@ refresh() {
   git -C "$APP" rev-parse -q --verify "origin/$br^{commit}" >/dev/null || die "no branch $br in the checks repo (push it there first)"
   git -C "$APP" reset -q --hard "origin/$br"
   git -C "$APP" clean -qfd
+  # Carry on with the branch's own copy of this script, so a change to it takes effect in this same refresh.
+  if [ -z "${LIVELIKE_CHECKED_OUT:-}" ] && [ -f "$APP/scripts/livelike.sh" ]; then
+    LIVELIKE_CHECKED_OUT=1 exec bash "$APP/scripts/livelike.sh" refresh "$br"
+  fi
   patch_config
   guard_clone
   start_stack
   stack_env
   deps
   if [ -s "$LOGINS" ]; then
-    sb migration up --local || { echo "The migrations did not apply cleanly; resetting the data."; reset_data; }
+    sb migration up || { echo "The migrations did not apply cleanly; resetting the data."; reset_data; }
   else
     reset_data
   fi
