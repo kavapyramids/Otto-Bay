@@ -31,6 +31,11 @@ export function pickDataSource(env: Env): DataSource {
   return hasKeys ? 'supabase' : 'demo'
 }
 
+/** The build value `same-origin` means "the address this page was opened on" (the live-like test copy proxies the API there). Anything else, including empty, is returned unchanged. */
+export function apiUrl(url: string, origin: string): string {
+  return url === 'same-origin' ? origin : url
+}
+
 /** One name on the sign-in picker. `id` is what signIn takes: the staff id (demo) or the login (rj, rosie2). */
 export interface SignInPerson {
   id: string
@@ -341,7 +346,7 @@ export function defaultBackend(): Backend {
     const store = createDemoStore(localStorage, () => new Date(), { admin: demoAdmin(env, location.search) })
     backend = { source, store, auth: demoAuth(store, store.logins) }
   } else {
-    const db = createClient<Database>(env.VITE_SUPABASE_URL!, env.VITE_SUPABASE_PUBLISHABLE_KEY!)
+    const db = createClient<Database>(apiUrl(env.VITE_SUPABASE_URL!, location.origin), env.VITE_SUPABASE_PUBLISHABLE_KEY!)
     backend = { source, store: createSupabaseStore(db), auth: pinAuth(db) }
   }
   return backend

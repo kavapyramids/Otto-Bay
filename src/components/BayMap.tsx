@@ -1,7 +1,7 @@
 import { Maximize2, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
-import { centerOn, clampView, dragPans, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, touchActionFor, zoomAt, type Fit, type View } from '../lib/mapZoom.ts'
+import { centerOn, clampView, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, stepZoom, type Fit, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
 import LotBays from './LotBays.tsx'
@@ -46,10 +46,7 @@ interface BayMapProps {
   exact?: boolean
   /** While a drag previews a changed layout, the view still fits this one, so the map does not rescale under the finger. */
   frame?: { slots: Slot[]; sections: Section[] }
-  /**
-   * The layout editor (Phase 28): one pointer pans at any zoom (the page has nothing to scroll), and the view can go past the yard's
-   * edges into spare room (ROOM), to drag sections clear of the others.
-   */
+  /** The layout editor (Phase 28): the view can go past the yard's edges into spare room (ROOM), to drag sections clear of the others. */
   roam?: boolean
   /** Filled with a way to pan the view by a share of its size, for the editor's edge auto-pan while a section is carried. */
   panRef?: RefObject<((dfx: number, dfy: number) => void) | null>
@@ -61,7 +58,8 @@ interface BayMapProps {
  * One yard drawn as a lot (Phase 25): a slab with painted bays, each parked car seen from above in its own paint. Used by the yard
  * maps and the layout editor's preview, so the preview matches the real map. The whole yard fits its box both ways; pinch, drag,
  * Ctrl + wheel and the - / + / Whole yard buttons change the SVG viewBox only (the page never zooms or scrolls sideways).
- * Not zoomed in, one finger and a plain wheel scroll the page; zoomed in, one finger pans the map.
+ * One finger (or a mouse drag) pans the map at every zoom, a little past each edge (Phase 29); a plain wheel scrolls the page, and so
+ * does a finger anywhere off the map (the Map page's box is kept well short of the screen's height).
  */
 export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, children, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard }: BayMapProps) {
   const drawn = useMemo(() => drawLayout(slots, sections, !exact), [slots, sections, exact])
@@ -92,16 +90,16 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
 
   const fit: Fit = useMemo(() => {
     const whole = !size ? fitView(bounds, bounds.w / bounds.h) : fill ? fitViewAbove(bounds, size.w, size.h, FILL_ROOM) : fitView(bounds, size.w / size.h)
-    return roam ? { ...whole, room: ROOM } : whole
+    return roam ? { ...whole, room: ROOM } : { ...whole, keep: bounds }
   }, [bounds, size, fill, roam])
   // The view fits a layout other than the one drawn (the editor holds it still after a drop): "Whole yard" then fits the drawn one.
   const held = framed !== null && (framed.x !== drawn.bounds.x || framed.y !== drawn.bounds.y || framed.w !== drawn.bounds.w || framed.h !== drawn.bounds.h)
-  // null means Fit. Anything else is clamped to the current fit, so a resized box never leaves a stale view.
+  // null means Fit, and follows the box as it is resized. Anything else is clamped to the current fit, so a resized box never leaves a stale view.
   const [view, setView] = useState<View | null>(null)
   const current = view ? clampView(view, fit) : fit
   const zoom = fit.w / current.w
   const update = useCallback(
-    (next: (v: View) => View) =>
+    (next: (v: View) => View | null) =>
       setView((v) => {
         const base = v ? clampView(v, fit) : fit
         const moved = next(base)
@@ -110,29 +108,31 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
       }),
     [fit],
   )
-  const zoomBy = (factor: number) => update((v) => zoomAt(v, fit, factor, 0.5, 0.5))
+  const zoomBy = (factor: number) => update((v) => stepZoom(v, fit, factor, 0.5, 0.5))
 
   const zoomed = isZoomed(current, fit)
-  const pans = dragPans(zoomed, roam)
-  const whole = roam ? isFit(current, fit) && !held : !zoomed
+  const whole = isFit(current, fit) && !held
 
-  const gestures = useMapGestures(box, fit, pans, update)
+  const gestures = useMapGestures(box, fit, update)
   useEffect(() => {
     if (panRef) panRef.current = (dfx, dfy) => update((v) => panBy(v, fit, dfx, dfy))
   }, [panRef, update, fit])
 
   // A bay picked by a search link is panned into view if it is off screen (never zoomed). A tap is on a bay already in view.
-  const latest = useRef({ drawn, update })
+  const latest = useRef({ drawn, update, fit })
   useEffect(() => {
-    latest.current = { drawn, update }
+    latest.current = { drawn, update, fit }
   })
+  const measured = size !== null
+  const pickedDrawn = drawn.bays.some((x) => x.slot.code === picked)
   useEffect(() => {
-    const { drawn: now, update: up } = latest.current
+    const { drawn: now, update: up, fit: f } = latest.current
     const b = now.bays.find((x) => x.slot.code === picked)
     if (!b) return
-    up((v) => (showsRect(v, b, PAD) ? v : centerOn(v, fit, b.x + b.w / 2, b.y + b.h / 2, 0.5, 0.5, 1)))
-    // Again when the fit changes: the first real measurement of the box, and a rotation.
-  }, [picked, fit])
+    up((v) => (showsRect(v, b, PAD) ? v : centerOn(v, f, b.x + b.w / 2, b.y + b.h / 2, 0.5, 0.5, 1)))
+    // Again once the box is first measured and once the bay is first drawn, but not on every resize (a rotation, the phone's
+    // address bar folding away): that would pull the map back to the bay in the middle of a pan.
+  }, [picked, measured, pickedDrawn])
 
   // Keyboard: the map is one tab stop (roving tabindex). `active` is the bay that holds it: the last one focused or clicked.
   // Arrow keys go by where the bays are drawn, not where they are stored.
@@ -216,8 +216,8 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         ref={box}
         data-map
         {...gestures}
-        // pan-y at Fit: one finger scrolls the page. Zoomed in (or in the editor) the map owns the touch (it pans, two fingers pinch).
-        style={fill ? { touchAction: touchActionFor(pans) } : { touchAction: touchActionFor(pans), aspectRatio: bounds.w / bounds.h }}
+        // The map owns every touch on it: one finger pans, two pinch. The page scrolls from anywhere off the map.
+        style={fill ? { touchAction: 'none' } : { touchAction: 'none', aspectRatio: bounds.w / bounds.h }}
         className={
           fill
             ? 'relative size-full overflow-hidden bg-surface-alt select-none'

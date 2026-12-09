@@ -39,7 +39,7 @@ describe('a mouse press that never heard its pointerup (Phase 28)', () => {
 describe('a second finger and the map underneath (Phase 28)', () => {
   const FIT = { x: 0, y: 0, w: 100, h: 100, room: 1 }
   let view: View = FIT
-  const update = (next: (v: View) => View) => (view = next(view))
+  const update = (next: (v: View) => View | null) => (view = next(view) ?? FIT)
 
   beforeEach(() => {
     view = FIT
@@ -57,7 +57,7 @@ describe('a second finger and the map underneath (Phase 28)', () => {
   function Editor({ onDrop }: { onDrop: () => void }) {
     const { drag, wrap, handlers } = useSectionDrag(draft, [], onDrop)
     const box = useRef<HTMLDivElement>(null)
-    const gestures = useMapGestures(box, FIT, true, update)
+    const gestures = useMapGestures(box, FIT, update)
     return (
       <div ref={wrap} {...handlers}>
         <div ref={box} data-map {...gestures}>

@@ -3,6 +3,7 @@
 interface ImportMetaEnv {
   /** supabase | demo. Unset: Supabase when the two settings below exist, else the offline demo store. */
   readonly VITE_DATA_SOURCE?: string
+  /** The project address, or `same-origin` for the address the page was opened on (the live-like test copy). */
   readonly VITE_SUPABASE_URL?: string
   /** The publishable (public) key. Safe in the browser: the database's row-level security does the guarding. */
   readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string

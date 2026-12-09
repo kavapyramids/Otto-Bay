@@ -1,6 +1,6 @@
 # Handoff: Phase 28 (map editor rework)
 
-**Status (8 Dec 2026): pushed and open as PR #51 at `35d83b3` (CI `check` and `database` green; the `Vercel` check is red as expected on the free plan). A second round was built and reviewed after Karlos tested; it is local only (branch tip `57574d4`) and waits for his OK to push. NOT merged, NOT live.** Branch `phase-28`. Loop rules: `loop-advisor-fable.md`. The wider queue: `phase-28-plus.md`.
+**Status (9 Dec 2026): DONE. Merged as PR #51 (merge commit `8f6d6ea07fe6583c32f2554661fc6ebff6dece7c`, 8 Dec 2026) and live since 9 Dec 2026 (both migrations applied, production deployed).** See "Phase 28 done" at the bottom. Branch `phase-28`. Loop rules: `loop-advisor-fable.md`. The wider queue: `phase-28-plus.md`.
 
 ## Goal
 Karlos, in his words (8 Dec 2026): no "More" button, "show everything all at once so people can see it"; "zoom out, zoom in, scroll across the map and adjust everything"; "make each section smaller or bigger"; "make things draggable and move around, make it more dynamic. Instead of having all of these buttons"; "click and drag or touch and drag, touch and hold".
@@ -139,12 +139,12 @@ Heavy checks run on the dev server, never the PC.
 - On the dark theme the map in the editor is light and on the light theme it is dark (the same inverted look as the rest of the Map).
 - Gone since round one: the "no limit on how often a layout can be saved" and "History does not say what changed" limits (Karlos wants no limit; the history is built), and the phone Bay name box that needed scrolling to and the wrapping "Bay M2-1" label.
 
-## Open for Karlos
+## Open for Karlos (answered 9 Dec 2026, see "Phase 28 done")
 - Should every role be able to **remove a car that is on a job in progress**? Today they can (the app asks to confirm).
 - Should every role be able to **mark a car Ready**? Today they can.
 - **Free gaps between sections on the Map:** the Map's drawing closes up empty gaps wider than about one bay, and the editor settles the layout the same way on Save. Letting gaps stay (no squeezing, plus a one-off migration to move what is stored) is costed at half a day to a day and is still his call.
 
-## Live steps when the time comes (each with Karlos's OK, by name; Supabase and Vercel connectors only, never a CLI or the SQL editor)
+## Live steps (all done 9 Dec 2026, see "Phase 28 done"; each with Karlos's OK, by name; Supabase and Vercel connectors only, never a CLI or the SQL editor)
 Nothing here has happened. Merge first (when CI is clean and green; the red `Vercel` check is expected), and both migrations go before the app: the old `save_yard_layout` ignores bay names and the History call would fail.
 1. **Apply `20261216000000_bay_names.sql`** through the Supabase connector. First compare the byte count and MD5 of the text the database will receive with the committed file: **19,149 bytes, MD5 `02da5320699e57bd552ea4af564e8ffa`** (recomputed from `git show HEAD:<path>` at `57574d4` on 8 Dec 2026). Live stamps its own version for the migration; note it for the rollback.
 2. **Apply `20261217000000_everyone_moves_cars.sql`** the same way: **6,074 bytes, MD5 `98924ec468788ef0e017642916e1bc83`**. Note the live version.
@@ -172,3 +172,21 @@ All in `docs/handoffs/screens/phase-28/`, JPEG, demo mode on the dev server's te
   - `history-layout-changes-...`: History with "Layout changes" open and two entries.
 - None removed: none of the round-one shots showed a sales login.
 
+## Phase 28 done (9 Dec 2026)
+Merged on 8 Dec 2026 and live on 9 Dec 2026 (NZ time). Each live step had Karlos's OK by name, and each went through the Supabase and Vercel connectors only (never a CLI or the SQL editor).
+
+- **PR #51** merged into `main` on 8 Dec 2026 as the merge commit `8f6d6ea07fe6583c32f2554661fc6ebff6dece7c` (a merge commit, like PRs #48 to #50). CI `check` and `database` were green on the PR head `c499bd9`; the red `Vercel` check is the free-plan block, not a failure.
+- **Migration `20261216000000_bay_names.sql`** applied once. Live stamped it as version `20261208103148`. The file was checked first: 19,149 bytes, MD5 `02da5320699e57bd552ea4af564e8ffa`. The three function bodies stored on live matched the file. Row counts did not change (2 yards, 5 sections, 55 bays, 0 cars, 17 history rows).
+- **Migration `20261217000000_everyone_moves_cars.sql`** applied once. Live stamped it as version `20261208134135`. The file: 6,074 bytes, MD5 `98924ec468788ef0e017642916e1bc83`; the statement text live stored has the same MD5. Row counts did not change (0 cars, 0 jobs, 17 history rows, 9 staff). Live now has 40 migrations.
+- **Production deployment** `dpl_3zcNP89oxe7n5JP6WzqEMVvbhf1k` of `main` at `8f6d6ea`, created as `kavapyramids`, ready in about 10 seconds. All four production addresses point at it. Signed-out checks of `/`, `/office`, `/groomer`, `/reset-pin` and an unknown path returned 200 with the new build, on both `ottobay.vercel.app` and `groomers-bay.vercel.app`. No runtime errors in the first hour. Nobody signed in on the new build as part of these checks (no testing on live). No Edge Function changed (live is still `pin-sign-in` v11, `manage-staff` v18, `forgot-pin` v17, `send-alerts` v21).
+- **Rollback.** Promote `dpl_BS4pNewvy9qDZGtvDZXQHWEd7Lx5` (the Phase 26 deployment) first. Then undo the cars migration, then the bay names one, as in the rollback steps above. On live the version rows to delete are `20261208134135` (cars) and `20261208103148` (bay names), not the file-name numbers.
+- **Lessons.**
+  - The Vercel project is now named `ottobay` (its id is unchanged). Asking for `groomers-bay` by name returns not found; the old address still works.
+  - Live's security advisor shows two expected notices, for the new history table and function.
+  - `save_yard_layout` has had EXECUTE for `service_role` since its first migration in November. It is queued for the sign-in tidy (`phase-28-plus.md`, item 2).
+  - An automated check on the push flagged that the 200-per-yard history cap lets a burst of 200 trivial saves push an older change's detail off the Layout changes list (who and when always stays). Karlos was told and it stands. Merging quick repeat saves into one entry is queued as optional, only on his word.
+- **Karlos's decisions on 9 Dec 2026.**
+  - Every role keeps all car permissions: add, move, remove, and set any status, including removing a car on a job in progress and marking a car Ready. This closes both open car questions above.
+  - Free gaps between sections on the Map: still not built, and not asked for again. It stays costed at half a day to a day, only on his word.
+- **Karlos's own jobs.** Ask people who have the app open to reload once. Try naming a bay, and the Layout changes section in History, signed in on live.
+- **Next:** Phase 29, planned in `phase-29.md`.

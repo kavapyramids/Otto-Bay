@@ -253,3 +253,14 @@ describe('the editor lot (fill) keeps the zoom buttons', () => {
     expect(screen.queryByText('Whole yard')).toBeNull()
   })
 })
+
+describe('touch on the map (Phase 29)', () => {
+  it('the map takes every touch on it (one finger pans, two pinch), on the Map page and in the editor', () => {
+    showCar()
+    render(<BayMap fill slots={SLOTS} cars={[]} tasks={[]} label="Fill map" picked={null} onPick={vi.fn()} />)
+    for (const name of ['Test yard map', 'Fill map']) {
+      const box = screen.getByRole('group', { name }).closest<HTMLElement>('[data-map]')!
+      expect(box.style.touchAction).toBe('none')
+    }
+  })
+})
