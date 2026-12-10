@@ -54,15 +54,15 @@ describe('dayTimeline: where a booked day\'s jobs sit on the hours (jobs have no
     const t = dayTimeline([makeTask({ id: 'a', startBy: at('00:00') }), makeTask({ id: 'b', doneBy: at('23:59') })], DAY)
     expect(hoursOf(t)[0]).toBe(0)
     expect(hoursOf(t).at(-1)).toBe(23)
-    expect(t.hours[0].jobs[0].id).toBe('a')
-    expect(t.hours.at(-1)!.jobs[0].id).toBe('b')
+    expect(t.hours[0].jobs[0].task.id).toBe('a')
+    expect(t.hours.at(-1)!.jobs[0].task.id).toBe('b')
   })
 
   it('keeps a time that lands on the next day (done by 12:30 am) on the last hour, with its real clock', () => {
     const t = dayTimeline([makeTask({ id: 'a', doneBy: at('00:30', '2026-12-11') })], DAY)
     const last = t.hours.at(-1)!
     expect(last.hour).toBe(23)
-    expect(last.jobs).toMatchObject([{ id: 'a', clock: '00:30' }])
+    expect(last.jobs).toMatchObject([{ task: { id: 'a' }, clock: '00:30' }])
   })
 
   it('stacks jobs in the same hour by time, then in the order given', () => {
@@ -74,7 +74,7 @@ describe('dayTimeline: where a booked day\'s jobs sit on the hours (jobs have no
       ],
       DAY,
     )
-    expect(t.hours.find((h) => h.hour === 10)!.jobs.map((j) => j.id)).toEqual(['a', 'c', 'b'])
+    expect(t.hours.find((h) => h.hour === 10)!.jobs.map((j) => j.task.id)).toEqual(['a', 'c', 'b'])
   })
 
   it('sends a time it cannot read to Any time instead of breaking', () => {
