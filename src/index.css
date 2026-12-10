@@ -194,7 +194,6 @@
   --lot-joint-o: 0;
   --lot-crack-o: 0.38;
   --lot-crack: #000000;
-  --lot-shadow-o: 0;
 }
 :root[data-theme='dark'] {
   --lot-slab: #dce3e6;
@@ -214,7 +213,6 @@
   --lot-joint-o: 0.4;
   --lot-crack-o: 0.5;
   --lot-crack: #5b6b73;
-  --lot-shadow-o: 1;
 }
 /* Forced colours: the texture goes, the lines and words take the system colours, so the map is plain and still readable. */
 @media (forced-colors: active) {

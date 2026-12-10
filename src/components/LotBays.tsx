@@ -4,7 +4,7 @@ import type { Car, Task } from '../domain/types.ts'
 import { cleanBayName } from '../domain/yards.ts'
 import { carIconName } from '../lib/carIcon.ts'
 import type { Drawn } from '../lib/mapDraw.ts'
-import { paint } from '../lib/paint.ts'
+import { paint, softPaint } from '../lib/paint.ts'
 import { bayLabel } from '../lib/slots.ts'
 import { StatusBadge } from './CarStatus.tsx'
 
@@ -79,7 +79,7 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
                   transform={`translate(${x + w / 2} ${y + h / 2})${slot.vertical ? ' rotate(-90)' : ''}`}
                   style={
                     {
-                      '--car-paint': ink.fill,
+                      '--car-paint': softPaint(ink.fill),
                       '--car-edge': ink.light ? 'var(--lot-edge-on-light)' : 'var(--lot-edge-on-dark)',
                       '--car-glass': ink.light ? 0.24 : 0.4,
                     } as CSSProperties
@@ -92,9 +92,9 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
                   fontSize={Math.min(REGO_MAX, REGO_FIT / (0.6 * car.rego.length))}
                   fontWeight={600}
                   className="font-mono lot-rego"
-                  fill={ink.light ? '#0e1b24' : '#ffffff'}
-                  stroke={ink.fill}
-                  strokeWidth={1.8}
+                  fill="var(--lot-name)"
+                  stroke="var(--lot-slab)"
+                  strokeWidth={2.6}
                   paintOrder="stroke"
                   strokeLinejoin="round"
                 >
