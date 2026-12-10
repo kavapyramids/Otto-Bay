@@ -232,7 +232,10 @@ async function main() {
   const { error: logError } = await db.from('task_log').insert({ staff_id: id, action: 'staff_added', target_staff_id: id })
   if (logError) console.error(`The login is made, but the history row failed: ${logError.message}`)
   // Same four fields as the first-time password lines (login, work email, secret, expiry). Never printed.
-  if (testCopy) appendFileSync(arg(argv, 'out'), `${login}, no work email (PIN only), ${pin}, no expiry\n`, { mode: 0o600 })
+  if (testCopy) {
+    appendFileSync(outFd, `${login}, no work email (PIN only), ${pin}, no expiry\n`)
+    closeSync(outFd)
+  }
   console.log(`Admin login ${login} (${name}) is made. ${testCopy ? 'Its PIN is in the logins file.' : 'Sign in with its PIN.'}`)
 }
 
