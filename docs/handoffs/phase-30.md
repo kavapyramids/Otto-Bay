@@ -199,5 +199,10 @@ Only one thing touches live: the `service_role` revoke migration (plan item 10),
 8. **Tokens:** see `docs/brand/tokens.json` and `src/lib/tokens.test.ts`.
 9. **Calendar:** hour rows that grow rather than positioned blocks; a job with both times sits at its Start by; teal dot on the left edge of each timed card.
 10. **Security:** migration `20261218000000_revoke_service_role_save_yard_layout.sql` (not applied), plus one pgTAP line in `supabase/tests/bay_names.test.sql`.
+11. **Review fix, refusals in sheets:** the Add a person sheet, the Manage sheet and the car pop-up show a database refusal as an alert inside the sheet (the page banner is hidden behind a dialog); the error is cleared when a sheet opens or a bay is picked.
+12. **Review fix, focus:** Cancel and Added in Add a person put focus back on the Add a person button; Make temporary password checks the rule before closing the sheet, and any failed attempt puts focus on the person's name.
+13. **Review fix, Manage sheet** forgets it was open when the person is turned off elsewhere, so it does not pop open when they are turned back on.
+14. **Review fix, Calendar:** an unreadable Start by falls back to a readable Done by; a time on the day after the picked day says "tomorrow".
+15. **Review fix, tests:** the Key fold e2e opens the fold instead of reading hidden text; the tokens test covers every spacing, radius and size token that has a counterpart in `index.css`.
 
 **Deviations from the spec:** the car pop-up reuses the 416px drawer; Ready rows name the yard and bay in full; Remove section relies on Undo (no confirm); Staff reset actions still confirm on the row; the tapped-empty-bay layout is not done; the car drawing touch-up waits for Karlos's choice of option A, B or C.

@@ -35,6 +35,11 @@ describe('docs/brand/tokens.json matches src/index.css', () => {
     expect(tokens.radius.tokens.find((t) => t.name === 'radius-sm')?.value).toBe('4px')
     const family = (f: string) => f.toLowerCase().replaceAll('"', "'")
     for (const key of ['display', 'sans', 'mono'] as const) expect(light[`--font-${key}`]).toBe(family(tokens.type.families[key]))
-    expect(css).toContain(`min-height: ${tokens.size.tokens[0].value}`)
+    for (const size of tokens.size.tokens) expect(css).toContain(`min-height: ${size.value}`)
+  })
+
+  it('spacing steps sit on Tailwind's 4px unit, which index.css leaves alone', () => {
+    expect(light['--spacing']).toBeUndefined()
+    for (const { name, value } of tokens.spacing.tokens) expect(`${Number(name.replace('space-', '')) * 4}px`, name).toBe(value)
   })
 })

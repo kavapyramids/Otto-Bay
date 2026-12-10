@@ -65,6 +65,17 @@ describe('dayTimeline: where a booked day\'s jobs sit on the hours (jobs have no
     expect(last.jobs).toMatchObject([{ task: { id: 'a' }, clock: '00:30' }])
   })
 
+  it('falls back to a readable Done by when the Start by cannot be read', () => {
+    const t = dayTimeline([makeTask({ id: 'a', startBy: 'not a time', doneBy: at('15:05') })], DAY)
+    expect(t.anyTime).toEqual([])
+    expect(t.hours.find((h) => h.hour === 15)!.jobs).toMatchObject([{ kind: 'Done by', clock: '15:05', nextDay: false }])
+  })
+
+  it('marks a time on the day after as next day, and a time on the day as not', () => {
+    const t = dayTimeline([makeTask({ id: 'a', doneBy: at('00:30', '2026-12-11') })], DAY)
+    expect(t.hours.at(-1)!.jobs[0].nextDay).toBe(true)
+  })
+
   it('stacks jobs in the same hour by time, then in the order given', () => {
     const t = dayTimeline(
       [

@@ -19,6 +19,8 @@ export interface TimedJob {
   clock: string
   /** Minutes since midnight at the yard, kept inside that day. */
   minute: number
+  /** The time is on the day after the picked day, so the card says "tomorrow". */
+  nextDay: boolean
 }
 
 export interface Timeline {
@@ -32,14 +34,15 @@ export interface Timeline {
 
 /** A job's point on the day: Start by if it has one, else Done by (the same pick as the card's words). Null when it has none we can read. */
 function pointOf(task: Task, day: string): TimedJob | null {
-  const [kind, iso] = task.startBy ? (['Start by', task.startBy] as const) : task.doneBy ? (['Done by', task.doneBy] as const) : [null, null]
-  if (!kind || Number.isNaN(Date.parse(iso))) return null
+  // Start by if it can be read, else a readable Done by.
+  const [kind, iso] = ([['Start by', task.startBy], ['Done by', task.doneBy]] as const).find(([, t]) => t && !Number.isNaN(Date.parse(t))) ?? [null, null]
+  if (!kind || !iso) return null
   const clock = yardClock(iso)
   const [h, m] = clock.split(':').map(Number)
   // A time on another day (done by 12:30 am tomorrow) is held to the edge of this one: the card still says its real time.
   const date = yardDate(new Date(iso))
   const minute = date > day ? 24 * 60 - 1 : date < day ? 0 : h * 60 + m
-  return { task, kind, clock, minute }
+  return { task, kind, clock, minute, nextDay: date > day }
 }
 
 /** `jobs` are the day's booked jobs; `nowMinute` (minutes since yard midnight) only when the picked day is today. */

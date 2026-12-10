@@ -44,8 +44,10 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
-  // Phase 30: the counts sit in the Key fold, closed until someone opens it; its words are still on the page.
-  const counts = page.getByRole('list', { name: 'Cars in each yard', includeHidden: true })
+  // Phase 30: the counts sit in the Key fold, closed until someone opens it.
+  await page.getByRole('heading', { name: 'Key' }).click()
+  const counts = page.getByRole('list', { name: 'Cars in each yard' })
+  await expect(counts).toBeVisible()
   await expect(counts).toContainText('Moorhouse: 3 ready, 3 need a groom, 1 sold, awaiting pickup')
 
   await findRego(page, 'GBA202')
@@ -59,6 +61,9 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
 
   // Every role sets any status now, sales included: Rosie marks it sold.
   await signInAs(page, 'Rosie')
+  // Each person's Key fold remembers its own state, so Rosie opens hers.
+  await page.getByRole('heading', { name: 'Key' }).click()
+  await expect(counts).toBeVisible()
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   const rosieStatus = page.getByRole('group', { name: 'Status of GBA202' })

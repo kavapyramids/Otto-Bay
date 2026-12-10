@@ -24,7 +24,7 @@ beforeEach(() => {
 })
 
 /** `named` names bays by code, `who` is the signed-in person. */
-function open(entry: string, named: Record<string, string> = {}, who = 'eyad') {
+function open(entry: string, named: Record<string, string> = {}, who = 'eyad', extra: Partial<DataStore> = {}) {
   const slots = SLOTS.map((b) => (named[b.code] ? { ...b, name: named[b.code] } : b))
   let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots, cars: CARS, tasks: [], log: [], photos: [] }
   let changed: () => void = () => {}
@@ -34,6 +34,7 @@ function open(entry: string, named: Record<string, string> = {}, who = 'eyad') {
     load: async () => state,
     subscribe: (cb: () => void) => ((changed = cb), () => {}),
     saveCar: async (_staffId: string, car: Car) => (saved.push(car), state),
+    ...extra,
   } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
@@ -273,6 +274,13 @@ describe('the car pop-up on the yard map', () => {
     expect(colour.value).toBe('Red')
     act(() => other.someoneElseSets('GBA202', { colour: 'Blue' }))
     await waitFor(() => expect((screen.getByLabelText('Colour') as HTMLSelectElement).value).toBe('Blue'))
+  })
+
+  it("shows a refused write inside the pop-up, where the page's banner is hidden", async () => {
+    open('/yards?yard=moorhouse&car=GBA202', {}, 'eyad', { setCarStatus: async () => Promise.reject(new Error('That car is on hold.')) })
+    const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
+    await userEvent.setup({ delay: null }).click(within(popup).getByRole('button', { name: 'Sold' }))
+    expect((await within(popup).findByRole('alert')).textContent).toBe('That car is on hold.')
   })
 })
 

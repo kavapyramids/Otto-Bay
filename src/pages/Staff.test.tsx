@@ -373,6 +373,45 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
   })
 })
 
+describe('refusals show inside the sheets (Phase 30 review)', () => {
+  const notYet = (ids: string[], extra: Partial<DataStore> = {}) =>
+    pinBackend(undefined, 'rj', { notSetUp: async () => ids, workEmails: async () => ({ rosie: 'rosie@example.com' }), ...extra })
+
+  it('Add a person shows the database refusal in the sheet, and focus goes back to Add a person on Cancel', async () => {
+    const addStaff = vi.fn(async () => Promise.reject(new Error('Someone else already has that email.')))
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { addStaff }))
+    await openAdd()
+    await instant().type(await screen.findByLabelText('First name'), 'Ana')
+    await instant().type(screen.getAllByLabelText('Work email')[0], 'ana@example.com')
+    await instant().click(screen.getByRole('button', { name: 'Add' }))
+    const sheet = screen.getByRole('dialog', { name: 'Add a person' })
+    expect((await within(sheet).findByRole('alert')).textContent).toBe('Someone else already has that email.')
+    await instant().click(within(sheet).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Add a person' })))
+  })
+
+  it('a refused Turn off shows its words in the Manage sheet, and a stale refusal does not show on reopening', async () => {
+    const setStaffActive = vi.fn(async () => Promise.reject(new Error('Someone has to stay on.')))
+    renderPage(<Staff />, notYet([], { setStaffActive }))
+    const sheet = await manage('Rosie')
+    await instant().click(within(sheet).getByRole('button', { name: 'Turn off Rosie' }))
+    await instant().click(within(sheet).getByRole('button', { name: /^Turn off$/ }))
+    expect((await within(sheet).findByRole('alert')).textContent).toBe('Someone has to stay on.')
+    act(() => sheet.dispatchEvent(new Event('close')))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    const again = await manage('Rosie')
+    expect(within(again).queryByRole('alert')).toBeNull()
+  })
+
+  it('a rule refusal on Make temporary password keeps the sheet open', async () => {
+    const makeTempPassword = vi.fn()
+    renderPage(<Staff />, notYet(['rosie'], { makeTempPassword, workEmails: async () => ({}) }))
+    const sheet = await manage('Rosie')
+    await instant().click(within(sheet).getByRole('button', { name: 'Make a temporary password for Rosie' }))
+    expect(within(sheet).getByText('Rosie has no work email yet. Add their work email first.')).toBeTruthy()
+  })
+})
+
 describe('Add a person', () => {
   it('is the page\'s one main button, and the form is not on the page until it is opened', async () => {
     renderPage(<Staff />, pinBackend())

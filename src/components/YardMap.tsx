@@ -43,7 +43,7 @@ const glide = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion:
  * Which yard and bay are picked lives in the URL (?yard, ?car, ?slot), so any rego link can open it.
  */
 export default function YardMap() {
-  const { state, me } = useApp()
+  const { state, me, error, clearError } = useApp()
   const [params, setParams] = useSearchParams()
   const ref = useRef<HTMLElement>(null)
   const focusRego = params.get('car')
@@ -74,7 +74,8 @@ export default function YardMap() {
   }, [focusRego, asList])
 
   const pick = (next: Record<string, string>) => setParams(next, { replace: true, preventScrollReset: true })
-  const onPick = (s: Slot, car: Car | undefined) => pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code })
+  // The page's banner is hidden behind the pop-up, so a refusal shows inside it; a new pick starts without the last one's.
+  const onPick = (s: Slot, car: Car | undefined) => (clearError(), pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code }))
 
   const selected = !!focusCar || !!focusSlot
   // Closing the pop-up clears the pick and hands focus back to the bay it was opened from.
@@ -95,6 +96,11 @@ export default function YardMap() {
           onAdded={(c) => pick({ yard: yardId, car: c.rego })}
           onMoved={close}
         />
+      )}
+      {error && (
+        <p role="alert" className="mt-3 font-semibold text-alert">
+          {error}
+        </p>
       )}
     </Drawer>
   )

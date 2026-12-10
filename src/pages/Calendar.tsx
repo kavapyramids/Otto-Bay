@@ -30,7 +30,9 @@ function CalendarJob({ task, when, say, onDone }: { task: Task; when: TimedJob |
       {when && (
         <p className="flex items-center gap-2 text-ink-muted">
           <span className="text-xs font-semibold tracking-wide uppercase">{when.kind}</span>
-          <span className="font-mono text-sm text-ink">{clockWords(when.clock)}</span>
+          <span className="font-mono text-sm text-ink">{clockWords(when.clock)}
+            {when.nextDay && ' tomorrow'}
+          </span>
         </p>
       )}
       <p className="text-sm text-ink-muted">{forName}</p>

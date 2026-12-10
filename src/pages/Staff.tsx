@@ -35,7 +35,7 @@ const order = (a: Person, b: Person) => Number(b.active) - Number(a.active) || b
  * (Phase 27) make temporary passwords for people who aren't set up.
  */
 export default function Staff() {
-  const { state, store } = useApp()
+  const { state, store, clearError } = useApp()
   const me = useMe()
   // Work emails and who has no password of their own yet aren't in the app state (only Tracy, RJ and the person themselves may read the
   // first, only managers the second), so they are read here, again after every change to the state.
@@ -74,6 +74,11 @@ export default function Staff() {
   const [adding, setAdding] = useState(false)
   const [added, setAdded] = useState<string | null>(null)
   const addRef = useRef<HTMLButtonElement>(null)
+  // Cancel and Added unmount the sheet without its close event, so focus goes back once it has gone.
+  const [refocusAdd, setRefocusAdd] = useState(0)
+  useEffect(() => {
+    if (refocusAdd) addRef.current?.focus()
+  }, [refocusAdd])
   if (!canManageStaff(me)) return <Navigate to="/office" replace />
 
   return (
@@ -86,6 +91,7 @@ export default function Staff() {
           aria-haspopup="dialog"
           onClick={() => {
             setAdded(null)
+            clearError()
             setAdding(true)
           }}
         >
@@ -108,11 +114,14 @@ export default function Staff() {
             Add a person
           </h2>
           <AddPerson
-            onCancel={() => setAdding(false)}
+            onCancel={() => {
+              setAdding(false)
+              setRefocusAdd((n) => n + 1)
+            }}
             onAdded={(notice) => {
               setAdded(notice)
               setAdding(false)
-              addRef.current?.focus()
+              setRefocusAdd((n) => n + 1)
             }}
           />
         </Drawer>
@@ -153,7 +162,7 @@ export default function Staff() {
 export function AddPerson({ role: fixedRole, onCancel, onAdded }: { role?: Role; onCancel?: () => void; onAdded?: (notice: string) => void }) {
   // With onCancel it is the Staff page's sheet: no box or heading of its own, a Cancel button, and the notice goes to the page.
   const sheet = !!onCancel
-  const { state, act, busy } = useApp()
+  const { state, act, busy, error } = useApp()
   const me = useMe()
   const [problem, setProblem] = useState<string | null>(null)
   const [added, setAdded] = useState<string | null>(null)
@@ -229,9 +238,10 @@ export function AddPerson({ role: fixedRole, onCancel, onAdded }: { role?: Role;
           </div>
         </>
       )}
-      {problem && (
+      {/* In the sheet the page banner is hidden behind the dialog, so a database refusal shows here. */}
+      {(problem ?? (sheet ? error : null)) && (
         <p role="alert" className="font-semibold text-alert">
-          {problem}
+          {problem ?? error}
         </p>
       )}
       <p role="status" className="font-semibold empty:hidden">
@@ -259,7 +269,7 @@ interface RowProps {
 }
 
 function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPasswordReset }: RowProps) {
-  const { state, store, act, busy } = useApp()
+  const { state, store, act, busy, error, clearError } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
   const [problem, setProblem] = useState<string | null>(null)
@@ -276,6 +286,8 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
   // A groomer is "hidden" (the Groomers panel says Hide too); anyone else is "turned off". Both do the same thing.
   const off = person.role === 'groomer' ? 'Hide' : 'Turn off'
   const sheetOpen = open && person.active && canActOn(me, person)
+  // Turned off from another device while the sheet was open: forget it, or it would pop open when they are turned back on.
+  if (open && !sheetOpen) setOpen(false)
 
   const go = (next: Mode) => {
     setMode(next)
@@ -383,11 +395,12 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
    * is still usable the row asks first, and 'replace' makes the new one.
    */
   async function makeTempPassword(kind: TempKind) {
-    closeSheet()
     const rule = tempRule()
     setProblem(rule)
     setDone(null)
+    // A rule refusal shows in the open sheet; only a real attempt closes it.
     if (rule) return setMode('view')
+    closeSheet()
     setMaking(true)
     let next: Mode = 'view'
     try {
@@ -398,8 +411,8 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     } catch (e) {
       if (e instanceof TempPasswordLive) next = 'confirm-replace'
       setProblem(words(e))
-      // A refused Reset password closed its pop-up: focus goes back to the name.
-      if (kind === 'reset') toName()
+      // The sheet (and for Reset password its pop-up) has closed: focus goes back to the name, unless the replace question takes it.
+      if (next === 'view') toName()
     } finally {
       setMaking(false)
       setMode(next)
@@ -480,6 +493,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
               aria-label={`Manage ${person.name}`}
               onClick={() => {
                 go('view')
+                clearError()
                 setOpen(true)
               }}
             >
@@ -632,6 +646,11 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
             </div>
           )}
           {messages}
+          {error && (
+            <p role="alert" className="font-semibold text-alert">
+              {error}
+            </p>
+          )}
         </Drawer>
       )}
 
