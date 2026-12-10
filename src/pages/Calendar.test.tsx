@@ -10,6 +10,7 @@ import type { AppState, DataStore } from '../data/store.ts'
 import { addDays, fullDayLabel, lastBookableDay, monthLabel, stepMonth } from '../domain/calendar.ts'
 import { makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
+import { yardAt } from '../lib/time.ts'
 import { AppProvider } from '../state.tsx'
 import Calendar from './Calendar.tsx'
 
@@ -70,6 +71,26 @@ describe('Calendar (Phase 26: the month grid)', () => {
     await tap(user, later)
     expect(within(jobsOn(later)).getByText('Eyad')).toBeTruthy()
     expect(screen.queryByText('GBA101')).toBeNull()
+  })
+
+  it('lays a day out by the hour: Any time first, then each job under its hour, and a Now line only today', async () => {
+    const user = userEvent.setup()
+    await setup('rj', [
+      makeTask({ id: 'a', rego: 'GBA101', scheduledFor: today }),
+      makeTask({ id: 'b', rego: 'GBA102', scheduledFor: today, startBy: yardAt(today, '10:40') }),
+      makeTask({ id: 'c', rego: 'GBA103', scheduledFor: today, doneBy: yardAt(today, '15:05') }),
+      makeTask({ id: 'd', rego: 'GBA104', scheduledFor: later, startBy: yardAt(later, '11:00') }),
+    ])
+    const list = jobsOn(today)
+    expect(within(list).getByText('Any time')).toBeTruthy()
+    const order = within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))
+    expect(order).toEqual(['Groom car GBA101', 'Groom car GBA102', 'Groom car GBA103'])
+    expect(within(screen.getByRole('region', { name: 'By the hour' })).getByText('Start by')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'By the hour' })).getByText('3:05 pm')).toBeTruthy()
+    expect(screen.getByText('Now 1:00 pm')).toBeTruthy()
+    await tap(user, later)
+    expect(screen.queryByText(/^Now /)).toBeNull()
+    expect(within(jobsOn(later)).getByText('11:00 am')).toBeTruthy()
   })
 
   it('says so plainly when the day is empty, and a job with no day is not listed', async () => {

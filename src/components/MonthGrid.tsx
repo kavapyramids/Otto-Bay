@@ -13,7 +13,7 @@ import {
   weekOf,
 } from '../domain/calendar.ts'
 import type { Priority, Task } from '../domain/types.ts'
-import { BTN } from './TaskCard.tsx'
+import { BTN, BTN_ICON } from './buttons.ts'
 
 const HEADS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const PRIORITIES: readonly Priority[] = ['high', 'medium', 'low']
@@ -109,15 +109,13 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
           {monthLabel(day)}
         </h2>
         <div role="group" aria-label="Month" className="flex gap-2">
-          <button type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} disabled={!canStepMonthBack(day, today)} onClick={() => stepBy(-1)}>
+          <button type="button" className={BTN_ICON} aria-label="Previous month" disabled={!canStepMonthBack(day, today)} onClick={() => stepBy(-1)}>
             <ChevronLeft className={arrow} aria-hidden />
-            Previous<span className="sr-only sm:not-sr-only"> month</span>
           </button>
-          <button type="button" className={`${BTN} min-h-11`} onClick={() => pick(today, false)}>
+          <button type="button" className={BTN} onClick={() => pick(today, false)}>
             This month
           </button>
-          <button type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} disabled={!canStepMonthForward(day, today)} onClick={() => stepBy(1)}>
-            Next<span className="sr-only sm:not-sr-only"> month</span>
+          <button type="button" className={BTN_ICON} aria-label="Next month" disabled={!canStepMonthForward(day, today)} onClick={() => stepBy(1)}>
             <ChevronRight className={arrow} aria-hidden />
           </button>
         </div>
