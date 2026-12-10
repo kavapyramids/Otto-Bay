@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -83,9 +83,34 @@ describe('YardEditor (Phase 25)', () => {
     await user.click(middle())
     for (const name of ['More rows', 'Fewer rows', 'More bays in each row', 'Move left one bay', 'Move up one bay']) expect(screen.queryByRole('button', { name })).toBeNull()
     expect(screen.getByText('2 rows of 4 bays')).toBeTruthy()
-    expect(screen.getByText(/Drag the section on the map to move it/)).toBeTruthy()
-    expect(screen.getByText(/Big empty gaps between sections close up when you save/)).toBeTruthy()
+    // Phase 30: the spec's shorter help.
+    expect(screen.getByText(/Drag the handles on the map to change it\./)).toBeTruthy()
+    expect(screen.getByText(/the arrow keys move it and Shift with an arrow changes its size/)).toBeTruthy()
     expect(middle().getAttribute('aria-describedby')).toBeTruthy()
+  })
+
+  it('idle: just the one-line hint (Phase 30)', async () => {
+    await setup('tracy')
+    expect(screen.getByText('Tap a section on the map to edit it.')).toBeTruthy()
+    expect(screen.queryByText(/Big empty gaps/)).toBeNull()
+  })
+
+  it('Remove section is a red button with its words, the last control for the section, and Undo brings the section back (Phase 30)', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    const sections = () => document.querySelectorAll('[data-section]').length
+    const before = sections()
+    // A new section has no cars, so removing it is not refused.
+    await user.click(screen.getByRole('button', { name: 'Add section' }))
+    expect(sections()).toBe(before + 1)
+    const controls = screen.getByRole('region', { name: 'Section controls' })
+    const remove = within(controls).getByRole('button', { name: 'Remove section' })
+    expect(within(controls).getAllByRole('button').at(-1)).toBe(remove)
+    expect(remove.textContent).toBe('Remove section')
+    await user.click(remove)
+    expect(sections()).toBe(before)
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(sections()).toBe(before + 1)
   })
 
   it('on the selected section an arrow moves it one bay and Shift with an arrow changes its size, said politely; each is one Undo step', async () => {

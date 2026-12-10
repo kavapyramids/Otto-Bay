@@ -154,12 +154,38 @@ describe('the yard map opens as the map on every screen', () => {
     expect(screen.getByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
   })
 
-  it('shows the yard bay and car count beside Map and List, and Edit layout in the zoom row', async () => {
+  it('shows the yard bay and car count beside Map and List, and Edit layout in the yard tabs row (Phase 30)', async () => {
     screenIs('wide')
     open('/yards?yard=moorhouse')
-    const zoom = await screen.findByRole('group', { name: 'Zoom the map' })
+    await screen.findByRole('group', { name: 'Zoom the map' })
     expect(screen.getByText(/^\d+ bays?, \d+ cars?, \d+ free$/)).toBeTruthy()
-    expect(zoom.parentElement?.contains(screen.getByRole('link', { name: 'Edit layout' }))).toBe(true)
+    const tabs = screen.getByRole('group', { name: 'Pick a yard' })
+    expect(tabs.parentElement?.contains(screen.getByRole('link', { name: 'Edit layout' }))).toBe(true)
+  })
+
+  it('keeps the map key and each yard\'s counts in a Key fold that starts closed (Phase 30)', async () => {
+    open('/yards?yard=moorhouse')
+    await screen.findByRole('group', { name: 'Moorhouse yard map' })
+    const fold = screen.getByRole('heading', { name: 'Key' }).closest('details')!
+    expect(fold.open).toBe(false)
+    expect(fold.contains(screen.getByRole('list', { name: 'Map key' }))).toBe(true)
+    expect(fold.contains(screen.getByRole('list', { name: 'Cars in each yard' }))).toBe(true)
+  })
+
+  it("a car's pop-up shows Status and Cleaned first, the other fields in a closed Edit details fold, and Remove car last (Phase 30)", async () => {
+    open('/yards?yard=moorhouse&car=GBA202')
+    const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
+    const details = within(popup).getByRole('heading', { name: 'Edit details' }).closest('details')!
+    expect(details.open).toBe(false)
+    for (const field of ['Make and model', 'Colour', 'Body type', 'Bay', 'Note (optional)']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
+    expect(details.contains(within(popup).getByRole('button', { name: 'Save' }))).toBe(true)
+    for (const first of [within(popup).getByRole('group', { name: 'Status of GBA202' }), within(popup).getByRole('button', { name: 'Cleaned' })]) {
+      expect(details.contains(first)).toBe(false)
+      expect(first.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
+    const remove = within(popup).getByRole('button', { name: 'Remove car' })
+    expect(details.contains(remove)).toBe(false)
+    expect(details.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('keeps a remembered List choice', async () => {

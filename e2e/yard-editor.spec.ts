@@ -323,7 +323,9 @@ test('at Fit nothing covers either size handle of the lowest section (not the zo
   })
   await page.locator(`[data-section="${lowest}"]`).focus()
   await page.keyboard.press('Enter')
-  const controls = [page.getByRole('group', { name: 'Zoom the map' }), page.getByRole('button', { name: 'Add section' })]
+  // Phase 30: on a phone Add section is in the empty sheet, so with a section picked only the zoom buttons are over the lot.
+  const controls = [page.getByRole('group', { name: 'Zoom the map' })]
+  if (await page.getByRole('button', { name: 'Add section' }).count()) controls.push(page.getByRole('button', { name: 'Add section' }))
   for (const axis of ['x', 'y']) {
     const handle = page.locator(`[data-handle="${axis}"][data-for="${lowest}"]`)
     await expect(handle).toBeAttached()

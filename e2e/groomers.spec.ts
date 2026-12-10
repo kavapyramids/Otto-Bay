@@ -122,6 +122,8 @@ test('a note added when a car is moved shows in the car history', async ({ page 
   await signInAs(page, 'Eyad')
   await findRego(page, 'GBA202')
   await page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: /GBA202/ }).click()
+  // Phase 30: the fields sit in the closed Edit details fold.
+  await page.getByRole('dialog').getByRole('heading', { name: 'Edit details' }).click()
   await page.locator('select[name="place"]').selectOption({ index: 1 })
   await page.getByLabel('Note (optional)').fill('Came back from the panel shop')
   await page.getByRole('button', { name: 'Save', exact: true }).click()

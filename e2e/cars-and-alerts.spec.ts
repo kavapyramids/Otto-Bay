@@ -44,7 +44,8 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
-  const counts = page.getByRole('list', { name: 'Cars in each yard' })
+  // Phase 30: the counts sit in the Key fold, closed until someone opens it; its words are still on the page.
+  const counts = page.getByRole('list', { name: 'Cars in each yard', includeHidden: true })
   await expect(counts).toContainText('Moorhouse: 3 ready, 3 need a groom, 1 sold, awaiting pickup')
 
   await findRego(page, 'GBA202')

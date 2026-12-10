@@ -1,7 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Yard } from '../domain/types.ts'
-import { segment } from './buttons.ts'
+import { BTN, segment } from './buttons.ts'
 
 interface Props {
   yards: Yard[]
@@ -13,7 +13,7 @@ interface Props {
 }
 
 /**
- * The layout editor's yard chip: "Edit layout" and the yard's name, opening a small menu to switch yard or rename this one.
+ * The layout editor's yard chip: the yard's name, opening a small menu to switch yard or rename this one.
  * Escape closes it and puts focus back on the chip; a press anywhere outside closes it too.
  */
 export default function YardMenu({ yards, yardId, name, onRename, onSwitch }: Props) {
@@ -47,11 +47,10 @@ export default function YardMenu({ yards, yardId, name, onRename, onSwitch }: Pr
         aria-controls="yard-menu"
         aria-label={`Edit layout ${name || 'Unnamed yard'}, change yard`}
         onClick={() => setOpen(!open)}
-        className="flex min-h-11 max-w-full items-center gap-2 rounded-sm text-left"
+        className={`${BTN} flex max-w-full items-center gap-2 text-left`}
       >
-        <span className="grid min-w-0 lg:flex lg:items-baseline lg:gap-3" aria-hidden>
-          <span className="font-display text-base leading-5 font-semibold lg:text-lg">Edit layout</span>
-          <span className="truncate text-sm leading-4 text-ink-muted lg:text-base">{name || 'Unnamed yard'}</span>
+        <span className="truncate" aria-hidden>
+          {name || 'Unnamed yard'}
         </span>
         <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden />
       </button>

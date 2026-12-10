@@ -25,7 +25,7 @@ test('the Ready list shows the icon with "colour make" in words', async ({ page 
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
-  const ready = page.getByRole('region', { name: /^Ready cars/ })
+  const ready = page.getByRole('region', { name: /^Ready, / })
   const row = ready.getByRole('listitem').filter({ hasText: 'GBA101' })
   await expect(row).toContainText('White Toyota RAV4')
   await expect(row.locator('svg[data-shape="suv"]')).toBeVisible()
