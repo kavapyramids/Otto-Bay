@@ -140,8 +140,11 @@ describe('Settings alert switches', () => {
 
   it('says it is getting the switches until they arrive, with no empty box and no "turn on" note', async () => {
     let arrive: (p: MyProfile) => void = () => {}
-    show('eyad', { phone: false, store: { myProfile: () => new Promise<MyProfile>((done) => (arrive = done)) } })
+    const myProfile = vi.fn(() => new Promise<MyProfile>((done) => (arrive = done)))
+    show('eyad', { phone: false, store: { myProfile } })
     await waitFor(() => expect(within(card('Phone notifications')).getByText('Getting your switches.')).toBeTruthy())
+    // The text can show a beat before the load effect runs; arrive() is only real once the store has been asked.
+    await waitFor(() => expect(myProfile).toHaveBeenCalled())
     expect(within(card('Email notifications')).getByText('Getting your switches.')).toBeTruthy()
     expect(screen.queryByRole('switch')).toBeNull()
     expect(screen.queryByText(/Turn on alerts for this device/)).toBeNull()
