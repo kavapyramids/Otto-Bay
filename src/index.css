@@ -105,7 +105,9 @@
   --color-brand-deep: #075e66;
   --color-brand-text: #075e66;
   --color-on-brand: #ffffff;
+  --color-brand-tint: #e2f3f4;
   --color-alert: #c62828;
+  --color-on-alert: #ffffff;
   --color-asphalt: #0e1b24;
   --color-ink: #0e1b24;
   --color-ink-muted: #4a5a63;
@@ -143,7 +145,9 @@
   --color-brand-deep: #6fe0db;
   --color-brand-text: #6fe0db;
   --color-on-brand: #04262a;
+  --color-brand-tint: #0f3436;
   --color-alert: #ff7a7a;
+  --color-on-alert: #2a0a0c;
   --color-asphalt: #1e2e37;
   --color-ink: #eaf2f4;
   --color-ink-muted: #9db0b8;

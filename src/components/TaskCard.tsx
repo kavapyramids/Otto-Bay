@@ -145,6 +145,5 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
   )
 }
 
-/** Brand buttons: red for the one main action on a screen, outline for the rest. */
-export const BTN_MAIN = 'rounded-sm bg-brand px-4 py-2 font-semibold text-on-brand hover:bg-brand-deep disabled:opacity-50'
-export const BTN = 'rounded-sm border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-ink disabled:opacity-50'
+/** The button kinds live in buttons.ts; these two stay here so older imports keep working. */
+export { BTN, BTN_MAIN } from './buttons.ts'
