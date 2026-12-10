@@ -16,7 +16,8 @@ import CarNotes from './CarNotes.tsx'
 import Drawer from './Drawer.tsx'
 import MoveCarPicker, { BayChoice } from './MoveCarPicker.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
-import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
+import { RegoPlate } from './TaskCard.tsx'
+import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER, segment, tab } from './buttons.ts'
 
 /** List or Map, per device (the drawn map unless someone picked the list). */
 const VIEW_KEY = 'gb-yard-view'
@@ -99,7 +100,7 @@ export default function YardMap() {
     </Drawer>
   )
   const editLink = me && canEditYards(me) && (
-    <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center gap-2 font-semibold underline hover:text-brand-text">
+    <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className={`${BTN_QUIET} inline-flex items-center gap-2`}>
       <Pencil className="size-4" aria-hidden />
       Edit layout
     </Link>
@@ -118,7 +119,7 @@ export default function YardMap() {
             type="button"
             aria-pressed={y.id === yardId}
             onClick={() => pick({ yard: y.id })}
-            className={`-mb-px border-b-2 px-3 py-2 font-semibold ${y.id === yardId ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
+            className={`${tab(y.id === yardId)} -mb-px py-2`}
           >
             {y.name}
           </button>
@@ -137,7 +138,7 @@ export default function YardMap() {
                   type="button"
                   aria-pressed={view === v}
                   onClick={() => chooseView(v)}
-                  className={`min-h-11 px-4 py-2 font-semibold focus-visible:-outline-offset-2 ${view === v ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+                  className={`${segment(view === v)} px-4`}
                 >
                   {v === 'list' ? 'List' : 'Map'}
                 </button>
@@ -258,7 +259,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
             type="button"
             aria-pressed={car.status === s}
             onClick={() => car.status !== s && void setStatus(s)}
-            className={`flex items-center gap-1 px-3 py-2 text-sm font-semibold focus-visible:-outline-offset-2 ${car.status === s ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+            className={`${segment(car.status === s)} flex items-center gap-1 px-3 text-sm`}
           >
             <StatusIcon status={s} />
             {s === 'sold' ? 'Sold' : STATUS_LABEL[s]}
@@ -370,7 +371,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
           {busy ? 'Saving…' : isNew ? 'Add car' : 'Save'}
         </button>
         {!isNew && (
-          <button type="button" onClick={(e) => void remove(noteOf(new FormData(e.currentTarget.form!)))} className={BTN} disabled={busy}>
+          <button type="button" onClick={(e) => void remove(noteOf(new FormData(e.currentTarget.form!)))} className={BTN_QUIET_DANGER} disabled={busy}>
             {busy ? 'Saving…' : 'Remove car'}
           </button>
         )}
@@ -382,7 +383,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
 /** Opens the car's past jobs and status changes. */
 function HistoryLink({ rego }: { rego: string }) {
   return (
-    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-brand-text">
+    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className={`${BTN_QUIET} inline-flex items-center text-sm`}>
       History
     </Link>
   )

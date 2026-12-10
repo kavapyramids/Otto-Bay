@@ -8,6 +8,7 @@ import { NewReplyDot } from './FeedbackMenuBits.tsx'
 import Logo from './Logo.tsx'
 import RegoSearch from './RegoSearch.tsx'
 import { useFeedbackSignals } from '../lib/feedbackSignals.ts'
+import { BTN_ICON } from './buttons.ts'
 
 const SHIFTS: [ShiftStatus, string][] = [
   ['on_shift', 'On shift'],
@@ -30,7 +31,7 @@ function tabsFor(me: Staff): Tab[] {
 }
 
 const tab = ({ isActive }: { isActive: boolean }) =>
-  `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold sm:min-h-0 sm:pointer-coarse:min-h-11 sm:flex-none sm:-mb-px sm:flex-row sm:gap-2 sm:border-b-2 sm:px-3 sm:py-2 sm:font-display sm:text-base ${
+  `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold sm:min-h-11 sm:flex-none sm:-mb-px sm:flex-row sm:gap-2 sm:border-b-2 sm:px-3 sm:py-2 sm:font-display sm:text-base ${
     isActive
       ? 'text-ink before:absolute before:inset-x-1/4 before:top-0 before:h-[3px] before:rounded-b-sm before:bg-brand sm:border-brand sm:before:hidden'
       : 'text-ink-muted hover:text-ink sm:border-transparent'
@@ -62,7 +63,7 @@ export default function Header() {
                 data-tour="search"
                 aria-expanded={searchOpen}
                 onClick={() => setSearchPath(searchOpen ? null : pathname)}
-                className="grid size-11 place-items-center rounded-full border border-line hover:border-ink sm:hidden"
+                className={`${BTN_ICON} sm:hidden`}
               >
                 <Search className="size-5" aria-hidden />
               </button>
@@ -163,7 +164,7 @@ function AccountMenu({ me }: { me: Staff }) {
                   type="button"
                   aria-pressed={me.shiftStatus === value}
                   onClick={() => act((store) => store.setShiftStatus(me.id, value))}
-                  className={`block min-h-11 w-full rounded-sm px-3 text-left font-semibold ${me.shiftStatus === value ? 'bg-ink text-surface' : 'hover:bg-surface-alt'}`}
+                  className={`block min-h-11 w-full rounded-sm px-3 text-left font-semibold ${me.shiftStatus === value ? 'bg-brand-tint text-brand-text ring-2 ring-brand ring-inset' : 'hover:bg-surface-alt'}`}
                 >
                   {label}
                 </button>

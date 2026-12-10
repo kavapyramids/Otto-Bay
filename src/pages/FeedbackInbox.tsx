@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { Navigate } from 'react-router'
 import { KindChip, ReplyList, StatusChip } from '../components/FeedbackBits.tsx'
 import PageHead from '../components/PageHead.tsx'
-import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import { BTN, BTN_MAIN, segment } from '../components/buttons.ts'
 import { dayLabel } from '../domain/calendar.ts'
 import { feedbackProblem, INBOX_ANONYMOUS_NOTE, inboxOrder, STATUSES, STATUS_WORDS, type FeedbackItem, type FeedbackStatus } from '../domain/feedback.ts'
 import { words } from '../lib/words.ts'
@@ -65,7 +65,7 @@ function Inbox() {
       <p className="text-sm text-ink-muted">{INBOX_ANONYMOUS_NOTE}</p>
       <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
-          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`min-h-11 rounded-sm px-3 font-semibold ${filter === f ? 'bg-ink text-surface' : 'border border-line hover:border-ink'}`}>
+          <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`${segment(filter === f, true)} px-3`}>
             {f === 'all' ? 'All' : STATUS_WORDS[f]}
           </button>
         ))}
@@ -131,7 +131,7 @@ function InboxItem({ item, onChanged }: { item: FeedbackItem; onChanged: () => P
       <p className="break-words whitespace-pre-wrap">{item.body}</p>
       <div role="group" aria-label={`Status for feedback from ${who}`} className="flex flex-wrap gap-2">
         {STATUSES.map((s) => (
-          <button key={s} type="button" aria-pressed={item.status === s} disabled={busy} onClick={() => void run(() => store.setFeedbackStatus(me!.id, item.id, s))} className={`min-h-11 rounded-sm px-3 font-semibold ${item.status === s ? 'bg-ink text-surface' : 'border border-line hover:border-ink'}`}>
+          <button key={s} type="button" aria-pressed={item.status === s} disabled={busy} onClick={() => void run(() => store.setFeedbackStatus(me!.id, item.id, s))} className={`${segment(item.status === s, true)} px-3`}>
             {STATUS_WORDS[s]}
           </button>
         ))}

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
+import { BTN_ICON } from './buttons.ts'
 
 interface DrawerProps {
   /** The id of the heading inside `children` that names this panel. */
@@ -37,7 +38,7 @@ export default function Drawer({ labelledBy, look = 'side', onClose, children }:
       className={look === 'popup' ? 'popup' : 'drawer'}
     >
       <div className={`relative p-4 sm:p-5 ${look === 'popup' ? '' : 'pr-16 sm:pr-16'}`}>
-        <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className="absolute top-3 right-3 grid size-11 place-items-center rounded-sm border border-line hover:border-ink">
+        <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className={`${BTN_ICON} absolute top-3 right-3`}>
           <X aria-hidden className="size-5" />
         </button>
         {children}

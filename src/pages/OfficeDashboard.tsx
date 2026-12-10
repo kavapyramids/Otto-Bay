@@ -9,7 +9,8 @@ import BoardLane from '../components/BoardLane.tsx'
 import Drawer from '../components/Drawer.tsx'
 import Fold from '../components/Fold.tsx'
 import GroomersPanel from '../components/GroomersPanel.tsx'
-import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import TaskCard from '../components/TaskCard.tsx'
+import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_ICON, BTN_MAIN, BTN_QUIET_DANGER, segment } from '../components/buttons.ts'
 import TaskForm from '../components/TaskForm.tsx'
 import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
@@ -28,7 +29,8 @@ import { useMedia } from '../lib/useMedia.ts'
 import { useStatus } from '../lib/useStatus.ts'
 import { useApp, useMe } from '../state.tsx'
 
-const BTN_44 = `${BTN.replace('px-4', 'px-3')} min-h-11`
+const BTN_44 = BTN.replace('px-4', 'px-3')
+const DANGER_44 = BTN_DANGER.replace('px-4', 'px-3')
 const DRAWER_SLOT = 'floating-action-slot'
 // The slot above the phone tab bar belongs to App, so it only exists once the page has mounted; React re-reads it then.
 const noSubscribe = () => () => {}
@@ -160,7 +162,7 @@ export default function OfficeDashboard() {
   const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
   // Cancel, Put back and Give to another groomer each ask first (the same inline question as Turn off on the Staff page).
-  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; go: () => Promise<unknown> } | null>(null)
+  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; danger?: boolean; go: () => Promise<unknown> } | null>(null)
   const askBox = (t: Task) =>
     asking?.id === t.id && (
       <div role="group" aria-label="Are you sure?" className="basis-full space-y-2 rounded-sm bg-overdue-tint p-3">
@@ -169,7 +171,7 @@ export default function OfficeDashboard() {
           {/* The buttons that were here are gone, so focus starts on the first button of the question and returns to the card on Keep. */}
           <button
             type="button"
-            className={BTN_MAIN}
+            className={asking.danger ? BTN_DANGER_FINAL : BTN_MAIN}
             disabled={busy}
             autoFocus
             onClick={() => void asking.go().finally(() => setAsking(null))}
@@ -203,8 +205,8 @@ export default function OfficeDashboard() {
   const cancelMore = (t: Task) =>
     canCancel(me, t) && (
       <More label={jobName(t)}>
-        <button type="button" className={`${BTN_44} border-alert text-alert`} onClick={() =>
-            setAsking({ id: t.id, text: cancelQuestion(jobName(t)), yes: 'Cancel job', go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
+        <button type="button" className={DANGER_44} onClick={() =>
+            setAsking({ id: t.id, text: cancelQuestion(jobName(t)), yes: 'Cancel job', danger: true, go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
           }
         >
           Cancel job
@@ -380,7 +382,7 @@ export default function OfficeDashboard() {
           </Fold>
         )}
         {resetDemo && (
-          <button type="button" onClick={reset} className="flex min-h-11 items-center gap-1 justify-self-start text-sm text-ink-muted underline hover:text-ink">
+          <button type="button" onClick={reset} className={`${BTN_QUIET_DANGER} flex items-center gap-1 justify-self-start text-sm`}>
             <RotateCcw className="size-4" aria-hidden />
             Reset demo data
           </button>
@@ -429,7 +431,7 @@ function More({ label, children }: { label: string; children: ReactNode }) {
   const id = useId()
   return (
     <>
-      <button type="button" aria-expanded={shown} aria-controls={id} aria-label={`More for ${label}`} onClick={() => setShown(!shown)} className={`${BTN} grid size-11 place-items-center !p-0`}>
+      <button type="button" aria-expanded={shown} aria-controls={id} aria-label={`More for ${label}`} onClick={() => setShown(!shown)} className={BTN_ICON}>
         <Ellipsis aria-hidden className="size-5" />
       </button>
       <div id={id} hidden={!shown} className="flex basis-full gap-2">
@@ -453,7 +455,7 @@ function PriorityButtons({ label, value, onPick }: { label: string; value: Prior
           aria-pressed={p === value}
           // Not disabled: the focused button stays focusable after the tap re-sorts the board.
           onClick={() => p !== value && onPick(p)}
-          className={`min-h-11 min-w-11 px-2 text-sm font-semibold focus-visible:-outline-offset-2 ${p === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+          className={`${segment(p === value)} min-w-11 px-2 text-sm`}
         >
           {PRIORITY_SHORT[p]}
         </button>

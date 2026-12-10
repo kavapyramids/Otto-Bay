@@ -5,7 +5,7 @@ import BayMap from '../components/BayMap.tsx'
 import Drawer from '../components/Drawer.tsx'
 import SectionControls, { type Apply } from '../components/SectionControls.tsx'
 import SectionOutlines, { SizeHandles, type ArrowKey } from '../components/SectionOutlines.tsx'
-import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import { BTN, BTN_ICON, BTN_MAIN } from '../components/buttons.ts'
 import YardMenu from '../components/YardMenu.tsx'
 import { useSectionDrag, type Drag } from '../components/useSectionDrag.ts'
 import { canEditYards } from '../domain/permissions.ts'
@@ -18,7 +18,6 @@ import { useApp, useMe } from '../state.tsx'
 
 /** How many undo steps are kept. */
 const UNDO_STEPS = 50
-const SQUARE = 'grid min-h-11 min-w-11 place-items-center rounded-sm border border-line bg-surface hover:border-ink disabled:opacity-40'
 
 /** A version 4 id from getRandomValues, which (unlike crypto.randomUUID) also works on a plain http test address. */
 function newId(): string {
@@ -209,7 +208,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   return (
     <div className="flex h-dvh flex-col bg-surface">
       <header className="relative z-20 flex min-h-14 items-center gap-2 border-b border-line bg-surface px-3 pt-[env(safe-area-inset-top)]">
-        <Link to={`/yards?yard=${encodeURIComponent(yardId)}`} className="flex min-h-11 items-center gap-1.5 rounded-sm pr-2 font-semibold">
+        <Link to={`/yards?yard=${encodeURIComponent(yardId)}`} className={`${BTN} flex items-center gap-1.5`}>
           <X className="size-5" aria-hidden />
           Close
         </Link>
@@ -221,10 +220,10 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           onRename={(name) => apply({ ...draft, name }, { coalesce: 'yard-name' })}
           onSwitch={(id) => void navigate(`/yards/edit?yard=${encodeURIComponent(id)}`, { replace: true })}
         />
-        <button type="button" aria-label="Undo" disabled={past.length === 0} onClick={undo} className={SQUARE}>
+        <button type="button" aria-label="Undo" disabled={past.length === 0} onClick={undo} className={BTN_ICON}>
           <Undo2 className="size-5" aria-hidden />
         </button>
-        <button type="button" className={`${BTN_MAIN} min-h-11`} disabled={busy || !changed || problem !== null} onClick={() => void save()}>
+        <button type="button" className={BTN_MAIN} disabled={busy || !changed || problem !== null} onClick={() => void save()}>
           {busy ? 'Saving…' : 'Save'}
         </button>
       </header>
@@ -296,7 +295,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
             ref={addButton}
             type="button"
             onClick={addSection}
-            className="absolute right-3 bottom-3 flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 font-semibold text-ink shadow-md hover:border-ink lg:right-auto lg:bottom-4 lg:left-4"
+            className={`${BTN} absolute right-3 bottom-3 flex items-center gap-2 lg:right-auto lg:bottom-4 lg:left-4`}
           >
             <Plus className="size-5" aria-hidden />
             Add section
@@ -329,7 +328,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
                   aria-controls="section-controls"
                   aria-label={open ? 'Hide section controls' : 'Show section controls'}
                   onClick={() => setOpen(!open)}
-                  className={`${SQUARE} lg:hidden`}
+                  className={`${BTN_ICON} lg:hidden`}
                 >
                   {open ? <ChevronDown className="size-5" aria-hidden /> : <ChevronUp className="size-5" aria-hidden />}
                 </button>
@@ -357,10 +356,10 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           </h2>
           <p className="mt-2 text-ink-muted">Your changes to this layout are not saved yet.</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" data-autofocus className={`${BTN_MAIN} min-h-11`} onClick={() => blocker.reset()}>
+            <button type="button" data-autofocus className={BTN_MAIN} onClick={() => blocker.reset()}>
               Keep editing
             </button>
-            <button type="button" className={`${BTN} min-h-11`} onClick={() => blocker.proceed()}>
+            <button type="button" className={BTN} onClick={() => blocker.proceed()}>
               Leave
             </button>
           </div>

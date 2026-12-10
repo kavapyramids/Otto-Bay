@@ -4,7 +4,7 @@ import type { Staff } from '../domain/types.ts'
 import { boardRows } from '../lib/status.ts'
 import { AddPerson } from '../pages/Staff.tsx'
 import { useApp, useMe } from '../state.tsx'
-import { BTN, BTN_MAIN } from './TaskCard.tsx'
+import { BTN, BTN_DANGER, BTN_DANGER_FINAL } from './buttons.ts'
 
 /** Tracy and RJ's groomers panel on the office board (Phase 8): who is on, what they're doing, add and hide. */
 export default function GroomersPanel() {
@@ -58,7 +58,7 @@ function GroomerRow({ groomer, status }: { groomer: Staff; status: string }) {
           {status}
         </p>
         {!asking && (
-          <button type="button" className={BTN} onClick={askHide} aria-label={`Hide ${groomer.name}`}>
+          <button type="button" className={BTN_DANGER} onClick={askHide} aria-label={`Hide ${groomer.name}`}>
             Hide
           </button>
         )}
@@ -70,7 +70,7 @@ function GroomerRow({ groomer, status }: { groomer: Staff; status: string }) {
             Any groomer.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void hide()} disabled={busy} autoFocus>
+            <button type="button" className={BTN_DANGER_FINAL} onClick={() => void hide()} disabled={busy} autoFocus>
               {busy ? 'Saving…' : 'Hide'}
             </button>
             <button type="button" className={BTN} onClick={keep}>

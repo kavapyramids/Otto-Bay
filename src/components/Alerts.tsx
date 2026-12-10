@@ -5,6 +5,7 @@ import type { AppState } from '../data/store.ts'
 import { alertsFor, MAX_ALERTS, type Alert } from '../domain/alerts.ts'
 import { canNotify, chime, forget, needsHomeScreen, remember, remembered, systemNotify, tryTurnOnPush, turnOffPush } from '../lib/notify.ts'
 import { useApp } from '../state.tsx'
+import { BTN } from './buttons.ts'
 
 /** How long a banner stays before it tidies itself away. */
 const BANNER_MS = 10_000
@@ -120,7 +121,7 @@ export function AlertsSetup({ onChange }: { onChange?: (on: boolean) => void } =
   const [wantPush, setWantPush] = useState(() => !remembered(PUSH_OFF_KEY))
   const [pushOn, setPushOn] = useState(false)
   const [pushFailed, setPushFailed] = useState(false)
-  const button = 'flex min-h-11 items-center gap-2 rounded-sm border border-line px-3 font-semibold hover:border-ink'
+  const button = `${BTN.replace('px-4', 'px-3')} flex items-center gap-2`
   // Alerts are on for this device: the Settings page's phone switches only work while they are.
   const on = !needsHomeScreen() && permission === 'granted' && wantPush
   useEffect(() => onChange?.(on), [on, onChange])

@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import type { Yard } from '../domain/types.ts'
+import { segment } from './buttons.ts'
 
 interface Props {
   yards: Yard[]
@@ -66,7 +67,7 @@ export default function YardMenu({ yards, yardId, name, onRename, onSwitch }: Pr
                   setOpen(false)
                   if (y.id !== yardId) onSwitch(y.id)
                 }}
-                className={`min-h-11 rounded-sm border px-3 text-left font-semibold ${y.id === yardId ? 'border-brand-text bg-surface-alt' : 'border-line hover:border-ink'}`}
+                className={`${segment(y.id === yardId, true)} px-3 text-left`}
               >
                 {y.id === yardId ? name || 'Unnamed yard' : y.name}
               </button>

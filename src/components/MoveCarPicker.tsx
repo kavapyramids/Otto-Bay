@@ -5,7 +5,8 @@ import { findCars, tidyRego } from '../lib/search.ts'
 import { bayLabel, bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import CarIcon from './CarIcon.tsx'
-import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
+import { RegoPlate } from './TaskCard.tsx'
+import { BTN, BTN_MAIN, segment } from './buttons.ts'
 
 interface Props {
   /** The empty bay the car is going to. */
@@ -26,7 +27,7 @@ export function BayChoice({ mode, onChange }: { mode: 'new' | 'move'; onChange: 
           type="button"
           aria-pressed={mode === m}
           onClick={() => onChange(m)}
-          className={`min-h-11 px-3 py-2 font-semibold focus-visible:-outline-offset-2 ${mode === m ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+          className={`${segment(mode === m)} px-3`}
         >
           {m === 'new' ? 'New car' : 'Move a car here'}
         </button>

@@ -7,6 +7,7 @@ import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
 import LotBays from './LotBays.tsx'
 import LotGround, { LotDefs } from './LotGround.tsx'
 import { useMapGestures } from './useMapGestures.ts'
+import { SEGMENT } from './buttons.ts'
 
 /** Room kept round a bay when a search link or the arrow keys pan it into view. */
 const PAD = 10
@@ -19,7 +20,8 @@ const NO_REGOS: ReadonlySet<string> = new Set()
  * tall), so the lowest section's size handle (44 px box, a little above the bottom of the drawing) is never under one.
  */
 const FILL_ROOM = 84
-const ZOOM_BTN = 'grid min-h-11 min-w-11 place-items-center px-3 font-semibold hover:bg-surface-alt disabled:opacity-50 focus-visible:-outline-offset-2'
+/** One part of the joined zoom group. */
+const ZOOM_BTN = `${SEGMENT} grid min-w-11 place-items-center px-3 hover:bg-surface-alt`
 
 interface BayMapProps {
   /** One yard's bays. */

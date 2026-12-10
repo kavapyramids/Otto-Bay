@@ -3,12 +3,11 @@ import { useEffect, useId, useRef, type Ref } from 'react'
 import type { Section } from '../domain/types.ts'
 import { MAX_BAY_NAME, removeBay, removeSection, setBayName, setSection, type YardLayout } from '../domain/yards.ts'
 import { putBackBays, removedBays, setFace, sizeWords } from '../domain/yardEdit.ts'
-import { BTN } from './TaskCard.tsx'
+import { BTN, BTN_DANGER, BTN_ICON_DANGER, segment } from './buttons.ts'
 
 /** What a control may do to the draft. `guard` asks for the refusal when a car would be left without its bay; `coalesce` folds typing into one undo step. */
 export type Apply = (next: YardLayout, how?: { guard?: boolean; coalesce?: string }) => void
 
-const SQUARE = 'grid min-h-11 min-w-11 place-items-center rounded-sm border border-line bg-surface font-semibold text-ink hover:border-ink disabled:border-dashed disabled:text-ink-muted disabled:opacity-60'
 const HEAD = 'label'
 
 const NOSE = (
@@ -65,7 +64,7 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
               onChange={(e) => apply(setBayName(draft, bay, e.target.value), { coalesce: `bay-name:${bay}` })}
             />
           </label>
-          <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(removeBay(draft, bay), { guard: true })}>
+          <button type="button" className={BTN_DANGER} onClick={() => apply(removeBay(draft, bay), { guard: true })}>
             Remove bay
           </button>
         </div>
@@ -87,7 +86,7 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
             onChange={(e) => put({ ...s, prefix: e.target.value.toUpperCase() }, { coalesce: `letter:${s.id}`, guard: true })}
           />
         </label>
-        <button type="button" aria-label="Remove section" className={`${SQUARE} text-alert`} onClick={() => apply(removeSection(draft, s.id), { guard: true })}>
+        <button type="button" aria-label="Remove section" className={BTN_ICON_DANGER} onClick={() => apply(removeSection(draft, s.id), { guard: true })}>
           <Trash2 className="size-5" aria-hidden />
         </button>
       </div>
@@ -111,7 +110,7 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
               type="button"
               aria-pressed={on}
               onClick={() => put(setFace(s, face))}
-              className={`flex min-h-11 items-center justify-center gap-2 rounded-sm border-2 px-2 font-semibold ${on ? 'border-brand-text bg-surface-alt text-brand-text' : 'border-line bg-surface text-ink hover:border-ink'}`}
+              className={`${segment(on, true)} flex items-center justify-center gap-2 px-2`}
             >
               {icon}
               {text}
@@ -132,7 +131,7 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
 
       {removed > 0 && (
         <div>
-          <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(putBackBays(draft, s.id))}>
+          <button type="button" className={BTN} onClick={() => apply(putBackBays(draft, s.id))}>
             Put back removed bays
           </button>
         </div>

@@ -6,6 +6,7 @@ import { seenBy } from './domain/permissions.ts'
 import type { Staff } from './domain/types.ts'
 import { turnOffPush } from './lib/notify.ts'
 import { words } from './lib/words.ts'
+import { BTN } from './components/buttons.ts'
 
 /**
  * The one app-wide hook: who is signed in (demo pick or Supabase PIN login), the AppState from the DataStore
@@ -193,7 +194,7 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
 
 /** Full-screen problem with a way out, so nobody is left on a dead "Loading…". */
 function Stuck({ text, retry, signOut }: { text: string; retry?: () => void; signOut: () => Promise<void> }) {
-  const btn = 'rounded-sm border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-ink'
+  const btn = BTN
   return (
     <div role="alert" className="mx-auto max-w-sm space-y-3 p-4">
       <p className="font-semibold">{text}</p>

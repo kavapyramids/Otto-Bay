@@ -4,11 +4,13 @@ import type { Task } from '../domain/types.ts'
 import { bookedMessage, cancelQuestion } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
 import Drawer from './Drawer.tsx'
-import { BTN, BTN_MAIN } from './TaskCard.tsx'
+import { BTN, BTN_DANGER, BTN_DANGER_FINAL } from './buttons.ts'
 import TaskForm from './TaskForm.tsx'
 
 // Narrow on purpose: seven columns at tablet width leave a card about 80px of room.
-const BTN_44 = `${BTN.replace('px-4', 'px-1')} min-h-11 grow text-sm`
+const narrow = (kind: string) => `${kind.replace('px-4', 'px-1')} grow text-sm`
+const BTN_44 = narrow(BTN)
+const DANGER_44 = narrow(BTN_DANGER)
 
 /**
  * Edit and Cancel on a Calendar card, for whoever the same rules give them on the Office board (canEdit, canCancel):
@@ -43,7 +45,7 @@ export default function BookedJobActions({ task, say, onDone }: { task: Task; sa
           </p>
         )}
         <div className="flex flex-wrap gap-2">
-          <button type="button" autoFocus className={BTN_MAIN} disabled={busy} onClick={() => void cancelJob()}>
+          <button type="button" autoFocus className={BTN_DANGER_FINAL} disabled={busy} onClick={() => void cancelJob()}>
             {busy ? 'Saving…' : 'Cancel job'}
           </button>
           <button type="button" className={BTN_44} onClick={close}>
@@ -71,7 +73,7 @@ export default function BookedJobActions({ task, say, onDone }: { task: Task; sa
       {cancel && (
         <button
           type="button"
-          className={`${BTN_44} border-alert text-alert`}
+          className={DANGER_44}
           aria-label={`Cancel ${name}`}
           onClick={() => {
             clearError()

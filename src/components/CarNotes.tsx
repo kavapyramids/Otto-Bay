@@ -8,7 +8,7 @@ import { shrinkPhoto } from '../lib/photos.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 import { PhotoStrip } from './PhotoThumbs.tsx'
-import { BTN, BTN_MAIN } from './TaskCard.tsx'
+import { BTN, BTN_DANGER_FINAL, BTN_MAIN, BTN_QUIET_DANGER } from './buttons.ts'
 
 const when = (iso: string) => format(new TZDate(iso, YARD_TZ), 'EEE d MMM, h:mm aaa')
 const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`
@@ -330,12 +330,12 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
                     <button ref={keepIt} type="button" className={`${BTN} min-h-11`} onClick={() => ((returnFocusTo.current = n.id), setConfirming(null))} disabled={busy}>
                       Keep it
                     </button>
-                    <button type="button" className={`${BTN_MAIN} min-h-11`} onClick={() => void remove(n)} disabled={busy}>
+                    <button type="button" className={BTN_DANGER_FINAL} onClick={() => void remove(n)} disabled={busy}>
                       {busy ? 'Deleting…' : 'Delete note'}
                     </button>
                   </div>
                 ) : (
-                  <button ref={(el) => void (el ? deleteButtons.current.set(n.id, el) : deleteButtons.current.delete(n.id))} type="button" className="inline-flex min-h-11 items-center gap-1 text-sm font-semibold underline hover:text-brand-text" aria-label={`Delete note: ${n.body.slice(0, 40)}`} onClick={() => (setConfirming(n.id), setStatus(''))}>
+                  <button ref={(el) => void (el ? deleteButtons.current.set(n.id, el) : deleteButtons.current.delete(n.id))} type="button" className={`${BTN_QUIET_DANGER} inline-flex items-center gap-1 text-sm`} aria-label={`Delete note: ${n.body.slice(0, 40)}`} onClick={() => (setConfirming(n.id), setStatus(''))}>
                     <Trash2 className="size-4" aria-hidden />
                     Delete
                   </button>
@@ -423,7 +423,7 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
             {picked.map((p, i) => (
               <li key={p.url} className="relative">
                 <img src={p.url} alt="" width={64} height={64} className="size-16 rounded-sm border border-line object-cover" />
-                <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => removePhoto(i)} className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-line bg-surface hover:border-ink">
+                <button type="button" aria-label={`Remove photo ${i + 1}`} onClick={() => removePhoto(i)} className="absolute -top-2 -right-2 grid size-6 place-items-center rounded-full border border-line bg-surface before:absolute before:-inset-2.5 before:content-[''] hover:border-ink">
                   <X className="size-3" aria-hidden />
                 </button>
               </li>

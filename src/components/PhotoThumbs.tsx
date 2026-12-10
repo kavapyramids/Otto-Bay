@@ -4,7 +4,7 @@ import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { canDeleteTaskPhoto, photosOf } from '../domain/photos.ts'
 import type { Task } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
-import { BTN, BTN_MAIN } from './TaskCard.tsx'
+import { BTN, BTN_DANGER, BTN_DANGER_FINAL } from './buttons.ts'
 
 /** The links last an hour (supabaseStore); sign new ones when they are older than this. */
 const REFRESH_AFTER_MS = 50 * 60_000
@@ -180,12 +180,12 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
                   <button ref={keepIt} type="button" className={`${BTN} min-h-11`} onClick={() => setConfirming(false)} disabled={deleting}>
                     Keep it
                   </button>
-                  <button type="button" className={`${BTN_MAIN} min-h-11`} onClick={() => void remove(photos[open].path)} disabled={deleting}>
+                  <button type="button" className={BTN_DANGER_FINAL} onClick={() => void remove(photos[open].path)} disabled={deleting}>
                     {deleting ? 'Deleting…' : 'Delete photo'}
                   </button>
                 </div>
               ) : (
-                <button ref={deleteButton} type="button" className={`${BTN} flex min-h-11 items-center gap-1`} onClick={() => (setConfirming(true), setStatus(''))}>
+                <button ref={deleteButton} type="button" className={`${BTN_DANGER} flex items-center gap-1`} onClick={() => (setConfirming(true), setStatus(''))}>
                   <Trash2 className="size-4" aria-hidden />
                   Delete photo
                 </button>
@@ -193,7 +193,7 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
             </div>
           )}
           <form method="dialog" className="mt-2 flex justify-end">
-            <button type="submit" className="flex items-center gap-1 rounded-sm border border-line bg-surface px-4 py-2 font-semibold hover:border-ink">
+            <button type="submit" className={`${BTN} flex items-center gap-1`}>
               <X className="size-4" aria-hidden />
               Close
             </button>

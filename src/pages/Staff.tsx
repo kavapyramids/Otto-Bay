@@ -3,7 +3,7 @@ import { Link, Navigate } from 'react-router'
 import { RemovePinDialog, ResetPasswordDialog, TempPasswordDialog } from '../components/CredentialDialogs.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { TempPasswordLive, type TempKind, type TempPassword } from '../data/store.ts'
-import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_MAIN } from '../components/buttons.ts'
 import { canActOn, canManageStaff, isAdmin, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, tempPasswordProblem, unlockProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
 import { ROLE_NAME } from '../lib/status.ts'
@@ -14,8 +14,10 @@ import { useApp, useMe } from '../state.tsx'
  * One size for every row action: the same height and width in all three columns (see ACTIONS), a 44px touch height, and
  * a label that never wraps, so Change, Reset PIN, Turn off, Hide and the Change PIN link all look alike.
  */
-const ROW_BTN =
-  'flex min-h-11 w-full items-center justify-center rounded-sm border border-line bg-surface px-2 py-1.5 text-sm font-semibold whitespace-nowrap text-ink hover:border-ink disabled:opacity-50'
+const row = (kind: string) => `${kind.replace('px-4 py-2', 'px-2 py-1.5')} flex w-full items-center justify-center text-sm whitespace-nowrap`
+const ROW_BTN = row(BTN)
+/** Turn off and Hide: the same size, in red. */
+const ROW_DANGER = row(BTN_DANGER)
 /** Three equal columns: Change, then Reset PIN / Change PIN, then Turn off / Hide; Make temporary password spans all three. Full width on a phone. */
 const ACTIONS = 'grid w-full grid-cols-3 gap-2 sm:w-84'
 
@@ -369,7 +371,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                     </button>
                   )
                 )}
-                <button type="button" className={`${ROW_BTN} col-start-3`} onClick={askOff} aria-label={`${off} ${person.name}`}>
+                <button type="button" className={`${ROW_DANGER} col-start-3`} onClick={askOff} aria-label={`${off} ${person.name}`}>
                   {off}
                 </button>
                 {notSetUp && !isMe && (
@@ -462,7 +464,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
               : "They can't sign in until they're turned back on. Their history stays."}
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} onClick={() => void setActive(false)} disabled={busy} autoFocus>
+            <button type="button" className={BTN_DANGER_FINAL} onClick={() => void setActive(false)} disabled={busy} autoFocus>
               {busy ? 'Saving…' : off}
             </button>
             <button type="button" className={BTN} onClick={keep}>
