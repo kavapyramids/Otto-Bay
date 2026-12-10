@@ -1,0 +1,189 @@
+# Handoff: Phase 30 (UI touch-up: cleaner, simpler, fewer buttons, on brand)
+
+**Status (10 Dec 2026): in progress, local branch `phase-30` from `main` at `ab470c8` (Phase 29, PR #52). Nothing pushed, no PR.** Karlos approved the design on 10 Dec 2026 from mock-ups. The mock-up file was temporary, so this handoff holds every value a builder needs.
+
+## Goal
+Make the whole app cleaner and simpler, with fewer buttons, and keep it on brand. This is a touch-up, not a redesign: same screens, same words where they are fine, same brand guide (`docs/brand/brand-guide.md`).
+
+**Done when:** one button file with seven kinds replaces the roughly 20 one-off button looks; every destructive action is red; toggles, tabs and links look the same everywhere with picked things in teal; every tap target is at least 44px; Staff has one Manage button per person; the Map, the editor and the Calendar match the sections below; the design values are plain numbers in `docs/brand/tokens.json` with a test that keeps them in step with `src/index.css`.
+
+## Karlos's decisions (10 Dec 2026)
+- Keep the **real top-down car drawing** on the Map (`LotGround.tsx`, `#carBody`) and touch it up as a vector, once he picks from options. Not Blender. **The mock-up drew cars as plain rounded rectangles. That is NOT the design.**
+- A **picked toggle is teal** (teal outline on a light teal tint), not near-black.
+- Staff: **one "Manage" button per person**, opening a sheet. "Add a person" is the page's one main button.
+- Calendar: an **hour timeline** for the picked day, with an "Any time" group.
+- No shadows. Borders only over the map.
+
+## Build plan (the order to work in)
+1. **One button file, seven kinds** (main teal fill, secondary outline, quiet underlined text, danger red outline with red fill on the final confirm, icon 44px square, segmented, tab), each at least 44px tall, 4px radius. It replaces the roughly 20 one-off button looks across the app.
+2. **Destructive actions red everywhere** (Turn off, Hide, Remove PIN, Remove car, Remove bay, Remove section).
+3. **One look for toggles, tabs and links** (picked = teal tint), and fix tap targets under 44px.
+4. **Staff:** one "Manage" button per person opening a sheet; "Add a person" main button opening the form in the same sheet.
+5. **Map:** the key in a Fold, Edit layout beside the yard tabs, the car pop-up tidied. Borders only over the map, no shadows.
+6. **Editor:** no shadows and no pill, Add section in the empty sheet on phones, shorter help lines, Remove section last and red.
+7. **Brand sweep** against `docs/brand/brand-guide.md`.
+8. **Design tokens** in `docs/brand/tokens.json` as plain numbers, plus a Vitest test that keeps them in step with `src/index.css`, so a future React Native app can share them.
+9. **Calendar:** an hour timeline for the picked day (booked days only), with an "Any time" group for jobs with no time. Jobs have no length field.
+10. **One security line:** a migration that revokes `service_role` EXECUTE on `save_yard_layout(text,text,jsonb,jsonb)`. Name it so it sorts after `20261217000000` (for example `20261218000000_revoke_service_role_save_yard_layout.sql`), pure ASCII. Applied only with Karlos's OK, through the Supabase connector (see `CLAUDE.md`).
+11. **Car drawing touch-up on the Map:** keep the real top-down vector car (`LotGround.tsx`, `#carBody`) and touch it up once Karlos picks from options. Show him options before changing it.
+
+## Design spec
+
+### The seven button kinds
+All kinds: `min-height 44px`, `border-radius 4px`, `1px` border (transparent unless stated), font Inter 600 16/24, icon 20px with 8px gap to the label, side padding 16px, no wrap. Keyboard focus ring on every kind: 2px `brand-text` outline with a 2px offset. Turned off: opacity 0.45, not-allowed cursor. Colours below are the light / dark values; use the tokens, not the hex.
+
+| Kind | Rest | Hover or pressed | Notes |
+|---|---|---|---|
+| **Main** | fill `brand` (#0A7C86 / #3CC8C4), text `on-brand` (#FFFFFF / #04262A), no border | fill `brand-deep` (#075E66 / #6FE0DB) | One per screen: the step that finishes the job (Save, Add a person). |
+| **Secondary** | fill `surface`, 1px `line` border, text `ink` | border becomes `ink` | Most other actions (Manage, Cleaned, Close with a label). |
+| **Quiet** | no fill, no border, side padding 4px, text `brand-text`, underlined (offset 3px) | text `ink`, underline 2px | Links and small extras (History, Add a note, Edit layout). A red variant (text `alert`) is used only for Remove car on the car pop-up. |
+| **Danger** | fill `surface`, 1px `alert` border, text `alert` (#C62828 / #FF7A7A) | fill `alert-tint` (#FDE4E4 / #45161A) | Rows and sheets: Turn off, Hide, Remove section, Remove bay. |
+| **Danger, final** | fill `alert`, text `on-alert` (#FFFFFF / #2A0A0C) | darken the fill to 88% brightness | Only the last "are you sure" button (Remove PIN, Hide Rosie). |
+| **Icon** | 44 x 44 square (no side padding), fill `surface`, 1px `line` border, 20px icon, stroke 2, always an accessible name | border becomes `ink` | Close, Undo, Zoom in, Zoom out, Whole yard, previous and next month. |
+| **Segmented** | a joined group, each part like Secondary; the first part has 4px left corners only, the last 4px right corners only, parts overlap by 1px | border becomes `ink` | **Picked part:** 2px `brand` outline (1px border plus 1px inset line) on a `brand-tint` fill (#E2F3F4 / #0F3436), text `brand-text`. Use `aria-pressed`. In a grid of options (car status), each part keeps all four 4px corners with an 8px gap. |
+| **Tab** | no fill, no border, 2px transparent bottom line, text `ink-muted`, side padding 12px | text `ink` | **Current tab:** text `ink`, 2px `brand` bottom line. Phone tab bar: 64px tall, icon over a 12/16 label, 2px `brand` line on top of the current one. |
+
+Not in the mock-up's table but implied: the grid showed every kind at rest, hover or pressed, keyboard focus and turned off, in light and dark.
+
+### The two new colours
+- `brand-tint`: **#E2F3F4** light, **#0F3436** dark. The picked toggle's background, the selected Staff row, and the "Being groomed" chip background.
+- `on-alert`: **#FFFFFF** light, **#2A0A0C** dark. Text on the red final-confirm button.
+
+Add both to `src/index.css`, `docs/brand/tokens.json` and the brand guide's colour table. Every other colour stays as the brand guide has it.
+
+### Staff
+- **Page:** title "Staff" (Outfit 700 28/32) with a note "Add people, change roles and give first-time passwords." and the main button "Add a person" (plus icon) on the right.
+- **Each row:** the name (Outfit 600 20/26; "(you)" after your own), one status chip, the role, the work email ("No work email" if none), and one secondary button, **Manage**. Chips: "Not set up" (soon colours), "Hidden" (off colours). Someone who is off shows **Turn back on** (secondary) in place of Manage. Desktop rows are a grid (name, role, email, button; the button column 160px wide, right aligned); the row of the person whose sheet is open gets the `brand-tint` background. Phone rows stack the name, role and email, with the button on the right.
+- **Manage sheet:** up from the bottom on a phone, in from the right (420px wide) on a computer, like Send a job. A 1px `line` edge, no shadow, dimmed page behind it. Header: the name (Outfit 28/32), then "Role · work email" in the small muted style, and a Close icon button. Body, in this order:
+  1. **Change details** with the line "Name, work email and role."
+  2. **Reset PIN** with "Clears their PIN so they can choose a new one." (on your own row this is **Change PIN** with "Needs your old PIN.")
+  3. **Make temporary password** with "For their first sign-in. Shown once." for someone who is not set up, or **Reset password** with "For a forgotten password. Shown once." for someone who is.
+  4. **Unlock sign-in** with "Clears wrong tries. Changes no PIN or password."
+  5. A divider, then the danger button at the bottom: **Hide** for a groomer, **Turn off** for anyone else, full width, with the help line under it: "Takes them off the board. Their queued jobs move to Any groomer." (groomer) or "They can't sign in until they're turned back on." (others). Your own row has no danger button.
+  - Each action is a secondary button, full width, with its label above its one short line and a right chevron.
+  - **Which actions show:** your own row, Change details and Change PIN only. A person who is not set up, Change details and Make temporary password only. Everyone else, Change details, Reset PIN, Reset password and Unlock sign-in.
+- **After tapping the danger button:** the actions are replaced by a box with a 1px `alert` border and 8px corners. Title "Hide Rosie?" (or "Turn off Tracy?"), text "They can't sign in until they're turned back on. Their history stays." plus, for a groomer, " Their queued jobs move to Any groomer.", and two buttons on the right: a secondary "Keep on the board" (groomer) or "Keep it on" (others), and the **final danger** button with the same word as the danger button.
+- **Add a person:** the same sheet, titled "Add a person", with First name, Work email (placeholder "Leave blank for none") and Role (Groomer, Sales, Branch manager, General manager), then the line "Once they're added, make them a temporary password from Manage so they can sign in.", then a main "Add" button and a secondary "Cancel". The form is no longer always open at the top of the page.
+- **Karlos's existing words win** where the app already has better wording; the mock-up's words are the starting point, not a rewrite.
+
+### Map
+- **Yard tabs:** the yard tabs in a row with a 1px `line` bottom edge; **Edit layout** (quiet button, pencil icon) at the far end of the same row. On a phone the tabs use 10px side padding.
+- **One line under the tabs:** the Map / List segmented toggle and "22 bays, 7 cars, 15 free" (14/20 muted) beside it.
+- **The map box:** 1px `line` border, 8px corners, no shadow. The zoom buttons sit inside it at the top right, 8px in, stacked with an 8px gap: Zoom in, Zoom out, Whole yard, each a 44px icon button. Under the map: "Tap a bay to add, move or remove a car." (14/20 muted).
+- **Key fold:** a closed **Key** fold (a 52px-tall full-width row with a chevron, `aria-expanded`). Open, it shows the five status tags and the per-yard counts ("Main yard: 3 ready, 2 need a groom, 1 being groomed, 1 sold, awaiting pickup." and "Back yard: 1 ready, 4 need a groom."). It uses the existing `Fold` component and remembers its state like the other folds.
+- **Ready list:** under the map on a phone; to the right of it (340px wide) on a computer. A label "Ready, 3 cars" (12/16 caps), then a card of rows, each a full-width 52px-tall row button: the rego plate, then "Bay M1-4" (600) over "White hatchback" (14/20 muted), then a right chevron. Tapping one opens the car.
+- **List view:** unchanged in idea; rows are 52px tall, with the bay code (mono 600, 48px wide), the plate and a status chip, or "Free".
+- **Car pop-up (bottom sheet on a phone, a 460px side panel on a computer):**
+  1. A header: the rego plate and "bay M1-2" (Outfit 20/26), the line "Main yard, middle row 1, bay 2", and a Close icon button.
+  2. **Status**: a label, then the four statuses (Needs groom, Ready, Sold, On hold) as a two-by-two segmented grid, the picked one teal.
+  3. One line: a secondary **Cleaned** (check icon) and a quiet **History** (history icon) pushed to the right.
+  4. **Damage notes**: a label, the line "No damage notes for this car." and a quiet "Add a note".
+  5. A closed fold, **Edit details**, holding the six fields (Rego, Make and model, Colour, Body type, Bay, Note) and a main **Save**. Two columns on a computer, one on a phone.
+  6. **Remove car** at the very bottom, a quiet button in red with a bin icon.
+- **Borders only over the map:** no shadows anywhere, including the map overlays. Anything that sits over the map has a 1px border instead.
+- **The car drawing:** keep the real top-down car (see decision 11). Everything else about the map drawing (the dark slab, dashed section outlines, bay lines, status dots, rego text) stays as it is.
+
+### Edit layout (the editor)
+- **Phone top bar (64px, 1px `line` bottom edge):** a Close icon button, a secondary yard chip with a down chevron ("Main yard"), a gap, an **Undo** icon button, and a main **Save**. Undo and Save are turned off until something changes.
+- **Computer top bar (64px):** a secondary **Close** (x icon, with the word), the title "Edit layout" (Outfit 20/26), the yard chip, a gap, **Undo** and **Save** as above.
+- **No shadows and no pill shapes:** the sheet has a 1px `line` along its top edge and 8px top corners, instead of a shadow and a big round top.
+- **Zoom buttons:** the same bordered 44px squares as on the Map.
+- **Nothing picked, on a phone:** the sheet says "Tap a section on the map to edit it." and has a full-width main **Add section** button (plus icon). **On a computer** Add section is a secondary button over the bottom left of the map (a border, no shadow).
+- **Section picked:** a small label "Section", the name (Outfit 28/32 on a computer, 20/26 on a phone) with a short summary ("2 rows of 4 bays. Nose in."), then Name ("Shown on the map and in the bay list."), Letter (88px wide, mono; "Starts every bay code here, like M1-3. Changing it renames the bays."), Bays face as a segmented pair, Nose in or Side on, with the two small icons ("Which way cars sit in the bays on the map."), and Size ("Drag the handles on the map to change it." On a phone add "On a phone, hold your finger on the section first."). **Remove section comes last**, a full-width danger button with the bin icon.
+- **Bay tapped:** the same sheet starts with the bay: "Bay M1-3", "In Middle rows. Empty.", a Bay name field ("A name people know it by, like Wash bay.", placeholder "Optional"), a danger **Remove bay**, a divider and the label "Section: Middle rows", then the section's own controls as above.
+- **On a computer** the controls sit in a 380px panel on the right with a 1px `line` left edge; a section is picked by clicking it on the map (the sections have invisible click areas the size of the section plus its name tab).
+- **Keep working:** the drag, the keyboard moves and the screen-reader hints from Phase 28 are unchanged. Only the frame around them changes.
+
+### Calendar
+- **Computer:** the month on the left (620px wide), the day's hours on the right. **Phone:** the month on top, the hours underneath. The month sits on a dark panel (`pi` colours in the mock-up: panel #0E1B24 light / #DCE3E6 dark, text #EAF2F4 / #0E1B24, muted #9DB0B8 / #40525B, accent #3CC8C4 / #075E66, text on accent #04262A / #FFFFFF); use whatever the app's calendar panel already uses if it differs.
+- **Month grid:** heading "December 2026" with previous and next icon buttons (and a secondary "This month" on a computer). Seven columns. Day cells: 72px tall on a computer with a job count chip ("2 jobs"), 44px tall on a phone with just the number of jobs. Today has an accent outline; the picked day has an accent fill. **Past days are greyed and can't be picked** (today and later only). Each cell has an accessible name like "Thursday 10 December, 2 jobs".
+- **The picked day:** a heading ("Wednesday 9 December", Outfit 20/26) with a "Today" chip when it is today. A day with nothing booked says "Nothing booked for this day."
+- **"Any time" group:** a label "Any time" (12/16 caps) above the hours, with one full-width secondary row per job that has no time: the rego plate, "Groom car", and the groomer's name (or "Any groomer") on the right.
+- **Hour timeline:** a label "By the hour", then a box (1px `line`, 8px corners, `surface` fill, 340px tall, scrolls inside) with an hour line for each hour. The mock-up showed 9 am to 6 pm at **48px per hour**, labels in mono 12/16 muted on the left (56px gutter), 14px of space above the first line. **Jobs with a time are points, not long blocks** (jobs have no length field): each one is a card at least 44px tall, `surface` fill, 1px `line` border, 8px corners, sitting at its time, with a teal dot on its left edge, a small caps label "Start by" or "Done by" over the time (mono 14/20), the rego plate, and the groomer's name (muted, one line, cut off with an ellipsis). Place the card's top 22px above its line so its centre sits on the time.
+- **"Now" line:** only when the picked day is today: a 2px `ink` line across the box at the current time, with a small label on the right ("Now 10:40 am").
+- **The mock-up fixed the hours at 9 am to 6 pm.** The build should choose the range from the day's jobs (and keep the Now line inside it) rather than hard-code it.
+- **Booked days only:** a day with no jobs shows just the "Nothing booked" line, no timeline.
+
+### Design values (plain numbers, shared with a future React Native app)
+1px on the web is 1pt on the iPhone. Colours are the same hex values; use the dark column when the phone is in dark mode.
+
+**Colour** (light / dark):
+
+| Name | Light | Dark | Used for |
+|---|---|---|---|
+| brand | #0A7C86 | #3CC8C4 | Main button fill, current tab line, selection |
+| brand-deep | #075E66 | #6FE0DB | Main button on hover or press |
+| brand-text | #075E66 | #6FE0DB | Teal text, focus ring, picked toggle outline |
+| brand-tint | #E2F3F4 | #0F3436 | **New:** picked toggle background |
+| on-brand | #FFFFFF | #04262A | Text on the main button |
+| ink | #0E1B24 | #EAF2F4 | Main text |
+| ink-muted | #4A5A63 | #9DB0B8 | Help lines, secondary text |
+| surface | #FFFFFF | #111D24 | Cards, sheets, buttons |
+| surface-alt | #F3F6F7 | #0B141A | Page background |
+| line | #D7E0E3 | #24343D | 1px borders and dividers |
+| field | #6B7C85 | #6F838C | Input borders |
+| free | #29741B | #8BD46E | Ready |
+| soon | #8A5F00 | #F5C542 | Due soon, "Not set up" (tint #FFF4D1 / #332A07) |
+| close | #A84300 | #FF8A3D | Due very soon, sold (tint #FFE7D4 / #3B230F) |
+| alert | #C62828 | #FF7A7A | Problems and destructive actions (tint #FDE4E4 / #45161A) |
+| on-alert | #FFFFFF | #2A0A0C | **New:** text on the red final-confirm button |
+
+The map drawing has its own set (slab, section line, name, select, halo, kerb, car edge, and the need, ready, busy and sold colours) that already live in the app; leave them as they are.
+
+**Type** (family and weight, size / line height):
+
+| Style | Font and weight | Size / line | Sample |
+|---|---|---|---|
+| Display | Outfit 700 | 40 / 44 | Staff |
+| Heading 1 | Outfit 700 | 28 / 32 | Calendar |
+| Heading 2 | Outfit 600 | 20 / 26 | Middle rows |
+| Body | Inter 400 | 16 / 24 | Tap a bay to add a car. |
+| Body strong | Inter 600 | 16 / 24 | Manage |
+| Small | Inter 400 | 14 / 20 | Needs your old PIN. |
+| Label | Inter 600, caps, 0.06em | 12 / 16 | ANY TIME |
+| Rego | JetBrains Mono 600, 0.04em | 16 / 20 | QRT482 |
+| Countdown | JetBrains Mono 500 | 14 / 20 | 1:00 pm |
+
+**Spacing:** space-1 = 4, space-2 = 8, space-3 = 12, space-4 = 16, space-6 = 24, space-8 = 32.
+
+**Corners:** 4 (buttons, inputs, rego plates, segmented toggles), 8 (cards, sheets, dialogs, the map box), 999 (status chips only).
+
+**Tap sizes and lines:**
+
+| Thing | Value |
+|---|---|
+| Any button | 44 tall or more |
+| Icon button | 44 x 44, icon 20, stroke 2 |
+| Fold row | 52 tall |
+| Borders | 1, colour `line` |
+| Focus ring | 2, colour `brand-text`, 2 gap |
+| Picked toggle | 2, `brand` outline on `brand-tint` |
+| Shadows | None |
+
+Chips (status tags): pill shape (999), 12/16 Inter 600, 2px by 10px padding; Needs groom uses `alert-tint` with `alert` text, Ready a 1px `free` outline with `free` text, Being groomed `brand-tint` with `brand-text`, Sold `close-tint` with `close`, On hold and Not set up `soon-tint` with `soon`, Hidden `surface-alt` with `ink-muted` and a `line` border.
+
+## Tests a builder must respect
+These existing tests pin things this phase touches. Keep them passing, or change them on purpose and say so in the PR.
+- `Staff.test.tsx` around lines 277 to 287 pins `grid-cols-3`. The Staff rework changes the row layout, so update that pin deliberately.
+- The editor tests pin the accessible names **'Add section'**, **'Undo'**, **'Save'**, **'Close'** and **'Zoom in'**, and the data attributes **`[data-map]`**, **`[data-section]`**, **`[data-handle]`**, **`[data-readout]`** and **`[data-bay]`**. Keep all of them as they are.
+- New: a Vitest test that reads `docs/brand/tokens.json` and checks every colour, spacing, corner and size against `src/index.css`, so the two can't drift.
+- Check on the dev server only (see `CLAUDE.md` and the memory note on checks), screenshots at 375px and laptop in light and dark for every changed screen.
+
+## Notes on the mock-up (read before building)
+- The mock-up's Danger button for **Remove car** is a quiet red link, not the red outline. This handoff follows the build plan (item 2, red everywhere) and keeps Remove car as the quiet red variant at the bottom of the pop-up, as the mock-up drew it. If Karlos wants it as an outlined red button, change that one line.
+- The mock-up's staff chips only show "Not set up" and "Hidden". The change list mentions "Turned off" as well. Use "Turned off" for a non-groomer who is turned off, and "Hidden" for a groomer.
+- The mock-up showed the calendar for a sample "today" of Wednesday 9 December with a fixed Now line at 10:40 am. Real data and the real clock replace those.
+- The mock-up's Reset PIN row shows for everyone with a PIN. Phase 31 hides it for people with no PIN (see below); do not do that here.
+
+## Not in this phase / later
+- **Phase 31, the sign-in tidy:** hide Reset PIN for people with no PIN; remove the old PIN-reset leftovers; a new `staff_without_pin()` function; drop `issue_setup_code`, `pin_reset_request` and `pin_reset_use`; then forgot password by email and an admin-job banner.
+- **A first-time walkthrough for Edit layout:** it appears the first time someone opens Edit layout, not at sign-in.
+- **An Expo / React Native prototype** that shares the design tokens.
+- **Calendar blocks for past days** (past days are greyed and can't be picked for now).
+
+## Live steps
+Only one thing touches live: the `service_role` revoke migration (plan item 10), applied with Karlos's OK through the Supabase connector, then a production deploy of `main` through the Vercel API as described in `CLAUDE.md`. Nothing is applied or deployed until he says so.
+
+## Open for Karlos
+- Which car drawing touch-up he likes, from the options he'll be shown (decision 11).
+- Whether Remove car on the pop-up should be an outlined red button or the quiet red link the mock-up showed.

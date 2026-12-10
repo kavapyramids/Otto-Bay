@@ -156,3 +156,10 @@ None. This phase has no migration, no function deploy and no production deploy. 
 - The brief said the existing preview refresh script "gets a second mode", but that script is on the dev server only. **Settled in slice 1:** a new, separate script in the repo, `scripts/livelike.sh`, with the demo script untouched.
 - `CLAUDE.md` says the second sample groomer, Charlie, is added on the Staff page after a reset. On the copy the seeding script makes the made-up logins instead, so that line does not apply there.
 - The seed names RJ, Tracy and Eyad match real staff (see "Open for Karlos").
+
+## Phase 29 done (10 Dec 2026)
+- **Merged** in PR #52 as merge commit `ab470c8`. The production deployment `dpl_HwTydmXe7LEsbKV5fb1UAjSapfJ4` is live.
+- **Rollback:** promote the Phase 28 deployment `dpl_3zcNP89oxe7n5JP6WzqEMVvbhf1k`.
+- **No migration** and no function deploy this phase, so nothing was applied to live apart from the app deploy.
+- **Still unverified:** the Map's free scroll on a real phone; the live-like copy coming back by itself after a dev-server reboot; the `remove` command of `scripts/livelike.sh`.
+- **Next:** Phase 30, the UI touch-up, in `phase-30.md`.

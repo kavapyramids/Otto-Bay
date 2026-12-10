@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Phase 30: UI touch-up (in progress, 10 Dec 2026; local branch `phase-30`, not pushed)
+- **Planned:** one button file with seven kinds, red for every destructive action, teal for picked toggles, one Manage button per person on Staff, a tidier Map and layout editor, an hour timeline on the Calendar, plain-number design tokens with a test, and one security migration. Design approved 10 Dec 2026; the spec is in `docs/handoffs/phase-30.md`. Nothing built yet.
+
 ### Phase 29: a live-like test copy on the dev server, and more room on the map edges (in progress, 9 Dec 2026; local branch `phase-29`, not pushed)
 - **More room past the map's edges (built, commit `efb77a4`):** the Map already had some slack when zoomed in, but it was a share of what was zoomed away, so it was tiny near full view and over two screens at 4x. Now the view can go a third of its own size past the yard on every side at any zoom, and the view can never leave the yard entirely (full view now pans too, see "Map free scroll" below). The layout editor already had a full screen of room in every direction; it is unchanged and one test pins it. (Karlos, 9 Dec 2026: "a bit of extra space on the map, so it doesn't feel like you're just stuck in one place")
 - **Live-like test copy (built, 9 Dec 2026):** `scripts/livelike.sh` builds and runs a second test copy on the dev server with a real local database, on port 3200 over plain http, home network and private remote-access network only. Sign-in works with made-up logins only. One command refreshes it to a branch, one resets it to fresh made-up data, one clears sign-in lockouts, one shows status and one removes it. Photos, push, install to home screen and emails are not proved by it. How to use it: `docs/handoffs/phase-29.md`.
