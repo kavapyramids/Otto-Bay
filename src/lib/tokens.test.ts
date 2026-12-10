@@ -1,6 +1,10 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import tokens from '../../docs/brand/tokens.json'
-import css from '../index.css?raw'
+
+// Read as a file: vitest turns a CSS import (even ?raw) into an empty string.
+const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
 
 /** Every custom property in index.css, split by theme: blocks whose selector names data-theme='dark' are dark, the rest light. */
 const read = () => {
