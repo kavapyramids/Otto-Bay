@@ -38,7 +38,7 @@ describe('docs/brand/tokens.json matches src/index.css', () => {
     for (const size of tokens.size.tokens) expect(css).toContain(`min-height: ${size.value}`)
   })
 
-  it('spacing steps sit on Tailwind's 4px unit, which index.css leaves alone', () => {
+  it('spacing steps sit on the 4px unit that index.css leaves alone', () => {
     expect(light['--spacing']).toBeUndefined()
     for (const { name, value } of tokens.spacing.tokens) expect(`${Number(name.replace('space-', '')) * 4}px`, name).toBe(value)
   })
