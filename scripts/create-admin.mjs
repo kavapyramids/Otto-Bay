@@ -36,11 +36,11 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { createHash, randomInt } from 'node:crypto'
-import { appendFileSync, closeSync, openSync } from 'node:fs'
+import { appendFileSync, closeSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { isNewPin, isWeakPin, NEW_PIN_SHAPE, legacyPin, PIN_LENGTH, pinMark, pinPassword, readPepper, WEAK_PIN } from '../supabase/functions/_shared/guard.ts'
-import { pathProblem } from './issue-passwords.mjs'
+import { openOut, pathProblem } from './issue-passwords.mjs'
 
 /** Same as the staff_login_format check in the database. */
 const LOGIN = /^[a-z][a-z0-9]{0,23}$/
@@ -184,10 +184,10 @@ async function main() {
     return data === true
   }
 
-  let pin, password
+  let pin, password, outFd
   if (testCopy) {
     // The logins file must take a line before the login is made, or its PIN would have nowhere to go.
-    closeSync(openSync(arg(argv, 'out'), 'a', 0o600))
+    outFd = openOut(arg(argv, 'out'))
     do {
       pin = randomPin()
       password = await pinPassword(pin, pepper)

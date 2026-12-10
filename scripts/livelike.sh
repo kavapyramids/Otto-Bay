@@ -25,7 +25,7 @@ set -euo pipefail
 # Nothing inherited may steer the CLI, Docker, Node or the build: the CLI honours SUPABASE_<SECTION>_<KEY> overrides
 # (SUPABASE_PROJECT_ID would point a database reset at another stack), and Vite reads VITE_ values.
 for v in $(compgen -e); do
-  case "$v" in SUPABASE_* | VITE_* | NODE_OPTIONS | DOCKER_HOST | DOCKER_CONTEXT | PIN_PEPPER | TURNSTILE_* | OTTOBAY_*) unset "$v" ;; esac
+  case "$v" in SUPABASE_* | VITE_* | NODE_OPTIONS | DOCKER_HOST | DOCKER_CONTEXT | PIN_PEPPER | TURNSTILE_* | OTTOBAY_* | HTTP_PROXY | HTTPS_PROXY | ALL_PROXY | NO_PROXY | http_proxy | https_proxy | all_proxy | no_proxy | NODE_USE_ENV_PROXY) unset "$v" ;; esac
 done
 unset v
 
@@ -198,13 +198,13 @@ reset_data() {
   stack_env
   assert_ours
   sb_secrets db reset --no-seed
+  keep_up # first: the restart policy must survive a failed password or admin step below (set -e)
   node_env
   (cd "$APP" && VITE_SUPABASE_URL="$API" SUPABASE_SERVICE_ROLE_KEY="$SERVICE" node scripts/create-logins.mjs --project local)
   psql_db "select private.seed_cars() where not exists (select 1 from public.cars);
            select private.seed_tasks() where not exists (select 1 from public.tasks);"
   issue_passwords
   make_test_admin
-  keep_up
   echo "Reset done. First-time passwords and the test admin's PIN: $LOGINS (owner-only; never printed)."
 }
 

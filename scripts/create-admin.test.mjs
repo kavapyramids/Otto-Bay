@@ -2,9 +2,11 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
+import { chmodSync, closeSync, mkdtempSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { argsProblem, loginProblem, nameFor, pinProblem, projectFor, randomPin, TEST_COPY_ENV, TEST_COPY_OPT_IN, testCopyProblem } from './create-admin.mjs'
+import { openOut } from './issue-passwords.mjs'
 import { isNewPin, isWeakPin } from '../supabase/functions/_shared/guard.ts'
 
 test('uses the shared weak-PIN rule from guard.ts, not a copy of its own', async () => {
@@ -90,6 +92,10 @@ test('test-copy mode runs only with the opt-in, --project local, the copy loopba
     [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://127.0.0.1:54321' }],
     [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://10.0.0.5:55321' }],
     [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://127.0.0.1:55321.example.com' }],
+    [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://127.0.0.1:55321@evil.host' }],
+    [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://127.0.0.1:55321/' }],
+    [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://LOCALHOST:55321' }],
+    [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'HTTP://127.0.0.1:55321' }],
     [copyArgv('local', 'karlos'), copyEnv],
     [copyArgv().filter((a) => a !== '--new'), copyEnv],
     [copyArgv().slice(0, -2), copyEnv],
@@ -116,4 +122,22 @@ test('a new admin needs --new, and --new never touches an existing login', () =>
   for (const isNew of [false, true]) {
     assert.equal(loginProblem('rosie', { role: 'sales' }, isNew), 'rosie is already a login and not an admin. Nothing was changed.')
   }
+})
+
+test('the out file is opened once, and refused when a link, a folder or readable by others', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ottobay-out-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const posix = process.platform !== 'win32'
+  const fresh = join(dir, 'fresh.txt')
+  closeSync(openOut(fresh))
+  if (posix) assert.equal(statSync(fresh).mode & 0o077, 0)
+  assert.throws(() => openOut(dir), /can't be used/)
+  if (!posix) return
+  const open = join(dir, 'open.txt')
+  writeFileSync(open, '')
+  chmodSync(open, 0o640)
+  assert.throws(() => openOut(open), /group or others/)
+  const link = join(dir, 'link.txt')
+  symlinkSync(fresh, link)
+  assert.throws(() => openOut(link), /it is a link/)
 })

@@ -32,7 +32,7 @@
 
 import { createClient } from '@supabase/supabase-js'
 import { createHash } from 'node:crypto'
-import { appendFileSync, closeSync, existsSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
+import { appendFileSync, closeSync, constants, existsSync, fstatSync, lstatSync, openSync, readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { keyedHash, readPepper, readWorkEmail } from '../supabase/functions/_shared/guard.ts'
@@ -116,6 +116,32 @@ export function pathProblem(path, flag, repo = REPO, real = realpathSync.native,
   if (inside(real(repo), full)) return `--${flag} is inside the project folder. Keep it outside, with your private files.`
   if (gitAbove(full, has)) return `--${flag} is inside a git repository, where it could be committed. Keep it in a folder git doesn't track.`
   return null
+}
+
+/**
+ * Opens the out file once (append, create, never through a link, mode 0600) and checks that very file: a plain file
+ * of this account that group and others can't read. Returns the descriptor; every later write goes through it, so
+ * nothing can swap the path in between. Throws, having written nothing, when the file is not safe. Where there is no
+ * O_NOFOLLOW, uid or Unix mode (Windows) those parts are skipped; pathProblem's checks still apply.
+ */
+export function openOut(path, flag = 'out') {
+  const no = (why) => new Error(`--${flag} can't be used: ${why} Nothing was changed.`)
+  let fd
+  try {
+    fd = openSync(path, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | (constants.O_NOFOLLOW ?? 0), 0o600)
+  } catch (e) {
+    throw no(e?.code === 'ELOOP' ? 'it is a link.' : `it can't be opened (${e?.code ?? 'unknown'}).`)
+  }
+  try {
+    const st = fstatSync(fd)
+    if (!st.isFile()) throw no('it is not a plain file.')
+    if (process.getuid && st.uid !== process.getuid()) throw no('it belongs to another account.')
+    if (process.platform !== 'win32' && st.mode & 0o077) throw no('group or others can read it. Run chmod 600 on it.')
+  } catch (e) {
+    closeSync(fd)
+    throw e
+  }
+  return fd
 }
 
 /** Why the arguments can't be used, or null. Nothing is read or changed before these all pass. */
@@ -217,7 +243,7 @@ async function main() {
   if (synced) console.warn(`Warning: the out file is in a ${synced} folder, so the passwords are copied to the cloud. A folder ${synced} does not sync is safer.`)
   // The out file must take a line before any password is made, or a made password would have nowhere to go. The mode
   // keeps it to this account on Linux and macOS only; on Windows it does nothing.
-  closeSync(openSync(arg(argv, 'out'), 'a', 0o600))
+  const outFd = openOut(arg(argv, 'out'))
   let issued = 0
   const failed = []
   for (const { person, row, reissue: again } of todo) {
@@ -235,7 +261,7 @@ async function main() {
       continue
     }
     try {
-      appendFileSync(arg(argv, 'out'), outLine(person, password, expiresAt), { mode: 0o600 })
+      appendFileSync(outFd, outLine(person, password, expiresAt))
       issued++
       console.log(`issued ${person.login}`)
     } catch (e) {
@@ -244,6 +270,7 @@ async function main() {
       console.error(`issued ${person.login} but couldn't write it to the out file (${e instanceof Error ? e.code ?? e.message : 'unknown'}). Run again with --reissue ${person.login}.`)
     }
   }
+  closeSync(outFd)
   console.log(`${issued} issued, ${plan.length - todo.length} skipped, ${failed.length} not done${failed.length ? ` (${failed.join(', ')})` : ''}.`)
   if (failed.length) process.exitCode = 1
 }
