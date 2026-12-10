@@ -25,12 +25,22 @@
 // pinPassword(PIN, PIN_PEPPER), app_metadata pin_hmac true and pin_short false, a <login>@groomersbay.test Auth email,
 // and a staff row with role admin, active, no work email. Its name is the login with a capital ("karlos" is Karlos).
 // Check for the pure parts: `node --test scripts/create-admin.test.mjs`.
+//
+// Test-copy mode (Karlos's call, 10 Dec 2026; he may change it): `--test-copy` lets scripts/livelike.sh make ONE test
+// admin on the live-like test copy with no prompt. The PIN is made here from a secure random source, checked by the
+// same rules as a typed one, never shown, and appended to the --out file (the copy's logins file) as one line. It runs
+// only when every check in testCopyProblem passes as well as the usual ones: the env opt-in livelike.sh sets, --project
+// local, VITE_SUPABASE_URL exactly the copy's loopback gateway, --login testadmin, --new (it never resets a PIN) and an
+// --out file outside every git repository. Anything else refuses and changes nothing. The real admin is still made only
+// at the hidden prompt above.
 
 import { createClient } from '@supabase/supabase-js'
-import { createHash } from 'node:crypto'
+import { createHash, randomInt } from 'node:crypto'
+import { appendFileSync, closeSync, openSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isNewPin, isWeakPin, NEW_PIN_SHAPE, legacyPin, pinMark, pinPassword, readPepper, WEAK_PIN } from '../supabase/functions/_shared/guard.ts'
+import { isNewPin, isWeakPin, NEW_PIN_SHAPE, legacyPin, PIN_LENGTH, pinMark, pinPassword, readPepper, WEAK_PIN } from '../supabase/functions/_shared/guard.ts'
+import { pathProblem } from './issue-passwords.mjs'
 
 /** Same as the staff_login_format check in the database. */
 const LOGIN = /^[a-z][a-z0-9]{0,23}$/
@@ -84,6 +94,34 @@ export function loginProblem(login, existing, isNew) {
 /** "karlos" is Karlos. */
 export const nameFor = (login) => login[0].toUpperCase() + login.slice(1)
 
+/** The env opt-in only scripts/livelike.sh sets, with its one value. */
+export const TEST_COPY_ENV = 'OTTOBAY_LIVELIKE_TEST_ADMIN'
+export const TEST_COPY_OPT_IN = 'make-the-test-copy-admin'
+/** The only login test-copy mode makes (shown as Testadmin; no real person's login). */
+export const TEST_ADMIN_LOGIN = 'testadmin'
+/** The live-like copy's gateway on loopback (scripts/livelike.sh API), exactly. */
+const TEST_COPY_URLS = ['http://127.0.0.1:55321', 'http://localhost:55321']
+
+/** Why test-copy mode can't run, or null. Checked after argsProblem (pepper digest, project and URL agree). */
+export function testCopyProblem(argv, env, repo) {
+  const no = (why) => `--test-copy refused: ${why} Nothing was changed.`
+  if (env[TEST_COPY_ENV] !== TEST_COPY_OPT_IN) return no('it runs only from scripts/livelike.sh on the test copy.')
+  if (arg(argv, 'project') !== 'local') return no('it needs --project local.')
+  if (!TEST_COPY_URLS.includes(env.VITE_SUPABASE_URL)) return no("VITE_SUPABASE_URL is not the test copy's loopback gateway.")
+  if (arg(argv, 'login') !== TEST_ADMIN_LOGIN) return no(`it makes only the login ${TEST_ADMIN_LOGIN}.`)
+  if (!argv.includes('--new')) return no('it only makes the test admin (--new); it never sets a new PIN.')
+  const out = pathProblem(arg(argv, 'out'), 'out', repo)
+  return out ? no(out) : null
+}
+
+/** A random 8-number PIN the typed-PIN rules accept. `random` is for the test. */
+export function randomPin(random = () => randomInt(0, 10 ** PIN_LENGTH)) {
+  for (;;) {
+    const pin = String(random()).padStart(PIN_LENGTH, '0')
+    if (!pinProblem(pin, pin)) return pin
+  }
+}
+
 /** Reads a line from the terminal without showing it. Ctrl+C cancels. */
 function askHidden(question) {
   return new Promise((done, fail) => {
@@ -121,7 +159,11 @@ async function main() {
   const { argv, env } = process
   const problem = argsProblem(argv, env)
   if (problem) fail(problem)
-  if (!process.stdin.isTTY) fail('Run this in your own terminal: the PIN is typed at a hidden prompt.')
+  const testCopy = argv.includes('--test-copy')
+  if (testCopy) {
+    const refused = testCopyProblem(argv, env)
+    if (refused) fail(refused)
+  } else if (!process.stdin.isTTY) fail('Run this in your own terminal: the PIN is typed at a hidden prompt.')
   const pepper = readPepper(env.PIN_PEPPER, 'create-admin')
   const login = arg(argv, 'login')
   const db = createClient(env.VITE_SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false, autoRefreshToken: false } })
@@ -135,17 +177,30 @@ async function main() {
   const loginWords = loginProblem(login, existing, argv.includes('--new'))
   if (loginWords) fail(loginWords)
 
-  // Only then the PIN, checked before it goes anywhere: a weak or mistyped one never reaches the database.
-  const pin = await askHidden(existing ? `New 8-number PIN for ${existing.name}: ` : `8-number PIN for the new admin login ${login}: `)
-  const again = await askHidden('Type it again: ')
-  const pinWords = pinProblem(pin, again)
-  if (pinWords) fail(pinWords)
-
   // Nobody else's PIN, in either form (the same check manage-staff makes; the words never say whose).
-  const password = await pinPassword(pin, pepper)
-  const { data: inUse, error: useError } = await db.rpc('pin_in_use', { p_password: password, p_pin: legacyPin(pin) })
-  if (useError) fail(`Could not check the PIN is free: ${useError.message}`)
-  if (inUse === true) fail('That PIN is taken. Choose a different one. Nothing was changed.')
+  const inUse = async (pin, password) => {
+    const { data, error } = await db.rpc('pin_in_use', { p_password: password, p_pin: legacyPin(pin) })
+    if (error) fail(`Could not check the PIN is free: ${error.message}`)
+    return data === true
+  }
+
+  let pin, password
+  if (testCopy) {
+    // The logins file must take a line before the login is made, or its PIN would have nowhere to go.
+    closeSync(openSync(arg(argv, 'out'), 'a', 0o600))
+    do {
+      pin = randomPin()
+      password = await pinPassword(pin, pepper)
+    } while (await inUse(pin, password))
+  } else {
+    // Only then the PIN, checked before it goes anywhere: a weak or mistyped one never reaches the database.
+    pin = await askHidden(existing ? `New 8-number PIN for ${existing.name}: ` : `8-number PIN for the new admin login ${login}: `)
+    const again = await askHidden('Type it again: ')
+    const pinWords = pinProblem(pin, again)
+    if (pinWords) fail(pinWords)
+    password = await pinPassword(pin, pepper)
+    if (await inUse(pin, password)) fail('That PIN is taken. Choose a different one. Nothing was changed.')
+  }
   const stored = { password, app_metadata: pinMark(pin) }
 
   if (existing) {
@@ -176,7 +231,9 @@ async function main() {
   }
   const { error: logError } = await db.from('task_log').insert({ staff_id: id, action: 'staff_added', target_staff_id: id })
   if (logError) console.error(`The login is made, but the history row failed: ${logError.message}`)
-  console.log(`Admin login ${login} (${name}) is made. Sign in with its PIN.`)
+  // Same four fields as the first-time password lines (login, work email, secret, expiry). Never printed.
+  if (testCopy) appendFileSync(arg(argv, 'out'), `${login}, no work email (PIN only), ${pin}, no expiry\n`, { mode: 0o600 })
+  console.log(`Admin login ${login} (${name}) is made. ${testCopy ? 'Its PIN is in the logins file.' : 'Sign in with its PIN.'}`)
 }
 
 if (process.argv[1] && resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase()) {

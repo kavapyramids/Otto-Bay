@@ -204,5 +204,6 @@ Only one thing touches live: the `service_role` revoke migration (plan item 10),
 13. **Review fix, Manage sheet** forgets it was open when the person is turned off elsewhere, so it does not pop open when they are turned back on.
 14. **Review fix, Calendar:** an unreadable Start by falls back to a readable Done by; a time on the day after the picked day says "tomorrow".
 15. **Review fix, tests:** the Key fold e2e opens the fold instead of reading hidden text; the tokens test covers every spacing, radius and size token that has a counterpart in `index.css`.
+16. **Test admin on the live-like copy** (Karlos's call, 10 Dec 2026, option 2; he may change it): `livelike.sh reset` now makes one admin, `testadmin`, through `create-admin.mjs --test-copy`, and appends its random PIN to the copy's owner-only logins file (never printed). It exists only on the test copy; the real admin is still made only by Karlos at the hidden prompt. See phase-29's "Live-like copy" for the guards.
 
 **Deviations from the spec:** the car pop-up reuses the 416px drawer; Ready rows name the yard and bay in full; Remove section relies on Undo (no confirm); Staff reset actions still confirm on the row; the tapped-empty-bay layout is not done; the car drawing touch-up waits for Karlos's choice of option A, B or C.

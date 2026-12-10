@@ -2,8 +2,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { argsProblem, loginProblem, nameFor, pinProblem, projectFor } from './create-admin.mjs'
-import { isWeakPin } from '../supabase/functions/_shared/guard.ts'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { argsProblem, loginProblem, nameFor, pinProblem, projectFor, randomPin, TEST_COPY_ENV, TEST_COPY_OPT_IN, testCopyProblem } from './create-admin.mjs'
+import { isNewPin, isWeakPin } from '../supabase/functions/_shared/guard.ts'
 
 test('uses the shared weak-PIN rule from guard.ts, not a copy of its own', async () => {
   const script = await import('./create-admin.mjs')
@@ -71,6 +73,38 @@ test('a weak PIN is refused: dates, repeats and runs, and the words never repeat
 
 test('names the login with a capital', () => {
   assert.equal(nameFor('karlos'), 'Karlos')
+})
+
+test('test-copy mode runs only with the opt-in, --project local, the copy loopback gateway, testadmin and --new', () => {
+  const copyEnv = { VITE_SUPABASE_URL: 'http://127.0.0.1:55321', [TEST_COPY_ENV]: TEST_COPY_OPT_IN }
+  const out = join(tmpdir(), 'ottobay-test-admin-logins.txt')
+  const copyArgv = (project = 'local', login = 'testadmin', ...more) =>
+    ['node', 'x', '--project', project, '--login', login, '--new', '--test-copy', '--out', out, ...more]
+  assert.equal(testCopyProblem(copyArgv(), copyEnv), null)
+  assert.equal(testCopyProblem(copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://localhost:55321' }), null)
+  const refused = [
+    [copyArgv(), { ...copyEnv, [TEST_COPY_ENV]: undefined }],
+    [copyArgv(), { ...copyEnv, [TEST_COPY_ENV]: 'yes' }],
+    [copyArgv('abcdefgh'), copyEnv],
+    [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'https://abcdefgh.supabase.co' }],
+    [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://127.0.0.1:54321' }],
+    [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://10.0.0.5:55321' }],
+    [copyArgv(), { ...copyEnv, VITE_SUPABASE_URL: 'http://127.0.0.1:55321.example.com' }],
+    [copyArgv('local', 'karlos'), copyEnv],
+    [copyArgv().filter((a) => a !== '--new'), copyEnv],
+    [copyArgv().slice(0, -2), copyEnv],
+  ]
+  for (const [a, e] of refused) assert.match(testCopyProblem(a, e), /^--test-copy refused: .* Nothing was changed\.$/)
+})
+
+test('the test-copy PIN is 8 numbers the weak-PIN rule accepts, and skips weak draws', () => {
+  for (let i = 0; i < 5000; i++) {
+    const pin = randomPin()
+    assert.ok(isNewPin(pin) && !isWeakPin(pin))
+  }
+  const draws = [12345678, 0, 20000101, 48261975]
+  assert.equal(randomPin(() => draws.shift()), '48261975')
+  assert.equal(randomPin(() => 4826197), '04826197')
 })
 
 test('a new admin needs --new, and --new never touches an existing login', () => {

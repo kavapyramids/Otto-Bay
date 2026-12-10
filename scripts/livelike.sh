@@ -5,7 +5,7 @@
 # No live data, no live secret, no live project.
 #
 #   livelike.sh refresh <branch>   follow a branch: its code, new migrations (data kept), functions and a fresh build
-#   livelike.sh reset              fresh made-up data and new first-time passwords
+#   livelike.sh reset              fresh made-up data, new first-time passwords and a new test admin PIN
 #   livelike.sh clear-lockouts     forget the copy's wrong sign-in tries
 #   livelike.sh status             what is up
 #   livelike.sh remove --yes       stop the stack and delete its data, the clone, the build and the web container
@@ -17,14 +17,15 @@
 #
 # Secrets file (owner-only, outside every repo): ~/.config/ottobay-livelike/functions.env with exactly two lines,
 # PIN_PEPPER=<made up on the server, 32+ characters> and TURNSTILE_SECRET_KEY=<Cloudflare's always-pass test secret>.
-# Anything else in it is refused. The first-time passwords go to ~/.config/ottobay-livelike/logins.txt (owner-only).
+# Anything else in it is refused. The first-time passwords, and the test admin's PIN, go to
+# ~/.config/ottobay-livelike/logins.txt (owner-only).
 # Neither file is ever printed. Everything runs in main(), called on the last line, because refresh rewrites this file.
 set -euo pipefail
 
 # Nothing inherited may steer the CLI, Docker, Node or the build: the CLI honours SUPABASE_<SECTION>_<KEY> overrides
 # (SUPABASE_PROJECT_ID would point a database reset at another stack), and Vite reads VITE_ values.
 for v in $(compgen -e); do
-  case "$v" in SUPABASE_* | VITE_* | NODE_OPTIONS | DOCKER_HOST | DOCKER_CONTEXT | PIN_PEPPER | TURNSTILE_*) unset "$v" ;; esac
+  case "$v" in SUPABASE_* | VITE_* | NODE_OPTIONS | DOCKER_HOST | DOCKER_CONTEXT | PIN_PEPPER | TURNSTILE_* | OTTOBAY_*) unset "$v" ;; esac
 done
 unset v
 
@@ -49,6 +50,8 @@ SITE_KEY=1x00000000000000000000AA
 # One made-up login per role (general manager, branch manager, sales, groomer), as create-logins.mjs makes them.
 ROLE_LOGINS=(rj tracy rosie charlie)
 EMAIL_DOMAIN=livelike.test # reserved for testing: nothing is ever delivered there
+# One made-up admin, PIN only (Karlos's call, 10 Dec 2026; he may change it). It exists only on this copy.
+TEST_ADMIN=testadmin
 SUPABASE="$HOME/.local/bin/supabase"
 
 die() {
@@ -170,9 +173,23 @@ issue_passwords() {
     for login in "${ROLE_LOGINS[@]}"; do printf '%s,%s@%s\n' "$login" "$login" "$EMAIL_DOMAIN"; done >"$LIST"
   )
   chmod 600 "$LOGINS" "$LIST"
-  digest=$(printf %s "$PIN_PEPPER" | sha256sum | cut -d' ' -f1)
+  digest=$(pepper_digest)
   (cd "$APP" && VITE_SUPABASE_URL="$API" SUPABASE_SERVICE_ROLE_KEY="$SERVICE" PIN_PEPPER="$PIN_PEPPER" \
     node scripts/issue-passwords.mjs --project local --pepper-sha256 "$digest" --list "$LIST" --out "$LOGINS")
+}
+
+pepper_digest() { printf %s "$PIN_PEPPER" | sha256sum | cut -d' ' -f1; }
+
+# The test admin, made by create-admin.mjs's test-copy mode (which itself refuses anything but this copy's loopback
+# gateway). The script appends its random PIN to the logins file: never an argument, never printed.
+make_test_admin() {
+  assert_ours
+  local digest
+  digest=$(pepper_digest)
+  (cd "$APP" && OTTOBAY_LIVELIKE_TEST_ADMIN=make-the-test-copy-admin VITE_SUPABASE_URL="$API" \
+    SUPABASE_SERVICE_ROLE_KEY="$SERVICE" PIN_PEPPER="$PIN_PEPPER" node scripts/create-admin.mjs --project local \
+    --login "$TEST_ADMIN" --pepper-sha256 "$digest" --new --test-copy --out "$LOGINS")
+  chmod 600 "$LOGINS"
 }
 
 reset_data() {
@@ -186,8 +203,9 @@ reset_data() {
   psql_db "select private.seed_cars() where not exists (select 1 from public.cars);
            select private.seed_tasks() where not exists (select 1 from public.tasks);"
   issue_passwords
+  make_test_admin
   keep_up
-  echo "Reset done. First-time passwords: $LOGINS (owner-only; never printed)."
+  echo "Reset done. First-time passwords and the test admin's PIN: $LOGINS (owner-only; never printed)."
 }
 
 clear_lockouts() {
