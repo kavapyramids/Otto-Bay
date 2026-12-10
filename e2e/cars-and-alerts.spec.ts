@@ -61,14 +61,15 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
 
   // Every role sets any status now, sales included: Rosie marks it sold.
   await signInAs(page, 'Rosie')
-  // Each person's Key fold remembers its own state, so Rosie opens hers.
-  await page.getByRole('heading', { name: 'Key' }).click()
-  await expect(counts).toBeVisible()
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   const rosieStatus = page.getByRole('group', { name: 'Status of GBA202' })
   await rosieStatus.getByRole('button', { name: 'Sold' }).click()
   await expect(rosieStatus.getByRole('button', { name: 'Sold' })).toHaveAttribute('aria-pressed', 'true')
+  // Each person's Key fold remembers its own state, so Rosie closes the pop-up and opens hers.
+  await page.keyboard.press('Escape')
+  await page.getByRole('heading', { name: 'Key' }).click()
+  await expect(counts).toBeVisible()
   await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 2 sold, awaiting pickup')
 })
 
