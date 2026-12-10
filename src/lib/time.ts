@@ -57,3 +57,9 @@ export function timedLabel(task: Task, now: Date): string | null {
   const tomorrow = isSameDay(due, addDays(now, 1)) ? ' tomorrow' : ''
   return `${kind} ${format(due, 'h:mm aaa')}${tomorrow}`
 }
+
+/** 'HH:MM' (as yardClock gives it) as "10:40 am". */
+export const clockWords = (clock: string): string => {
+  const [h, m] = clock.split(':').map(Number)
+  return format(new Date(2000, 0, 1, h, m), 'h:mm aaa')
+}

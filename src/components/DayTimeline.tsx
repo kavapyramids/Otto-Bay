@@ -1,15 +1,10 @@
 import { format } from 'date-fns'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { dayTimeline, type TimedJob } from '../domain/dayTimeline.ts'
+import { clockWords } from '../lib/time.ts'
 import type { Task } from '../domain/types.ts'
 
 const hourWords = (hour: number) => format(new Date(2000, 0, 1, hour), 'h aaa')
-/** 'HH:MM' as "10:40 am". */
-export const clockWords = (clock: string) => {
-  const [h, m] = clock.split(':').map(Number)
-  return format(new Date(2000, 0, 1, h, m), 'h:mm aaa')
-}
-
 interface Props {
   jobs: readonly Task[]
   day: string
