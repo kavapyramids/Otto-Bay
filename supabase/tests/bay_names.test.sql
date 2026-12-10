@@ -314,6 +314,8 @@ select is(pg_temp.try_ended('28280000-0000-4000-8000-000000000001', pg_temp.save
   '42501: You are not signed in as a staff member.', 'an ended session is refused');
 select is(has_function_privilege('anon', 'public.save_yard_layout(text,text,jsonb,jsonb)', 'execute'), false,
   'a signed-out visitor can''t call it at all');
+select is(has_function_privilege('service_role', 'public.save_yard_layout(text,text,jsonb,jsonb)', 'execute'), false,
+  'and neither can the service role (20261218000000_revoke_service_role_save_yard_layout.sql)');
 select is(pg_temp.try_as('28280000-0000-4000-8000-000000000001', $$select public.save_car('TBN002', 'Test car', 'Blue')$$),
   'ok', 'sales can add a car too (20261217000000_everyone_moves_cars.sql)');
 update public.staff set active = false where id = '28280000-0000-4000-8000-000000000001';
