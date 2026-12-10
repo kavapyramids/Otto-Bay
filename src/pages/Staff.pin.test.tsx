@@ -42,6 +42,7 @@ function open(extra: Partial<DataStore>) {
 describe('focus around the confirm question', () => {
   it('lands on Cancel when the question opens, and goes back to the person on Cancel', async () => {
     open({})
+    await instant().click(await screen.findByRole('button', { name: 'Manage Rosie' }))
     await instant().click(await screen.findByRole('button', { name: "Reset Rosie's PIN" }))
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' }))
     await instant().click(screen.getByRole('button', { name: 'Cancel' }))
