@@ -280,7 +280,7 @@ describe('the car pop-up on the yard map', () => {
     open('/yards?yard=moorhouse&car=GBA202', {}, 'eyad', { setCarStatus: async () => Promise.reject(new Error('That car is on hold.')) })
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
     await userEvent.setup({ delay: null }).click(within(popup).getByRole('button', { name: 'Sold' }))
-    expect((await within(popup).findByRole('alert')).textContent).toBe('That car is on hold.')
+    expect((await within(popup).findByText('That car is on hold.')).getAttribute('role')).toBe('alert')
   })
 })
 
