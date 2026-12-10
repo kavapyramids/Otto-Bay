@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Security (migration not applied):** `20261218000000_revoke_service_role_save_yard_layout.sql` revokes `service_role` EXECUTE on `save_yard_layout(text,text,jsonb,jsonb)`. Nothing calls it as `service_role`. Apply only with Karlos's OK.
 - **Car drawing, option A (Karlos's pick):** the same top-down car with no drop shadow, a thinner outline, plain glass (the pillar line is gone), smaller mirrors and a stronger halo behind the rego. Car paint on the map is shown at one shared strength (`CAR_PAINT_MIX` in `src/lib/paint.ts`, 55%, the rest the lot's own colour), so a red or blue car no longer shouts; status is still the disc and word. The rego is the lot's name colour with a lot-coloured halo, readable on every paint in both themes.
 - **Tour:** the groomer's Map step now says empty gaps between sections close up when you save in Edit layout (it was a help line on the editor page).
+- **Tidy-up, batch 1 (11 Dec 2026):** the tabs are always Office, My jobs, Map, Calendar, Reports, Staff, and a groomer lands on My jobs after signing in (everyone else on Office).
 - **Not done:** the tapped-empty-bay layout. Design approved 10 Dec 2026; the spec is in `docs/handoffs/phase-30.md`.
 
 ### Phase 29: a live-like test copy on the dev server, and more room on the map edges (in progress, 9 Dec 2026; local branch `phase-29`, not pushed)

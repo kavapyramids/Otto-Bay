@@ -81,7 +81,7 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await signInAs(office, 'Rosie')
   await groomer.goto('/')
   await signInAs(groomer, 'Eyad')
-  await openTab(groomer, 'My jobs') // a groomer lands on the Map
+  await openTab(groomer, 'My jobs') // a groomer lands on My jobs
 
   await sendJob(office, 'GBB616', 'Any groomer', 'high')
   await expect(groomer.getByText('Urgent job from Rosie: Groom car GBB616')).toBeVisible()

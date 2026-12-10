@@ -149,13 +149,13 @@ test('zoomed in, a mouse drag goes past the right and bottom edges of the yard b
   await zoomOutToFit(page, fit)
 })
 
-test('a groomer lands on the Map after signing in', async ({ page }) => {
+test('a groomer lands on My jobs after signing in', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
-  await expect(page).toHaveURL(/\/yards$/)
-  await expect(page.getByRole('heading', { name: 'Map', level: 1 })).toBeVisible()
-  await openTab(page, 'My jobs')
   await expect(page).toHaveURL(/\/groomer$/)
+  await expect(page.getByRole('heading', { name: 'My jobs', level: 1 })).toBeVisible()
+  await openTab(page, 'Map')
+  await expect(page).toHaveURL(/\/yards$/)
 })
 
 for (const [name, width, height] of [

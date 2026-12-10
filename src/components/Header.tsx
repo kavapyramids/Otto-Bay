@@ -21,12 +21,18 @@ type Tab = [path: string, label: string, icon: LucideIcon]
 
 /** The tabs for each role. History is no tab: the Office page links to it. */
 function tabsFor(me: Staff): Tab[] {
-  // The admin does everything: My jobs, Map, Office, Reports, Staff.
-  if (isAdmin(me)) return [['/groomer', 'My jobs', ListChecks], ['/yards', 'Map', Map], ['/calendar', 'Calendar', CalendarDays], ['/office', 'Office', LayoutDashboard], ['/reports', 'Reports', ChartColumn], ['/staff', 'Staff', Users]]
-  if (me.role === 'groomer') return [['/groomer', 'My jobs', ListChecks], ['/yards', 'Map', Map], ['/calendar', 'Calendar', CalendarDays], ['/office', 'Office', LayoutDashboard]]
-  const tabs: Tab[] = [['/office', 'Office', LayoutDashboard], ['/yards', 'Map', Map], ['/calendar', 'Calendar', CalendarDays]]
-  if (can(me, 'viewReports')) tabs.push(['/reports', 'Reports', ChartColumn])
-  if (canManageStaff(me)) tabs.push(['/staff', 'Staff', Users])
+  const office: Tab = ['/office', 'Office', LayoutDashboard]
+  const jobs: Tab = ['/groomer', 'My jobs', ListChecks]
+  const map: Tab = ['/yards', 'Map', Map]
+  const calendar: Tab = ['/calendar', 'Calendar', CalendarDays]
+  const reports: Tab = ['/reports', 'Reports', ChartColumn]
+  const staff: Tab = ['/staff', 'Staff', Users]
+  // Always this order: Office, My jobs, Map, Calendar, Reports, Staff. The admin sees all; a groomer has no Reports or Staff.
+  if (isAdmin(me)) return [office, jobs, map, calendar, reports, staff]
+  if (me.role === 'groomer') return [office, jobs, map, calendar]
+  const tabs: Tab[] = [office, map, calendar]
+  if (can(me, 'viewReports')) tabs.push(reports)
+  if (canManageStaff(me)) tabs.push(staff)
   return tabs
 }
 

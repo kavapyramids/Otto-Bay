@@ -30,7 +30,7 @@ export default function Home() {
   const { state } = useLocation() as { state: { from?: unknown } | null }
   const [demoSignIn, setDemoSignIn] = useState(false)
   // A signed-out link (like the ready email's) comes back here after sign-in, but only to a path inside the app.
-  if (me) return <Navigate to={safeReturnPath(state?.from) ?? (me.role === 'groomer' ? '/yards' : '/office')} replace />
+  if (me) return <Navigate to={safeReturnPath(state?.from) ?? (me.role === 'groomer' ? '/groomer' : '/office')} replace />
   if (authKind === 'pin') return <SignIn />
   return demoSignIn ? <SignIn onNames={() => setDemoSignIn(false)} /> : <PickPerson onSignIn={() => setDemoSignIn(true)} />
 }

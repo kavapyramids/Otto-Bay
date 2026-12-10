@@ -9,7 +9,7 @@ const PNG_1PX = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8B
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
-  // A groomer lands on the Map; this spec starts from My jobs.
+  // A groomer lands on My jobs; this spec starts from My jobs.
   if (name === 'Eyad' || name === 'Charlie') await openTab(page, 'My jobs')
 }
 
