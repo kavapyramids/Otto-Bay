@@ -45,8 +45,12 @@ test('Reports lists every groomer, even one with no jobs; Staff says Hide for a 
   await expect(table.getByRole('row', { name: /Charlie/ })).toBeVisible()
   await expect(table.getByRole('row', { name: /Eyad/ })).toBeVisible()
   await page.goto('/staff')
+  await page.getByRole('button', { name: 'Manage Charlie' }).click()
   await expect(page.getByRole('button', { name: 'Hide Charlie' })).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'Manage Rosie' }).click()
   await expect(page.getByRole('button', { name: 'Turn off Rosie' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expectNoSidewaysScroll(page)
 })
 

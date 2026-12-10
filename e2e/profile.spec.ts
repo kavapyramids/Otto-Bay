@@ -46,6 +46,7 @@ test('Tracy adds a work email; that person sees it on Profile and switches the c
   await expect(page.locator('#account-button')).toBeVisible()
   await signInAs(page, 'Tracy')
   await page.goto('/staff')
+  await page.getByRole('button', { name: 'Manage Rosie' }).click()
   await page.getByRole('button', { name: 'Change Rosie' }).click()
   await page.getByPlaceholder('Leave blank for none').fill('Rosie@Example.co.nz')
   await page.getByRole('button', { name: 'Save' }).click()
