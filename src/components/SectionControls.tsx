@@ -35,7 +35,6 @@ interface Props {
 /** One section's controls: the same on the phone's bottom sheet and the laptop's side panel. */
 export default function SectionControls({ section: s, draft, apply, pickedBay, nameRef }: Props) {
   const put = (next: Section, how?: { coalesce: string; guard?: boolean }) => apply(setSection(draft, next), how)
-  const codeId = useId()
   const nameId = useId()
   const bay = pickedBay && draft.slots.some((b) => b.code === pickedBay && b.sectionId === s.id) ? pickedBay : null
   const bayName = draft.slots.find((b) => b.code === bay)?.name ?? ''
@@ -71,29 +70,26 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
         </div>
       )}
       <div className="grid gap-1">
-        <label className="grid gap-1">
-          <span className={HEAD}>Name</span>
-          <input ref={nameRef} value={s.name} maxLength={40} aria-describedby={nameId} onChange={(e) => put({ ...s, name: e.target.value }, { coalesce: `name:${s.id}` })} />
-        </label>
+        <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+          <label className="grid gap-1">
+            <span className={HEAD}>Name</span>
+            <input ref={nameRef} value={s.name} maxLength={40} aria-describedby={nameId} onChange={(e) => put({ ...s, name: e.target.value }, { coalesce: `name:${s.id}` })} />
+          </label>
+          <label className="grid gap-1">
+            <span className={HEAD}>Section letter</span>
+            {/* A new letter renames every bay, so one with a car in it is refused at once; the letter is selected on focus so it can be typed over. */}
+            <input
+              value={s.prefix}
+              maxLength={1}
+              aria-describedby={nameId}
+              className="w-22 font-mono uppercase"
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => put({ ...s, prefix: e.target.value.toUpperCase() }, { coalesce: `letter:${s.id}`, guard: true })}
+            />
+          </label>
+        </div>
         <p id={nameId} className="text-sm text-ink-muted">
-          Shown on the map and in the bay list.
-        </p>
-      </div>
-      <div className="grid gap-1">
-        <label className="grid gap-1">
-          <span className={HEAD}>Section letter</span>
-          {/* A new letter renames every bay, so one with a car in it is refused at once; the letter is selected on focus so it can be typed over. */}
-          <input
-            value={s.prefix}
-            maxLength={1}
-            aria-describedby={codeId}
-            className="w-22 font-mono uppercase"
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => put({ ...s, prefix: e.target.value.toUpperCase() }, { coalesce: `letter:${s.id}`, guard: true })}
-          />
-        </label>
-        <p id={codeId} className="text-sm text-ink-muted">
-          Starts every bay code here, like M1-3. Changing it renames the bays.
+          The name shows on the map. The letter starts every bay code, like M1-3, so changing it renames the bays.
         </p>
       </div>
 
@@ -120,7 +116,6 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
             </button>
           ))}
         </div>
-        <p className="text-sm text-ink-muted">Which way cars sit in the bays on the map.</p>
       </div>
 
       <div className="grid gap-1">

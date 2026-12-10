@@ -64,7 +64,7 @@ export default function RegoSearch({ me }: { me: Staff }) {
         className="w-full pl-8 font-mono uppercase placeholder:font-sans placeholder:normal-case"
       />
       {open && q && (
-        <div className="absolute inset-x-0 z-40 mt-1 max-h-[70vh] overflow-y-auto rounded-md border border-line bg-surface p-1 shadow-lg">
+        <div className="absolute inset-x-0 z-40 mt-1 max-h-[70vh] overflow-y-auto rounded-md border border-line bg-surface p-1">
           {results.length ? (
             <ul aria-label="Matching cars">
               {results.map((car) => {

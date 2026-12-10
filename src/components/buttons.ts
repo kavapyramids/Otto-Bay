@@ -18,11 +18,8 @@ export const BTN_QUIET_DANGER = `min-h-11 px-1 font-semibold text-alert underlin
 export const BTN_DANGER = `${BOX} border-alert bg-surface text-alert hover:bg-overdue-tint`
 /** Danger, final: the red fill on the last "are you sure" button only. */
 export const BTN_DANGER_FINAL = `${BOX} border-transparent bg-alert text-on-alert hover:brightness-88`
-const SQUARE = `grid size-11 shrink-0 place-items-center rounded-sm border ${OFF}`
 /** Icon: a 44px square; always give it an accessible name. */
-export const BTN_ICON = `${SQUARE} border-line bg-surface text-ink hover:border-ink`
-/** Icon in red: a danger action shown as an icon only (Remove section in the editor). */
-export const BTN_ICON_DANGER = `${SQUARE} border-alert bg-surface text-alert hover:bg-overdue-tint`
+export const BTN_ICON = `grid size-11 shrink-0 place-items-center rounded-sm border ${OFF} border-line bg-surface text-ink hover:border-ink`
 
 /**
  * Segmented: one part of a toggle group; the caller sets the side padding. Use aria-pressed. The picked part is a 2px teal

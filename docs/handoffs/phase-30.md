@@ -187,3 +187,17 @@ Only one thing touches live: the `service_role` revoke migration (plan item 10),
 ## Open for Karlos
 - Which car drawing touch-up he likes, from the options he'll be shown (decision 11).
 - Whether Remove car on the pop-up should be an outlined red button or the quiet red link the mock-up showed.
+
+## Built (status as of 10 Dec 2026, local branch `phase-30`, not pushed)
+1. **Button file:** `src/components/buttons.ts`, seven kinds, each at least 44px tall; the one-off looks use them. `BTN_ICON_DANGER` was unused and is gone.
+2. **Destructive actions** are red (outline for Turn off, Hide, Remove section, Remove bay; red fill only on the final confirm; Remove car is the quiet red link).
+3. **Toggles, tabs and links:** picked is teal on `brand-tint`. The photo pickers (car notes, Finish) are secondary buttons and Reports rego plates use the shared plate.
+4. **Staff:** one Manage button per person opening a sheet; Add a person opens the form in a sheet.
+5. **Map:** Key fold, Ready list, Edit layout beside the yard tabs, bordered zoom buttons (a row, not a column, on a landscape phone under 500px tall; the editor's bottom row and `FILL_ROOM = 84` are unchanged).
+6. **Editor:** no shadows or pill; Name and Section letter share a row with one help line; the Bays face help line is gone; Remove section is last.
+7. **Brand sweep:** shadows removed from the account menu, yard menu, search results, alerts, the floating Send button, the Tour card and the selected-section pin; the account menu button is no longer a pill. Left: the Tour's dimming spotlight (a shadow used as a mask), the drawn car shadows on the map, small round avatar and dot shapes, the switch in alert settings, the status chips (pills by design), the hex colours inside the map drawing, and the small Remove photo button (its tap area is padded to 44px).
+8. **Tokens:** see `docs/brand/tokens.json` and `src/lib/tokens.test.ts`.
+9. **Calendar:** hour rows that grow rather than positioned blocks; a job with both times sits at its Start by; teal dot on the left edge of each timed card.
+10. **Security:** migration `20261218000000_revoke_service_role_save_yard_layout.sql` (not applied), plus one pgTAP line in `supabase/tests/bay_names.test.sql`.
+
+**Deviations from the spec:** the car pop-up reuses the 416px drawer; Ready rows name the yard and bay in full; Remove section relies on Undo (no confirm); Staff reset actions still confirm on the row; the tapped-empty-bay layout is not done; the car drawing touch-up waits for Karlos's choice of option A, B or C.

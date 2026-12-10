@@ -92,7 +92,7 @@ export function Banner({ alert, onDismiss }: { alert: Alert; onDismiss: () => vo
   return (
     // No role here: the wrapper's aria-live reads it out, and the dashboards keep their one role="status" message.
     <div
-      className="pointer-events-auto flex items-start gap-3 rounded-md bg-asphalt p-3 text-white shadow-lg"
+      className="pointer-events-auto flex items-start gap-3 rounded-md bg-asphalt p-3 text-white"
       onMouseEnter={() => setHeld(true)}
       onMouseLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}

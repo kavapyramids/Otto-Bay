@@ -23,12 +23,12 @@ function CalendarJob({ task, when, say, onDone }: { task: Task; when: TimedJob |
   const { state, me } = useApp()
   const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, 'Someone', me) : 'Any groomer'
   return (
-    <article id={jobCardId(task.id)} tabIndex={-1} aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`} className="min-w-0 rounded-md border border-line bg-surface p-2">
+    <article id={jobCardId(task.id)} tabIndex={-1} aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`} className="relative min-w-0 rounded-md border border-line bg-surface p-2">
+      {when && <span aria-hidden className="absolute top-1/2 -left-1 size-2 -translate-y-1/2 rounded-full bg-brand" />}
       {task.rego && <RegoPlate rego={task.rego} />}
       <h3 className="mt-1 text-sm font-semibold break-words">{task.type}</h3>
       {when && (
         <p className="flex items-center gap-2 text-ink-muted">
-          <span aria-hidden className="size-2 rounded-full bg-brand" />
           <span className="text-xs font-semibold tracking-wide uppercase">{when.kind}</span>
           <span className="font-mono text-sm text-ink">{clockWords(when.clock)}</span>
         </p>

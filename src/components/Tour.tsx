@@ -167,7 +167,7 @@ function TourDialog({ staffId, steps, onClose }: { staffId: string; steps: TourS
       className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none border-0 bg-transparent p-0 text-ink backdrop:bg-transparent"
     >
       {!ring && slow && (
-        <div className={`fixed top-1/2 left-1/2 w-[min(22rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-line bg-surface p-4 shadow-lg`}>
+        <div className={`fixed top-1/2 left-1/2 w-[min(22rem,calc(100vw-1rem))] -translate-x-1/2 -translate-y-1/2 rounded-md border border-line bg-surface p-4`}>
           <h2 id="tour-title" className="font-display text-xl leading-6 font-bold">
             One moment
           </h2>
@@ -188,7 +188,7 @@ function TourDialog({ staffId, steps, onClose }: { staffId: string; steps: TourS
             ref={card}
             data-testid="tour-card"
             style={pos ?? { top: 0, left: 0, visibility: 'hidden' }}
-            className={`fixed w-[min(22rem,calc(100vw-1rem))] space-y-3 rounded-md border border-line bg-surface p-4 shadow-lg ${motion}`}
+            className={`fixed w-[min(22rem,calc(100vw-1rem))] space-y-3 rounded-md border border-line bg-surface p-4 ${motion}`}
           >
             <h2 id="tour-title" ref={heading} tabIndex={-1} className="font-display text-xl leading-6 font-bold outline-none focus-visible:outline-2 focus-visible:outline-brand-text">
               {steps[ring.index].title}

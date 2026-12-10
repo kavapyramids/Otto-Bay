@@ -395,7 +395,7 @@ export default function OfficeDashboard() {
         </aside>
       )}
 
-      {canSend && slot && createPortal(sendButton('inline-flex shadow-lg'), slot)}
+      {canSend && slot && createPortal(sendButton('inline-flex'), slot)}
 
       {(panel === 'new' && canSend) || editing ? (
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>

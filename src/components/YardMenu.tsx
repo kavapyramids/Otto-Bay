@@ -55,7 +55,7 @@ export default function YardMenu({ yards, yardId, name, onRename, onSwitch }: Pr
         <ChevronDown className="size-4 shrink-0 text-ink-muted" aria-hidden />
       </button>
       {open && (
-        <div id="yard-menu" className="absolute top-full left-0 z-30 grid w-[min(20rem,calc(100vw-1.5rem))] gap-3 rounded-md border border-line bg-surface p-3 shadow-lg">
+        <div id="yard-menu" className="absolute top-full left-0 z-30 grid w-[min(20rem,calc(100vw-1.5rem))] gap-3 rounded-md border border-line bg-surface p-3">
           <div role="group" aria-label="Yards" className="grid gap-1">
             {yards.map((y) => (
               <button

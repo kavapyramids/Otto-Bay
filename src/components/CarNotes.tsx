@@ -36,8 +36,8 @@ async function shrinkPicked(files: File[], room: number) {
   return { added, extra: extra.filter(Boolean) }
 }
 
-const LABEL_BTN =
-  'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-sm border border-line bg-surface px-3 py-2 text-sm font-semibold hover:border-ink has-focus-visible:outline-2 has-focus-visible:outline-brand-text has-disabled:cursor-default has-disabled:opacity-50'
+/** A file picker drawn as a secondary button (the label is what is tapped, so it takes the has-* forms of focus and off). */
+const LABEL_BTN = `${BTN} inline-flex cursor-pointer items-center gap-2 has-focus-visible:outline-2 has-focus-visible:outline-brand-text has-disabled:cursor-default has-disabled:opacity-50`
 
 interface Props {
   rego: string

@@ -178,9 +178,9 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   )
   const ring = picked ? drawn.bays.find((b) => b.slot.code === picked) : undefined
 
-  // Three bordered 44px squares over the map: stacked in its top right corner, or (the editor's full-screen lot) in a row over its bottom corner.
+  // Three bordered 44px squares over the map: stacked in its top right corner (a row on a short landscape phone, so it covers less of the map's edge), or (the editor's full-screen lot) in a row over its bottom corner.
   const zoomButtons = (
-    <div role="group" aria-label="Zoom the map" className={`absolute z-10 flex gap-2 ${fill ? 'bottom-3 left-3 lg:right-3 lg:bottom-4 lg:left-auto' : 'top-2 right-2 flex-col'}`}>
+    <div role="group" aria-label="Zoom the map" className={`absolute z-10 flex gap-2 ${fill ? 'bottom-3 left-3 lg:right-3 lg:bottom-4 lg:left-auto' : 'top-2 right-2 flex-col [@media(max-height:500px)]:flex-row'}`}>
       <button type="button" aria-label="Zoom in" className={BTN_ICON} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
         <Plus className="size-5" aria-hidden />
       </button>

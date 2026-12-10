@@ -116,7 +116,7 @@ export function SizeHandles({ drawn, sectionId, view }: { drawn: Drawn; sectionI
       className={`absolute grid -translate-x-1/2 -translate-y-1/2 touch-none place-items-center ${cursor}`}
       style={{ left: `${((cx - view.x) / view.w) * 100}%`, top: `${((cy - view.y) / view.h) * 100}%`, width: HANDLE_PX, height: HANDLE_PX }}
     >
-      <span className={`${pill} rounded-full border-2 border-(--lot-halo) bg-(--lot-select) shadow-sm`} />
+      <span className={`${pill} rounded-full border-2 border-(--lot-halo) bg-(--lot-select)`} />
     </div>
   ))
 }

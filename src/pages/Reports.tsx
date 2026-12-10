@@ -1,9 +1,10 @@
 import { format } from 'date-fns'
 import { Flag } from 'lucide-react'
 import { useState } from 'react'
-import { Link, Navigate } from 'react-router'
+import { Navigate } from 'react-router'
 import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
+import { RegoPlate } from '../components/TaskCard.tsx'
 import { can } from '../domain/permissions.ts'
 import { buildReport, RANGE_LABELS, type Bar, type GroomerStat, type ReportRange } from '../domain/reports.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -82,15 +83,7 @@ export default function Reports() {
                 <p className="flex flex-wrap items-center gap-2">
                   <Flag className="size-4 text-alert" aria-hidden />
                   <span className="font-display text-lg font-bold">{t.type}</span>
-                  {t.rego && (
-                    <Link
-                      to={`/yards?car=${encodeURIComponent(t.rego)}`}
-                      className="rounded-sm border border-ink px-1.5 font-mono font-semibold uppercase hover:bg-ink hover:text-surface"
-                      title="Show on the yard map"
-                    >
-                      {t.rego}
-                    </Link>
-                  )}
+                  {t.rego && <RegoPlate rego={t.rego} />}
                   <span className="text-sm text-ink-muted">{format(new Date(t.finishedAt!), 'EEE d MMM, h:mm aaa')}</span>
                 </p>
                 {t.finishNote && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{t.finishNote}”</p>}

@@ -2,7 +2,7 @@ import { Camera, Images } from 'lucide-react'
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent, type SyntheticEvent } from 'react'
 import { MAX_PHOTOS } from '../domain/photos.ts'
 import { FINISH_NOTE_MAX, type FinishDetails } from '../domain/queue.ts'
-import { BTN, BTN_MAIN } from './buttons.ts'
+import { BTN, BTN_MAIN, BTN_QUIET } from './buttons.ts'
 
 interface FinishDialogProps {
   /** What is being finished, e.g. "Groom car GBA101". */
@@ -19,7 +19,8 @@ interface FinishDialogProps {
   onClose: () => void
 }
 
-const LABEL_BTN = 'inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-sm border border-line bg-surface px-3 py-2 text-sm font-semibold hover:border-ink has-focus-visible:outline-2 has-focus-visible:outline-brand-text'
+/** A file picker drawn as a secondary button (the label is what is tapped, so it takes the has-* form of focus). */
+const LABEL_BTN = `${BTN} inline-flex cursor-pointer items-center gap-2 has-focus-visible:outline-2 has-focus-visible:outline-brand-text`
 
 /** Finishing a task: an optional note, a "Flag a problem" tick and up to 3 photos. Mount it to open it. */
 export default function FinishDialog({ title, error, demo = false, busy = false, retryPhotos, onDone, onClose }: FinishDialogProps) {
@@ -115,7 +116,7 @@ export default function FinishDialog({ title, error, demo = false, busy = false,
               <input type="file" accept="image/*" multiple className="sr-only" onChange={addPhotos} disabled={photos.length >= MAX_PHOTOS} />
             </label>
             {photos.length > 0 && (
-              <button type="button" className="px-2 text-sm text-ink-muted underline" onClick={() => (setPhotos([]), setPhotoNote(null))}>
+              <button type="button" className={BTN_QUIET} onClick={() => (setPhotos([]), setPhotoNote(null))}>
                 Clear photos
               </button>
             )}

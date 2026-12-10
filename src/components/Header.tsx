@@ -138,7 +138,7 @@ function AccountMenu({ me }: { me: Staff }) {
         aria-expanded={open}
         aria-controls="account-menu"
         onClick={() => setOpen((o) => !o)}
-        className="relative flex h-11 items-center gap-2 rounded-full border border-line bg-surface pr-2 pl-1.5 font-semibold hover:border-ink"
+        className="relative flex h-11 items-center gap-2 rounded-sm border border-line bg-surface pr-2 pl-1.5 font-semibold hover:border-ink"
       >
         <span aria-hidden className="grid size-8 place-items-center rounded-full bg-ink font-display text-surface">
           {me.name.charAt(0).toUpperCase()}
@@ -154,7 +154,7 @@ function AccountMenu({ me }: { me: Staff }) {
         {unseen > 0 && <NewReplyDot className="absolute -top-0.5 -right-0.5" />}
       </button>
       {open && (
-        <div id="account-menu" className="absolute top-full right-0 z-40 mt-1 w-64 space-y-1 rounded-md border border-line bg-surface p-2 shadow-lg">
+        <div id="account-menu" className="absolute top-full right-0 z-40 mt-1 w-64 space-y-1 rounded-md border border-line bg-surface p-2">
           {isGroomer && (
             <div role="group" aria-label="Your status" className="space-y-1 px-1 pb-1">
               <p className="label px-2">Your status</p>
