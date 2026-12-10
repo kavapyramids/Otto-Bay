@@ -70,13 +70,15 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
           </button>
         </div>
       )}
-      <label className="grid gap-1">
-        <span className={HEAD}>Name</span>
-        <input ref={nameRef} value={s.name} maxLength={40} aria-describedby={nameId} onChange={(e) => put({ ...s, name: e.target.value }, { coalesce: `name:${s.id}` })} />
-        <span id={nameId} className="text-sm text-ink-muted">
+      <div className="grid gap-1">
+        <label className="grid gap-1">
+          <span className={HEAD}>Name</span>
+          <input ref={nameRef} value={s.name} maxLength={40} aria-describedby={nameId} onChange={(e) => put({ ...s, name: e.target.value }, { coalesce: `name:${s.id}` })} />
+        </label>
+        <p id={nameId} className="text-sm text-ink-muted">
           Shown on the map and in the bay list.
-        </span>
-      </label>
+        </p>
+      </div>
       <div className="grid gap-1">
         <label className="grid gap-1">
           <span className={HEAD}>Section letter</span>
