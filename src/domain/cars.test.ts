@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { bayCountLine, canMarkCleaned, readyAfterFinish, readyCars, shownStatus, statusSummary, yardCounts } from './cars.ts'
+import { bayCountLine, canMarkCleaned, carGroups, readyAfterFinish, shownStatus } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
@@ -28,25 +28,6 @@ describe('car status (handoff Phase 5, task 2)', () => {
     expect(readyAfterFinish(done, undefined)).toBe(false)
   })
 
-  it('counts each yard and says it in plain words, skipping zeros', () => {
-    const cars = [
-      car({ rego: 'A1', status: 'ready' }),
-      car({ rego: 'A2', status: 'ready' }),
-      car({ rego: 'A3', status: 'ready' }),
-      car({ rego: 'A4' }),
-      car({ rego: 'A5' }),
-      car({ rego: 'A6', yardId: 'moorhouse', status: 'sold' }),
-    ]
-    const counts = yardCounts(cars, [], 'st-david')
-    expect(counts).toMatchObject({ ready: 3, needs_groom: 2, sold: 0 })
-    expect(statusSummary(counts)).toBe('3 ready, 2 need a groom')
-    expect(statusSummary(yardCounts([car()], [makeTask({ rego: 'GBA202', status: 'in_progress' })], 'st-david'))).toBe('1 being groomed')
-    expect(statusSummary(yardCounts([car({ status: 'on_hold' })], [], 'st-david'))).toBe('1 on hold')
-    expect(statusSummary(yardCounts(cars, [], 'moorhouse'))).toBe('1 sold, awaiting pickup')
-    expect(statusSummary(yardCounts([car()], [], 'st-david'))).toBe('1 needs a groom')
-    expect(statusSummary(yardCounts([], [], 'st-david'))).toBe('No cars')
-  })
-
   it('every role sets any status, as a groomer does (Karlos, 8 Dec 2026)', () => {
     for (const id of ['eyad', 'rj', 'tracy', 'rosie'])
       for (const status of ['needs_groom', 'ready', 'sold', 'on_hold'] as const) expect(canSetCarStatus(who(id), status)).toBe(true)
@@ -63,27 +44,52 @@ describe('car status (handoff Phase 5, task 2)', () => {
   })
 })
 
-describe('Ready cars for sales (Phase 6, review finding e)', () => {
+describe('carGroups (the Map page list, Phase 31)', () => {
   const yards = [
     { id: 'st-david', name: 'St David St' },
     { id: 'moorhouse', name: 'Moorhouse' },
   ]
+  const cars = [
+    car({ rego: 'MOOR1', yardId: 'moorhouse', slot: 'M1-1', status: 'ready' }),
+    car({ rego: 'MAIN10', slot: 'M1-10', status: 'ready' }),
+    car({ rego: 'MAIN2', slot: 'M1-2', status: 'ready' }),
+    car({ rego: 'LOOSE', yardId: null, slot: null, status: 'ready' }),
+    car({ rego: 'DIRTY', slot: 'M1-3' }),
+    car({ rego: 'SOLD', slot: 'M1-4', status: 'sold' }),
+    car({ rego: 'HELD', yardId: null, slot: null, status: 'on_hold' }),
+  ]
+  const shape = (by: 'status' | 'location', tasks = [makeTask({ rego: 'NONE' })]) => carGroups(cars, tasks, yards, by).map((g) => [g.title, g.cars.map((c) => c.rego)])
 
-  it('lists the cars that are Ready, yard by yard in map order, then by bay, with unparked ones last', () => {
-    const cars = [
-      car({ rego: 'MOOR1', yardId: 'moorhouse', slot: 'M1-1', status: 'ready' }),
-      car({ rego: 'MAIN10', slot: 'M1-10', status: 'ready' }),
-      car({ rego: 'MAIN2', slot: 'M1-2', status: 'ready' }),
-      car({ rego: 'LOOSE', yardId: null, slot: null, status: 'ready' }),
-      car({ rego: 'DIRTY', slot: 'M1-3' }),
-      car({ rego: 'SOLD', slot: 'M1-4', status: 'sold' }),
-    ]
-    expect(readyCars(cars, [], yards).map((c) => c.rego)).toEqual(['MAIN2', 'MAIN10', 'MOOR1', 'LOOSE'])
+  it('by status: Ready first, then the others in a fixed order, every car once (parked ones too), empty statuses left out', () => {
+    expect(shape('status')).toEqual([
+      ['Ready', ['MAIN2', 'MAIN10', 'MOOR1', 'LOOSE']],
+      ['Needs groom', ['DIRTY']],
+      ['Sold, awaiting pickup', ['SOLD']],
+      ['On hold', ['HELD']],
+    ])
   })
 
-  it('leaves out a Ready car while it is being groomed again', () => {
-    const cars = [car({ status: 'ready' })]
-    expect(readyCars(cars, [makeTask({ rego: 'GBA202', status: 'in_progress' })], yards)).toEqual([])
+  it('by status: a Ready car being groomed again sits under Being groomed', () => {
+    const groups = carGroups(cars, [makeTask({ rego: 'MAIN2', status: 'in_progress' })], yards, 'status')
+    expect(groups.find((g) => g.id === 'being_groomed')?.cars.map((c) => c.rego)).toEqual(['MAIN2'])
+    expect(groups.find((g) => g.id === 'ready')?.cars.map((c) => c.rego)).not.toContain('MAIN2')
+  })
+
+  it('by location: each yard in map order, then Not in a yard, every car once', () => {
+    expect(shape('location')).toEqual([
+      ['St David St', ['MAIN2', 'DIRTY', 'SOLD', 'MAIN10']],
+      ['Moorhouse', ['MOOR1']],
+      ['Not in a yard', ['LOOSE', 'HELD']],
+    ])
+    const all = carGroups(cars, [], yards, 'location').flatMap((g) => g.cars)
+    expect(all).toHaveLength(cars.length)
+  })
+
+  it('by status: a car in a yard we do not know sorts after the cars in real yards', () => {
+    const odd = car({ rego: 'ODD', yardId: 'gone', slot: 'M1-1', status: 'ready' })
+    const got = carGroups([odd, ...cars], [], yards, 'status').find((g) => g.id === 'ready')!.cars.map((c) => c.rego)
+    expect(got.slice(0, 3)).toEqual(['MAIN2', 'MAIN10', 'MOOR1'])
+    expect(got.slice(3).sort()).toEqual(['LOOSE', 'ODD'])
   })
 })
 

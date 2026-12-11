@@ -65,9 +65,11 @@ export default function Calendar() {
         {sent}
       </p>
 
-      <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,38.75rem)_minmax(0,1fr)] lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-4 lg:grid lg:grid-cols-[minmax(0,38.75rem)_minmax(0,1fr)] lg:gap-6 lg:space-y-0">
         <MonthGrid day={day} today={today} byDay={byDay} meId={me?.id ?? null} onSelect={(d) => setParams({ day: d }, { replace: true })} />
-        <section aria-labelledby="calendar-day" className="min-w-0 space-y-2 lg:rounded-md lg:border lg:border-line lg:bg-surface lg:p-3">
+        {/* On a laptop the day is exactly as tall as the month beside it: its content is taken out of the flow (absolute), so the month sets the height, and the hours stretch to fill it. On a phone it sits under the month at its own height. */}
+        <section aria-labelledby="calendar-day" className="relative min-w-0 lg:rounded-md lg:border lg:border-line lg:bg-surface">
+          <div className="space-y-2 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:overflow-hidden lg:p-3">
           <h2 id="calendar-day" className="font-display text-base font-bold">
             {fullDayLabel(day)}
             {day === today && (
@@ -88,6 +90,7 @@ export default function Calendar() {
             nowMinute={nowMinute}
             renderJob={(t, when) => <CalendarJob task={t} when={when} say={say} onDone={done} />}
           />
+          </div>
         </section>
       </div>
     </div>

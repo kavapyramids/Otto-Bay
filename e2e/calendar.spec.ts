@@ -20,7 +20,7 @@ async function book(page: Page, rego: string, day: string, priority = 'medium') 
   const form = page.getByRole('form', { name: 'Send a job' })
   await form.getByLabel('Rego').fill(rego)
   await form.getByLabel('Priority').selectOption(priority)
-  await form.getByLabel('Day (optional)').fill(day)
+  await form.getByLabel('Day', { exact: true }).fill(day)
   await form.getByRole('button', { name: 'Send to Any groomer' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Booked for/ })).toBeVisible()
 }
@@ -74,7 +74,7 @@ test('a booked job is in the Calendar, off the board, then lands on its day and 
   await showDay(page, 'GBZ901', day)
   await page.getByRole('button', { name: 'Edit Groom car GBZ901' }).click()
   const form = page.getByRole('form', { name: 'Change this job' })
-  await expect(form.getByLabel('Day (optional)')).toHaveValue(day)
+  await expect(form.getByLabel('Day', { exact: true })).toHaveValue(day)
   await form.getByLabel('Details').fill('Wash only')
   await form.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
@@ -144,7 +144,7 @@ test('booking a later day for a busy groomer asks nothing, and the groomer going
   await form.getByLabel('Rego').fill('GBZ933')
   await pickFor(form, 'Eyad')
   const day7 = yardDayAhead(7)
-  await form.getByLabel('Day (optional)').fill(day7)
+  await form.getByLabel('Day', { exact: true }).fill(day7)
   await form.getByRole('button', { name: 'Send to Eyad' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Booked for/ })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Add to queue' })).toHaveCount(0)
@@ -213,9 +213,45 @@ test('a manager opening the Calendar sees today\'s timeline (hours and the Now l
   expect(await hours.evaluate((el) => [el.scrollTop, el.scrollHeight <= el.clientHeight])).toEqual([0, true])
   const gridBox = (await page.getByRole('grid').boundingBox())!
   const hoursBox = (await hours.boundingBox())!
-  if ((page.viewportSize()?.width ?? 0) >= 1024) expect(hoursBox.x).toBeGreaterThan(gridBox.x + gridBox.width - 1)
-  else expect(hoursBox.y).toBeGreaterThan(gridBox.y + gridBox.height - 1)
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    expect(hoursBox.x).toBeGreaterThan(gridBox.x + gridBox.width - 1)
+    // Phase 31: the day's box is as tall as the month beside it, and the hours fill it evenly down to its bottom.
+    const day = (await page.locator('section[aria-labelledby="calendar-day"]').boundingBox())!
+    expect(Math.abs(day.y + day.height - (gridBox.y + gridBox.height))).toBeLessThan(2)
+    expect(Math.abs(hoursBox.y + hoursBox.height - (day.y + day.height))).toBeLessThan(16)
+    const heights = await hours.locator('[data-hour]').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(2)
+  } else expect(hoursBox.y).toBeGreaterThan(gridBox.y + gridBox.height - 1)
   await noSidewaysScroll(page)
+})
+
+test('a laptop day with many Any time jobs keeps every job and the last hour reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.clock.install({ time: new Date('2026-12-03T02:00:00Z') })
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  const day = '2026-12-10'
+  for (let i = 1; i <= 8; i++) await book(page, `GBZ93${i}`, day)
+  await showDay(page, 'GBZ931', day)
+  const panel = page.locator('section[aria-labelledby="calendar-day"]')
+  const reachable = (target: ReturnType<Page['locator']>) =>
+    target.evaluate((el) => {
+      el.scrollIntoView({ block: 'nearest' })
+      const section = el.closest('section')!.getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      const inside = r.top >= section.top - 1 && r.bottom <= section.bottom + 1
+      // A scroller the person can use (auto or scroll), not one that only script can move (hidden).
+      for (let p = el.parentElement; p && p.tagName !== 'SECTION'; p = p.parentElement) {
+        if (p.scrollTop > 0 && getComputedStyle(p).overflowY === 'hidden') return false
+      }
+      return inside
+    })
+  await expect.poll(() => reachable(panel.getByText('GBZ938'))).toBe(true)
+  await expect.poll(() => reachable(panel.locator('[data-hour="17"]'))).toBe(true)
+  const hours = page.getByRole('region', { name: 'By the hour' })
+  expect((await hours.boundingBox())!.height).toBeGreaterThanOrEqual(150)
+  // The scroll-to-first-job sum relies on an hour row measuring from the box itself (the box is positioned).
+  expect(await panel.locator('[data-hour="17"]').evaluate((el) => el.parentElement === (el as HTMLElement).offsetParent)).toBe(true)
 })
 
 test('the month grid with a fixed clock: heading, tapping a day, next month, the limits, Edit and Cancel', async ({ page }) => {
@@ -269,7 +305,7 @@ test('the month grid with a fixed clock: heading, tapping a day, next month, the
   // Edit keeps the card; Cancel asks first and the card goes, with focus back on the day.
   await page.getByRole('button', { name: 'Edit Groom car GBZ911' }).click()
   const form = page.getByRole('form', { name: 'Change this job' })
-  await expect(form.getByLabel('Day (optional)')).toHaveValue('2027-01-05')
+  await expect(form.getByLabel('Day', { exact: true })).toHaveValue('2027-01-05')
   await form.getByLabel('Details').fill('Wash only')
   await form.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)

@@ -29,27 +29,6 @@ export function readyAfterFinish(task: Task, car: Car | undefined): boolean {
   return isGroom(task) && !task.flagged && car !== undefined && car.status !== 'sold' && car.status !== 'ready'
 }
 
-export function yardCounts(cars: Car[], tasks: Task[], yardId: string): Record<ShownStatus, number> {
-  const counts = Object.fromEntries(SHOWN_STATUSES.map((s) => [s, 0])) as Record<ShownStatus, number>
-  for (const car of cars) if (car.yardId === yardId) counts[shownStatus(car, tasks)]++
-  return counts
-}
-
-const COUNT_WORDS: Record<ShownStatus, (n: number) => string> = {
-  ready: (n) => `${n} ready`,
-  needs_groom: (n) => `${n} ${n === 1 ? 'needs' : 'need'} a groom`,
-  being_groomed: (n) => `${n} being groomed`,
-  sold: (n) => `${n} sold, awaiting pickup`,
-  on_hold: (n) => `${n} on hold`,
-}
-
-/** "3 ready, 2 need a groom" for one yard. Ready leads, because that's what the office asks most. */
-export function statusSummary(counts: Record<ShownStatus, number>): string {
-  const order: ShownStatus[] = ['ready', 'needs_groom', 'being_groomed', 'sold', 'on_hold']
-  const parts = order.filter((s) => counts[s] > 0).map((s) => COUNT_WORDS[s](counts[s]))
-  return parts.length ? parts.join(', ') : 'No cars'
-}
-
 /** "22 bays, 7 cars, 15 free" for one yard's bays: only cars sitting in one of those bays count. */
 export function bayCountLine(slots: Slot[], cars: Car[]): string {
   const codes = new Set(slots.map((s) => s.code))
@@ -64,15 +43,29 @@ export function bayCountLine(slots: Slot[], cars: Car[]): string {
  */
 export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom' || car.status === 'on_hold'
 
+/** The Map page's list by status: Ready first, because that is what the office asks most. */
+export const STATUS_ORDER: ShownStatus[] = ['ready', 'needs_groom', 'being_groomed', 'sold', 'on_hold']
+
+export type CarSort = 'status' | 'location'
+
 /**
- * Ready cars: yard by yard in map order, then by bay (M1-2 before M1-10); cars not in a yard sort last. The Map page's
- * Ready list leaves those out (they are in its Not in a yard list).
+ * The Map page's car list, every car once, in sections that have cars: by status (Ready first) or by location (each
+ * yard in map order, then Not in a yard). Inside a section, yard by yard in map order, then by bay (M1-2 before M1-10).
  */
-export function readyCars(cars: Car[], tasks: Task[], yards: Yard[]): Car[] {
-  const yardOrder = (c: Car) => (c.yardId === null ? yards.length : yards.findIndex((y) => y.id === c.yardId))
-  return cars
-    .filter((c) => shownStatus(c, tasks) === 'ready')
-    .sort((a, b) => yardOrder(a) - yardOrder(b) || (a.slot ?? '').localeCompare(b.slot ?? '', undefined, { numeric: true }))
+export function carGroups(cars: Car[], tasks: Task[], yards: Yard[], by: CarSort): { id: string; title: string; cars: Car[] }[] {
+  const yardOrder = (c: Car) => {
+    const i = yards.findIndex((y) => y.id === c.yardId)
+    return i < 0 ? yards.length : i // no yard, or a yard we don't know: last
+  }
+  const sorted = [...cars].sort((a, b) => yardOrder(a) - yardOrder(b) || (a.slot ?? '').localeCompare(b.slot ?? '', undefined, { numeric: true }))
+  const groups =
+    by === 'status'
+      ? STATUS_ORDER.map((s) => ({ id: s, title: STATUS_LABEL[s], cars: sorted.filter((c) => shownStatus(c, tasks) === s) }))
+      : [
+          ...yards.map((y) => ({ id: y.id, title: y.name, cars: sorted.filter((c) => c.yardId === y.id) })),
+          { id: 'none', title: 'Not in a yard', cars: sorted.filter((c) => c.yardId === null || !yards.some((y) => y.id === c.yardId)) },
+        ]
+  return groups.filter((g) => g.cars.length > 0)
 }
 
 /** The longest note on a car (Notes), as private.clean_note in the database. */

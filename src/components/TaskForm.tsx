@@ -173,7 +173,7 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
         </div>
         <div className="grid gap-1">
           <label className="grid gap-1">
-            <span className="label">Day (optional)</span>
+            <span className="label">Day</span>
             <input
               type="date"
               name="day"
@@ -191,7 +191,7 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
           </p>
         </div>
         <fieldset className="grid gap-1">
-          <legend className="label mb-1">{future ? `Time on ${dayWords} (optional)` : 'Time today (optional)'}</legend>
+          <legend className="label mb-1">{future ? `Time on ${dayWords}` : 'Time today'}</legend>
           <div className="flex gap-2">
             <select name="timeKind" aria-label="Time kind" defaultValue={editing?.startBy ? 'startBy' : 'doneBy'}>
               <option value="doneBy">Done by</option>

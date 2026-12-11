@@ -62,14 +62,14 @@ describe('Office confirmations', () => {
   it('Cancel job asks first', async () => {
     const cancelTask = vi.fn(async () => ({}) as AppState)
     open({ cancelTask })
-    await userEvent.click(await screen.findByRole('button', { name: 'More for Groom car GBA202' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel job' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Groom car GBA202, show details' }))
+    const popup = screen.getByRole('dialog', { name: 'Groom car' })
+    await userEvent.click(within(popup).getByRole('button', { name: 'Cancel job' }))
     expect(cancelTask).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Keep it as it is' }))
+    await userEvent.click(within(popup).getByRole('button', { name: 'Keep it as it is' }))
     expect(cancelTask).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'More for Groom car GBA202' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel job' }))
-    const ask = screen.getByRole('group', { name: 'Are you sure?' })
+    await userEvent.click(within(popup).getByRole('button', { name: 'Cancel job' }))
+    const ask = within(popup).getByRole('group', { name: 'Are you sure?' })
     await userEvent.click(within(ask).getByRole('button', { name: 'Cancel job' }))
     expect(cancelTask).toHaveBeenCalledWith('rj', 'q1')
   })
@@ -90,7 +90,7 @@ describe('Office confirmations', () => {
 describe('Reset demo data is only in the demo build', () => {
   it('a live board (a store with no reset) has no Reset demo data button, even for RJ', async () => {
     open()
-    await screen.findByRole('button', { name: 'More for Groom car GBA202' })
+    await screen.findByRole('button', { name: 'Groom car GBA202, show details' })
     expect(screen.queryByRole('button', { name: 'Reset demo data' })).toBeNull()
   })
 
@@ -114,7 +114,7 @@ describe('the admin on the Office page', () => {
     expect(await screen.findByRole('button', { name: 'Reset demo data' })).toBeTruthy()
     cleanup()
     open({ reset }, 'tracy', withAdmin)
-    await screen.findByRole('button', { name: 'More for Groom car GBA202' })
+    await screen.findByRole('button', { name: 'Groom car GBA202, show details' })
     expect(screen.queryByRole('button', { name: 'Reset demo data' })).toBeNull()
   })
 
@@ -146,10 +146,60 @@ describe('the page frame', () => {
 describe('Office confirm buttons while saving', () => {
   it('Cancel job confirm says Saving… and is off until the write ends', async () => {
     open({ cancelTask: () => new Promise(() => {}) })
-    await userEvent.click(await screen.findByRole('button', { name: 'More for Groom car GBA202' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Groom car GBA202, show details' }))
     await userEvent.click(screen.getByRole('button', { name: 'Cancel job' }))
     const ask = screen.getByRole('group', { name: 'Are you sure?' })
     await userEvent.click(within(ask).getByRole('button', { name: 'Cancel job' }))
     expect((await within(ask).findByRole('button', { name: 'Saving…' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+})
+describe('the job pop-up (Phase 31)', () => {
+  it('a waiting card has no priority, Edit or More buttons of its own, and shows no asker', async () => {
+    open()
+    const card = await screen.findByRole('article', { name: 'Groom car GBA202' })
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Groom car GBA202, show details'])
+    expect(within(card).queryByRole('group', { name: /Set priority/ })).toBeNull()
+    expect(within(card).queryByText('Rosie')).toBeNull()
+    // The location is plain text: the rego plate is the card's only link.
+    expect(within(card).getAllByRole('link').map((l) => l.textContent)).toEqual(['GBA202'])
+  })
+
+  it('tapping the card opens the details with Go to yard, and the priority, Edit and Cancel job that were on the card', async () => {
+    const updateTask = vi.fn(async () => ({ staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [] }) as AppState)
+    open({ updateTask })
+    await userEvent.click(await screen.findByRole('button', { name: 'Groom car GBA202, show details' }))
+    const popup = screen.getByRole('dialog', { name: 'Groom car' })
+    expect(within(popup).getByRole('link', { name: 'Go to yard' }).getAttribute('href')).toBe('/yards?car=GBA202')
+    expect(within(popup).getByText('Asked by')).toBeTruthy()
+    expect(within(popup).getByText(/^Rosie, /)).toBeTruthy()
+    expect(within(popup).getByText('For')).toBeTruthy()
+    expect(within(popup).getByRole('button', { name: 'Edit' })).toBeTruthy()
+    expect(within(popup).getByRole('button', { name: 'Cancel job' })).toBeTruthy()
+    await userEvent.click(within(within(popup).getByRole('group', { name: 'Set priority for Groom car GBA202' })).getByRole('button', { name: 'High' }))
+    expect(updateTask).toHaveBeenCalledWith('rj', 'q1', expect.objectContaining({ priority: 'high' }), null)
+  })
+
+  it('Edit in the pop-up opens the change-job form in its place', async () => {
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: 'Groom car GBA202, show details' }))
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Groom car' })).getByRole('button', { name: 'Edit' }))
+    expect(screen.getByRole('form', { name: 'Change this job' })).toBeTruthy()
+    expect(screen.queryByRole('dialog', { name: 'Groom car' })).toBeNull()
+  })
+
+  it('the rego plate goes to the map on its own, without opening the pop-up', async () => {
+    open()
+    const card = await screen.findByRole('article', { name: 'Groom car GBA202' })
+    await userEvent.click(within(card).getByRole('link', { name: 'GBA202' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('a salesperson who did not ask for the job sees its details but no priority, Edit or Cancel job', async () => {
+    open({}, 'martin')
+    await userEvent.click(await screen.findByRole('button', { name: 'Groom car GBA202, show details' }))
+    const popup = screen.getByRole('dialog', { name: 'Groom car' })
+    expect(within(popup).queryByRole('group', { name: /Set priority/ })).toBeNull()
+    expect(within(popup).queryByRole('button', { name: 'Cancel job' })).toBeNull()
+    expect(within(popup).queryByRole('button', { name: 'Edit' })).toBeNull()
   })
 })

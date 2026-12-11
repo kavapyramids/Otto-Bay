@@ -40,8 +40,9 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await page.getByRole('button', { name: "I'm on it" }).click()
   await expectNoSidewaysScroll(page)
 
-  // The rego's location links to its bay on the yard map.
-  await now.getByRole('link', { name: 'Moorhouse, middle row 1, bay 2' }).click()
+  // The card says where the car is (plain text), and the rego plate links to its bay on the yard map.
+  await expect(now).toContainText('Moorhouse, middle row 1, bay 2')
+  await now.getByRole('link', { name: 'GBA202' }).click()
   await expect(page.getByRole('button', { name: 'Moorhouse', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2' })).toHaveAttribute('aria-pressed', 'true')
 
@@ -58,7 +59,9 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
 
   // 4. Rosie edits that job down to Low: it drops behind Jean's older Low job and shows "Edited".
   const board = page.getByRole('region', { name: 'Jobs by groomer' })
-  await board.getByRole('article', { name: 'Groom car GBA414' }).getByRole('button', { name: 'Edit' }).click()
+  // Tapping the card opens its pop-up; Edit is in there now, not on the card.
+  await board.getByRole('article', { name: 'Groom car GBA414' }).getByRole('button', { name: /show details/ }).click()
+  await page.getByRole('dialog', { name: 'Groom car' }).getByRole('button', { name: 'Edit' }).click()
   const edit = page.getByRole('form', { name: 'Change this job' })
   await edit.getByLabel('Details').fill('No rush, after lunch')
   await edit.getByLabel('Priority').selectOption('low')
@@ -68,10 +71,12 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await expect(edited).toContainText('Edited')
   await expect(edited).toContainText('No rush, after lunch')
   // Keyboard users land back on the card they were working on, after Save and after Back.
-  await expect(edited.getByRole('button', { name: 'Edit' })).toBeFocused()
-  await edited.getByRole('button', { name: 'Edit' }).click()
+  const opens = edited.getByRole('button', { name: /show details/ })
+  await expect(opens).toBeFocused()
+  await opens.press('Enter')
+  await page.getByRole('dialog', { name: 'Groom car' }).getByRole('button', { name: 'Edit' }).click()
   await edit.getByRole('button', { name: 'Back' }).click()
-  await expect(edited.getByRole('button', { name: 'Edit' })).toBeFocused()
+  await expect(opens).toBeFocused()
 
   // 5. Eyad finishes the first with a note and a flag; Jean's job comes up next.
   await signInAs(page, 'Eyad')
@@ -96,7 +101,13 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   const folds = (title: string) => page.locator('details').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
   await expect(folds('Done today').locator('summary')).toContainText('3')
   await expect(folds('Flagged').locator('summary')).toContainText('3')
-  await expect(folds('Done today')).toContainText('Done by Eyad')
+  // Who did it is in the card's pop-up, not on the card.
+  await expect(folds('Done today')).not.toContainText('Done by')
+  await folds('Done today').getByRole('button', { name: /^Groom car GBA202, show details/ }).click()
+  const donePopup = page.getByRole('dialog', { name: 'Groom car' })
+  await expect(donePopup.getByRole('definition').filter({ hasText: 'Eyad' })).toBeVisible()
+  await expect(donePopup).toContainText('Done by')
+  await donePopup.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByText('“Car was in L-2, not L-1”').first()).toBeVisible()
   // The photo shows on the flagged card; tap it to see it full size.
   await folds('Flagged').getByRole('button', { name: /^Open photo 1 of 1 for / }).click()

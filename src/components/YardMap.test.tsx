@@ -164,13 +164,14 @@ describe('the yard map opens as the map on every screen', () => {
     expect(tabs.parentElement?.contains(screen.getByRole('link', { name: 'Edit layout' }))).toBe(true)
   })
 
-  it('keeps the map key and each yard\'s counts in a Key fold that starts closed (Phase 30)', async () => {
+  it('shows the map key as a plain row under the map, not a fold, with no Key title and no per-yard car lines (Phase 31)', async () => {
     open('/yards?yard=moorhouse')
     await screen.findByRole('group', { name: 'Moorhouse yard map' })
-    const fold = screen.getByRole('heading', { name: 'Key' }).closest('details')!
-    expect(fold.open).toBe(false)
-    expect(fold.contains(screen.getByRole('list', { name: 'Map key' }))).toBe(true)
-    expect(fold.contains(screen.getByRole('list', { name: 'Cars in each yard' }))).toBe(true)
+    const key = screen.getByRole('list', { name: 'Map key' })
+    expect(key.closest('details')).toBeNull()
+    expect(within(key).getByText('Ready')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Key' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Cars in each yard' })).toBeNull()
   })
 
   it("a car's pop-up runs Status and Cleaned, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
