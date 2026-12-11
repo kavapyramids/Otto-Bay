@@ -55,7 +55,7 @@ test("Today so far (Phase 32): the ring counts the cards on the board and Done t
   expect(total).toBeGreaterThan(0)
   expect(done).toBe(doneCards)
   expect(total).toBe(onBoard + doneCards)
-  await expect(page.getByRole('region', { name: 'Average wait' })).toContainText('By this time yesterday')
+  await expect(page.getByRole('region', { name: 'Average wait' })).toContainText(/Yesterday( |: none)/)
   await expect(page.getByText(/Typical/)).toHaveCount(0)
 
   // Eyad's day bar: one segment per job, and the same counts in words under it.

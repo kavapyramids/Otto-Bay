@@ -1,7 +1,7 @@
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { Plus, RotateCcw } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useSearchParams } from 'react-router'
 import ActivityFeed from '../components/ActivityFeed.tsx'
@@ -103,6 +103,8 @@ export default function OfficeDashboard() {
   const editing = panel && panel !== 'new' ? queuedAll.find((t) => t.id === panel) : undefined
   const lanes = boardLanes(state.staff, state.tasks, now)
   const summary = todaySummary(state.tasks, state.staff, now)
+  // Yesterday up to this time, for the three tiles: the whole Today report, so built only when the tasks or the clock change.
+  const yesterday = useMemo(() => buildReport(state.tasks, state.staff, 'today', now), [state.tasks, state.staff, now])
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
   const flaggedToday = flagged.some((t) => Date.parse(t.finishedAt!) >= yardMidnight(now).getTime())
@@ -381,7 +383,7 @@ export default function OfficeDashboard() {
           {sent}
         </p>
 
-        <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now, me)} now={now} yesterday={buildReport(state.tasks, state.staff, 'today', now)} />
+        <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now, me)} now={now} yesterday={yesterday} />
 
         <h2 className="sr-only">Jobs by groomer</h2>
         {board}

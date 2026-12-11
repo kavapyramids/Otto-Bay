@@ -31,9 +31,9 @@ describe('TodayStrip', () => {
     expect(screen.getByRole('img', { name: '1 of 3 jobs done today' })).toBeTruthy()
     expect(screen.getByText('1 on the go, 1 waiting')).toBeTruthy()
     const tile = (name: string) => screen.getByRole('region', { name })
-    expect(tile('Average wait').textContent).toBe('Average wait10 minBy this time yesterday: 5 min')
-    expect(tile('Average job').textContent).toBe('Average job30 minBy this time yesterday: 25 min')
-    expect(tile('On time').textContent).toBe('On time1 of 1By this time yesterday: 1 of 1')
+    expect(tile('Average wait').textContent).toBe('Average wait10 minYesterday 5 min')
+    expect(tile('Average job').textContent).toBe('Average job30 minYesterday 25 min')
+    expect(tile('On time').textContent).toBe('On time1 of 1Yesterday 1 of 1')
     // "Average", never "Typical".
     expect(screen.queryByText(/Typical/)).toBeNull()
 
@@ -72,7 +72,9 @@ describe('TodayStrip', () => {
     render(<TodayStrip summary={todaySummary([], STAFF, NOW)} jobs={[]} now={NOW} yesterday={buildReport([], STAFF, 'today', NOW)} />)
     expect(screen.getByText('No jobs yet today.')).toBeTruthy()
     expect(screen.getByRole('img', { name: '0 of 0 jobs done today' })).toBeTruthy()
-    expect(screen.getByRole('region', { name: 'Average wait' }).textContent).toBe('Average waitNone yetBy this time yesterday: none')
+    expect(screen.getByRole('region', { name: 'Average wait' }).textContent).toBe('Average waitNone yetYesterday: none')
+    // On time says just "None", so it fits a phone's third of the row.
+    expect(screen.getByRole('region', { name: 'On time' }).textContent).toBe('On timeNoneYesterday: none')
     await user.click(screen.getByRole('button', { name: /Show the day chart/ }))
     expect(screen.getByText(/No jobs to chart yet/)).toBeTruthy()
   })

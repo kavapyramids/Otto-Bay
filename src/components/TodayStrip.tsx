@@ -11,8 +11,8 @@ import Tile from './charts/Tile.tsx'
 
 const mins = (m: number | null) => (m === null ? null : `${m} min`)
 const onTime = (n: number, of: number) => (of ? `${n} of ${of}` : null)
-/** The tile's comparison line, in words only: no arrow or colour has to say whether it is better. */
-const before = (value: string | null) => ({ words: `By this time yesterday: ${value ?? 'none'}`, dir: null })
+/** The tile's comparison line (yesterday up to this time of day), in words only: no arrow or colour has to say whether it is better. */
+const before = (value: string | null) => ({ words: value === null ? 'Yesterday: none' : `Yesterday ${value}`, dir: null })
 
 /** What the three tiles compare with: the same day so far, yesterday (from buildReport's Today range). */
 export type Yesterday = Pick<Report, 'prevAvgWaitMin' | 'prevAvgJobMin' | 'prevOnTime' | 'prevOnTimeOf'>
@@ -53,7 +53,7 @@ export default function TodayStrip({ summary, jobs, now, yesterday }: { summary:
       <div className="grid grid-cols-3 gap-2 sm:gap-3">
         <Tile heading="h3" label="Average wait" value={mins(summary.avgWaitMin) ?? 'None yet'} change={before(mins(yesterday.prevAvgWaitMin))} />
         <Tile heading="h3" label="Average job" value={mins(summary.avgJobMin) ?? 'None yet'} change={before(mins(yesterday.prevAvgJobMin))} />
-        <Tile heading="h3" label="On time" value={onTime(summary.onTime, summary.onTimeOf) ?? 'None yet'} change={before(onTime(yesterday.prevOnTime, yesterday.prevOnTimeOf))} />
+        <Tile heading="h3" label="On time" value={onTime(summary.onTime, summary.onTimeOf) ?? 'None'} change={before(onTime(yesterday.prevOnTime, yesterday.prevOnTimeOf))} />
       </div>
       {open && (
         <div id={panel} className="border-t border-line pt-4 md:col-span-2">
