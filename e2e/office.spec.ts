@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, lane, sendJob, switchPerson, unfold } from './helpers.ts'
+import { findRego, lane, sendJob, switchPerson } from './helpers.ts'
 
 /** Phase 9: the Office page is calm by default, and its Send a job panel is a proper dialog. */
 
