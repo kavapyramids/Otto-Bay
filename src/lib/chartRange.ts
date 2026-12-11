@@ -18,5 +18,6 @@ export function chartRange(now: Date): { start: number; end: number } {
 export function clip(from: number, to: number, { start, end }: { start: number; end: number }): [number, number] | null {
   const a = Math.max(from, start)
   const b = Math.min(to, end)
-  return a <= b ? [a, b] : null
+  // A bar that only touches an edge (cut to zero length) is dropped; a job that is zero-length itself is kept.
+  return a < b || (a === b && from === to) ? [a, b] : null
 }

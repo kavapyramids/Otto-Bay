@@ -29,4 +29,13 @@ describe('clip', () => {
     expect(clip(SIX_PM + 60_000, SIX_PM + 120_000, range)).toBeNull()
     expect(clip(EIGHT - 120_000, EIGHT - 60_000, range)).toBeNull()
   })
+
+  it('drops a bar that only touches an edge', () => {
+    expect(clip(EIGHT - 60_000, EIGHT, range)).toBeNull()
+    expect(clip(SIX_PM, SIX_PM + 60_000, range)).toBeNull()
+  })
+
+  it('keeps a zero-length job inside the range', () => {
+    expect(clip(EIGHT + 1000, EIGHT + 1000, range)).toEqual([EIGHT + 1000, EIGHT + 1000])
+  })
 })

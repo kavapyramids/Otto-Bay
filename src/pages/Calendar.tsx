@@ -69,7 +69,7 @@ export default function Calendar() {
         <MonthGrid day={day} today={today} byDay={byDay} meId={me?.id ?? null} onSelect={(d) => setParams({ day: d }, { replace: true })} />
         {/* On a laptop the day is exactly as tall as the month beside it: its content is taken out of the flow (absolute), so the month sets the height, and the hours stretch to fill it. On a phone it sits under the month at its own height. */}
         <section aria-labelledby="calendar-day" className="relative min-w-0 lg:rounded-md lg:border lg:border-line lg:bg-surface">
-          <div className="space-y-2 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:overflow-y-auto lg:p-3">
+          <div className="space-y-2 lg:absolute lg:inset-0 lg:flex lg:flex-col lg:overflow-hidden lg:p-3">
           <h2 id="calendar-day" className="font-display text-base font-bold">
             {fullDayLabel(day)}
             {day === today && (

@@ -134,6 +134,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
   const shownHours = wide || hours.length <= 4 ? hours : hours.filter((t) => new TZDate(t, YARD_TZ).getHours() % 2 === 0)
   const bottom = jobs.length * ROW + 6
   const nowMs = now.getTime()
+  const showNow = nowMs >= start && nowMs <= end
 
   const describe = (j: JobRow) => {
     const asked = `asked ${clock(j.askedAt)}`
@@ -146,7 +147,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
     <div className="space-y-2">
       {/* A laptop keeps 480px so labels stay full size; if its box is narrower it scrolls sideways inside, never the page. A phone fits the chart to its width. */}
       <div {...(wide ? { tabIndex: 0, role: 'region', 'aria-label': 'Job chart, scrolls sideways' } : {})} className="overflow-x-auto">
-      <svg viewBox={`0 0 ${W} ${bottom + 20}`} role="img" aria-label={`Each job today as a line from when it was asked to when it finished. The pale part is the wait, the dark part is the job. ${jobs.length} jobs, listed below.`} className={`w-full ${wide ? 'min-w-[480px]' : ''}`}>
+      <svg viewBox={`0 0 ${W} ${bottom + (showNow ? 36 : 20)}`} role="img" aria-label={`Each job today as a line from when it was asked to when it finished. The pale part is the wait, the dark part is the job. ${jobs.length} jobs, listed below.`} className={`w-full ${wide ? 'min-w-[480px]' : ''}`}>
         <defs>
           <pattern id={hatch} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="6" height="6" fill="var(--color-surface)" />
@@ -189,10 +190,10 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
             </g>
           )
         })}
-        {nowMs >= start && nowMs <= end && (
+        {showNow && (
           <>
-            <path d={`M${x(nowMs)} 2V${bottom + 2}`} stroke="var(--color-ink)" strokeWidth="1.5" strokeDasharray="3 3" />
-            <text x={x(nowMs)} y={bottom + 14} textAnchor="middle" fontSize={FONT + 1} fontWeight="700" fill="var(--color-ink)">
+            <path d={`M${x(nowMs)} 2V${bottom + 18}`} stroke="var(--color-ink)" strokeWidth="1.5" strokeDasharray="3 3" />
+            <text x={x(nowMs)} y={bottom + 32} textAnchor="middle" fontSize={FONT + 1} fontWeight="700" fill="var(--color-ink)">
               Now
             </text>
           </>

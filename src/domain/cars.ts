@@ -53,7 +53,10 @@ export type CarSort = 'status' | 'location'
  * yard in map order, then Not in a yard). Inside a section, yard by yard in map order, then by bay (M1-2 before M1-10).
  */
 export function carGroups(cars: Car[], tasks: Task[], yards: Yard[], by: CarSort): { id: string; title: string; cars: Car[] }[] {
-  const yardOrder = (c: Car) => (c.yardId === null ? yards.length : yards.findIndex((y) => y.id === c.yardId))
+  const yardOrder = (c: Car) => {
+    const i = yards.findIndex((y) => y.id === c.yardId)
+    return i < 0 ? yards.length : i // no yard, or a yard we don't know: last
+  }
   const sorted = [...cars].sort((a, b) => yardOrder(a) - yardOrder(b) || (a.slot ?? '').localeCompare(b.slot ?? '', undefined, { numeric: true }))
   const groups =
     by === 'status'

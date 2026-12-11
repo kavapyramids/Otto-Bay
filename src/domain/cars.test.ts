@@ -84,6 +84,12 @@ describe('carGroups (the Map page list, Phase 31)', () => {
     const all = carGroups(cars, [], yards, 'location').flatMap((g) => g.cars)
     expect(all).toHaveLength(cars.length)
   })
+
+  it('by status: a car in a yard we do not know sorts after the cars in real yards', () => {
+    const odd = car({ rego: 'ODD', yardId: 'gone', slot: 'M1-1', status: 'ready' })
+    const got = carGroups([odd, ...cars], [], yards, 'status').find((g) => g.id === 'ready')!.cars.map((c) => c.rego)
+    expect(got).toEqual(['MAIN2', 'MAIN10', 'MOOR1', 'ODD', 'LOOSE'])
+  })
 })
 
 describe('bayCountLine (the count on the Map tab)', () => {
