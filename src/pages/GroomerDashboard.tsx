@@ -29,7 +29,7 @@ interface PendingPhotos {
 const title = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 const FEED_LINES = 6
 
-/** A groomer's page (My jobs), phone-first: Now, Up next, Done today folded, and on a laptop a right rail with Your day and Recent activity. */
+/** A groomer's page (My jobs), phone-first: Now, Up next, Done today folded, and on a laptop a right-hand column with Done today, Your day and Recent activity (the same sections stack under Up next on a phone). */
 export default function GroomerDashboard() {
   const { state, now, act, busy, error, authKind } = useApp()
   const me = useMe()
@@ -121,7 +121,7 @@ export default function GroomerDashboard() {
   }
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,40rem)_minmax(0,18.75rem)] lg:justify-between">
+    <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-6">
         <PageHead title={isGroomer ? 'My jobs' : "Groomers' jobs"} note={format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')} />
         <p role="status" className="font-semibold empty:sr-only">
@@ -177,7 +177,10 @@ export default function GroomerDashboard() {
             <p className="text-ink-muted">Nothing else in the queue.</p>
           )}
         </section>
+      </div>
 
+      {/* Right-hand column on a laptop; on a phone it stacks under the page (Your day is already under Now there). */}
+      <aside aria-label="Done today, your day and recent activity" className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-4">
         <Fold
           id="groomer-done"
           person={me.id}
@@ -197,24 +200,17 @@ export default function GroomerDashboard() {
             <p className="text-ink-muted">Nothing finished yet today.</p>
           )}
         </Fold>
-
-        <div className="lg:hidden">
-          <Fold id="groomer-activity" person={me.id} title="Recent activity">
-            <ActivityFeed now={now} lines={feed} bare />
-          </Fold>
-        </div>
-      </div>
-
-      <aside aria-label="Your day and recent activity" className="hidden space-y-4 lg:block">
         {isGroomer && (
-          <section aria-label="Your day" className="rounded-md border border-line bg-surface">
+          <section aria-label="Your day" className="hidden rounded-md border border-line bg-surface lg:block">
             <h2 className="border-b border-line px-4 py-3 font-display text-xl font-semibold">Your day</h2>
             <div className="p-4">
               <YourDay {...day} />
             </div>
           </section>
         )}
-        <ActivityFeed now={now} lines={feed} />
+        <Fold id="groomer-activity" person={me.id} title="Recent activity">
+          <ActivityFeed now={now} lines={feed} bare />
+        </Fold>
       </aside>
 
       {/* Closes by itself if the task is cancelled or finished from another tab meanwhile. */}

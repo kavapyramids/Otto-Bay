@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { NOTE_MAX } from '../domain/cars.ts'
 import type { Car, Slot } from '../domain/types.ts'
 import { findCars, tidyRego } from '../lib/search.ts'
 import { bayLabel, bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import CarIcon from './CarIcon.tsx'
-import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
+import { RegoPlate } from './TaskCard.tsx'
+import { BTN, BTN_MAIN, segment } from './buttons.ts'
 
 interface Props {
   /** The empty bay the car is going to. */
@@ -26,7 +26,7 @@ export function BayChoice({ mode, onChange }: { mode: 'new' | 'move'; onChange: 
           type="button"
           aria-pressed={mode === m}
           onClick={() => onChange(m)}
-          className={`min-h-11 px-3 py-2 font-semibold focus-visible:-outline-offset-2 ${mode === m ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+          className={`${segment(mode === m)} px-3`}
         >
           {m === 'new' ? 'New car' : 'Move a car here'}
         </button>
@@ -64,7 +64,6 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
   async function move(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!picked || !me) return
-    const note = String(new FormData(e.currentTarget).get('note') ?? '').trim() || undefined
     // The car as the board has it now (someone may have changed or removed it since it was picked): only its yard and bay change.
     const current = state.cars.find((c) => c.rego === picked.rego)
     if (!current) {
@@ -72,7 +71,7 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
       return setPicked(null)
     }
     const next: Car = { ...current, yardId: slot.yardId, slot: slot.code }
-    if (await act((store) => store.saveCar(me.id, next, false, note))) onMoved()
+    if (await act((store) => store.saveCar(me.id, next, false))) onMoved()
   }
 
   const heading = (
@@ -86,10 +85,6 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
       <form onSubmit={move} className="space-y-3">
         {heading}
         <p>{picked.yardId ? `Move ${picked.rego} from ${carPlace(picked, state.yards, state.slots)} to ${here}?` : `Move ${picked.rego} into ${here}?`}</p>
-        <label className="grid gap-1">
-          <span className="label">Note (optional)</span>
-          <input name="note" maxLength={NOTE_MAX} autoComplete="off" placeholder="Came back from the panel shop" />
-        </label>
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={BTN_MAIN} disabled={busy}>
             {busy ? 'Saving…' : 'Move car'}

@@ -5,7 +5,7 @@ import { MAX_PHOTOS } from './photos.ts'
 import type { Staff } from './types.ts'
 
 /**
- * Damage notes on cars (Phase 16). A note is for the mechanic: what and where. Same rules and words as add_car_note,
+ * A car's Notes (Phase 16; Damage notes until Phase 30, now the one place for notes on a car: damage, photos, anything). Same rules and words as add_car_note,
  * add_car_note_photo and delete_car_note in the database. Always on (no switch since Phase 24).
  */
 export interface CarNote {
@@ -35,7 +35,7 @@ const NOTE_TOO_LONG_WORDS = `A note can be up to ${CAR_NOTE_MAX} characters.`
 export const NOTES_LIMIT_WORDS = `That's ${CAR_NOTES_PER_DAY} car notes for today. You can add more tomorrow.`
 export const PHOTOS_LIMIT_WORDS = `That's ${CAR_NOTE_PHOTOS_PER_DAY} car note photos for today. You can add more tomorrow.`
 export const NOTE_FULL_WORDS = `This note has ${MAX_CAR_NOTE_PHOTOS} photos, the most it takes.`
-export const NOTE_HINT = 'What and where, for example: dent on rear door. No customer names or phone numbers.'
+export const NOTE_HINT = 'For example: dent on rear door, or back from the panel shop. No customer names or phone numbers.'
 
 /** The text as it is stored: control characters and new lines become spaces, then blank characters are trimmed off both ends. */
 export const cleanCarNote = (body: string): string => cleanFeedbackText(body.replace(/\p{Cc}/gu, ' '))

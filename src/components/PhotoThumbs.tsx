@@ -4,7 +4,7 @@ import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { canDeleteTaskPhoto, photosOf } from '../domain/photos.ts'
 import type { Task } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
-import { BTN, BTN_MAIN } from './TaskCard.tsx'
+import { BTN, BTN_DANGER, BTN_DANGER_FINAL } from './buttons.ts'
 
 /** The links last an hour (supabaseStore); sign new ones when they are older than this. */
 const REFRESH_AFTER_MS = 50 * 60_000
@@ -13,7 +13,7 @@ const REFRESH_AFTER_MS = 50 * 60_000
 export default function PhotoThumbs({ task }: { task: Pick<Task, 'id' | 'type' | 'rego'> }) {
   const { state, store, me, act } = useApp()
   const paths = photosOf(state.photos, task.id).map((p) => p.path)
-  // Tracy, RJ and the admin delete a job photo from the enlarged view; the damage-note strip never gets this.
+  // Tracy, RJ and the admin delete a job photo from the enlarged view; the car-note strip never gets this.
   const removal =
     me && canDeleteTaskPhoto(me)
       ? {
@@ -43,7 +43,7 @@ export interface PhotoRemoval {
   removeFiles: (paths: string[]) => Promise<string[]>
 }
 
-/** Thumbnails for photos by path (job photos, or the photos on a car's damage note); `sign` makes the links. */
+/** Thumbnails for photos by path (job photos, or the photos on a car's note); `sign` makes the links. */
 export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; what: string; sign: (paths: string[]) => Promise<Record<string, string>>; removal?: PhotoRemoval }) {
   const photos = paths.map((path) => ({ path }))
   const key = paths.join('|')
@@ -180,12 +180,12 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
                   <button ref={keepIt} type="button" className={`${BTN} min-h-11`} onClick={() => setConfirming(false)} disabled={deleting}>
                     Keep it
                   </button>
-                  <button type="button" className={`${BTN_MAIN} min-h-11`} onClick={() => void remove(photos[open].path)} disabled={deleting}>
+                  <button type="button" className={BTN_DANGER_FINAL} onClick={() => void remove(photos[open].path)} disabled={deleting}>
                     {deleting ? 'Deleting…' : 'Delete photo'}
                   </button>
                 </div>
               ) : (
-                <button ref={deleteButton} type="button" className={`${BTN} flex min-h-11 items-center gap-1`} onClick={() => (setConfirming(true), setStatus(''))}>
+                <button ref={deleteButton} type="button" className={`${BTN_DANGER} flex items-center gap-1`} onClick={() => (setConfirming(true), setStatus(''))}>
                   <Trash2 className="size-4" aria-hidden />
                   Delete photo
                 </button>
@@ -193,7 +193,7 @@ export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; wh
             </div>
           )}
           <form method="dialog" className="mt-2 flex justify-end">
-            <button type="submit" className="flex items-center gap-1 rounded-sm border border-line bg-surface px-4 py-2 font-semibold hover:border-ink">
+            <button type="submit" className={`${BTN} flex items-center gap-1`}>
               <X className="size-4" aria-hidden />
               Close
             </button>

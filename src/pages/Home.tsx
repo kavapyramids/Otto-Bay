@@ -3,7 +3,7 @@ import { Navigate, useLocation } from 'react-router'
 import { Captcha } from '../components/Captcha.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { PasswordField } from '../components/PasswordField.tsx'
-import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import { BTN, BTN_MAIN, BTN_QUIET } from '../components/buttons.ts'
 import { CODE_LENGTH, CODE_NOT_SET_UP, CODE_SENT, USE_EMAIL, type SignInPerson } from '../data/backend.ts'
 import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
@@ -30,12 +30,12 @@ export default function Home() {
   const { state } = useLocation() as { state: { from?: unknown } | null }
   const [demoSignIn, setDemoSignIn] = useState(false)
   // A signed-out link (like the ready email's) comes back here after sign-in, but only to a path inside the app.
-  if (me) return <Navigate to={safeReturnPath(state?.from) ?? (me.role === 'groomer' ? '/yards' : '/office')} replace />
+  if (me) return <Navigate to={safeReturnPath(state?.from) ?? (me.role === 'groomer' ? '/groomer' : '/office')} replace />
   if (authKind === 'pin') return <SignIn />
   return demoSignIn ? <SignIn onNames={() => setDemoSignIn(false)} /> : <PickPerson onSignIn={() => setDemoSignIn(true)} />
 }
 
-const LINK_BTN = 'min-h-11 text-sm font-semibold text-ink-muted underline underline-offset-4 hover:text-ink'
+const LINK_BTN = `${BTN_QUIET} text-sm`
 
 type View = SignInWay | 'code' | 'first-time'
 

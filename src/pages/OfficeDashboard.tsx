@@ -8,17 +8,18 @@ import ActivityFeed from '../components/ActivityFeed.tsx'
 import BoardLane from '../components/BoardLane.tsx'
 import Drawer from '../components/Drawer.tsx'
 import Fold from '../components/Fold.tsx'
-import GroomersPanel from '../components/GroomersPanel.tsx'
-import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import PriorityButtons from '../components/PriorityButtons.tsx'
+import TaskCard from '../components/TaskCard.tsx'
+import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_ICON, BTN_MAIN, BTN_QUIET_DANGER } from '../components/buttons.ts'
 import TaskForm from '../components/TaskForm.tsx'
 import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
 import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
-import { can, canCancel, canEdit, canManageStaff, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
-import type { Priority, Task } from '../domain/types.ts'
+import type { Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
 import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
 import { focusJob as focusCard, useFocusJob } from '../lib/focus.ts'
@@ -28,14 +29,15 @@ import { useMedia } from '../lib/useMedia.ts'
 import { useStatus } from '../lib/useStatus.ts'
 import { useApp, useMe } from '../state.tsx'
 
-const BTN_44 = `${BTN.replace('px-4', 'px-3')} min-h-11`
+const BTN_44 = BTN.replace('px-4', 'px-3')
+const DANGER_44 = BTN_DANGER.replace('px-4', 'px-3')
 const DRAWER_SLOT = 'floating-action-slot'
 // The slot above the phone tab bar belongs to App, so it only exists once the page has mounted; React re-reads it then.
 const noSubscribe = () => () => {}
 const readSlot = () => document.getElementById(DRAWER_SLOT)
 const noSlot = () => null
 
-/** The office page (Phase 9, Direction A): today's numbers, the board by groomer, folded extras, recent activity. */
+/** The office page (Phase 9, Direction A): today's numbers, the board by groomer, and on the right Done today, Flagged and Recent activity. */
 export default function OfficeDashboard() {
   const { state, now, act, busy, error, clearError, store } = useApp()
   const me = useMe()
@@ -58,7 +60,6 @@ export default function OfficeDashboard() {
   }
   const opener = useRef<{ el: HTMLElement | null; id?: string }>({ el: null })
   const columns = useMedia('(min-width: 640px)')
-  const rail = useMedia('(min-width: 1024px)')
   const slot = useSyncExternalStore(noSubscribe, readSlot, noSlot)
 
   // After the panel closes, focus goes back to the button that opened it (or that job's Edit button if it moved).
@@ -160,7 +161,7 @@ export default function OfficeDashboard() {
   const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
   // Cancel, Put back and Give to another groomer each ask first (the same inline question as Turn off on the Staff page).
-  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; go: () => Promise<unknown> } | null>(null)
+  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; danger?: boolean; go: () => Promise<unknown> } | null>(null)
   const askBox = (t: Task) =>
     asking?.id === t.id && (
       <div role="group" aria-label="Are you sure?" className="basis-full space-y-2 rounded-sm bg-overdue-tint p-3">
@@ -169,7 +170,7 @@ export default function OfficeDashboard() {
           {/* The buttons that were here are gone, so focus starts on the first button of the question and returns to the card on Keep. */}
           <button
             type="button"
-            className={BTN_MAIN}
+            className={asking.danger ? BTN_DANGER_FINAL : BTN_MAIN}
             disabled={busy}
             autoFocus
             onClick={() => void asking.go().finally(() => setAsking(null))}
@@ -203,8 +204,8 @@ export default function OfficeDashboard() {
   const cancelMore = (t: Task) =>
     canCancel(me, t) && (
       <More label={jobName(t)}>
-        <button type="button" className={`${BTN_44} border-alert text-alert`} onClick={() =>
-            setAsking({ id: t.id, text: cancelQuestion(jobName(t)), yes: 'Cancel job', go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
+        <button type="button" className={DANGER_44} onClick={() =>
+            setAsking({ id: t.id, text: cancelQuestion(jobName(t)), yes: 'Cancel job', danger: true, go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
           }
         >
           Cancel job
@@ -332,7 +333,7 @@ export default function OfficeDashboard() {
   )
 
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -350,13 +351,17 @@ export default function OfficeDashboard() {
         <h2 className="sr-only">Jobs by groomer</h2>
         {board}
 
-        <Fold
-          id="office-done"
-          person={me.id}
-          title="Done today"
-          count={done.length}
-          summary={doneSummary}
-        >
+        {resetDemo && (
+          <button type="button" onClick={reset} className={`${BTN_QUIET_DANGER} flex items-center gap-1 justify-self-start text-sm`}>
+            <RotateCcw className="size-4" aria-hidden />
+            Reset demo data
+          </button>
+        )}
+      </div>
+
+      {/* Right-hand column on a laptop; on a phone it stacks under the page in the same order. */}
+      <aside aria-label="Done today, flagged jobs and recent activity" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+        <Fold id="office-done" person={me.id} title="Done today" count={done.length} summary={doneSummary} defaultOpen>
           {done.length ? <CardGrid tasks={done} /> : <p className="text-sm text-ink-muted">Nothing finished yet today. Finished jobs show up here, with who did them.</p>}
         </Fold>
         <Fold
@@ -365,35 +370,16 @@ export default function OfficeDashboard() {
           title="Flagged"
           count={flagged.length}
           summary={flagged.length ? (flaggedToday ? 'Something was flagged today.' : 'From earlier days.') : 'No problems flagged.'}
-          forceOpen={flaggedToday}
+          defaultOpen
         >
-          {flagged.length ? <CardGrid tasks={flagged} /> : <p className="text-sm text-ink-muted">No problems flagged. When a groomer flags one as they finish, it shows up here and opens this section.</p>}
+          {flagged.length ? <CardGrid tasks={flagged} /> : <p className="text-sm text-ink-muted">No problems flagged. When a groomer flags one as they finish, it shows up here.</p>}
         </Fold>
-        {canManageStaff(me) && (
-          <Fold id="office-groomers" person={me.id} title="Groomers" summary={`${groomers.map((g) => g.name).join(' and ') || 'No one'} on the board. Add or hide a groomer.`}>
-            <GroomersPanel />
-          </Fold>
-        )}
-        {!rail && (
-          <Fold id="office-activity" person={me.id} title="Recent activity" summary={activity[0] ? `${clock(activity[0].at)} ${lineText(activity[0])}` : 'Nothing yet.'}>
-            <ActivityFeed now={now} lines={activity} bare />
-          </Fold>
-        )}
-        {resetDemo && (
-          <button type="button" onClick={reset} className="flex min-h-11 items-center gap-1 justify-self-start text-sm text-ink-muted underline hover:text-ink">
-            <RotateCcw className="size-4" aria-hidden />
-            Reset demo data
-          </button>
-        )}
-      </div>
+        <Fold id="office-activity" person={me.id} title="Recent activity" summary={activity[0] ? `${clock(activity[0].at)} ${lineText(activity[0])}` : 'Nothing yet.'}>
+          <ActivityFeed now={now} lines={activity} bare />
+        </Fold>
+      </aside>
 
-      {rail && (
-        <aside aria-label="Recent activity" className="sticky top-4">
-          <ActivityFeed now={now} lines={activity} />
-        </aside>
-      )}
-
-      {canSend && slot && createPortal(sendButton('inline-flex shadow-lg'), slot)}
+      {canSend && slot && createPortal(sendButton('inline-flex'), slot)}
 
       {(panel === 'new' && canSend) || editing ? (
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>
@@ -410,10 +396,10 @@ export default function OfficeDashboard() {
   )
 }
 
-/** Finished or flagged jobs: two across on a laptop. */
+/** Finished or flagged jobs: two across on a tablet, one in the right-hand column on a laptop. */
 function CardGrid({ tasks }: { tasks: Task[] }) {
   return (
-    <ul className="grid gap-3 md:grid-cols-2">
+    <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-1">
       {tasks.map((t) => (
         <li key={t.id}>
           <TaskCard task={t} />
@@ -429,35 +415,12 @@ function More({ label, children }: { label: string; children: ReactNode }) {
   const id = useId()
   return (
     <>
-      <button type="button" aria-expanded={shown} aria-controls={id} aria-label={`More for ${label}`} onClick={() => setShown(!shown)} className={`${BTN} grid size-11 place-items-center !p-0`}>
+      <button type="button" aria-expanded={shown} aria-controls={id} aria-label={`More for ${label}`} onClick={() => setShown(!shown)} className={BTN_ICON}>
         <Ellipsis aria-hidden className="size-5" />
       </button>
       <div id={id} hidden={!shown} className="flex basis-full gap-2">
         {children}
       </div>
     </>
-  )
-}
-
-const PRIORITIES: Priority[] = ['high', 'medium', 'low']
-const PRIORITY_SHORT: Record<Priority, string> = { high: 'High', medium: 'Med', low: 'Low' }
-
-/** Tracy and RJ's one-tap priority on a queued card. Blank priority shows as Medium, the same as the queue treats it. */
-function PriorityButtons({ label, value, onPick }: { label: string; value: Priority; onPick: (p: Priority) => void }) {
-  return (
-    <div role="group" aria-label={label} className="flex overflow-hidden rounded-sm border border-line">
-      {PRIORITIES.map((p) => (
-        <button
-          key={p}
-          type="button"
-          aria-pressed={p === value}
-          // Not disabled: the focused button stays focusable after the tap re-sorts the board.
-          onClick={() => p !== value && onPick(p)}
-          className={`min-h-11 min-w-11 px-2 text-sm font-semibold focus-visible:-outline-offset-2 ${p === value ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
-        >
-          {PRIORITY_SHORT[p]}
-        </button>
-      ))}
-    </div>
   )
 }

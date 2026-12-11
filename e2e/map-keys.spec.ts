@@ -8,7 +8,9 @@ async function openMap(page: Page) {
   await switchPerson(page)
   await page.getByRole('button', { name: /^Eyad/ }).click()
   await openTab(page, 'Map')
-  return page.getByRole('group', { name: /yard map$/ })
+  const map = page.getByRole('group', { name: /yard map$/ })
+  await map.getByRole('button').first().waitFor()
+  return map
 }
 
 const focusedBay = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute('data-bay'))

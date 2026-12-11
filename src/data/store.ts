@@ -59,7 +59,10 @@ export interface LogEntry {
     | 'released'
   taskId: string | null
   rego: string | null
-  /** A car note ("Moved to Moorhouse for the weekend"), or why a job moved to Any groomer ("Eyad is off"). Max 200. */
+  /**
+   * Why a job moved to Any groomer ("Eyad is off"), and other log words. Max 200. Car changes from before Phase 30 may
+   * hold the old one-line car note; it was copied into the car's Notes (20261219000000_one_notes.sql) and isn't shown.
+   */
   note: string | null
   /** Whose login a staff, password or PIN entry was about (task_log.target_staff_id). Left out where there is none. */
   targetId?: string | null
@@ -67,7 +70,7 @@ export interface LogEntry {
   layout?: { yardId: string; before: LayoutSnapshot; after: LayoutSnapshot }
 }
 
-/** What a car's history lists: status changes, and moves and removals with their notes. */
+/** What a car's history lists: status changes, moves and removals. */
 export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_removed']
 
 /** `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor). */
@@ -167,10 +170,10 @@ export interface DataStore {
   setShiftStatus(staffId: string, status: ShiftStatus): Promise<AppState>
   /**
    * Add a car (isNew: refuses a rego that already exists), or edit or move one. Null yard and slot means not parked.
-   * Any groomer can; `note` (optional, max 200) is kept on the log entry and shows on the car's History.
+   * Every role can (editCars). Notes about a car go in its Notes (addCarNote), never on the change.
    */
-  saveCar(staffId: string, car: Car, isNew?: boolean, note?: string): Promise<AppState>
-  removeCar(staffId: string, rego: string, note?: string): Promise<AppState>
+  saveCar(staffId: string, car: Car, isNew?: boolean): Promise<AppState>
+  removeCar(staffId: string, rego: string): Promise<AppState>
   /** Any role sets any status (canSetCarStatus). Logged as car_status. */
   setCarStatus(staffId: string, rego: string, status: CarStatus): Promise<AppState>
   /**
@@ -272,7 +275,7 @@ export interface DataStore {
   /** The person has looked at My feedback: every reply to their own feedback is now seen (the dot goes). */
   markFeedbackSeen(staffId: string): Promise<void>
   /**
-   * Damage notes on cars (Phase 16) are fetched when a car is opened and after each change: never in AppState, not on
+   * Notes on cars (Phase 16) are fetched when a car is opened and after each change: never in AppState, not on
    * Realtime. Always on (no switch since Phase 24).
    */
   /** A car's notes, newest first. Works for a car that has left the yard. */

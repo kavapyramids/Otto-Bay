@@ -20,26 +20,6 @@ export function lockQuestion(staff: Staff[], tasks: Task[], assignedTo: string |
   return why && `${groomer.name} ${why}. Add this to ${groomer.name}'s queue, or sort it yourself?`
 }
 
-interface BoardRow {
-  /** The groomer's staff id. */
-  id: string
-  kind: 'busy' | 'free' | 'break'
-  text: string
-  task?: Task
-}
-
-/** The office board's status line, one row per active groomer who isn't Off: "Eyad: on GBA202", "Charlie: free". */
-export function boardRows(staff: Staff[], tasks: Task[]): BoardRow[] {
-  return staff
-    .filter((s) => s.role === 'groomer' && s.active && s.shiftStatus !== 'off')
-    .map((s): BoardRow => {
-      const task = tasks.find((t) => t.status === 'in_progress' && t.assignedTo === s.id)
-      if (task) return { id: s.id, kind: 'busy', text: `${s.name}: on ${task.rego ?? task.type}`, task }
-      if (s.shiftStatus === 'on_break') return { id: s.id, kind: 'break', text: `${s.name}: on a break` }
-      return { id: s.id, kind: 'free', text: `${s.name}: free` }
-    })
-}
-
 const ordinal = (n: number) => {
   const suffix = n % 100 >= 11 && n % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][n % 10] ?? 'th')
   return `${n}${suffix}`

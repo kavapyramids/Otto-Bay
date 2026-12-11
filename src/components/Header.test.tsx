@@ -32,13 +32,19 @@ async function tabsFor(who: string): Promise<string[]> {
 
 describe('the Calendar tab', () => {
   it('is there for a groomer, after Map', async () => {
-    expect(await tabsFor('eyad')).toEqual(['My jobs', 'Map', 'Calendar', 'Office'])
+    expect(await tabsFor('eyad')).toEqual(['Office', 'My jobs', 'Map', 'Calendar'])
   })
 
   it('is there for office staff and sales', async () => {
     expect(await tabsFor('tracy')).toContain('Calendar')
     cleanup()
     expect(await tabsFor('rosie')).toEqual(['Office', 'Map', 'Calendar'])
+  })
+})
+
+describe('the tab order', () => {
+  it('is Office, Map, Calendar, Reports, Staff for a general manager', async () => {
+    expect(await tabsFor('rj')).toEqual(['Office', 'Map', 'Calendar', 'Reports', 'Staff'])
   })
 })
 

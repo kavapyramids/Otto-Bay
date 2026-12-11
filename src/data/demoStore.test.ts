@@ -983,15 +983,13 @@ describe('more than one groomer (Phase 8)', () => {
     expect(byId(state, 'today-4').assignedTo).toBe('charlie')
   })
 
-  it('car notes are kept on the log row, trimmed; blank is none; over 200 is refused', async () => {
+  it('car saves and removals are logged with no note (notes are in Notes since Phase 30)', async () => {
     const car = { ...CARS[0], yardId: 'st-david', slot: 'M1-2' }
-    let state = await store.saveCar('eyad', car, false, '  Moved for the weekend ')
-    expect(lastLog(state)).toMatchObject({ action: 'car_saved', rego: 'GBA101', note: 'Moved for the weekend' })
-    state = await store.saveCar('eyad', car, false, '   ')
-    expect(lastLog(state).note).toBeNull()
-    await expect(store.saveCar('eyad', car, false, 'x'.repeat(201))).rejects.toThrow('A note can be up to 200 characters.')
-    state = await store.removeCar('eyad', 'GBA101', 'Sold on')
-    expect(lastLog(state)).toMatchObject({ action: 'car_removed', note: 'Sold on' })
+    let state = await store.saveCar('eyad', car)
+    expect(lastLog(state)).toMatchObject({ action: 'car_saved', rego: 'GBA101', note: null })
+    await store.saveCar('eyad', car)
+    state = await store.removeCar('eyad', 'GBA101')
+    expect(lastLog(state)).toMatchObject({ action: 'car_removed', note: null })
     const history = await store.carStatusLog('GBA101')
     expect(history.map((e) => e.action)).toEqual(['car_removed', 'car_saved', 'car_saved'])
   })

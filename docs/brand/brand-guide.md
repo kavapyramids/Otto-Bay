@@ -52,6 +52,8 @@ Teal is the brand: the main button on a screen, the current tab, selected items,
 
 Free is a leafy green so it never reads as teal.
 
+**Priority chips.** High, Medium and Low show as a soft chip: `priority-high` (red) #F7C6C6 / #5C2227, `priority-medium` (orange) #FCD7B0 / #5A3512, `priority-low` (yellow) #FBE9A6 / #524410 (light / dark), with `ink` text, always with the word (the shared `PriorityChip`). The Office one-tap High, Med and Low buttons wear the same tints; the picked one has a 2px `ink` line inside and bold words. Never green: green means free or ready. Text on them is at least 4.5:1 in both themes (`src/lib/tokens.test.ts` checks it).
+
 **Inverted panel.** One working surface on a screen can sit on the page's opposite: dark in light mode, pale in dark mode, so it stands out (the Calendar's month grid; the yard map's ground is the same idea). Use it only for a block people work inside, one per screen. Cards, headings, buttons and side panels keep the normal theme. The tokens are the `panel-inverse` set:
 
 | Token | Light | Dark | Job |
@@ -82,7 +84,7 @@ Meaning is still never by colour alone: selection is a fill, today a thick ring,
 
 ## Yard map lots
 
-The yard map is drawn on a lot that contrasts with the page, in the same drawing language both ways: slab with a little grain, worn painted bay lines, wheel stops, big painted bay numbers on free bays, cars seen from above in their own paint with the rego on them, a status disc, a teal ring (with a halo) on the selected bay and a pin on a car with the signed-in groomer's open job.
+The yard map is drawn on a lot that contrasts with the page, in the same drawing language both ways: slab with a little grain, worn painted bay lines, wheel stops, big painted bay numbers on free bays, cars seen from above in their own paint, softened to one shared strength (`CAR_PAINT_MIX`, 46%, the rest `lot-slab`; the small car icons on cards, lists, search and pickers use the same strength mixed into `--color-line` instead of the lot (`softIconPaint`), a light tint of the paint in Light and a soft tone in Dark, so they sit lighter on a card), with the rego on them in a halo, a status disc, a teal ring (with a halo) on the selected bay and a pin on a car with the signed-in groomer's open job.
 
 - **Light mode shows the dark asphalt lot, dark mode shows the pale concrete lot.** The texture is decoration only (it is hidden in forced-colours mode); nothing on the map depends on it.
 - The colours are `--lot-*` custom properties in `src/index.css`, switched by `data-theme` like the other tokens. They are map-only: never use them outside the map.

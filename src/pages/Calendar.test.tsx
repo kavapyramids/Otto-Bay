@@ -10,6 +10,7 @@ import type { AppState, DataStore } from '../data/store.ts'
 import { addDays, fullDayLabel, lastBookableDay, monthLabel, stepMonth } from '../domain/calendar.ts'
 import { makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
+import { yardAt } from '../lib/time.ts'
 import { AppProvider } from '../state.tsx'
 import Calendar from './Calendar.tsx'
 
@@ -72,11 +73,52 @@ describe('Calendar (Phase 26: the month grid)', () => {
     expect(screen.queryByText('GBA101')).toBeNull()
   })
 
-  it('says so plainly when the day is empty, and a job with no day is not listed', async () => {
+  it('lays a day out by the hour: Any time first, then each job under its hour, and a Now line only today', async () => {
+    const user = userEvent.setup()
+    await setup('rj', [
+      makeTask({ id: 'a', rego: 'GBA101', scheduledFor: today }),
+      makeTask({ id: 'b', rego: 'GBA102', scheduledFor: today, startBy: yardAt(today, '10:40') }),
+      makeTask({ id: 'c', rego: 'GBA103', scheduledFor: today, doneBy: yardAt(today, '15:05') }),
+      makeTask({ id: 'd', rego: 'GBA104', scheduledFor: later, startBy: yardAt(later, '11:00') }),
+    ])
+    const list = jobsOn(today)
+    expect(within(list).getByText('Any time')).toBeTruthy()
+    const order = within(list).getAllByRole('article').map((a) => a.getAttribute('aria-label'))
+    expect(order).toEqual(['Groom car GBA101', 'Groom car GBA102', 'Groom car GBA103'])
+    expect(within(screen.getByRole('region', { name: 'By the hour' })).getByText('Start by')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'By the hour' })).getByText('3:05 pm')).toBeTruthy()
+    expect(screen.getByText('Now 1:00 pm')).toBeTruthy()
+    await tap(user, later)
+    expect(screen.queryByText(/^Now /)).toBeNull()
+    expect(within(jobsOn(later)).getByText('11:00 am')).toBeTruthy()
+  })
+
+  it('says so plainly when the day is empty, still draws the hours with the Now line, and a job with no day is not listed', async () => {
+    const user = userEvent.setup()
     await setup('eyad', [makeTask({ id: 'now', rego: 'GBA999', scheduledFor: null })])
     expect(screen.getByText('Nothing booked for this day.')).toBeTruthy()
     expect(screen.queryByText('GBA999')).toBeNull()
-    expect(screen.queryByRole('list', { name: /^Jobs on/ })).toBeNull()
+    expect(within(jobsOn(today)).queryAllByRole('article')).toHaveLength(0)
+    // The timeline is there on an empty day: the rows 8 am to 5 pm (the day ends at 6 pm) and today's Now line (1 pm here).
+    const hours = screen.getByRole('region', { name: 'By the hour' })
+    expect(within(hours).getByText('8 am')).toBeTruthy()
+    expect(within(hours).getByText('5 pm')).toBeTruthy()
+    expect(within(hours).getByText('Now 1:00 pm')).toBeTruthy()
+    // The first row is 8 am, and 8 am to 5 pm is drawn in full: no inner scroll box.
+    expect(hours.querySelector('[data-hour]')?.getAttribute('data-hour')).toBe('8')
+    expect(hours.className).not.toContain('overflow-y-auto')
+    // An empty later day: the hours, no Now line.
+    await tap(user, later)
+    expect(screen.getByText('Nothing booked for this day.')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'By the hour' })).getByText('8 am')).toBeTruthy()
+    expect(screen.queryByText(/^Now /)).toBeNull()
+  })
+
+  it('scrolls the hours only when a job runs outside 8 am to 5 pm', async () => {
+    await setup('rj', [makeTask({ id: 'late', rego: 'GBA404', scheduledFor: today, startBy: yardAt(today, '19:30') })])
+    const hours = screen.getByRole('region', { name: 'By the hour' })
+    expect(hours.className).toContain('overflow-y-auto')
+    expect(within(hours).getByText('7 pm')).toBeTruthy()
   })
 
   it('opens on the day in the address, and falls back to today for a day that is not bookable', async () => {

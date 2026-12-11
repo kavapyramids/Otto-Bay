@@ -29,3 +29,10 @@ export function carPlace(car: Pick<Car, 'yardId' | 'slot'>, yards: Yard[], slots
   const slot = slots.find((s) => s.yardId === car.yardId && s.code === car.slot)
   return `${yard}, ${slot ? bayLabel(slot, true) : slotLabel(car.slot)}`
 }
+
+/**
+ * Who has a bay, when a person is choosing a bay for the car `own` (the Bay picker and the rule behind the old Bay drop-down):
+ * free, this car's own bay, or taken by another car. Only a free or own bay can be chosen; the database holds the same rule.
+ */
+export const bayState = (car: Pick<Car, 'rego'> | undefined, own: string): 'free' | 'own' | 'taken' =>
+  !car ? 'free' : car.rego === own ? 'own' : 'taken'

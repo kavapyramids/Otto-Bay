@@ -32,23 +32,15 @@ interface FoldProps {
   summary?: string
   /** Used until the person chooses. */
   defaultOpen?: boolean
-  /** Opens the section by itself when it turns true (something flagged today), until the person has chosen: once they have opened or closed it, their saved choice wins. */
-  forceOpen?: boolean
   /** The title's heading level: h2, or h3 when the fold sits under another section. */
   level?: 'h2' | 'h3'
   /** A function gets whether the section is open, for content that should load only once it has been opened. */
   children: ReactNode | ((open: boolean) => ReactNode)
 }
 
-export default function Fold({ id, person = '', title, count, summary, defaultOpen = false, forceOpen = false, level: Heading = 'h2', children }: FoldProps) {
+export default function Fold({ id, person = '', title, count, summary, defaultOpen = false, level: Heading = 'h2', children }: FoldProps) {
   const key = `${person}/${id}`
-  const [open, setOpen] = useState(() => readFolds()[key] ?? (forceOpen || defaultOpen))
-  // Adjusting state while rendering: opens once when forceOpen turns on, unless the person has already chosen.
-  const [wasForced, setWasForced] = useState(forceOpen)
-  if (forceOpen !== wasForced) {
-    setWasForced(forceOpen)
-    if (forceOpen && readFolds()[key] === undefined) setOpen(true)
-  }
+  const [open, setOpen] = useState(() => readFolds()[key] ?? defaultOpen)
 
   return (
     <details

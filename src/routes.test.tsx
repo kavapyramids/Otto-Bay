@@ -54,10 +54,10 @@ describe('after a sign-in', () => {
     await waitFor(() => expect(app.where()).toBe('/office'))
   })
 
-  it('with no address goes to the role home (groomers to the Map, the rest to Office)', async () => {
+  it('with no address goes to the role home (groomers to My jobs, the rest to Office)', async () => {
     const app = renderApp('/')
     await pick('Eyad')
-    await waitFor(() => expect(app.where()).toBe('/yards'))
+    await waitFor(() => expect(app.where()).toBe('/groomer'))
     cleanup()
     const other = renderApp('/')
     await pick('Rosie')

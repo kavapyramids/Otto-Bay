@@ -43,24 +43,21 @@ export function LotDefs() {
         <stop offset="0.6" stopColor="#05090c" stopOpacity="0.16" />
         <stop offset="1" stopColor="#05090c" stopOpacity="0" />
       </radialGradient>
-      {/* A car seen from above, nose to the right, 40 by 19. The paint and the edge colour come from --car-paint, --car-edge and --car-glass on the <use>. */}
+      {/* A car seen from above, nose to the right, 40 by 19: no shadow, a thin outline, plain glass and small mirrors (Phase 30, option A). The paint and the edge colour come from --car-paint, --car-edge and --car-glass on the <use>. */}
       <g id="carBody">
-        <rect x="-19.2" y="-8.4" width="40.4" height="19.8" rx="8" style={{ fill: '#0e1b24', opacity: 'var(--lot-shadow-o)' }} fillOpacity="0.12" />
-        <rect x="-19.5" y="-8.2" width="40" height="19.2" rx="7.8" style={{ fill: '#0e1b24', opacity: 'var(--lot-shadow-o)' }} fillOpacity="0.22" />
         <g fill="#0a0f13">
           <rect x="-14.5" y="-12.2" width="8" height="4.4" rx="1.4" />
           <rect x="8.5" y="-12.2" width="8" height="4.4" rx="1.4" />
           <rect x="-14.5" y="7.8" width="8" height="4.4" rx="1.4" />
           <rect x="8.5" y="7.8" width="8" height="4.4" rx="1.4" />
         </g>
-        <rect x="-20" y="-9.6" width="40" height="19.2" rx="7.8" strokeWidth="1.5" style={{ fill: 'var(--car-paint)', stroke: 'var(--car-edge)' }} />
+        <rect x="-20" y="-9.6" width="40" height="19.2" rx="7.8" strokeWidth="1.1" style={{ fill: 'var(--car-paint)', stroke: 'var(--car-edge)' }} />
         <g fill="#000" style={{ fillOpacity: 'var(--car-glass)' }}>
           <path d="M5.5 -7.6L12.6 -5.6V5.6L5.5 7.6Z" />
           <path d="M-8.6 -7.2L-14.6 -5.2V5.2L-8.6 7.2Z" />
         </g>
-        <path d="M5.5 -7.6V7.6M-8.6 -7.2V7.2" fill="none" strokeOpacity="0.35" strokeWidth="0.5" style={{ stroke: 'var(--car-edge)' }} />
-        <ellipse cx="6.5" cy="-10.7" rx="2.2" ry="1.3" strokeWidth="0.8" style={{ fill: 'var(--car-paint)', stroke: 'var(--car-edge)' }} />
-        <ellipse cx="6.5" cy="10.7" rx="2.2" ry="1.3" strokeWidth="0.8" style={{ fill: 'var(--car-paint)', stroke: 'var(--car-edge)' }} />
+        <ellipse cx="6.3" cy="-10.4" rx="1.8" ry="1.1" strokeWidth="0.6" style={{ fill: 'var(--car-paint)', stroke: 'var(--car-edge)' }} />
+        <ellipse cx="6.3" cy="10.4" rx="1.8" ry="1.1" strokeWidth="0.6" style={{ fill: 'var(--car-paint)', stroke: 'var(--car-edge)' }} />
         <g fill="#ffe9a8">
           <rect x="17.2" y="-6.6" width="1.8" height="3.2" rx="0.8" />
           <rect x="17.2" y="3.4" width="1.8" height="3.2" rx="0.8" />

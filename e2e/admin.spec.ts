@@ -10,7 +10,7 @@ test('the admin has six tabs, works an Any groomer job, and no manager can see i
   // Lands on Office, with all six tabs in order.
   await expect(page.getByRole('heading', { name: 'Office', level: 1 })).toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Dashboards' })
-  await expect(nav.getByRole('link')).toHaveText(['My jobs', 'Map', 'Calendar', 'Office', 'Reports', 'Staff'])
+  await expect(nav.getByRole('link')).toHaveText(['Office', 'My jobs', 'Map', 'Calendar', 'Reports', 'Staff'])
   // The six tabs must all fit inside the screen width (375px on the phone project).
   const bar = (await nav.boundingBox())!
   expect(bar.x + bar.width).toBeLessThanOrEqual(page.viewportSize()!.width)

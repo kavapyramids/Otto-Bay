@@ -530,14 +530,19 @@ reset storage.allow_delete_query;
 
 -- 7. Notes stay with the car's history after it leaves the yard; a new one needs the car back -------------------------
 select is(pg_temp.try_as('cccccccc-1600-4000-8000-000000000001', $$select public.remove_car('TCN162', 'Sold')$$), 'ok', 'the car is removed');
-select is(pg_temp.notes('cccccccc-1600-4000-8000-000000000002', 'TCN162'), 'Gus: Lower case rego #0', 'its notes are still read by rego');
+-- Since 20261219000000_one_notes.sql the removal's note ("Sold") is one of the car's Notes. It is made at this
+-- transaction's now(), like "Back again" below; car_notes_for lists newest first and breaks a tie by the random id, so
+-- it is set 30 seconds back (still after "Lower case rego", at now() less a minute) to keep the order fixed.
+update public.car_notes set created_at = now() - interval '30 seconds' where rego = 'TCN162' and body = 'Sold';
+select is(pg_temp.notes('cccccccc-1600-4000-8000-000000000002', 'TCN162'), 'Gus: Sold #0 | Gus: Lower case rego #0',
+  'its notes, the removal note among them, are still read by rego');
 select is(pg_temp.add('cccccccc-1600-4000-8000-000000000001', 'TCN162', 'After it left'), 'P0001: Unknown car: TCN162',
   'a removed car takes no new note');
 select is(pg_temp.try_as('cccccccc-1600-4000-8000-000000000001', $$select public.save_car('TCN162', 'Toyota', 'Red', null, null, true)$$),
   'ok', 'the car comes back');
 select is(pg_temp.add('cccccccc-1600-4000-8000-000000000001', 'TCN162', 'Back again'), 'ok', 'and takes new notes');
-select is(pg_temp.notes('cccccccc-1600-4000-8000-000000000002', 'TCN162'), 'Gus: Back again #0 | Gus: Lower case rego #0',
-  'with its old note still there');
+select is(pg_temp.notes('cccccccc-1600-4000-8000-000000000002', 'TCN162'),
+  'Gus: Back again #0 | Gus: Sold #0 | Gus: Lower case rego #0', 'with its old notes still there, newest first');
 
 -- 8. The demo switch and RJ's reset are gone from the database (20261212000000) -------------------------------------------
 select hasnt_function('public', 'reset_demo', 'public.reset_demo is gone');

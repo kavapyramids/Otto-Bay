@@ -1,11 +1,12 @@
-import { ChevronDown, ChevronUp, Hand, Plus, Undo2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Plus, Undo2, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useMedia } from '../lib/useMedia.ts'
 import { Link, Navigate, useBlocker, useNavigate, useSearchParams } from 'react-router'
 import BayMap from '../components/BayMap.tsx'
 import Drawer from '../components/Drawer.tsx'
 import SectionControls, { type Apply } from '../components/SectionControls.tsx'
 import SectionOutlines, { SizeHandles, type ArrowKey } from '../components/SectionOutlines.tsx'
-import { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
+import { BTN, BTN_ICON, BTN_MAIN } from '../components/buttons.ts'
 import YardMenu from '../components/YardMenu.tsx'
 import { useSectionDrag, type Drag } from '../components/useSectionDrag.ts'
 import { canEditYards } from '../domain/permissions.ts'
@@ -18,7 +19,6 @@ import { useApp, useMe } from '../state.tsx'
 
 /** How many undo steps are kept. */
 const UNDO_STEPS = 50
-const SQUARE = 'grid min-h-11 min-w-11 place-items-center rounded-sm border border-line bg-surface hover:border-ink disabled:opacity-40'
 
 /** A version 4 id from getRandomValues, which (unlike crypto.randomUUID) also works on a plain http test address. */
 function newId(): string {
@@ -81,6 +81,8 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const toggle = useRef<HTMLButtonElement>(null)
   // Add section puts focus in the new section's Name box once its controls are on screen.
   const focusName = useRef(false)
+  // A removed section hands focus to Add section once it is on screen (on a phone it comes back with the empty sheet).
+  const focusAdd = useRef(false)
   // What the arrow keys and drops did, for screen readers (polite).
   const [said, setSaid] = useState('')
   const keysHintId = useId()
@@ -90,6 +92,8 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const problem = layoutProblem(draft, state.cars)
   const changed = !sameLayout(draft, saved)
   const section = draft.sections.find((s) => s.id === selected) ?? null
+  // A computer keeps Add section over the map; a phone shows it in the empty sheet, so it never sits on the lot.
+  const wide = useMedia('(min-width: 1024px)')
 
   // Leaving with unsaved changes asks first: Close, a yard switch and the back button (the router), a closed tab (the browser).
   const blocker = useBlocker(() => changed)
@@ -104,12 +108,17 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     nameInput.current?.focus()
     focusName.current = false
   })
+  useEffect(() => {
+    if (!focusAdd.current) return
+    addButton.current?.focus()
+    focusAdd.current = false
+  })
 
   const keepPicks = (next: YardLayout) => {
     if (selected && !next.sections.some((s) => s.id === selected)) {
       setSelected(null)
       setOpen(false)
-      addButton.current?.focus()
+      focusAdd.current = true
     }
     if (pickedBay && !next.slots.some((b) => b.code === pickedBay)) setPickedBay(null)
   }
@@ -208,12 +217,12 @@ function LayoutEditor({ yardId }: { yardId: string }) {
 
   return (
     <div className="flex h-dvh flex-col bg-surface">
-      <header className="relative z-20 flex min-h-14 items-center gap-2 border-b border-line bg-surface px-3 pt-[env(safe-area-inset-top)]">
-        <Link to={`/yards?yard=${encodeURIComponent(yardId)}`} className="flex min-h-11 items-center gap-1.5 rounded-sm pr-2 font-semibold">
+      <header className="relative z-20 flex min-h-16 items-center gap-2 border-b border-line bg-surface px-3 pt-[env(safe-area-inset-top)] lg:gap-3">
+        <Link to={`/yards?yard=${encodeURIComponent(yardId)}`} className={`${BTN} flex items-center gap-1.5 max-lg:px-3`}>
           <X className="size-5" aria-hidden />
-          Close
+          <span className="max-lg:sr-only">Close</span>
         </Link>
-        <h1 className="sr-only">Edit layout</h1>
+        <h1 className="sr-only font-display text-xl leading-[26px] font-semibold whitespace-nowrap lg:not-sr-only">Edit layout</h1>
         <YardMenu
           yards={state.yards}
           yardId={yardId}
@@ -221,10 +230,10 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           onRename={(name) => apply({ ...draft, name }, { coalesce: 'yard-name' })}
           onSwitch={(id) => void navigate(`/yards/edit?yard=${encodeURIComponent(id)}`, { replace: true })}
         />
-        <button type="button" aria-label="Undo" disabled={past.length === 0} onClick={undo} className={SQUARE}>
+        <button type="button" aria-label="Undo" disabled={past.length === 0} onClick={undo} className={BTN_ICON}>
           <Undo2 className="size-5" aria-hidden />
         </button>
-        <button type="button" className={`${BTN_MAIN} min-h-11`} disabled={busy || !changed || problem !== null} onClick={() => void save()}>
+        <button type="button" className={BTN_MAIN} disabled={busy || !changed || problem !== null} onClick={() => void save()}>
           {busy ? 'Saving…' : 'Save'}
         </button>
       </header>
@@ -269,7 +278,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           )}
           {readout && (
             <div aria-hidden className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
-              <p data-readout className={`max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold shadow-md ${drag?.edit?.problem ? 'border-alert text-alert' : 'border-line'}`}>
+              <p data-readout className={`max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold ${drag?.edit?.problem ? 'border-alert text-alert' : 'border-line'}`}>
                 {readout}
               </p>
             </div>
@@ -278,7 +287,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
             <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
               <p
                 role={problem ? 'alert' : 'status'}
-                className={`pointer-events-auto max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold shadow-md ${problem && !notice ? 'border-alert text-alert' : 'border-line'}`}
+                className={`pointer-events-auto max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold ${problem && !notice ? 'border-alert text-alert' : 'border-line'}`}
               >
                 {notice?.text ?? problem}
                 {notice?.rego && (
@@ -292,15 +301,12 @@ function LayoutEditor({ yardId }: { yardId: string }) {
               </p>
             </div>
           )}
-          <button
-            ref={addButton}
-            type="button"
-            onClick={addSection}
-            className="absolute right-3 bottom-3 flex min-h-11 items-center gap-2 rounded-full border border-line bg-surface px-4 font-semibold text-ink shadow-md hover:border-ink lg:right-auto lg:bottom-4 lg:left-4"
-          >
-            <Plus className="size-5" aria-hidden />
-            Add section
-          </button>
+          {wide && (
+            <button ref={addButton} type="button" onClick={addSection} className={`${BTN} absolute bottom-4 left-4 flex items-center gap-2`}>
+              <Plus className="size-5" aria-hidden />
+              Add section
+            </button>
+          )}
         </div>
 
         <section
@@ -311,15 +317,14 @@ function LayoutEditor({ yardId }: { yardId: string }) {
               toggle.current?.focus()
             }
           }}
-          className="max-h-[60dvh] shrink-0 overflow-y-auto rounded-t-2xl border-t border-line bg-surface px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgb(0_0_0/0.12)] lg:max-h-none lg:w-90 lg:rounded-none lg:border-t-0 lg:border-l lg:pt-4 lg:shadow-none"
+          className="max-h-[60dvh] shrink-0 overflow-y-auto rounded-t-lg border-t border-line bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:max-h-none lg:w-95 lg:rounded-none lg:border-t-0 lg:border-l lg:pt-4"
         >
-          <div aria-hidden className="mx-auto mb-2 h-1 w-10 rounded-full bg-line lg:hidden" />
           {section ? (
             <div className="grid gap-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="label hidden lg:block">Selected section</p>
-                  <h2 className="truncate font-display text-xl font-semibold">{section.name || 'Unnamed section'}</h2>
+                  <p className="label">Section</p>
+                  <h2 className="truncate font-display text-xl leading-[26px] font-semibold lg:text-[28px] lg:leading-8">{section.name || 'Unnamed section'}</h2>
                   <p className="text-ink-muted">{sectionSummary(section)}</p>
                 </div>
                 <button
@@ -329,7 +334,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
                   aria-controls="section-controls"
                   aria-label={open ? 'Hide section controls' : 'Show section controls'}
                   onClick={() => setOpen(!open)}
-                  className={`${SQUARE} lg:hidden`}
+                  className={`${BTN_ICON} lg:hidden`}
                 >
                   {open ? <ChevronDown className="size-5" aria-hidden /> : <ChevronUp className="size-5" aria-hidden />}
                 </button>
@@ -339,13 +344,15 @@ function LayoutEditor({ yardId }: { yardId: string }) {
               </div>
             </div>
           ) : (
-            <p className="flex min-h-11 items-center gap-3 text-ink-muted">
-              <Hand className="size-6 shrink-0" aria-hidden />
-              <span>
-                Tap a section on the map to edit it, or drag it to move it (on a phone, hold your finger on it first). Big empty gaps
-                between sections close up when you save.
-              </span>
-            </p>
+            <div className="grid gap-3">
+              <p className="flex min-h-11 items-center text-ink-muted">Tap a section on the map to edit it.</p>
+              {!wide && (
+                <button ref={addButton} type="button" onClick={addSection} className={`${BTN_MAIN} flex w-full items-center justify-center gap-2`}>
+                  <Plus className="size-5" aria-hidden />
+                  Add section
+                </button>
+              )}
+            </div>
           )}
         </section>
       </div>
@@ -357,10 +364,10 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           </h2>
           <p className="mt-2 text-ink-muted">Your changes to this layout are not saved yet.</p>
           <div className="mt-4 flex flex-wrap gap-2">
-            <button type="button" data-autofocus className={`${BTN_MAIN} min-h-11`} onClick={() => blocker.reset()}>
+            <button type="button" data-autofocus className={BTN_MAIN} onClick={() => blocker.reset()}>
               Keep editing
             </button>
-            <button type="button" className={`${BTN} min-h-11`} onClick={() => blocker.proceed()}>
+            <button type="button" className={BTN} onClick={() => blocker.proceed()}>
               Leave
             </button>
           </div>

@@ -24,7 +24,7 @@ beforeEach(() => {
 })
 
 /** `named` names bays by code, `who` is the signed-in person. */
-function open(entry: string, named: Record<string, string> = {}, who = 'eyad') {
+function open(entry: string, named: Record<string, string> = {}, who = 'eyad', extra: Partial<DataStore> = {}) {
   const slots = SLOTS.map((b) => (named[b.code] ? { ...b, name: named[b.code] } : b))
   let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots, cars: CARS, tasks: [], log: [], photos: [] }
   let changed: () => void = () => {}
@@ -34,6 +34,7 @@ function open(entry: string, named: Record<string, string> = {}, who = 'eyad') {
     load: async () => state,
     subscribe: (cb: () => void) => ((changed = cb), () => {}),
     saveCar: async (_staffId: string, car: Car) => (saved.push(car), state),
+    ...extra,
   } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
@@ -154,12 +155,51 @@ describe('the yard map opens as the map on every screen', () => {
     expect(screen.getByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
   })
 
-  it('shows the yard bay and car count beside Map and List, and Edit layout in the zoom row', async () => {
+  it('shows the yard bay and car count beside Map and List, and Edit layout in the yard tabs row (Phase 30)', async () => {
     screenIs('wide')
     open('/yards?yard=moorhouse')
-    const zoom = await screen.findByRole('group', { name: 'Zoom the map' })
+    await screen.findByRole('group', { name: 'Zoom the map' })
     expect(screen.getByText(/^\d+ bays?, \d+ cars?, \d+ free$/)).toBeTruthy()
-    expect(zoom.parentElement?.contains(screen.getByRole('link', { name: 'Edit layout' }))).toBe(true)
+    const tabs = screen.getByRole('group', { name: 'Pick a yard' })
+    expect(tabs.parentElement?.contains(screen.getByRole('link', { name: 'Edit layout' }))).toBe(true)
+  })
+
+  it('keeps the map key and each yard\'s counts in a Key fold that starts closed (Phase 30)', async () => {
+    open('/yards?yard=moorhouse')
+    await screen.findByRole('group', { name: 'Moorhouse yard map' })
+    const fold = screen.getByRole('heading', { name: 'Key' }).closest('details')!
+    expect(fold.open).toBe(false)
+    expect(fold.contains(screen.getByRole('list', { name: 'Map key' }))).toBe(true)
+    expect(fold.contains(screen.getByRole('list', { name: 'Cars in each yard' }))).toBe(true)
+  })
+
+  it("a car's pop-up runs Status and Cleaned, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
+    open('/yards?yard=moorhouse&car=GBA202')
+    const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
+    const details = within(popup).getByRole('heading', { name: 'Edit details' }).closest('details')!
+    expect(details.open).toBe(true)
+    for (const field of ['Make and model', 'Colour', 'Body type']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
+    expect(details.contains(within(popup).getByRole('group', { name: 'Bay' }))).toBe(true)
+    expect(details.contains(within(popup).getByRole('button', { name: 'Save' }))).toBe(true)
+    // The Bay control (its choice in words and Choose on a map) spans both columns.
+    expect(within(popup).getByRole('group', { name: 'Bay' }).className).toContain('sm:col-span-2')
+    const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const status = within(popup).getByRole('group', { name: 'Status of GBA202' })
+    const cleaned = within(popup).getByRole('button', { name: 'Cleaned' })
+    const notes = await within(popup).findByRole('heading', { name: 'Notes' })
+    const history = within(popup).getByRole('link', { name: 'History' })
+    const remove = within(popup).getByRole('button', { name: 'Remove car' })
+    for (const first of [status, cleaned]) {
+      expect(details.contains(first)).toBe(false)
+      expect(follows(first, details)).toBe(true)
+    }
+    expect(follows(details, notes)).toBe(true)
+    expect(details.contains(notes)).toBe(false)
+    expect(follows(notes, history)).toBe(true)
+    expect(follows(history, remove)).toBe(true)
+    // Remove car is the last control in the pop-up.
+    const controls = [...popup.querySelectorAll('button, a[href], input, select')].filter((el) => el.closest('[aria-label="Close"]') === null)
+    expect(controls[controls.length - 1]).toBe(remove)
   })
 
   it('keeps a remembered List choice', async () => {
@@ -211,6 +251,25 @@ describe('the yard map opens as the map on every screen', () => {
     await waitFor(() => expect(document.activeElement).toBe(within(popup).getByLabelText('Rego')))
   })
 
+  // Phase 30: a car has one place for notes, its Notes list. No car form may grow a note box again.
+  it('has no note box on Edit details, Add a car or Move a car here (notes go in Notes)', async () => {
+    const noNoteBox = (popup: HTMLElement) => {
+      expect(popup.querySelector('[name="note"]')).toBeNull()
+      expect(within(popup).queryByLabelText(/^Note \(optional\)$/)).toBeNull()
+    }
+    open('/yards?yard=moorhouse&car=GBA202')
+    noNoteBox(await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' }))
+    cleanup()
+    open('/yards?yard=moorhouse')
+    await userEvent.click((await screen.findAllByRole('button', { name: /^Empty, / }))[0])
+    const add = await screen.findByRole('dialog', { name: /^Add a car, / })
+    noNoteBox(add)
+    await userEvent.click(within(add).getByRole('button', { name: 'Move a car here' }))
+    await userEvent.click(within(within(add).getByRole('list', { name: 'Cars on the board' })).getAllByRole('button')[0])
+    await within(add).findByRole('button', { name: 'Move car' })
+    noNoteBox(add)
+  })
+
   it('goes back to Fit when another yard is picked', async () => {
     open('/yards?yard=moorhouse')
     await userEvent.click(await screen.findByRole('button', { name: 'Zoom in' }))
@@ -247,6 +306,13 @@ describe('the car pop-up on the yard map', () => {
     expect(colour.value).toBe('Red')
     act(() => other.someoneElseSets('GBA202', { colour: 'Blue' }))
     await waitFor(() => expect((screen.getByLabelText('Colour') as HTMLSelectElement).value).toBe('Blue'))
+  })
+
+  it("shows a refused write inside the pop-up, where the page's banner is hidden", async () => {
+    open('/yards?yard=moorhouse&car=GBA202', {}, 'eyad', { setCarStatus: async () => Promise.reject(new Error('That car is on hold.')) })
+    const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
+    await userEvent.setup({ delay: null }).click(within(popup).getByRole('button', { name: 'Sold' }))
+    expect((await within(popup).findByText('That car is on hold.')).getAttribute('role')).toBe('alert')
   })
 })
 
@@ -295,10 +361,14 @@ describe('named bays (Phase 28)', () => {
     // The car's pop-up title and place line.
     const popup = await screen.findByRole('dialog', { name: 'GBA202, Wash (M1-2)' })
     expect(within(popup).getAllByText('Moorhouse, Wash (M1-2)').length).toBeGreaterThan(0)
-    // The Bay select: named options carry the code, unnamed ones the plain words.
-    const options = within(popup).getAllByRole('option').map((o) => o.textContent)
+    // The Bay picker: its list's options carry the code when named, the plain words when not, and its map's bays say the same.
+    await userEvent.click(within(popup).getByRole('button', { name: 'Choose on a map' }))
+    const picker = await screen.findByRole('dialog', { name: 'Choose a bay' })
+    const options = within(picker).getAllByRole('option').map((o) => o.textContent)
     expect(options).toContain('Moorhouse, Detail (M1-3)')
     expect(options).toContain('Moorhouse, middle row 1, bay 4')
+    expect(within(picker).getByRole('button', { name: 'Moorhouse, Detail (M1-3), free' })).toBeTruthy()
+    await userEvent.click(within(picker).getByRole('button', { name: 'Close' }))
     // The map's bays: accessible names.
     expect(screen.getByRole('button', { name: 'Empty, Detail (M1-3)' })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^GBB404, .*middle row 1, bay 1/ })).toBeTruthy()

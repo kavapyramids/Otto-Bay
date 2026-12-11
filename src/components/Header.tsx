@@ -8,6 +8,7 @@ import { NewReplyDot } from './FeedbackMenuBits.tsx'
 import Logo from './Logo.tsx'
 import RegoSearch from './RegoSearch.tsx'
 import { useFeedbackSignals } from '../lib/feedbackSignals.ts'
+import { BTN_ICON } from './buttons.ts'
 
 const SHIFTS: [ShiftStatus, string][] = [
   ['on_shift', 'On shift'],
@@ -20,17 +21,23 @@ type Tab = [path: string, label: string, icon: LucideIcon]
 
 /** The tabs for each role. History is no tab: the Office page links to it. */
 function tabsFor(me: Staff): Tab[] {
-  // The admin does everything: My jobs, Map, Office, Reports, Staff.
-  if (isAdmin(me)) return [['/groomer', 'My jobs', ListChecks], ['/yards', 'Map', Map], ['/calendar', 'Calendar', CalendarDays], ['/office', 'Office', LayoutDashboard], ['/reports', 'Reports', ChartColumn], ['/staff', 'Staff', Users]]
-  if (me.role === 'groomer') return [['/groomer', 'My jobs', ListChecks], ['/yards', 'Map', Map], ['/calendar', 'Calendar', CalendarDays], ['/office', 'Office', LayoutDashboard]]
-  const tabs: Tab[] = [['/office', 'Office', LayoutDashboard], ['/yards', 'Map', Map], ['/calendar', 'Calendar', CalendarDays]]
-  if (can(me, 'viewReports')) tabs.push(['/reports', 'Reports', ChartColumn])
-  if (canManageStaff(me)) tabs.push(['/staff', 'Staff', Users])
+  const office: Tab = ['/office', 'Office', LayoutDashboard]
+  const jobs: Tab = ['/groomer', 'My jobs', ListChecks]
+  const map: Tab = ['/yards', 'Map', Map]
+  const calendar: Tab = ['/calendar', 'Calendar', CalendarDays]
+  const reports: Tab = ['/reports', 'Reports', ChartColumn]
+  const staff: Tab = ['/staff', 'Staff', Users]
+  // Always this order: Office, My jobs, Map, Calendar, Reports, Staff. The admin sees all; a groomer has no Reports or Staff.
+  if (isAdmin(me)) return [office, jobs, map, calendar, reports, staff]
+  if (me.role === 'groomer') return [office, jobs, map, calendar]
+  const tabs: Tab[] = [office, map, calendar]
+  if (can(me, 'viewReports')) tabs.push(reports)
+  if (canManageStaff(me)) tabs.push(staff)
   return tabs
 }
 
 const tab = ({ isActive }: { isActive: boolean }) =>
-  `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold sm:min-h-0 sm:pointer-coarse:min-h-11 sm:flex-none sm:-mb-px sm:flex-row sm:gap-2 sm:border-b-2 sm:px-3 sm:py-2 sm:font-display sm:text-base ${
+  `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold sm:min-h-11 sm:flex-none sm:-mb-px sm:flex-row sm:gap-2 sm:border-b-2 sm:px-3 sm:py-2 sm:font-display sm:text-base ${
     isActive
       ? 'text-ink before:absolute before:inset-x-1/4 before:top-0 before:h-[3px] before:rounded-b-sm before:bg-brand sm:border-brand sm:before:hidden'
       : 'text-ink-muted hover:text-ink sm:border-transparent'
@@ -62,7 +69,7 @@ export default function Header() {
                 data-tour="search"
                 aria-expanded={searchOpen}
                 onClick={() => setSearchPath(searchOpen ? null : pathname)}
-                className="grid size-11 place-items-center rounded-full border border-line hover:border-ink sm:hidden"
+                className={`${BTN_ICON} sm:hidden`}
               >
                 <Search className="size-5" aria-hidden />
               </button>
@@ -137,7 +144,7 @@ function AccountMenu({ me }: { me: Staff }) {
         aria-expanded={open}
         aria-controls="account-menu"
         onClick={() => setOpen((o) => !o)}
-        className="relative flex h-11 items-center gap-2 rounded-full border border-line bg-surface pr-2 pl-1.5 font-semibold hover:border-ink"
+        className="relative flex h-11 items-center gap-2 rounded-sm border border-line bg-surface pr-2 pl-1.5 font-semibold hover:border-ink"
       >
         <span aria-hidden className="grid size-8 place-items-center rounded-full bg-ink font-display text-surface">
           {me.name.charAt(0).toUpperCase()}
@@ -153,7 +160,7 @@ function AccountMenu({ me }: { me: Staff }) {
         {unseen > 0 && <NewReplyDot className="absolute -top-0.5 -right-0.5" />}
       </button>
       {open && (
-        <div id="account-menu" className="absolute top-full right-0 z-40 mt-1 w-64 space-y-1 rounded-md border border-line bg-surface p-2 shadow-lg">
+        <div id="account-menu" className="absolute top-full right-0 z-40 mt-1 w-64 space-y-1 rounded-md border border-line bg-surface p-2">
           {isGroomer && (
             <div role="group" aria-label="Your status" className="space-y-1 px-1 pb-1">
               <p className="label px-2">Your status</p>
@@ -163,7 +170,7 @@ function AccountMenu({ me }: { me: Staff }) {
                   type="button"
                   aria-pressed={me.shiftStatus === value}
                   onClick={() => act((store) => store.setShiftStatus(me.id, value))}
-                  className={`block min-h-11 w-full rounded-sm px-3 text-left font-semibold ${me.shiftStatus === value ? 'bg-ink text-surface' : 'hover:bg-surface-alt'}`}
+                  className={`block min-h-11 w-full rounded-sm px-3 text-left font-semibold ${me.shiftStatus === value ? 'bg-brand-tint text-brand-text ring-2 ring-brand ring-inset' : 'hover:bg-surface-alt'}`}
                 >
                   {label}
                 </button>

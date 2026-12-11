@@ -3,12 +3,11 @@ import { useEffect, useId, useRef, type Ref } from 'react'
 import type { Section } from '../domain/types.ts'
 import { MAX_BAY_NAME, removeBay, removeSection, setBayName, setSection, type YardLayout } from '../domain/yards.ts'
 import { putBackBays, removedBays, setFace, sizeWords } from '../domain/yardEdit.ts'
-import { BTN } from './TaskCard.tsx'
+import { BTN, BTN_DANGER, segment } from './buttons.ts'
 
 /** What a control may do to the draft. `guard` asks for the refusal when a car would be left without its bay; `coalesce` folds typing into one undo step. */
 export type Apply = (next: YardLayout, how?: { guard?: boolean; coalesce?: string }) => void
 
-const SQUARE = 'grid min-h-11 min-w-11 place-items-center rounded-sm border border-line bg-surface font-semibold text-ink hover:border-ink disabled:border-dashed disabled:text-ink-muted disabled:opacity-60'
 const HEAD = 'label'
 
 const NOSE = (
@@ -36,7 +35,7 @@ interface Props {
 /** One section's controls: the same on the phone's bottom sheet and the laptop's side panel. */
 export default function SectionControls({ section: s, draft, apply, pickedBay, nameRef }: Props) {
   const put = (next: Section, how?: { coalesce: string; guard?: boolean }) => apply(setSection(draft, next), how)
-  const codeId = useId()
+  const nameId = useId()
   const bay = pickedBay && draft.slots.some((b) => b.code === pickedBay && b.sectionId === s.id) ? pickedBay : null
   const bayName = draft.slots.find((b) => b.code === bay)?.name ?? ''
   const removed = removedBays(draft, s.id)
@@ -65,35 +64,34 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
               onChange={(e) => apply(setBayName(draft, bay, e.target.value), { coalesce: `bay-name:${bay}` })}
             />
           </label>
-          <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(removeBay(draft, bay), { guard: true })}>
+          <button type="button" className={BTN_DANGER} onClick={() => apply(removeBay(draft, bay), { guard: true })}>
             Remove bay
           </button>
         </div>
       )}
-      <div className="grid grid-cols-[1fr_auto_auto] items-end gap-2">
-        <label className="grid gap-1">
-          <span className={HEAD}>Name</span>
-          <input ref={nameRef} value={s.name} maxLength={40} onChange={(e) => put({ ...s, name: e.target.value }, { coalesce: `name:${s.id}` })} />
-        </label>
-        <label className="grid gap-1">
-          <span className={HEAD}>Section letter</span>
-          {/* A new letter renames every bay, so one with a car in it is refused at once; the letter is selected on focus so it can be typed over. */}
-          <input
-            value={s.prefix}
-            maxLength={1}
-            aria-describedby={codeId}
-            className="w-20 font-mono uppercase"
-            onFocus={(e) => e.currentTarget.select()}
-            onChange={(e) => put({ ...s, prefix: e.target.value.toUpperCase() }, { coalesce: `letter:${s.id}`, guard: true })}
-          />
-        </label>
-        <button type="button" aria-label="Remove section" className={`${SQUARE} text-alert`} onClick={() => apply(removeSection(draft, s.id), { guard: true })}>
-          <Trash2 className="size-5" aria-hidden />
-        </button>
+      <div className="grid gap-1">
+        <div className="grid grid-cols-[1fr_auto] items-end gap-2">
+          <label className="grid gap-1">
+            <span className={HEAD}>Name</span>
+            <input ref={nameRef} value={s.name} maxLength={40} aria-describedby={nameId} onChange={(e) => put({ ...s, name: e.target.value }, { coalesce: `name:${s.id}` })} />
+          </label>
+          <label className="grid gap-1">
+            <span className={HEAD}>Section letter</span>
+            {/* A new letter renames every bay, so one with a car in it is refused at once; the letter is selected on focus so it can be typed over. */}
+            <input
+              value={s.prefix}
+              maxLength={1}
+              aria-describedby={nameId}
+              className="w-22 font-mono uppercase"
+              onFocus={(e) => e.currentTarget.select()}
+              onChange={(e) => put({ ...s, prefix: e.target.value.toUpperCase() }, { coalesce: `letter:${s.id}`, guard: true })}
+            />
+          </label>
+        </div>
+        <p id={nameId} className="text-sm text-ink-muted">
+          The name shows on the map. The letter starts every bay code, like M1-3, so changing it renames the bays.
+        </p>
       </div>
-      <p id={codeId} className="-mt-2 text-sm text-ink-muted">
-        The letter starts every bay code here (M1-3). Changing it renames the bays. L is the fence, a single row.
-      </p>
 
       <div role="group" aria-label="Bays face" className="grid gap-1">
         <span className={HEAD} aria-hidden>
@@ -111,7 +109,7 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
               type="button"
               aria-pressed={on}
               onClick={() => put(setFace(s, face))}
-              className={`flex min-h-11 items-center justify-center gap-2 rounded-sm border-2 px-2 font-semibold ${on ? 'border-brand-text bg-surface-alt text-brand-text' : 'border-line bg-surface text-ink hover:border-ink'}`}
+              className={`${segment(on, true)} flex items-center justify-center gap-2 px-2`}
             >
               {icon}
               {text}
@@ -124,19 +122,25 @@ export default function SectionControls({ section: s, draft, apply, pickedBay, n
         <span className={HEAD}>Size</span>
         <p className="font-semibold">{sizeWords(s)}</p>
         <p className="text-sm text-ink-muted">
-          Drag the section on the map to move it, and the handles on its end and bottom to change its size. On a phone, hold your finger on it first.
-          <span className="hidden pointer-fine:inline"> With the section picked, the arrow keys move it and Shift with an arrow changes its size.</span> Big
-          empty gaps between sections close up when you save.
+          Drag the handles on the map to change it.
+          <span className="pointer-fine:hidden"> On a phone, hold your finger on the section first.</span>
+          <span className="hidden pointer-fine:inline"> With the section picked, the arrow keys move it and Shift with an arrow changes its size.</span>
         </p>
       </div>
 
       {removed > 0 && (
         <div>
-          <button type="button" className={`${BTN} min-h-11`} onClick={() => apply(putBackBays(draft, s.id))}>
+          <button type="button" className={BTN} onClick={() => apply(putBackBays(draft, s.id))}>
             Put back removed bays
           </button>
         </div>
       )}
+
+      {/* Last, so it is never hit on the way to something else. Undo brings the section back, so it does not ask first. */}
+      <button type="button" className={`${BTN_DANGER} flex w-full items-center justify-center gap-2`} onClick={() => apply(removeSection(draft, s.id), { guard: true })}>
+        <Trash2 className="size-5" aria-hidden />
+        Remove section
+      </button>
     </div>
   )
 }

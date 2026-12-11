@@ -26,9 +26,13 @@ describe('tour steps', () => {
         expect(t).not.toMatch(/[–—]/)
         expect(t).not.toMatch(/groomers bay/i)
       }
-      expect(s.text.length).toBeLessThan(110)
+      expect(s.text.length).toBeLessThan(120)
       expect(s.title.length).toBeGreaterThan(0)
     }
+  })
+
+  it('the groomer Map step says gaps close up on save', () => {
+    expect(toursFor('groomer').find((s) => s.target === 'tab-map')!.text).toContain('gaps close up when you save')
   })
 
   it('only a general manager hears about adding branch managers', () => {

@@ -64,7 +64,10 @@ export function bayCountLine(slots: Slot[], cars: Car[]): string {
  */
 export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom' || car.status === 'on_hold'
 
-/** The office's "Ready cars": yard by yard in map order, then by bay (M1-2 before M1-10), cars not in a yard last. */
+/**
+ * Ready cars: yard by yard in map order, then by bay (M1-2 before M1-10); cars not in a yard sort last. The Map page's
+ * Ready list leaves those out (they are in its Not in a yard list).
+ */
 export function readyCars(cars: Car[], tasks: Task[], yards: Yard[]): Car[] {
   const yardOrder = (c: Car) => (c.yardId === null ? yards.length : yards.findIndex((y) => y.id === c.yardId))
   return cars
@@ -72,14 +75,5 @@ export function readyCars(cars: Car[], tasks: Task[], yards: Yard[]): Car[] {
     .sort((a, b) => yardOrder(a) - yardOrder(b) || (a.slot ?? '').localeCompare(b.slot ?? '', undefined, { numeric: true }))
 }
 
+/** The longest note on a car (Notes), as private.clean_note in the database. */
 export const NOTE_MAX = 200
-
-/**
- * A note on a car change: control characters (newlines too) become spaces, trimmed, blank is none, at most 200
- * characters. Same as private.clean_note in the database.
- */
-export function cleanNote(note: string | undefined): string | null {
-  const v = note?.replace(/\p{Cc}/gu, ' ').trim() || null
-  if (v && v.length > NOTE_MAX) throw new Error(`A note can be up to ${NOTE_MAX} characters.`)
-  return v
-}

@@ -129,11 +129,10 @@ describe('app shapes to function arguments', () => {
     expect(args).toEqual({ p_type: 'Groom car', p_details: 'x', p_rego: 'GBA101', p_priority: 'high', p_done_by: '2026-11-24T02:00:00.000Z', p_choice: 'queue' })
   })
 
-  it('sends who the job is for, and a car note, only when set', () => {
+  it('sends who the job is for only when set, and never a car note (notes are in Notes since Phase 30)', () => {
     const draft = { type: 'Other' as const, details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'u-eyad', scheduledFor: null }
     expect(createTaskArgs(draft).p_assigned_to).toBe('u-eyad')
     const car = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' as const }
-    expect(saveCarArgs(car, false, 'Moved for the weekend').p_note).toBe('Moved for the weekend')
     expect(saveCarArgs(car, false)).not.toHaveProperty('p_note')
   })
 

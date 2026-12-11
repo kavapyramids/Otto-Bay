@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { TURNSTILE_SITE_KEY as SITE_KEY } from '../lib/captcha.ts'
+import { BTN } from './buttons.ts'
 
 /**
  * Cloudflare Turnstile, the robot check on sign-in and Change PIN (Phase 7). The token goes to Supabase Auth,
@@ -101,7 +102,7 @@ export function Captcha({ onToken, resetKey }: { onToken: (token: string | null)
             setFailed(false)
             setAttempt((n) => n + 1)
           }}
-          className="min-h-11 rounded-sm border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-ink"
+          className={BTN}
         >
           Try again
         </button>

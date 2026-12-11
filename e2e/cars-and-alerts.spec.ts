@@ -44,7 +44,10 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
+  // Phase 30: the counts sit in the Key fold, closed until someone opens it.
+  await page.getByRole('heading', { name: 'Key' }).click()
   const counts = page.getByRole('list', { name: 'Cars in each yard' })
+  await expect(counts).toBeVisible()
   await expect(counts).toContainText('Moorhouse: 3 ready, 3 need a groom, 1 sold, awaiting pickup')
 
   await findRego(page, 'GBA202')
@@ -63,6 +66,10 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   const rosieStatus = page.getByRole('group', { name: 'Status of GBA202' })
   await rosieStatus.getByRole('button', { name: 'Sold' }).click()
   await expect(rosieStatus.getByRole('button', { name: 'Sold' })).toHaveAttribute('aria-pressed', 'true')
+  // Each person's Key fold remembers its own state, so Rosie closes the pop-up and opens hers.
+  await page.keyboard.press('Escape')
+  await page.getByRole('heading', { name: 'Key' }).click()
+  await expect(counts).toBeVisible()
   await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 2 sold, awaiting pickup')
 })
 
@@ -74,7 +81,7 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await signInAs(office, 'Rosie')
   await groomer.goto('/')
   await signInAs(groomer, 'Eyad')
-  await openTab(groomer, 'My jobs') // a groomer lands on the Map
+  await openTab(groomer, 'My jobs') // a groomer lands on My jobs
 
   await sendJob(office, 'GBB616', 'Any groomer', 'high')
   await expect(groomer.getByText('Urgent job from Rosie: Groom car GBB616')).toBeVisible()

@@ -1,22 +1,24 @@
-import { MapPin, Pencil } from 'lucide-react'
+import { MapPin, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
-import { NOTE_MAX, SHOWN_STATUSES, bayCountLine, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
+import { SHOWN_STATUSES, bayCountLine, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
 import { canEditYards } from '../domain/permissions.ts'
 import type { Car, CarStatus, Slot } from '../domain/types.ts'
 import { PAINT } from '../lib/paint.ts'
-import { bayLabel, bayTitle, carPlace } from '../lib/slots.ts'
+import { bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import BayList from './BayList.tsx'
+import BayField from './BayField.tsx'
 import BayMap from './BayMap.tsx'
 import CarIcon from './CarIcon.tsx'
 import CarNotes from './CarNotes.tsx'
 import Drawer from './Drawer.tsx'
+import Fold from './Fold.tsx'
 import MoveCarPicker, { BayChoice } from './MoveCarPicker.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
-import { BTN, BTN_MAIN, RegoPlate } from './TaskCard.tsx'
+import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER, segment, tab } from './buttons.ts'
 
 /** List or Map, per device (the drawn map unless someone picked the list). */
 const VIEW_KEY = 'gb-yard-view'
@@ -41,7 +43,7 @@ const glide = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion:
  * Which yard and bay are picked lives in the URL (?yard, ?car, ?slot), so any rego link can open it.
  */
 export default function YardMap() {
-  const { state, me } = useApp()
+  const { state, me, error, clearError } = useApp()
   const [params, setParams] = useSearchParams()
   const ref = useRef<HTMLElement>(null)
   const focusRego = params.get('car')
@@ -51,7 +53,6 @@ export default function YardMap() {
   const slots = useMemo(() => state.slots.filter((s) => s.yardId === yardId), [state.slots, yardId])
   const sections = useMemo(() => state.sections.filter((s) => s.yardId === yardId), [state.sections, yardId])
   const yardName = state.yards.find((y) => y.id === yardId)?.name
-  const unparked = state.cars.filter((c) => c.yardId === null)
 
   const [view, setView] = useState<View>(readView)
   const asList = view === 'list'
@@ -72,7 +73,8 @@ export default function YardMap() {
   }, [focusRego, asList])
 
   const pick = (next: Record<string, string>) => setParams(next, { replace: true, preventScrollReset: true })
-  const onPick = (s: Slot, car: Car | undefined) => pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code })
+  // The page's banner is hidden behind the pop-up, so a refusal shows inside it; a new pick starts without the last one's.
+  const onPick = (s: Slot, car: Car | undefined) => (clearError(), pick(car ? { yard: yardId, car: car.rego } : { yard: yardId, slot: s.code }))
 
   const selected = !!focusCar || !!focusSlot
   // Closing the pop-up clears the pick and hands focus back to the bay it was opened from.
@@ -83,10 +85,9 @@ export default function YardMap() {
   }
 
   const popup = selected && (
-    <Drawer look="popup" labelledBy="car-popup-title" onClose={close}>
+    <Drawer labelledBy="car-popup-title" onClose={close}>
       {focusCar ? (
-        // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change.
-        <CarPanel key={[focusCar.rego, focusCar.yardId, focusCar.slot, focusCar.colour, focusCar.make, focusCar.bodyType].join('|')} car={focusCar} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
+        <CarPanel key={focusCar.rego} car={focusCar} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
       ) : (
         <EmptyBay
           key={`${yardId}-${focusSlot}`}
@@ -95,11 +96,15 @@ export default function YardMap() {
           onMoved={close}
         />
       )}
-      {focusCar && <CarNotes key={focusCar.rego} rego={focusCar.rego} inYard />}
+      {error && (
+        <p role="alert" className="mt-3 font-semibold text-alert">
+          {error}
+        </p>
+      )}
     </Drawer>
   )
   const editLink = me && canEditYards(me) && (
-    <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className="inline-flex min-h-11 items-center gap-2 font-semibold underline hover:text-brand-text">
+    <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className={`${BTN_QUIET} inline-flex items-center gap-2`}>
       <Pencil className="size-4" aria-hidden />
       Edit layout
     </Link>
@@ -111,18 +116,21 @@ export default function YardMap() {
       <h2 id="yards-heading" className="sr-only">
         Yards
       </h2>
-      <div role="group" aria-label="Pick a yard" className="flex gap-1 border-b border-line">
-        {state.yards.map((y) => (
-          <button
-            key={y.id}
-            type="button"
-            aria-pressed={y.id === yardId}
-            onClick={() => pick({ yard: y.id })}
-            className={`-mb-px border-b-2 px-3 py-2 font-semibold ${y.id === yardId ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
-          >
-            {y.name}
-          </button>
-        ))}
+      <div className="flex items-end justify-between gap-2 border-b border-line">
+        <div role="group" aria-label="Pick a yard" className="flex gap-1">
+          {state.yards.map((y) => (
+            <button
+              key={y.id}
+              type="button"
+              aria-pressed={y.id === yardId}
+              onClick={() => pick({ yard: y.id })}
+              className={`${tab(y.id === yardId)} -mb-px py-2 max-sm:px-2.5`}
+            >
+              {y.name}
+            </button>
+          ))}
+        </div>
+        {editLink}
       </div>
 
       {slots.length === 0 ? (
@@ -137,7 +145,7 @@ export default function YardMap() {
                   type="button"
                   aria-pressed={view === v}
                   onClick={() => chooseView(v)}
-                  className={`min-h-11 px-4 py-2 font-semibold focus-visible:-outline-offset-2 ${view === v ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
+                  className={`${segment(view === v)} px-4`}
                 >
                   {v === 'list' ? 'List' : 'Map'}
                 </button>
@@ -146,27 +154,18 @@ export default function YardMap() {
             <p className="text-ink-muted">{bayCountLine(slots, state.cars.filter((c) => c.yardId === yardId))}</p>
           </div>
           {asList ? (
-            <>
-              <BayList slots={slots} sections={sections} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
-              {editLink}
-            </>
+            <BayList slots={slots} sections={sections} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
           ) : (
-            <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick}>
-              {editLink}
-            </BayMap>
+            <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
           )}
         </>
       )}
 
       {!selected && hint}
 
-      <MapKey />
-
-      {unparked.length > 0 && (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-          Not in a yard: {unparked.map((c) => <RegoPlate key={c.rego} rego={c.rego} />)}
-        </p>
-      )}
+      <Fold id="map-key" person={me?.id} title="Key" level="h3">
+        <MapKey />
+      </Fold>
 
       {popup}
     </section>
@@ -188,12 +187,10 @@ function EmptyBay({ slot, onAdded, onMoved }: { slot: Slot; onAdded: (car: Car) 
   )
 }
 
-const noteOf = (f: FormData) => String(f.get('note') ?? '').trim() || undefined
-
 /** The statuses anyone sets by hand ("Being groomed" comes from the job in progress). */
 const SETTABLE: CarStatus[] = ['needs_groom', 'ready', 'sold', 'on_hold']
 
-/** Under the map: what each badge means, and each yard's counts ("Moorhouse: 1 ready, 2 need a groom"). */
+/** In the Key fold under the map: what each badge means, and each yard's counts ("Moorhouse: 1 ready, 2 need a groom"). */
 function MapKey() {
   const { state, me } = useApp()
   return (
@@ -242,32 +239,41 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
   const shown = shownStatus(car, state.tasks)
   const setStatus = (status: CarStatus) => act((store) => store.setCarStatus(me!.id, car.rego, status))
 
+  // Status first (a 2 by 2 grid), then Cleaned: what most people open the pop-up for.
   const statusButtons = !isNew && (
-    <div className="flex flex-wrap items-center gap-3">
-      {canMarkCleaned(car) && (
-        // On hold stays until a groomer clears it; Cleaned makes it Ready for sales without a job.
-        <button type="button" className={`${BTN} flex items-center gap-1`} onClick={() => void setStatus('ready')}>
-          <StatusIcon status="ready" />
-          Cleaned
-        </button>
-      )}
-      <div role="group" aria-label={`Status of ${car.rego}`} className="grid grid-cols-2 overflow-hidden rounded-sm border border-line sm:flex">
-        {SETTABLE.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={car.status === s}
-            onClick={() => car.status !== s && void setStatus(s)}
-            className={`flex items-center gap-1 px-3 py-2 text-sm font-semibold focus-visible:-outline-offset-2 ${car.status === s ? 'bg-ink text-surface' : 'bg-surface text-ink hover:bg-surface-alt'}`}
-          >
-            <StatusIcon status={s} />
-            {s === 'sold' ? 'Sold' : STATUS_LABEL[s]}
-          </button>
-        ))}
+    <>
+      <div className="grid gap-1">
+        <span className="label" aria-hidden>
+          Status
+        </span>
+        <div role="group" aria-label={`Status of ${car.rego}`} className="grid grid-cols-2 gap-2">
+          {SETTABLE.map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={car.status === s}
+              onClick={() => car.status !== s && void setStatus(s)}
+              className={`${segment(car.status === s, true)} flex items-center gap-1 px-3 text-sm`}
+            >
+              <StatusIcon status={s} />
+              {s === 'sold' ? 'Sold' : STATUS_LABEL[s]}
+            </button>
+          ))}
+        </div>
       </div>
-      {shown === 'being_groomed' && <StatusTag status={shown} />}
-      <HistoryLink rego={car.rego} />
-    </div>
+      {(canMarkCleaned(car) || shown === 'being_groomed') && (
+      <div className="flex flex-wrap items-center gap-3">
+        {canMarkCleaned(car) && (
+          // On hold stays until a groomer clears it; Cleaned makes it Ready for sales without a job.
+          <button type="button" className={`${BTN} flex items-center gap-1`} onClick={() => void setStatus('ready')}>
+            <StatusIcon status="ready" />
+            Cleaned
+          </button>
+        )}
+        {shown === 'being_groomed' && <StatusTag status={shown} />}
+      </div>
+      )}
+    </>
   )
 
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -286,35 +292,24 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
       // Auto (empty) saves null: the icon goes back to the guess.
       bodyType: isBodyType(bodyType) ? bodyType : null,
     }
-    if (await act((store) => store.saveCar(me!.id, next, isNew, noteOf(f)))) onMoved(next)
+    if (await act((store) => store.saveCar(me!.id, next, isNew))) onMoved(next)
   }
 
-  async function remove(note?: string) {
+  async function remove() {
     const onJob = state.tasks.some((t) => t.rego === car.rego && (t.status === 'in_progress' || (t.status === 'queued' && isLive(t, now))))
     if (onJob && !window.confirm(`${car.rego} is on a job that isn't finished. Remove it anyway?`)) return
-    if (await act((store) => store.removeCar(me!.id, car.rego, note))) {
+    if (await act((store) => store.removeCar(me!.id, car.rego))) {
       const rest = new URLSearchParams(params)
       rest.delete('car')
       setParams(rest, { replace: true, preventScrollReset: true })
     }
   }
 
-  // Free bays in every yard, plus this car's own bay.
-  const places = state.slots.filter(
-    (s) => !state.cars.some((c) => c.rego !== car.rego && c.yardId === s.yardId && c.slot === s.code),
-  )
-
-  return (
-    <form onSubmit={save} className="space-y-3">
-      <div className="flex items-center justify-between gap-3 pr-12">
-        {/* A new car's pop-up opens on Rego (the keyboard is the point); an existing car's on this heading, so no keyboard pops up. */}
-        <h3 id={POPUP_TITLE} data-autofocus={isNew ? undefined : ''} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
-          {popupTitle(car, state.slots)}
-        </h3>
-        {!isNew && <CarIcon car={car} size={24} />}
-      </div>
-      {!isNew && <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards, state.slots)}</p>}
-      {statusButtons}
+  // Every field the car's form holds; an existing car keeps them in the Edit details fold.
+  const fields = (
+    // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change
+    // (Notes and the fold beside it keep what they hold). Notes about the car go in Notes, never on this form.
+    <form key={[car.rego, car.yardId, car.slot, car.colour, car.make, car.bodyType].join('|')} onSubmit={save} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1">
           <span className="label">Rego</span>
@@ -343,46 +338,51 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
             ))}
           </select>
         </label>
-        <label className="grid gap-1">
-          <span className="label">Bay</span>
-          <select name="place" defaultValue={car.yardId ? `${car.yardId}|${car.slot}` : ''}>
-            <option value="">Not in a yard</option>
-            {state.yards.map((y) => (
-              <optgroup key={y.id} label={y.name}>
-                {places
-                  .filter((s) => s.yardId === y.id)
-                  .map((s) => (
-                    <option key={s.code} value={`${y.id}|${s.code}`}>
-                      {y.name}, {bayLabel(s, true)}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+        <BayField value={car.yardId && car.slot ? { yardId: car.yardId, slot: car.slot } : null} own={car.rego} />
       </div>
-      <label className="grid gap-1">
-        <span className="label">Note (optional)</span>
-        <input name="note" maxLength={NOTE_MAX} autoComplete="off" placeholder="Came back from the panel shop" />
-      </label>
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" className={BTN_MAIN} disabled={busy}>
-          {busy ? 'Saving…' : isNew ? 'Add car' : 'Save'}
-        </button>
-        {!isNew && (
-          <button type="button" onClick={(e) => void remove(noteOf(new FormData(e.currentTarget.form!)))} className={BTN} disabled={busy}>
-            {busy ? 'Saving…' : 'Remove car'}
-          </button>
-        )}
-      </div>
+      <button type="submit" className={BTN_MAIN} disabled={busy}>
+        {busy ? 'Saving…' : isNew ? 'Add car' : 'Save'}
+      </button>
     </form>
+  )
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-3">
+        {/* A new car's pop-up opens on Rego (the keyboard is the point); an existing car's on this heading, so no keyboard pops up. */}
+        <h3 id={POPUP_TITLE} data-autofocus={isNew ? undefined : ''} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
+          {popupTitle(car, state.slots)}
+        </h3>
+        {!isNew && <CarIcon car={car} size={24} />}
+      </div>
+      {isNew ? (
+        fields
+      ) : (
+        <>
+          <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards, state.slots)}</p>
+          {statusButtons}
+          <Fold id="car-details" person={me?.id} title="Edit details" level="h3" defaultOpen>
+            {fields}
+          </Fold>
+          <CarNotes rego={car.rego} inYard />
+          {/* The bottom row: History, then Remove car last. */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <HistoryLink rego={car.rego} />
+            <button type="button" onClick={() => void remove()} className={`${BTN_QUIET_DANGER} inline-flex items-center gap-2`} disabled={busy}>
+              <Trash2 className="size-4" aria-hidden />
+              {busy ? 'Saving…' : 'Remove car'}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   )
 }
 
 /** Opens the car's past jobs and status changes. */
 function HistoryLink({ rego }: { rego: string }) {
   return (
-    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className="inline-flex min-h-11 items-center text-sm font-semibold underline hover:text-brand-text">
+    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className={`${BTN_QUIET} inline-flex items-center text-sm`}>
       History
     </Link>
   )

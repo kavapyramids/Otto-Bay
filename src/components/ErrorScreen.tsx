@@ -1,6 +1,6 @@
 import { useApp } from '../state.tsx'
+import { BTN } from './buttons.ts'
 
-const BTN = 'min-h-11 rounded-sm border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-ink'
 
 /** The root error screen: used instead of React Router's default page when a page breaks. */
 export default function ErrorScreen() {

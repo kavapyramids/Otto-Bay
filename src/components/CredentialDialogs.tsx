@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { TempPassword } from '../data/store.ts'
 import { expiryWords } from '../lib/time.ts'
-import { BTN, BTN_MAIN } from './TaskCard.tsx'
+import { BTN, BTN_DANGER_FINAL, BTN_MAIN } from './buttons.ts'
 
 /** Opens a native <dialog> as a modal when it mounts (like the bay pop-up): focus is trapped and Esc closes it. */
 function useModal() {
@@ -29,7 +29,7 @@ export function RemovePinDialog({ name, busy, onConfirm, onClose }: { name: stri
           <button type="button" onClick={() => ref.current?.close()} className={BTN} disabled={busy} autoFocus>
             Cancel
           </button>
-          <button type="button" onClick={onConfirm} className={BTN_MAIN} disabled={busy}>
+          <button type="button" onClick={onConfirm} className={BTN_DANGER_FINAL} disabled={busy}>
             {busy ? 'Saving…' : 'Remove PIN'}
           </button>
         </div>
@@ -58,7 +58,7 @@ export function ResetPasswordDialog({ name, busy, onConfirm, onClose }: { name: 
           <button type="button" onClick={() => ref.current?.close()} className={BTN} disabled={busy} autoFocus>
             Cancel
           </button>
-          <button type="button" onClick={onConfirm} className={BTN_MAIN} disabled={busy}>
+          <button type="button" onClick={onConfirm} className={BTN_DANGER_FINAL} disabled={busy}>
             {busy ? 'Saving…' : 'Reset password'}
           </button>
         </div>

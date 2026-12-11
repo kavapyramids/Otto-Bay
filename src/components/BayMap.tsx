@@ -3,10 +3,12 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
 import { centerOn, clampView, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, stepZoom, type Fit, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
+import { bayState } from '../lib/slots.ts'
 import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
-import LotBays from './LotBays.tsx'
+import LotBays, { type Choose } from './LotBays.tsx'
 import LotGround, { LotDefs } from './LotGround.tsx'
 import { useMapGestures } from './useMapGestures.ts'
+import { BTN_ICON } from './buttons.ts'
 
 /** Room kept round a bay when a search link or the arrow keys pan it into view. */
 const PAD = 10
@@ -19,7 +21,6 @@ const NO_REGOS: ReadonlySet<string> = new Set()
  * tall), so the lowest section's size handle (44 px box, a little above the bottom of the drawing) is never under one.
  */
 const FILL_ROOM = 84
-const ZOOM_BTN = 'grid min-h-11 min-w-11 place-items-center px-3 font-semibold hover:bg-surface-alt disabled:opacity-50 focus-visible:-outline-offset-2'
 
 interface BayMapProps {
   /** One yard's bays. */
@@ -34,8 +35,6 @@ interface BayMapProps {
   label: string
   picked: string | null
   onPick: (slot: Slot, car: Car | undefined) => void
-  /** Sits at the right end of the row under the map, level with the zoom buttons. */
-  children?: ReactNode
   /** The layout editor's full-screen lot: the map fills the space its parent gives it (no border; the zoom buttons sit over a corner). */
   fill?: boolean
   /** Extra drawing between the ground and the bays (the editor's section outlines), given the drawn layout and the fitted view. */
@@ -52,6 +51,10 @@ interface BayMapProps {
   panRef?: RefObject<((dfx: number, dfy: number) => void) | null>
   /** "Whole yard" was pressed (the editor then fits the layout as it is now). */
   onWholeYard?: () => void
+  /** The Bay picker: only a free bay, or the car's own, can be picked, and each bay's name says which it is. */
+  choose?: Choose
+  /** The Bay picker's map: as tall as its pop-up allows, and on a phone it takes all the height its column leaves (no fixed shape), with the zoom buttons in a row below the drawing so they never cover a bay. */
+  tall?: boolean
 }
 
 /**
@@ -61,7 +64,7 @@ interface BayMapProps {
  * One finger (or a mouse drag) pans the map at every zoom, a little past each edge (Phase 29); a plain wheel scrolls the page, and so
  * does a finger anywhere off the map (the Map page's box is kept well short of the screen's height).
  */
-export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, children, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard }: BayMapProps) {
+export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false }: BayMapProps) {
   const drawn = useMemo(() => drawLayout(slots, sections, !exact), [slots, sections, exact])
   const framed = useMemo(() => (frame ? drawLayout(frame.slots, frame.sections, !exact).bounds : null), [frame, exact])
   const bounds = framed ?? drawn.bounds
@@ -159,7 +162,9 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
       },
       pick: (index) => {
         const s = slots[index]
-        if (s) onPick(s, parked.get(`${s.yardId}:${s.code}`))
+        const car = s && parked.get(`${s.yardId}:${s.code}`)
+        // Choosing a bay: a bay with another car in it is not a choice.
+        if (s && !(choose && bayState(car, choose.own) === 'taken')) onPick(s, car)
       },
     }
   })
@@ -180,37 +185,39 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   )
   const ring = picked ? drawn.bays.find((b) => b.slot.code === picked) : undefined
 
-  // The same three buttons under the map, or (the editor's full-screen lot, where "Whole yard" is just its icon) over its corner.
+  // Three bordered 44px squares over the map: stacked in its top right corner (a row on a short landscape phone, so it covers less of the map's edge), or (the editor's full-screen lot) in a row over its bottom corner, or (the Bay picker on a phone) in a row below the drawing.
+  const corner = 'top-2 right-2 flex-col [@media(max-height:500px)]:flex-row'
   const zoomButtons = (
-    <div role="group" aria-label="Zoom the map" className="inline-flex divide-x divide-line overflow-hidden rounded-sm border border-line bg-surface">
-      <button type="button" aria-label="Zoom out" className={ZOOM_BTN} disabled={!zoomed} onClick={() => zoomBy(1 / BUTTON_STEP)}>
-        <Minus className="size-5" aria-hidden />
-      </button>
-      <button type="button" aria-label="Zoom in" className={ZOOM_BTN} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
+    <div
+      role="group"
+      aria-label="Zoom the map"
+      className={`absolute z-10 flex gap-2 ${fill ? 'bottom-3 left-3 lg:right-3 lg:bottom-4 lg:left-auto' : tall ? `${corner} max-sm:static max-sm:mt-2 max-sm:flex-row max-sm:self-end` : corner}`}
+    >
+      <button type="button" aria-label="Zoom in" className={BTN_ICON} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
         <Plus className="size-5" aria-hidden />
+      </button>
+      <button type="button" aria-label="Zoom out" className={BTN_ICON} disabled={!zoomed} onClick={() => zoomBy(1 / BUTTON_STEP)}>
+        <Minus className="size-5" aria-hidden />
       </button>
       <button
         type="button"
         aria-label="Show the whole yard"
-        className={`${ZOOM_BTN} gap-2 ${whole ? '' : 'text-brand-text outline-2 -outline-offset-2 outline-brand-text'}`}
+        className={`${BTN_ICON} ${whole ? '' : 'outline-2 -outline-offset-2 outline-brand-text'}`}
         disabled={whole}
         onClick={() => {
           setView(null)
           onWholeYard?.()
         }}
       >
-        <span className="flex items-center gap-2">
-          <Maximize2 className="size-4" aria-hidden />
-          {!fill && 'Whole yard'}
-        </span>
+        <Maximize2 className="size-4" aria-hidden />
       </button>
     </div>
   )
 
   return (
-    <div className={fill ? 'relative size-full' : 'relative'}>
+    <div className={fill ? 'relative size-full' : tall ? 'relative max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col' : 'relative'}>
       <p id={hintId} className="sr-only">
-        Arrow keys move between bays. Home and End go to the first and last bay. Enter or Space opens a bay.
+        Arrow keys move between bays. Home and End go to the first and last bay. {choose ? 'Enter or Space chooses a free bay.' : 'Enter or Space opens a bay.'}
       </p>
       <div
         ref={box}
@@ -221,7 +228,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         className={
           fill
             ? 'relative size-full overflow-hidden bg-surface-alt select-none'
-            : 'max-h-[calc(100dvh-26rem)] min-h-48 w-full overflow-hidden sm:max-h-[calc(100dvh-24rem)] rounded-md border border-line bg-surface-alt select-none'
+            : `${tall ? 'max-h-[calc(100dvh-17rem)] max-sm:aspect-auto! max-sm:max-h-none max-sm:flex-1' : 'max-h-[calc(100dvh-26rem)] sm:max-h-[calc(100dvh-24rem)]'} min-h-48 w-full overflow-hidden rounded-md border border-line bg-surface-alt select-none`
         }
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
@@ -237,6 +244,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
             stop={stop}
             hintId={hintId}
             hinted={keysUsed}
+            choose={choose}
             onFocusBay={onFocusBay}
             onPickBay={onPickBay}
             onKeyBay={onKeyBay}
@@ -251,12 +259,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         </svg>
         {overlay?.(drawn, current)}
       </div>
-      {fill ? <div className="absolute bottom-3 left-3 z-10 rounded-sm shadow-md lg:right-3 lg:bottom-4 lg:left-auto">{zoomButtons}</div> : (
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-          {zoomButtons}
-          {children}
-        </div>
-      )}
+      {zoomButtons}
     </div>
   )
 }
