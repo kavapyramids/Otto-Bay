@@ -250,6 +250,8 @@ test('a laptop day with many Any time jobs keeps every job and the last hour rea
   await expect.poll(() => reachable(panel.locator('[data-hour="17"]'))).toBe(true)
   const hours = page.getByRole('region', { name: 'By the hour' })
   expect((await hours.boundingBox())!.height).toBeGreaterThanOrEqual(150)
+  // The scroll-to-first-job sum relies on an hour row measuring from the box itself (the box is positioned).
+  expect(await panel.locator('[data-hour="17"]').evaluate((el) => el.parentElement === (el as HTMLElement).offsetParent)).toBe(true)
 })
 
 test('the month grid with a fixed clock: heading, tapping a day, next month, the limits, Edit and Cancel', async ({ page }) => {

@@ -55,6 +55,7 @@ It held one thing: **Cancel job**, on waiting cards and on in-progress cards, fo
 - `clip()` drops a bar that only touches the 8 am or 6 pm edge (no 2 px sliver); a zero-length job inside the range is still drawn.
 - `carGroups`: a car in a yard that is not in the list sorts after the real yards, not before them.
 - Calendar on a laptop: the hours box is the only scroller (the day panel is `overflow-hidden`, the box keeps at least 10rem). Root cause: the box's `lg:overflow-y-auto` was written straight against a template placeholder, so Tailwind never made the class and only the panel scrolled; it now has a space after it. The scroll-to-first-job effect runs on every day, not only wide ones, and always targets the box.
+- Calendar on a laptop, second pass: with about six or more Any time jobs on a day the Any time list could push the hours box out of the day panel and cut jobs off with no way to scroll. The list is now capped at 40% of the panel and scrolls on its own (keyboard reachable), and the hours box stays the main scroller. Phone layout is unchanged. The scroll-to-first-job sum no longer subtracts the box's own offset (a row already measures from the box), and a stray double space in a class string is gone. New checks: an e2e day with 8 Any time jobs at 1280x800, and a `clip()` case for a zero-length job on the 8 am and 6 pm edges.
 - Today so far: the Now label sits under the hour labels and the dashed line stops above them, so they no longer overlap.
 - Merged the two test-only fixes from `phase-30` (`CarNotes.test.tsx`).
 
