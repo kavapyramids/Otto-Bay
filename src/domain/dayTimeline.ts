@@ -1,5 +1,5 @@
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
-import { yardClock } from '../lib/time.ts'
+import { DAY_FIRST_HOUR, DAY_LAST_HOUR, yardClock } from '../lib/time.ts'
 import type { Task } from './types.ts'
 
 /**
@@ -8,9 +8,7 @@ import type { Task } from './types.ts'
  * grows to hold them, so jobs close together stack, never overlap). Jobs with no time go in Any time.
  */
 
-/** Without jobs, or with jobs inside it, the view shows 9 am to 6 pm (the rows 9 to 17). */
-const FIRST_HOUR = 9
-const LAST_HOUR = 17
+/** Without jobs, or with jobs inside it, the view shows 8 am to 6 pm (DAY_FIRST_HOUR to DAY_LAST_HOUR). */
 
 export interface TimedJob {
   task: Task
@@ -58,8 +56,8 @@ export function dayTimeline(jobs: readonly Task[], day: string, nowMinute?: numb
 
   const nowHour = nowMinute === undefined ? null : Math.floor(nowMinute / 60)
   const needed = [...timed.map((j) => Math.floor(j.minute / 60)), ...(nowHour === null ? [] : [nowHour])]
-  const first = Math.min(FIRST_HOUR, ...needed)
-  const last = Math.max(LAST_HOUR, ...needed)
+  const first = Math.min(DAY_FIRST_HOUR, ...needed)
+  const last = Math.max(DAY_LAST_HOUR, ...needed)
   const hours = Array.from({ length: last - first + 1 }, (_, i) => ({ hour: first + i, jobs: timed.filter((j) => Math.floor(j.minute / 60) === first + i) }))
   return { anyTime, hours, now: nowMinute === undefined || nowHour === null ? null : { hour: nowHour, fraction: (nowMinute % 60) / 60 } }
 }

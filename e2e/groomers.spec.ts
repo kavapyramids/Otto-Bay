@@ -65,25 +65,31 @@ test('the For picker puts a job in that groomer\'s Up next, and editing For move
   await expect(upNext(page).getByRole('article', { name: 'Groom car GBX200' })).toBeVisible()
 })
 
-test('a manager hides a groomer: refused mid-job, then their queued jobs move to Any groomer', async ({ page }) => {
+test('a manager hides a groomer on the Staff page: refused mid-job, then their queued jobs move to Any groomer', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Charlie')
   await page.getByRole('button', { name: "I'm on it" }).click()
 
   await signInAs(page, 'Tracy')
   await expect(await lane(page, 'Charlie')).toContainText('Busy')
-  await unfold(page, 'Groomers')
+  await openTab(page, 'Staff')
+  await page.getByRole('button', { name: 'Manage Charlie' }).click()
   await page.getByRole('button', { name: 'Hide Charlie' }).click()
   await expect(page.getByRole('alert')).toContainText("Charlie has a job in progress. Try again once it's finished.")
+  await page.keyboard.press('Escape')
 
-  // Put the job back, and the hide goes through.
+  // Put the job back on the Office board, and the hide goes through.
+  await openTab(page, 'Office')
   const putBack = board(page).getByRole('article', { name: 'Groom car GBC838' }).getByRole('button', { name: 'Put back in queue' })
   await putBack.click()
   // It asks first.
   await putBack.click()
+  await openTab(page, 'Staff')
+  await page.getByRole('button', { name: 'Manage Charlie' }).click()
   await page.getByRole('button', { name: 'Hide Charlie' }).click()
   await page.getByRole('button', { name: 'Hide', exact: true }).click()
-  await expect(page.getByRole('button', { name: 'Hide Charlie' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Manage Charlie' })).toHaveCount(0)
+  await openTab(page, 'Office')
   await expect(board(page).getByRole('region', { name: 'Charlie', exact: true })).toHaveCount(0)
   const any = await lane(page, 'Any groomer')
   await expect(any).toContainText('2 waiting')

@@ -29,7 +29,7 @@ export async function openTab(page: Page, name: string) {
 }
 
 /**
- * Opens a folded section of the Office page by its title (Done today, Flagged, Groomers, Recent activity, or a groomer's
+ * Opens a folded section of the Office page by its title (Done today, Flagged, Recent activity, or a groomer's
  * column on a phone). Does nothing when there is no such fold (a column on a laptop) or it is already open.
  */
 export async function unfold(page: Page, title: string) {

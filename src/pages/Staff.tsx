@@ -155,11 +155,10 @@ export default function Staff() {
 }
 
 /**
- * The add form: a first name, a role and a work email (everyone but the admin has one). With `role` set (the Groomers
- * panel passes 'groomer') the role picker goes and the role is fixed. The new person is Not set up until they use a
- * temporary password, so the form says where to make one.
+ * The add form: a first name, a role and a work email (everyone but the admin has one). The new person is Not set up
+ * until they use a temporary password, so the form says where to make one.
  */
-export function AddPerson({ role: fixedRole, onCancel, onAdded }: { role?: Role; onCancel?: () => void; onAdded?: (notice: string) => void }) {
+export function AddPerson({ onCancel, onAdded }: { onCancel?: () => void; onAdded?: (notice: string) => void }) {
   // With onCancel it is the Staff page's sheet: no box or heading of its own, a Cancel button, and the notice goes to the page.
   const sheet = !!onCancel
   const { state, act, busy, error } = useApp()
@@ -171,7 +170,7 @@ export function AddPerson({ role: fixedRole, onCancel, onAdded }: { role?: Role;
     e.preventDefault()
     const form = e.currentTarget
     const data = new FormData(form)
-    const draft = { name: String(data.get('name') ?? '').trim(), role: fixedRole ?? (String(data.get('role')) as Role), email: String(data.get('email') ?? '').trim().toLowerCase() }
+    const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role, email: String(data.get('email') ?? '').trim().toLowerCase() }
     const rule = staffNameProblem(draft.name) ?? workEmailProblem(draft.email) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state)
     setProblem(rule)
     setAdded(null)
@@ -184,8 +183,7 @@ export function AddPerson({ role: fixedRole, onCancel, onAdded }: { role?: Role;
     })
     if (!next) return
     form.reset()
-    const where = fixedRole ? 'on the Staff page' : 'on their row below'
-    const message = notice ?? `${draft.name} is added. Make them a temporary password ${where} so they can sign in.`
+    const message = notice ?? `${draft.name} is added. Make them a temporary password on their row below so they can sign in.`
     if (onAdded) onAdded(message)
     else setAdded(message)
   }
@@ -203,7 +201,7 @@ export function AddPerson({ role: fixedRole, onCancel, onAdded }: { role?: Role;
 
   return (
     <form onSubmit={add} className={sheet ? 'space-y-3' : 'space-y-3 rounded-md border border-line bg-surface p-4'}>
-      {!sheet && <h2 className="font-display text-xl font-semibold">{fixedRole ? `Add a ${ROLE_NAME[fixedRole].toLowerCase()}` : 'Add someone'}</h2>}
+      {!sheet && <h2 className="font-display text-xl font-semibold">Add someone</h2>}
       <div className={sheet ? 'grid gap-3' : 'flex flex-wrap items-end gap-3'}>
         <label className="grid flex-1 basis-40 gap-1">
           <span className="label">First name</span>
@@ -213,18 +211,16 @@ export function AddPerson({ role: fixedRole, onCancel, onAdded }: { role?: Role;
           <span className="label">Work email</span>
           <input name="email" type="email" inputMode="email" required maxLength={254} autoComplete="off" onChange={clear} />
         </label>
-        {!fixedRole && (
-          <label className="grid basis-40 gap-1">
-            <span className="label">Role</span>
-            <select name="role" defaultValue="sales" onChange={clear}>
-              {rolesToGive(me).map((r) => (
-                <option key={r} value={r}>
-                  {ROLE_NAME[r]}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
+        <label className="grid basis-40 gap-1">
+          <span className="label">Role</span>
+          <select name="role" defaultValue="sales" onChange={clear}>
+            {rolesToGive(me).map((r) => (
+              <option key={r} value={r}>
+                {ROLE_NAME[r]}
+              </option>
+            ))}
+          </select>
+        </label>
         {!sheet && submit}
       </div>
       {sheet && (
@@ -283,7 +279,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
   const isMe = person.id === me.id
   // A manager can't set their own work email (RJ does); a general manager can, and Forgot PIN then waits 24 hours.
   const ownEmailRule = ownWorkEmailProblem(me, person.id)
-  // A groomer is "hidden" (the Groomers panel says Hide too); anyone else is "turned off". Both do the same thing.
+  // A groomer is "hidden"; anyone else is "turned off". Both do the same thing.
   const off = person.role === 'groomer' ? 'Hide' : 'Turn off'
   const sheetOpen = open && person.active && canActOn(me, person)
   // Turned off from another device while the sheet was open: forget it, or it would pop open when they are turned back on.

@@ -121,6 +121,10 @@
   --color-close: #a84300;
   --color-close-tint: #ffe7d4;
   --color-overdue-tint: #fde4e4;
+  /* Priority chips (High red, Medium orange, Low yellow; never green, which means free or ready): soft fills under ink text. */
+  --color-priority-high: #f7c6c6;
+  --color-priority-medium: #fcd7b0;
+  --color-priority-low: #fbe9a6;
   /* Inverted panel (the calendar grid; the yard map's lot-slab is the same idea): dark in light mode, pale in dark mode, so it stands out from the page. Names are shared so the map can use them too. */
   --color-panel-inverse: #0e1b24;
   --color-panel-inverse-ink: #eaf2f4;
@@ -161,6 +165,9 @@
   --color-close: #ff8a3d;
   --color-close-tint: #3b230f;
   --color-overdue-tint: #45161a;
+  --color-priority-high: #5c2227;
+  --color-priority-medium: #5a3512;
+  --color-priority-low: #524410;
   --color-panel-inverse: #dce3e6;
   --color-panel-inverse-ink: #0e1b24;
   --color-panel-inverse-muted: #40525b;

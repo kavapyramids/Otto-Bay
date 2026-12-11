@@ -52,6 +52,8 @@ Teal is the brand: the main button on a screen, the current tab, selected items,
 
 Free is a leafy green so it never reads as teal.
 
+**Priority chips.** High, Medium and Low show as a soft chip: `priority-high` (red) #F7C6C6 / #5C2227, `priority-medium` (orange) #FCD7B0 / #5A3512, `priority-low` (yellow) #FBE9A6 / #524410 (light / dark), with `ink` text, always with the word (the shared `PriorityChip`). Never green: green means free or ready. Text on them is at least 4.5:1 in both themes (`src/lib/tokens.test.ts` checks it).
+
 **Inverted panel.** One working surface on a screen can sit on the page's opposite: dark in light mode, pale in dark mode, so it stands out (the Calendar's month grid; the yard map's ground is the same idea). Use it only for a block people work inside, one per screen. Cards, headings, buttons and side panels keep the normal theme. The tokens are the `panel-inverse` set:
 
 | Token | Light | Dark | Job |

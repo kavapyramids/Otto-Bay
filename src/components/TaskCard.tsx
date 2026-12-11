@@ -5,7 +5,7 @@ import { Link } from 'react-router'
 import { nameIs, staffName } from '../domain/permissions.ts'
 import { isBooked } from '../domain/queue.ts'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
-import type { Priority, Task } from '../domain/types.ts'
+import type { Task } from '../domain/types.ts'
 import { jobCardId } from '../lib/focus.ts'
 import { bookedLabel } from '../lib/status.ts'
 import { carPlace } from '../lib/slots.ts'
@@ -13,6 +13,7 @@ import { timedLabel } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
 import CarIcon from './CarIcon.tsx'
 import PhotoThumbs from './PhotoThumbs.tsx'
+import PriorityChip from './PriorityChip.tsx'
 
 /** Card colours from the brand guide's time-warning table. The countdown is always written out too. */
 const CARD: Record<UrgencyColour, { card: string; stripe: string; text: string }> = {
@@ -36,12 +37,6 @@ export function RegoPlate({ rego }: { rego: string }) {
       {rego}
     </Link>
   )
-}
-
-function PriorityChip({ priority }: { priority: Priority | null }) {
-  const p = priority ?? 'medium'
-  const style = p === 'high' ? 'border-alert text-alert' : 'border-line text-ink-muted'
-  return <span className={`rounded-full border px-2 text-xs font-semibold ${style}`}>{capitalise(p)}</span>
 }
 
 interface TaskCardProps {

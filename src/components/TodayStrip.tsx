@@ -3,7 +3,8 @@ import { ChevronDown } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import type { JobRow, TodaySummary } from '../domain/reports.ts'
 import { SQUARE } from '../lib/status.ts'
-import { YARD_TZ, yardMidnight } from '../lib/time.ts'
+import { chartRange } from '../lib/chartRange.ts'
+import { YARD_TZ } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
 
 /** The "Today so far" strip on the office page. Squares are told apart by fill, not colour: solid done, hatched on the go, outlined waiting. */
@@ -119,10 +120,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
   const { W, LEFT, RIGHT, FONT } = wide ? LAPTOP : PHONE
   if (jobs.length === 0) return <p className="text-ink-muted">No jobs to chart yet. They appear here as they are sent.</p>
 
-  // Whole NZ hours are whole UTC hours, so flooring the timestamp lands on an hour at the yard.
-  const first = Math.min(...jobs.map((j) => Date.parse(j.askedAt)))
-  const start = Math.max(yardMidnight(now).getTime(), Math.floor(first / HOUR_MS) * HOUR_MS)
-  const end = Math.max(now.getTime(), start + 30 * 60_000)
+  const { start, end } = chartRange(jobs, now)
   const x = (ms: number) => LEFT + (Math.min(Math.max(ms, start), end) - start) / (end - start) * (RIGHT - LEFT)
   const width = (a: number, b: number) => Math.max(2, x(b) - x(a))
   const hours: number[] = []

@@ -8,9 +8,9 @@ const at = (hhmm: string, day = DAY) => yardAt(day, hhmm)
 const hoursOf = (t: ReturnType<typeof dayTimeline>) => t.hours.map((h) => h.hour)
 
 describe('dayTimeline: where a booked day\'s jobs sit on the hours (jobs have no length, so a time is a point)', () => {
-  it('has the working day 9 am to 6 pm and no jobs when the day is empty', () => {
+  it('has the working day 8 am to 6 pm and no jobs when the day is empty', () => {
     const t = dayTimeline([], DAY)
-    expect(hoursOf(t)).toEqual([9, 10, 11, 12, 13, 14, 15, 16, 17])
+    expect(hoursOf(t)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17])
     expect(t.anyTime).toEqual([])
     expect(t.hours.every((h) => h.jobs.length === 0)).toBe(true)
   })
@@ -18,7 +18,7 @@ describe('dayTimeline: where a booked day\'s jobs sit on the hours (jobs have no
   it('puts a job with no time in Any time, in the order given, and leaves the hours as they were', () => {
     const t = dayTimeline([makeTask({ id: 'a' }), makeTask({ id: 'b' })], DAY)
     expect(t.anyTime.map((j) => j.id)).toEqual(['a', 'b'])
-    expect(hoursOf(t)).toHaveLength(9)
+    expect(hoursOf(t)).toHaveLength(10)
   })
 
   it('places a Start by job at that time', () => {
@@ -43,7 +43,7 @@ describe('dayTimeline: where a booked day\'s jobs sit on the hours (jobs have no
     expect(t.hours.flatMap((h) => h.jobs).map((j) => j.clock)).toEqual(['14:00'])
   })
 
-  it('stretches the hours to hold a job before 9 am or after 6 pm, with every hour between', () => {
+  it('stretches the hours to hold a job before 8 am or after 6 pm, with every hour between', () => {
     const t = dayTimeline([makeTask({ id: 'a', startBy: at('06:15') }), makeTask({ id: 'b', doneBy: at('20:45') })], DAY)
     expect(hoursOf(t)[0]).toBe(6)
     expect(hoursOf(t).at(-1)).toBe(20)

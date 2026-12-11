@@ -8,7 +8,6 @@ import ActivityFeed from '../components/ActivityFeed.tsx'
 import BoardLane from '../components/BoardLane.tsx'
 import Drawer from '../components/Drawer.tsx'
 import Fold from '../components/Fold.tsx'
-import GroomersPanel from '../components/GroomersPanel.tsx'
 import TaskCard from '../components/TaskCard.tsx'
 import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_ICON, BTN_MAIN, BTN_QUIET_DANGER, segment } from '../components/buttons.ts'
 import TaskForm from '../components/TaskForm.tsx'
@@ -16,7 +15,7 @@ import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
 import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
-import { can, canCancel, canEdit, canManageStaff, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
@@ -37,7 +36,7 @@ const noSubscribe = () => () => {}
 const readSlot = () => document.getElementById(DRAWER_SLOT)
 const noSlot = () => null
 
-/** The office page (Phase 9, Direction A): today's numbers, the board by groomer, folded extras, recent activity. */
+/** The office page (Phase 9, Direction A): today's numbers, the board by groomer, and on the right Done today, Flagged and Recent activity. */
 export default function OfficeDashboard() {
   const { state, now, act, busy, error, clearError, store } = useApp()
   const me = useMe()
@@ -60,7 +59,6 @@ export default function OfficeDashboard() {
   }
   const opener = useRef<{ el: HTMLElement | null; id?: string }>({ el: null })
   const columns = useMedia('(min-width: 640px)')
-  const rail = useMedia('(min-width: 1024px)')
   const slot = useSyncExternalStore(noSubscribe, readSlot, noSlot)
 
   // After the panel closes, focus goes back to the button that opened it (or that job's Edit button if it moved).
@@ -334,7 +332,7 @@ export default function OfficeDashboard() {
   )
 
   return (
-    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+    <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -352,35 +350,6 @@ export default function OfficeDashboard() {
         <h2 className="sr-only">Jobs by groomer</h2>
         {board}
 
-        <Fold
-          id="office-done"
-          person={me.id}
-          title="Done today"
-          count={done.length}
-          summary={doneSummary}
-        >
-          {done.length ? <CardGrid tasks={done} /> : <p className="text-sm text-ink-muted">Nothing finished yet today. Finished jobs show up here, with who did them.</p>}
-        </Fold>
-        <Fold
-          id="office-flagged"
-          person={me.id}
-          title="Flagged"
-          count={flagged.length}
-          summary={flagged.length ? (flaggedToday ? 'Something was flagged today.' : 'From earlier days.') : 'No problems flagged.'}
-          forceOpen={flaggedToday}
-        >
-          {flagged.length ? <CardGrid tasks={flagged} /> : <p className="text-sm text-ink-muted">No problems flagged. When a groomer flags one as they finish, it shows up here and opens this section.</p>}
-        </Fold>
-        {canManageStaff(me) && (
-          <Fold id="office-groomers" person={me.id} title="Groomers" summary={`${groomers.map((g) => g.name).join(' and ') || 'No one'} on the board. Add or hide a groomer.`}>
-            <GroomersPanel />
-          </Fold>
-        )}
-        {!rail && (
-          <Fold id="office-activity" person={me.id} title="Recent activity" summary={activity[0] ? `${clock(activity[0].at)} ${lineText(activity[0])}` : 'Nothing yet.'}>
-            <ActivityFeed now={now} lines={activity} bare />
-          </Fold>
-        )}
         {resetDemo && (
           <button type="button" onClick={reset} className={`${BTN_QUIET_DANGER} flex items-center gap-1 justify-self-start text-sm`}>
             <RotateCcw className="size-4" aria-hidden />
@@ -389,11 +358,25 @@ export default function OfficeDashboard() {
         )}
       </div>
 
-      {rail && (
-        <aside aria-label="Recent activity" className="sticky top-4">
-          <ActivityFeed now={now} lines={activity} />
-        </aside>
-      )}
+      {/* Right-hand column on a laptop; on a phone it stacks under the page in the same order. */}
+      <aside aria-label="Done today, flagged jobs and recent activity" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+        <Fold id="office-done" person={me.id} title="Done today" count={done.length} summary={doneSummary} defaultOpen>
+          {done.length ? <CardGrid tasks={done} /> : <p className="text-sm text-ink-muted">Nothing finished yet today. Finished jobs show up here, with who did them.</p>}
+        </Fold>
+        <Fold
+          id="office-flagged"
+          person={me.id}
+          title="Flagged"
+          count={flagged.length}
+          summary={flagged.length ? (flaggedToday ? 'Something was flagged today.' : 'From earlier days.') : 'No problems flagged.'}
+          defaultOpen
+        >
+          {flagged.length ? <CardGrid tasks={flagged} /> : <p className="text-sm text-ink-muted">No problems flagged. When a groomer flags one as they finish, it shows up here.</p>}
+        </Fold>
+        <Fold id="office-activity" person={me.id} title="Recent activity" summary={activity[0] ? `${clock(activity[0].at)} ${lineText(activity[0])}` : 'Nothing yet.'}>
+          <ActivityFeed now={now} lines={activity} bare />
+        </Fold>
+      </aside>
 
       {canSend && slot && createPortal(sendButton('inline-flex'), slot)}
 
@@ -412,10 +395,10 @@ export default function OfficeDashboard() {
   )
 }
 
-/** Finished or flagged jobs: two across on a laptop. */
+/** Finished or flagged jobs: two across on a tablet, one in the right-hand column on a laptop. */
 function CardGrid({ tasks }: { tasks: Task[] }) {
   return (
-    <ul className="grid gap-3 md:grid-cols-2">
+    <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-1">
       {tasks.map((t) => (
         <li key={t.id}>
           <TaskCard task={t} />

@@ -23,7 +23,7 @@ export default function DayTimeline({ jobs, day, nowMinute, renderJob, label }: 
   const { anyTime, hours, now } = dayTimeline(jobs, day, nowMinute)
   const box = useRef<HTMLDivElement>(null)
   const first = hours.find((h) => h.jobs.length > 0)?.hour ?? now?.hour
-  // Open scrolled to the first job (or the Now line) rather than at 9 am with nothing in view.
+  // Open scrolled to the first job (or the Now line) rather than at 8 am with nothing in view.
   useEffect(() => {
     const row = box.current?.querySelector<HTMLElement>(`[data-hour="${first}"]`)
     if (box.current && row) box.current.scrollTop = Math.max(0, row.offsetTop - box.current.offsetTop - 8)

@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { ADMIN, makeTask } from '../domain/fixtures.ts'
+import { makeTask } from '../domain/fixtures.ts'
 import type { ShiftStatus } from '../domain/types.ts'
-import { bookedLabel, boardRows, lockQuestion, placeInUpNext, ROLE_NAME, updatedMessage } from './status.ts'
+import { bookedLabel, lockQuestion, placeInUpNext, ROLE_NAME, updatedMessage } from './status.ts'
 
 const crew = (eyad: ShiftStatus = 'on_shift', charlieStatus: ShiftStatus = 'on_shift') =>
   STAFF.map((s) => (s.id === 'eyad' ? { ...s, shiftStatus: eyad } : s.id === 'charlie' ? { ...s, shiftStatus: charlieStatus } : s))
@@ -31,22 +31,6 @@ describe('lockQuestion (asked before sending, for the groomer picked in "For")',
   })
 })
 
-describe('boardRows: one status row per groomer on the board', () => {
-  it('on a job (rego, or the job type), free, or on a break; Off and hidden groomers are left out', () => {
-    const tasks = [makeTask({ id: 'e', status: 'in_progress', rego: 'GBA202' })]
-    expect(boardRows(crew(), tasks).map((r) => r.text)).toEqual(['Eyad: on GBA202', 'Charlie: free'])
-    expect(boardRows(crew('on_shift', 'on_break'), [{ ...tasks[0], rego: null }]).map((r) => r.text)).toEqual(['Eyad: on Groom car', 'Charlie: on a break'])
-    expect(boardRows(crew('off'), []).map((r) => r.text)).toEqual(['Charlie: free'])
-    const hidden = crew().map((s) => (s.id === 'charlie' ? { ...s, active: false } : s))
-    expect(boardRows(hidden, []).map((r) => r.text)).toEqual(['Eyad: free'])
-  })
-
-  it('a job in progress still shows on a break, with the task for the card', () => {
-    const now = makeTask({ id: 'e', status: 'in_progress', rego: 'GBA202' })
-    expect(boardRows(crew('on_break'), [now])[0]).toEqual({ id: 'eyad', kind: 'busy', text: 'Eyad: on GBA202', task: now })
-  })
-})
-
 describe('updatedMessage (after editing a job)', () => {
   it("says where the job now sits in Eyad's queue", () => {
     expect(updatedMessage('Eyad', 0, false)).toBe("Updated. It's up now.")
@@ -69,11 +53,6 @@ describe('placeInUpNext (where a job sits for its groomer)', () => {
 describe('the KP admin on screen (Phase 13)', () => {
   it('is called Admin (KP)', () => {
     expect(ROLE_NAME.admin).toBe('Admin (KP)')
-  })
-
-  it('never gets a status row', () => {
-    const tasks = [makeTask({ id: 'k', status: 'in_progress', assignedTo: 'karlos' })]
-    expect(boardRows([...STAFF, ADMIN], tasks).map((r) => r.id)).toEqual(['eyad', 'charlie'])
   })
 })
 

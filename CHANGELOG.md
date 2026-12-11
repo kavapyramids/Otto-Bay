@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Car drawing, option A (Karlos's pick):** the same top-down car with no drop shadow, a thinner outline, plain glass (the pillar line is gone), smaller mirrors and a stronger halo behind the rego. Car paint on the map is shown at one shared strength (`CAR_PAINT_MIX` in `src/lib/paint.ts`, 55%, the rest the lot's own colour), so a red or blue car no longer shouts; status is still the disc and word. The rego is the lot's name colour with a lot-coloured halo, readable on every paint in both themes.
 - **Tour:** the groomer's Map step now says empty gaps between sections close up when you save in Edit layout (it was a help line on the editor page).
 - **Tidy-up, batch 1 (11 Dec 2026):** the tabs are always Office, My jobs, Map, Calendar, Reports, Staff, and a groomer lands on My jobs after signing in (everyone else on Office).
+- **Tidy-up, batch 2 (11 Dec 2026):** Office right-hand column is Done today, Flagged (both open) then Recent activity (closed), stacked under the board on a phone; the Groomers fold is gone (Staff does the same); the job chart opens on 8 am to 6 pm and the Calendar day starts at 8 am; High, Medium and Low show as soft red, orange and yellow chips with the word.
 - **Not done:** the tapped-empty-bay layout. Design approved 10 Dec 2026; the spec is in `docs/handoffs/phase-30.md`.
 
 ### Phase 29: a live-like test copy on the dev server, and more room on the map edges (in progress, 9 Dec 2026; local branch `phase-29`, not pushed)

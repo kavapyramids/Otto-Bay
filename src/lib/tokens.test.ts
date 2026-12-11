@@ -30,6 +30,18 @@ describe('docs/brand/tokens.json matches src/index.css', () => {
     })
   }
 
+  it('priority chips: ink text on each fill is at least 4.5:1, light and dark', () => {
+    const lum = (hex: string) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4))
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b
+    }
+    const ratio = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05)
+    for (const [theme, colours] of [['light', light], ['dark', dark]] as const) {
+      const ink = prop('ink', colours) ?? prop('ink', light)
+      for (const name of ['priority-high', 'priority-medium', 'priority-low']) expect(ratio(ink, prop(name, colours) ?? prop(name, light)), `${name} ${theme}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
   it('radius, font families and tap size', () => {
     for (const r of tokens.radius.tokens.filter((t) => t.name !== 'radius-pill')) expect(light[`--${r.name}`]).toBe(r.value)
     expect(tokens.radius.tokens.find((t) => t.name === 'radius-sm')?.value).toBe('4px')

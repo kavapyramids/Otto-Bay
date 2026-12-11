@@ -9,6 +9,7 @@ import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem, lastBookableDay } from '../domain/calendar.ts'
 import { nextAt, yardAt, yardClock } from '../lib/time.ts'
 import { BTN, BTN_MAIN, BTN_QUIET } from './buttons.ts'
+import PriorityChip from './PriorityChip.tsx'
 
 interface TaskFormProps {
   /** The question to ask before sending to the picked groomer (see lockQuestion), or null to send straight away. */
@@ -76,6 +77,7 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
   const [asking, setAsking] = useState(false)
   const [forId, setForId] = useState<string | null>(editing ? editing.assignedTo : assignedTo)
   const [day, setDay] = useState(editing?.scheduledFor ?? '')
+  const [priority, setPriority] = useState<Priority | ''>(editing?.priority ?? '')
   // The limits are read when the form opens (ponytail: a form left open past yard midnight keeps yesterday's limit).
   const [{ today, last }] = useState(() => {
     const today = yardDate(new Date())
@@ -155,15 +157,20 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
           <span className="label">Details</span>
           <input name="details" defaultValue={editing?.details} placeholder="e.g. customer picking up at 3pm" maxLength={200} />
         </label>
-        <label className="grid gap-1">
-          <span className="label">Priority</span>
-          <select name="priority" defaultValue={editing?.priority ?? ''}>
+        <div className="grid gap-1">
+          <div className="flex items-center gap-2">
+            <label htmlFor={`${headingId}-priority`} className="label">
+              Priority
+            </label>
+            <PriorityChip priority={priority || null} />
+          </div>
+          <select id={`${headingId}-priority`} name="priority" value={priority} onChange={(e) => setPriority(e.target.value as Priority | '')}>
             <option value="">Not set (Medium)</option>
             <option value="high">High</option>
             <option value="medium">Medium</option>
             <option value="low">Low</option>
           </select>
-        </label>
+        </div>
         <div className="grid gap-1">
           <label className="grid gap-1">
             <span className="label">Day (optional)</span>
