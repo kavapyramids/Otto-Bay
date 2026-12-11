@@ -28,15 +28,18 @@ export default function DayTimeline({ jobs, day, nowMinute, renderJob, label }: 
   const stretched = hours.length > DAY_LAST_HOUR - DAY_FIRST_HOUR + 1
   useEffect(() => {
     const row = box.current?.querySelector<HTMLElement>(`[data-hour="${first}"]`)
-    if (box.current && row) box.current.scrollTop = Math.max(0, row.offsetTop - box.current.offsetTop - 8)
+    if (box.current && row) box.current.scrollTop = Math.max(0, row.offsetTop - 8)
   }, [day, first])
 
   return (
     <ul aria-label={label} className="space-y-3 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       {anyTime.length > 0 && (
-        <li>
-          <h3 className="mb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">Any time</h3>
-          <ul className="space-y-2">
+        <li className="lg:flex lg:max-h-[40%] lg:min-h-0 lg:flex-col">
+          <h3 id="any-time" className="mb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+            Any time
+          </h3>
+          {/* On a laptop a long list scrolls here (the hours box keeps the rest), so no job is cut off; a tab stop gets the keyboard in. */}
+          <ul aria-labelledby="any-time" tabIndex={0} className="space-y-2 lg:min-h-0 lg:overflow-y-auto">
             {anyTime.map((t) => (
               <li key={t.id}>{renderJob(t, null)}</li>
             ))}
@@ -49,7 +52,7 @@ export default function DayTimeline({ jobs, day, nowMinute, renderJob, label }: 
           By the hour
         </h3>
         {/* A scroll box needs a way in for the keyboard when nothing in it can be focused. */}
-        <div ref={box} role="region" aria-labelledby="by-the-hour" tabIndex={0} className={`relative rounded-md border border-line bg-surface lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto ${stretched ? ' max-h-85 overflow-y-auto lg:max-h-none' : ''}`}>
+        <div ref={box} role="region" aria-labelledby="by-the-hour" tabIndex={0} className={`relative rounded-md border border-line bg-surface lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto ${stretched ? 'max-h-85 overflow-y-auto lg:max-h-none' : ''}`}>
           {hours.map(({ hour, jobs: here }) => (
             // On a laptop the rows share the box's height evenly (each at least its own height), so 8 am to 6 pm fills it.
             <div key={hour} data-hour={hour} className="relative flex min-h-12 gap-2 border-t border-line px-2 first:border-t-0 lg:flex-[1_0_auto]">
