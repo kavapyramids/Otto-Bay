@@ -5,7 +5,7 @@ Branch `phase-32`, cut from `phase-31` at `2698d3f`. No database migration, no E
 Karlos approved a mock-up for five pages on 11 Dec 2026. They are built one at a time, in this order, and each is built and tested on the test copy before the next starts. The Phase 32 pull request opens only when all five are done.
 
 1. **Reports** (this report covers it; done, see below)
-2. Office
+2. **Office** (done, see "Page 2: Office" below)
 3. My jobs
 4. Calendar on a phone
 5. Map side panel
@@ -68,3 +68,41 @@ Differs, on purpose:
 Change (Karlos, 12 Dec 2026): **the Reports hour charts show only 8 am to 6 pm**, like the Office job chart. The Today columns, "How long a groom takes" on Today and "When work happens" (every range) always draw the hours 8 am to 5 pm (`HOUR_SPAN` in `src/domain/reports.ts`, from `DAY_FIRST_HOUR` and `DAY_LAST_HOUR`). A job started or finished outside them is cut off: no column, and it never stretches the axis. It still counts in the headline total, the tiles, By groomer, Priority and the problems card; only the hour charts leave it out, so the Busiest start caption names an hour inside the working day. Office's `chartRange`/`clip` work on time spans for bars; the Reports charts count whole hours, so a fixed list of hours is the same rule without a second clipping helper. Tests: `reports.test.ts` (fixed range, and a 3 am job counted in the totals but absent from the hour columns).
 
 Touch-up: the hours chart's captions and busiest-hour counts have their own rows (`hoursLayout` in `chartKit.ts`, with a layout test). `vercel.json` now has `"git": { "deploymentEnabled": false }` to stop Vercel building every pushed branch; it is untested against the by-hand production deploy, so remove it if that deploy is refused.
+
+## Page 2: Office
+
+### What was built
+
+- **Today so far** is one card (12px corners): a ring of jobs done out of today's total (done today, on the go and waiting: the same jobs as the cards on the board and in Done today), "Today so far" as a heading, "N on the go, N waiting" under it, and a "Show the day chart" button (it reads "Hide the day chart" while open). Beside it, three tiles in the shared `Tile` from Reports: **Average wait**, **Average job** and **On time** ("4 of 5"), each with "By this time yesterday: ..." under it. The day chart is unchanged (8 am to 6 pm, later jobs cut off) and stays folded until asked for.
+- **Each column's head** (12px corners) has a thin **day bar**: one segment per job, solid for done today, hatched for on the go, outlined for waiting (the same fills as the old Today squares, `SQUARE` in `lib/status.ts`), and the same counts in words under it ("3 done, 1 on the go, 1 waiting"; a column with nothing says "Nothing yet today"; Any groomer keeps "N waiting. The first free groomer takes it."). The old "N done today, average N min" line is gone.
+- **Now and Up next:** the job a groomer is on sits first under a **Now** heading with a teal left edge (`current` on `TaskCard`), then **Up next**. Both headings are sentence case in Outfit (they were small capitals); screen readers still hear "Up next for Eyad (2)" and "Now for Eyad".
+- **Needs a look** replaces "Flagged" as the right-hand section's title (flagged jobs only, Karlos). The section keeps its fold id (`office-flagged`), so people's open or closed choice carries over. Its empty text is "Nothing needs a look".
+- **Right-hand column order** unchanged from Phase 30: Done today, Needs a look (both open), Recent activity (closed). The three folds and the phone's column folds have 12px corners (`rounded="lg"` on `Fold`; other pages keep 8px until their turn).
+
+### Where the numbers come from
+
+- `todayRing(summary)` in `domain/reports.ts`: done, total (done + on the go + waiting) and the whole percent, from `todaySummary`, which counts the same rows as the job chart (`todayJobs`).
+- The tiles' today figures are `todaySummary`'s; the yesterday figures are `buildReport(..., 'today', now)`'s period before (yesterday from midnight to this time of day): `prevAvgWaitMin`, `prevAvgJobMin`, and the new `prevOnTime` / `prevOnTimeOf`.
+- `laneDay(lane, done)` and `daySegments(day)` in `lib/lanes.ts`; `laneLine(lane, day)` now writes the bar in words. A column's done count is that groomer's `doneToday`; Any groomer has none (a job becomes a groomer's when started).
+- No query change and no migration: everything comes from what the store already loads.
+
+### Accessibility
+
+- The ring is `role="img"` named "6 of 11 jobs done today"; each day bar is `role="img"` named "Eyad's day: 3 done, 1 on the go, 1 waiting", with the same words visible under it. Status is never colour alone (fills differ, and the words say it).
+- The tiles are named regions with their own h3. The chart button has `aria-expanded`. Checked for no sideways scroll at 390px in the end-to-end test.
+
+### Matches the mock-up / differs
+
+Matches: the ring with the count in the middle and "of N" under it, the three tiles beside it, the link-style button for the day chart, the day bar under each name with the words under it, Now with a teal edge, then Up next, Needs a look on the right.
+
+Differs, on purpose:
+- "Typical" is "Average" (Karlos). The tiles' comparison says "By this time yesterday: 11 min" (the mock-up: "Yesterday 11 min"), because the comparison is with yesterday up to the same time of day, as on Reports. No arrows: the Office tiles in the mock-up have none, and the words carry it.
+- Needs a look shows **flagged jobs only** (Karlos), as the full cards (photo, note, tap for the pop-up), not the mock-up's one-line rows; it has no "needs a groom, no job sent" rows.
+- The right-hand order is Done today, Needs a look, Recent activity (Phase 30), not the mock-up's Needs a look first. Done today still shows the cards, not a row of plates.
+- Job cards are the Phase 31 cards (8px corners, location in the meta row as before); only the current one gains the teal edge. The card restyle is left for the colour step and later pages.
+- A column head on a phone (inside its fold) shows the marker, the bar and the words; the name is the fold's title.
+
+### Tests
+
+- Unit: `reports.test.ts` (the ring, yesterday's on-time count), `lanes.test.ts` (the day counts, words and segments), `TodayStrip.test.tsx` (ring, tiles, the chart button), `OfficeDashboard.test.tsx` (day bar, Now before Up next with the teal edge, Needs a look, the ring's name).
+- End to end: `e2e/office.spec.ts` (Needs a look in the right-hand order and remembered; the ring's count equals the cards on the board plus Done today; Eyad's day bar has one segment per job and matches its words; the day chart opens; no sideways scroll), `flow.spec.ts` and `helpers.ts` (Flagged renamed).
