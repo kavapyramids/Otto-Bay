@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { bodyTypeOf, type CarShape } from '../domain/bodyType.ts'
 import type { Car } from '../domain/types.ts'
 import { carIconName, CAR_ICON_ASPECT } from '../lib/carIcon.ts'
-import { paint } from '../lib/paint.ts'
+import { paint, softPaint } from '../lib/paint.ts'
 
 /** The icon's drawing box: side view, nose to the right. Width over height. */
 const BOX = { x: 0, y: 3, w: 48, h: 20 }
@@ -80,16 +80,17 @@ interface CarIconProps {
   className?: string
 }
 
-/** A small drawn side view of the car's body type, filled with its paint. Seven shapes: six body types and a neutral one. */
+/** A small drawn side view of the car's body type, filled with its paint, softened as on the map (`softPaint`). Seven shapes: six body types and a neutral one. */
 function CarIcon({ car, size = 20, decorative = false, edge = 'var(--color-ink)', className }: CarIconProps) {
   const type = bodyTypeOf(car)
   const shape = SHAPES[type]
-  const fill = paint(car.colour).fill
+  // The same softened paint as the map's car, set through style as the map does.
+  const fill = softPaint(paint(car.colour).fill)
   const [front, rear] = shape.axles ?? [11, 37]
   const wheel = (cx: number) => (
     <g key={cx}>
       <circle cx={cx} cy={shape.y ?? 18.5} r={shape.wheel} fill={edge} />
-      <circle cx={cx} cy={shape.y ?? 18.5} r={1.1} fill={fill} />
+      <circle cx={cx} cy={shape.y ?? 18.5} r={1.1} style={{ fill }} />
     </g>
   )
   return (
@@ -104,7 +105,7 @@ function CarIcon({ car, size = 20, decorative = false, edge = 'var(--color-ink)'
       focusable="false"
       data-shape={type}
     >
-      <path d={shape.body} fill={fill} stroke={edge} strokeWidth={1.5} strokeLinejoin="round" />
+      <path d={shape.body} style={{ fill }} stroke={edge} strokeWidth={1.5} strokeLinejoin="round" />
       {shape.windows.map((d) => (
         <path key={d} d={d} fill={edge} fillOpacity={0.25} stroke={edge} strokeWidth={1} strokeLinejoin="round" />
       ))}

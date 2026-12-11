@@ -39,7 +39,7 @@ describe('soft car paint on the map', () => {
   ])('%s: the rego reads on its halo (4.5:1), and is still a visible shape on every softened body (2.5:1)', (_theme, dark) => {
     const { '--lot-name': name, '--lot-slab': slab } = lot(dark)
     expect(contrast(name, slab)).toBeGreaterThanOrEqual(4.5)
-    // Worst cases are about 2.9:1 (White, light) and 3.8:1 (Black, dark); the halo, not the body, carries the legibility.
+    // At 46% the worst cases are about 3.8:1 (White, light) and 4.9:1 (Black, dark); the halo, not the body, carries the legibility.
     for (const { fill } of Object.values(PAINT)) expect(contrast(name, mix(fill, slab))).toBeGreaterThanOrEqual(2.5)
   })
 
@@ -48,6 +48,7 @@ describe('soft car paint on the map', () => {
     ['light mode', '#0e1b24', '#ffffff', '#1d1d1b'],
     ['dark mode', '#dce3e6', '#0e1b24', '#0e1b24'],
   ])('%s: every softened car still holds against the lot by its outline (3:1)', (_theme, slab, edgeOnDark, edgeOnLight) => {
+    // The tightest is Silver in light mode, 3.02:1 at 46%; 45% would fail it (2.93:1), which is why 46 is the floor.
     for (const { fill, light } of Object.values(PAINT)) expect(contrast(mix(fill, slab), light ? edgeOnLight : edgeOnDark)).toBeGreaterThanOrEqual(3)
   })
 })
