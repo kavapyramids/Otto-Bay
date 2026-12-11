@@ -197,6 +197,8 @@ test('on a laptop the day\'s jobs sit in a panel beside the month', async ({ pag
 })
 
 test('a manager opening the Calendar sees today\'s timeline (hours and the Now line) even with nothing booked: beside the month on a laptop, under it on a phone', async ({ page }) => {
+  // 1 pm at the yard, so the Now line is inside 8 am to 5 pm whatever the hour of the run.
+  await page.clock.install({ time: new Date('2026-12-03T00:00:00Z') })
   await page.goto('/')
   await signInAs(page, 'Tracy')
   await openTab(page, 'Calendar')
