@@ -3,7 +3,11 @@
 -- removed (kept on that change's task_log row, action car_saved or car_removed), and the Damage notes list
 -- (public.car_notes, with photos). The app now has only the list, called Notes. Pure ASCII. Not written to run twice.
 --
--- What it does, in order, in one transaction:
+-- The whole migration is ONE statement (a do block), so it is one transaction however it is run: the Supabase CLI
+-- runs a migration file without a transaction of its own, where a plain lock table is refused and a failure half way
+-- would leave the first steps applied. Function definitions are run with execute inside it.
+--
+-- What it does, in order:
 --   1. Locks cars and task_log against writes (reads go on), so a car save already under way finishes first and is
 --      copied, and none can write a change note while this runs.
 --   2. private.carry_note: puts one note into a car's Notes, cleaned the way add_car_note cleans it, and skips it when
@@ -30,16 +34,21 @@
 -- drop function private.carry_note(text, text, uuid, timestamptz); delete the copied notes if wanted (they are the
 -- car_notes rows whose (rego, body, created_by, created_at) match a car_saved or car_removed task_log row's
 -- (rego, note, staff_id, at)); and delete version 20261219000000 from supabase_migrations.schema_migrations.
-set local lock_timeout = '5s';
+do $migration$
+declare
+  r record;
+begin
+  perform set_config('lock_timeout', '5s', true);
 
--- 1. No car writes and no new task_log rows until this commits (reads go on as usual). cars first, as save_car and
--- remove_car touch it first. ponytail: a save that started but had not yet written anything waits here and then
--- finishes with the old body (note on its log row); a later re-run of step 3 picks it up.
-lock table public.cars, public.task_log in share row exclusive mode;
+  -- 1. No car writes and no new task_log rows until this commits (reads go on as usual). cars first, as save_car and
+  -- remove_car touch it first. ponytail: a save that started but had not yet written anything waits here and then
+  -- finishes with the old body (note on its log row); a later re-run of step 3 picks it up.
+  lock table public.cars, public.task_log in share row exclusive mode;
 
--- 2. One note into a car's Notes.
+  -- 2. One note into a car's Notes.
+  execute $sql$
 create function private.carry_note(p_rego text, p_body text, p_by uuid, p_at timestamptz) returns void
-language plpgsql set search_path = '' as $$
+language plpgsql set search_path = '' as $fn$
 declare
   v_body text;
 begin
@@ -52,14 +61,11 @@ begin
   end;
   if exists (select 1 from public.car_notes where rego = p_rego and body = v_body) then return; end if;
   insert into public.car_notes (rego, body, created_by, created_at) values (p_rego, v_body, p_by, coalesce(p_at, now()));
-end $$;
-revoke execute on function private.carry_note(text, text, uuid, timestamptz) from public, anon, authenticated, service_role;
+end $fn$
+  $sql$;
+  revoke execute on function private.carry_note(text, text, uuid, timestamptz) from public, anon, authenticated, service_role;
 
--- 3. Every old change note, oldest first.
-do $$
-declare
-  r record;
-begin
+  -- 3. Every old change note, oldest first.
   for r in
     select l.rego, l.note, l.staff_id, l.at from public.task_log l
     where l.action in ('car_saved', 'car_removed') and l.note is not null
@@ -67,13 +73,13 @@ begin
   loop
     perform private.carry_note(r.rego, r.note, r.staff_id, r.at);
   end loop;
-end $$;
 
--- 4. save_car and remove_car as in 20261217000000_everyone_moves_cars.sql, except where the note goes.
+  -- 4. save_car and remove_car as in 20261217000000_everyone_moves_cars.sql, except where the note goes.
+  execute $sql$
 create or replace function public.save_car(p_rego text, p_make text, p_colour text, p_yard text default null,
   p_slot text default null, p_is_new boolean default false, p_note text default null, p_body_type text default 'keep')
 returns void
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $fn$
 declare
   me public.staff := private.caller();
   v_rego text := upper(trim(p_rego));
@@ -116,10 +122,12 @@ begin
   end if;
   insert into public.task_log (staff_id, action, rego) values (me.id, 'car_saved', v_rego);
   if v_note is not null then perform private.carry_note(v_rego, v_note, me.id, now()); end if;
-end $$;
+end $fn$
+  $sql$;
 
+  execute $sql$
 create or replace function public.remove_car(p_rego text, p_note text default null) returns void
-language plpgsql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $fn$
 declare
   me public.staff := private.caller();
   v_rego text := upper(trim(p_rego));
@@ -131,4 +139,6 @@ begin
   if not found then raise exception 'Unknown car: %', v_rego; end if;
   insert into public.task_log (staff_id, action, rego) values (me.id, 'car_removed', v_rego);
   if v_note is not null then perform private.carry_note(v_rego, v_note, me.id, now()); end if;
-end $$;
+end $fn$
+  $sql$;
+end $migration$;
