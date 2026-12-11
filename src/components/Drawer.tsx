@@ -5,8 +5,8 @@ import { BTN_ICON } from './buttons.ts'
 interface DrawerProps {
   /** The id of the heading inside `children` that names this panel. */
   labelledBy: string
-  /** `side` (default): from the right or the bottom. `popup`: centred over a dimmed, blurred page, near the top on a phone. */
-  look?: 'side' | 'popup'
+  /** `side` (default): from the right or the bottom. `popup`: centred over a dimmed, blurred page, near the top on a phone. `picker`: a popup that is wider and taller (the Bay picker, which opens over another panel). */
+  look?: 'side' | 'popup' | 'picker'
   /** Called once the panel has closed (Escape, the close button, a tap outside, or the page asking). */
   onClose: () => void
   children: ReactNode
@@ -35,9 +35,9 @@ export default function Drawer({ labelledBy, look = 'side', onClose, children }:
       // A tap on the dimmed page behind (the dialog's own box, outside the panel's content) closes it.
       onMouseDown={(e) => (pressedBackdrop.current = e.target === e.currentTarget)}
       onClick={(e) => e.target === e.currentTarget && pressedBackdrop.current && ref.current?.close()}
-      className={look === 'popup' ? 'popup' : 'drawer'}
+      className={look === 'side' ? 'drawer' : look === 'picker' ? 'popup picker' : 'popup'}
     >
-      <div className={`relative p-4 sm:p-5 ${look === 'popup' ? '' : 'pr-16 sm:pr-16'}`}>
+      <div className={`relative p-4 sm:p-5 ${look === 'side' ? 'pr-16 sm:pr-16' : ''}`}>
         <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className={`${BTN_ICON} absolute top-3 right-3`}>
           <X aria-hidden className="size-5" />
         </button>

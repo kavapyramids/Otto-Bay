@@ -3,8 +3,9 @@ import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useSta
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
 import { centerOn, clampView, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, stepZoom, type Fit, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
+import { bayState } from '../lib/slots.ts'
 import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
-import LotBays from './LotBays.tsx'
+import LotBays, { type Choose } from './LotBays.tsx'
 import LotGround, { LotDefs } from './LotGround.tsx'
 import { useMapGestures } from './useMapGestures.ts'
 import { BTN_ICON } from './buttons.ts'
@@ -50,6 +51,10 @@ interface BayMapProps {
   panRef?: RefObject<((dfx: number, dfy: number) => void) | null>
   /** "Whole yard" was pressed (the editor then fits the layout as it is now). */
   onWholeYard?: () => void
+  /** The Bay picker: only a free bay, or the car's own, can be picked, and each bay's name says which it is. */
+  choose?: Choose
+  /** The Bay picker's map may be as tall as its pop-up allows. */
+  tall?: boolean
 }
 
 /**
@@ -59,7 +64,7 @@ interface BayMapProps {
  * One finger (or a mouse drag) pans the map at every zoom, a little past each edge (Phase 29); a plain wheel scrolls the page, and so
  * does a finger anywhere off the map (the Map page's box is kept well short of the screen's height).
  */
-export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard }: BayMapProps) {
+export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false }: BayMapProps) {
   const drawn = useMemo(() => drawLayout(slots, sections, !exact), [slots, sections, exact])
   const framed = useMemo(() => (frame ? drawLayout(frame.slots, frame.sections, !exact).bounds : null), [frame, exact])
   const bounds = framed ?? drawn.bounds
@@ -157,7 +162,9 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
       },
       pick: (index) => {
         const s = slots[index]
-        if (s) onPick(s, parked.get(`${s.yardId}:${s.code}`))
+        const car = s && parked.get(`${s.yardId}:${s.code}`)
+        // Choosing a bay: a bay with another car in it is not a choice.
+        if (s && !(choose && bayState(car, choose.own) === 'taken')) onPick(s, car)
       },
     }
   })
@@ -205,7 +212,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   return (
     <div className={fill ? 'relative size-full' : 'relative'}>
       <p id={hintId} className="sr-only">
-        Arrow keys move between bays. Home and End go to the first and last bay. Enter or Space opens a bay.
+        Arrow keys move between bays. Home and End go to the first and last bay. {choose ? 'Enter or Space chooses a free bay.' : 'Enter or Space opens a bay.'}
       </p>
       <div
         ref={box}
@@ -216,7 +223,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         className={
           fill
             ? 'relative size-full overflow-hidden bg-surface-alt select-none'
-            : 'max-h-[calc(100dvh-26rem)] min-h-48 w-full overflow-hidden sm:max-h-[calc(100dvh-24rem)] rounded-md border border-line bg-surface-alt select-none'
+            : `${tall ? 'max-h-[calc(100dvh-17rem)]' : 'max-h-[calc(100dvh-26rem)] sm:max-h-[calc(100dvh-24rem)]'} min-h-48 w-full overflow-hidden rounded-md border border-line bg-surface-alt select-none`
         }
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
@@ -232,6 +239,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
             stop={stop}
             hintId={hintId}
             hinted={keysUsed}
+            choose={choose}
             onFocusBay={onFocusBay}
             onPickBay={onPickBay}
             onKeyBay={onKeyBay}

@@ -5,7 +5,7 @@ import { cleanBayName } from '../domain/yards.ts'
 import { carIconName } from '../lib/carIcon.ts'
 import type { Drawn } from '../lib/mapDraw.ts'
 import { paint, softPaint } from '../lib/paint.ts'
-import { bayLabel } from '../lib/slots.ts'
+import { bayLabel, bayState } from '../lib/slots.ts'
 import { StatusBadge } from './CarStatus.tsx'
 
 /**
@@ -39,9 +39,17 @@ export interface BaysProps {
   onFocusBay: (index: number) => void
   onPickBay: (index: number) => void
   onKeyBay: (e: KeyboardEvent<SVGGElement>, index: number) => void
+  /** The Bay picker: bays are named "<yard>, <bay>, free" and a bay taken by a car other than `own` is turned off. */
+  choose?: Choose
 }
 
-function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, onFocusBay, onPickBay, onKeyBay }: BaysProps) {
+/** Choosing a bay for the car `own` in the yard called `yard` (keep one identity: this layer is redrawn only when its inputs change). */
+export interface Choose {
+  yard: string
+  own: string
+}
+
+function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, onFocusBay, onPickBay, onKeyBay, choose }: BaysProps) {
   return (
     <>
       {drawn.bays.map((b, i) => {
@@ -49,7 +57,10 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
         const car = parked.get(`${slot.yardId}:${slot.code}`)
         const yours = !!car && mineRegos.has(car.rego)
         const shown = car ? shownStatus(car, tasks) : null
-        const name = car
+        const has = choose ? bayState(car, choose.own) : null
+        const name = choose
+          ? `${choose.yard}, ${bayLabel(slot, true)}, ${has === 'free' ? 'free' : has === 'own' ? "this car's bay" : `taken by ${car!.rego}`}`
+          : car
           ? `${car.rego}, ${carIconName(car)}, ${bayLabel(slot, true)}, ${STATUS_LABEL[shown!]}${yours ? ', your job' : ''}`
           : `Empty, ${bayLabel(slot, true)}`
         const ink = car ? paint(car.colour) : null
@@ -65,8 +76,9 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
             onFocus={() => onFocusBay(i)}
             aria-label={name}
             aria-pressed={slot.code === picked}
+            aria-disabled={has === 'taken' || undefined}
             aria-describedby={i === stop && !hinted ? hintId : undefined}
-            className="cursor-pointer outline-none [&:focus-visible>rect]:stroke-(--lot-name) [&:focus-visible>rect]:stroke-[3px]"
+            className={`${has === 'taken' ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} outline-none [&:focus-visible>rect]:stroke-(--lot-name) [&:focus-visible>rect]:stroke-[3px]`}
             onClick={() => onPickBay(i)}
             onKeyDown={(e) => onKeyBay(e, i)}
           >

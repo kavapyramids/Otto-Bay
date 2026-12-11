@@ -386,6 +386,17 @@ dialog.popup::backdrop {
     max-height: calc(100dvh - 1.5rem);
   }
 }
+/* The Bay picker (components/BayField.tsx): a wider popup so the drawn yard has room, nearly the whole screen on a phone. */
+dialog.popup.picker {
+  width: min(56rem, calc(100vw - 2rem));
+}
+@media (max-width: 639px) {
+  dialog.popup.picker {
+    margin-top: max(0.25rem, env(safe-area-inset-top));
+    width: calc(100vw - 0.5rem);
+    max-height: calc(100dvh - 0.5rem);
+  }
+}
 @keyframes popup-in {
   from {
     opacity: 0;

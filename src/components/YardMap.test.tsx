@@ -178,10 +178,11 @@ describe('the yard map opens as the map on every screen', () => {
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
     const details = within(popup).getByRole('heading', { name: 'Edit details' }).closest('details')!
     expect(details.open).toBe(true)
-    for (const field of ['Make and model', 'Colour', 'Body type', 'Bay']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
+    for (const field of ['Make and model', 'Colour', 'Body type']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
+    expect(details.contains(within(popup).getByRole('group', { name: 'Bay' }))).toBe(true)
     expect(details.contains(within(popup).getByRole('button', { name: 'Save' }))).toBe(true)
-    // The Bay ("Not in a yard") control spans both columns.
-    expect(within(popup).getByLabelText('Bay').closest('label')!.className).toContain('sm:col-span-2')
+    // The Bay control (its choice in words and Choose on a map) spans both columns.
+    expect(within(popup).getByRole('group', { name: 'Bay' }).className).toContain('sm:col-span-2')
     const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     const status = within(popup).getByRole('group', { name: 'Status of GBA202' })
     const cleaned = within(popup).getByRole('button', { name: 'Cleaned' })

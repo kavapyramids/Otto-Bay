@@ -7,9 +7,10 @@ import { isLive } from '../domain/queue.ts'
 import { canEditYards } from '../domain/permissions.ts'
 import type { Car, CarStatus, Slot } from '../domain/types.ts'
 import { PAINT } from '../lib/paint.ts'
-import { bayLabel, bayTitle, carPlace } from '../lib/slots.ts'
+import { bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import BayList from './BayList.tsx'
+import BayField from './BayField.tsx'
 import BayMap from './BayMap.tsx'
 import CarIcon from './CarIcon.tsx'
 import CarNotes from './CarNotes.tsx'
@@ -304,11 +305,6 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
     }
   }
 
-  // Free bays in every yard, plus this car's own bay.
-  const places = state.slots.filter(
-    (s) => !state.cars.some((c) => c.rego !== car.rego && c.yardId === s.yardId && c.slot === s.code),
-  )
-
   // Every field the car's form holds; an existing car keeps them in the Edit details fold.
   const fields = (
     // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change
@@ -342,23 +338,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
             ))}
           </select>
         </label>
-        <label className="grid gap-1 sm:col-span-2">
-          <span className="label">Bay</span>
-          <select name="place" defaultValue={car.yardId ? `${car.yardId}|${car.slot}` : ''}>
-            <option value="">Not in a yard</option>
-            {state.yards.map((y) => (
-              <optgroup key={y.id} label={y.name}>
-                {places
-                  .filter((s) => s.yardId === y.id)
-                  .map((s) => (
-                    <option key={s.code} value={`${y.id}|${s.code}`}>
-                      {y.name}, {bayLabel(s, true)}
-                    </option>
-                  ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+        <BayField value={car.yardId && car.slot ? { yardId: car.yardId, slot: car.slot } : null} own={car.rego} />
       </div>
       <button type="submit" className={BTN_MAIN} disabled={busy}>
         {busy ? 'Saving…' : isNew ? 'Add car' : 'Save'}

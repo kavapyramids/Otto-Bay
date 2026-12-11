@@ -129,7 +129,9 @@ test('a move and a note in the car\'s Notes both show in the car history (Phase 
   await findRego(page, 'GBA202')
   await page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: /GBA202/ }).click()
   // Phase 30: the fields sit in the Edit details fold, open by default.
-  await page.locator('select[name="place"]').selectOption({ index: 1 })
+  // Phase 30: the Bay is chosen on a small map of the yard, not from a drop-down.
+  await page.getByRole('button', { name: 'Choose on a map' }).click()
+  await page.getByRole('dialog', { name: 'Choose a bay' }).getByRole('button', { name: /, free$/ }).first().click()
   await expect(page.getByLabel('Note (optional)')).toHaveCount(0)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   const notes = page.getByRole('region', { name: 'Notes', exact: true })
