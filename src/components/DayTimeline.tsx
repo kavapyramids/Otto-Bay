@@ -49,7 +49,7 @@ export default function DayTimeline({ jobs, day, nowMinute, renderJob, label }: 
           By the hour
         </h3>
         {/* A scroll box needs a way in for the keyboard when nothing in it can be focused. */}
-        <div ref={box} role="region" aria-labelledby="by-the-hour" tabIndex={0} className={`relative rounded-md border border-line bg-surface lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto${stretched ? ' max-h-85 overflow-y-auto lg:max-h-none' : ''}`}>
+        <div ref={box} role="region" aria-labelledby="by-the-hour" tabIndex={0} className={`relative rounded-md border border-line bg-surface lg:flex lg:min-h-0 lg:flex-1 lg:flex-col lg:overflow-y-auto ${stretched ? ' max-h-85 overflow-y-auto lg:max-h-none' : ''}`}>
           {hours.map(({ hour, jobs: here }) => (
             // On a laptop the rows share the box's height evenly (each at least its own height), so 8 am to 6 pm fills it.
             <div key={hour} data-hour={hour} className="relative flex min-h-12 gap-2 border-t border-line px-2 first:border-t-0 lg:flex-[1_0_auto]">
