@@ -192,7 +192,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
         })}
         {showNow && (
           <>
-            <path d={`M${x(nowMs)} 2V${bottom + 18}`} stroke="var(--color-ink)" strokeWidth="1.5" strokeDasharray="3 3" />
+            <path d={`M${x(nowMs)} 2V${bottom}`} stroke="var(--color-ink)" strokeWidth="1.5" strokeDasharray="3 3" />
             <text x={x(nowMs)} y={bottom + 32} textAnchor="middle" fontSize={FONT + 1} fontWeight="700" fill="var(--color-ink)">
               Now
             </text>
