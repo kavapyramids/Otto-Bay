@@ -123,9 +123,29 @@ describe('buildReport (Phase 32)', () => {
     expect(r.buckets.find((b) => b.now)?.label).toBe('2 pm')
   })
 
-  it('a job finished outside the working day stretches the hours instead of falling off', () => {
-    const late = eyad('2026-11-25T18:30', 10, 40) // finished 19:20
-    expect(buildReport([late], STAFF, 'today', new Date('2026-11-25T20:00')).buckets.map((b) => b.label).at(-1)).toBe('7 pm')
+  it('the hour charts always show 8 am to 6 pm: a job outside it is cut off, never stretches the hours', () => {
+    const late = eyad('2026-11-25T18:30', 10, 40) // started 18:40, finished 19:20
+    const r = buildReport([late], STAFF, 'today', new Date('2026-11-25T20:00'))
+    expect(r.buckets.map((b) => b.label)).toEqual(['8 am', '9 am', '10 am', '11 am', '12 pm', '1 pm', '2 pm', '3 pm', '4 pm', '5 pm'])
+    expect(r.hours.map((h) => h.hour)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17])
+    expect(r.buckets.every((b) => b.total === 0)).toBe(true)
+    // Not in the charts, but still counted everywhere else.
+    expect(r).toMatchObject({ jobsDone: 1, avgJobMin: 40, busiestStartHour: null })
+  })
+
+  it('a job at 3 am counts in the totals, tiles, groomers and priority but is absent from the hour columns', () => {
+    const early = eyad('2026-11-25T03:00', 5, 30, { priority: 'high' }) // started 3:05, finished 3:35
+    const r = buildReport([early, ...tasks], STAFF, 'today', NOW)
+    expect(r.jobsDone).toBe(4)
+    expect(r.series[0]).toMatchObject({ id: 'eyad', total: 3 })
+    expect(r.groomers[0]).toMatchObject({ id: 'eyad', jobsDone: 3 })
+    expect(r.priority.high).toBe(2)
+    expect(r.buckets.reduce((n, b) => n + b.total, 0)).toBe(3)
+    expect(r.hours.reduce((n, h) => n + h.started + h.finished, 0)).toBe(6)
+    expect(r.hours.some((h) => h.hour === 3)).toBe(false)
+    expect(r.busiestStartHour).toBe(8)
+    // Over 7 days the "When work happens" chart clips the same way.
+    expect(buildReport([early, ...tasks], STAFF, 'last7', NOW).hours.map((h) => h.hour)).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17])
   })
 
   it('7 days and 30 days are split by day, today last', () => {

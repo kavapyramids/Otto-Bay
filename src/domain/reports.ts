@@ -137,7 +137,7 @@ export interface Report {
   prevOnTimeShare: number | null
   series: Series[]
   buckets: Bucket[]
-  /** Jobs started and finished in each hour (8 am to 6 pm, stretched to hold any outside it). */
+  /** Jobs started and finished in each hour, 8 am to 6 pm only (a job outside it is left out of the chart, not the totals). */
   hours: { hour: number; started: number; finished: number }[]
   busiestStartHour: number | null
   groomers: GroomerRow[]
@@ -149,12 +149,11 @@ export interface Report {
   flags: Task[]
 }
 
-/** The hour rows to draw: the working day, stretched to hold any hour in `hours`. */
-function hourSpan(hours: number[]): number[] {
-  const first = Math.min(DAY_FIRST_HOUR, ...hours)
-  const last = Math.max(DAY_LAST_HOUR, ...hours)
-  return Array.from({ length: last - first + 1 }, (_, i) => first + i)
-}
+/**
+ * The hour rows to draw: always the working day, 8 am to 6 pm, like the Office job chart. A job started or finished
+ * outside it has no column (it is cut off, never stretches the axis), but still counts in every total.
+ */
+const HOUR_SPAN = Array.from({ length: DAY_LAST_HOUR - DAY_FIRST_HOUR + 1 }, (_, i) => DAY_FIRST_HOUR + i)
 
 const dayKey = (d: Date | string) => format(new Date(d), 'yyyy-MM-dd', inYard)
 
@@ -191,7 +190,7 @@ export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, n
   // Columns: hours finished for today, days for 7 and 30 days.
   const byHour = range === 'today'
   const columns = byHour
-    ? hourSpan(done.map((t) => yardHour(t.finishedAt!))).map((hour) => ({ key: String(hour), label: hourWords(hour), short: hourWords(hour), now: hour === yardHour(now.toISOString()) }))
+    ? HOUR_SPAN.map((hour) => ({ key: String(hour), label: hourWords(hour), short: hourWords(hour), now: hour === yardHour(now.toISOString()) }))
     : Array.from({ length: days }, (_, i) => {
         const day = subDays(now, days - 1 - i, inYard)
         const last = i === days - 1
@@ -213,7 +212,7 @@ export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, n
 
   const started = done.map((t) => yardHour(t.startedAt!))
   const finished = done.map((t) => yardHour(t.finishedAt!))
-  const hours = hourSpan([...started, ...finished]).map((hour) => ({ hour, started: started.filter((h) => h === hour).length, finished: finished.filter((h) => h === hour).length }))
+  const hours = HOUR_SPAN.map((hour) => ({ hour, started: started.filter((h) => h === hour).length, finished: finished.filter((h) => h === hour).length }))
   const busiest = hours.reduce<(typeof hours)[number] | null>((best, h) => (h.started > (best?.started ?? 0) ? h : best), null)
 
   const priority: Record<Priority, number> = { high: 0, medium: 0, low: 0 }

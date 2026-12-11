@@ -16,6 +16,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Demo only:** 7 to 60 days of older finished jobs, so the 30-day report and the 30 days before it aren't empty. The sample data migration and the test copy keep their one week.
 - No migration, no Edge Function change; who can open Reports is unchanged (Tracy, RJ and the admin).
 - "When work happens": the "Started" and "Finished" captions and the busiest-hour counts now have their own rows, so a tall first-hour bar no longer runs into a caption.
+- **Reports hour charts show only 8 am to 6 pm** (12 Dec 2026), like the Office job chart: the Today columns, "How long a groom takes" on Today and "When work happens" no longer stretch for a job outside the working day; that job is left out of the hour charts but still counts in every total, tile, By groomer and Priority. Busiest start always names an hour in the working day.
 - `vercel.json` gets `"git": { "deploymentEnabled": false }` so Vercel stops building every pushed branch. Untested against the by-hand production deploy; remove it if that deploy is refused.
 
 ### Phase 31: the tidy batch (in progress, 11 Dec 2026; local branch `phase-31`, not pushed)
