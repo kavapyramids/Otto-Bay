@@ -205,7 +205,7 @@ describe('Calendar (Phase 26: the month grid)', () => {
       await setup('rj', [booked(nextWeek)], { updateTask })
       await tap(user, nextWeek)
       await user.click(screen.getByRole('button', { name: 'Edit Groom car GBA101' }))
-      expect((screen.getByLabelText('Day (optional)') as HTMLInputElement).value).toBe(nextWeek)
+      expect((screen.getByLabelText('Day') as HTMLInputElement).value).toBe(nextWeek)
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
       expect(updateTask).toHaveBeenCalledWith('rj', 'b', expect.objectContaining({ scheduledFor: nextWeek }), 'v1')
     })

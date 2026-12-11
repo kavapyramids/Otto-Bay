@@ -193,7 +193,7 @@ describe('TaskForm "For" list and the KP admin (Phase 13)', () => {
 
 describe('TaskForm booked day (Phase 14)', () => {
   const ahead = (n: number) => addDays(yardDate(new Date()), n)
-  const dayBox = () => screen.getByLabelText('Day (optional)') as HTMLInputElement
+  const dayBox = () => screen.getByLabelText('Day') as HTMLInputElement
   const PAST = "A job can't be booked for a day that has passed."
   const FAR = 'A job can be booked up to 90 days ahead.'
 

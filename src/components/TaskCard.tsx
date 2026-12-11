@@ -1,6 +1,6 @@
 import { format, isSameDay } from 'date-fns'
-import { Clock, Flag, MapPin, User } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Clock, Flag, MapPin } from 'lucide-react'
+import type { MouseEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { nameIs, staffName } from '../domain/permissions.ts'
 import { isBooked } from '../domain/queue.ts'
@@ -47,16 +47,16 @@ interface TaskCardProps {
   hideFor?: boolean
   /** The card's heading level: h3 under a page section, h4 inside the office board. */
   heading?: 'h3' | 'h4'
+  /** Makes the whole card a button that opens the job's details (the Office). The rego plate and anything in `children` still work on their own. */
+  onOpen?: (e: MouseEvent<HTMLButtonElement>) => void
   children?: ReactNode
 }
 
-export default function TaskCard({ task, big = false, hideFor = false, heading: Heading = 'h3', children }: TaskCardProps) {
+export default function TaskCard({ task, big = false, hideFor = false, heading: Heading = 'h3', onOpen, children }: TaskCardProps) {
   const { state, now } = useApp()
   const me = useMe()
   const { colour, label } = urgency(task, now)
   const style = CARD[colour]
-  // Never a raw id on the card: anyone not in the list is Someone, as everywhere else. Only a known admin is Office (Phase 26).
-  const asker = staffName(state.staff, task.createdBy, 'Someone', me)
   const car = task.rego ? state.cars.find((c) => c.rego === task.rego) : undefined
   const forName = task.assignedTo ? staffName(state.staff, task.assignedTo, '', me) : ''
   const timed = timedLabel(task, now)
@@ -66,11 +66,21 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
     <article
       id={jobCardId(task.id)}
       tabIndex={-1}
-      className={`rounded-md border border-line ${finished ? 'bg-surface' : style.card} ${big ? `border-l-4 ${style.stripe} p-4` : 'p-3'}`}
+      className={`rounded-md border border-line ${finished ? 'bg-surface' : style.card} ${big ? `border-l-4 ${style.stripe} p-4` : 'p-3'}${onOpen ? ' relative hover:border-ink' : ''}`}
       aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <Heading className={`font-display font-bold ${big ? 'text-[28px] leading-8' : 'text-lg leading-6'}`}>{task.type}</Heading>
+        <Heading className={`font-display font-bold ${big ? 'text-[28px] leading-8' : 'text-lg leading-6'}`}>
+          {onOpen ? (
+            // The button's tap area stretches over the whole card (after:inset-0); the plate, photos and buttons sit above it.
+            <button type="button" onClick={onOpen} className="text-left after:absolute after:inset-0 after:cursor-pointer after:rounded-md">
+              {task.type}
+              <span className="sr-only">{task.rego ? ` ${task.rego}` : ''}, show details</span>
+            </button>
+          ) : (
+            task.type
+          )}
+        </Heading>
         <span className="flex gap-1">
           {task.flagged && (
             <span className="flex items-center gap-1 rounded-full border border-alert px-2 text-xs font-semibold text-alert">
@@ -96,7 +106,11 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
 
       {(task.rego || task.details) && (
         <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-          {task.rego && <RegoPlate rego={task.rego} />}
+          {task.rego && (
+            <span className="relative z-10">
+              <RegoPlate rego={task.rego} />
+            </span>
+          )}
           {car && (
             <span className="inline-flex items-center gap-1.5 text-ink-muted">
               <CarIcon car={car} size={20} decorative />
@@ -111,18 +125,11 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
         {car && (
           <li className="flex items-center gap-1">
             <MapPin className="size-4" aria-hidden />
-            <Link to={`/yards?car=${encodeURIComponent(car.rego)}`} className="underline hover:text-ink max-sm:inline-flex max-sm:min-h-11 max-sm:items-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
-              {carPlace(car, state.yards, state.slots)}
-            </Link>
+            {carPlace(car, state.yards, state.slots)}
           </li>
         )}
-        <li className="flex items-center gap-1">
-          <User className="size-4" aria-hidden />
-          {asker}
-        </li>
         {task.status === 'queued' && forName && !hideFor && me.role !== 'groomer' && <li>For {forName}</li>}
         {task.status === 'in_progress' && forName && task.assignedTo !== me.id && <li>{nameIs(forName)} on it</li>}
-        {task.status === 'done' && forName && me.role !== 'groomer' && <li>Done by {forName}</li>}
         {!finished && timed && <li>{timed}</li>}
         {!finished && (
           <li className={`flex items-center gap-1 font-mono font-medium ${style.text}`}>
@@ -134,8 +141,12 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
       </ul>
 
       {task.finishNote && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{task.finishNote}”</p>}
-      {task.status === 'done' && <PhotoThumbs task={task} />}
-      {children && <div className="mt-3 flex flex-wrap gap-2">{children}</div>}
+      {task.status === 'done' && (
+        <div className="relative z-10">
+          <PhotoThumbs task={task} />
+        </div>
+      )}
+      {children && <div className="relative z-10 mt-3 flex flex-wrap gap-2">{children}</div>}
     </article>
   )
 }

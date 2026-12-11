@@ -1,16 +1,17 @@
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
-import { Ellipsis, Plus, RotateCcw } from 'lucide-react'
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
+import { Plus, RotateCcw } from 'lucide-react'
+import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { createPortal, flushSync } from 'react-dom'
 import { useSearchParams } from 'react-router'
 import ActivityFeed from '../components/ActivityFeed.tsx'
 import BoardLane from '../components/BoardLane.tsx'
 import Drawer from '../components/Drawer.tsx'
 import Fold from '../components/Fold.tsx'
+import JobDetails, { JOB_POPUP_TITLE } from '../components/JobDetails.tsx'
 import PriorityButtons from '../components/PriorityButtons.tsx'
 import TaskCard from '../components/TaskCard.tsx'
-import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_ICON, BTN_MAIN, BTN_QUIET_DANGER } from '../components/buttons.ts'
+import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_MAIN, BTN_QUIET_DANGER } from '../components/buttons.ts'
 import TaskForm from '../components/TaskForm.tsx'
 import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
@@ -22,7 +23,7 @@ import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
 import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
-import { focusJob as focusCard, useFocusJob } from '../lib/focus.ts'
+import { focusJob as focusCard, jobCardId, useFocusJob } from '../lib/focus.ts'
 import { bookedMessage, cancelQuestion, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
@@ -52,6 +53,8 @@ export default function OfficeDashboard() {
   const prefill = askedRego && /^[A-Z0-9]{1,8}$/.test(askedRego) ? askedRego : undefined
   const canSend = can(me, 'createTask')
   const [panel, setPanel] = useState<string | null>(null)
+  // The job pop-up a tap on a card opens: that job's id, or closed.
+  const [details, setDetails] = useState<string | null>(null)
   // A new ?rego= (also while already on this page) opens the panel filled in.
   const [seenRego, setSeenRego] = useState<string | undefined>()
   if (prefill !== seenRego) {
@@ -62,9 +65,9 @@ export default function OfficeDashboard() {
   const columns = useMedia('(min-width: 640px)')
   const slot = useSyncExternalStore(noSubscribe, readSlot, noSlot)
 
-  // After the panel closes, focus goes back to the button that opened it (or that job's Edit button if it moved).
+  // After the panel or the job pop-up closes, focus goes back to what opened it (or that job's card if it moved).
   useEffect(() => {
-    if (panel !== null) return
+    if (panel !== null || details !== null) return
     const { el, id } = opener.current
     opener.current = { el: null }
     const target = el?.isConnected ? el : id ? document.getElementById(id) : null
@@ -72,9 +75,22 @@ export default function OfficeDashboard() {
   })
 
   const open = (which: string, e: MouseEvent<HTMLElement>) => {
-    opener.current = { el: e.currentTarget, id: which === 'new' ? undefined : `edit-${which}` }
+    opener.current = { el: e.currentTarget, id: which === 'new' ? undefined : jobCardId(which) }
     clearError()
     setPanel(which)
+  }
+
+  const openDetails = (t: Task) => (e: MouseEvent<HTMLElement>) => {
+    opener.current = { el: e.currentTarget, id: jobCardId(t.id) }
+    clearError()
+    setDetails(t.id)
+  }
+
+  // Edit in the pop-up swaps it for the change-job panel; focus still goes back to the card after.
+  const editFromDetails = (t: Task) => {
+    setDetails(null)
+    clearError()
+    setPanel(t.id)
   }
 
   // Closing without sending drops a ?rego= prefill, so a cancelled one doesn't come back.
@@ -161,9 +177,9 @@ export default function OfficeDashboard() {
   const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
   // Cancel, Put back and Give to another groomer each ask first (the same inline question as Turn off on the Staff page).
-  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; danger?: boolean; go: () => Promise<unknown> } | null>(null)
-  const askBox = (t: Task) =>
-    asking?.id === t.id && (
+  const [asking, setAsking] = useState<{ id: string; text: string; yes: string; danger?: boolean; inPopup?: boolean; go: () => Promise<unknown> } | null>(null)
+  const askBox = (t: Task, inPopup = false) =>
+    asking?.id === t.id && !!asking.inPopup === inPopup && (
       <div role="group" aria-label="Are you sure?" className="basis-full space-y-2 rounded-sm bg-overdue-tint p-3">
         <p className="font-semibold">{asking.text}</p>
         <div className="flex flex-wrap gap-2">
@@ -181,8 +197,14 @@ export default function OfficeDashboard() {
             type="button"
             className={BTN_44}
             onClick={() => {
-              setAsking(null)
-              focusCard(t.id)
+              if (inPopup) {
+                // Back on Cancel job, inside the pop-up.
+                flushSync(() => setAsking(null))
+                document.getElementById('popup-cancel')?.focus()
+              } else {
+                setAsking(null)
+                focusCard(t.id)
+              }
             }}
           >
             Keep it as it is
@@ -200,23 +222,11 @@ export default function OfficeDashboard() {
     }
   }
 
-  // Cancel hides behind "More", away from Edit, so it isn't hit by mistake.
-  const cancelMore = (t: Task) =>
-    canCancel(me, t) && (
-      <More label={jobName(t)}>
-        <button type="button" className={DANGER_44} onClick={() =>
-            setAsking({ id: t.id, text: cancelQuestion(jobName(t)), yes: 'Cancel job', danger: true, go: () => doAndSay((store) => store.cancelTask(me.id, t.id), `Cancelled ${jobName(t)}.`, null) })
-          }
-        >
-          Cancel job
-        </button>
-      </More>
-    )
 
   // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer), then Cancel.
   const release = (t: Task, to: string | null, message: string) => doAndSay((store) => store.releaseTask(me.id, t.id, to), message, t.id)
   const currentActions = (t: Task) =>
-    (canRelease(me) || canCancel(me, t)) &&
+    canRelease(me) &&
     (askBox(t) || (
       <>
         {canRelease(me) && (
@@ -251,24 +261,54 @@ export default function OfficeDashboard() {
             </select>
           </>
         )}
-        {cancelMore(t)}
       </>
     ))
 
-  // Queued cards: Tracy and RJ get the one-tap priority; whoever may edit gets Edit; Cancel is under More.
-  const queuedActions = (t: Task) =>
-    (can(me, 'reprioritise') || canEdit(me, t) || canCancel(me, t)) &&
-    (askBox(t) || (
+  // The job pop-up's buttons. Waiting jobs: Tracy and RJ set the priority, whoever may edit gets Edit. Cancel last, and it asks first.
+  const detailActions = (t: Task) => {
+    const waiting = t.status === 'queued'
+    const priority = waiting && can(me, 'reprioritise')
+    const edit = waiting && canEdit(me, t)
+    const cancel = (waiting || t.status === 'in_progress') && canCancel(me, t)
+    if (!priority && !edit && !cancel) return null
+    return askBox(t, true) || (
       <>
-        {can(me, 'reprioritise') && <PriorityButtons label={`Set priority for ${jobName(t)}`} value={t.priority ?? 'medium'} onPick={(priority) => void save(t, { ...changesOf(t), priority })} />}
-        {canEdit(me, t) && (
-          <button type="button" id={`edit-${t.id}`} className={BTN_44} onClick={(e) => open(t.id, e)}>
+        {priority && <PriorityButtons label={`Set priority for ${jobName(t)}`} value={t.priority ?? 'medium'} onPick={(priority) => void save(t, { ...changesOf(t), priority })} />}
+        {edit && (
+          <button type="button" className={BTN_44} onClick={() => editFromDetails(t)}>
             Edit
           </button>
         )}
-        {cancelMore(t)}
+        {cancel && (
+          <button
+            type="button"
+            id="popup-cancel"
+            className={DANGER_44}
+            onClick={() =>
+              setAsking({
+                id: t.id,
+                inPopup: true,
+                text: cancelQuestion(jobName(t)),
+                yes: 'Cancel job',
+                danger: true,
+                go: async () => {
+                  // The pop-up closes only once the job is cancelled; a refusal stays on screen inside it.
+                  if (await act((store) => store.cancelTask(me.id, t.id))) {
+                    setDetails(null)
+                    say(`Cancelled ${jobName(t)}.`)
+                    focusJob(null)
+                  }
+                },
+              })
+            }
+          >
+            Cancel job
+          </button>
+        )}
       </>
-    ))
+    )
+  }
+  const shown = details ? state.tasks.find((t) => t.id === details) : undefined
 
   const lane = (l: (typeof lanes)[number]) => {
     // From the lane's own done jobs, so a hidden or Off groomer who still holds a job isn't "0 done today".
@@ -281,15 +321,11 @@ export default function OfficeDashboard() {
         line={line}
         column={columns}
         renderCurrent={(t) => (
-          <TaskCard task={t} heading="h4">
+          <TaskCard task={t} heading="h4" onOpen={openDetails(t)}>
             {currentActions(t) || null}
           </TaskCard>
         )}
-        renderQueued={(t) => (
-          <TaskCard task={t} hideFor heading="h4">
-            {queuedActions(t) || null}
-          </TaskCard>
-        )}
+        renderQueued={(t) => <TaskCard task={t} hideFor heading="h4" onOpen={openDetails(t)} />}
       />
     )
   }
@@ -362,7 +398,7 @@ export default function OfficeDashboard() {
       {/* Right-hand column on a laptop; on a phone it stacks under the page in the same order. */}
       <aside aria-label="Done today, flagged jobs and recent activity" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
         <Fold id="office-done" person={me.id} title="Done today" count={done.length} summary={doneSummary} defaultOpen>
-          {done.length ? <CardGrid tasks={done} /> : <p className="text-sm text-ink-muted">Nothing finished yet today. Finished jobs show up here, with who did them.</p>}
+          {done.length ? <CardGrid tasks={done} onOpen={openDetails} /> : <p className="text-sm text-ink-muted">Nothing finished yet today. Finished jobs show up here, with who did them.</p>}
         </Fold>
         <Fold
           id="office-flagged"
@@ -372,7 +408,7 @@ export default function OfficeDashboard() {
           summary={flagged.length ? (flaggedToday ? 'Something was flagged today.' : 'From earlier days.') : 'No problems flagged.'}
           defaultOpen
         >
-          {flagged.length ? <CardGrid tasks={flagged} /> : <p className="text-sm text-ink-muted">No problems flagged. When a groomer flags one as they finish, it shows up here.</p>}
+          {flagged.length ? <CardGrid tasks={flagged} onOpen={openDetails} /> : <p className="text-sm text-ink-muted">No problems flagged. When a groomer flags one as they finish, it shows up here.</p>}
         </Fold>
         <Fold id="office-activity" person={me.id} title="Recent activity" summary={activity[0] ? `${clock(activity[0].at)} ${lineText(activity[0])}` : 'Nothing yet.'}>
           <ActivityFeed now={now} lines={activity} bare />
@@ -380,6 +416,17 @@ export default function OfficeDashboard() {
       </aside>
 
       {canSend && slot && createPortal(sendButton('inline-flex'), slot)}
+
+      {shown && (
+        <Drawer look="popup" labelledBy={JOB_POPUP_TITLE} onClose={() => (setDetails(null), setAsking((a) => (a?.inPopup ? null : a)))}>
+          <JobDetails task={shown} actions={detailActions(shown)} />
+          {error && (
+            <p role="alert" className="mt-3 font-semibold text-alert">
+              {error}
+            </p>
+          )}
+        </Drawer>
+      )}
 
       {(panel === 'new' && canSend) || editing ? (
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>
@@ -397,30 +444,14 @@ export default function OfficeDashboard() {
 }
 
 /** Finished or flagged jobs: two across on a tablet, one in the right-hand column on a laptop. */
-function CardGrid({ tasks }: { tasks: Task[] }) {
+function CardGrid({ tasks, onOpen }: { tasks: Task[]; onOpen: (t: Task) => (e: MouseEvent<HTMLElement>) => void }) {
   return (
     <ul className="grid gap-3 md:grid-cols-2 lg:grid-cols-1">
       {tasks.map((t) => (
         <li key={t.id}>
-          <TaskCard task={t} />
+          <TaskCard task={t} onOpen={onOpen(t)} />
         </li>
       ))}
     </ul>
-  )
-}
-
-/** A "More" button that opens the less-used actions on their own row of the card. */
-function More({ label, children }: { label: string; children: ReactNode }) {
-  const [shown, setShown] = useState(false)
-  const id = useId()
-  return (
-    <>
-      <button type="button" aria-expanded={shown} aria-controls={id} aria-label={`More for ${label}`} onClick={() => setShown(!shown)} className={BTN_ICON}>
-        <Ellipsis aria-hidden className="size-5" />
-      </button>
-      <div id={id} hidden={!shown} className="flex basis-full gap-2">
-        {children}
-      </div>
-    </>
   )
 }
