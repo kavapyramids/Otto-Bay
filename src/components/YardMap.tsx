@@ -2,7 +2,7 @@ import { MapPin, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
-import { SHOWN_STATUSES, bayCountLine, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
+import { SHOWN_STATUSES, bayCountLine, STATUS_LABEL, canMarkCleaned, shownStatus } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
 import { canEditYards } from '../domain/permissions.ts'
 import type { Car, CarStatus, Slot } from '../domain/types.ts'
@@ -163,9 +163,7 @@ export default function YardMap() {
 
       {!selected && hint}
 
-      <Fold id="map-key" person={me?.id} title="Key" level="h3">
-        <MapKey />
-      </Fold>
+      <MapKey />
 
       {popup}
     </section>
@@ -190,12 +188,11 @@ function EmptyBay({ slot, onAdded, onMoved }: { slot: Slot; onAdded: (car: Car) 
 /** The statuses anyone sets by hand ("Being groomed" comes from the job in progress). */
 const SETTABLE: CarStatus[] = ['needs_groom', 'ready', 'sold', 'on_hold']
 
-/** In the Key fold under the map: what each badge means, and each yard's counts ("Moorhouse: 1 ready, 2 need a groom"). */
+/** Under the map, a plain row: what each badge means. Which cars are where is in the list beside the map. */
 function MapKey() {
-  const { state, me } = useApp()
+  const { me } = useApp()
   return (
-    <div className="space-y-2 text-sm">
-      <ul aria-label="Map key" className="flex flex-wrap gap-x-4 gap-y-1">
+    <ul aria-label="Map key" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {SHOWN_STATUSES.map((s) => (
           <li key={s}>
             <StatusTag status={s} />
@@ -207,15 +204,7 @@ function MapKey() {
             Your job
           </li>
         )}
-      </ul>
-      <ul aria-label="Cars in each yard" className="space-y-0.5 text-ink-muted">
-        {state.yards.map((y) => (
-          <li key={y.id}>
-            <span className="font-semibold text-ink">{y.name}:</span> {statusSummary(yardCounts(state.cars, state.tasks, y.id))}
-          </li>
-        ))}
-      </ul>
-    </div>
+    </ul>
   )
 }
 

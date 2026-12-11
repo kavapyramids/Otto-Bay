@@ -39,23 +39,23 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
   await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Rego')).toHaveValue('ZZ9')
 })
 
-test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow', async ({ page }) => {
+test('Eyad sets a car on hold, Rosie marks it sold, and the car list by status follows', async ({ page }) => {
   await preferDrawnMap(page)
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
-  // Phase 30: the counts sit in the Key fold, closed until someone opens it.
-  await page.getByRole('heading', { name: 'Key' }).click()
-  const counts = page.getByRole('list', { name: 'Cars in each yard' })
-  await expect(counts).toBeVisible()
-  await expect(counts).toContainText('Moorhouse: 3 ready, 3 need a groom, 1 sold, awaiting pickup')
+  // Phase 31: the list beside the map is by status, so a car moves section when its status changes.
+  const section = (title: string) => page.getByRole('region', { name: new RegExp(`^${title}, \\d+ cars?$`) })
+  await expect(section('Needs groom').getByRole('link', { name: /^GBA202/ })).toBeVisible()
+  await expect(section('On hold')).toHaveCount(0)
 
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   const status = page.getByRole('group', { name: 'Status of GBA202' })
   await status.getByRole('button', { name: 'On hold' }).click()
   await expect(status.getByRole('button', { name: 'On hold' })).toHaveAttribute('aria-pressed', 'true')
-  await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 1 sold, awaiting pickup, 1 on hold')
+  await expect(section('On hold').getByRole('link', { name: /^GBA202/ })).toBeVisible()
+  await expect(section('Needs groom').getByRole('link', { name: /^GBA202/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, On hold' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
@@ -66,11 +66,9 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the yard counts follow',
   const rosieStatus = page.getByRole('group', { name: 'Status of GBA202' })
   await rosieStatus.getByRole('button', { name: 'Sold' }).click()
   await expect(rosieStatus.getByRole('button', { name: 'Sold' })).toHaveAttribute('aria-pressed', 'true')
-  // Each person's Key fold remembers its own state, so Rosie closes the pop-up and opens hers.
   await page.keyboard.press('Escape')
-  await page.getByRole('heading', { name: 'Key' }).click()
-  await expect(counts).toBeVisible()
-  await expect(counts).toContainText('Moorhouse: 3 ready, 2 need a groom, 2 sold, awaiting pickup')
+  await expect(section('Sold, awaiting pickup').getByRole('link', { name: /^GBA202/ })).toBeVisible()
+  await expect(section('On hold')).toHaveCount(0)
 })
 
 test('Eyad hears about a new job from another tab; Rosie hears when it starts and finishes, and the car turns Ready', async ({ context }) => {
