@@ -148,7 +148,7 @@ describe('sample data (what a reset sets up)', () => {
     expect(Math.min(...old.map(daysAgo))).toBeGreaterThanOrEqual(6)
     expect(Math.max(...old.map(daysAgo))).toBeLessThanOrEqual(61)
     expect(new Set(old.map((t) => t.assignedTo))).toEqual(new Set(['eyad', 'charlie']))
-    expect(old.some((t) => t.flagged && t.finishNote)).toBe(true)
+    expect(old.some((t) => t.flagged)).toBe(false) // the Office board lists every flagged job
     for (const t of old) {
       expect(t.status).toBe('done')
       expect(Date.parse(t.createdAt)).toBeLessThan(Date.parse(t.startedAt!))
