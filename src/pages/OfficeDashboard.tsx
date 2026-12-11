@@ -222,8 +222,7 @@ export default function OfficeDashboard() {
     }
   }
 
-
-  // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer), then Cancel.
+  // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer). Cancel job is in the pop-up.
   const release = (t: Task, to: string | null, message: string) => doAndSay((store) => store.releaseTask(me.id, t.id, to), message, t.id)
   const currentActions = (t: Task) =>
     canRelease(me) &&
