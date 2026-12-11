@@ -42,7 +42,7 @@ All the maths is in `src/domain/reports.ts` (`buildReport`), pure and tested fir
 ### Data and cost
 
 - **Live (Supabase):** no change. The store already loads **every task row** (`tasks` select with no date filter, under the "signed in can read" policy), so 30 days and the 30 days before cost nothing extra. The page no longer reads the log at all (only "sorted it myself" did). The ceiling is the existing one: when the tasks table grows past a few thousand rows the load should be cut to recent jobs.
-- **Demo:** the sample data migration (and so the test copy) keeps its one week. The demo store alone adds `olderHistory()` (in `seed.ts`): several hundred finished jobs (more than 250; a test checks it) from 7 to 60 days ago for Eyad and Charlie, made the same way every time from a fixed seed (busier on weekdays, light on Saturday, nearly none on Sunday, about one in three with a Done by, a few flagged). Seeding that history on the test copy or live would need a migration, so it was not done. A browser that already has demo data sees it after Reset demo data.
+- **Demo:** the sample data migration (and so the test copy) keeps its one week. The demo store alone adds `olderHistory()` (in `seed.ts`): several hundred finished jobs (more than 250; a test checks it) from 7 to 60 days ago for Eyad and Charlie, made the same way every time from a fixed seed (busier on weekdays, light on Saturday, nearly none on Sunday, about one in three with a Done by, none flagged, because the Office board lists every flagged job). Seeding that history on the test copy or live would need a migration, so it was not done. A browser that already has demo data sees it after Reset demo data.
 
 ### Who can see it
 

@@ -164,8 +164,6 @@ function historyTask([days, at, wait, work, type, priority, createdBy, rego, due
 
 /** How far back the demo's older history goes: the 30-day report and the 30 days before it. */
 const OLDER_HISTORY_DAYS = 60
-/** The few flag notes the older history uses, so the report's problem list has something in every range. */
-const OLD_FLAGS = ['Stain on the back seat.', 'Car not where the map says. It was in row 1.', 'Key fob battery flat, swapped at reception.', 'Small chip in the windscreen, already there.']
 const ASKERS = ['rj', 'tracy', 'rosie', 'martin', 'tama', 'kiz', 'jean']
 const OLD_TYPES: TaskType[] = ['Groom car', 'Groom car', 'Groom car', 'Move to storage yard', 'Customer pickup prep', 'Drop off for work', 'Airport pickup', 'Other']
 const OLD_PRIORITIES: (Priority | null)[] = ['high', 'medium', null, null, null, 'low', 'low', 'medium', 'high', null]
@@ -173,7 +171,7 @@ const OLD_PRIORITIES: (Priority | null)[] = ['high', 'medium', null, null, null,
 /**
  * Demo only (not in the sample data migration, which keeps its one week): finished jobs from 7 to 60 days ago for Eyad and
  * Charlie, so the 30-day report and its period before have something believable to show. Made the same way every time
- * from a fixed seed: busier on weekdays, light on Saturday, nearly none on Sunday.
+ * from a fixed seed, with no flags (the Office board lists every flagged job, so older ones would crowd it): busier on weekdays, light on Saturday, nearly none on Sunday.
  */
 export function olderHistory(now: Date): Task[] {
   let seed = 32
@@ -191,8 +189,7 @@ export function olderHistory(now: Date): Task[] {
       const work = 20 + next(28)
       const at = `${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')}`
       const due = next(3) === 0 ? wait + work + next(45) - 8 : null
-      const flagged = next(30) === 0
-      const row: HistoryRow = [days, at, wait, work, OLD_TYPES[next(OLD_TYPES.length)], OLD_PRIORITIES[next(OLD_PRIORITIES.length)], ASKERS[next(ASKERS.length)], CARS[next(CARS.length)].rego, due, flagged ? OLD_FLAGS[next(OLD_FLAGS.length)] : null]
+      const row: HistoryRow = [days, at, wait, work, OLD_TYPES[next(OLD_TYPES.length)], OLD_PRIORITIES[next(OLD_PRIORITIES.length)], ASKERS[next(ASKERS.length)], CARS[next(CARS.length)].rego, due, null]
       tasks.push({ ...historyTask(row, next(5) < 3 ? 'eyad' : 'charlie', now), id: `old-${days}-${n}` })
       clock = Math.min(clock + 30 + next(40), 16 * 60 + 40)
     }
