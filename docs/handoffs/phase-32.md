@@ -6,7 +6,7 @@ Karlos approved a mock-up for five pages on 11 Dec 2026. They are built one at a
 
 1. **Reports** (this report covers it; done, see below)
 2. **Office** (done, see "Page 2: Office" below)
-3. My jobs
+3. **My jobs** (done, see "Page 3: My jobs" below)
 4. Calendar on a phone
 5. Map side panel
 
@@ -106,3 +106,35 @@ Differs, on purpose:
 
 - Unit: `reports.test.ts` (the ring, yesterday's on-time count), `lanes.test.ts` (the day counts, words and segments), `TodayStrip.test.tsx` (ring, tiles, the chart button), `OfficeDashboard.test.tsx` (day bar, Now before Up next with the teal edge, Needs a look, the ring's name).
 - End to end: `e2e/office.spec.ts` (Needs a look in the right-hand order and remembered; the ring's count equals the cards on the board plus Done today; Eyad's day bar has one segment per job and matches its words; the day chart opens; no sideways scroll), `flow.spec.ts` and `helpers.ts` (Flagged renamed).
+
+Change (Karlos, 12 Dec 2026): **the tiles' comparison is shorter.** Under each Today so far tile it now reads "Yesterday 11 min", "Yesterday 4 of 5", or "Yesterday: none" with nothing to compare (`before` in `TodayStrip.tsx`). The comparison is unchanged: yesterday from midnight up to this time of day. An empty On time tile says "None" (it was "None yet" and wrapped on a phone); Average wait and Average job keep "None yet". Reports' tiles have their own wording (`minutesChange` in `reports.ts`) and are untouched. Review tidy-up: Office builds yesterday's report with `useMemo` (on a change to the tasks, staff or the 30-second clock), not on every render.
+
+Review question, checked and left alone: **can a done job have no start time?** No. `finish_task` (latest in `20261203000100_admin_role.sql`) finishes only a job that is `in_progress` and the caller's; every write that makes a job `in_progress` (`start_task`, `claim_task`, latest in `20261205000000_booked_jobs.sql` and `20261215000000_admin_actions_hidden.sql`) sets `started_at = now()` in the same update, and `release_task` puts a job back to `queued` with no start time. Signed-in people can only read `tasks` (no insert or update policy). The sample data and `seed.ts` give every done job a start. The demo store finishes through the same `finishTask` rule in `domain/queue.ts`. So `todaySummary`'s ring and the job chart / yesterday's on-time count (`todayJobs` / `doneSince`) always count the same done jobs; only a hand-written SQL row could split them, and there is no database check for that.
+
+## Page 3: My jobs
+
+### What was built
+
+- **The Now panel** (`components/NowCard.tsx`): while the groomer has a job on the go it is the inverted panel (`bg-panel-inverse`, 12px corners), the same tokens as the Reports headline panel: "Now" as the section heading with the priority chip, the job type large, the rego plate (2px edge in the panel's ink) and the car with its icon, where it is with a **Show on map** link (to `/yards?car=REGO`, a 44px target), "On it for 25 min" from the start time, the Start by / Done by line and its countdown in the panel's amber or red when one is set, the job's details under a rule, and one **Finish** button (52px, the panel's teal, `NOW_BUTTON`). The card keeps the job card's id, so focus still lands on it after I'm on it.
+- **Nothing on the go:** the next job is the usual big card with Start or I'm on it (no dark panel), or "Nothing waiting. Nice." when the queue is empty. The queue, lock, claim and permission rules are unchanged: the page still shows only `nowTask` and `upNext`, and the same store calls start, claim and finish.
+- **Your day** (`components/YourDay.tsx`) is a card with the shared `Ring` (76px): jobs done out of the day's total in the middle ("3, of 5"), "Your day" as its heading, "1 on the go, 2 waiting" and "Average job 31 min" (`dayLine` in `lib/dayLine.ts`). The ring's numbers come from `todayRing` in `domain/reports.ts` (the Office maths), fed with the groomer's own counts as before: done today, the one on the go, and everything waiting for them or Any groomer. The row of squares is gone.
+- **Layout kept:** phone order is Now, Your day, Up next, Done today, Recent activity. A laptop keeps the right-hand column: Done today, Your day, Recent activity (closed). Up next and Done today keep the Phase 31 cards.
+
+### Accessibility
+
+- Finish is a real button named "Finish", the only button on the panel. The ring is `role="img"` named "3 of 5 jobs done today", with the same figure visible. Show on map has the rego in its name for screen readers. The panel's text, chip and link use the inverted-panel tokens, which were checked for contrast with the Reports panel; the focus ring on the panel uses the panel's teal.
+
+### Matches the mock-up / differs
+
+Matches: the dark Now panel with the chip, big type, plate, car, Show on map, "On it for", the note under a rule and a full-width Finish; Your day as a ring with one line; Up next with the normal cards; Done today folded.
+
+Differs, on purpose:
+- "Typical job" is "Average job" (Karlos).
+- The panel is the inverted panel, so it is pale in Dark mode, as on Reports and as the mock-up's note says. It isn't a separate always-dark colour: no new token.
+- The panel adds the Start by / Done by line and its countdown when a job has one (the old card showed them); the mock-up's job had none.
+- Your day's line is "1 on the go, 1 waiting" then "Average job N min".
+
+### Tests
+
+- Unit: `YourDay.test.tsx` (the ring's name and figure, the words, an empty day), `GroomerDashboard.test.tsx` (the panel for a job on the go with "On it for" and Finish as its only button; a queued next job is a plain card with Start; the admin's average), `TodayStrip.test.tsx` (the shorter tile words, On time's "None").
+- End to end: `e2e/my-jobs.spec.ts` (Your day's ring and words; after I'm on it the Now panel shows "On it for" and Finish, focus on it, no sideways scroll), `e2e/office.spec.ts` (the tile words).

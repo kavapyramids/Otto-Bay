@@ -1,23 +1,25 @@
+import { useId } from 'react'
+import { todayRing } from '../domain/reports.ts'
 import { dayLine, type DayCounts } from '../lib/dayLine.ts'
-import { SQUARE } from '../lib/status.ts'
+import Ring from './charts/Ring.tsx'
 
-/** A square per job: solid done, hatched on the go, outlined waiting (the same marks as Today so far on the office page). */
-export default function YourDay(counts: DayCounts) {
-  const squares = [
-    ...Array.from({ length: counts.done }, () => 'done' as const),
-    ...Array.from({ length: counts.onTheGo }, () => 'on_the_go' as const),
-    ...Array.from({ length: counts.waiting }, () => 'waiting' as const),
-  ]
+/** Your day on My jobs (Phase 32): a ring of jobs done out of the day (the same maths as Office's Today so far) and the rest in words. */
+export default function YourDay({ className = '', ...counts }: DayCounts & { className?: string }) {
+  const id = useId()
+  const ring = todayRing(counts)
+  const [open, average] = dayLine(counts)
   return (
-    <div className="grid gap-2">
-      {squares.length > 0 && (
-        <span aria-hidden className="flex flex-wrap gap-1">
-          {squares.map((s, i) => (
-            <span key={i} className={`size-[22px] rounded-sm ${SQUARE[s]}`} />
-          ))}
-        </span>
-      )}
-      <p className="text-sm">{dayLine(counts)}</p>
-    </div>
+    <section aria-labelledby={id} className={`flex items-center gap-4 rounded-lg border border-line bg-surface p-4 ${className}`}>
+      <div role="img" aria-label={`${ring.done} of ${ring.total} jobs done today`}>
+        <Ring percent={ring.percent} size={76} label={String(ring.done)} sub={`of ${ring.total}`} />
+      </div>
+      <div className="grid gap-0.5">
+        <h2 id={id} className="font-display text-xl font-bold">
+          Your day
+        </h2>
+        <p>{open}</p>
+        {average && <p className="text-sm text-ink-muted">{average}</p>}
+      </div>
+    </section>
   )
 }
