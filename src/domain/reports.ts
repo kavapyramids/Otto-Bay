@@ -135,6 +135,9 @@ export interface Report {
   /** Whole percent finished by their Done by time, or null when no job had one. */
   onTimeShare: number | null
   prevOnTimeShare: number | null
+  /** The on-time count for the period before (yesterday by this time, for Today), for the Office tile. */
+  prevOnTime: number
+  prevOnTimeOf: number
   series: Series[]
   buckets: Bucket[]
   /** Jobs started and finished in each hour, 8 am to 6 pm only (a job outside it is left out of the chart, not the totals). */
@@ -258,6 +261,8 @@ export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, n
     onTimeOf: withDoneBy(done).length,
     onTimeShare: share(onTimeCount(done), withDoneBy(done).length),
     prevOnTimeShare: share(onTimeCount(prev), withDoneBy(prev).length),
+    prevOnTime: onTimeCount(prev),
+    prevOnTimeOf: withDoneBy(prev).length,
     series,
     buckets,
     hours,
@@ -328,6 +333,12 @@ export function todayJobs(tasks: Task[], staff: Staff[], now: Date, viewer?: Sta
 /** How many of these done jobs, and the average minutes from Start to Finish (jobs with no start time count but don't average). */
 export function jobStats(done: Task[]): { jobsDone: number; avgJobMin: number | null } {
   return { jobsDone: done.length, avgJobMin: average(done.filter((t) => t.startedAt).map((t) => minutes(t.startedAt!, t.finishedAt!))) }
+}
+
+/** The Office ring (Phase 32): jobs done out of today's total (done, on the go and waiting), and the whole percent done (null with no jobs). */
+export function todayRing({ done, onTheGo, waiting }: Pick<TodaySummary, 'done' | 'onTheGo' | 'waiting'>): { done: number; total: number; percent: number | null } {
+  const total = done + onTheGo + waiting
+  return { done, total, percent: share(done, total) }
 }
 
 export function todaySummary(tasks: Task[], staff: Staff[], now: Date): TodaySummary {

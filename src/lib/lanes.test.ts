@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { Staff } from '../domain/types.ts'
-import { MARKER, boardLanes, laneLine } from './lanes.ts'
+import { MARKER, boardLanes, daySegments, laneDay, laneLine } from './lanes.ts'
 
 const off = (id: string): Staff[] => STAFF.map((s) => (s.id === id ? { ...s, shiftStatus: 'off' as const } : s))
 
@@ -37,6 +37,33 @@ describe('boardLanes', () => {
   })
 })
 
+describe("a groomer's day bar (Phase 32)", () => {
+  const go = makeTask({ id: 'go', status: 'in_progress', assignedTo: 'eyad', startedAt: '2026-11-21T00:00:00Z' })
+  const w1 = makeTask({ id: 'w1', status: 'queued', assignedTo: 'eyad' })
+  const w2 = makeTask({ id: 'w2', status: 'queued', assignedTo: 'charlie' })
+  const shared = makeTask({ id: 's', status: 'queued', assignedTo: null })
+  const lanes = boardLanes(STAFF, [go, w1, w2, shared])
+  const lane = (name: string) => lanes.find((l) => l.name === name)!
+
+  it('counts done (given), on the go and waiting from the lane', () => {
+    expect(laneDay(lane('Eyad'), 3)).toEqual({ done: 3, onTheGo: 1, waiting: 1 })
+    expect(laneDay(lane('Charlie'), 0)).toEqual({ done: 0, onTheGo: 0, waiting: 1 })
+    expect(laneDay(lane('Any groomer'), 0)).toEqual({ done: 0, onTheGo: 0, waiting: 1 })
+  })
+
+  it('says the day in words, leaving out what is zero', () => {
+    expect(laneLine(lane('Eyad'), laneDay(lane('Eyad'), 3))).toBe('3 done, 1 on the go, 1 waiting')
+    expect(laneLine(lane('Charlie'), { done: 3, onTheGo: 0, waiting: 2 })).toBe('3 done, 2 waiting')
+    expect(laneLine(lane('Charlie'), { done: 0, onTheGo: 0, waiting: 0 })).toBe('Nothing yet today')
+    expect(laneLine(lane('Any groomer'), laneDay(lane('Any groomer'), 0))).toBe('1 waiting. The first free groomer takes it.')
+  })
+
+  it('one segment per job: done first, then on the go, then waiting', () => {
+    expect(daySegments({ done: 2, onTheGo: 1, waiting: 2 })).toEqual(['done', 'done', 'on_the_go', 'waiting', 'waiting'])
+    expect(daySegments({ done: 0, onTheGo: 0, waiting: 0 })).toEqual([])
+  })
+})
+
 describe('MARKER', () => {
   it('shows Busy in the brand teal: being on a job is normal, so it never uses the alert red', () => {
     expect(MARKER.busy).toEqual({ dot: 'bg-brand', text: 'text-brand-text' })
@@ -52,7 +79,8 @@ describe('booked jobs on the board (Phase 14)', () => {
   it('leaves a future-day job out of every lane, and counts only live ones', () => {
     const lanes = boardLanes(STAFF, [later, today, now], NOW)
     expect(lanes.find((l) => l.name === 'Any groomer')?.queued).toEqual([])
-    expect(laneLine(lanes.find((l) => l.name === 'Any groomer')!, 0, null)).toBe('Nothing waiting for any groomer.')
+    const any = lanes.find((l) => l.name === 'Any groomer')!
+    expect(laneLine(any, laneDay(any, 0))).toBe('Nothing waiting for any groomer.')
     expect(lanes.find((l) => l.name === 'Eyad')?.queued.map((t) => t.id).sort()).toEqual(['now', 'today'])
   })
 

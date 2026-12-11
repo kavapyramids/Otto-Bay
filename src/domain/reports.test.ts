@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
-import { buildReport, rangeStart, reportGroomers, todayJobs, todaySummary } from './reports.ts'
+import { buildReport, rangeStart, reportGroomers, todayJobs, todayRing, todaySummary } from './reports.ts'
 import type { Staff, Task } from './types.ts'
 
 // Wednesday 25 Nov 2026, 2pm local time.
@@ -272,6 +272,25 @@ describe('today at the yard (Phase 9)', () => {
 
   it('an empty day is all zeros', () => {
     expect(todaySummary([], STAFF, NOW)).toMatchObject({ done: 0, onTheGo: 0, waiting: 0, avgWaitMin: null, avgJobMin: null, onTime: 0, onTimeOf: 0 })
+  })
+
+  it("the Office ring (Phase 32): jobs done out of today's total (done, on the go and waiting), the same jobs as the chart rows", () => {
+    expect(todayRing(todaySummary(tasks, STAFF, NOW))).toEqual({ done: 3, total: 6, percent: 50 })
+    expect(todayRing(todaySummary(tasks, STAFF, NOW)).total).toBe(todayJobs(tasks, STAFF, NOW).length)
+    expect(todayRing(todaySummary([], STAFF, NOW))).toEqual({ done: 0, total: 0, percent: null })
+    // Rounded to a whole percent: 1 of 3 is 33.
+    expect(todayRing({ ...todaySummary([], STAFF, NOW), done: 1, waiting: 2 })).toEqual({ done: 1, total: 3, percent: 33 })
+  })
+
+  it("the Office tiles compare with yesterday by this time: averages and the on-time count (Phase 32)", () => {
+    const by = (s: string) => new Date(s).toISOString()
+    const day = [
+      ...tasks,
+      done('2026-11-24T08:00:00', 5, 25, { id: 'y-on', doneBy: by('2026-11-24T09:00:00') }), // on time
+      done('2026-11-24T10:00:00', 5, 25, { id: 'y-late', doneBy: by('2026-11-24T10:10:00') }), // late
+      done('2026-11-24T15:00:00', 5, 25, { id: 'y-after', doneBy: by('2026-11-24T16:00:00') }), // after 2 pm yesterday: not counted
+    ]
+    expect(buildReport(day, STAFF, 'today', NOW)).toMatchObject({ onTime: 1, onTimeOf: 2, prevOnTime: 1, prevOnTimeOf: 2, prevAvgWaitMin: 5, prevAvgJobMin: 25 })
   })
 
   it('chart rows: asked order, rego or type, who it is for, status and minutes late', () => {
