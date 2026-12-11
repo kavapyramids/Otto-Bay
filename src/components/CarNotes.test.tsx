@@ -457,7 +457,8 @@ describe('CarNotes', () => {
   it('says when the list could not load', async () => {
     const user = userEvent.setup()
     const { store } = setup()
-    await screen.findByRole('button', { name: 'Add a note' })
+    // The first load must be done, or it takes the refusal meant for the reload after Save.
+    await screen.findByText('No notes for this car.')
     store.carNotesFor.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
     await user.click(screen.getByRole('button', { name: 'Add a note' }))
     await user.type(screen.getByLabelText('Note'), 'Dent')
