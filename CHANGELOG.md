@@ -15,6 +15,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **New tokens:** groomer chart colours `series-1` (teal), `series-2` (violet), `series-3` (pink) and `series-other` (grey), with an inverted-panel set, Light and Dark; `radius-lg` (12px) for page-level cards. Headings in sentence case.
 - **Demo only:** 7 to 60 days of older finished jobs, so the 30-day report and the 30 days before it aren't empty. The sample data migration and the test copy keep their one week.
 - No migration, no Edge Function change; who can open Reports is unchanged (Tracy, RJ and the admin).
+- "When work happens": the "Started" and "Finished" captions and the busiest-hour counts now have their own rows, so a tall first-hour bar no longer runs into a caption.
+- `vercel.json` gets `"git": { "deploymentEnabled": false }` so Vercel stops building every pushed branch. Untested against the by-hand production deploy; remove it if that deploy is refused.
 
 ### Phase 31: the tidy batch (in progress, 11 Dec 2026; local branch `phase-31`, not pushed)
 - **Office cards are slimmer:** the location is plain text, and the asker and "Done by" lines are gone (My jobs gets the same slimmer card).

@@ -64,3 +64,5 @@ Differs, on purpose:
 
 - Unit: `src/domain/reports.test.ts` (rewritten for the new report), `src/components/charts/chartKit.test.ts`, `src/data/demoStore.test.ts` (the older demo history).
 - End to end: `e2e/reports.spec.ts` (default range, 30 days remembered after a reload, Today by the hour, the groomer filter, chart names and tables, a flagged rego opens the map, sales sent back to Office, no sideways scroll on both projects); `e2e/flow.spec.ts` updated for the new controls.
+
+Touch-up: the hours chart's captions and busiest-hour counts have their own rows (`hoursLayout` in `chartKit.ts`, with a layout test). `vercel.json` now has `"git": { "deploymentEnabled": false }` to stop Vercel building every pushed branch; it is untested against the by-hand production deploy, so remove it if that deploy is refused.
