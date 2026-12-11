@@ -2,9 +2,10 @@ import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import CarIcon from '../components/CarIcon.tsx'
 import PageHead from '../components/PageHead.tsx'
+import { StatusTag } from '../components/CarStatus.tsx'
 import { PLATE } from '../components/TaskCard.tsx'
 import YardMap from '../components/YardMap.tsx'
-import { readyCars } from '../domain/cars.ts'
+import { readyCars, shownStatus } from '../domain/cars.ts'
 import { carPlace } from '../lib/slots.ts'
 import type { Car } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
@@ -22,8 +23,8 @@ export default function Yards() {
   )
 }
 
-/** One car row that opens the car on the map: plate, where it is, and its colour and make. */
-function CarRow({ car }: { car: Car }) {
+/** One car row that opens the car on the map: plate, where it is, its colour and make, and (`status`) its status. */
+function CarRow({ car, status }: { car: Car; status?: boolean }) {
   const { state } = useApp()
   return (
     <li>
@@ -41,6 +42,7 @@ function CarRow({ car }: { car: Car }) {
             <CarIcon car={car} size={20} decorative />
             {car.colour} {car.make}
           </span>
+          {status && <StatusTag status={shownStatus(car, state.tasks)} />}
         </span>
         <ChevronRight className="size-5 shrink-0 text-ink-muted" aria-hidden />
       </Link>
@@ -49,7 +51,7 @@ function CarRow({ car }: { car: Car }) {
 }
 
 /** A labelled card of car rows ("Ready, 3 cars"); `empty` is the line shown when there are none. */
-function CarList({ id, title, cars, empty }: { id: string; title: string; cars: Car[]; empty?: string }) {
+function CarList({ id, title, cars, empty, status }: { id: string; title: string; cars: Car[]; empty?: string; status?: boolean }) {
   if (!cars.length && !empty) return null
   return (
     <section aria-labelledby={id} className="space-y-2">
@@ -59,7 +61,7 @@ function CarList({ id, title, cars, empty }: { id: string; title: string; cars: 
       {cars.length ? (
         <ul className="divide-y divide-line rounded-md border border-line bg-surface">
           {cars.map((c) => (
-            <CarRow key={c.rego} car={c} />
+            <CarRow key={c.rego} car={c} status={status} />
           ))}
         </ul>
       ) : (
@@ -77,7 +79,8 @@ function CarLists() {
   return (
     <div className="space-y-6">
       <CarList id="ready-heading" title="Ready" cars={parked} empty="No cars ready yet." />
-      <CarList id="unparked-heading" title="Not in a yard" cars={unparked} />
+      {/* Ready rows are all Ready; a car not in a yard could be anything, so its status shows. */}
+      <CarList id="unparked-heading" title="Not in a yard" cars={unparked} status />
     </div>
   )
 }

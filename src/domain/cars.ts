@@ -64,7 +64,10 @@ export function bayCountLine(slots: Slot[], cars: Car[]): string {
  */
 export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom' || car.status === 'on_hold'
 
-/** The office's "Ready cars": yard by yard in map order, then by bay (M1-2 before M1-10), cars not in a yard last. */
+/**
+ * Ready cars: yard by yard in map order, then by bay (M1-2 before M1-10); cars not in a yard sort last. The Map page's
+ * Ready list leaves those out (they are in its Not in a yard list).
+ */
 export function readyCars(cars: Car[], tasks: Task[], yards: Yard[]): Car[] {
   const yardOrder = (c: Car) => (c.yardId === null ? yards.length : yards.findIndex((y) => y.id === c.yardId))
   return cars

@@ -42,4 +42,11 @@ describe('the Map page car lists', () => {
     expect(screen.getAllByRole('link', { name: /GBZ900/ })).toHaveLength(1)
     expect(screen.getAllByRole('link', { name: /GBA101/ })).toHaveLength(1)
   })
+
+  it('shows each Not in a yard car\'s status, word and icon', async () => {
+    show()
+    const away = await screen.findByRole('region', { name: /^Not in a yard, / })
+    expect(within(away).getByRole('link', { name: /GBZ900/ }).textContent).toContain('Ready')
+    expect(within(within(away).getByRole('link', { name: /GBZ900/ })).getByText('Ready').querySelector('svg')).toBeTruthy()
+  })
 })
