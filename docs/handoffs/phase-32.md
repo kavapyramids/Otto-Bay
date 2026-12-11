@@ -122,7 +122,7 @@ Review question, checked and left alone: **can a done job have no start time?** 
 
 ### Accessibility
 
-- Finish is a real button named "Finish", the only button on the panel. The ring is `role="img"` named "3 of 5 jobs done today", with the same figure visible. Show on map has the rego in its name for screen readers. The panel's text, chip and link use the inverted-panel tokens, which were checked for contrast with the Reports panel; the focus ring on the panel uses the panel's teal.
+- Finish is a real button named "Finish", the only button on the panel. The ring is `role="img"` named "3 of 5 jobs done today", with the same figure visible. Show on map has the rego in its name for screen readers. The panel's text and link use the inverted-panel tokens already used for text on the Reports panel (not measured again here); the focus ring on the panel uses the panel's teal.
 
 ### Matches the mock-up / differs
 
