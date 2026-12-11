@@ -104,11 +104,21 @@ describe('Calendar (Phase 26: the month grid)', () => {
     expect(within(hours).getByText('8 am')).toBeTruthy()
     expect(within(hours).getByText('5 pm')).toBeTruthy()
     expect(within(hours).getByText('Now 1:00 pm')).toBeTruthy()
+    // The first row is 8 am, and 8 am to 5 pm is drawn in full: no inner scroll box.
+    expect(hours.querySelector('[data-hour]')?.getAttribute('data-hour')).toBe('8')
+    expect(hours.className).not.toContain('overflow-y-auto')
     // An empty later day: the hours, no Now line.
     await tap(user, later)
     expect(screen.getByText('Nothing booked for this day.')).toBeTruthy()
     expect(within(screen.getByRole('region', { name: 'By the hour' })).getByText('8 am')).toBeTruthy()
     expect(screen.queryByText(/^Now /)).toBeNull()
+  })
+
+  it('scrolls the hours only when a job runs outside 8 am to 5 pm', async () => {
+    await setup('rj', [makeTask({ id: 'late', rego: 'GBA404', scheduledFor: today, startBy: yardAt(today, '19:30') })])
+    const hours = screen.getByRole('region', { name: 'By the hour' })
+    expect(hours.className).toContain('overflow-y-auto')
+    expect(within(hours).getByText('7 pm')).toBeTruthy()
   })
 
   it('opens on the day in the address, and falls back to today for a day that is not bookable', async () => {

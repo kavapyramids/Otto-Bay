@@ -204,6 +204,11 @@ test('a manager opening the Calendar sees today\'s timeline (hours and the Now l
   const hours = page.getByRole('region', { name: 'By the hour' })
   await expect(hours).toBeVisible()
   await expect(hours.getByText(/^Now /)).toBeVisible()
+  // 8 am is the first row, at the top of the box, and 5 pm is in it with nothing to scroll (the box grows instead).
+  await expect(hours.locator('[data-hour]').first()).toHaveAttribute('data-hour', '8')
+  await expect(hours.getByText('8 am', { exact: true })).toBeVisible()
+  await expect(hours.getByText('5 pm', { exact: true })).toBeVisible()
+  expect(await hours.evaluate((el) => [el.scrollTop, el.scrollHeight <= el.clientHeight])).toEqual([0, true])
   const gridBox = (await page.getByRole('grid').boundingBox())!
   const hoursBox = (await hours.boundingBox())!
   if ((page.viewportSize()?.width ?? 0) >= 1024) expect(hoursBox.x).toBeGreaterThan(gridBox.x + gridBox.width - 1)

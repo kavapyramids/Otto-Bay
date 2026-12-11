@@ -2,7 +2,7 @@ import { memo } from 'react'
 import { bodyTypeOf, type CarShape } from '../domain/bodyType.ts'
 import type { Car } from '../domain/types.ts'
 import { carIconName, CAR_ICON_ASPECT } from '../lib/carIcon.ts'
-import { paint, softPaint } from '../lib/paint.ts'
+import { paint, softIconPaint } from '../lib/paint.ts'
 
 /** The icon's drawing box: side view, nose to the right. Width over height. */
 const BOX = { x: 0, y: 3, w: 48, h: 20 }
@@ -80,12 +80,12 @@ interface CarIconProps {
   className?: string
 }
 
-/** A small drawn side view of the car's body type, filled with its paint, softened as on the map (`softPaint`). Seven shapes: six body types and a neutral one. */
+/** A small drawn side view of the car's body type, filled with its paint, softened toward the card (`softIconPaint`, lighter than the map's). Seven shapes: six body types and a neutral one. */
 function CarIcon({ car, size = 20, decorative = false, edge = 'var(--color-ink)', className }: CarIconProps) {
   const type = bodyTypeOf(car)
   const shape = SHAPES[type]
-  // The same softened paint as the map's car, set through style as the map does.
-  const fill = softPaint(paint(car.colour).fill)
+  // A light tint of the paint on the card, set through style so the theme's --color-line applies.
+  const fill = softIconPaint(paint(car.colour).fill)
   const [front, rear] = shape.axles ?? [11, 37]
   const wheel = (cx: number) => (
     <g key={cx}>

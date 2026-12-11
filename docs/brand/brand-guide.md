@@ -84,7 +84,7 @@ Meaning is still never by colour alone: selection is a fill, today a thick ring,
 
 ## Yard map lots
 
-The yard map is drawn on a lot that contrasts with the page, in the same drawing language both ways: slab with a little grain, worn painted bay lines, wheel stops, big painted bay numbers on free bays, cars seen from above in their own paint, softened to one shared strength (`CAR_PAINT_MIX`, 46%, the rest `lot-slab`; the small car icons on cards, lists, search and pickers use the same `softPaint`, so a car is the same colour everywhere in a theme), with the rego on them in a halo, a status disc, a teal ring (with a halo) on the selected bay and a pin on a car with the signed-in groomer's open job.
+The yard map is drawn on a lot that contrasts with the page, in the same drawing language both ways: slab with a little grain, worn painted bay lines, wheel stops, big painted bay numbers on free bays, cars seen from above in their own paint, softened to one shared strength (`CAR_PAINT_MIX`, 46%, the rest `lot-slab`; the small car icons on cards, lists, search and pickers use the same strength mixed into `--color-line` instead of the lot (`softIconPaint`), a light tint of the paint in Light and a soft tone in Dark, so they sit lighter on a card), with the rego on them in a halo, a status disc, a teal ring (with a halo) on the selected bay and a pin on a car with the signed-in groomer's open job.
 
 - **Light mode shows the dark asphalt lot, dark mode shows the pale concrete lot.** The texture is decoration only (it is hidden in forced-colours mode); nothing on the map depends on it.
 - The colours are `--lot-*` custom properties in `src/index.css`, switched by `data-theme` like the other tokens. They are map-only: never use them outside the map.

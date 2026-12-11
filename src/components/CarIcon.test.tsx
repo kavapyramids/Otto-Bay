@@ -2,7 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { BODY_TYPES } from '../domain/bodyType.ts'
-import { paint, softPaint } from '../lib/paint.ts'
+import { paint, softIconPaint } from '../lib/paint.ts'
 import { carIconName } from '../lib/carIcon.ts'
 import CarIcon from './CarIcon.tsx'
 
@@ -39,10 +39,10 @@ describe('CarIcon', () => {
     expect(svg.hasAttribute('aria-label')).toBe(false)
   })
 
-  it("fills the body with the car's paint softened exactly as on the map (no raw paint), and takes its size from the height", () => {
+  it("fills the body with the car's paint softened toward the card, not the lot (no raw paint), and takes its size from the height", () => {
     const { container } = render(<CarIcon car={car({ colour: 'Red' })} size={30} />)
     const body = container.querySelector('path')!
-    expect(body.style.fill).toBe(softPaint(paint('Red').fill))
+    expect(body.style.fill).toBe(softIconPaint(paint('Red').fill))
     expect(body.hasAttribute('fill')).toBe(false)
     expect(container.querySelector('svg')!.getAttribute('height')).toBe('30')
   })
