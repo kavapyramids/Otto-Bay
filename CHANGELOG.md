@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Office cards are slimmer:** the location is plain text, and the asker and "Done by" lines are gone (My jobs gets the same slimmer card).
 - **A card opens a pop-up:** tap any Office card (up next, on the go, Done today, Flagged) for the full details: the car, where it is with Go to yard, who asked, who it is for or did it, the times, the note and the flags. The rego plate still goes straight to the map.
 - **Fewer buttons on waiting cards:** High, Med, Low, Edit and the three-dot menu (it only held Cancel job) moved into the pop-up, for the same people.
+- **Review fixes:** the job chart no longer draws a sliver for a bar that only touches 8 am or 6 pm, its Now label clears the hour labels, cars in an unknown yard sort last, and the Calendar's hours box is now the only thing that scrolls on a laptop.
 - **Today so far chart:** always 8 am to 6 pm; a bar past either edge is cut off there.
 - **Change-job form:** Day and Time no longer say "(optional)".
 - **Map:** the key is a plain row under the map (no fold, no per-yard car lines), and the list beside the map shows every car, By status (Ready first) or By location, remembered per person.

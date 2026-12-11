@@ -50,6 +50,14 @@ It held one thing: **Cancel job**, on waiting cards and on in-progress cards, fo
 - Calendar at 1280 wide: the day's box bottom lines up with the month; hour rows are equal on an empty day.
 - Unit: `chartRange.test.ts`, `TodayStrip.test.tsx`, `OfficeDashboard.test.tsx` ("the job pop-up"), `Office.saved.test.tsx`, `cars.test.ts` (`carGroups`), `Yards.test.tsx`, `YardMap.test.tsx`, `Calendar.test.tsx`. E2E: `office.spec.ts` (pop-up), `map-sort.spec.ts` (new), `flow.spec.ts`, `groomers.spec.ts`, `cars-and-alerts.spec.ts`, `calendar.spec.ts`.
 
+## Review follow-ups (after the first pass)
+
+- `clip()` drops a bar that only touches the 8 am or 6 pm edge (no 2 px sliver); a zero-length job inside the range is still drawn.
+- `carGroups`: a car in a yard that is not in the list sorts after the real yards, not before them.
+- Calendar on a laptop: the hours box is the only scroller (the day panel is `overflow-hidden`, the box keeps at least 10rem). Root cause: the box's `lg:overflow-y-auto` was written straight against a template placeholder, so Tailwind never made the class and only the panel scrolled; it now has a space after it. The scroll-to-first-job effect runs on every day, not only wide ones, and always targets the box.
+- Today so far: the Now label sits under the hour labels and the dashed line stops above them, so they no longer overlap.
+- Merged the two test-only fixes from `phase-30` (`CarNotes.test.tsx`).
+
 ## Not done
 
 - Reports with charts moves to Phase 32; the sign-in tidy to Phase 33.
