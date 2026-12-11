@@ -11,20 +11,21 @@ async function signInAs(page: Page, name: string) {
 const fold = (page: Page, title: string) => page.locator('details').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
 const isOpen = (page: Page, title: string) => fold(page, title).evaluate((el) => (el as HTMLDetailsElement).open)
 
-test("the Office page opens with Done today and Flagged open and Recent activity closed, and a person's choice is remembered after a reload", async ({ page }) => {
+test("the Office page opens with Done today and Needs a look open and Recent activity closed, and a person's choice is remembered after a reload", async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Tracy')
   await expect(page.getByRole('heading', { name: 'Office' })).toBeVisible()
 
-  // The right-hand column, top to bottom: Done today, Flagged, Recent activity. There is no Groomers section (people are added on the Staff page).
+  // The right-hand column, top to bottom: Done today, Needs a look (flagged jobs), Recent activity. There is no Groomers section (people are added on the Staff page).
   const titles = await page.locator('aside details h2').allTextContents()
-  expect(titles.map((t) => t.trim())).toEqual(['Done today', 'Flagged', 'Recent activity'])
+  expect(titles.map((t) => t.trim())).toEqual(['Done today', 'Needs a look', 'Recent activity'])
   expect(await isOpen(page, 'Done today')).toBe(true)
-  expect(await isOpen(page, 'Flagged')).toBe(true)
+  expect(await isOpen(page, 'Needs a look')).toBe(true)
   expect(await isOpen(page, 'Recent activity')).toBe(false)
   await expect(page.getByRole('heading', { name: 'Groomers', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Flagged', exact: true })).toHaveCount(0)
   // The job chart is a drop-down.
-  await expect(page.getByRole('button', { name: /Today so far/ })).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.getByRole('button', { name: 'Show the day chart' })).toHaveAttribute('aria-expanded', 'false')
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 
   await fold(page, 'Done today').locator('summary').first().click()
@@ -34,11 +35,42 @@ test("the Office page opens with Done today and Flagged open and Recent activity
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Office' })).toBeVisible()
   expect(await isOpen(page, 'Done today')).toBe(false)
-  expect(await isOpen(page, 'Flagged')).toBe(true)
+  expect(await isOpen(page, 'Needs a look')).toBe(true)
 
   // Someone else on the same device keeps their own choices.
   await signInAs(page, 'RJ')
   expect(await isOpen(page, 'Done today')).toBe(true)
+})
+
+test("Today so far (Phase 32): the ring counts the cards on the board and Done today, and each groomer has a day bar that says the same in words", async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Tracy')
+  await expect(page.getByRole('heading', { name: 'Office' })).toBeVisible()
+
+  const ring = page.getByRole('img', { name: /jobs done today$/ })
+  const [, done, total] = /^(\d+) of (\d+) jobs done today$/.exec((await ring.getAttribute('aria-label')) ?? '')!.map(Number)
+  // Cards on the board (folded columns on a phone are still on the page) and in Done today.
+  const onBoard = await page.getByRole('region', { name: 'Jobs by groomer' }).locator('article').count()
+  const doneCards = await fold(page, 'Done today').locator('article').count()
+  expect(total).toBeGreaterThan(0)
+  expect(done).toBe(doneCards)
+  expect(total).toBe(onBoard + doneCards)
+  await expect(page.getByRole('region', { name: 'Average wait' })).toContainText('By this time yesterday')
+  await expect(page.getByText(/Typical/)).toHaveCount(0)
+
+  // Eyad's day bar: one segment per job, and the same counts in words under it.
+  const eyad = await lane(page, 'Eyad')
+  const bar = eyad.getByRole('img', { name: /^Eyad's day: / })
+  await expect(bar).toBeVisible()
+  const words = ((await bar.getAttribute('aria-label')) ?? '').replace("Eyad's day: ", '')
+  await expect(eyad.getByText(words, { exact: true })).toBeVisible()
+  const jobs = [...words.matchAll(/(\d+) (done|on the go|waiting)/g)].reduce((n, m) => n + Number(m[1]), 0)
+  await expect(bar.locator('> span')).toHaveCount(jobs)
+
+  // The day chart opens from its button.
+  await page.getByRole('button', { name: 'Show the day chart' }).click()
+  await expect(page.getByRole('img', { name: /^Each job today/ })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
 
 test('Send a job opens a panel: Escape closes it, focus returns, and the sent message stays', async ({ page }) => {

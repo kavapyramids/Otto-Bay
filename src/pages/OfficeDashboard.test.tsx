@@ -203,3 +203,19 @@ describe('the job pop-up (Phase 31)', () => {
     expect(within(popup).queryByRole('button', { name: 'Edit' })).toBeNull()
   })
 })
+
+describe('the Phase 32 look', () => {
+  it("each groomer has a day bar, the job they are on sits first under Now, and flagged jobs are under Needs a look", async () => {
+    vi.stubGlobal('matchMedia', (q: string) => ({ matches: q.includes('min-width'), media: q, addEventListener: () => {}, removeEventListener: () => {} }))
+    open()
+    const charlie = await screen.findByRole('region', { name: 'Charlie' })
+    expect(within(charlie).getByRole('img', { name: "Charlie's day: 1 on the go" })).toBeTruthy()
+    const headings = within(charlie).getAllByRole('heading').map((h) => h.textContent)
+    expect(headings.indexOf('Now for Charlie')).toBeLessThan(headings.indexOf('Up next for Charlie (0)'))
+    expect(within(charlie).getByRole('article', { name: 'Groom car GBX999' }).className).toContain('border-l-brand')
+    expect(within(screen.getByRole('region', { name: 'Eyad' })).getByRole('img', { name: "Eyad's day: 1 waiting" })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Needs a look' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Flagged' })).toBeNull()
+    expect(screen.getByRole('img', { name: '0 of 2 jobs done today' })).toBeTruthy()
+  })
+})

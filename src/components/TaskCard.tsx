@@ -43,6 +43,8 @@ interface TaskCardProps {
   task: Task
   /** The groomer's Now card: bigger type and the urgency stripe. */
   big?: boolean
+  /** The job a groomer is on now, on the office board (Phase 32): a teal left edge marks it as the current one. */
+  current?: boolean
   /** In a named groomer's column, which already says who the job is for. */
   hideFor?: boolean
   /** The card's heading level: h3 under a page section, h4 inside the office board. */
@@ -52,7 +54,7 @@ interface TaskCardProps {
   children?: ReactNode
 }
 
-export default function TaskCard({ task, big = false, hideFor = false, heading: Heading = 'h3', onOpen, children }: TaskCardProps) {
+export default function TaskCard({ task, big = false, current = false, hideFor = false, heading: Heading = 'h3', onOpen, children }: TaskCardProps) {
   const { state, now } = useApp()
   const me = useMe()
   const { colour, label } = urgency(task, now)
@@ -66,7 +68,7 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
     <article
       id={jobCardId(task.id)}
       tabIndex={-1}
-      className={`rounded-md border border-line ${finished ? 'bg-surface' : style.card} ${big ? `border-l-4 ${style.stripe} p-4` : 'p-3'}${onOpen ? ' relative hover:border-ink' : ''}`}
+      className={`rounded-md border border-line ${finished ? 'bg-surface' : style.card} ${big ? `border-l-4 ${style.stripe} p-4` : current ? 'border-l-4 border-l-brand p-3' : 'p-3'}${onOpen ? ' relative hover:border-ink' : ''}`}
       aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Task } from '../domain/types.ts'
-import { MARKER, markerWord, type Lane } from '../lib/lanes.ts'
+import { MARKER, daySegments, laneLine, markerWord, type Lane, type LaneDay } from '../lib/lanes.ts'
+import { SQUARE } from '../lib/status.ts'
 
 function LaneMarker({ kind }: { kind: Lane['kind'] }) {
   if (kind === 'any') return null
@@ -13,25 +14,43 @@ function LaneMarker({ kind }: { kind: Lane['kind'] }) {
   )
 }
 
+/** A thin bar for the column's day, one segment per job: solid done, hatched on the go, outlined waiting (the Today strip's fills). */
+function DayBar({ name, day, words }: { name: string; day: LaneDay; words: string }) {
+  const segments = daySegments(day)
+  if (!segments.length) return null
+  return (
+    <span role="img" aria-label={`${name}'s day: ${words}`} className="flex gap-[3px] overflow-hidden">
+      {segments.map((s, i) => (
+        <span key={i} className={`h-[9px] max-w-[46px] min-w-[3px] flex-1 rounded-[2px] ${SQUARE[s]}`} />
+      ))}
+    </span>
+  )
+}
+
+const SUBHEAD = 'font-display text-sm font-semibold text-ink-muted'
+
 interface BoardLaneProps {
   lane: Lane
-  line: string
+  /** The column's day so far (laneDay): the bar and the line under the name. */
+  day: LaneDay
   /** A column on a laptop, with its own head; on a phone the Fold around it already shows the name. */
   column: boolean
   renderCurrent: (task: Task) => ReactNode
   renderQueued: (task: Task) => ReactNode
 }
 
-/** One column of the office board: their job in progress, then Up next in queue order. */
-export default function BoardLane({ lane, line, column, renderCurrent, renderQueued }: BoardLaneProps) {
+/** One column of the office board: the day bar, the job in progress under Now, then Up next in queue order. */
+export default function BoardLane({ lane, day, column, renderCurrent, renderQueued }: BoardLaneProps) {
+  const line = laneLine(lane, day)
   const head = (
-    <div className={column ? 'grid gap-1 rounded-md border border-line bg-surface p-3.5' : 'grid gap-1'}>
+    <div className={column ? 'grid gap-2 rounded-lg border border-line bg-surface px-4 py-3.5' : 'grid gap-2'}>
       <div className="flex items-center gap-2">
-        {column && <h3 className="min-w-0 truncate font-display text-[22px] leading-7 font-semibold">{lane.name}</h3>}
+        {column && <h3 className="min-w-0 truncate font-display text-[21px] leading-7 font-bold">{lane.name}</h3>}
         <span className={column ? 'ml-auto' : ''}>
           <LaneMarker kind={lane.kind} />
         </span>
       </div>
+      <DayBar name={lane.name} day={day} words={line} />
       <p className="text-sm text-ink-muted">{line}</p>
     </div>
   )
@@ -39,14 +58,19 @@ export default function BoardLane({ lane, line, column, renderCurrent, renderQue
     <section aria-label={lane.name} className="grid min-w-0 content-start gap-3">
       {head}
       {lane.current.length > 0 && (
-        <ul className="grid gap-3">
-          {lane.current.map((t) => (
-            <li key={t.id}>{renderCurrent(t)}</li>
-          ))}
-        </ul>
+        <>
+          <h4 className={SUBHEAD}>
+            Now<span className="sr-only"> for {lane.name}</span>
+          </h4>
+          <ul className="grid gap-3">
+            {lane.current.map((t) => (
+              <li key={t.id}>{renderCurrent(t)}</li>
+            ))}
+          </ul>
+        </>
       )}
-      <h4 className="label">
-        Up next for {lane.name} ({lane.queued.length})
+      <h4 className={SUBHEAD}>
+        Up next<span className="sr-only"> for {lane.name} ({lane.queued.length})</span>
       </h4>
       {lane.queued.length ? (
         <ol className="grid gap-3">

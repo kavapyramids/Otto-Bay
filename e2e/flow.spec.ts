@@ -97,10 +97,10 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   // 6. The office board shows it done and flagged, with the note and who did it.
   await signInAs(page, 'Rosie')
   await unfold(page, 'Done today')
-  await unfold(page, 'Flagged')
+  await unfold(page, 'Needs a look')
   const folds = (title: string) => page.locator('details').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
   await expect(folds('Done today').locator('summary')).toContainText('3')
-  await expect(folds('Flagged').locator('summary')).toContainText('3')
+  await expect(folds('Needs a look').locator('summary')).toContainText('3')
   // Who did it is in the card's pop-up, not on the card.
   await expect(folds('Done today')).not.toContainText('Done by')
   await folds('Done today').getByRole('button', { name: /^Groom car GBA202, show details/ }).click()
@@ -110,7 +110,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await donePopup.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByText('“Car was in L-2, not L-1”').first()).toBeVisible()
   // The photo shows on the flagged card; tap it to see it full size.
-  await folds('Flagged').getByRole('button', { name: /^Open photo 1 of 1 for / }).click()
+  await folds('Needs a look').getByRole('button', { name: /^Open photo 1 of 1 for / }).click()
   const photo = page.getByRole('dialog', { name: /^Photo 1 of 1 for / })
   await expect(photo.getByRole('img')).toBeVisible()
   await photo.getByRole('button', { name: 'Close' }).click()

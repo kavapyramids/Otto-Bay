@@ -7,7 +7,7 @@ import { STAFF } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
 import { activityLines } from '../domain/activity.ts'
 import { makeTask } from '../domain/fixtures.ts'
-import { todayJobs, todaySummary } from '../domain/reports.ts'
+import { buildReport, todayJobs, todaySummary } from '../domain/reports.ts'
 import ActivityFeed from './ActivityFeed.tsx'
 import TodayStrip from './TodayStrip.tsx'
 
@@ -22,31 +22,42 @@ const tasks = [
 ]
 
 describe('TodayStrip', () => {
-  it('says the counts in words and drops the job chart down from the header button', async () => {
+  it('shows a ring of jobs done out of the day, three tiles against yesterday, and drops the job chart down from its button (Phase 32)', async () => {
     const user = userEvent.setup()
-    render(<TodayStrip summary={todaySummary(tasks, STAFF, NOW)} jobs={todayJobs(tasks, STAFF, NOW)} now={NOW} />)
-    expect(screen.getByText('1 done, 1 on the go, 1 waiting')).toBeTruthy()
-    expect(screen.getByText('1 of 1')).toBeTruthy()
-    const header = screen.getByRole('button', { name: /Today so far/ })
-    expect(header.getAttribute('aria-expanded')).toBe('false')
-    expect(screen.queryByRole('img')).toBeNull()
+    // Yesterday by this time: one job, on time, 5 min wait and 25 min job.
+    const day = [...tasks, makeTask({ id: 'y', status: 'done', createdAt: at('2026-11-24T08:00:00'), startedAt: at('2026-11-24T08:05:00'), finishedAt: at('2026-11-24T08:30:00'), doneBy: at('2026-11-24T09:00:00') })]
+    render(<TodayStrip summary={todaySummary(day, STAFF, NOW)} jobs={todayJobs(day, STAFF, NOW)} now={NOW} yesterday={buildReport(day, STAFF, 'today', NOW)} />)
+    expect(screen.getByRole('heading', { name: 'Today so far' })).toBeTruthy()
+    expect(screen.getByRole('img', { name: '1 of 3 jobs done today' })).toBeTruthy()
+    expect(screen.getByText('1 on the go, 1 waiting')).toBeTruthy()
+    const tile = (name: string) => screen.getByRole('region', { name })
+    expect(tile('Average wait').textContent).toBe('Average wait10 minBy this time yesterday: 5 min')
+    expect(tile('Average job').textContent).toBe('Average job30 minBy this time yesterday: 25 min')
+    expect(tile('On time').textContent).toBe('On time1 of 1By this time yesterday: 1 of 1')
+    // "Average", never "Typical".
+    expect(screen.queryByText(/Typical/)).toBeNull()
 
-    await user.click(header)
-    expect(header.getAttribute('aria-expanded')).toBe('true')
+    const toggle = screen.getByRole('button', { name: /Show the day chart/ })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('img', { name: /Each job today/ })).toBeNull()
+
+    await user.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(toggle.textContent).toContain('Hide the day chart')
     expect(screen.getByRole('img', { name: /Each job today/ })).toBeTruthy()
     // The text fallback lists every job.
     expect(screen.getAllByText(/GBB404, for Eyad: asked .*, waiting/).length).toBeGreaterThan(0)
 
-    await user.click(header)
-    expect(screen.queryByRole('img')).toBeNull()
+    await user.click(toggle)
+    expect(screen.queryByRole('img', { name: /Each job today/ })).toBeNull()
   })
 
   it('the chart shows 8 am to 6 pm only: a job running past 6 pm is cut off at 6 pm, and Now after 6 pm is not drawn', async () => {
     const user = userEvent.setup()
     const evening = new Date('2026-11-25T19:30:00')
     const late = [makeTask({ id: 'l', rego: 'GBL101', status: 'done', createdAt: at('2026-11-25T17:00:00'), startedAt: at('2026-11-25T17:30:00'), finishedAt: at('2026-11-25T19:00:00') })]
-    render(<TodayStrip summary={todaySummary(late, STAFF, evening)} jobs={todayJobs(late, STAFF, evening)} now={evening} />)
-    await user.click(screen.getByRole('button', { name: /Today so far/ }))
+    render(<TodayStrip summary={todaySummary(late, STAFF, evening)} jobs={todayJobs(late, STAFF, evening)} now={evening} yesterday={buildReport(late, STAFF, 'today', evening)} />)
+    await user.click(screen.getByRole('button', { name: /Show the day chart/ }))
     const chart = screen.getByRole('img', { name: /Each job today/ })
     expect(chart.textContent).toContain('6pm')
     expect(chart.textContent).not.toContain('7pm')
@@ -58,9 +69,11 @@ describe('TodayStrip', () => {
 
   it('an empty day says so, with no chart rows to draw', async () => {
     const user = userEvent.setup()
-    render(<TodayStrip summary={todaySummary([], STAFF, NOW)} jobs={[]} now={NOW} />)
+    render(<TodayStrip summary={todaySummary([], STAFF, NOW)} jobs={[]} now={NOW} yesterday={buildReport([], STAFF, 'today', NOW)} />)
     expect(screen.getByText('No jobs yet today.')).toBeTruthy()
-    await user.click(screen.getByRole('button', { name: /Today so far/ }))
+    expect(screen.getByRole('img', { name: '0 of 0 jobs done today' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Average wait' }).textContent).toBe('Average waitNone yetBy this time yesterday: none')
+    await user.click(screen.getByRole('button', { name: /Show the day chart/ }))
     expect(screen.getByText(/No jobs to chart yet/)).toBeTruthy()
   })
 })
