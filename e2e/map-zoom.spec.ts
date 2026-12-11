@@ -43,6 +43,7 @@ for (const [name, width, height] of [
     await page.goto('/')
     await signInAs(page, 'Eyad')
     await openTab(page, 'Map')
+    await page.locator('svg[aria-label$="yard map"]').waitFor()
     await expect(page.getByRole('group', { name: /yard map$/ })).toBeVisible()
     for (const scheme of ['light', 'dark'] as const) {
       await page.emulateMedia({ colorScheme: scheme })
@@ -60,6 +61,7 @@ test('+ zooms in, - zooms out and Whole yard goes back to the whole yard, and bo
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
+  await page.locator('svg[aria-label$="yard map"]').waitFor()
   const fit = await viewBoxWidth(page)
   await expect(page.getByRole('button', { name: 'Show the whole yard' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Zoom out' })).toBeDisabled()
@@ -85,6 +87,7 @@ test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
+  await page.locator('svg[aria-label$="yard map"]').waitFor()
   const svg = page.getByRole('group', { name: /yard map$/ })
   const fit = await viewBoxWidth(page)
   const at = (await svg.boundingBox())!
@@ -132,6 +135,7 @@ test('zoomed in, a mouse drag goes past the right and bottom edges of the yard b
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
+  await page.locator('svg[aria-label$="yard map"]').waitFor()
   const svg = page.getByRole('group', { name: /yard map$/ })
   const fit = await viewBoxNumbers(page)
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click()
@@ -155,6 +159,7 @@ test('a groomer lands on My jobs after signing in', async ({ page }) => {
   await expect(page).toHaveURL(/\/groomer$/)
   await expect(page.getByRole('heading', { name: 'My jobs', level: 1 })).toBeVisible()
   await openTab(page, 'Map')
+  await page.locator('svg[aria-label$="yard map"]').waitFor()
   await expect(page).toHaveURL(/\/yards$/)
 })
 
@@ -213,6 +218,7 @@ test.describe('touch', () => {
     await page.goto('/')
     await signInAs(page, 'Eyad')
     await openTab(page, 'Map')
+    await page.locator('svg[aria-label$="yard map"]').waitFor()
     const svg = page.getByRole('group', { name: /yard map$/ })
     const at = (await svg.boundingBox())!
     const cx = at.x + at.width / 2
@@ -240,6 +246,7 @@ test.describe('touch', () => {
     await page.goto('/')
     await signInAs(page, 'Eyad')
     await openTab(page, 'Map')
+    await page.locator('svg[aria-label$="yard map"]').waitFor()
     const svg = page.getByRole('group', { name: /yard map$/ })
     const at = (await svg.boundingBox())!
     const touch = await touches(page)
@@ -253,6 +260,7 @@ test.describe('touch', () => {
     await page.goto('/')
     await signInAs(page, 'Eyad')
     await openTab(page, 'Map')
+    await page.locator('svg[aria-label$="yard map"]').waitFor()
     const svg = page.getByRole('group', { name: /yard map$/ })
     const touch = await touches(page)
     const fit = await viewBoxNumbers(page)
@@ -297,6 +305,7 @@ test.describe('touch', () => {
     await page.goto('/')
     await signInAs(page, 'Eyad')
     await openTab(page, 'Map')
+    await page.locator('svg[aria-label$="yard map"]').waitFor()
     const numbers = await page.evaluate(() => {
       const map = document.querySelector('[data-map]')!.getBoundingClientRect()
       const bar = [...document.querySelectorAll('nav')].map((n) => n.getBoundingClientRect()).find((r) => r.bottom >= innerHeight - 1 && r.top > innerHeight / 2)
@@ -315,6 +324,7 @@ test.describe('touch', () => {
     await page.goto('/')
     await signInAs(page, 'Eyad')
     await openTab(page, 'Map')
+    await page.locator('svg[aria-label$="yard map"]').waitFor()
     const svg = page.getByRole('group', { name: /yard map$/ })
     const fit = await viewBoxNumbers(page)
     for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click()

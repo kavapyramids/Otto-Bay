@@ -1,4 +1,4 @@
-import type { Locator, Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 
 /** A bay's pop-up holds the rest of the page still, so a person closes it (Escape) before going anywhere else. */
 export async function closePopup(page: Page) {
@@ -25,7 +25,10 @@ export async function findRego(page: Page, text: string) {
 
 /** Goes to a tab by its name (Office, Map, Reports, Staff, My jobs). */
 export async function openTab(page: Page, name: string) {
-  await page.getByRole('navigation', { name: 'Dashboards' }).getByRole('link', { name }).click()
+  const link = page.getByRole('navigation', { name: 'Dashboards' }).getByRole('link', { name })
+  await link.click()
+  // A page that sends people on after sign-in (a groomer's landing) can override a click made too early: wait until this tab is the current one.
+  await expect(link).toHaveAttribute('aria-current', 'page')
 }
 
 /**
