@@ -241,7 +241,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
   const shown = shownStatus(car, state.tasks)
   const setStatus = (status: CarStatus) => act((store) => store.setCarStatus(me!.id, car.rego, status))
 
-  // Status first (a 2 by 2 grid), then Cleaned and History: what most people open the pop-up for.
+  // Status first (a 2 by 2 grid), then Cleaned: what most people open the pop-up for.
   const statusButtons = !isNew && (
     <>
       <div className="grid gap-1">
@@ -263,6 +263,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
           ))}
         </div>
       </div>
+      {(canMarkCleaned(car) || shown === 'being_groomed') && (
       <div className="flex flex-wrap items-center gap-3">
         {canMarkCleaned(car) && (
           // On hold stays until a groomer clears it; Cleaned makes it Ready for sales without a job.
@@ -272,10 +273,8 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
           </button>
         )}
         {shown === 'being_groomed' && <StatusTag status={shown} />}
-        <span className="ml-auto">
-          <HistoryLink rego={car.rego} />
-        </span>
       </div>
+      )}
     </>
   )
 
@@ -313,7 +312,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
     (s) => !state.cars.some((c) => c.rego !== car.rego && c.yardId === s.yardId && c.slot === s.code),
   )
 
-  // Every field the car's form holds; an existing car keeps them in the closed Edit details fold.
+  // Every field the car's form holds; an existing car keeps them in the Edit details fold.
   const fields = (
     // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change
     // (the Damage notes and the fold beside it keep what they hold).
@@ -346,7 +345,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
             ))}
           </select>
         </label>
-        <label className="grid gap-1">
+        <label className="grid gap-1 sm:col-span-2">
           <span className="label">Bay</span>
           <select name="place" defaultValue={car.yardId ? `${car.yardId}|${car.slot}` : ''}>
             <option value="">Not in a yard</option>
@@ -389,15 +388,18 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
         <>
           <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards, state.slots)}</p>
           {statusButtons}
-          <CarNotes rego={car.rego} inYard />
-          <Fold id="car-details" person={me?.id} title="Edit details" level="h3">
+          <Fold id="car-details" person={me?.id} title="Edit details" level="h3" defaultOpen>
             {fields}
           </Fold>
-          {/* Outside the form (Damage notes has its own), joined to it by id so the note box still goes with the removal. */}
-          <button type="button" form={FORM_ID} onClick={(e) => void remove(noteOf(new FormData(e.currentTarget.form!)))} className={`${BTN_QUIET_DANGER} inline-flex items-center gap-2`} disabled={busy}>
-            <Trash2 className="size-4" aria-hidden />
-            {busy ? 'Saving…' : 'Remove car'}
-          </button>
+          <CarNotes rego={car.rego} inYard />
+          {/* The bottom row: History, then Remove car last. Remove is outside the form (Damage notes has its own), joined to it by id so the note box still goes with the removal. */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <HistoryLink rego={car.rego} />
+            <button type="button" form={FORM_ID} onClick={(e) => void remove(noteOf(new FormData(e.currentTarget.form!)))} className={`${BTN_QUIET_DANGER} inline-flex items-center gap-2`} disabled={busy}>
+              <Trash2 className="size-4" aria-hidden />
+              {busy ? 'Saving…' : 'Remove car'}
+            </button>
+          </div>
         </>
       )}
     </div>

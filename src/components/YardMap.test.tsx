@@ -173,20 +173,32 @@ describe('the yard map opens as the map on every screen', () => {
     expect(fold.contains(screen.getByRole('list', { name: 'Cars in each yard' }))).toBe(true)
   })
 
-  it("a car's pop-up shows Status and Cleaned first, the other fields in a closed Edit details fold, and Remove car last (Phase 30)", async () => {
+  it("a car's pop-up runs Status and Cleaned, Edit details (open), Damage notes, then History and Remove car last (Phase 30)", async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
     const details = within(popup).getByRole('heading', { name: 'Edit details' }).closest('details')!
-    expect(details.open).toBe(false)
+    expect(details.open).toBe(true)
     for (const field of ['Make and model', 'Colour', 'Body type', 'Bay', 'Note (optional)']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
     expect(details.contains(within(popup).getByRole('button', { name: 'Save' }))).toBe(true)
-    for (const first of [within(popup).getByRole('group', { name: 'Status of GBA202' }), within(popup).getByRole('button', { name: 'Cleaned' })]) {
-      expect(details.contains(first)).toBe(false)
-      expect(first.compareDocumentPosition(details) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    }
+    // The Bay ("Not in a yard") control spans both columns, like the Note field.
+    expect(within(popup).getByLabelText('Bay').closest('label')!.className).toContain('sm:col-span-2')
+    const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    const status = within(popup).getByRole('group', { name: 'Status of GBA202' })
+    const cleaned = within(popup).getByRole('button', { name: 'Cleaned' })
+    const notes = await within(popup).findByRole('heading', { name: 'Damage notes' })
+    const history = within(popup).getByRole('link', { name: 'History' })
     const remove = within(popup).getByRole('button', { name: 'Remove car' })
-    expect(details.contains(remove)).toBe(false)
-    expect(details.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    for (const first of [status, cleaned]) {
+      expect(details.contains(first)).toBe(false)
+      expect(follows(first, details)).toBe(true)
+    }
+    expect(follows(details, notes)).toBe(true)
+    expect(details.contains(notes)).toBe(false)
+    expect(follows(notes, history)).toBe(true)
+    expect(follows(history, remove)).toBe(true)
+    // Remove car is the last control in the pop-up.
+    const controls = [...popup.querySelectorAll('button, a[href], input, select')].filter((el) => el.closest('[aria-label="Close"]') === null)
+    expect(controls[controls.length - 1]).toBe(remove)
   })
 
   it('keeps a remembered List choice', async () => {
