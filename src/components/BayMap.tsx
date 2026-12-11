@@ -53,7 +53,7 @@ interface BayMapProps {
   onWholeYard?: () => void
   /** The Bay picker: only a free bay, or the car's own, can be picked, and each bay's name says which it is. */
   choose?: Choose
-  /** The Bay picker's map may be as tall as its pop-up allows. */
+  /** The Bay picker's map: as tall as its pop-up allows, and on a phone it takes all the height its column leaves (no fixed shape), with the zoom buttons in a row below the drawing so they never cover a bay. */
   tall?: boolean
 }
 
@@ -185,9 +185,14 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   )
   const ring = picked ? drawn.bays.find((b) => b.slot.code === picked) : undefined
 
-  // Three bordered 44px squares over the map: stacked in its top right corner (a row on a short landscape phone, so it covers less of the map's edge), or (the editor's full-screen lot) in a row over its bottom corner.
+  // Three bordered 44px squares over the map: stacked in its top right corner (a row on a short landscape phone, so it covers less of the map's edge), or (the editor's full-screen lot) in a row over its bottom corner, or (the Bay picker on a phone) in a row below the drawing.
+  const corner = 'top-2 right-2 flex-col [@media(max-height:500px)]:flex-row'
   const zoomButtons = (
-    <div role="group" aria-label="Zoom the map" className={`absolute z-10 flex gap-2 ${fill ? 'bottom-3 left-3 lg:right-3 lg:bottom-4 lg:left-auto' : 'top-2 right-2 flex-col [@media(max-height:500px)]:flex-row'}`}>
+    <div
+      role="group"
+      aria-label="Zoom the map"
+      className={`absolute z-10 flex gap-2 ${fill ? 'bottom-3 left-3 lg:right-3 lg:bottom-4 lg:left-auto' : tall ? `${corner} max-sm:static max-sm:mt-2 max-sm:flex-row max-sm:self-end` : corner}`}
+    >
       <button type="button" aria-label="Zoom in" className={BTN_ICON} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
         <Plus className="size-5" aria-hidden />
       </button>
@@ -210,7 +215,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   )
 
   return (
-    <div className={fill ? 'relative size-full' : 'relative'}>
+    <div className={fill ? 'relative size-full' : tall ? 'relative max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col' : 'relative'}>
       <p id={hintId} className="sr-only">
         Arrow keys move between bays. Home and End go to the first and last bay. {choose ? 'Enter or Space chooses a free bay.' : 'Enter or Space opens a bay.'}
       </p>
@@ -223,7 +228,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         className={
           fill
             ? 'relative size-full overflow-hidden bg-surface-alt select-none'
-            : `${tall ? 'max-h-[calc(100dvh-17rem)]' : 'max-h-[calc(100dvh-26rem)] sm:max-h-[calc(100dvh-24rem)]'} min-h-48 w-full overflow-hidden rounded-md border border-line bg-surface-alt select-none`
+            : `${tall ? 'max-h-[calc(100dvh-17rem)] max-sm:aspect-auto! max-sm:max-h-none max-sm:flex-1' : 'max-h-[calc(100dvh-26rem)] sm:max-h-[calc(100dvh-24rem)]'} min-h-48 w-full overflow-hidden rounded-md border border-line bg-surface-alt select-none`
         }
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>

@@ -75,7 +75,8 @@ function BayPicker({ place, own, onChoose, onClose }: { place: Place | null; own
 
   return (
     <Drawer labelledBy={titleId} look="picker" onClose={onClose}>
-      <div className="space-y-3">
+      {/* On a phone: a column, the map taking the height the heading, tabs and controls leave. */}
+      <div className="space-y-3 max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col max-sm:gap-3 max-sm:space-y-0">
         <h3 id={titleId} data-autofocus tabIndex={-1} className="pr-12 font-display text-lg font-semibold outline-none">
           Choose a bay
         </h3>
@@ -105,8 +106,8 @@ function BayPicker({ place, own, onChoose, onClose }: { place: Place | null; own
           />
         )}
         <p className="text-sm text-ink-muted">Tap a free bay to choose it. Bays with another car in them can't be chosen.</p>
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="grid min-w-48 flex-1 gap-1">
+        <div className="flex flex-wrap items-end gap-3 max-sm:flex-col max-sm:items-stretch">
+          <label className="grid min-w-48 flex-1 gap-1 max-sm:flex-none">
             <span className="label">Choose from a list</span>
             <select
               value={encode(place)}

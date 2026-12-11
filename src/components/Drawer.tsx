@@ -38,7 +38,8 @@ export default function Drawer({ labelledBy, look = 'side', onClose, children }:
       onClick={(e) => e.target === e.currentTarget && pressedBackdrop.current && ref.current?.close()}
       className={look === 'side' ? 'drawer' : look === 'picker' ? 'popup picker' : 'popup'}
     >
-      <div className={`relative p-4 sm:p-5 ${look === 'side' ? 'pr-16 sm:pr-16' : ''}`}>
+      {/* The picker on a phone is a near full-height sheet whose content is a column, so its map can take the height left over. */}
+      <div className={`relative p-4 sm:p-5 ${look === 'side' ? 'pr-16 sm:pr-16' : look === 'picker' ? 'max-sm:flex max-sm:h-full max-sm:flex-col' : ''}`}>
         <button type="button" onClick={() => ref.current?.close()} aria-label="Close" className={`${BTN_ICON} absolute top-3 right-3`}>
           <X aria-hidden className="size-5" />
         </button>
