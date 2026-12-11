@@ -1,5 +1,5 @@
 import type { Priority } from '../domain/types.ts'
-import { PRIORITY_TINT } from './PriorityChip.tsx'
+import { PRIORITY_TINT } from '../lib/priorityTint.ts'
 import { SEGMENT } from './buttons.ts'
 
 const PRIORITIES: Priority[] = ['high', 'medium', 'low']
