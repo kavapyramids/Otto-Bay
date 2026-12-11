@@ -35,6 +35,11 @@ describe('clip', () => {
     expect(clip(SIX_PM, SIX_PM + 60_000, range)).toBeNull()
   })
 
+  it('keeps a zero-length job exactly on an edge (from === to)', () => {
+    expect(clip(EIGHT, EIGHT, range)).toEqual([EIGHT, EIGHT])
+    expect(clip(SIX_PM, SIX_PM, range)).toEqual([SIX_PM, SIX_PM])
+  })
+
   it('keeps a zero-length job inside the range', () => {
     expect(clip(EIGHT + 1000, EIGHT + 1000, range)).toEqual([EIGHT + 1000, EIGHT + 1000])
   })

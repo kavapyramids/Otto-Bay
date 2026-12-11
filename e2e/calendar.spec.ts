@@ -225,6 +225,33 @@ test('a manager opening the Calendar sees today\'s timeline (hours and the Now l
   await noSidewaysScroll(page)
 })
 
+test('a laptop day with many Any time jobs keeps every job and the last hour reachable', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.clock.install({ time: new Date('2026-12-03T02:00:00Z') })
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  const day = '2026-12-10'
+  for (let i = 1; i <= 8; i++) await book(page, `GBZ93${i}`, day)
+  await showDay(page, 'GBZ931', day)
+  const panel = page.locator('section[aria-labelledby="calendar-day"]')
+  const reachable = (target: ReturnType<Page['locator']>) =>
+    target.evaluate((el) => {
+      el.scrollIntoView({ block: 'nearest' })
+      const section = el.closest('section')!.getBoundingClientRect()
+      const r = el.getBoundingClientRect()
+      const inside = r.top >= section.top - 1 && r.bottom <= section.bottom + 1
+      // A scroller the person can use (auto or scroll), not one that only script can move (hidden).
+      for (let p = el.parentElement; p && p.tagName !== 'SECTION'; p = p.parentElement) {
+        if (p.scrollTop > 0 && getComputedStyle(p).overflowY === 'hidden') return false
+      }
+      return inside
+    })
+  await expect.poll(() => reachable(panel.getByText('GBZ938'))).toBe(true)
+  await expect.poll(() => reachable(panel.locator('[data-hour="17"]'))).toBe(true)
+  const hours = page.getByRole('region', { name: 'By the hour' })
+  expect((await hours.boundingBox())!.height).toBeGreaterThanOrEqual(150)
+})
+
 test('the month grid with a fixed clock: heading, tapping a day, next month, the limits, Edit and Cancel', async ({ page }) => {
   // Thursday 3 Dec 2026, 3pm at the yard. The last bookable day is Wednesday 3 Mar 2027.
   await page.clock.install({ time: new Date('2026-12-03T02:00:00Z') })
