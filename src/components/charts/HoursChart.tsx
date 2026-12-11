@@ -1,5 +1,5 @@
 import { hourWords, type Report } from '../../domain/reports.ts'
-import { bottomRound, f1, FONT, INK, MUTED, showLabel, topRound } from './chartKit.ts'
+import { bottomRound, f1, FONT, hoursLayout, INK, MUTED, showLabel, topRound } from './chartKit.ts'
 
 interface Props {
   hours: Report['hours']
@@ -12,13 +12,9 @@ interface Props {
  */
 export default function HoursChart({ hours, phone }: Props) {
   const W = phone ? 318 : 500
-  const H = 236
+  const { H, half, mid, startedCaptionY, finishedCaptionY, countAbove, countBelow, axisY } = hoursLayout()
   const L = 4
   const R = 4
-  const T = 22
-  const B = 26
-  const half = (H - T - B - 10) / 2
-  const mid = T + half
   const slot = (W - L - R) / Math.max(1, hours.length)
   const bw = f1(Math.min(16, slot * 0.6))
   const max = Math.max(1, ...hours.map((h) => Math.max(h.started, h.finished)))
@@ -29,10 +25,10 @@ export default function HoursChart({ hours, phone }: Props) {
   return (
     <>
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Jobs started and finished in each hour of the day" className="block h-auto w-full overflow-visible">
-        <text x={L} y="12" fontSize={13} fontWeight="600" fontFamily="Outfit, sans-serif" fill={INK}>
+        <text x={L} y={startedCaptionY} fontSize={13} fontWeight="600" fontFamily="Outfit, sans-serif" fill={INK}>
           Started
         </text>
-        <text x={L} y={H - B - 2} fontSize={13} fontWeight="600" fontFamily="Outfit, sans-serif" fill={MUTED}>
+        <text x={L} y={finishedCaptionY} fontSize={13} fontWeight="600" fontFamily="Outfit, sans-serif" fill={MUTED}>
           Finished
         </text>
         {hours.map((h, i) => {
@@ -51,17 +47,17 @@ export default function HoursChart({ hours, phone }: Props) {
                 </path>
               )}
               {h.started > 0 && h.started === topStarted && hours.findIndex((o) => o.started === topStarted) === i && (
-                <text x={cx} y={f1(mid - 1 - h.started * k - 6)} textAnchor="middle" fontSize={FONT} fontWeight="600" fill={INK}>
+                <text x={cx} y={f1(mid - 1 - h.started * k - countAbove)} textAnchor="middle" fontSize={FONT} fontWeight="600" fill={INK}>
                   {h.started}
                 </text>
               )}
               {h.finished > 0 && h.finished === topFinished && hours.findIndex((o) => o.finished === topFinished) === i && (
-                <text x={cx} y={f1(mid + 1 + h.finished * k + 14)} textAnchor="middle" fontSize={FONT} fontWeight="600" fill={INK}>
+                <text x={cx} y={f1(mid + 1 + h.finished * k + countBelow)} textAnchor="middle" fontSize={FONT} fontWeight="600" fill={INK}>
                   {h.finished}
                 </text>
               )}
               {showLabel(i, hours.length, slot, 40) && (
-                <text x={cx} y={H - 6} textAnchor="middle" fontSize={FONT} fill={MUTED}>
+                <text x={cx} y={axisY} textAnchor="middle" fontSize={FONT} fill={MUTED}>
                   {hourWords(h.hour)}
                 </text>
               )}

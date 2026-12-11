@@ -43,3 +43,30 @@ export function showLabel(i: number, n: number, room: number, need: number): boo
 
 /** A round axis top: the next multiple of `step` at or above `max`, at least `step`. */
 export const niceTop = (max: number, step: number): number => Math.max(step, Math.ceil(max / step) * step)
+
+/**
+ * Vertical layout of the "When work happens" chart. The captions ("Started" at the top, "Finished" at the bottom) get
+ * their own rows, and the count above the tallest bar and the one under the deepest bar get theirs, so none of the four
+ * can meet. Everything is in SVG px.
+ */
+export function hoursLayout() {
+  const H = 262
+  const axis = 26 // hour labels along the bottom
+  const caption = 16 // one caption row
+  const countRoom = 18 // a count label and the gap above or below its bar
+  const top = caption + countRoom
+  const bottom = H - axis - caption - countRoom
+  const half = (bottom - top) / 2
+  return {
+    H,
+    top,
+    half,
+    mid: top + half,
+    startedCaptionY: 12,
+    finishedCaptionY: H - axis - 4,
+    /** Where a count label sits relative to the tallest bar end (baseline offset). */
+    countAbove: 6,
+    countBelow: 14,
+    axisY: H - 6,
+  }
+}
