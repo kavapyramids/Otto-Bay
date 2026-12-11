@@ -17,7 +17,6 @@ import Drawer from './Drawer.tsx'
 import Fold from './Fold.tsx'
 import MoveCarPicker, { BayChoice } from './MoveCarPicker.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
-import { RegoPlate } from './TaskCard.tsx'
 import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER, segment, tab } from './buttons.ts'
 
 /** List or Map, per device (the drawn map unless someone picked the list). */
@@ -53,7 +52,6 @@ export default function YardMap() {
   const slots = useMemo(() => state.slots.filter((s) => s.yardId === yardId), [state.slots, yardId])
   const sections = useMemo(() => state.sections.filter((s) => s.yardId === yardId), [state.sections, yardId])
   const yardName = state.yards.find((y) => y.id === yardId)?.name
-  const unparked = state.cars.filter((c) => c.yardId === null)
 
   const [view, setView] = useState<View>(readView)
   const asList = view === 'list'
@@ -167,12 +165,6 @@ export default function YardMap() {
       <Fold id="map-key" person={me?.id} title="Key" level="h3">
         <MapKey />
       </Fold>
-
-      {unparked.length > 0 && (
-        <p className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
-          Not in a yard: {unparked.map((c) => <RegoPlate key={c.rego} rego={c.rego} />)}
-        </p>
-      )}
 
       {popup}
     </section>
