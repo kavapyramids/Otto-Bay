@@ -13,7 +13,7 @@ import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../
 import { cleanBayName, layoutOf, layoutProblem } from '../domain/yards.ts'
 import { LAYOUT_HISTORY_PAGE, layoutSnapshot, sameSnapshot, type LayoutChange } from '../domain/layoutHistory.ts'
 import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
-import { CARS, SECTIONS, SLOTS, STAFF, YARDS, sampleLog, sampleTasks } from './seed.ts'
+import { CARS, SECTIONS, SLOTS, STAFF, YARDS, olderHistory, sampleLog, sampleTasks } from './seed.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
 
 /** The demo's KP admin login (Phase 13), shown only with ?admin. Never in the seed or the sample data. */
@@ -92,7 +92,7 @@ interface StoredCarNote {
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 function seedState(now: Date): Omit<AppState, 'photos'> {
-  return { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: sampleTasks(now), log: sampleLog(now) }
+  return { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [...olderHistory(now), ...sampleTasks(now)], log: sampleLog(now) }
 }
 
 /**

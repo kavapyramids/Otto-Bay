@@ -138,8 +138,9 @@ test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie
   await signInAs(page, 'Tracy')
   await page.getByRole('link', { name: 'Reports' }).click()
   await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible()
-  await page.getByRole('button', { name: 'Last 7 days' }).click()
-  await expect(page.getByRole('region', { name: 'Headline numbers' })).toContainText('42')
-  await expect(page.getByRole('region', { name: 'Flags' })).toContainText('Car not where the map says')
+  // 7 days is the default range.
+  await expect(page.getByRole('button', { name: '7 days', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('region', { name: 'Jobs finished' })).toContainText('42')
+  await expect(page.getByRole('region', { name: 'Priority and problems' })).toContainText('Car not where the map says')
   await expectNoSidewaysScroll(page)
 })

@@ -7,6 +7,7 @@ import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
 import { layoutChangeLines } from '../domain/layoutHistory.ts'
 import { ADMIN } from '../domain/fixtures.ts'
 import { OFFICE_NAME_PROBLEM } from '../domain/permissions.ts'
+import type { Task } from '../domain/types.ts'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
 import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
@@ -123,7 +124,8 @@ describe('sample data (what a reset sets up)', () => {
 
   it('a week of finished jobs from all seven office staff, two flagged, with real wait and work times', async () => {
     const { tasks } = await store.load()
-    const done = tasks.filter((t) => t.status === 'done')
+    // The week the sample data migration also has; the demo's older history (old-…) is checked below.
+    const done = tasks.filter((t) => t.status === 'done' && !t.id.startsWith('old-'))
     expect(done).toHaveLength(HISTORY.length + CHARLIE_HISTORY.length + 2)
     const days = new Set(done.map((t) => new Date(t.finishedAt!).toDateString()))
     expect(days.size).toBe(7)
@@ -136,6 +138,24 @@ describe('sample data (what a reset sets up)', () => {
       expect(Date.parse(t.finishedAt!)).toBeLessThanOrEqual(NOW.getTime())
     }
     expect(done.some((t) => t.doneBy && t.finishedAt! > t.doneBy)).toBe(true)
+  })
+
+  it('the demo alone also has 7 to 60 days of older finished jobs, so the 30-day report and the 30 days before it are not empty', async () => {
+    const { tasks } = await store.load()
+    const old = tasks.filter((t) => t.id.startsWith('old-'))
+    const daysAgo = (t: Task) => Math.round((NOW.getTime() - Date.parse(t.finishedAt!)) / 86_400_000)
+    expect(old.length).toBeGreaterThan(250)
+    expect(Math.min(...old.map(daysAgo))).toBeGreaterThanOrEqual(6)
+    expect(Math.max(...old.map(daysAgo))).toBeLessThanOrEqual(61)
+    expect(new Set(old.map((t) => t.assignedTo))).toEqual(new Set(['eyad', 'charlie']))
+    expect(old.some((t) => t.flagged && t.finishNote)).toBe(true)
+    for (const t of old) {
+      expect(t.status).toBe('done')
+      expect(Date.parse(t.createdAt)).toBeLessThan(Date.parse(t.startedAt!))
+      expect(Date.parse(t.startedAt!)).toBeLessThan(Date.parse(t.finishedAt!))
+    }
+    // Made the same way every time.
+    expect((await createDemoStore(memoryStorage(), () => NOW).load()).tasks.filter((t) => t.id.startsWith('old-'))).toEqual(old)
   })
 
   it('the log has a few "sorted it myself" entries from the same week', async () => {

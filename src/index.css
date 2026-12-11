@@ -134,6 +134,15 @@
   --color-panel-inverse-on-accent: #04262a;
   --color-panel-inverse-high: #ff7a7a;
   --color-panel-inverse-medium: #f5c542;
+  /* Chart series (Phase 32): one colour per groomer, teal, violet, pink, then a neutral Other. The panel-inverse set is for charts on the inverted panel. */
+  --color-series-1: #00879b;
+  --color-series-2: #6a4ce2;
+  --color-series-3: #c2407e;
+  --color-series-other: #7a8b94;
+  --color-panel-inverse-series-1: #1faab0;
+  --color-panel-inverse-series-2: #9a85f2;
+  --color-panel-inverse-series-3: #e0609a;
+  --color-panel-inverse-series-other: #7a8b94;
 
   --font-display: 'Outfit', system-ui, sans-serif;
   --font-sans: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
@@ -141,6 +150,7 @@
 
   --radius-sm: 4px;
   --radius-md: 8px;
+  --radius-lg: 12px;
 }
 
 /* Dark: one override block. index.html (first paint) and lib/appearance.ts always set data-theme on <html> to the resolved light or dark. */
@@ -176,6 +186,14 @@
   --color-panel-inverse-on-accent: #ffffff;
   --color-panel-inverse-high: #c62828;
   --color-panel-inverse-medium: #8a5f00;
+  --color-series-1: #1faab0;
+  --color-series-2: #9a85f2;
+  --color-series-3: #e0609a;
+  --color-series-other: #6f838c;
+  --color-panel-inverse-series-1: #00879b;
+  --color-panel-inverse-series-2: #6a4ce2;
+  --color-panel-inverse-series-3: #c2407e;
+  --color-panel-inverse-series-other: #6b7f89;
   color-scheme: dark;
 }
 /*
