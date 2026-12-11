@@ -41,6 +41,21 @@ describe('TodayStrip', () => {
     expect(screen.queryByRole('img')).toBeNull()
   })
 
+  it('the chart shows 8 am to 6 pm only: a job running past 6 pm is cut off at 6 pm, and Now after 6 pm is not drawn', async () => {
+    const user = userEvent.setup()
+    const evening = new Date('2026-11-25T19:30:00')
+    const late = [makeTask({ id: 'l', rego: 'GBL101', status: 'done', createdAt: at('2026-11-25T17:00:00'), startedAt: at('2026-11-25T17:30:00'), finishedAt: at('2026-11-25T19:00:00') })]
+    render(<TodayStrip summary={todaySummary(late, STAFF, evening)} jobs={todayJobs(late, STAFF, evening)} now={evening} />)
+    await user.click(screen.getByRole('button', { name: /Today so far/ }))
+    const chart = screen.getByRole('img', { name: /Each job today/ })
+    expect(chart.textContent).toContain('6pm')
+    expect(chart.textContent).not.toContain('7pm')
+    expect(chart.textContent).not.toContain('Now')
+    const right = Math.max(...[...chart.querySelectorAll('rect[y]')].map((r) => Number(r.getAttribute('x')) + Number(r.getAttribute('width'))))
+    const sixPm = [...chart.querySelectorAll('text')].find((t) => t.textContent === '6pm')!
+    expect(right).toBeCloseTo(Number(sixPm.getAttribute('x')))
+  })
+
   it('an empty day says so, with no chart rows to draw', async () => {
     const user = userEvent.setup()
     render(<TodayStrip summary={todaySummary([], STAFF, NOW)} jobs={[]} now={NOW} />)

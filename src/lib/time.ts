@@ -13,7 +13,7 @@ export const yardMidnight = (date: Date): Date => new Date(startOfDay(date, inYa
 /** The hour (0 to 23) at the yard when `iso` happened. */
 export const yardHour = (iso: string): number => new TZDate(iso, YARD_TZ).getHours()
 
-/** The working day at the yard: 8 am to 6 pm, the hour rows 8 to 17. The Calendar's day timeline and the Office job chart both open on it, and stretch only to hold a job outside it. */
+/** The working day at the yard: 8 am to 6 pm, the hour rows 8 to 17. The Calendar's day timeline opens on it and stretches only to hold a job outside it; the Office job chart shows only it, cutting off anything outside. */
 export const DAY_FIRST_HOUR = 8
 export const DAY_LAST_HOUR = 17
 

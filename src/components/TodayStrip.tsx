@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import type { JobRow, TodaySummary } from '../domain/reports.ts'
 import { SQUARE } from '../lib/status.ts'
-import { chartRange } from '../lib/chartRange.ts'
+import { chartRange, clip } from '../lib/chartRange.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
 
@@ -120,9 +120,14 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
   const { W, LEFT, RIGHT, FONT } = wide ? LAPTOP : PHONE
   if (jobs.length === 0) return <p className="text-ink-muted">No jobs to chart yet. They appear here as they are sent.</p>
 
-  const { start, end } = chartRange(jobs, now)
-  const x = (ms: number) => LEFT + (Math.min(Math.max(ms, start), end) - start) / (end - start) * (RIGHT - LEFT)
-  const width = (a: number, b: number) => Math.max(2, x(b) - x(a))
+  const range = chartRange(now)
+  const { start, end } = range
+  const x = (ms: number) => LEFT + (ms - start) / (end - start) * (RIGHT - LEFT)
+  // A bar is cut off at 8 am and 6 pm; one wholly outside is not drawn.
+  const bar = (from: number, to: number) => {
+    const part = clip(from, to, range)
+    return part && { x: x(part[0]), width: Math.max(2, x(part[1]) - x(part[0])) }
+  }
   const hours: number[] = []
   for (let t = Math.ceil(start / HOUR_MS) * HOUR_MS; t <= end; t += HOUR_MS) hours.push(t)
   // A phone has room for about four hour labels; past that, every second hour.
@@ -160,20 +165,20 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
           const y = 6 + i * ROW
           const asked = Date.parse(j.askedAt)
           const started = j.startedAt ? Date.parse(j.startedAt) : null
-          const waitEnd = started ?? nowMs
-          const jobEnd = j.finishedAt ? Date.parse(j.finishedAt) : nowMs
+          const wait = bar(asked, started ?? nowMs)
+          const work = started === null ? null : bar(started, j.finishedAt ? Date.parse(j.finishedAt) : nowMs)
           return (
             <g key={j.id}>
               <title>{describe(j)}</title>
               <text x="0" y={y + 9} fontSize={FONT} fontWeight="600" fontFamily="JetBrains Mono, monospace" fill="var(--color-ink)">
                 {j.label.length > 8 ? `${j.label.slice(0, 7)}…` : j.label}
               </text>
-              <rect x={x(asked)} y={y} width={width(asked, waitEnd)} height="9" rx="2" fill="var(--color-ink-muted)" opacity="0.35" stroke="var(--color-ink-muted)" />
-              {started !== null && (
+              {wait && <rect x={wait.x} y={y} width={wait.width} height="9" rx="2" fill="var(--color-ink-muted)" opacity="0.35" stroke="var(--color-ink-muted)" />}
+              {work && (
                 <rect
-                  x={x(started)}
+                  x={work.x}
                   y={y}
-                  width={width(started, jobEnd)}
+                  width={work.width}
                   height="9"
                   rx="2"
                   fill={j.status === 'done' ? 'var(--color-ink)' : `url(#${hatch})`}
@@ -184,10 +189,14 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
             </g>
           )
         })}
-        <path d={`M${x(nowMs)} 2V${bottom + 2}`} stroke="var(--color-ink)" strokeWidth="1.5" strokeDasharray="3 3" />
-        <text x={x(nowMs)} y={bottom + 14} textAnchor="middle" fontSize={FONT + 1} fontWeight="700" fill="var(--color-ink)">
-          Now
-        </text>
+        {nowMs >= start && nowMs <= end && (
+          <>
+            <path d={`M${x(nowMs)} 2V${bottom + 2}`} stroke="var(--color-ink)" strokeWidth="1.5" strokeDasharray="3 3" />
+            <text x={x(nowMs)} y={bottom + 14} textAnchor="middle" fontSize={FONT + 1} fontWeight="700" fill="var(--color-ink)">
+              Now
+            </text>
+          </>
+        )}
       </svg>
       </div>
       <ul className="sr-only">
