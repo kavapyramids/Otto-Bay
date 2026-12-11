@@ -156,6 +156,7 @@ describe('CarNotes', () => {
     await user.click(await screen.findByRole('button', { name: 'Add a note' }))
     await user.type(screen.getByLabelText('Note'), 'Dent')
     await user.upload(screen.getByLabelText('Choose from gallery'), jpeg())
+    await screen.findByText('1 photo added.') // Save is off while the photo is shrunk
     await user.click(screen.getByRole('button', { name: 'Save note' }))
     expect(await screen.findByText("The note is saved, but 1 photo didn't upload.")).toBeTruthy()
     expect(screen.getByText('Something went wrong. Try again.')).toBeTruthy()
@@ -173,6 +174,7 @@ describe('CarNotes', () => {
     await user.click(await screen.findByRole('button', { name: 'Add a note' }))
     await user.type(screen.getByLabelText('Note'), 'Dent')
     await user.upload(screen.getByLabelText('Choose from gallery'), jpeg())
+    await screen.findByText('1 photo added.') // Save is off while the photo is shrunk
     await user.click(screen.getByRole('button', { name: 'Save note' }))
     await user.click(await screen.findByRole('button', { name: 'Skip photos' }))
     expect(screen.queryByText(/didn't upload/)).toBeNull()
@@ -249,6 +251,7 @@ describe('CarNotes', () => {
     await user.click(await screen.findByRole('button', { name: 'Add a note' }))
     await user.type(screen.getByLabelText('Note'), 'Dent')
     await user.upload(screen.getByLabelText('Choose from gallery'), jpeg())
+    await screen.findByText('1 photo added.') // Save is off while the photo is shrunk
     await user.click(screen.getByRole('button', { name: 'Save note' }))
     await screen.findByRole('button', { name: 'Retry photos' })
     expect(screen.queryByRole('button', { name: 'Add a note' })).toBeNull()
@@ -265,6 +268,7 @@ describe('CarNotes', () => {
     await user.click(await screen.findByRole('button', { name: 'Add a note' }))
     await user.type(screen.getByLabelText('Note'), 'Dent')
     await user.upload(screen.getByLabelText('Choose from gallery'), jpeg())
+    await screen.findByText('1 photo added.') // Save is off while the photo is shrunk
     await user.click(screen.getByRole('button', { name: 'Save note' }))
     expect(await screen.findByText('Keep this open until the photos finish.')).toBeTruthy()
     finish({ failed: [], error: null })
@@ -430,6 +434,8 @@ describe('CarNotes', () => {
       store.addCarNotePhotos.mockImplementationOnce(() => new Promise<CarNotePhotoResult>((r) => (finish = r)))
       await user.upload(await screen.findByLabelText('Add photo to note: Dent on rear door'), jpeg())
       await waitFor(() => expect((screen.getByRole('button', { name: 'Add a note' }) as HTMLButtonElement).disabled).toBe(true))
+      // The photo is shrunk first, so the upload starts a moment after the button goes off: finish only once it has started.
+      await waitFor(() => expect(store.addCarNotePhotos).toHaveBeenCalledTimes(1))
       finish({ failed: [], error: null })
       await waitFor(() => expect((screen.getByRole('button', { name: 'Add a note' }) as HTMLButtonElement).disabled).toBe(false))
     })
@@ -451,7 +457,8 @@ describe('CarNotes', () => {
   it('says when the list could not load', async () => {
     const user = userEvent.setup()
     const { store } = setup()
-    await screen.findByRole('button', { name: 'Add a note' })
+    // The first load must be done, or it takes the refusal meant for the reload after Save.
+    await screen.findByText('No notes for this car.')
     store.carNotesFor.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
     await user.click(screen.getByRole('button', { name: 'Add a note' }))
     await user.type(screen.getByLabelText('Note'), 'Dent')
