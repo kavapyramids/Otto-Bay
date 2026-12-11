@@ -65,12 +65,12 @@ describe('Send a job when the board could not reload (Phase 11)', () => {
 })
 
 describe('focus around the Are you sure? question', () => {
-  it('starts on the first button, and Keep puts focus back on the job card', async () => {
+  it('starts on the first button, and Keep puts focus back on Cancel job in the pop-up', async () => {
     open({})
-    await userEvent.click(await screen.findByRole('button', { name: 'More for Groom car GBA202' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^Groom car GBA202, show details/ }))
     await userEvent.click(screen.getByRole('button', { name: 'Cancel job' }))
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel job' }))
     await userEvent.click(screen.getByRole('button', { name: 'Keep it as it is' }))
-    expect(document.activeElement?.id).toBe('job-q1')
+    expect(document.activeElement?.id).toBe('popup-cancel')
   })
 })

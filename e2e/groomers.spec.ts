@@ -53,7 +53,8 @@ test('the For picker puts a job in that groomer\'s Up next, and editing For move
 
   await signInAs(page, 'Rosie')
   await unfold(page, 'Charlie')
-  await board(page).getByRole('article', { name: 'Groom car GBX200' }).getByRole('button', { name: 'Edit' }).click()
+  await board(page).getByRole('article', { name: 'Groom car GBX200' }).getByRole('button', { name: /show details/ }).click()
+  await page.getByRole('dialog', { name: 'Groom car' }).getByRole('button', { name: 'Edit' }).click()
   const edit = page.getByRole('form', { name: 'Change this job' })
   await pickFor(edit, 'Eyad')
   await edit.getByRole('button', { name: 'Save changes' }).click()

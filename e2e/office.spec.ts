@@ -94,10 +94,59 @@ test('after an action moves a job, keyboard focus goes to the Office heading onc
   const charlie = await lane(page, 'Charlie')
   await sendJob(page, 'GBX500', 'Charlie')
   await expect(page.getByRole('status')).toContainText('Sent to Charlie')
-  await charlie.getByRole('article', { name: 'Groom car GBX500' }).getByRole('button', { name: 'More for Groom car GBX500' }).click()
-  await charlie.getByRole('article', { name: 'Groom car GBX500' }).getByRole('button', { name: 'Cancel job' }).click()
+  // Cancel job is in the card's pop-up.
+  await charlie.getByRole('article', { name: 'Groom car GBX500' }).getByRole('button', { name: /show details/ }).click()
+  const popup = page.getByRole('dialog', { name: 'Groom car' })
+  await popup.getByRole('button', { name: 'Cancel job' }).click()
   // It asks first.
-  await charlie.getByRole('article', { name: 'Groom car GBX500' }).getByRole('button', { name: 'Cancel job' }).click()
+  await popup.getByRole('group', { name: 'Are you sure?' }).getByRole('button', { name: 'Cancel job' }).click()
+  await expect(popup).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('Cancelled Groom car GBX500')
   await expect(title).toBeFocused()
+})
+
+test('a waiting card is slim and has no buttons of its own: tapping it opens a pop-up with the details, priority, Edit, Cancel job and Go to yard', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Tracy')
+  const charlie = await lane(page, 'Charlie')
+  await sendJob(page, 'GBA303', 'Charlie')
+  await expect(page.getByRole('status')).toContainText('Sent to Charlie')
+  const card = charlie.getByRole('article', { name: 'Groom car GBA303' })
+
+  // The card: title, plate, car, where it is (plain text), the priority chip and the wait. No buttons but the card itself, and no asker.
+  await expect(card).toContainText('Moorhouse')
+  await expect(card).toContainText('Low')
+  await expect(card.getByRole('link')).toHaveText(['GBA303'])
+  await expect(card.getByRole('button')).toHaveCount(1)
+  await expect(card).not.toContainText('Tracy')
+
+  // The rego plate still goes straight to the map, with no pop-up.
+  await card.getByRole('link', { name: 'GBA303' }).click()
+  await expect(page).toHaveURL(/\/yards\?car=GBA303/)
+  await expect(page.getByRole('dialog', { name: 'Groom car' })).toHaveCount(0)
+  await page.goBack()
+
+  // Tapping the card opens the pop-up, from the keyboard too.
+  const opens = charlie.getByRole('article', { name: 'Groom car GBA303' }).getByRole('button', { name: 'Groom car GBA303, show details' })
+  await opens.focus()
+  await page.keyboard.press('Enter')
+  const popup = page.getByRole('dialog', { name: 'Groom car' })
+  await expect(popup).toBeVisible()
+  await expect(popup).toContainText('Asked by')
+  await expect(popup).toContainText('Tracy')
+  await expect(popup.getByRole('button', { name: 'Edit' })).toBeVisible()
+  await expect(popup.getByRole('button', { name: 'Cancel job' })).toBeVisible()
+
+  // Priority changes from the pop-up; the card's chip follows.
+  await popup.getByRole('group', { name: 'Set priority for Groom car GBA303' }).getByRole('button', { name: 'High' }).click()
+  await expect(popup.getByRole('group', { name: 'Set priority for Groom car GBA303' }).getByRole('button', { name: 'High' })).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.press('Escape')
+  await expect(popup).toHaveCount(0)
+  await expect(opens).toBeFocused()
+  await expect(charlie.getByRole('article', { name: 'Groom car GBA303' })).toContainText('High')
+
+  // Go to yard opens the Map at that car.
+  await opens.click()
+  await popup.getByRole('link', { name: 'Go to yard' }).click()
+  await expect(page).toHaveURL(/\/yards\?car=GBA303/)
 })
