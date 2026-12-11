@@ -361,10 +361,14 @@ describe('named bays (Phase 28)', () => {
     // The car's pop-up title and place line.
     const popup = await screen.findByRole('dialog', { name: 'GBA202, Wash (M1-2)' })
     expect(within(popup).getAllByText('Moorhouse, Wash (M1-2)').length).toBeGreaterThan(0)
-    // The Bay select: named options carry the code, unnamed ones the plain words.
-    const options = within(popup).getAllByRole('option').map((o) => o.textContent)
+    // The Bay picker: its list's options carry the code when named, the plain words when not, and its map's bays say the same.
+    await userEvent.click(within(popup).getByRole('button', { name: 'Choose on a map' }))
+    const picker = await screen.findByRole('dialog', { name: 'Choose a bay' })
+    const options = within(picker).getAllByRole('option').map((o) => o.textContent)
     expect(options).toContain('Moorhouse, Detail (M1-3)')
     expect(options).toContain('Moorhouse, middle row 1, bay 4')
+    expect(within(picker).getByRole('button', { name: 'Moorhouse, Detail (M1-3), free' })).toBeTruthy()
+    await userEvent.click(within(picker).getByRole('button', { name: 'Close' }))
     // The map's bays: accessible names.
     expect(screen.getByRole('button', { name: 'Empty, Detail (M1-3)' })).toBeTruthy()
     expect(screen.getByRole('button', { name: /^GBB404, .*middle row 1, bay 1/ })).toBeTruthy()

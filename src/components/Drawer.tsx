@@ -31,7 +31,8 @@ export default function Drawer({ labelledBy, look = 'side', onClose, children }:
     <dialog
       ref={ref}
       aria-labelledby={labelledBy}
-      onClose={onClose}
+      // React lets a nested dialog's close reach this one, so only this dialog's own close counts (the Bay picker opens over a car's pop-up).
+      onClose={(e) => e.target === e.currentTarget && onClose()}
       // A tap on the dimmed page behind (the dialog's own box, outside the panel's content) closes it.
       onMouseDown={(e) => (pressedBackdrop.current = e.target === e.currentTarget)}
       onClick={(e) => e.target === e.currentTarget && pressedBackdrop.current && ref.current?.close()}
