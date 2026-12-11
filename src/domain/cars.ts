@@ -72,14 +72,5 @@ export function readyCars(cars: Car[], tasks: Task[], yards: Yard[]): Car[] {
     .sort((a, b) => yardOrder(a) - yardOrder(b) || (a.slot ?? '').localeCompare(b.slot ?? '', undefined, { numeric: true }))
 }
 
+/** The longest note on a car (Notes), as private.clean_note in the database. */
 export const NOTE_MAX = 200
-
-/**
- * A note on a car change: control characters (newlines too) become spaces, trimmed, blank is none, at most 200
- * characters. Same as private.clean_note in the database.
- */
-export function cleanNote(note: string | undefined): string | null {
-  const v = note?.replace(/\p{Cc}/gu, ' ').trim() || null
-  if (v && v.length > NOTE_MAX) throw new Error(`A note can be up to ${NOTE_MAX} characters.`)
-  return v
-}

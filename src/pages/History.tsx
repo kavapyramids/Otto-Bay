@@ -182,7 +182,7 @@ export default function History() {
       </form>
 
       {filters.rego && state.cars.some((c) => c.rego === filters.rego) && <CarHistory key={filters.rego} rego={filters.rego} />}
-      {/* A car that has left the yard keeps its damage notes (shown only when it has some). */}
+      {/* A car that has left the yard keeps its Notes (shown only when it has some). */}
       {filters.rego && !state.cars.some((c) => c.rego === filters.rego) && <CarNotes key={filters.rego} rego={filters.rego} inYard={false} hideWhenEmpty />}
 
       {canSeeSignInChanges(me) && <SignInChanges />}
@@ -416,7 +416,6 @@ function CarHistory({ rego }: { rego: string }) {
           {changes.map((e) => (
             <li key={`${e.at}-${e.staffId}-${e.action}`}>
               {CAR_CHANGE[e.action]} by {name(e.staffId)}, {when(e.at)}
-              {e.note && `: ${e.note}`}
             </li>
           ))}
         </ul>

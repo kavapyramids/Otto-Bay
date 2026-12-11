@@ -58,9 +58,9 @@ describe('activityLines', () => {
     expect(text([entry({ action: 'sorted_myself', staffId: 'tama', taskId: null })], [])).toEqual(['Tama sorted GBA202 out themselves'])
   })
 
-  it('covers car actions with the note', () => {
+  it('covers car actions, without an old car note (notes are in the car\'s Notes since Phase 30)', () => {
     const lines = activityLines([entry({ action: 'car_saved', taskId: null, note: 'Moved to Moorhouse' })], [], STAFF, 'tracy', 5)
-    expect(lines[0]).toMatchObject({ before: 'Kiz updated ', rego: 'GBA202', note: 'Moved to Moorhouse' })
+    expect(lines[0]).toMatchObject({ before: 'Kiz updated ', rego: 'GBA202', note: null })
     expect(text([entry({ action: 'car_removed', taskId: null })], [])).toEqual(['Kiz removed GBA202 from the yard'])
   })
 

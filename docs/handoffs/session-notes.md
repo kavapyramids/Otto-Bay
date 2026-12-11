@@ -10,6 +10,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
   - A picked toggle is teal (a teal outline on a light teal tint), not near-black.
   - Staff gets one "Manage" button per person, opening a sheet. "Add a person" is the page's one main button.
   - The Calendar shows an hour timeline for the picked day, with an "Any time" group for jobs that have no time.
+- **11 Dec 2026, one place for notes (Karlos):** Damage notes became **Notes**, the car's only place for notes; the old one-line Note is gone. Migration `20261219000000_one_notes.sql` copies the old notes in and must be applied on live **before** the Phase 30 deploy (see `phase-30.md` item 28 and Live steps). Pending live steps for Phase 30: apply `20261218000000`, apply `20261219000000`, then deploy, each with Karlos's OK by name.
 - **Later, not in Phase 30:**
   - Phase 31, the sign-in tidy: hide Reset PIN for people with no PIN, remove the old PIN-reset leftovers, a new `staff_without_pin()` function, drop `issue_setup_code`, `pin_reset_request` and `pin_reset_use`, then forgot password by email and an admin-job banner.
   - A first-time walkthrough for Edit layout that shows the first time someone opens Edit layout (not at sign-in).

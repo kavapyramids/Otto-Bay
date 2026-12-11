@@ -158,14 +158,13 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEdi
  * The body type is always sent: null saves "back to the guess". Left out, save_car keeps the stored one (for open tabs
  * on an older app). The generated type has no null for a defaulted argument, hence the one cast.
  */
-export function saveCarArgs(car: Car, isNew: boolean, note?: string): Args<'save_car'> {
+export function saveCarArgs(car: Car, isNew: boolean): Args<'save_car'> {
   return {
     p_rego: car.rego,
     p_make: car.make,
     p_colour: car.colour,
     ...(car.yardId && car.slot && { p_yard: car.yardId, p_slot: car.slot }),
     p_is_new: isNew,
-    ...(note && { p_note: note }),
     p_body_type: (car.bodyType ?? null) as string,
   }
 }

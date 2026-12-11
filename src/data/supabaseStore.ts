@@ -17,7 +17,7 @@ const RELOAD_DELAY_MS = 250
 const PAGE_SIZE = 1000
 /** Private bucket for job photos (Phase 6). */
 const PHOTO_BUCKET = 'job-photos'
-/** Private bucket for damage-note photos (Phase 16). */
+/** Private bucket for car-note photos (Phase 16). */
 const CAR_NOTE_BUCKET = 'car-note-photos'
 /** Signed photo links last an hour; a reload makes new ones. */
 const PHOTO_LINK_SECONDS = 3600
@@ -222,13 +222,13 @@ export function createSupabaseStore(db: Db): DataStore {
       return refreshed()
     },
 
-    async saveCar(_staffId, car, isNew = false, note) {
-      check(await db.rpc('save_car', saveCarArgs(car, isNew, note)))
+    async saveCar(_staffId, car, isNew = false) {
+      check(await db.rpc('save_car', saveCarArgs(car, isNew)))
       return refreshed()
     },
 
-    async removeCar(_staffId, rego, note) {
-      check(await db.rpc('remove_car', { p_rego: rego, ...(note && { p_note: note }) }))
+    async removeCar(_staffId, rego) {
+      check(await db.rpc('remove_car', { p_rego: rego }))
       return refreshed()
     },
 
@@ -402,7 +402,7 @@ export function createSupabaseStore(db: Db): DataStore {
       check(await db.rpc('mark_feedback_seen'))
     },
 
-    // Damage notes (Phase 16) are read on demand (never in load()); each write acts for the signed-in person only.
+    // Car notes (Phase 16) are read on demand (never in load()); each write acts for the signed-in person only.
     async carNotesFor(_staffId, rego) {
       const rows = check(await db.rpc('car_notes_for', { p_rego: rego }))
       return rows.map((r) => ({ id: r.id, body: r.body, authorName: r.author_name, createdAt: new Date(r.created_at).toISOString(), mine: r.mine, photoPaths: r.photo_paths, photoAddedBy: r.photo_added_by ?? [] }))

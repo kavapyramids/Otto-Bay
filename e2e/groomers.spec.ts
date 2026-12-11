@@ -123,17 +123,22 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
   await expect(await lane(page, 'Eyad')).toContainText('Free')
 })
 
-test('a note added when a car is moved shows in the car history', async ({ page }) => {
+test('a move and a note in the car\'s Notes both show in the car history (Phase 30: one place for notes)', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await findRego(page, 'GBA202')
   await page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: /GBA202/ }).click()
   // Phase 30: the fields sit in the Edit details fold, open by default.
   await page.locator('select[name="place"]').selectOption({ index: 1 })
-  await page.getByLabel('Note (optional)').fill('Came back from the panel shop')
+  await expect(page.getByLabel('Note (optional)')).toHaveCount(0)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
+  const notes = page.getByRole('region', { name: 'Notes', exact: true })
+  await notes.getByRole('button', { name: 'Add a note' }).click()
+  await notes.getByLabel('Note', { exact: true }).fill('Came back from the panel shop')
+  await notes.getByRole('button', { name: 'Save note' }).click()
+  await expect(notes.getByText('Came back from the panel shop')).toBeVisible()
 
   await page.goto('/history?rego=GBA202')
   await expect(page.getByRole('list', { name: 'Car changes' })).toContainText('Added or moved by Eyad')
-  await expect(page.getByRole('list', { name: 'Car changes' })).toContainText('Came back from the panel shop')
+  await expect(page.getByRole('region', { name: 'Notes', exact: true })).toContainText('Came back from the panel shop')
 })

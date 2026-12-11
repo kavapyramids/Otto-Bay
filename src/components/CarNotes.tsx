@@ -57,7 +57,8 @@ interface Pending {
 }
 
 /**
- * Damage notes on a car (Phase 16), for the mechanic: what and where, with up to 3 photos. Shown on the Map's car panel
+ * A car's Notes (Phase 16; called Damage notes until Phase 30, when they became the car's one place for notes): damage,
+ * where it has been, anything people need to know, with up to 3 photos. Shown on the Map's car panel
  * and in the car's history. Loaded when the car is opened and after each change (no Realtime). Always on (no switch
  * since Phase 24); a load that fails says so.
  */
@@ -258,7 +259,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     <section aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-md border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 id={headingId} ref={heading} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
-          Damage notes
+          Notes
         </h3>
         {inYard && !adding && !pending && (
           <button ref={addButton} type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} onClick={() => (setAdding(true), setStatus(''), setProblem(null))} disabled={busy}>
@@ -273,7 +274,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
       </p>
       {loadFailed && (
         <p role="alert" className="text-sm text-alert">
-          Damage notes couldn't load. {loadFailed}
+          Notes couldn't load. {loadFailed}
         </p>
       )}
       {!adding && problem && (
@@ -311,7 +312,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
 
       {adding && <NoteForm rego={rego} busy={busy} problem={problem} demo={authKind === 'pick'} onSave={save} onBack={() => (setAdding(false), setProblem(null), (focusNext.current = () => addButton.current))} />}
 
-      {notes?.length === 0 && !adding && <p className="text-ink-muted">No damage notes for this car.</p>}
+      {notes?.length === 0 && !adding && <p className="text-ink-muted">No notes for this car.</p>}
       {notes && notes.length > 0 && (
         <ul className="space-y-3">
           {notes.map((n) => (
@@ -320,7 +321,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
               <p className="text-sm text-ink-muted">
                 {n.authorName}, {when(n.createdAt)}
               </p>
-              {n.photoPaths.length > 0 && <PhotoStrip paths={n.photoPaths} what={`damage note on ${rego}`} sign={store.carNotePhotoUrls} />}
+              {n.photoPaths.length > 0 && <PhotoStrip paths={n.photoPaths} what={`note on ${rego}`} sign={store.carNotePhotoUrls} />}
               {n.photoAddedBy.length > 0 && <p className="text-sm text-ink-muted">{addedByWords(n.photoAddedBy)}</p>}
               {!adding && !pending && (notePhotoRoom(n) > 0 ? <AddPhoto id={`add-photo-${n.id}`} body={n.body} busy={busy} onPick={(files) => void addLater(n, files)} /> : <p className="text-sm text-ink-muted">{NOTE_FULL_WORDS}</p>)}
               {canDeleteCarNote(me) &&
@@ -393,9 +394,9 @@ function NoteForm({ rego, busy, problem, demo, onSave, onBack }: FormProps) {
   }
 
   return (
-    <form aria-label={`Add a damage note to ${rego}`} onSubmit={(e) => onSave(e, photos)} className="space-y-3">
+    <form aria-label={`Add a note to ${rego}`} onSubmit={(e) => onSave(e, photos)} className="space-y-3">
       <label className="grid gap-1">
-        <span className="label">Damage note</span>
+        <span className="label">Note</span>
         <textarea ref={field} name="body" rows={3} maxLength={CAR_NOTE_MAX} value={text} onChange={(e) => setText(e.target.value)} aria-describedby="car-note-hint car-note-count" />
       </label>
       <p id="car-note-hint" className="text-sm text-ink-muted">

@@ -2,7 +2,7 @@ import { ALERT_SETTINGS, alertSettings, DEFAULT_ALERT_SETTINGS, yardDate } from 
 import { ADD_NEEDS_EMAIL } from '../../supabase/functions/manage-staff/logic.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
-import { cleanNote, readyAfterFinish } from '../domain/cars.ts'
+import { readyAfterFinish } from '../domain/cars.ts'
 import { displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
@@ -76,7 +76,7 @@ interface StoredFeedbackBook {
 }
 
 /**
- * Damage notes (Phase 16) are kept under their own key, apart from the sample data, so Reset demo data leaves them
+ * Car notes (Phase 16) are kept under their own key, apart from the sample data, so Reset demo data leaves them
  * alone, like feedback. Their photos live in memory for the session only. The daily limit is counted from the notes.
  */
 const CAR_NOTES_KEY = 'groomers-bay-demo-car-notes-v1'
@@ -412,10 +412,9 @@ export function createDemoStore(
       return write(status === 'off' ? sendToAny(changed, staffId, staffId, `${me.name} is off`, now()) : changed)
     },
 
-    async saveCar(staffId, car, isNew = false, note) {
+    async saveCar(staffId, car, isNew = false) {
       const state = read()
       allow(can(actor(state, staffId), 'editCars'))
-      const kept = cleanNote(note)
       // Same words as save_car; null (or none sent) means the icon uses the guess.
       if (car.bodyType != null && !isBodyType(car.bodyType)) throw new Error('Pick a body type from the list.')
       const exists = state.cars.some((c) => c.rego === car.rego)
@@ -426,7 +425,7 @@ export function createDemoStore(
       const cars = exists
         ? state.cars.map((c) => (c.rego === car.rego ? { ...saved, status: c.status } : c))
         : [...state.cars, { ...saved, status: 'needs_groom' as const }]
-      return write(withLog({ ...state, cars }, staffId, 'car_saved', { rego: car.rego, note: kept }))
+      return write(withLog({ ...state, cars }, staffId, 'car_saved', { rego: car.rego }))
     },
 
     async setCarStatus(staffId, rego, status) {
@@ -439,13 +438,12 @@ export function createDemoStore(
       return write(withLog({ ...state, cars }, staffId, 'car_status', { rego }))
     },
 
-    async removeCar(staffId, rego, note) {
+    async removeCar(staffId, rego) {
       const state = read()
       allow(can(actor(state, staffId), 'editCars'))
-      const kept = cleanNote(note)
       if (!state.cars.some((c) => c.rego === rego)) throw new Error(`Unknown car: ${rego}`)
       const cars = state.cars.filter((c) => c.rego !== rego)
-      return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego, note: kept }))
+      return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego }))
     },
 
     async saveYardLayout(staffId, layout) {
@@ -697,7 +695,7 @@ export function createDemoStore(
       writeFeedbackBook({ ...book, items })
     },
 
-    // Damage notes: the same rules and words as the car note functions in the database.
+    // Car notes: the same rules and words as the car note functions in the database.
     async carNotesFor(staffId, rego) {
       const state = read()
       actor(state, staffId)

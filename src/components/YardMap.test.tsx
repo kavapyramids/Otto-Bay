@@ -173,19 +173,19 @@ describe('the yard map opens as the map on every screen', () => {
     expect(fold.contains(screen.getByRole('list', { name: 'Cars in each yard' }))).toBe(true)
   })
 
-  it("a car's pop-up runs Status and Cleaned, Edit details (open), Damage notes, then History and Remove car last (Phase 30)", async () => {
+  it("a car's pop-up runs Status and Cleaned, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
     const details = within(popup).getByRole('heading', { name: 'Edit details' }).closest('details')!
     expect(details.open).toBe(true)
-    for (const field of ['Make and model', 'Colour', 'Body type', 'Bay', 'Note (optional)']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
+    for (const field of ['Make and model', 'Colour', 'Body type', 'Bay']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
     expect(details.contains(within(popup).getByRole('button', { name: 'Save' }))).toBe(true)
-    // The Bay ("Not in a yard") control spans both columns, like the Note field.
+    // The Bay ("Not in a yard") control spans both columns.
     expect(within(popup).getByLabelText('Bay').closest('label')!.className).toContain('sm:col-span-2')
     const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     const status = within(popup).getByRole('group', { name: 'Status of GBA202' })
     const cleaned = within(popup).getByRole('button', { name: 'Cleaned' })
-    const notes = await within(popup).findByRole('heading', { name: 'Damage notes' })
+    const notes = await within(popup).findByRole('heading', { name: 'Notes' })
     const history = within(popup).getByRole('link', { name: 'History' })
     const remove = within(popup).getByRole('button', { name: 'Remove car' })
     for (const first of [status, cleaned]) {
@@ -248,6 +248,25 @@ describe('the yard map opens as the map on every screen', () => {
     await userEvent.click(empty)
     const popup = await screen.findByRole('dialog', { name: /^Add a car, bay [A-Z]+\d*-\d+$/ })
     await waitFor(() => expect(document.activeElement).toBe(within(popup).getByLabelText('Rego')))
+  })
+
+  // Phase 30: a car has one place for notes, its Notes list. No car form may grow a note box again.
+  it('has no note box on Edit details, Add a car or Move a car here (notes go in Notes)', async () => {
+    const noNoteBox = (popup: HTMLElement) => {
+      expect(popup.querySelector('[name="note"]')).toBeNull()
+      expect(within(popup).queryByLabelText(/^Note \(optional\)$/)).toBeNull()
+    }
+    open('/yards?yard=moorhouse&car=GBA202')
+    noNoteBox(await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' }))
+    cleanup()
+    open('/yards?yard=moorhouse')
+    await userEvent.click((await screen.findAllByRole('button', { name: /^Empty, / }))[0])
+    const add = await screen.findByRole('dialog', { name: /^Add a car, / })
+    noNoteBox(add)
+    await userEvent.click(within(add).getByRole('button', { name: 'Move a car here' }))
+    await userEvent.click(within(within(add).getByRole('list', { name: 'Cars on the board' })).getAllByRole('button')[0])
+    await within(add).findByRole('button', { name: 'Move car' })
+    noNoteBox(add)
   })
 
   it('goes back to Fit when another yard is picked', async () => {

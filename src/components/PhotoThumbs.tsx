@@ -13,7 +13,7 @@ const REFRESH_AFTER_MS = 50 * 60_000
 export default function PhotoThumbs({ task }: { task: Pick<Task, 'id' | 'type' | 'rego'> }) {
   const { state, store, me, act } = useApp()
   const paths = photosOf(state.photos, task.id).map((p) => p.path)
-  // Tracy, RJ and the admin delete a job photo from the enlarged view; the damage-note strip never gets this.
+  // Tracy, RJ and the admin delete a job photo from the enlarged view; the car-note strip never gets this.
   const removal =
     me && canDeleteTaskPhoto(me)
       ? {
@@ -43,7 +43,7 @@ export interface PhotoRemoval {
   removeFiles: (paths: string[]) => Promise<string[]>
 }
 
-/** Thumbnails for photos by path (job photos, or the photos on a car's damage note); `sign` makes the links. */
+/** Thumbnails for photos by path (job photos, or the photos on a car's note); `sign` makes the links. */
 export function PhotoStrip({ paths, what, sign, removal }: { paths: string[]; what: string; sign: (paths: string[]) => Promise<Record<string, string>>; removal?: PhotoRemoval }) {
   const photos = paths.map((path) => ({ path }))
   const key = paths.join('|')

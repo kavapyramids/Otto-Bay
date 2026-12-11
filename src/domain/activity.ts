@@ -19,7 +19,7 @@ export interface ActivityLine {
   after: string
   /** "6 min late", for a job finished after its Done by time. */
   late: string | null
-  /** A finish note or a car note. */
+  /** A finish note. (A note about a car is in its Notes, not the feed.) */
   note: string | null
 }
 
@@ -85,7 +85,6 @@ export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], me
           const mins = lateMinutes(task?.doneBy ?? null, e.at)
           if (mins) late = `${mins} min late`
         }
-        if (e.action === 'car_saved') note = e.note
       }
       return { id: `${e.at}-${e.staffId}-${e.action}-${e.taskId ?? e.rego ?? ''}-${i}`, at: e.at, ...parts, late, note }
     })

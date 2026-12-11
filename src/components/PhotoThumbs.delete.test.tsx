@@ -186,9 +186,9 @@ describe('Deleting a job photo when things change underneath', () => {
   })
 })
 
-describe('PhotoStrip without removal (damage-note photos)', () => {
+describe('PhotoStrip without removal (car-note photos)', () => {
   it('never shows a delete control, whoever looks', async () => {
-    render(<PhotoStrip paths={['n/a.jpg']} what="damage note on GBA101" sign={async () => ({ 'n/a.jpg': 'https://signed/a' })} />)
+    render(<PhotoStrip paths={['n/a.jpg']} what="note on GBA101" sign={async () => ({ 'n/a.jpg': 'https://signed/a' })} />)
     fireEvent.click(await screen.findByRole('button', { name: /^Open photo 1 of 1/i }))
     const dialog = await screen.findByRole('dialog', { hidden: true })
     expect(within(dialog).queryByRole('button', { name: /delete/i, hidden: true })).toBeNull()

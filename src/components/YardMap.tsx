@@ -2,7 +2,7 @@ import { MapPin, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
-import { NOTE_MAX, SHOWN_STATUSES, bayCountLine, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
+import { SHOWN_STATUSES, bayCountLine, STATUS_LABEL, canMarkCleaned, shownStatus, statusSummary, yardCounts } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
 import { canEditYards } from '../domain/permissions.ts'
 import type { Car, CarStatus, Slot } from '../domain/types.ts'
@@ -186,8 +186,6 @@ function EmptyBay({ slot, onAdded, onMoved }: { slot: Slot; onAdded: (car: Car) 
   )
 }
 
-const noteOf = (f: FormData) => String(f.get('note') ?? '').trim() || undefined
-
 /** The statuses anyone sets by hand ("Being groomed" comes from the job in progress). */
 const SETTABLE: CarStatus[] = ['needs_groom', 'ready', 'sold', 'on_hold']
 
@@ -228,7 +226,6 @@ interface CarPanelProps {
 
 /** The pop-up's heading, which names the dialog. A bay is named by its code ("Add a car, bay M1-3", "GBB616, bay R2-2") or, when it has a name, "GBB616, Wash (R2-2)". */
 const POPUP_TITLE = 'car-popup-title'
-const FORM_ID = 'car-form'
 const popupTitle = (car: Car, slots: Slot[]) => {
   const bay = bayTitle(slots.find((s) => s.yardId === car.yardId && s.code === car.slot) ?? { code: car.slot ?? '' })
   return car.rego ? `${car.rego}, ${bay}` : `Add a car, ${bay}`
@@ -294,13 +291,13 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
       // Auto (empty) saves null: the icon goes back to the guess.
       bodyType: isBodyType(bodyType) ? bodyType : null,
     }
-    if (await act((store) => store.saveCar(me!.id, next, isNew, noteOf(f)))) onMoved(next)
+    if (await act((store) => store.saveCar(me!.id, next, isNew))) onMoved(next)
   }
 
-  async function remove(note?: string) {
+  async function remove() {
     const onJob = state.tasks.some((t) => t.rego === car.rego && (t.status === 'in_progress' || (t.status === 'queued' && isLive(t, now))))
     if (onJob && !window.confirm(`${car.rego} is on a job that isn't finished. Remove it anyway?`)) return
-    if (await act((store) => store.removeCar(me!.id, car.rego, note))) {
+    if (await act((store) => store.removeCar(me!.id, car.rego))) {
       const rest = new URLSearchParams(params)
       rest.delete('car')
       setParams(rest, { replace: true, preventScrollReset: true })
@@ -315,8 +312,8 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
   // Every field the car's form holds; an existing car keeps them in the Edit details fold.
   const fields = (
     // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change
-    // (the Damage notes and the fold beside it keep what they hold).
-    <form key={[car.rego, car.yardId, car.slot, car.colour, car.make, car.bodyType].join('|')} id={FORM_ID} onSubmit={save} className="space-y-3">
+    // (Notes and the fold beside it keep what they hold). Notes about the car go in Notes, never on this form.
+    <form key={[car.rego, car.yardId, car.slot, car.colour, car.make, car.bodyType].join('|')} onSubmit={save} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1">
           <span className="label">Rego</span>
@@ -363,10 +360,6 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
           </select>
         </label>
       </div>
-      <label className="grid gap-1">
-        <span className="label">Note (optional)</span>
-        <input name="note" maxLength={NOTE_MAX} autoComplete="off" placeholder="Came back from the panel shop" />
-      </label>
       <button type="submit" className={BTN_MAIN} disabled={busy}>
         {busy ? 'Saving…' : isNew ? 'Add car' : 'Save'}
       </button>
@@ -392,10 +385,10 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
             {fields}
           </Fold>
           <CarNotes rego={car.rego} inYard />
-          {/* The bottom row: History, then Remove car last. Remove is outside the form (Damage notes has its own), joined to it by id so the note box still goes with the removal. */}
+          {/* The bottom row: History, then Remove car last. */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <HistoryLink rego={car.rego} />
-            <button type="button" form={FORM_ID} onClick={(e) => void remove(noteOf(new FormData(e.currentTarget.form!)))} className={`${BTN_QUIET_DANGER} inline-flex items-center gap-2`} disabled={busy}>
+            <button type="button" onClick={() => void remove()} className={`${BTN_QUIET_DANGER} inline-flex items-center gap-2`} disabled={busy}>
               <Trash2 className="size-4" aria-hidden />
               {busy ? 'Saving…' : 'Remove car'}
             </button>

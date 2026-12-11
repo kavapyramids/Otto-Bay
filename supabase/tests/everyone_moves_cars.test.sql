@@ -124,9 +124,9 @@ select is((select count(*)::int from public.task_log where staff_id = w.id and r
   3, w.label || '''s add and two moves are logged') from who w order by w.n;
 select is((select count(*)::int from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_status'),
   2, w.label || '''s two status changes are logged') from who w order by w.n;
-select is((select note from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_saved'
-           order by id offset 1 limit 1),
-  'Moved along', w.label || '''s move note is logged') from who w order by w.n;
+-- Since 20261219000000_one_notes.sql a move's note is a Notes entry (car_notes), not text on the log row.
+select is((select body from public.car_notes where created_by = w.id and rego = 'EMC00' || w.n),
+  'Moved along', w.label || '''s move note is in the car''s Notes') from who w order by w.n;
 -- Tapping the status a car already has still adds nothing.
 select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.set_car_status('EMC002', 'on_hold')$$), 'ok',
   'setting the same status again works');
@@ -136,8 +136,10 @@ select is((select count(*)::int from public.task_log where rego = 'EMC002' and a
 select is(pg_temp.try_as(w.id, format($$select public.remove_car(%L, 'Gone to auction')$$, 'EMC00' || w.n)),
   'ok', w.label || ' removes a car') from who w order by w.n;
 select is(pg_temp.where_is('EMC00' || w.n), 'gone', w.label || '''s car is gone') from who w order by w.n;
-select is((select note from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_removed'),
-  'Gone to auction', w.label || '''s removal is logged with its note') from who w order by w.n;
+select is((select count(*)::int from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_removed'),
+  1, w.label || '''s removal is logged') from who w order by w.n;
+select is((select body from public.car_notes where created_by = w.id and rego = 'EMC00' || w.n and body = 'Gone to auction'),
+  'Gone to auction', w.label || '''s removal note is in the removed car''s Notes') from who w order by w.n;
 
 -- The admin's car rows stay hidden from everyone but an admin, as every admin row is (20261215000000).
 select is(pg_temp.count_as('28170000-0000-4000-8000-000000000002', $$select 1 from public.task_log where rego = 'EMC005'$$), 0,
