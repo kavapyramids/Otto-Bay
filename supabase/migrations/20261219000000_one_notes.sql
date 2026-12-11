@@ -43,7 +43,8 @@
 -- Then in ONE transaction: run lines 23 to 82 of
 -- 20261217000000_everyone_moves_cars.sql (save_car and remove_car, create or replace, which keeps their grants);
 -- drop function private.carry_note(text, text, uuid, timestamptz); delete the copied notes if wanted; and delete
--- version 20261219000000 from supabase_migrations.schema_migrations. About the copied notes:
+-- this migration's row from supabase_migrations.schema_migrations (on live the migration tool records its own version
+-- number, the time it was applied, so look the row up by name). About the copied notes:
 --   - They are the car_notes rows whose (rego, body, created_by, created_at) match a car_saved or car_removed task_log
 --     row's (rego, note, staff_id, at), where body is the note cleaned. The match is on body = note, so it misses a
 --     copied note whose raw text had invisible characters or non-breaking spaces at either end (carry_note trimmed

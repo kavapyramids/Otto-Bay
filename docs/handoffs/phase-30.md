@@ -182,7 +182,15 @@ These existing tests pin things this phase touches. Keep them passing, or change
 - **Calendar blocks for past days** (past days are greyed and can't be picked for now).
 
 ## Live steps
-Three migrations touch live, applied in this order, each with Karlos's OK through the Supabase connector (compare MD5 and byte length first): (1) the `service_role` revoke `20261218000000_revoke_service_role_save_yard_layout.sql` (plan item 10); (2) one place for notes `20261219000000_one_notes.sql` (item 28); (3) the note cap on save `20261219000100_car_note_cap_on_save.sql` (item 30). **All three go in before** the production deploy of `main` through the Vercel API as described in `CLAUDE.md`; none may follow the deploy. Apply (2) and (3) at a quiet time (2 blocks writes to `cars` and `task_log` for a second or two). Before (2), run its two counts (the header has them: candidate old notes, leaving out the admin's, and `car_notes`) and run the `car_notes` count again afterwards; it grows by at most the first number. Nothing is applied or deployed until he says so.
+Three migrations touch live, applied in this order, each with Karlos's OK through the Supabase connector (compare MD5 and byte length first): (1) the `service_role` revoke `20261218000000_revoke_service_role_save_yard_layout.sql` (plan item 10); (2) one place for notes `20261219000000_one_notes.sql` (item 28); (3) the note cap on save `20261219000100_car_note_cap_on_save.sql` (item 30). **All three go in before** the production deploy of `main` through the Vercel API as described in `CLAUDE.md`; none may follow the deploy. Apply (2) and (3) at a quiet time (2 blocks writes to `cars` and `task_log` for a second or two). Before (2), run its two counts (the header has them: candidate old notes, leaving out the admin's, and `car_notes`) and run the `car_notes` count again afterwards; it grows by at most the first number. Nothing is applied or deployed until he says so. Apply `20261219000000` and `20261219000100` back to back in the same sitting: between them a note sent through the old save path is not capped.
+
+**Check on live before applying (read-only):**
+- `save_car`, `remove_car`, `add_car_note`, `private.check_car_notes_on`, `private.yard_today`, `private.admin_ids` and the table `public.car_notes` share one owner, and it is the role the migrations are applied as (otherwise the cap would silently count zero).
+- `select private.car_notes_on()` is true.
+- `select private.admin_ids()` holds exactly the admin login.
+- The live bodies of `save_car`, `remove_car` and `add_car_note` match the repo's latest definitions before they are replaced.
+- The two header counts for `20261219000000`, before and after applying.
+- After applying: `authenticated` can execute `save_car`, `remove_car` and `add_car_note`; `anon`, `service_role` and `public` cannot execute `save_car` or `remove_car`; `private.carry_note` and `private.check_car_note_cap` have no grants.
 
 ## Open for Karlos
 - Which car drawing touch-up he likes, from the options he'll be shown (decision 11).

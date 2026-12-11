@@ -1,6 +1,8 @@
 -- Phase 30, from the security review of 20261219000000_one_notes.sql: a note sent through save_car's or remove_car's
 -- p_note goes into car_notes, but skipped add_car_note's limits, so a person could add notes past 30 a day that way.
 -- Pure ASCII. Not written to run twice. One statement (a do block), so one transaction however it is run.
+-- Apply 20261219000000 and this one back to back in the same sitting: between them a note sent through the old save
+-- path (save_car or remove_car p_note) is not capped.
 --
 -- What it does:
 --   1. private.check_car_note_cap(p_by uuid): add_car_note's 30-a-day check, moved word for word into one place (the
@@ -22,7 +24,8 @@
 -- definitions (step 4 of 20261219000000_one_notes.sql, inside a do block or with the $fn$ bodies run directly);
 -- run add_car_note from 20261207000000_car_notes.sql (lines 145 to 165, as create or replace, which keeps its
 -- grants); drop function private.check_car_note_cap(uuid); grant execute on both car functions to service_role only
--- if wanted (nothing needs it); and delete version 20261219000100 from supabase_migrations.schema_migrations.
+-- if wanted (nothing needs it); and delete this migration's row from supabase_migrations.schema_migrations (on live
+-- the migration tool records its own version number, the time it was applied, so look the row up by name).
 do $migration$
 begin
   perform set_config('lock_timeout', '5s', true);

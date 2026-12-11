@@ -178,8 +178,8 @@ staff_count() {
 check_staff() {
   local n
   n=$(staff_count) || { echo "staff: could not be read" >&2; return 1; }
-  if [ "$n" = 0 ]; then
-    echo "staff: NONE. Nobody can sign in to this copy. Run reset to load made-up data." >&2
+  if ! [[ "$n" =~ ^[1-9][0-9]*$ ]]; then
+    echo "staff: count could not be read, or it is zero (got '$n'). Nobody can sign in to this copy. Run reset to load made-up data." >&2
     return 1
   fi
   echo "staff: $n"
@@ -195,7 +195,7 @@ update_db() {
     echo "The copy has no staff yet: loading made-up data."
     reset_data
   elif ! sb_secrets migration up; then
-    die "a migration failed (its error is above). The copy's data was left alone: nothing was reset. Fix the migration and refresh again, or run reset to start clean (new data and new first-time passwords)."
+    die "a migration failed (its error is above). The copy's data was left alone: nothing was reset, but the app code is now at the new branch. Fix the migration and refresh again, or run reset to start clean (new data and new first-time passwords)."
   fi
 }
 
@@ -330,11 +330,11 @@ refresh() {
   start_stack
   stack_env
   deps
+  echo "$br" >"$ROOT/branch" # the clone is already on this branch, so record it before the database update can fail
   update_db
   docker restart "$EDGE" >/dev/null # serves this branch's function code
   build
   serve
-  echo "$br" >"$ROOT/branch"
   echo "Live-like copy: branch $br at $(git -C "$APP" rev-parse --short HEAD), port $PORT."
   check_staff || exit 1
 }

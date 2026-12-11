@@ -152,7 +152,9 @@ select is((select body from public.car_notes where rego = 'ONG002' and created_b
 -- time (a log row's, the old notes', a fixed one) fails here.
 select is((select created_at from public.car_notes where rego = 'ONG002' and body = 'Wheel  alignment due'
              and created_by = '30190000-0000-4000-8000-000000000002'), now(), 'at the time of the save');
-select is((select note from public.task_log where rego = 'ONG002' and action = 'car_saved' order by id desc limit 1), null,
+-- (Sal's save is the only car_saved row on ONG002 written by Sal; the seeded ones are Gus's.)
+select is((select count(*)::int from public.task_log where rego = 'ONG002' and action = 'car_saved'
+             and staff_id = '30190000-0000-4000-8000-000000000002' and note is null), 1,
   'and the log row carries no note');
 select is(pg_temp.try_as('30190000-0000-4000-8000-000000000001',
   $$select public.save_car('ONG002', 'Test car', 'Red')$$), 'ok', 'a save with no note works');
@@ -165,7 +167,7 @@ select is(pg_temp.try_as('30190000-0000-4000-8000-000000000003',
 -- (Both carry this transaction's now(), so they are listed by text.)
 select is((select string_agg(body, ', ' order by body) from public.car_notes where rego = 'ONG002'),
   'Sold to a dealer, Wheel  alignment due', 'the removal note is in the removed car''s Notes');
-select is((select note from public.task_log where rego = 'ONG002' and action = 'car_removed'), null,
+select is((select count(*)::int from public.task_log where rego = 'ONG002' and action = 'car_removed' and note is null), 1,
   'and the removal''s log row carries no note');
 -- Every role that may change a car gets its note kept (the same roles as add_car_note).
 select is(pg_temp.try_as(s.id, format($$select public.save_car('ONG001', 'Test car', 'Blue', null, null, false, %L)$$,
