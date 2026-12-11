@@ -1,5 +1,8 @@
-/** A ring that fills to `percent` (0 to 100) in teal on a `line` track, the figure in the middle. Null draws an empty ring. Decorative: the words beside it carry the numbers. */
-export default function Ring({ percent, size, sub }: { percent: number | null; size: number; sub: string }) {
+/**
+ * A ring that fills to `percent` (0 to 100) in teal on a `line` track, the figure in the middle (`label`, or the percent).
+ * Null draws an empty ring. Decorative: the words beside it carry the numbers.
+ */
+export default function Ring({ percent, size, sub, label, big = false }: { percent: number | null; size: number; sub: string; label?: string; big?: boolean }) {
   const stroke = 9
   const r = (size - stroke) / 2
   const c = 2 * Math.PI * r
@@ -23,7 +26,7 @@ export default function Ring({ percent, size, sub }: { percent: number | null; s
         )}
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center leading-none">
-        <b className="font-display text-[21px] font-bold whitespace-nowrap">{percent === null ? 'None' : `${percent}%`}</b>
+        <b className={`font-display font-bold whitespace-nowrap ${big ? 'text-[27px]' : 'text-[21px]'}`}>{label ?? (percent === null ? 'None' : `${percent}%`)}</b>
         <span className="mt-0.5 text-[11px] text-ink-muted">{sub}</span>
       </div>
     </div>

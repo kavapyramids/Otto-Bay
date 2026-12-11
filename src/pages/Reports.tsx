@@ -1,17 +1,18 @@
 import { format } from 'date-fns'
-import { ArrowDown, ArrowUp, Flag } from 'lucide-react'
+import { Flag } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate } from 'react-router'
 import HoursChart from '../components/charts/HoursChart.tsx'
 import LinesChart from '../components/charts/LinesChart.tsx'
 import Ring from '../components/charts/Ring.tsx'
 import StackedColumns from '../components/charts/StackedColumns.tsx'
+import Tile, { Arrow } from '../components/charts/Tile.tsx'
 import { PANEL_SERIES_COLOUR, SERIES_COLOUR } from '../components/charts/chartKit.ts'
 import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { RegoPlate } from '../components/TaskCard.tsx'
 import { can } from '../domain/permissions.ts'
-import { beforeWords, buildReport, hourWords, RANGE_LABELS, reportGroomers, type Change, type GroomerRow, type Report, type ReportRange } from '../domain/reports.ts'
+import { beforeWords, buildReport, hourWords, RANGE_LABELS, reportGroomers, type GroomerRow, type Report, type ReportRange } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { inYard } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
@@ -135,12 +136,6 @@ export default function Reports() {
   )
 }
 
-function Arrow({ dir, className = '' }: { dir: Change['dir']; className?: string }) {
-  if (!dir) return null
-  const Icon = dir === 'up' ? ArrowUp : ArrowDown
-  return <Icon aria-hidden className={`mt-px size-4 flex-none ${className}`} />
-}
-
 /** The inverted panel: jobs finished, the change in words, the groomers with their totals, and the stacked columns. */
 function Headline({ r, range, phone, unit }: { r: Report; range: ReportRange; phone: boolean; unit: string }) {
   return (
@@ -166,21 +161,6 @@ function Headline({ r, range, phone, unit }: { r: Report; range: ReportRange; ph
       <div className="min-w-0">
         <StackedColumns buckets={r.buckets} series={r.series} phone={phone} unit={unit} label={`Jobs finished each ${unit.toLowerCase()}${range === 'today' ? ' today' : ''}, by groomer`} />
       </div>
-    </section>
-  )
-}
-
-function Tile({ label, value, change }: { label: string; value: string; change: Change | null }) {
-  return (
-    <section aria-label={label} className="flex min-w-0 flex-col gap-0.5 rounded-[10px] border border-line bg-surface p-2.5 sm:px-3.5 sm:py-3">
-      <h2 className="text-xs text-ink-muted sm:text-[13px]">{label}</h2>
-      <p className="font-display text-[22px] leading-[1.15] font-bold sm:text-[28px]">{value}</p>
-      {change && (
-        <p className="flex gap-1 text-xs leading-[1.35] text-ink-muted sm:text-[12.5px]">
-          <Arrow dir={change.dir} />
-          {change.words}
-        </p>
-      )}
     </section>
   )
 }
