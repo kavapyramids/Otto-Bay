@@ -23,4 +23,11 @@ describe('chartRange', () => {
     const late = new Date('2026-11-25T08:30:00Z') // 9:30 pm at the yard
     expect(chartRange([job('2026-11-25T00:00:00Z')], late).end).toBe(Date.parse('2026-11-25T09:00:00Z'))
   })
+
+  it('never starts before midnight at the yard, however old a job still in the list is', () => {
+    const midnight = Date.parse('2026-11-24T11:00:00Z') // 25 Nov 00:00 at the yard (UTC+13)
+    // Asked yesterday evening (8 pm at the yard) and asked a full day ago.
+    expect(chartRange([job('2026-11-24T07:00:00Z')], NOW).start).toBe(midnight)
+    expect(chartRange([job('2026-11-23T01:00:00Z', '2026-11-25T00:00:00Z')], NOW).start).toBe(midnight)
+  })
 })

@@ -72,7 +72,6 @@ export default function Staff() {
     }
   }, [store, me.id, state, readAgain])
   const [adding, setAdding] = useState(false)
-  const [added, setAdded] = useState<string | null>(null)
   const addRef = useRef<HTMLButtonElement>(null)
   // Cancel and Added unmount the sheet without its close event, so focus goes back once it has gone.
   const [refocusAdd, setRefocusAdd] = useState(0)
@@ -158,13 +157,10 @@ export default function Staff() {
  * The add form: a first name, a role and a work email (everyone but the admin has one). The new person is Not set up
  * until they use a temporary password, so the form says where to make one.
  */
-export function AddPerson({ onCancel, onAdded }: { onCancel?: () => void; onAdded?: (notice: string) => void }) {
-  // With onCancel it is the Staff page's sheet: no box or heading of its own, a Cancel button, and the notice goes to the page.
-  const sheet = !!onCancel
+export function AddPerson({ onCancel, onAdded }: { onCancel: () => void; onAdded: (notice: string) => void }) {
   const { state, act, busy, error } = useApp()
   const me = useMe()
   const [problem, setProblem] = useState<string | null>(null)
-  const [added, setAdded] = useState<string | null>(null)
 
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -173,7 +169,6 @@ export function AddPerson({ onCancel, onAdded }: { onCancel?: () => void; onAdde
     const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role, email: String(data.get('email') ?? '').trim().toLowerCase() }
     const rule = staffNameProblem(draft.name) ?? workEmailProblem(draft.email) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state)
     setProblem(rule)
-    setAdded(null)
     if (rule) return
     let notice: string | null = null
     const next = await act(async (store) => {
@@ -184,13 +179,11 @@ export function AddPerson({ onCancel, onAdded }: { onCancel?: () => void; onAdde
     if (!next) return
     form.reset()
     const message = notice ?? `${draft.name} is added. Make them a temporary password on their row below so they can sign in.`
-    if (onAdded) onAdded(message)
-    else setAdded(message)
+    onAdded(message)
   }
 
   const clear = () => {
     setProblem(null)
-    setAdded(null)
   }
 
   const submit = (
@@ -200,9 +193,8 @@ export function AddPerson({ onCancel, onAdded }: { onCancel?: () => void; onAdde
   )
 
   return (
-    <form onSubmit={add} className={sheet ? 'space-y-3' : 'space-y-3 rounded-md border border-line bg-surface p-4'}>
-      {!sheet && <h2 className="font-display text-xl font-semibold">Add someone</h2>}
-      <div className={sheet ? 'grid gap-3' : 'flex flex-wrap items-end gap-3'}>
+    <form onSubmit={add} className="space-y-3">
+      <div className="grid gap-3">
         <label className="grid flex-1 basis-40 gap-1">
           <span className="label">First name</span>
           <input name="name" required maxLength={30} autoComplete="off" onChange={clear} />
@@ -221,28 +213,20 @@ export function AddPerson({ onCancel, onAdded }: { onCancel?: () => void; onAdde
             ))}
           </select>
         </label>
-        {!sheet && submit}
       </div>
-      {sheet && (
-        <>
-          <p className="text-sm text-ink-muted">Once they're added, make them a temporary password from Manage so they can sign in.</p>
-          <div className="flex gap-2">
-            {submit}
-            <button type="button" className={BTN} onClick={onCancel}>
-              Cancel
-            </button>
-          </div>
-        </>
-      )}
-      {/* In the sheet the page banner is hidden behind the dialog, so a database refusal shows here. */}
-      {(problem ?? (sheet ? error : null)) && (
+      <p className="text-sm text-ink-muted">Once they're added, make them a temporary password from Manage so they can sign in.</p>
+      <div className="flex gap-2">
+        {submit}
+        <button type="button" className={BTN} onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+      {/* The page banner is hidden behind the dialog, so a database refusal shows here. */}
+      {(problem ?? error) && (
         <p role="alert" className="font-semibold text-alert">
           {problem ?? error}
         </p>
       )}
-      <p role="status" className="font-semibold empty:hidden">
-        {added}
-      </p>
     </form>
   )
 }
