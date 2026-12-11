@@ -1,9 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import type { LogEntry } from '../data/store.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
-import { buildReport, rangeStart, todayJobs, todaySummary } from './reports.ts'
-import type { Task } from './types.ts'
+import { buildReport, rangeStart, reportGroomers, todayJobs, todaySummary } from './reports.ts'
+import type { Staff, Task } from './types.ts'
 
 // Wednesday 25 Nov 2026, 2pm local time.
 const NOW = new Date('2026-11-25T14:00:00')
@@ -12,7 +11,7 @@ const NOW = new Date('2026-11-25T14:00:00')
 function done(asked: string, wait: number, work: number, over: Partial<Task> = {}): Task {
   const at = new Date(asked).getTime()
   return makeTask({
-    id: `${asked}-${over.createdBy ?? 'rosie'}`,
+    id: `${asked}-${over.createdBy ?? 'rosie'}-${over.assignedTo ?? 'eyad'}`,
     status: 'done',
     createdAt: new Date(at).toISOString(),
     startedAt: new Date(at + wait * 60_000).toISOString(),
@@ -20,16 +19,6 @@ function done(asked: string, wait: number, work: number, over: Partial<Task> = {
     ...over,
   })
 }
-
-const sorted = (at: string, staffId = 'tama'): LogEntry => ({ at: new Date(at).toISOString(), staffId, action: 'sorted_myself', taskId: null, rego: null, note: null })
-
-describe('report date ranges', () => {
-  it('today starts at local midnight, this week on Monday, last 7 days six days before today', () => {
-    expect(rangeStart('today', NOW)).toEqual(new Date('2026-11-25T00:00:00'))
-    expect(rangeStart('week', NOW)).toEqual(new Date('2026-11-23T00:00:00'))
-    expect(rangeStart('last7', NOW)).toEqual(new Date('2026-11-19T00:00:00'))
-  })
-})
 
 /** Runs `fn` as if the device were set to `zone`, then puts the test timezone back. */
 function inZone(zone: string, fn: () => void) {
@@ -41,119 +30,198 @@ function inZone(zone: string, fn: () => void) {
   }
 }
 
-describe('reports use New Zealand time, whatever the device is set to', () => {
-  // 2pm Wednesday 25 Nov in Christchurch (NZDT, UTC+13) is 1am Wednesday in London.
-  const nzNow = new Date('2026-11-25T14:00:00+13:00')
+describe('report ranges (Phase 32)', () => {
+  it('today, 7 days and 30 days all start at midnight at the yard', () => {
+    expect(rangeStart('today', NOW)).toEqual(new Date('2026-11-25T00:00:00'))
+    expect(rangeStart('last7', NOW)).toEqual(new Date('2026-11-19T00:00:00'))
+    expect(rangeStart('last30', NOW)).toEqual(new Date('2026-10-27T00:00:00'))
+  })
 
-  it('today and this week start at NZ midnight on a London laptop', () => {
+  it('uses NZ midnight on a London laptop', () => {
+    const nzNow = new Date('2026-11-25T14:00:00+13:00')
     inZone('Europe/London', () => {
       expect(rangeStart('today', nzNow).toISOString()).toBe(new Date('2026-11-25T00:00:00+13:00').toISOString())
-      expect(rangeStart('week', nzNow).toISOString()).toBe(new Date('2026-11-23T00:00:00+13:00').toISOString())
       expect(rangeStart('last7', nzNow).toISOString()).toBe(new Date('2026-11-19T00:00:00+13:00').toISOString())
     })
   })
 
-  it('the by-hour chart uses the NZ hour the job was asked for', () => {
+  it('the hour charts use the NZ hour on a New York laptop', () => {
     inZone('America/New_York', () => {
+      const nzNow = new Date('2026-11-25T14:00:00+13:00')
       const job = done('2026-11-25T08:10:00+13:00', 10, 30)
-      expect(buildReport([job], [], STAFF, 'today', nzNow).byHour).toEqual([{ hour: 8, count: 1 }])
+      const r = buildReport([job], STAFF, 'today', nzNow)
+      expect(r.hours.find((h) => h.started)?.hour).toBe(8)
+      expect(r.buckets[0]).toMatchObject({ label: '8 am', total: 1 })
     })
   })
 })
 
-describe('buildReport', () => {
+describe('buildReport (Phase 32)', () => {
+  const eyad = (asked: string, wait: number, work: number, over: Partial<Task> = {}) => done(asked, wait, work, over)
+  const charlie = (asked: string, wait: number, work: number, over: Partial<Task> = {}) => done(asked, wait, work, { assignedTo: 'charlie', ...over })
   const tasks = [
-    done('2026-11-25T08:10', 10, 30, { type: 'Groom car', createdBy: 'rosie' }),
-    done('2026-11-25T08:40', 20, 40, { type: 'Airport pickup', createdBy: 'tracy', doneBy: new Date('2026-11-25T09:30').toISOString() }),
-    done('2026-11-25T11:05', 30, 20, { type: 'Groom car', createdBy: 'rosie', flagged: true, finishNote: 'Car not where the map says' }),
-    done('2026-11-24T09:00', 5, 25, { type: 'Other', createdBy: 'rj' }),
-    done('2026-11-20T09:00', 5, 25, { createdBy: 'kiz' }),
+    eyad('2026-11-25T08:10', 10, 30, { priority: 'low' }), // started 8:20, finished 8:50
+    eyad('2026-11-25T08:40', 20, 40, { doneBy: new Date('2026-11-25T09:30').toISOString() }), // finished 9:40, 10 min late
+    charlie('2026-11-25T11:05', 30, 20, { priority: 'high', flagged: true, finishNote: 'Car not where the map says', rego: 'GBA202' }),
+    eyad('2026-11-24T09:00', 5, 25, { doneBy: new Date('2026-11-24T10:00').toISOString() }), // yesterday, on time
+    charlie('2026-11-20T09:00', 5, 25),
+    eyad('2026-11-18T09:00', 5, 25), // the 7 days before
     makeTask({ id: 'queued', createdAt: '2026-11-25T13:00:00' }),
     makeTask({ id: 'cancelled', status: 'cancelled', createdAt: '2026-11-25T12:00:00' }),
   ]
-  const log = [sorted('2026-11-25T10:00'), sorted('2026-11-24T10:00'), { ...sorted('2026-11-25T10:30'), action: 'created' as const }]
 
-  it('today: counts finished jobs, average wait and job time, late, flagged and sorted it myself', () => {
-    const r = buildReport(tasks, log, STAFF, 'today', NOW)
-    expect(r.jobsDone).toBe(3)
-    expect(r.avgWaitMin).toBe(20) // (10 + 20 + 30) / 3
-    expect(r.avgJobMin).toBe(30) // (30 + 40 + 20) / 3
-    expect(r.late).toBe(1) // the airport pickup finished 9.40, due 9.30
-    expect(r.flagged).toBe(1)
-    expect(r.sortedMyself).toBe(1)
+  it('today: jobs finished, average wait and job, and how they compare with yesterday by this time', () => {
+    const r = buildReport(tasks, STAFF, 'today', NOW)
+    expect(r).toMatchObject({ jobsDone: 3, prevJobsDone: 1, avgWaitMin: 20, avgJobMin: 30, prevAvgWaitMin: 5, prevAvgJobMin: 25 })
+    expect(r.jobsChange).toEqual({ words: '2 more than yesterday by this time (1)', dir: 'up' })
+    expect(r.waitChange).toEqual({ words: '15 min slower than yesterday by this time', dir: 'up' })
+    expect(r.jobChange).toEqual({ words: '5 min slower than yesterday by this time', dir: 'up' })
+    expect(r.period).toBe('Wed 25 Nov')
+    expect(r.upTo).toBe('2:00 pm')
   })
 
-  it('this week includes Monday and Tuesday; last 7 days reaches back to last Friday', () => {
-    expect(buildReport(tasks, log, STAFF, 'week', NOW)).toMatchObject({ jobsDone: 4, sortedMyself: 2 })
-    expect(buildReport(tasks, log, STAFF, 'last7', NOW).jobsDone).toBe(5)
+  it('on time: jobs with a Done by time, now and in the period before', () => {
+    const r = buildReport(tasks, STAFF, 'today', NOW)
+    expect(r).toMatchObject({ onTime: 0, onTimeOf: 1, onTimeShare: 0, prevOnTimeShare: 100 })
+    expect(buildReport([], STAFF, 'today', NOW)).toMatchObject({ onTime: 0, onTimeOf: 0, onTimeShare: null, prevOnTimeShare: null })
   })
 
-  it('breaks jobs down by type and by who asked (names, most first), and by the hour they were asked', () => {
-    const r = buildReport(tasks, log, STAFF, 'today', NOW)
-    expect(r.byType).toEqual([
-      { label: 'Groom car', count: 2 },
-      { label: 'Airport pickup', count: 1 },
+  it('7 days reaches back to last Thursday and compares with the 7 days before; 30 days takes the lot', () => {
+    const r = buildReport(tasks, STAFF, 'last7', NOW)
+    expect(r).toMatchObject({ jobsDone: 5, prevJobsDone: 1, period: 'Thu 19 to Wed 25 Nov' })
+    expect(r.jobsChange).toEqual({ words: '4 more than the 7 days before (1)', dir: 'up' })
+    expect(buildReport(tasks, STAFF, 'last30', NOW)).toMatchObject({ jobsDone: 6, prevJobsDone: 0, period: 'Tue 27 Oct to Wed 25 Nov' })
+  })
+
+  it('fewer, quicker and the same are said in words, with the arrow the right way', () => {
+    const before = [eyad('2026-11-24T09:00', 30, 40), eyad('2026-11-24T10:00', 30, 40)]
+    const r = buildReport([...before, eyad('2026-11-25T09:00', 10, 40)], STAFF, 'today', NOW)
+    expect(r.jobsChange).toEqual({ words: '1 fewer than yesterday by this time (2)', dir: 'down' })
+    expect(r.waitChange).toEqual({ words: '20 min quicker than yesterday by this time', dir: 'down' })
+    expect(r.jobChange).toEqual({ words: 'Same as yesterday by this time', dir: null })
+  })
+
+  it('no jobs yet: zeros and no averages, said plainly', () => {
+    const r = buildReport([], STAFF, 'today', NOW)
+    expect(r).toMatchObject({ jobsDone: 0, avgWaitMin: null, avgJobMin: null, late: 0, flagged: 0, flags: [], busiestStartHour: null })
+    expect(r.jobsChange).toEqual({ words: 'Same as yesterday by this time (0)', dir: null })
+    expect(r.waitChange).toEqual({ words: 'None yet', dir: null })
+    const firstDay = buildReport([eyad('2026-11-25T09:00', 10, 40)], STAFF, 'today', NOW)
+    expect(firstDay.waitChange).toEqual({ words: 'None yesterday by this time', dir: null })
+  })
+
+  it('today is split by the hour finished, 8 am to 6 pm, and each groomer keeps their own colour slot', () => {
+    const r = buildReport(tasks, STAFF, 'today', NOW)
+    expect(r.series).toEqual([
+      { id: 'eyad', name: 'Eyad', slot: 0, total: 2 },
+      { id: 'charlie', name: 'Charlie', slot: 1, total: 1 },
     ])
-    expect(r.byAsker).toEqual([
-      { label: 'Rosie', count: 2 },
-      { label: 'Tracy', count: 1 },
+    expect(r.buckets.map((b) => b.label)).toEqual(['8 am', '9 am', '10 am', '11 am', '12 pm', '1 pm', '2 pm', '3 pm', '4 pm', '5 pm'])
+    expect(r.buckets.map((b) => b.counts)).toEqual([[1, 0], [1, 0], [0, 0], [0, 1], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]])
+    expect(r.buckets[0]).toMatchObject({ avgJobMin: 30, avgWaitMin: 10 })
+    expect(r.buckets[2]).toMatchObject({ total: 0, avgJobMin: null, avgWaitMin: null })
+    expect(r.buckets.find((b) => b.now)?.label).toBe('2 pm')
+  })
+
+  it('a job finished outside the working day stretches the hours instead of falling off', () => {
+    const late = eyad('2026-11-25T18:30', 10, 40) // finished 19:20
+    expect(buildReport([late], STAFF, 'today', new Date('2026-11-25T20:00')).buckets.map((b) => b.label).at(-1)).toBe('7 pm')
+  })
+
+  it('7 days and 30 days are split by day, today last', () => {
+    const r = buildReport(tasks, STAFF, 'last7', NOW)
+    expect(r.buckets.map((b) => b.label)).toEqual(['Thu 19', 'Fri 20', 'Sat 21', 'Sun 22', 'Mon 23', 'Tue 24', 'Today'])
+    expect(r.buckets.map((b) => b.short)).toEqual(['T', 'F', 'S', 'S', 'M', 'T', 'Today'])
+    expect(r.buckets.map((b) => b.counts)).toEqual([[0, 0], [0, 1], [0, 0], [0, 0], [0, 0], [1, 0], [2, 1]])
+    // Days with no jobs have no average: the line leaves a gap, not a zero.
+    expect(r.buckets.map((b) => b.avgJobMin)).toEqual([null, 25, null, null, null, 25, 30])
+    expect(r.buckets.at(-1)?.now).toBe(true)
+    expect(buildReport(tasks, STAFF, 'last30', NOW).buckets).toHaveLength(30)
+  })
+
+  it('when work happens: started and finished per hour, and the busiest start hour (the earliest on a tie)', () => {
+    const r = buildReport(tasks, STAFF, 'today', NOW)
+    expect(r.hours.filter((h) => h.started || h.finished)).toEqual([
+      { hour: 8, started: 1, finished: 1 },
+      { hour: 9, started: 1, finished: 1 },
+      { hour: 11, started: 1, finished: 1 },
     ])
-    expect(r.byHour).toEqual([
-      { hour: 8, count: 2 },
-      { hour: 9, count: 0 },
-      { hour: 10, count: 0 },
-      { hour: 11, count: 1 },
+    expect(r.hours[0].hour).toBe(8)
+    expect(r.hours.at(-1)?.hour).toBe(17)
+    expect(r.busiestStartHour).toBe(8)
+  })
+
+  it('by groomer: jobs, average job and wait, on time and flagged, every active groomer listed', () => {
+    const r = buildReport(tasks, STAFF, 'today', NOW)
+    expect(r.groomers).toEqual([
+      { id: 'eyad', name: 'Eyad', slot: 0, jobsDone: 2, avgJobMin: 35, avgWaitMin: 15, onTime: 0, onTimeOf: 1, flagged: 0 },
+      { id: 'charlie', name: 'Charlie', slot: 1, jobsDone: 1, avgJobMin: 20, avgWaitMin: 30, onTime: 0, onTimeOf: 0, flagged: 1 },
+    ])
+    expect(buildReport([], STAFF, 'today', NOW).groomers.map((g) => [g.name, g.jobsDone, g.avgJobMin])).toEqual([
+      ['Eyad', 0, null],
+      ['Charlie', 0, null],
     ])
   })
 
-  it('lists flagged jobs newest first', () => {
-    const r = buildReport([...tasks, done('2026-11-25T12:00', 5, 5, { id: 'later', flagged: true, finishNote: 'Flat tyre' })], log, STAFF, 'today', NOW)
+  it('priority split (a blank priority is Medium), finished late, flagged jobs newest first', () => {
+    const later = charlie('2026-11-25T12:00', 5, 5, { id: 'later', flagged: true, finishNote: 'Flat tyre' })
+    const r = buildReport([...tasks, later], STAFF, 'today', NOW)
+    expect(r.priority).toEqual({ high: 1, medium: 2, low: 1 })
+    expect(r.late).toBe(1)
+    expect(r.flagged).toBe(2)
     expect(r.flags.map((t) => t.finishNote)).toEqual(['Flat tyre', 'Car not where the map says'])
   })
 
+  it('the groomer filter narrows every number to one groomer and keeps their colour', () => {
+    const r = buildReport(tasks, STAFF, 'last7', NOW, 'charlie')
+    expect(r).toMatchObject({ jobsDone: 2, flagged: 1 })
+    expect(r.series).toEqual([{ id: 'charlie', name: 'Charlie', slot: 1, total: 2 }])
+    expect(r.groomers.map((g) => g.name)).toEqual(['Charlie'])
+    expect(r.buckets.at(-1)?.counts).toEqual([1])
+  })
+
   it('counts a job finished after the clock last ticked (the page clock updates every 30 seconds)', () => {
-    const justNow = done('2026-11-25T13:30', 10, 30, { id: 'just-now' }) // finished 14:10, after NOW
-    expect(buildReport([justNow], [], STAFF, 'today', NOW).jobsDone).toBe(1)
-  })
-
-  it('an empty range gives zeros and no averages', () => {
-    const r = buildReport([], [], STAFF, 'today', NOW)
-    expect(r).toMatchObject({ jobsDone: 0, avgWaitMin: null, avgJobMin: null, late: 0, flagged: 0, sortedMyself: 0, byType: [], byAsker: [], byHour: [], flags: [] })
-    // Every active groomer is still listed, with 0.
-    expect(r.byGroomer.map((g) => g.jobsDone)).toEqual(STAFF.filter((s) => s.role === 'groomer' && s.active).map(() => 0))
-  })
-})
-
-describe('By groomer (Phase 8)', () => {
-  const charlie = { ...STAFF.find((s) => s.id === 'eyad')!, id: 'charlie', name: 'Charlie' }
-  const crew = [...STAFF, charlie]
-
-  it('jobs done and average job time (start to finish) per groomer, most jobs first', () => {
-    const tasks = [
-      done('2026-11-25T09:00:00', 5, 20),
-      done('2026-11-25T10:00:00', 5, 30, { assignedTo: 'charlie' }),
-      done('2026-11-25T11:00:00', 5, 41, { assignedTo: 'charlie' }),
-      // Last week and queued jobs don't count.
-      done('2026-11-18T09:00:00', 5, 90, { assignedTo: 'charlie' }),
-      makeTask({ id: 'q', assignedTo: 'charlie' }),
-    ]
-    const report = buildReport(tasks, [], crew, 'today', NOW)
-    expect(report.byGroomer).toEqual([
-      { label: 'Charlie', jobsDone: 2, avgJobMin: 36 },
-      { label: 'Eyad', jobsDone: 1, avgJobMin: 20 },
-    ])
-    // The existing numbers still cover every groomer.
-    expect(report.jobsDone).toBe(3)
-    expect(report.avgJobMin).toBe(30)
+    expect(buildReport([eyad('2026-11-25T13:30', 10, 30)], STAFF, 'today', NOW).jobsDone).toBe(1)
   })
 
   it('keeps two groomers with the same name apart (grouped by who, not by name)', () => {
-    const tasks = [done('2026-11-25T09:00:00', 5, 20), done('2026-11-25T10:00:00', 5, 40, { assignedTo: 'charlie' })]
-    const report = buildReport(tasks, [], STAFF.map((s) => (s.id === 'charlie' ? { ...s, name: 'Eyad' } : s)), 'today', NOW)
-    expect(report.byGroomer).toEqual([
-      { label: 'Eyad', jobsDone: 1, avgJobMin: 20 },
-      { label: 'Eyad', jobsDone: 1, avgJobMin: 40 },
+    const twins = STAFF.map((s) => (s.id === 'charlie' ? { ...s, name: 'Eyad' } : s))
+    const r = buildReport([eyad('2026-11-25T09:00', 5, 20), charlie('2026-11-25T10:00', 5, 40)], twins, 'today', NOW)
+    expect(r.groomers.map((g) => [g.id, g.avgJobMin])).toEqual([
+      ['eyad', 20],
+      ['charlie', 40],
     ])
+  })
+})
+
+describe('groomer colours: three named, then Other (Phase 32)', () => {
+  const groomer = (id: string, name: string): Staff => ({ id, name, role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true })
+  const crew = [...STAFF, groomer('ana', 'Ana'), groomer('bo', 'Bo'), ADMIN]
+
+  it('the first three active groomers get slots 0 to 2; a fourth, a hidden groomer and the admin share Other', () => {
+    const jobs = [
+      done('2026-11-25T09:00', 5, 20, { assignedTo: 'ana' }),
+      done('2026-11-25T09:10', 5, 20, { assignedTo: 'bo' }),
+      done('2026-11-25T09:20', 5, 20, { assignedTo: 'karlos' }),
+    ]
+    const r = buildReport(jobs, crew, 'today', NOW)
+    expect(r.series).toEqual([
+      { id: 'eyad', name: 'Eyad', slot: 0, total: 0 },
+      { id: 'charlie', name: 'Charlie', slot: 1, total: 0 },
+      { id: 'ana', name: 'Ana', slot: 2, total: 1 },
+      { id: 'other', name: 'Other', slot: 3, total: 2 },
+    ])
+    expect(r.jobsDone).toBe(3)
+    expect(r.groomers.map((g) => [g.name, g.slot])).toEqual([
+      ['Eyad', 0],
+      ['Charlie', 1],
+      ['Ana', 2],
+      ['Bo', 3],
+    ])
+  })
+
+  it('the filter lists active groomers only, never the admin', () => {
+    expect(reportGroomers(crew).map((s) => s.id)).toEqual(['eyad', 'charlie', 'ana', 'bo'])
   })
 })
 
@@ -205,6 +273,7 @@ describe('today at the yard (Phase 9)', () => {
     const seconds = done('2026-11-25T08:00:00', 10, 50, { id: 's', doneBy: by, finishedAt: new Date('2026-11-25T09:00:30').toISOString() })
     expect(todayJobs([seconds], STAFF, NOW)[0].lateMin).toBe(1)
     expect(todaySummary([seconds], STAFF, NOW)).toMatchObject({ onTime: 0, onTimeOf: 1 })
+    expect(buildReport([seconds], STAFF, 'today', NOW)).toMatchObject({ late: 1, onTime: 0, onTimeOf: 1 })
   })
 
   it('done count matches the Done today fold, even for a job with no start time', () => {
@@ -228,11 +297,10 @@ describe('the KP admin in the reports (Phase 13, Phase 26)', () => {
   const eyads = done('2026-11-25T10:00:00', 10, 30)
 
   it("counts the admin's finished jobs in the totals, but never gives it a groomer row", () => {
-    const r = buildReport([mine, eyads], [], staff, 'today', NOW)
+    const r = buildReport([mine, eyads], staff, 'today', NOW)
     expect(r.jobsDone).toBe(2)
-    expect(r.byGroomer.map((g) => g.label)).toEqual(['Eyad', 'Charlie'])
-    expect(r.byAsker.map((b) => b.label)).toEqual(['Office', 'Rosie'])
-    expect(buildReport([mine, eyads], [], staff, 'today', NOW, ADMIN).byAsker.map((b) => b.label)).toEqual(['Karlos (KP)', 'Rosie'])
+    expect(r.groomers.map((g) => g.name)).toEqual(['Eyad', 'Charlie'])
+    expect(r.series.at(-1)).toEqual({ id: 'other', name: 'Other', slot: 3, total: 1 })
   })
 
   it('"Today so far" counts its jobs; the groomers list leaves it out and the chart says Office to staff', () => {
@@ -269,10 +337,8 @@ describe('a booked job waits from midnight at the yard on its day, not from when
   // Booked for today after midnight: the later time, when it was asked, still counts.
   const sameDay = { ...booked, id: 'same-day', createdAt: '2026-11-24T20:00:00Z', startedAt: '2026-11-24T20:10:00Z', finishedAt: '2026-11-24T20:40:00Z' }
 
-  it('the report averages from the later of booking and its day, and counts the hour it went live', () => {
-    const r = buildReport([booked, sameDay], [], STAFF, 'today', now)
-    expect(r.avgWaitMin).toBe(20) // (30 + 10) / 2
-    expect(r.byHour[0]).toEqual({ hour: 0, count: 1 })
+  it('the report averages the wait from the later of booking and its day', () => {
+    expect(buildReport([booked, sameDay], STAFF, 'today', now).avgWaitMin).toBe(20) // (30 + 10) / 2
   })
 
   it('today at the yard and the job chart do the same', () => {
