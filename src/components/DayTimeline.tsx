@@ -17,7 +17,7 @@ interface Props {
 
 /**
  * One booked day: "Any time" first, then "By the hour", a box that scrolls with a row for each hour. Read in order it is a list
- * of lists (Any time, then each hour that has jobs), so a screen reader hears the jobs in time order.
+ * of lists (Any time, then each hour), so a screen reader hears the jobs in time order. The hours are drawn on an empty day too.
  */
 export default function DayTimeline({ jobs, day, nowMinute, renderJob, label }: Props) {
   const { anyTime, hours, now } = dayTimeline(jobs, day, nowMinute)
@@ -41,31 +41,30 @@ export default function DayTimeline({ jobs, day, nowMinute, renderJob, label }: 
           </ul>
         </li>
       )}
-      {hours.some((h) => h.jobs.length > 0) && (
-        <li>
-          <h3 id="by-the-hour" className="mb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">
-            By the hour
-          </h3>
-          {/* A scroll box needs a way in for the keyboard when nothing in it can be focused. */}
-          <div ref={box} role="region" aria-labelledby="by-the-hour" tabIndex={0} className="relative max-h-85 overflow-y-auto rounded-md border border-line bg-surface">
-            {hours.map(({ hour, jobs: here }) => (
-              <div key={hour} data-hour={hour} className="relative flex min-h-12 gap-2 border-t border-line px-2 first:border-t-0">
-                <span className="w-12 shrink-0 pt-1 font-mono text-xs text-ink-muted">{hourWords(hour)}</span>
-                <ul className="min-w-0 flex-1 space-y-2 py-1">
-                  {here.map((j) => (
-                    <li key={j.task.id}>{renderJob(j.task, j)}</li>
-                  ))}
-                </ul>
-                {now?.hour === hour && (
-                  <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t-2 border-ink" style={{ top: `${now.fraction * 100}%` }}>
-                    <span className="absolute top-0.5 right-1 rounded-sm bg-ink px-1 font-mono text-xs text-surface">Now {clockWords(`${hour}:${(nowMinute ?? 0) % 60}`)}</span>
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
-        </li>
-      )}
+      {/* Always drawn, even on an empty day: the hours (and the Now line today) are the timeline, not just a home for jobs. */}
+      <li>
+        <h3 id="by-the-hour" className="mb-1 text-xs font-semibold tracking-wide text-ink-muted uppercase">
+          By the hour
+        </h3>
+        {/* A scroll box needs a way in for the keyboard when nothing in it can be focused. */}
+        <div ref={box} role="region" aria-labelledby="by-the-hour" tabIndex={0} className="relative max-h-85 overflow-y-auto rounded-md border border-line bg-surface">
+          {hours.map(({ hour, jobs: here }) => (
+            <div key={hour} data-hour={hour} className="relative flex min-h-12 gap-2 border-t border-line px-2 first:border-t-0">
+              <span className="w-12 shrink-0 pt-1 font-mono text-xs text-ink-muted">{hourWords(hour)}</span>
+              <ul className="min-w-0 flex-1 space-y-2 py-1">
+                {here.map((j) => (
+                  <li key={j.task.id}>{renderJob(j.task, j)}</li>
+                ))}
+              </ul>
+              {now?.hour === hour && (
+                <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t-2 border-ink" style={{ top: `${now.fraction * 100}%` }}>
+                  <span className="absolute top-0.5 right-1 rounded-sm bg-ink px-1 font-mono text-xs text-surface">Now {clockWords(`${hour}:${(nowMinute ?? 0) % 60}`)}</span>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      </li>
     </ul>
   )
 }

@@ -196,6 +196,21 @@ test('on a laptop the day\'s jobs sit in a panel beside the month', async ({ pag
   await noSidewaysScroll(page)
 })
 
+test('a manager opening the Calendar sees today\'s timeline (hours and the Now line) even with nothing booked: beside the month on a laptop, under it on a phone', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Tracy')
+  await openTab(page, 'Calendar')
+  await expect(page.getByText('Nothing booked for this day.')).toBeVisible()
+  const hours = page.getByRole('region', { name: 'By the hour' })
+  await expect(hours).toBeVisible()
+  await expect(hours.getByText(/^Now /)).toBeVisible()
+  const gridBox = (await page.getByRole('grid').boundingBox())!
+  const hoursBox = (await hours.boundingBox())!
+  if ((page.viewportSize()?.width ?? 0) >= 1024) expect(hoursBox.x).toBeGreaterThan(gridBox.x + gridBox.width - 1)
+  else expect(hoursBox.y).toBeGreaterThan(gridBox.y + gridBox.height - 1)
+  await noSidewaysScroll(page)
+})
+
 test('the month grid with a fixed clock: heading, tapping a day, next month, the limits, Edit and Cancel', async ({ page }) => {
   // Thursday 3 Dec 2026, 3pm at the yard. The last bookable day is Wednesday 3 Mar 2027.
   await page.clock.install({ time: new Date('2026-12-03T02:00:00Z') })

@@ -79,17 +79,15 @@ export default function Calendar() {
               </>
             )}
           </h2>
-          {jobs.length === 0 ? (
-            <p className="text-ink-muted">Nothing booked for this day.</p>
-          ) : (
-            <DayTimeline
-              label={`Jobs on ${fullDayLabel(day)}`}
-              jobs={jobs}
-              day={day}
-              nowMinute={nowMinute}
-              renderJob={(t, when) => <CalendarJob task={t} when={when} say={say} onDone={done} />}
-            />
-          )}
+          {jobs.length === 0 && <p className="text-ink-muted">Nothing booked for this day.</p>}
+          {/* The hours are drawn on an empty day too (with the Now line today), so the day always reads as a timeline. */}
+          <DayTimeline
+            label={`Jobs on ${fullDayLabel(day)}`}
+            jobs={jobs}
+            day={day}
+            nowMinute={nowMinute}
+            renderJob={(t, when) => <CalendarJob task={t} when={when} say={say} onDone={done} />}
+          />
         </section>
       </div>
     </div>

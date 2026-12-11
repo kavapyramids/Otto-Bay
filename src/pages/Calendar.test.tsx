@@ -93,11 +93,22 @@ describe('Calendar (Phase 26: the month grid)', () => {
     expect(within(jobsOn(later)).getByText('11:00 am')).toBeTruthy()
   })
 
-  it('says so plainly when the day is empty, and a job with no day is not listed', async () => {
+  it('says so plainly when the day is empty, still draws the hours with the Now line, and a job with no day is not listed', async () => {
+    const user = userEvent.setup()
     await setup('eyad', [makeTask({ id: 'now', rego: 'GBA999', scheduledFor: null })])
     expect(screen.getByText('Nothing booked for this day.')).toBeTruthy()
     expect(screen.queryByText('GBA999')).toBeNull()
-    expect(screen.queryByRole('list', { name: /^Jobs on/ })).toBeNull()
+    expect(within(jobsOn(today)).queryAllByRole('article')).toHaveLength(0)
+    // The timeline is there on an empty day: the rows 8 am to 5 pm (the day ends at 6 pm) and today's Now line (1 pm here).
+    const hours = screen.getByRole('region', { name: 'By the hour' })
+    expect(within(hours).getByText('8 am')).toBeTruthy()
+    expect(within(hours).getByText('5 pm')).toBeTruthy()
+    expect(within(hours).getByText('Now 1:00 pm')).toBeTruthy()
+    // An empty later day: the hours, no Now line.
+    await tap(user, later)
+    expect(screen.getByText('Nothing booked for this day.')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'By the hour' })).getByText('8 am')).toBeTruthy()
+    expect(screen.queryByText(/^Now /)).toBeNull()
   })
 
   it('opens on the day in the address, and falls back to today for a day that is not bookable', async () => {
