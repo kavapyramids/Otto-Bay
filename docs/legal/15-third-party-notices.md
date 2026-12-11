@@ -125,12 +125,3 @@ PERFORMANCE OF THIS SOFTWARE.
 ```
 
 0BSD does not require this notice. It is included as a courtesy.
-
-## Notes for the lawyer
-
-1. **Scope.** Only browser-shipped code is listed. Confirm build-only tools need no notice, and that Tailwind-generated CSS needs none [check].
-2. **Bundled or not.** Transitive packages are listed even where the bundler may have removed them [check]. Over-listing seems harmless; confirm.
-3. **One MIT text with listed notices.** The MIT text is given once, with each holder's notice in the tables. Confirm this meets the "copyright notice and this permission notice shall be included" condition, or whether each package's full LICENSE file should be reproduced.
-4. **Fonts.** KP does not redistribute the font files (Google serves them), so the OFL text is linked rather than copied. Confirm this is enough. Separately, loading fonts from Google sends each visitor's IP address to Google: that belongs in the privacy notice, or the fonts could be self-hosted (then include the full OFL text and the "Plex" reserved name rule).
-5. **Edge Functions.** Server code in Supabase Edge Functions may import further libraries (for example for web push). It is not shipped to users, so it is not listed here [check whether any licence requires notice for server-side use].
-6. **Keeping it current.** The list must be regenerated whenever dependencies change. A build step that produces this page from the installed packages is recommended.

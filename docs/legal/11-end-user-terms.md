@@ -89,17 +89,3 @@ These terms apply to everyone who signs in to or uses Ottobay. By signing in, yo
 ## 10. New Zealand law
 
 10.1 These terms are governed by New Zealand law. The courts of New Zealand have jurisdiction.
-
----
-
-## Notes for the lawyer
-
-1. **Acceptance.** The app does not yet show these terms or record agreement. "By signing in, you agree" (browse-wrap) is weaker than a clear tick box. Consider adding a link and a one-time "I agree" step at first sign-in, recorded in the database (Contract and Commercial Law Act 2017, Part 4). [check]
-2. **Who the contract is with.** Staff are not KP's customers and pay nothing. Please advise whether these terms create a contract between KP and each staff member at all (consideration), or work better as rules the dealership requires its staff to follow under the dealership's agreement with KP. [check]
-3. **Consumer law.** Section 6.2 avoids giving staff extra promises. Staff use the app for their employer's business, so the Consumer Guarantees Act 1993 is unlikely to apply to them, but please confirm. Section 6.3 keeps any non-excludable rights. The unfair contract terms rules are aimed at consumer and small trade contracts (Fair Trading Act 1986 s26A, s46I to s46M [check]); confirm they do not apply here.
-4. **Turning off logins (section 5.1).** KP turning off a staff login directly could affect the dealership's operations. The subscription agreement (document 05) should say when KP may do this and that it tells the dealership first except in an emergency.
-5. **Safe harbour (section 8.2).** A promise not to take legal action can only bind KP, not providers or the dealership, and cannot protect against criminal liability (for example, Crimes Act 1961 s252 to s254, accessing a computer system without authorisation). Please confirm the wording. Consider publishing a `/.well-known/security.txt` file pointing to [SECURITY EMAIL].
-6. **Demo site.** [DEMO SITE ADDRESS] is KP's separate pitch demo, which runs entirely in the browser with sample data. Confirm KP is happy to point researchers there.
-7. **Employment overlap.** Some acceptable use rules (section 4.1(c)) overlap with the dealership's own workplace policies. That is deliberate, but the dealership's policies govern discipline, not these terms.
-8. **Partnership.** KP is an unregistered partnership, not a company. Both partners are jointly liable for KP's duties (Partnership Law Act 2019 [check]).
-9. Fill in [DATE], [EYAD FULL LEGAL NAME], [PRIVACY STATEMENT LINK], [CONTACT EMAIL], [SECURITY EMAIL] and [DEMO SITE ADDRESS]. The [5] working days reply time is a proposal.

@@ -180,22 +180,3 @@ These records are cleared the next time someone signs in or asks for a PIN reset
 
 12.1 We may update this statement when Ottobay changes or the law changes. We will post the new version on this page with a new date. If a change is important, we will also tell the dealerships that use Ottobay.
 
----
-
-## Notes for the lawyer
-
-1. **Ownership.** KP Enterprise is a partnership of Karlos Hennings and [EYAD FULL LEGAL NAME] and will stay one. It is not a separate legal person (Partnership Law Act 2019), so the partners are the "we". Please confirm 1.2 and 1.3 read correctly for a partnership.
-2. **Agency position.** The statement tells staff their employer is responsible and KP is its agent (section 11). Please confirm section 2 and that KP's privacy officer can properly be the contact for a request KP then passes on.
-3. **[BUILD BEFORE PUBLISHING] tags.** Each one marks a deletion rule that is not built yet (see document 14, section 9). Before publishing, either build it and remove the tag, or delete the bracketed sentence. Until a clean-up runs, 5.13 must stay as worded ("kept until they are deleted").
-4. **Supabase Auth records (5.4).** Supabase's sign-in service, as standard, records the internet address and browser type with each session and may keep a sign-in audit log [check]. Karlos to confirm on the live project. If confirmed, 5.4 stays; if he turns the audit log off, shorten it.
-5. **Scrambled addresses (5.6, section 6).** These are keyed hashes. KP holds the key, so they are still personal information in law, just not readable. "Cannot be read back" is accurate; please confirm it is not misleading.
-6. **No cookies.** Ottobay itself sets no cookies. The Cloudflare Turnstile widget runs in a frame from Cloudflare and may store its own items there [check]. 5.17 may need "Ottobay itself does not set cookies" if so.
-7. **Overseas (IPP 12).** 8.2 depends on the providers acting only as agents. Turnstile, Resend and Google Fonts may use some data for their own purposes. See the notes to document 06.
-8. **Backups and provider logs (5.20).** The live database is on Supabase's Free plan. [BACKUP PERIOD] must match document 06 clause 11.3(c). Provider log periods are [check].
-9. **Deletion on request (5.13).** "Within [30] days" matches document 06 clause 11.2. Today deletion is done by hand by Karlos.
-10. **Free text.** Section 6 asks staff not to type customer details. Confirm this, plus the staff notice (document 10), is enough.
-11. **Breach promise.** 9.2 promises only to tell the dealership quickly, matching the 24-hour duty in document 06. It does not promise to tell staff directly, since that is the dealership's decision.
-12. **Supabase project reference** in the storage name is shown as `[PROJECT]` to avoid publishing the project ID. Confirm this is fine for a public page.
-13. **Public visitors.** The only visitors who are not staff are people who open the sign-in page. Vercel, Cloudflare and Google Fonts will see their internet addresses. Confirm this needs no further text.
-14. **IPP 3A** (indirect collection, in force 1 May 2026): staff details added by managers come from the employer. Please confirm whether IPP 3A adds anything for the dealership beyond the staff notice (document 10). [check]
-15. **One dealership today.** The live service holds one dealership's data. Before a second joins, KP must keep each dealership's data apart (document 14, 4.3), or 2.2 ("not shared with other dealerships") is at risk.
