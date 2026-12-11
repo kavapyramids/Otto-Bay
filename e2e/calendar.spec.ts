@@ -213,8 +213,15 @@ test('a manager opening the Calendar sees today\'s timeline (hours and the Now l
   expect(await hours.evaluate((el) => [el.scrollTop, el.scrollHeight <= el.clientHeight])).toEqual([0, true])
   const gridBox = (await page.getByRole('grid').boundingBox())!
   const hoursBox = (await hours.boundingBox())!
-  if ((page.viewportSize()?.width ?? 0) >= 1024) expect(hoursBox.x).toBeGreaterThan(gridBox.x + gridBox.width - 1)
-  else expect(hoursBox.y).toBeGreaterThan(gridBox.y + gridBox.height - 1)
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    expect(hoursBox.x).toBeGreaterThan(gridBox.x + gridBox.width - 1)
+    // Phase 31: the day's box is as tall as the month beside it, and the hours fill it evenly down to its bottom.
+    const day = (await page.locator('section[aria-labelledby="calendar-day"]').boundingBox())!
+    expect(Math.abs(day.y + day.height - (gridBox.y + gridBox.height))).toBeLessThan(2)
+    expect(Math.abs(hoursBox.y + hoursBox.height - (day.y + day.height))).toBeLessThan(16)
+    const heights = await hours.locator('[data-hour]').evaluateAll((rows) => rows.map((r) => r.getBoundingClientRect().height))
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(2)
+  } else expect(hoursBox.y).toBeGreaterThan(gridBox.y + gridBox.height - 1)
   await noSidewaysScroll(page)
 })
 

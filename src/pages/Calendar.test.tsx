@@ -106,7 +106,10 @@ describe('Calendar (Phase 26: the month grid)', () => {
     expect(within(hours).getByText('Now 1:00 pm')).toBeTruthy()
     // The first row is 8 am, and 8 am to 5 pm is drawn in full: no inner scroll box.
     expect(hours.querySelector('[data-hour]')?.getAttribute('data-hour')).toBe('8')
-    expect(hours.className).not.toContain('overflow-y-auto')
+    expect(hours.className).not.toContain('max-h-85')
+    // On a laptop the box fills the height beside the month and the hour rows share it (Phase 31).
+    expect(hours.className).toContain('lg:flex-1')
+    expect(hours.querySelector('[data-hour]')?.className).toContain('lg:flex-[1_0_auto]')
     // An empty later day: the hours, no Now line.
     await tap(user, later)
     expect(screen.getByText('Nothing booked for this day.')).toBeTruthy()
@@ -117,7 +120,7 @@ describe('Calendar (Phase 26: the month grid)', () => {
   it('scrolls the hours only when a job runs outside 8 am to 5 pm', async () => {
     await setup('rj', [makeTask({ id: 'late', rego: 'GBA404', scheduledFor: today, startBy: yardAt(today, '19:30') })])
     const hours = screen.getByRole('region', { name: 'By the hour' })
-    expect(hours.className).toContain('overflow-y-auto')
+    expect(hours.className).toContain('max-h-85')
     expect(within(hours).getByText('7 pm')).toBeTruthy()
   })
 
