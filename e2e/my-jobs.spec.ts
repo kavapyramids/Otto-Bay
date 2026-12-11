@@ -29,6 +29,20 @@ test('Charlie sees My jobs: Now, Up next, Your day in words, and Done today fold
   await expectNoSidewaysScroll(page)
 })
 
+test('on a laptop the right-hand column sits against the main one, with Done today, Your day, Recent activity in that order', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/')
+  await signInAs(page, 'Charlie')
+  const side = page.getByRole('complementary')
+  await expect(side.getByRole('heading', { name: /^(Done today|Your day|Recent activity)/ })).toHaveText([/^Done today/, 'Your day', 'Recent activity'])
+  const column = (await side.boundingBox())!
+  const jobs = (await page.getByRole('region', { name: /^Up next/ }).boundingBox())!
+  expect(column.width).toBeGreaterThanOrEqual(340)
+  // No big empty gap between the two columns.
+  expect(column.x - (jobs.x + jobs.width)).toBeLessThan(48)
+  await expect(side.locator('details').filter({ has: page.getByRole('heading', { name: 'Recent activity' }) })).not.toHaveAttribute('open', '')
+})
+
 test('a groomer who has hidden Recent activity on a phone still finds it in a fold; History goes back to Office', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')

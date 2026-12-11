@@ -17,6 +17,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Tour:** the groomer's Map step now says empty gaps between sections close up when you save in Edit layout (it was a help line on the editor page).
 - **Tidy-up, batch 1 (11 Dec 2026):** the tabs are always Office, My jobs, Map, Calendar, Reports, Staff, and a groomer lands on My jobs after signing in (everyone else on Office).
 - **Tidy-up, batch 2 (11 Dec 2026):** Office right-hand column is Done today, Flagged (both open) then Recent activity (closed), stacked under the board on a phone; the Groomers fold is gone (Staff does the same); the job chart opens on 8 am to 6 pm and the Calendar day starts at 8 am; High, Medium and Low show as soft red, orange and yellow chips with the word.
+- **Tidy-up, batch 3 (11 Dec 2026):** My jobs has Done today, Your day and Recent activity (closed) in a wider right-hand column that sits against the main one instead of leaving a gap.
 - **Not done:** the tapped-empty-bay layout. Design approved 10 Dec 2026; the spec is in `docs/handoffs/phase-30.md`.
 
 ### Phase 29: a live-like test copy on the dev server, and more room on the map edges (in progress, 9 Dec 2026; local branch `phase-29`, not pushed)

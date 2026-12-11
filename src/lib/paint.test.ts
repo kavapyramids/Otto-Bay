@@ -26,7 +26,10 @@ const mix = (a: string, b: string) =>
 
 describe('soft car paint on the map', () => {
   it('every paint is mixed at the one shared strength', () => {
-    for (const { fill } of Object.values(PAINT)) expect(softPaint(fill).match(/\d+%/g)).toEqual([`${CAR_PAINT_MIX}%`])
+    for (const { fill } of Object.values(PAINT)) {
+      expect(softPaint(fill).match(/\d+%/g)).toEqual([`${CAR_PAINT_MIX}%`])
+      expect(softPaint(fill)).toBe(`color-mix(in srgb, ${fill} ${CAR_PAINT_MIX}%, var(--lot-slab))`)
+    }
   })
 
   // The rego is drawn in --lot-name with a --lot-slab halo (LotBays.tsx), so the letters sit on the halo; the softened body is behind that.
