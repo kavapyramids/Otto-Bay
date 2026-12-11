@@ -9,6 +9,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Phase 31: the tidy batch (in progress, 11 Dec 2026; local branch `phase-31`, not pushed)
+- **Office cards are slimmer:** the location is plain text, and the asker and "Done by" lines are gone (My jobs gets the same slimmer card).
+- **A card opens a pop-up:** tap any Office card (up next, on the go, Done today, Flagged) for the full details: the car, where it is with Go to yard, who asked, who it is for or did it, the times, the note and the flags. The rego plate still goes straight to the map.
+- **Fewer buttons on waiting cards:** High, Med, Low, Edit and the three-dot menu (it only held Cancel job) moved into the pop-up, for the same people.
+- **Today so far chart:** always 8 am to 6 pm; a bar past either edge is cut off there.
+- **Change-job form:** Day and Time no longer say "(optional)".
+- **Map:** the key is a plain row under the map (no fold, no per-yard car lines), and the list beside the map shows every car, By status (Ready first) or By location, remembered per person.
+- **Calendar:** on a laptop the day is as tall as the month and the hour rows fill it evenly.
+
 ### Phase 30: UI touch-up (in progress, 10 Dec 2026; local branch `phase-30`, not pushed)
 - **Choose a bay on a small map:** on a car's form (Edit details and Add a car) the Bay is now its choice in words and a Choose on a map button. It opens the drawn yard in a popup; tap a free bay to choose it. Taken bays can't be chosen. Yard tabs, Not in a yard and a plain list are in the picker too.
 - **Built:** one button file (`src/components/buttons.ts`) with seven kinds, red for every destructive action, teal for picked toggles and tabs, no shadows or button pills; one Manage button per person on Staff opening a sheet, and Add a person in the same sheet; a quieter Map (Key fold, Ready list, Edit layout beside the yard tabs) and layout editor; an hour-by-hour day panel on the Calendar (Any time group, Now line, a teal dot on each timed job); a shorter section sheet in the editor (Name and Section letter on one row, one help line); the zoom buttons turn into a row on a short landscape phone; Reports rego plates and the photo pickers use the shared looks.
