@@ -4,7 +4,9 @@
 # logins only, and the built app behind one nginx on port 3200 that also passes the API paths to that stack's gateway.
 # No live data, no live secret, no live project.
 #
-#   livelike.sh refresh <branch>   follow a branch: its code, new migrations (data kept), functions and a fresh build
+#   livelike.sh refresh <branch>   follow a branch: its code, new migrations (data kept), functions and a fresh build.
+#                                  A failed migration stops it with the error and the data untouched (no reset); a copy
+#                                  with no staff yet is loaded with made-up data. Ends by checking the copy has staff.
 #   livelike.sh reset              fresh made-up data, new first-time passwords and a new test admin PIN
 #   livelike.sh clear-lockouts     forget the copy's wrong sign-in tries
 #   livelike.sh status             what is up
@@ -164,6 +166,39 @@ keep_up() {
 
 psql_db() { docker exec "$DB" psql -v ON_ERROR_STOP=1 -qAt -U postgres -c "$1"; }
 
+# How many staff rows the copy has (0 before the tables exist). Fails, rather than saying 0, if the database can't be
+# read, so a hiccup is never taken for an empty copy and reset.
+staff_count() {
+  local has
+  has=$(psql_db "select to_regclass('public.staff') is not null") || return 1
+  if [ "$has" = t ]; then psql_db "select count(*) from public.staff"; else echo 0; fi
+}
+
+# Ends refresh and status: a copy with no staff can't be signed in to, so say so plainly (and fail).
+check_staff() {
+  local n
+  n=$(staff_count) || { echo "staff: could not be read" >&2; return 1; }
+  if [ "$n" = 0 ]; then
+    echo "staff: NONE. Nobody can sign in to this copy. Run reset to load made-up data." >&2
+    return 1
+  fi
+  echo "staff: $n"
+}
+
+# Brings the database up to the branch. A seeded copy (it has staff) gets only the new migrations and keeps its data; an
+# empty one (a first refresh, or a reset that died part way) is loaded with made-up data. A failed migration stops
+# here: it never falls back to a reset, which would hide the real error and change the passwords testers are using.
+update_db() {
+  local n
+  n=$(staff_count) || die "could not read the copy's staff count (is its database up?); nothing was changed"
+  if [ "$n" = 0 ]; then
+    echo "The copy has no staff yet: loading made-up data."
+    reset_data
+  elif ! sb_secrets migration up; then
+    die "a migration failed (its error is above). The copy's data was left alone: nothing was reset. Fix the migration and refresh again, or run reset to start clean (new data and new first-time passwords)."
+  fi
+}
+
 # A first-time password for one login per role. The old ones die with the data, so the file starts empty.
 issue_passwords() {
   local login digest
@@ -295,16 +330,13 @@ refresh() {
   start_stack
   stack_env
   deps
-  if [ -s "$LOGINS" ]; then
-    sb_secrets migration up || { echo "The migrations did not apply cleanly; resetting the data."; reset_data; }
-  else
-    reset_data
-  fi
+  update_db
   docker restart "$EDGE" >/dev/null # serves this branch's function code
   build
   serve
   echo "$br" >"$ROOT/branch"
   echo "Live-like copy: branch $br at $(git -C "$APP" rev-parse --short HEAD), port $PORT."
+  check_staff || exit 1
 }
 
 status() {
@@ -315,6 +347,7 @@ status() {
   echo "app: $(curl -s -o /dev/null -w '%{http_code}' "$web/")"
   echo "auth (through the web port): $(curl -s -o /dev/null -w '%{http_code}' "$web/auth/v1/health")"
   echo "functions (through the web port): $(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "$web/functions/v1/pin-sign-in")"
+  if running; then check_staff || exit 1; else echo "staff: unknown (the stack is not running)"; fi
 }
 
 remove() {
