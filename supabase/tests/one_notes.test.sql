@@ -1,5 +1,6 @@
 -- Phase 30: one place for notes on a car (20261219000000_one_notes.sql). The old change notes on task_log are carried
--- into car_notes, and a note sent to save_car or remove_car now lands there too. pgTAP, run against the local stack
+-- into car_notes (not the admin's), and a note sent to save_car or remove_car now lands there too, within add_car_note's
+-- 30-a-day cap (20261219000100_car_note_cap_on_save.sql). pgTAP, run against the local stack
 -- only (never live), all inside one transaction that is rolled back. Run with `supabase test db`.
 -- The migration's copy already ran when this file runs, so step 3 is checked by running the same loop again over rows
 -- made here: that is also the "run it again before a later drop" case, which must add each note once and only once.
@@ -31,6 +32,7 @@ begin
   for r in
     select l.rego, l.note, l.staff_id, l.at from public.task_log l
     where l.action in ('car_saved', 'car_removed') and l.note is not null
+      and l.staff_id <> all (private.admin_ids())
     order by l.at, l.id
   loop
     perform private.carry_note(r.rego, r.note, r.staff_id, r.at);
@@ -56,6 +58,9 @@ insert into public.staff (id, login, name, role, rank) values
   ('30190000-0000-4000-8000-000000000003', 'ongmanager', 'Manny', 'manager', 2),
   ('30190000-0000-4000-8000-000000000004', 'onggm', 'Gemma', 'gm', 3),
   ('30190000-0000-4000-8000-000000000005', 'ongadmin', 'Karlos', 'admin', 4);
+-- For the cap (section 4). Its login is not like 'ong%', so section 3's every-role loop doesn't include it.
+insert into auth.users (id, email, created_at) values ('30190000-0000-4000-8000-000000000006', 'capper@groomersbay.test', now());
+insert into public.staff (id, login, name, role, rank) values ('30190000-0000-4000-8000-000000000006', 'capper', 'Cappy', 'groomer', 0);
 insert into public.cars (rego, make, colour) values ('ONG001', 'Test car', 'Blue'), ('ONG002', 'Test car', 'Red'),
   ('ONG003', 'Test car', 'White');
 
@@ -76,6 +81,20 @@ select function_privs_are('public', 'remove_car', array['text', 'text'], 'authen
   'signed-in staff still run remove_car');
 select function_privs_are('public', 'save_car', array['text', 'text', 'text', 'text', 'text', 'boolean', 'text', 'text'],
   'anon', array[]::text[], 'signed-out visitors still cannot run save_car');
+select function_privs_are('public', 'remove_car', array['text', 'text'], 'anon', array[]::text[],
+  'signed-out visitors still cannot run remove_car');
+-- 20261219000100: and neither can the service role, nor PUBLIC.
+select function_privs_are('public', 'save_car', array['text', 'text', 'text', 'text', 'text', 'boolean', 'text', 'text'],
+  'service_role', array[]::text[], 'the service role cannot run save_car');
+select function_privs_are('public', 'remove_car', array['text', 'text'], 'service_role', array[]::text[],
+  'the service role cannot run remove_car');
+select ok(not has_function_privilege('public', f, 'execute'), 'PUBLIC cannot run ' || f)
+from unnest(array['public.save_car(text, text, text, text, text, boolean, text, text)', 'public.remove_car(text, text)']) f;
+-- add_car_note keeps its grants, and the cap helper is private.
+select function_privs_are('public', 'add_car_note', array['text', 'text'], 'authenticated', array['EXECUTE'],
+  'signed-in staff still run add_car_note');
+select function_privs_are('private', 'check_car_note_cap', array['uuid'], r::name, array[]::text[], r || ' cannot run check_car_note_cap')
+from unnest(array['authenticated', 'anon', 'service_role']) r;
 
 -- 2. The copy: old change notes become Notes under their writer and time. -------------------------------------------
 insert into public.task_log (staff_id, action, rego, note, at) values
@@ -86,7 +105,7 @@ insert into public.task_log (staff_id, action, rego, note, at) values
   -- A move with no note, and a status change: nothing to copy.
   ('30190000-0000-4000-8000-000000000001', 'car_saved', 'ONG002', null, '2026-12-03 02:00+00'),
   -- Only invisible characters: nothing to keep.
-  ('30190000-0000-4000-8000-000000000001', 'car_saved', 'ONG002', E'​', '2026-12-03 03:00+00'),
+  ('30190000-0000-4000-8000-000000000001', 'car_saved', 'ONG002', U&'\200B', '2026-12-03 03:00+00'),
   -- A removed car (no cars row) keeps its note.
   ('30190000-0000-4000-8000-000000000004', 'car_removed', 'ONGGONE', 'Gone to auction', '2026-12-04 01:00+00'),
   -- Not a car note: why a job moved. Never copied.
@@ -97,7 +116,9 @@ insert into public.task_log (staff_id, action, rego, at) values
 insert into public.car_notes (rego, body, created_by, created_at) values
   ('ONG003', 'Scratch on bonnet', '30190000-0000-4000-8000-000000000001', '2026-12-05 01:00+00');
 insert into public.task_log (staff_id, action, rego, note, at) values
-  ('30190000-0000-4000-8000-000000000005', 'car_saved', 'ONG003', 'Scratch on bonnet', '2026-12-06 01:00+00');
+  ('30190000-0000-4000-8000-000000000003', 'car_saved', 'ONG003', 'Scratch on bonnet', '2026-12-06 01:00+00'),
+  -- The admin's note: its log row is for an admin only, so it is not copied where all staff read it.
+  ('30190000-0000-4000-8000-000000000005', 'car_saved', 'ONG003', 'Office only remark', '2026-12-06 02:00+00');
 
 select lives_ok($$select pg_temp.copy_old_notes()$$, 'the copy runs');
 select is(pg_temp.notes_of('ONG001'),
@@ -106,9 +127,14 @@ select is(pg_temp.notes_of('ONG001'),
 select is(pg_temp.notes_of('ONG002'), '', 'no note, an invisible note and a status change copy nothing');
 select is(pg_temp.notes_of('ONGGONE'), 'Gone to auction by Gemma at 2026-12-04 01:00', 'a removed car''s note is copied');
 select is(pg_temp.notes_of('ONG003'), 'Scratch on bonnet by Gus at 2026-12-05 01:00',
-  'a note already in Notes with the same text is not doubled');
+  'a note already in Notes with the same text is not doubled, and the admin''s note is not copied');
+select is((select count(*)::int from public.car_notes where body = 'Office only remark'), 0,
+  'the admin''s old note is in no car''s Notes');
+select is((select count(*)::int from public.task_log where staff_id = '30190000-0000-4000-8000-000000000005'
+             and rego = 'ONG003' and note = 'Office only remark'), 1, 'it is still on its log row');
 select is((select count(*)::int from public.car_notes where body = 'Gus is off'), 0, 'a job-move reason is not a car note');
-select is((select count(*)::int from public.task_log where rego like 'ONG%' and note is not null), 6,
+-- 3 on ONG001, the invisible one on ONG002, ONGGONE, the job-move reason, Manny's and the admin's on ONG003.
+select is((select count(*)::int from public.task_log where rego like 'ONG%' and note is not null), 8,
   'the old notes stay on their log rows');
 
 -- Run again (as a later migration would before dropping anything): nothing new.
@@ -122,7 +148,10 @@ select is(pg_temp.try_as('30190000-0000-4000-8000-000000000002',
   'sales saves a car with a note');
 select is((select body from public.car_notes where rego = 'ONG002' and created_by = '30190000-0000-4000-8000-000000000002'),
   'Wheel  alignment due', 'the note is in the car''s Notes under the caller, trimmed');
-select ok((select created_at > now() - interval '1 minute' from public.car_notes where rego = 'ONG002'), 'at the time of the save');
+-- Within this transaction the save's time is now(). Only this path writes Sal's 'Wheel  alignment due', so a wrong
+-- time (a log row's, the old notes', a fixed one) fails here.
+select is((select created_at from public.car_notes where rego = 'ONG002' and body = 'Wheel  alignment due'
+             and created_by = '30190000-0000-4000-8000-000000000002'), now(), 'at the time of the save');
 select is((select note from public.task_log where rego = 'ONG002' and action = 'car_saved' order by id desc limit 1), null,
   'and the log row carries no note');
 select is(pg_temp.try_as('30190000-0000-4000-8000-000000000001',
@@ -146,6 +175,36 @@ select is((select count(*)::int from public.car_notes where rego = 'ONG001' and 
   'every role''s note is in Notes');
 select is(pg_temp.try_as(s.id, format($$select public.add_car_note('ONG001', %L)$$, 'Direct from ' || s.name)), 'ok',
   s.name || ' adds a note in Notes directly too') from public.staff s where s.login like 'ong%' order by s.rank;
+
+-- 4. 20261219000100: a note through save_car or remove_car counts towards add_car_note's 30 a day. -----------------
+-- Cappy has written 29 today (made here at this transaction's now(), so they count whatever the date).
+insert into public.car_notes (rego, body, created_by)
+select 'ONG003', 'Cap note ' || i, '30190000-0000-4000-8000-000000000006' from generate_series(1, 29) i;
+select is(pg_temp.try_as('30190000-0000-4000-8000-000000000006',
+  $$select public.save_car('ONG003', 'Test car', 'White', null, null, false, 'Thirtieth note')$$), 'ok',
+  'the 30th note of the day through save_car is kept');
+select is((select count(*)::int from public.car_notes where created_by = '30190000-0000-4000-8000-000000000006'), 30,
+  'that makes 30 today');
+select is(pg_temp.try_as('30190000-0000-4000-8000-000000000006',
+  $$select public.save_car('ONG003', 'Test car', 'Green', null, null, false, 'One too many')$$),
+  'P0001: That''s 30 car notes for today. You can add more tomorrow.',
+  'the 31st through save_car is refused with add_car_note''s words');
+select is((select colour from public.cars where rego = 'ONG003'), 'White', 'the whole save is refused: the car is unchanged');
+select is((select count(*)::int from public.task_log where staff_id = '30190000-0000-4000-8000-000000000006'), 1,
+  'and nothing more is logged');
+select is(pg_temp.try_as('30190000-0000-4000-8000-000000000006',
+  $$select public.remove_car('ONG003', 'Gone too')$$),
+  'P0001: That''s 30 car notes for today. You can add more tomorrow.',
+  'the 31st through remove_car is refused the same way');
+select ok(exists (select 1 from public.cars where rego = 'ONG003'), 'and the car is not removed');
+select is(pg_temp.try_as('30190000-0000-4000-8000-000000000006',
+  $$select public.add_car_note('ONG003', 'Direct one too many')$$),
+  'P0001: That''s 30 car notes for today. You can add more tomorrow.', 'add_car_note still refuses the 31st');
+select is(pg_temp.try_as('30190000-0000-4000-8000-000000000006',
+  $$select public.save_car('ONG003', 'Test car', 'Green')$$), 'ok', 'a save with no note is never limited');
+select is((select colour from public.cars where rego = 'ONG003'), 'Green', 'and it goes through');
+select is((select count(*)::int from public.car_notes where created_by = '30190000-0000-4000-8000-000000000006'), 30,
+  'still 30 notes');
 
 select * from finish();
 rollback;

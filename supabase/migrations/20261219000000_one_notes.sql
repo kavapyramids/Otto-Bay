@@ -15,7 +15,10 @@
 --      again later adds nothing). Private, no execute rights for anyone but its owner.
 --   3. Copies every old change note into Notes, oldest first, under the person who typed it and the time they saved
 --      it (task_log has both: staff_id and at). The same text twice on one car is copied once, at its first time.
---      Removed cars are included: a removed car's Notes still show on its History.
+--      Removed cars are included: a removed car's Notes still show on its History. The admin's (KP's) old notes are
+--      left out: since 20261215000000_admin_actions_hidden.sql the admin's task_log rows are readable by an admin only,
+--      and car_notes are read by all staff. "Admin" is private.admin_ids(), the logins whose role is admin now, the
+--      same list the task_log rule uses. Those notes stay on their log rows, untouched.
 --   4. save_car and remove_car keep the same signatures (so their grants, authenticated only, are kept and the app
 --      already deployed keeps working), but a note sent to them now goes into the car's Notes, under the caller, at
 --      the time of the save, instead of onto the log row. The log row is still written, with no note.
@@ -26,14 +29,30 @@
 -- again first (carry_note skips what is already there).
 --
 -- Who may write is unchanged: save_car and remove_car are for every staff role (20261217000000), and so is
--- add_car_note. The 30-a-day cap of add_car_note is not applied to a note sent through save_car or remove_car
--- (that path is only for open tabs of the app from before this change).
+-- add_car_note. This migration does not apply add_car_note's 30-a-day cap to a note sent through save_car or
+-- remove_car; 20261219000100_car_note_cap_on_save.sql, which runs straight after it, does.
 --
--- Rollback: roll the app deployment back first. Then in ONE transaction: run lines 23 to 82 of
+-- Applying it: at a quiet time, as step 1 blocks every write to cars and task_log (car saves, job changes, sign-ins
+-- that log) until it commits; it takes a second or two at most. Before applying it on live, count what it will copy
+-- and the Notes there are now, and count Notes again afterwards (it adds at most the first number):
+--   select count(*) from public.task_log l where l.action in ('car_saved', 'car_removed') and l.note is not null
+--     and l.staff_id <> all (private.admin_ids());
+--   select count(*) from public.car_notes;
+--
+-- Rollback: roll the app deployment back first, and roll back 20261219000100 first if it is applied (its header).
+-- Then in ONE transaction: run lines 23 to 82 of
 -- 20261217000000_everyone_moves_cars.sql (save_car and remove_car, create or replace, which keeps their grants);
--- drop function private.carry_note(text, text, uuid, timestamptz); delete the copied notes if wanted (they are the
--- car_notes rows whose (rego, body, created_by, created_at) match a car_saved or car_removed task_log row's
--- (rego, note, staff_id, at)); and delete version 20261219000000 from supabase_migrations.schema_migrations.
+-- drop function private.carry_note(text, text, uuid, timestamptz); delete the copied notes if wanted; and delete
+-- version 20261219000000 from supabase_migrations.schema_migrations. About the copied notes:
+--   - They are the car_notes rows whose (rego, body, created_by, created_at) match a car_saved or car_removed task_log
+--     row's (rego, note, staff_id, at), where body is the note cleaned. The match is on body = note, so it misses a
+--     copied note whose raw text had invisible characters or non-breaking spaces at either end (carry_note trimmed
+--     them); compare body with private.clean_feedback_text(private.clean_note(l.note)) to catch those too.
+--   - A note sent through p_note after this migration exists only in car_notes (its log row has no note). The rollback
+--     leaves those notes on purpose: they are real notes people wrote, and deleting them would lose them.
+--   - A copied note may since have gained photos. Before deleting such notes, collect their photos' storage paths
+--     (car_note_photos.path) and remove those files from the car-note-photos bucket, as delete_car_note does;
+--     deleting the rows alone leaves the files orphaned in the bucket.
 do $migration$
 declare
   r record;
@@ -65,10 +84,11 @@ end $fn$
   $sql$;
   revoke execute on function private.carry_note(text, text, uuid, timestamptz) from public, anon, authenticated, service_role;
 
-  -- 3. Every old change note, oldest first.
+  -- 3. Every old change note, oldest first, except the admin's (readable by an admin only; they stay on the log).
   for r in
     select l.rego, l.note, l.staff_id, l.at from public.task_log l
     where l.action in ('car_saved', 'car_removed') and l.note is not null
+      and l.staff_id <> all (private.admin_ids())
     order by l.at, l.id
   loop
     perform private.carry_note(r.rego, r.note, r.staff_id, r.at);
