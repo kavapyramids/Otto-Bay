@@ -71,6 +71,7 @@ export default function Staff() {
       live = false
     }
   }, [store, me.id, state, readAgain])
+  const [added, setAdded] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const addRef = useRef<HTMLButtonElement>(null)
   // Cancel and Added unmount the sheet without its close event, so focus goes back once it has gone.
