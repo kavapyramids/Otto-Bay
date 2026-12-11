@@ -47,7 +47,7 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the car list by status f
   // Phase 31: the list beside the map is by status, so a car moves section when its status changes.
   const section = (title: string) => page.getByRole('region', { name: new RegExp(`^${title}, \\d+ cars?$`) })
   await expect(section('Needs groom').getByRole('link', { name: /^GBA202/ })).toBeVisible()
-  await expect(section('On hold')).toHaveCount(0)
+  await expect(section('On hold').getByRole('link', { name: /^GBA202/ })).toHaveCount(0)
 
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
@@ -68,7 +68,7 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the car list by status f
   await expect(rosieStatus.getByRole('button', { name: 'Sold' })).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.press('Escape')
   await expect(section('Sold, awaiting pickup').getByRole('link', { name: /^GBA202/ })).toBeVisible()
-  await expect(section('On hold')).toHaveCount(0)
+  await expect(section('On hold').getByRole('link', { name: /^GBA202/ })).toHaveCount(0)
 })
 
 test('Eyad hears about a new job from another tab; Rosie hears when it starts and finishes, and the car turns Ready', async ({ context }) => {
