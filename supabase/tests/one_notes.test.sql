@@ -1,5 +1,5 @@
 -- Phase 30: one place for notes on a car (20261219000000_one_notes.sql). The old change notes on task_log are carried
--- into car_notes (not the admin's), and a note sent to save_car or remove_car now lands there too, within add_car_note's
+-- into car_notes (the admin's too), and a note sent to save_car or remove_car now lands there too, within add_car_note's
 -- 30-a-day cap (20261219000100_car_note_cap_on_save.sql). pgTAP, run against the local stack
 -- only (never live), all inside one transaction that is rolled back. Run with `supabase test db`.
 -- The migration's copy already ran when this file runs, so step 3 is checked by running the same loop again over rows
@@ -32,7 +32,6 @@ begin
   for r in
     select l.rego, l.note, l.staff_id, l.at from public.task_log l
     where l.action in ('car_saved', 'car_removed') and l.note is not null
-      and l.staff_id <> all (private.admin_ids())
     order by l.at, l.id
   loop
     perform private.carry_note(r.rego, r.note, r.staff_id, r.at);
@@ -117,7 +116,8 @@ insert into public.car_notes (rego, body, created_by, created_at) values
   ('ONG003', 'Scratch on bonnet', '30190000-0000-4000-8000-000000000001', '2026-12-05 01:00+00');
 insert into public.task_log (staff_id, action, rego, note, at) values
   ('30190000-0000-4000-8000-000000000003', 'car_saved', 'ONG003', 'Scratch on bonnet', '2026-12-06 01:00+00'),
-  -- The admin's note: its log row is for an admin only, so it is not copied where all staff read it.
+  -- The admin's note: copied like anyone's (Karlos's call), under the admin, at its own time. Its text is on no other
+  -- row of ONG003, so the same-text rule does not skip it.
   ('30190000-0000-4000-8000-000000000005', 'car_saved', 'ONG003', 'Office only remark', '2026-12-06 02:00+00');
 
 select lives_ok($$select pg_temp.copy_old_notes()$$, 'the copy runs');
@@ -126,10 +126,14 @@ select is(pg_temp.notes_of('ONG001'),
   'each note under the person who typed it, at the time they saved it, the repeat copied once');
 select is(pg_temp.notes_of('ONG002'), '', 'no note, an invisible note and a status change copy nothing');
 select is(pg_temp.notes_of('ONGGONE'), 'Gone to auction by Gemma at 2026-12-04 01:00', 'a removed car''s note is copied');
-select is(pg_temp.notes_of('ONG003'), 'Scratch on bonnet by Gus at 2026-12-05 01:00',
-  'a note already in Notes with the same text is not doubled, and the admin''s note is not copied');
-select is((select count(*)::int from public.car_notes where body = 'Office only remark'), 0,
-  'the admin''s old note is in no car''s Notes');
+select is(pg_temp.notes_of('ONG003'),
+  'Scratch on bonnet by Gus at 2026-12-05 01:00 | Office only remark by Karlos at 2026-12-06 02:00',
+  'a note already in Notes with the same text is not doubled, and the admin''s note is copied');
+select is((select count(*)::int from public.car_notes where body = 'Office only remark'), 1,
+  'the admin''s old note is copied once');
+select is((select count(*)::int from public.car_notes where rego = 'ONG003' and body = 'Office only remark'
+             and created_by = '30190000-0000-4000-8000-000000000005' and created_at = '2026-12-06 02:00+00'), 1,
+  'under the admin, at the time it was saved');
 select is((select count(*)::int from public.task_log where staff_id = '30190000-0000-4000-8000-000000000005'
              and rego = 'ONG003' and note = 'Office only remark'), 1, 'it is still on its log row');
 select is((select count(*)::int from public.car_notes where body = 'Gus is off'), 0, 'a job-move reason is not a car note');
@@ -138,9 +142,10 @@ select is((select count(*)::int from public.task_log where rego like 'ONG%' and 
   'the old notes stay on their log rows');
 
 -- Run again (as a later migration would before dropping anything): nothing new.
-select is((select count(*)::int from public.car_notes where rego like 'ONG%'), 4, 'four notes after the copy');
+-- ONG001's two, ONGGONE's, and ONG003's two (Gus's from before, the admin's copied).
+select is((select count(*)::int from public.car_notes where rego like 'ONG%'), 5, 'five notes after the copy');
 select lives_ok($$select pg_temp.copy_old_notes()$$, 'the copy runs a second time');
-select is((select count(*)::int from public.car_notes where rego like 'ONG%'), 4, 'and adds nothing');
+select is((select count(*)::int from public.car_notes where rego like 'ONG%'), 5, 'and adds nothing');
 
 -- 3. A note sent to save_car or remove_car (an open tab of the app from before) lands in Notes. ----------------------
 select is(pg_temp.try_as('30190000-0000-4000-8000-000000000002',

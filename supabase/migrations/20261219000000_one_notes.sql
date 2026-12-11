@@ -16,9 +16,9 @@
 --   3. Copies every old change note into Notes, oldest first, under the person who typed it and the time they saved
 --      it (task_log has both: staff_id and at). The same text twice on one car is copied once, at its first time.
 --      Removed cars are included: a removed car's Notes still show on its History. The admin's (KP's) old notes are
---      left out: since 20261215000000_admin_actions_hidden.sql the admin's task_log rows are readable by an admin only,
---      and car_notes are read by all staff. "Admin" is private.admin_ids(), the logins whose role is admin now, the
---      same list the task_log rule uses. Those notes stay on their log rows, untouched.
+--      copied too (Karlos's call, 11 Dec 2026: "Just carry the notes across"): its task_log rows are readable by an
+--      admin only (20261215000000_admin_actions_hidden.sql), but car_notes are read by all staff, so those old notes
+--      become visible to every staff member, shown the way the admin's notes are always shown to others.
 --   4. save_car and remove_car keep the same signatures (so their grants, authenticated only, are kept and the app
 --      already deployed keeps working), but a note sent to them now goes into the car's Notes, under the caller, at
 --      the time of the save, instead of onto the log row. The log row is still written, with no note.
@@ -35,8 +35,7 @@
 -- Applying it: at a quiet time, as step 1 blocks every write to cars and task_log (car saves, job changes, sign-ins
 -- that log) until it commits; it takes a second or two at most. Before applying it on live, count what it will copy
 -- and the Notes there are now, and count Notes again afterwards (it adds at most the first number):
---   select count(*) from public.task_log l where l.action in ('car_saved', 'car_removed') and l.note is not null
---     and l.staff_id <> all (private.admin_ids());
+--   select count(*) from public.task_log l where l.action in ('car_saved', 'car_removed') and l.note is not null;
 --   select count(*) from public.car_notes;
 --
 -- Rollback: roll the app deployment back first, and roll back 20261219000100 first if it is applied (its header).
@@ -85,11 +84,10 @@ end $fn$
   $sql$;
   revoke execute on function private.carry_note(text, text, uuid, timestamptz) from public, anon, authenticated, service_role;
 
-  -- 3. Every old change note, oldest first, except the admin's (readable by an admin only; they stay on the log).
+  -- 3. Every old change note, oldest first, the admin's included.
   for r in
     select l.rego, l.note, l.staff_id, l.at from public.task_log l
     where l.action in ('car_saved', 'car_removed') and l.note is not null
-      and l.staff_id <> all (private.admin_ids())
     order by l.at, l.id
   loop
     perform private.carry_note(r.rego, r.note, r.staff_id, r.at);
