@@ -8,8 +8,9 @@ import ActivityFeed from '../components/ActivityFeed.tsx'
 import BoardLane from '../components/BoardLane.tsx'
 import Drawer from '../components/Drawer.tsx'
 import Fold from '../components/Fold.tsx'
+import PriorityButtons from '../components/PriorityButtons.tsx'
 import TaskCard from '../components/TaskCard.tsx'
-import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_ICON, BTN_MAIN, BTN_QUIET_DANGER, segment } from '../components/buttons.ts'
+import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_ICON, BTN_MAIN, BTN_QUIET_DANGER } from '../components/buttons.ts'
 import TaskForm from '../components/TaskForm.tsx'
 import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
@@ -18,7 +19,7 @@ import { activityLines, lineText } from '../domain/activity.ts'
 import { can, canCancel, canEdit, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
-import type { Priority, Task } from '../domain/types.ts'
+import type { Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
 import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
 import { focusJob as focusCard, useFocusJob } from '../lib/focus.ts'
@@ -421,28 +422,5 @@ function More({ label, children }: { label: string; children: ReactNode }) {
         {children}
       </div>
     </>
-  )
-}
-
-const PRIORITIES: Priority[] = ['high', 'medium', 'low']
-const PRIORITY_SHORT: Record<Priority, string> = { high: 'High', medium: 'Med', low: 'Low' }
-
-/** Tracy and RJ's one-tap priority on a queued card. Blank priority shows as Medium, the same as the queue treats it. */
-function PriorityButtons({ label, value, onPick }: { label: string; value: Priority; onPick: (p: Priority) => void }) {
-  return (
-    <div role="group" aria-label={label} className="flex overflow-hidden rounded-sm border border-line">
-      {PRIORITIES.map((p) => (
-        <button
-          key={p}
-          type="button"
-          aria-pressed={p === value}
-          // Not disabled: the focused button stays focusable after the tap re-sorts the board.
-          onClick={() => p !== value && onPick(p)}
-          className={`${segment(p === value)} min-w-11 px-2 text-sm`}
-        >
-          {PRIORITY_SHORT[p]}
-        </button>
-      ))}
-    </div>
   )
 }
