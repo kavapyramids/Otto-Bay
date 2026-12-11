@@ -9,6 +9,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Phase 32: five pages to the approved design (in progress, 11 Dec 2026; local branch `phase-32`, not pushed)
+- **Reports rebuilt (page 1 of 5):** a Today / 7 days / 30 days switch (7 days by default, remembered per person) and a groomer filter; a dark headline panel with jobs finished, the change on the period before in words, each groomer's total and jobs per day (or per hour today) as columns split by groomer; Average wait, Average job and On time (a ring) tiles; "How long a groom takes" (average job and wait as lines, a gap on a day with no jobs); "When work happens" (started and finished per hour, busiest start named); By groomer (jobs, average job and wait, on time, flagged); Priority and problems (the priority split as one bar, finished late, flagged, and the flagged jobs with their rego linking to the map). Jobs by type, jobs by who asked and "sorted it myself" are gone.
+- **Charts drawn by hand in SVG** (`src/components/charts/`), each with a name and a hidden table; all the numbers come from `src/domain/reports.ts`, in the yard's time zone.
+- **New tokens:** groomer chart colours `series-1` (teal), `series-2` (violet), `series-3` (pink) and `series-other` (grey), with an inverted-panel set, Light and Dark; `radius-lg` (12px) for page-level cards. Headings in sentence case.
+- **Demo only:** 7 to 60 days of older finished jobs, so the 30-day report and the 30 days before it aren't empty. The sample data migration and the test copy keep their one week.
+- No migration, no Edge Function change; who can open Reports is unchanged (Tracy, RJ and the admin).
+
 ### Phase 31: the tidy batch (in progress, 11 Dec 2026; local branch `phase-31`, not pushed)
 - **Office cards are slimmer:** the location is plain text, and the asker and "Done by" lines are gone (My jobs gets the same slimmer card).
 - **A card opens a pop-up:** tap any Office card (up next, on the go, Done today, Flagged) for the full details: the car, where it is with Go to yard, who asked, who it is for or did it, the times, the note and the flags. The rego plate still goes straight to the map.

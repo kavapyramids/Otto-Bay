@@ -68,6 +68,16 @@ Free is a leafy green so it never reads as teal.
 
 Meaning is still never by colour alone: selection is a fill, today a thick ring, and the words stay in the labels. In forced-colours mode the selected day uses the system Highlight colours.
 
+**Chart series (Phase 32).** Charts that split by groomer give each groomer a colour of their own, in board order: the first teal, the second violet, the third pink. A fourth groomer on, the admin's jobs and a hidden groomer's jobs share **Other**, a neutral grey (never a fourth hue). A colour follows the person, not their rank, so filtering to one groomer never repaints them. Text never wears a series colour: names and numbers stay in `ink` and `ink-muted` beside a swatch. Every chart has a legend with names and totals, direct labels where they fit, a hover title on each mark and a hidden table, so colour is never the only cue. Validated with the dataviz palette check (lightness, chroma, colour-blind separation, 3:1 against the surface) in both themes; Other is grey on purpose and leans on the 2px gap and the legend.
+
+| Token | Light | Dark | Job |
+|---|---|---|---|
+| `series-1` | #00879B | #1FAAB0 | First groomer (teal) |
+| `series-2` | #6A4CE2 | #9A85F2 | Second groomer (violet) |
+| `series-3` | #C2407E | #E0609A | Third groomer (pink) |
+| `series-other` | #7A8B94 | #6F838C | Other |
+| `panel-inverse-series-1` / `-2` / `-3` / `-other` | #1FAAB0 / #9A85F2 / #E0609A / #7A8B94 | #00879B / #6A4CE2 / #C2407E / #6B7F89 | The same, on the inverted panel |
+
 - **Status:** Free = `free`. On a job (Busy) = `brand`: being on a job is normal, not a problem. Off = `ink-muted`. Always show the word as well as the colour.
 - **Time warning on task cards** (time never changes the order; it only warms the card):
 
@@ -111,13 +121,15 @@ A car's shape always holds against the lot by its paint or its outline (at least
 
 ## Shape and spacing
 
-- Squared, practical shapes: `radius-sm` on buttons, inputs and rego plates, `radius-md` on cards, `radius-pill` on status and priority chips.
+- Squared, practical shapes: `radius-sm` on buttons, inputs and rego plates, `radius-md` on cards, `radius-pill` on status and priority chips. Page-level cards and panels use `radius-lg` (12px), from Phase 32 (Reports first; the other pages follow as they are rebuilt).
+- **Headings:** section headings are sentence case in Outfit ("How long a groom takes"), not small capitals. The old small-capitals `label` style goes as each page is rebuilt.
 - Spacing steps of 4px. Cards use `space-4` padding; lists use `space-3` gaps.
 - Borders, not shadows. Cards get a 1px `line` border. The groomer's current task can get a 4px left stripe in its urgency colour.
 
 ### Patterns
 
 - **Folded sections:** a `radius-md` box with a 1px `line` border, an Outfit title, an optional count chip and a one-line summary shown while closed. A chevron turns when it opens. The summary row is at least 52px tall.
+- **Reports (Phase 32):** one inverted panel holds the headline (jobs finished, the change on the period before in words, the groomers with their totals, the stacked columns). Small tiles beside it say a value and one line of change in words with an arrow; colour never says good or bad. One ring per screen (On time). Times are always averages, labelled "Average wait" and "Average job". Lines are 2px with 8px points and a gap, never a zero, where a day has no jobs; columns have 4px rounded ends and a 2px gap between stacked parts.
 - **Today strip and job chart:** drawn in `ink` and `ink-muted`, never teal or red. Done is solid, on the go is hatched, waiting is outlined, so the meaning never depends on colour. In the chart the wait is pale `ink-muted` and the job is `ink`, with a dashed `ink` Now line. Red stays for overdue and flags.
 - **Bottom tab bar (phones):** a fixed bar with an icon over a word for each tab and a teal line over the current one. **Send a job** floats above it as the one teal button.
 - **Slide-in panel:** Send a job and Edit open in a panel from the right on a laptop and up from the bottom on a phone, with a 1px `line` edge and no shadow, and it closes with Escape.
