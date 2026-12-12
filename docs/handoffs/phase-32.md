@@ -8,7 +8,7 @@ Karlos approved a mock-up for five pages on 11 Dec 2026. They are built one at a
 2. **Office** (done, see "Page 2: Office" below)
 3. **My jobs** (done, see "Page 3: My jobs" below)
 4. **Calendar on a phone** (done, see "Page 4: Calendar on a phone" below)
-5. Map side panel
+5. **Map side panel** (done, see "Page 5: Map side panel" below)
 
 ## Karlos's decisions (11 Dec 2026)
 
@@ -158,8 +158,8 @@ Review fixes (12 Dec 2026):
 
 - The strip is a group named "Days" of real buttons, each with its full name: "Today, Saturday 12 December, no bookings", "Monday 14 December, 2 bookings". The picked day has `aria-pressed="true"` and today `aria-current="date"`.
 - Today is a 2px ink ring and the picked day a teal fill (a ring drawn inside it when both), so neither relies on colour alone; forced-colours mode uses Highlight for the picked day, as the month does.
-- Each day is at least 64px tall and about 46px wide at 375px (seven in a row with a 4px gap); no sideways scroll at 375px (checked in the end-to-end test).
-- Switching between the strip and the month puts focus on the picked day in whichever is now on show. After cancelling a booked job, focus falls back to that day in the strip or the month.
+- Each day is at least 64px tall and at least 44px wide down to a 320px screen: seven in a row with a 4px gap from 400px, a 2px gap below that, and under about 360px the strip scrolls sideways inside its own box (never the page) with the picked day kept in view (review fix, below).
+- Switching between the strip and the month puts focus on the picked day in whichever is now on show, once the address holds that day (review fix, below). After cancelling a booked job, focus falls back to that day in the strip or the month.
 
 ### Matches the mock-up / differs
 
@@ -175,3 +175,41 @@ Differs, on purpose:
 
 - Unit: `calendar.test.ts` (`stripDays`: rolling across a month end, and the week for a day further on), `Calendar.test.tsx` (on a phone: seven named buttons with today marked and picked and no grid; tapping a day; Month opens the grid with focus on the day, arrows don't close it, a day there comes back to the strip with focus, its week and Today; Close month keeps the day). Existing desktop tests unchanged.
 - End to end: `e2e/calendar.spec.ts`: a new phone test (seven buttons in one row, each at least 44px, today first and picked, a tapped day lists its job under the strip, Month shows 42 days in seven columns, a day ten days out comes back to the strip as its week with focus, Today goes back, no sideways scroll). It replaces the old phone test of the month grid, whose checks (42 cells, seven columns, 44px) moved into it. The other Calendar tests open the month on a phone first (`openMonth`, a no-op on a laptop) and are otherwise unchanged; the timeline test measures from the strip on a phone.
+
+Review fixes and owner's request (12 Dec 2026):
+- **Job cards open the job pop-up (Karlos: "remove the edit and the cancel job button on each job card on the timeline and just make the whole box clickable").** Every booked-job card on the Calendar (Any time and by the hour, phone, tablet and laptop) is now one button with no buttons of its own, named with the job, the rego and its time ("Groom car GBA101, start by 9:00 am, show details"). It opens the same job pop-up as an Office card (`JobDetails` in the popup `Drawer`), with **Edit** and **Cancel job** inside for the same people as before (`canEdit`, `canCancel`); anyone else still opens it to read the details, as on Office. Cancel job still asks "Are you sure?" first (Keep it as it is goes back to Cancel job); Edit opens the job form over the pop-up, and saving closes both. The rego plate keeps its own link to the map and does not open the pop-up. Focus goes back to the card when the pop-up closes (to the day if the job is gone). The card's button uses the Office pattern (the button's area stretched over the card), so the teal focus ring is on the job's name, as on Office. `BookedJobActions` is now only the pop-up's actions, in the Office pop-up's button sizes. In the pop-up, a job booked for a later day shows its "Booked for" chip and no waiting clock (it isn't waiting yet).
+- **Day strip at 320px.** Under about 368px the seven days were narrower than 44px (43px at 360, 35px at 320). Each day now has a 44px minimum width (`minmax(2.75rem,1fr)`), the gap drops to 2px under 400px, and where seven still don't fit the strip scrolls inside its own box, with the picked day scrolled into view; the page itself never scrolls sideways. A 4px padding, pulled back with a negative margin, keeps focus rings from being clipped.
+- **Focus after picking a day in the month.** When the picked day was already a button in the strip (for example viewing the week holding today+7 and picking today+3), focus could land on the old button before the address changed and be lost when the strip redrew. The refocus now waits until the address holds the picked day.
+- Tests: `Calendar.test.tsx` (the card has no buttons and a full name; a groomer and sales on someone else's job open details with no actions; Rosie on her own job and Tracy get Edit and Cancel job; Enter and Space open it and focus returns to the card; the plate links to the map without opening it; Cancel asks then cancels with focus on the day; Keep it as it is; an untouched Edit sends the same day and focus returns to the card; the month pick that is already in the strip is focused only once picked); `e2e/calendar.spec.ts` (the old Edit and Cancel tests now go through the pop-up, including the fixed-clock test opening it with Enter; a new test at 360px and 320px: every day at least 44px wide and tall, one row, the last day picked and in view, no sideways page scroll).
+
+## Page 5: Map side panel
+
+### What was built
+
+- **Yard at a glance**, a card at the top of the Map page's right-hand panel (above the By status / By location switch; under the map on a phone, in the same order as the panel): one thin bar per yard of bays with a car in them out of all its bays, with the numbers written beside the yard's name ("8 of 22 bays used, 14 free", "No bays yet" for a yard with none); then "12 cars by status" with one bar of every car split by status, each part as wide as its count, in the map key's order; a legend of each status (its icon and name, as the key under the map) and its count; and "3 not in a yard" when there are any.
+- The map, the key under it, the sort switch and the lists are unchanged.
+
+### Where the numbers come from
+
+- `yardGlance` in `src/domain/cars.ts` counts everything, with the same rules as the rest of the page: a yard's used bays with `parkedCount` (now shared with `bayCountLine`, the line above the map), each status with `shownStatus` (as `carGroups` By status, so a car being groomed counts as Being groomed), and not in a yard with the same test as `carGroups` By location's last section (no yard, or a yard we don't know). A car in a yard but not in one of its bays counts in its status but in neither a yard's bays nor "not in a yard", as before.
+- `cars.test.ts` checks that the glance agrees with `carGroups` (both sorts) and `bayCountLine`; `Yards.test.tsx` checks the card on the page against the lists below it.
+
+### Accessibility
+
+- The card is a region named "Yard at a glance". Both kinds of bar are hidden from screen readers because every number is written next to them: each yard's line, the "N cars by status" heading, and the legend list "Cars by status" ("Needs groom 4", "Ready 4"). Nothing is told by colour alone: the legend has each status's icon and name.
+- Colours are the existing status tokens (red `alert` needs groom, amber `soon` being groomed, green `free` ready, `ink` sold, `ink-muted` on hold) and `ink` for used bays on a `surface-alt` track; no new colours.
+
+### Matches the mock-up / differs
+
+Matches: the card's title, a thin bar per yard with "8 of 22 bays used, 14 free" beside the name, the "12 cars by status" heading, one bar split by status in the map's status colours with icons in the legend.
+
+Differs, on purpose:
+- The status bar is a thin bar in the solid status colours with the counts in the legend ("Ready 4"), not pale parts with the numbers inside: there are no pale tokens for every status, and numbers inside a narrow part get cut off.
+- "3 not in a yard" is a line under the legend (the brief asked for it; the mock-up had no car outside a yard).
+- No status icons on the list headings and no folding Ready list: not in this page's brief.
+- Tapping a part of the bar does nothing (the mock-up's open question, "should tapping a part of the status bar filter the list below?", is left for Karlos).
+
+### Tests
+
+- Unit: `cars.test.ts` (`yardGlance` agrees with `carGroups` By status and By location, and with `bayCountLine` per yard), `Yards.test.tsx` (the card sits above the sort switch, each yard's words match the line above the map, the heading counts every car, each legend count matches its list By status, "1 not in a yard").
+
