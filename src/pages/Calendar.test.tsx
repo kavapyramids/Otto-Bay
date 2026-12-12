@@ -169,10 +169,10 @@ describe('Calendar (Phase 26: the month grid)', () => {
     }
 
     it('the card has no buttons of its own: one button named with the job, the rego and its time', async () => {
-      await setup('rj', [booked(), makeTask({ id: 't', type: 'Wash', rego: 'GBA102', scheduledFor: today, startBy: yardAt(today, '09:30') })])
+      await setup('rj', [booked(), makeTask({ id: 't', type: 'Airport pickup', rego: 'GBA102', scheduledFor: today, startBy: yardAt(today, '09:30') })])
       expect(screen.queryAllByRole('button', { name: /^(Edit|Cancel)/ })).toHaveLength(0)
       expect(card()).toBeTruthy()
-      expect(screen.getByRole('button', { name: 'Wash GBA102, start by 9:30 am, show details' })).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Airport pickup GBA102, start by 9:30 am, show details' })).toBeTruthy()
     })
 
     it('a groomer can open it and sees the details but no Edit or Cancel job', async () => {
