@@ -68,15 +68,17 @@ export default function Calendar() {
   const done = (taskId: string) => focusJob(taskId, `[data-day="${day}"], [data-strip-day="${day}"]`)
   const pickDay = (d: string) => setParams({ day: d }, { replace: true })
   // Switching between the strip and the month puts focus on the picked day in the one now on show, so it is never lost.
-  const refocus = useRef(false)
-  const showMonth = (open: boolean) => {
-    refocus.current = true
+  // The day lands in the address a render later than the switch, so wait until that day's button is on screen.
+  const refocus = useRef<string | null>(null)
+  const showMonth = (open: boolean, focusDay = day) => {
+    refocus.current = focusDay
     setMonthOpen(open)
   }
   useEffect(() => {
-    if (!refocus.current) return
-    refocus.current = false
-    document.querySelector<HTMLElement>(`[data-strip-day="${day}"], [data-day="${day}"]`)?.focus()
+    const target = refocus.current && document.querySelector<HTMLElement>(`[data-strip-day="${refocus.current}"], [data-day="${refocus.current}"]`)
+    if (!target) return
+    refocus.current = null
+    target.focus()
   })
 
   return (
@@ -115,7 +117,7 @@ export default function Calendar() {
               </button>
             )}
             {/* On a phone, tapping a day in the month goes back to the strip on that day; the arrow keys only move the day. */}
-            <MonthGrid day={day} today={today} byDay={byDay} meId={me?.id ?? null} onSelect={pickDay} onChoose={phone ? () => showMonth(false) : undefined} />
+            <MonthGrid day={day} today={today} byDay={byDay} meId={me?.id ?? null} onSelect={pickDay} onChoose={phone ? (d) => showMonth(false, d) : undefined} />
           </div>
         )}
         {/* On a laptop the day is exactly as tall as the month beside it: its content is taken out of the flow (absolute), so the month sets the height, and the hours stretch to fill it. On a phone it sits under the month at its own height. */}
