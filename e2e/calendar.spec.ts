@@ -241,6 +241,36 @@ test('on a phone the Calendar leads with a strip of seven days, the month is one
   await noSidewaysScroll(page)
 })
 
+test('the strip of days keeps every day at least 44px wide at 360px and 320px, scrolling inside its own box, never the page', async ({ page }) => {
+  test.skip((page.viewportSize()?.width ?? 0) > 400, 'phone width only')
+  await page.goto('/')
+  await signInAs(page, 'Rosie')
+  for (const width of [360, 320]) {
+    await page.setViewportSize({ width, height: 740 })
+    await openTab(page, 'Calendar')
+    const strip = page.getByRole('group', { name: 'Days' })
+    const days = strip.getByRole('button')
+    await expect(days).toHaveCount(7)
+    const boxes = await days.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
+    expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(1)
+    for (const b of boxes) {
+      expect(b.width, `day button at ${width}px`).toBeGreaterThanOrEqual(44)
+      expect(b.height).toBeGreaterThanOrEqual(44)
+    }
+    await noSidewaysScroll(page)
+    // The last day, picked, is scrolled into view inside the strip.
+    await days.last().click()
+    await expect(days.last()).toHaveAttribute('aria-pressed', 'true')
+    const inView = await strip.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      const picked = el.querySelector('[aria-pressed="true"]')!.getBoundingClientRect()
+      return picked.left >= box.left - 1 && picked.right <= box.right + 1
+    })
+    expect(inView, `picked day in view at ${width}px`).toBe(true)
+    await noSidewaysScroll(page)
+  }
+})
+
 test('on a laptop the day\'s jobs sit in a panel beside the month', async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) < 1024, 'laptop width only')
   await page.goto('/')

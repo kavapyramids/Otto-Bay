@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react'
 import { bookedDayProblem, dayLabel, fullDayLabel } from '../domain/calendar.ts'
 import type { Task } from '../domain/types.ts'
 
@@ -19,10 +20,16 @@ const words = (d: string, today: string, n: number, open: boolean) =>
 /**
  * The phone Calendar's strip of seven days (Phase 32): each day a button with its weekday, date and up to three dots for its
  * bookings. The picked day is filled teal (`aria-pressed`); today has a thick ring (`aria-current="date"`), so neither relies on colour.
+ * Every day is at least 44px wide: below about 360px seven no longer fit, so the strip scrolls sideways inside its own box
+ * (never the page) with the picked day kept in view. The 4px padding (pulled back by the negative margin) keeps focus rings unclipped.
  */
 export default function DayStrip({ days, day, today, byDay, onSelect }: Props) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    box.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
+  }, [day])
   return (
-    <div role="group" aria-label="Days" className="grid grid-cols-7 gap-1">
+    <div ref={box} role="group" aria-label="Days" className="-m-1 grid grid-cols-[repeat(7,minmax(2.75rem,1fr))] gap-0.5 overflow-x-auto p-1 min-[400px]:gap-1">
       {days.map((d) => {
         const open = bookedDayProblem(d, today) === null
         const n = open ? (byDay.get(d)?.length ?? 0) : 0
