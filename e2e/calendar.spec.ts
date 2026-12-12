@@ -60,7 +60,7 @@ const showDay = async (page: Page, rego: string, day: string) => {
   const next = page.getByRole('button', { name: /Next month/ })
   for (let i = 0; i < 3 && (await dayButton(page, day).count()) === 0; i++) await next.click()
   await dayButton(page, day).click()
-  await expect(page.getByText(rego)).toBeVisible()
+  await expect(page.getByText(rego, { exact: true })).toBeVisible()
 }
 
 test('a booked job is in the Calendar, off the board, then lands on its day and can be started', async ({ page }) => {
@@ -75,14 +75,14 @@ test('a booked job is in the Calendar, off the board, then lands on its day and 
 
   // In the Calendar.
   await showDay(page, 'GBZ901', day)
-  await expect(page.getByText('GBZ901')).toBeVisible()
+  await expect(page.getByText('GBZ901', { exact: true })).toBeVisible()
 
   // A groomer sees it in the Calendar but not in My jobs.
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
   await expect(cardIn(page, 'GBZ901')).toHaveCount(0)
   await showDay(page, 'GBZ901', day)
-  await expect(page.getByText('GBZ901')).toBeVisible()
+  await expect(page.getByText('GBZ901', { exact: true })).toBeVisible()
   const look = await openJob(page, 'GBZ901')
   await expect(look.getByRole('button', { name: /^(Edit|Cancel job)$/ })).toHaveCount(0)
   await page.keyboard.press('Escape')
@@ -97,7 +97,7 @@ test('a booked job is in the Calendar, off the board, then lands on its day and 
   await form.getByLabel('Details').fill('Wash only')
   await form.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByText('GBZ901')).toBeVisible()
+  await expect(page.getByText('GBZ901', { exact: true })).toBeVisible()
   await expect(page.getByRole('status')).toContainText('Booked for')
 
   // Past yard midnight on its day: on the board, in Up next, and startable.
@@ -108,7 +108,7 @@ test('a booked job is in the Calendar, off the board, then lands on its day and 
   await expect(cardIn(page, 'GBZ901').first()).toBeVisible()
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
-  await expect(page.getByRole('region', { name: 'Now' }).getByText('GBZ901')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Now' }).getByText('GBZ901', { exact: true })).toBeVisible()
   await cardIn(page, 'GBZ901').getByRole('button', { name: "I'm on it" }).click()
   await expect(cardIn(page, 'GBZ901').getByRole('button', { name: 'Finish' })).toBeVisible()
 })
@@ -122,7 +122,7 @@ test('a job booked at normal priority lands in Up next on its day', async ({ pag
   await page.clock.fastForward(justAfterYardMidnight(day) - Date.now())
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
-  await expect(page.getByRole('region', { name: /^Up next/ }).getByText('GBZ904')).toBeVisible()
+  await expect(page.getByRole('region', { name: /^Up next/ }).getByText('GBZ904', { exact: true })).toBeVisible()
 })
 
 test('a booked job can be cancelled from the Calendar, after being asked', async ({ page }) => {
@@ -233,7 +233,7 @@ test('on a phone the Calendar leads with a strip of seven days, the month is one
   const farButton = strip.getByRole('button', { name: `${fullDay(far)}, 1 booking` })
   await expect(farButton).toHaveAttribute('aria-pressed', 'true')
   await expect(farButton).toBeFocused()
-  await expect(page.getByText('GBZ906')).toBeVisible()
+  await expect(page.getByText('GBZ906', { exact: true })).toBeVisible()
   // Ten days on is past the rolling seven: the strip is that day's week, and Today goes back.
   await page.getByRole('button', { name: 'Today', exact: true }).click()
   await expect(days.first()).toHaveAttribute('aria-current', 'date')
@@ -336,7 +336,7 @@ test('a laptop day with many Any time jobs keeps every job and the last hour rea
       }
       return inside
     })
-  await expect.poll(() => reachable(panel.getByText('GBZ938'))).toBe(true)
+  await expect.poll(() => reachable(panel.getByText('GBZ938', { exact: true }))).toBe(true)
   await expect.poll(() => reachable(panel.locator('[data-hour="17"]'))).toBe(true)
   const hours = page.getByRole('region', { name: 'By the hour' })
   expect((await hours.boundingBox())!.height).toBeGreaterThanOrEqual(150)
@@ -365,8 +365,8 @@ test('the month grid with a fixed clock: heading, tapping a day, next month, the
   await page.getByRole('button', { name: /^Thursday 10 December, 1 job/ }).click()
   await expect(page).toHaveURL(/day=2026-12-10/)
   await expect(page.getByRole('heading', { name: 'Thursday 10 December', level: 2 })).toBeVisible()
-  await expect(page.getByText('GBZ910')).toBeVisible()
-  await expect(page.getByText('GBZ911')).toHaveCount(0)
+  await expect(page.getByText('GBZ910', { exact: true })).toBeVisible()
+  await expect(page.getByText('GBZ911', { exact: true })).toHaveCount(0)
 
   // Next month, then on to the last month: Next is off there. (On a phone, tapping the day went back to the strip.)
   await openMonth(page)
@@ -405,7 +405,7 @@ test('the month grid with a fixed clock: heading, tapping a day, next month, the
   await form.getByLabel('Details').fill('Wash only')
   await form.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.getByText('GBZ911')).toBeVisible()
+  await expect(page.getByText('GBZ911', { exact: true })).toBeVisible()
   await expect(card).toBeFocused()
   await (await openJob(page, 'GBZ911')).getByRole('button', { name: 'Cancel job' }).click()
   await page.getByRole('group', { name: 'Are you sure?' }).getByRole('button', { name: 'Cancel job' }).click()
