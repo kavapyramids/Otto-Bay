@@ -158,59 +158,111 @@ describe('Calendar (Phase 26: the month grid)', () => {
     expect(screen.getAllByTestId('mine-marker')).toHaveLength(1)
   })
 
-  describe('Edit and Cancel', () => {
+  describe('the card opens the job pop-up, with Edit and Cancel job inside (Phase 32)', () => {
     const booked = (day = today) => makeTask({ id: 'b', rego: 'GBA101', createdBy: 'rosie', scheduledFor: day, editedAt: 'v1' })
-    const buttons = () => screen.queryAllByRole('button', { name: /^(Edit|Cancel) / })
+    const card = () => screen.getByRole('button', { name: 'Groom car GBA101, show details' })
+    const popup = () => screen.getByRole('dialog', { name: 'Groom car' })
+    const actions = () => within(popup()).queryAllByRole('button', { name: /^(Edit|Cancel job)$/ })
+    const openPopup = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(card())
+      return popup()
+    }
 
-    it('a groomer sees no buttons', async () => {
-      await setup('eyad', [booked()])
-      expect(screen.getByText('GBA101')).toBeTruthy()
-      expect(buttons()).toHaveLength(0)
+    it('the card has no buttons of its own: one button named with the job, the rego and its time', async () => {
+      await setup('rj', [booked(), makeTask({ id: 't', type: 'Wash', rego: 'GBA102', scheduledFor: today, startBy: yardAt(today, '09:30') })])
+      expect(screen.queryAllByRole('button', { name: /^(Edit|Cancel)/ })).toHaveLength(0)
+      expect(card()).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Wash GBA102, start by 9:30 am, show details' })).toBeTruthy()
     })
 
-    it('sales sees them on their own job only; Tracy and RJ on any', async () => {
+    it('a groomer can open it and sees the details but no Edit or Cancel job', async () => {
+      const user = userEvent.setup()
+      await setup('eyad', [booked()])
+      const box = await openPopup(user)
+      expect(within(box).getByText('GBA101')).toBeTruthy()
+      expect(actions()).toHaveLength(0)
+    })
+
+    it('sales gets them on their own job only; Tracy and RJ on any', async () => {
+      const user = userEvent.setup()
       await setup('martin', [booked()])
-      expect(buttons()).toHaveLength(0)
+      await openPopup(user)
+      expect(actions()).toHaveLength(0)
       cleanup()
       await setup('rosie', [booked()])
-      expect(buttons()).toHaveLength(2)
+      await openPopup(user)
+      expect(actions().map((b) => b.textContent)).toEqual(['Edit', 'Cancel job'])
       cleanup()
       await setup('tracy', [booked()])
-      expect(buttons()).toHaveLength(2)
+      await openPopup(user)
+      expect(actions()).toHaveLength(2)
     })
 
-    it('Cancel asks first, then cancels', async () => {
+    it('opens with Enter and with Space, and focus goes back to the card when it closes', async () => {
+      const user = userEvent.setup()
+      await setup('rj', [booked()])
+      card().focus()
+      await user.keyboard('{Enter}')
+      expect(popup()).toBeTruthy()
+      await user.click(within(popup()).getByRole('button', { name: 'Close' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.activeElement).toBe(card())
+      await user.keyboard(' ')
+      expect(popup()).toBeTruthy()
+    })
+
+    it('the rego plate opens the car on the map, not the pop-up', async () => {
+      const user = userEvent.setup()
+      const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [{ rego: 'GBA101', make: 'Toyota Hilux', colour: 'White', yardId: null, slot: null, status: 'needs_groom' }], tasks: [booked()], log: [], photos: [] }
+      await setup('rj', [], { load: async () => state })
+      const plate = await screen.findByRole('link', { name: 'GBA101' })
+      expect(plate.getAttribute('href')).toBe('/yards?car=GBA101')
+      await user.click(plate)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('Cancel job asks first, then cancels and closes the pop-up', async () => {
       const user = userEvent.setup()
       const cancelTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }))
       await setup('rj', [booked()], { cancelTask })
-      await user.click(screen.getByRole('button', { name: 'Cancel Groom car GBA101' }))
+      const box = await openPopup(user)
+      await user.click(within(box).getByRole('button', { name: 'Cancel job' }))
       expect(cancelTask).not.toHaveBeenCalled()
-      const ask = screen.getByRole('group', { name: 'Are you sure?' })
+      const ask = within(box).getByRole('group', { name: 'Are you sure?' })
       expect(within(ask).getByText(/can't be brought back/)).toBeTruthy()
       await user.click(within(ask).getByRole('button', { name: 'Cancel job' }))
       expect(cancelTask).toHaveBeenCalledWith('rj', 'b')
       expect(await screen.findByText('Cancelled Groom car GBA101.')).toBeTruthy()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.activeElement?.getAttribute('data-day')).toBe(today)
     })
 
-    it('Keep it as it is closes the question without cancelling', async () => {
+    it('Keep it as it is closes the question without cancelling, back on Cancel job', async () => {
       const user = userEvent.setup()
       const cancelTask = vi.fn()
       await setup('rj', [booked()], { cancelTask })
-      await user.click(screen.getByRole('button', { name: 'Cancel Groom car GBA101' }))
-      await user.click(screen.getByRole('button', { name: 'Keep it as it is' }))
+      const box = await openPopup(user)
+      await user.click(within(box).getByRole('button', { name: 'Cancel job' }))
+      await user.click(within(box).getByRole('button', { name: 'Keep it as it is' }))
       expect(cancelTask).not.toHaveBeenCalled()
       expect(screen.queryByRole('group', { name: 'Are you sure?' })).toBeNull()
+      expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Cancel job' }))
     })
 
-    it('Edit opens the form with the day, and an untouched save sends the same day', async () => {
+    it('Edit opens the form with the day, and an untouched save sends the same day and closes the pop-up', async () => {
       const user = userEvent.setup()
       const updateTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [booked(nextWeek)], log: [], photos: [] }))
       await setup('rj', [booked(nextWeek)], { updateTask })
       await tap(user, nextWeek)
-      await user.click(screen.getByRole('button', { name: 'Edit Groom car GBA101' }))
+      const box = await openPopup(user)
+      expect(within(box).getByText(/^Booked for /)).toBeTruthy()
+      expect(within(box).queryByText('Waiting')).toBeNull()
+      await user.click(within(box).getByRole('button', { name: 'Edit' }))
       expect((screen.getByLabelText('Day') as HTMLInputElement).value).toBe(nextWeek)
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
       expect(updateTask).toHaveBeenCalledWith('rj', 'b', expect.objectContaining({ scheduledFor: nextWeek }), 'v1')
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.activeElement).toBe(card())
     })
   })
 })

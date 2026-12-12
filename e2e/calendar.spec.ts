@@ -28,6 +28,14 @@ async function book(page: Page, rego: string, day: string, priority = 'medium') 
 /** A job card on the board or My jobs (the activity feed names a rego too, but is not a card). */
 const cardIn = (page: Page, rego: string) => page.locator('[id^="job-"]').filter({ hasText: rego })
 
+/** Phase 32: a Calendar card is one button that opens the job's pop-up, where Edit and Cancel job are. */
+async function openJob(page: Page, rego: string) {
+  await page.getByRole('button', { name: new RegExp(`^Groom car ${rego},.*show details$`) }).click()
+  const popup = page.getByRole('dialog', { name: 'Groom car' })
+  await expect(popup).toBeVisible()
+  return popup
+}
+
 const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 /** "Thursday 3 December" for 2026-12-03, as the Calendar's day buttons name it. */
@@ -75,12 +83,15 @@ test('a booked job is in the Calendar, off the board, then lands on its day and 
   await expect(cardIn(page, 'GBZ901')).toHaveCount(0)
   await showDay(page, 'GBZ901', day)
   await expect(page.getByText('GBZ901')).toBeVisible()
-  await expect(page.getByRole('button', { name: /^(Edit|Cancel) / })).toHaveCount(0)
+  const look = await openJob(page, 'GBZ901')
+  await expect(look.getByRole('button', { name: /^(Edit|Cancel job)$/ })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // The office edits it from the Calendar and the day is kept.
   await signInAs(page, 'Rosie')
   await showDay(page, 'GBZ901', day)
-  await page.getByRole('button', { name: 'Edit Groom car GBZ901' }).click()
+  await (await openJob(page, 'GBZ901')).getByRole('button', { name: 'Edit', exact: true }).click()
   const form = page.getByRole('form', { name: 'Change this job' })
   await expect(form.getByLabel('Day', { exact: true })).toHaveValue(day)
   await form.getByLabel('Details').fill('Wash only')
@@ -120,12 +131,14 @@ test('a booked job can be cancelled from the Calendar, after being asked', async
   const day9 = yardDayAhead(9)
   await book(page, 'GBZ902', day9)
   await showDay(page, 'GBZ902', day9)
-  await page.getByRole('button', { name: 'Cancel Groom car GBZ902' }).click()
-  const ask = page.getByRole('group', { name: 'Are you sure?' })
+  const popup = await openJob(page, 'GBZ902')
+  await popup.getByRole('button', { name: 'Cancel job' }).click()
+  const ask = popup.getByRole('group', { name: 'Are you sure?' })
   await expect(ask).toBeVisible()
   await ask.getByRole('button', { name: 'Cancel job' }).click()
-  // The card is gone. (Not getByText: the "Cancelled Groom car GBZ902." message names the rego too, so that count depends on timing.)
-  await expect(page.getByRole('button', { name: 'Cancel Groom car GBZ902' })).toHaveCount(0)
+  // The pop-up and the card are gone. (Not getByText: the "Cancelled Groom car GBZ902." message names the rego too, so that count depends on timing.)
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.getByRole('article', { name: 'Groom car GBZ902' })).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('Cancelled')
 })
 
@@ -352,15 +365,19 @@ test('the month grid with a fixed clock: heading, tapping a day, next month, the
   await page.keyboard.press('ArrowLeft')
   await expect(page.getByRole('heading', { name: 'Tuesday 5 January', level: 2 })).toBeVisible()
 
-  // Edit keeps the card; Cancel asks first and the card goes, with focus back on the day.
-  await page.getByRole('button', { name: 'Edit Groom car GBZ911' }).click()
+  // The whole card opens the pop-up (Enter on it too). Edit keeps the card, with focus back on it; Cancel asks first and the card goes, with focus back on the day.
+  const card = page.getByRole('button', { name: /^Groom car GBZ911,.*show details$/ })
+  await card.focus()
+  await page.keyboard.press('Enter')
+  await page.getByRole('dialog', { name: 'Groom car' }).getByRole('button', { name: 'Edit', exact: true }).click()
   const form = page.getByRole('form', { name: 'Change this job' })
   await expect(form.getByLabel('Day', { exact: true })).toHaveValue('2027-01-05')
   await form.getByLabel('Details').fill('Wash only')
   await form.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('GBZ911')).toBeVisible()
-  await page.getByRole('button', { name: 'Cancel Groom car GBZ911' }).click()
+  await expect(card).toBeFocused()
+  await (await openJob(page, 'GBZ911')).getByRole('button', { name: 'Cancel job' }).click()
   await page.getByRole('group', { name: 'Are you sure?' }).getByRole('button', { name: 'Cancel job' }).click()
   await expect(page.getByRole('article', { name: 'Groom car GBZ911' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: /^Tuesday 5 January, no jobs/ })).toBeFocused()
