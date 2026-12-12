@@ -36,6 +36,13 @@ export function weekOf(day: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i))
 }
 
+/**
+ * The seven days in the phone Calendar's strip (Phase 32): today and the six days after it, or, when the picked day is further
+ * on than that, the Monday-to-Sunday week that holds it (so the strip always shows the picked day).
+ */
+export const stripDays = (day: string, today: string): string[] =>
+  day >= today && day <= addDays(today, 6) ? Array.from({ length: 7 }, (_, i) => addDays(today, i)) : weekOf(day)
+
 /** The last day a job can be booked for, counting from `today`. */
 export const lastBookableDay = (today: string): string => addDays(today, BOOKING_DAYS_AHEAD)
 

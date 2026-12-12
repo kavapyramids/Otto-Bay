@@ -7,7 +7,7 @@ import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
-import { addDays, fullDayLabel, lastBookableDay, monthLabel, stepMonth } from '../domain/calendar.ts'
+import { addDays, fullDayLabel, lastBookableDay, monthLabel, stepMonth, weekOf } from '../domain/calendar.ts'
 import { makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
 import { yardAt } from '../lib/time.ts'
@@ -215,3 +215,63 @@ describe('Calendar (Phase 26: the month grid)', () => {
   })
 })
 
+
+describe('Calendar on a phone (Phase 32: the strip of seven days)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: () => {}, removeEventListener: () => {} }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const strip = () => screen.getByRole('group', { name: 'Days' })
+  const pressed = () => within(strip()).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true')
+
+  it('leads with today and the next six days as buttons with spoken names, today marked and picked, and no month', async () => {
+    const user = userEvent.setup()
+    await setup('rj', [makeTask({ id: 'a', rego: 'GBA101', scheduledFor: later }), makeTask({ id: 'b', rego: 'GBA102', scheduledFor: later })])
+    expect(screen.queryByRole('grid')).toBeNull()
+    const days = within(strip()).getAllByRole('button')
+    expect(days).toHaveLength(7)
+    expect(days.map((b) => b.dataset.stripDay)).toEqual(Array.from({ length: 7 }, (_, i) => addDays(today, i)))
+    expect(days[0].getAttribute('aria-label')).toBe(`Today, ${fullDayLabel(today)}, no bookings`)
+    expect(days[0].getAttribute('aria-current')).toBe('date')
+    expect(pressed()).toEqual([days[0]])
+    expect(days[3].getAttribute('aria-label')).toBe(`${fullDayLabel(later)}, 2 bookings`)
+    expect(days[3].querySelectorAll('.rounded-full')).toHaveLength(2)
+    // Tapping a day picks it and lists its jobs under the strip.
+    await user.click(days[3])
+    expect(pressed()).toEqual([days[3]])
+    expect(within(jobsOn(later)).getByText('GBA101')).toBeTruthy()
+    expect(screen.getByText('2 booked')).toBeTruthy()
+  })
+
+  it('Month opens the month grid on the picked day; tapping a day there goes back to the strip on that day, with focus on it', async () => {
+    const user = userEvent.setup()
+    const far = addDays(today, 10)
+    await setup('rj', [makeTask({ id: 'f', rego: 'GBA110', scheduledFor: far })])
+    await user.click(screen.getByRole('button', { name: 'Month' }))
+    expect(screen.queryByRole('group', { name: 'Days' })).toBeNull()
+    expect(document.activeElement?.getAttribute('data-day')).toBe(today)
+    // The arrow keys move the day in the month without closing it.
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('grid')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: dayButton(far) }))
+    // A day past the rolling seven: the strip shows the Monday-to-Sunday week that holds it, and Today goes back.
+    expect(screen.queryByRole('grid')).toBeNull()
+    expect(within(strip()).getAllByRole('button').map((b) => b.dataset.stripDay)).toEqual(weekOf(far))
+    expect(pressed().map((b) => b.dataset.stripDay)).toEqual([far])
+    expect(document.activeElement?.getAttribute('data-strip-day')).toBe(far)
+    expect(within(jobsOn(far)).getByText('GBA110')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+    expect(within(strip()).getAllByRole('button')[0].dataset.stripDay).toBe(today)
+    expect(screen.queryByRole('button', { name: 'Today' })).toBeNull()
+  })
+
+  it('Close month goes back to the strip without changing the day', async () => {
+    const user = userEvent.setup()
+    await setup('rj', [], {}, `/calendar?day=${later}`)
+    await user.click(screen.getByRole('button', { name: 'Month' }))
+    await user.click(screen.getByRole('button', { name: 'Close month' }))
+    expect(pressed().map((b) => b.dataset.stripDay)).toEqual([later])
+    expect(document.activeElement?.getAttribute('data-strip-day')).toBe(later)
+  })
+})

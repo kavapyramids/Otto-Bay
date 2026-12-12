@@ -15,6 +15,7 @@ import {
   monthGrid,
   monthLabel,
   stepMonth,
+  stripDays,
   weekOf,
 } from './calendar.ts'
 import { makeTask } from './fixtures.ts'
@@ -50,6 +51,20 @@ describe('weekOf', () => {
     expect(weekOf('2026-09-28')[0]).toBe('2026-09-28')
     expect(weekOf('2027-04-04')).toEqual(['2027-03-29', '2027-03-30', '2027-03-31', '2027-04-01', '2027-04-02', '2027-04-03', '2027-04-04'])
     expect(weekOf('2027-04-05')[0]).toBe('2027-04-05')
+  })
+})
+
+describe('stripDays (the phone strip)', () => {
+  it('rolls from today for any day in the next seven, across a month end', () => {
+    const rolling = ['2026-12-28', '2026-12-29', '2026-12-30', '2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']
+    for (const day of rolling) expect(stripDays(day, '2026-12-28')).toEqual(rolling)
+    expect(stripDays('2026-12-12', '2026-12-12')).toEqual(['2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18'])
+  })
+  it('a day further on shows the Monday-to-Sunday week that holds it', () => {
+    // Today Saturday 12 Dec: the 19th is the eighth day, so the strip is that week, Monday 14 to Sunday 20.
+    expect(stripDays('2026-12-19', '2026-12-12')).toEqual(weekOf('2026-12-19'))
+    expect(stripDays('2027-01-05', '2026-12-12')).toEqual(weekOf('2027-01-05'))
+    expect(stripDays('2027-01-05', '2026-12-12')).toContain('2027-01-05')
   })
 })
 

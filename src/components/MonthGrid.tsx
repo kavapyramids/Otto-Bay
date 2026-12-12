@@ -29,6 +29,8 @@ interface Props {
   /** The signed-in person, for the "for you" marker. */
   meId: string | null
   onSelect: (day: string) => void
+  /** Called when a day is tapped (or Enter or Space pressed on it), not when the keys or the month buttons move the day. */
+  onChoose?: (day: string) => void
 }
 
 const priorityOf = (t: Task): Priority => t.priority ?? 'medium'
@@ -51,7 +53,7 @@ function dayLabelWords(day: string, today: string, jobs: readonly Task[], mine: 
  * grid is one tab stop and the arrow keys move between days (a day, or a week), Home and End to the week's ends, Page up and
  * Page down by a month. Days that have passed or are past the booking limit are greyed and cannot be picked.
  */
-export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) {
+export default function MonthGrid({ day, today, byDay, meId, onSelect, onChoose }: Props) {
   const grid = useRef<HTMLDivElement>(null)
   const refocus = useRef(false)
   /** Where the keys have taken the day to, until the page has drawn it: keys pressed in between go on from here. */
@@ -155,7 +157,10 @@ export default function MonthGrid({ day, today, byDay, meId, onSelect }: Props) 
                     tabIndex={selected ? 0 : -1}
                     aria-current={isToday ? 'date' : undefined}
                     aria-label={dayLabelWords(d, today, jobs, mine, open)}
-                    onClick={() => pick(d, false)}
+                    onClick={() => {
+                      pick(d, false)
+                      onChoose?.(d)
+                    }}
                     className={`relative flex min-h-14 w-full flex-col items-center justify-between rounded-md border p-1 md:min-h-20 md:items-start md:p-1.5 focus-visible:outline-panel-inverse-accent ${tone} ${ring}`}
                   >
                     <span className="text-sm font-semibold">{Number(d.slice(8))}</span>

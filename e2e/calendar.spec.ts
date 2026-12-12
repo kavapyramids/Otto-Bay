@@ -37,10 +37,18 @@ const fullDay = (day: string) => {
 }
 const dayButton = (page: Page, day: string) => page.getByRole('button', { name: new RegExp(`^(Today, )?${fullDay(day)},`) })
 
-/** Opens the Calendar and taps `day` (stepping to a later month when it is not on show), so its jobs are listed. */
+/** On a phone the Calendar leads with a strip of seven days (Phase 32): open the month when it is not on show. A laptop always shows it. */
+const openMonth = async (page: Page) => {
+  const month = page.getByRole('button', { name: 'Month', exact: true })
+  if (await month.isVisible()) await month.click()
+  await expect(page.getByRole('grid')).toBeVisible()
+}
+
+/** Opens the Calendar and taps `day` (from the phone's strip when it is there, else in the month, stepping on when it is not on show), so its jobs are listed. */
 const showDay = async (page: Page, rego: string, day: string) => {
   await openTab(page, 'Calendar')
   await expect(page.getByRole('heading', { name: 'Calendar', level: 1 })).toBeVisible()
+  if ((await dayButton(page, day).count()) === 0) await openMonth(page)
   const next = page.getByRole('button', { name: /Next month/ })
   for (let i = 0; i < 3 && (await dayButton(page, day).count()) === 0; i++) await next.click()
   await dayButton(page, day).click()
@@ -160,27 +168,64 @@ test('booking a later day for a busy groomer asks nothing, and the groomer going
   await expect(page.getByRole('article', { name: 'Groom car GBZ933' })).toContainText('Eyad')
 })
 
-test('on a phone the Calendar is a month of seven columns with the day\'s jobs under it, and nothing scrolls sideways', async ({ page }) => {
+test('on a phone the Calendar leads with a strip of seven days, the month is one tap away, and nothing scrolls sideways', async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) > 400, 'phone width only')
   await page.goto('/')
   await signInAs(page, 'Rosie')
-  const day = yardDayAhead(8)
-  await book(page, 'GBZ903', day)
+  const soon = yardDayAhead(2)
+  const far = yardDayAhead(10)
+  await book(page, 'GBZ903', soon)
+  await book(page, 'GBZ906', far)
   await noSidewaysScroll(page)
   await page.getByRole('button', { name: 'Send a job' }).first().click()
   await noSidewaysScroll(page)
   await page.keyboard.press('Escape')
-  await showDay(page, 'GBZ903', day)
+
+  await openTab(page, 'Calendar')
+  await expect(page.getByRole('grid')).toHaveCount(0)
+  const strip = page.getByRole('group', { name: 'Days' })
+  const days = strip.getByRole('button')
+  await expect(days).toHaveCount(7)
+  // Today first, marked and picked; one row of seven, each at least 44px.
+  await expect(days.first()).toHaveAttribute('aria-current', 'date')
+  await expect(days.first()).toHaveAttribute('aria-pressed', 'true')
+  await expect(days.first()).toHaveAccessibleName(/^Today, /)
+  const boxes = await days.evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
+  expect(new Set(boxes.map((b) => Math.round(b.top))).size).toBe(1)
+  for (const b of boxes) {
+    expect(b.height).toBeGreaterThanOrEqual(44)
+    expect(b.width).toBeGreaterThanOrEqual(44)
+  }
   await noSidewaysScroll(page)
+
+  // Tap a day: it is picked and its job is under the strip.
+  const soonButton = strip.getByRole('button', { name: `${fullDay(soon)}, 1 booking` })
+  await soonButton.click()
+  await expect(soonButton).toHaveAttribute('aria-pressed', 'true')
+  const stripBox = (await strip.boundingBox())!
+  const cardBox = (await page.getByRole('article', { name: 'Groom car GBZ903' }).boundingBox())!
+  expect(cardBox.y).toBeGreaterThan(stripBox.y + stripBox.height - 1)
+
+  // Month opens the month grid (42 days in seven columns); picking a day there comes back to the strip on that day.
+  await page.getByRole('button', { name: 'Month', exact: true }).click()
   const grid = page.getByRole('grid')
   const cells = await grid.getByRole('button').evaluateAll((els) => els.map((e) => e.getBoundingClientRect()))
   expect(cells).toHaveLength(42)
   expect(new Set(cells.map((c) => Math.round(c.left))).size).toBe(7)
   for (const c of cells) expect(c.height).toBeGreaterThanOrEqual(44)
-  // The day's jobs are under the grid, not beside it.
-  const gridBox = (await grid.boundingBox())!
-  const cardBox = (await page.getByRole('article', { name: 'Groom car GBZ903' }).boundingBox())!
-  expect(cardBox.y).toBeGreaterThan(gridBox.y + gridBox.height - 1)
+  await noSidewaysScroll(page)
+  for (let i = 0; i < 2 && (await dayButton(page, far).count()) === 0; i++) await page.getByRole('button', { name: /Next month/ }).click()
+  await dayButton(page, far).click()
+  await expect(page.getByRole('grid')).toHaveCount(0)
+  const farButton = strip.getByRole('button', { name: `${fullDay(far)}, 1 booking` })
+  await expect(farButton).toHaveAttribute('aria-pressed', 'true')
+  await expect(farButton).toBeFocused()
+  await expect(page.getByText('GBZ906')).toBeVisible()
+  // Ten days on is past the rolling seven: the strip is that day's week, and Today goes back.
+  await page.getByRole('button', { name: 'Today', exact: true }).click()
+  await expect(days.first()).toHaveAttribute('aria-current', 'date')
+  await expect(page.getByRole('button', { name: 'Today', exact: true })).toHaveCount(0)
+  await noSidewaysScroll(page)
 })
 
 test('on a laptop the day\'s jobs sit in a panel beside the month', async ({ page }) => {
@@ -211,7 +256,9 @@ test('a manager opening the Calendar sees today\'s timeline (hours and the Now l
   await expect(hours.getByText('8 am', { exact: true })).toBeVisible()
   await expect(hours.getByText('5 pm', { exact: true })).toBeVisible()
   expect(await hours.evaluate((el) => [el.scrollTop, el.scrollHeight <= el.clientHeight])).toEqual([0, true])
-  const gridBox = (await page.getByRole('grid').boundingBox())!
+  // A phone leads with the strip of days (Phase 32); a laptop with the month.
+  const phone = (page.viewportSize()?.width ?? 0) < 640
+  const gridBox = (await (phone ? page.getByRole('group', { name: 'Days' }) : page.getByRole('grid')).boundingBox())!
   const hoursBox = (await hours.boundingBox())!
   if ((page.viewportSize()?.width ?? 0) >= 1024) {
     expect(hoursBox.x).toBeGreaterThan(gridBox.x + gridBox.width - 1)
@@ -264,6 +311,8 @@ test('the month grid with a fixed clock: heading, tapping a day, next month, the
 
   await openTab(page, 'Calendar')
   await expect(page.getByRole('heading', { name: 'December 2026', level: 2 })).toBeVisible()
+  await openMonth(page)
+  await expect(page.getByRole('heading', { name: 'December 2026', level: 2 })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Today, Thursday 3 December, no jobs' })).toBeVisible()
   await expect(page.getByRole('button', { name: /Previous month/ })).toBeDisabled()
   // Days that have passed cannot be tapped.
@@ -276,7 +325,8 @@ test('the month grid with a fixed clock: heading, tapping a day, next month, the
   await expect(page.getByText('GBZ910')).toBeVisible()
   await expect(page.getByText('GBZ911')).toHaveCount(0)
 
-  // Next month, then on to the last month: Next is off there.
+  // Next month, then on to the last month: Next is off there. (On a phone, tapping the day went back to the strip.)
+  await openMonth(page)
   await page.getByRole('button', { name: /Next month/ }).click()
   await expect(page.getByRole('heading', { name: 'January 2027', level: 2 })).toBeVisible()
   await page.getByRole('button', { name: /Next month/ }).click()

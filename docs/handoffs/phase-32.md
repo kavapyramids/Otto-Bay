@@ -7,7 +7,7 @@ Karlos approved a mock-up for five pages on 11 Dec 2026. They are built one at a
 1. **Reports** (this report covers it; done, see below)
 2. **Office** (done, see "Page 2: Office" below)
 3. **My jobs** (done, see "Page 3: My jobs" below)
-4. Calendar on a phone
+4. **Calendar on a phone** (done, see "Page 4: Calendar on a phone" below)
 5. Map side panel
 
 ## Karlos's decisions (11 Dec 2026)
@@ -138,3 +138,40 @@ Differs, on purpose:
 
 - Unit: `YourDay.test.tsx` (the ring's name and figure, the words, an empty day), `GroomerDashboard.test.tsx` (the panel for a job on the go with "On it for" and Finish as its only button; a queued next job is a plain card with Start; the admin's average), `TodayStrip.test.tsx` (the shorter tile words, On time's "None").
 - End to end: `e2e/my-jobs.spec.ts` (Your day's ring and words; after I'm on it the Now panel shows "On it for" and Finish, focus on it, no sideways scroll), `e2e/office.spec.ts` (the tile words).
+
+Review fixes (12 Dec 2026):
+- **Edited chip on the Now panel.** The panel shows "Edited" beside the priority chip when a job was changed after it was sent (`task.editedAt`), with "Changed at 9:05 am" as its hover title, as the job card does. The chip is one component, `EditedChip` in `TaskCard.tsx`, used by both; the panel passes its own border and text colours (`panel-inverse-line`, `panel-inverse-muted`). A job on the go is never finished, so the panel needs no "not finished" check.
+- **Countdown contrast in Dark mode.** On the pale Dark panel (#DCE3E6) the countdown words were 4.33:1 (red #C62828) and 4.35:1 (amber #8A5F00), under 4.5:1. The Dark values are now `panel-inverse-high` **#BF2424 (4.63:1)** and `panel-inverse-medium` **#845B00 (4.65:1)**, the smallest step that clears 4.5:1 with a little margin. Light is unchanged (#FF7A7A 6.93:1, #F5C542 10.78:1 on #0E1B24). The only other users are the Calendar month grid's priority dots, which sit on the same panel and only gain contrast. `src/lib/tokens.test.ts` now checks both words colours are at least 4.5:1 on the panel in both themes; `tokens.json` and the brand guide carry the new values.
+- Tests: `GroomerDashboard.test.tsx` (the chip, its title and place beside the priority; no chip on an unchanged job), `YourDay.test.tsx` (no average line while `avgJobMin` is null).
+
+## Page 4: Calendar on a phone
+
+### What was built
+
+- **A strip of seven days** (`components/DayStrip.tsx`) leads the Calendar on a phone (under 640px, `useMedia('(max-width: 639px)')`, the same phone test as Reports): today and the next six days, each a button with the short weekday, the date number and up to three dots for its bookings. Above it, the month's name and a **Month** button. Tapping a day picks it (it goes into the address as before, `?day=`) and its jobs and hours show under the strip, the same `DayTimeline` as before, with "N booked" under the day's heading.
+- **Month is one tap away:** Month swaps the strip for the existing month grid (`MonthGrid`, unchanged look and keys) with a **Close month** button above it. Tapping a day in the month (or Enter or Space on it) goes back to the strip on that day; the arrow keys and the month buttons only move the day, so keyboard use inside the month is as before (`onChoose` on `MonthGrid`, called only from a day's click).
+- **A day more than a week out** (picked in the month, or opened from an address): the strip shows the Monday-to-Sunday week that holds it (`stripDays` in `domain/calendar.ts`), and a **Today** button appears beside Month to go back to the rolling seven. Chosen because a strip that always starts today could not show that day, and a strip starting on the picked day would slide about as you tap.
+- **Laptops and tablets (640px and up) are unchanged:** the month grid and the day beside it (or under it on a tablet). The strip is not in the page there at all.
+- Days past the booking limit are greyed and can't be tapped, as in the month. Dates are yard dates throughout (`yardDate`, `addDays`, `weekOf`).
+
+### Accessibility
+
+- The strip is a group named "Days" of real buttons, each with its full name: "Today, Saturday 12 December, no bookings", "Monday 14 December, 2 bookings". The picked day has `aria-pressed="true"` and today `aria-current="date"`.
+- Today is a 2px ink ring and the picked day a teal fill (a ring drawn inside it when both), so neither relies on colour alone; forced-colours mode uses Highlight for the picked day, as the month does.
+- Each day is at least 64px tall and about 46px wide at 375px (seven in a row with a 4px gap); no sideways scroll at 375px (checked in the end-to-end test).
+- Switching between the strip and the month puts focus on the picked day in whichever is now on show. After cancelling a booked job, focus falls back to that day in the strip or the month.
+
+### Matches the mock-up / differs
+
+Matches: the month name with a Month button, seven day tiles with weekday, date and dots, today ringed, the picked day filled teal, the day's heading with "N booked", the jobs under it.
+
+Differs, on purpose:
+- The jobs under the strip are the existing day timeline (Any time, then by the hour, with the Now line today), not the mock-up's simpler time-first list, as the brief asked ("as today").
+- No "Book a job" button: booking stays on Office's Send a job (not in this page's brief).
+- The strip fits seven days across instead of running off the edge, so nothing scrolls sideways.
+- Existing tokens only (teal `brand` fill, `ink` ring, `line` borders); no new colours.
+
+### Tests
+
+- Unit: `calendar.test.ts` (`stripDays`: rolling across a month end, and the week for a day further on), `Calendar.test.tsx` (on a phone: seven named buttons with today marked and picked and no grid; tapping a day; Month opens the grid with focus on the day, arrows don't close it, a day there comes back to the strip with focus, its week and Today; Close month keeps the day). Existing desktop tests unchanged.
+- End to end: `e2e/calendar.spec.ts`: a new phone test (seven buttons in one row, each at least 44px, today first and picked, a tapped day lists its job under the strip, Month shows 42 days in seven columns, a day ten days out comes back to the strip as its week with focus, Today goes back, no sideways scroll). It replaces the old phone test of the month grid, whose checks (42 cells, seven columns, 44px) moved into it. The other Calendar tests open the month on a phone first (`openMonth`, a no-op on a laptop) and are otherwise unchanged; the timeline test measures from the strip on a phone.
