@@ -5,12 +5,12 @@ import { STATUS_LABEL, type ShownStatus } from '../domain/cars.ts'
  * How each car status looks. Always an icon and a word together, never colour alone (brand guide).
  * Colours are brand tokens: red for work to do, the amber "soon" while it's being done, green for ready.
  */
-const STATUS_LOOK: Record<ShownStatus, { Icon: LucideIcon; text: string; stroke: string }> = {
-  needs_groom: { Icon: Droplets, text: 'text-alert', stroke: 'var(--color-alert)' },
-  being_groomed: { Icon: Sparkles, text: 'text-soon', stroke: 'var(--color-soon)' },
-  ready: { Icon: CircleCheck, text: 'text-free', stroke: 'var(--color-free)' },
-  sold: { Icon: Tag, text: 'text-ink', stroke: 'var(--color-ink)' },
-  on_hold: { Icon: CirclePause, text: 'text-ink-muted', stroke: 'var(--color-ink-muted)' },
+const STATUS_LOOK: Record<ShownStatus, { Icon: LucideIcon; text: string; stroke: string; fill: string }> = {
+  needs_groom: { Icon: Droplets, text: 'text-alert', stroke: 'var(--color-alert)', fill: 'bg-alert' },
+  being_groomed: { Icon: Sparkles, text: 'text-soon', stroke: 'var(--color-soon)', fill: 'bg-soon' },
+  ready: { Icon: CircleCheck, text: 'text-free', stroke: 'var(--color-free)', fill: 'bg-free' },
+  sold: { Icon: Tag, text: 'text-ink', stroke: 'var(--color-ink)', fill: 'bg-ink' },
+  on_hold: { Icon: CirclePause, text: 'text-ink-muted', stroke: 'var(--color-ink-muted)', fill: 'bg-ink-muted' },
 }
 
 /** Just the icon, in the surrounding text colour (e.g. on a pressed button). */
@@ -39,5 +39,19 @@ export function StatusBadge({ status, cx, cy }: { status: ShownStatus; cx: numbe
       <circle cx={cx} cy={cy} r={r} fill="var(--color-surface)" stroke={stroke} strokeWidth={1.5} />
       <Icon x={cx - 5} y={cy - 5} width={10} height={10} color={stroke} strokeWidth={2.5} />
     </g>
+  )
+}
+
+/**
+ * One thin bar of cars split by status (the Map panel's "Yard at a glance"), each part as wide as its count, in the
+ * status colours. Hidden from screen readers: the legend beside it says every status and count in words.
+ */
+export function StatusBar({ parts }: { parts: { status: ShownStatus; count: number }[] }) {
+  return (
+    <span aria-hidden className="flex h-2.5 gap-[3px] overflow-hidden rounded-[2px]">
+      {parts.map((p) => (
+        <span key={p.status} data-status={p.status} style={{ flexGrow: p.count }} className={`min-w-[3px] basis-0 rounded-[2px] ${STATUS_LOOK[p.status].fill}`} />
+      ))}
+    </span>
   )
 }

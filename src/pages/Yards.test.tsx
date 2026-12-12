@@ -5,6 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
+import { bayCountLine } from '../domain/cars.ts'
 import type { AppState, DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 import Yards from './Yards.tsx'
@@ -64,5 +65,31 @@ describe('the Map page car list (Phase 31)', () => {
     show()
     expect((await screen.findByRole('button', { name: 'By location' })).getAttribute('aria-pressed')).toBe('true')
     expect(await screen.findByRole('region', { name: /^Not in a yard, / })).toBeTruthy()
+  })
+})
+
+describe('Yard at a glance (Phase 32)', () => {
+  beforeEach(() => localStorage.clear())
+
+  it('sits above the sort switch and writes out each yard\'s bays, every status count and the cars not in a yard, matching the lists', async () => {
+    show()
+    const card = await screen.findByRole('region', { name: 'Yard at a glance' })
+    // Above the sort switch, in the panel's order.
+    expect(card.compareDocumentPosition(screen.getByRole('group', { name: 'Sort the cars' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // Each yard: the same numbers as the line above the map.
+    for (const y of YARDS) {
+      const bays = SLOTS.filter((s) => s.yardId === y.id)
+      const [, used] = bayCountLine(bays, CARS.filter((c) => c.yardId === y.id)).match(/, (\d+) cars?,/)!
+      expect(within(card).getByText(`${used} of ${bays.length} bays used, ${bays.length - Number(used)} free`)).toBeTruthy()
+    }
+    const all = CARS.length + 1
+    expect(within(card).getByRole('heading', { name: `${all} cars by status` })).toBeTruthy()
+    // The legend: each status's count is the size of its list below (By status).
+    const legend = within(card).getByRole('list', { name: 'Cars by status' })
+    for (const item of within(legend).getAllByRole('listitem')) {
+      const [, word, count] = item.textContent!.match(/^(.*?)(\d+)$/)!
+      expect(screen.getByRole('region', { name: `${word}, ${count} ${count === '1' ? 'car' : 'cars'}` })).toBeTruthy()
+    }
+    expect(within(card).getByText('1 not in a yard')).toBeTruthy()
   })
 })

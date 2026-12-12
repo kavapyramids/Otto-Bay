@@ -3,11 +3,11 @@ import { useState } from 'react'
 import { Link } from 'react-router'
 import CarIcon from '../components/CarIcon.tsx'
 import PageHead from '../components/PageHead.tsx'
-import { StatusTag } from '../components/CarStatus.tsx'
+import { StatusBar, StatusTag } from '../components/CarStatus.tsx'
 import { PLATE } from '../components/TaskCard.tsx'
 import YardMap from '../components/YardMap.tsx'
 import { segment } from '../components/buttons.ts'
-import { carGroups, shownStatus, type CarSort } from '../domain/cars.ts'
+import { carGroups, shownStatus, yardGlance, type CarSort } from '../domain/cars.ts'
 import { carPlace } from '../lib/slots.ts'
 import type { Car } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
@@ -89,6 +89,57 @@ function CarList({ id, title, cars, status }: { id: string; title: string; cars:
   )
 }
 
+/**
+ * "Yard at a glance" (Phase 32), at the top of the panel: a thin bar per yard of bays used out of all its bays, then
+ * every car split by status in one bar, with a legend naming each status and its count, and the cars not in a yard.
+ * Counted by yardGlance, with the same rules as the lists below and the line above the map. Every bar has its numbers
+ * written beside it, so nothing is told by colour alone.
+ */
+function YardAtAGlance() {
+  const { state } = useApp()
+  const g = yardGlance(state.cars, state.tasks, state.yards, state.slots)
+  if (g.yards.length === 0 && g.cars === 0) return null
+  return (
+    <section aria-labelledby="glance-heading" className="space-y-3 rounded-md border border-line bg-surface p-4">
+      <h2 id="glance-heading" className="font-display text-lg font-bold">
+        Yard at a glance
+      </h2>
+      {g.yards.length > 0 && (
+        <ul className="space-y-3">
+          {g.yards.map((y) => (
+            <li key={y.id} className="space-y-1.5">
+              <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                <span className="font-semibold">{y.name}</span>
+                <span className="text-ink-muted">{y.total === 0 ? 'No bays yet' : `${y.used} of ${y.total} bays used, ${y.total - y.used} free`}</span>
+              </p>
+              <span aria-hidden className="block h-2.5 overflow-hidden rounded-[2px] border border-line bg-surface-alt">
+                <span className="block h-full bg-ink" style={{ width: `${y.total ? (100 * y.used) / y.total : 0}%` }} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {g.cars > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-semibold">
+            {g.cars} {g.cars === 1 ? 'car' : 'cars'} by status
+          </h3>
+          <StatusBar parts={g.statuses} />
+          <ul aria-label="Cars by status" className="flex flex-wrap gap-x-4 gap-y-1">
+            {g.statuses.map((s) => (
+              <li key={s.status} className="inline-flex items-center gap-1.5">
+                <StatusTag status={s.status} />
+                <span className="text-sm font-semibold tabular-nums">{s.count}</span>
+              </li>
+            ))}
+          </ul>
+          {g.away > 0 && <p className="text-sm text-ink-muted">{g.away} not in a yard</p>}
+        </div>
+      )}
+    </section>
+  )
+}
+
 /** The one place the car lists live: every car once, by status (Ready first) or by location (each yard, then Not in a yard). */
 function CarLists() {
   const { state, me } = useApp()
@@ -100,6 +151,7 @@ function CarLists() {
   const groups = carGroups(state.cars, state.tasks, state.yards, sort)
   return (
     <div className="space-y-4">
+      <YardAtAGlance />
       <div role="group" aria-label="Sort the cars" className="grid grid-cols-2 overflow-hidden rounded-sm border border-line">
         {(['status', 'location'] as const).map((s) => (
           <button key={s} type="button" aria-pressed={sort === s} onClick={() => choose(s)} className={`${segment(sort === s)} px-3 text-sm`}>

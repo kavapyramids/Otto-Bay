@@ -29,10 +29,15 @@ export function readyAfterFinish(task: Task, car: Car | undefined): boolean {
   return isGroom(task) && !task.flagged && car !== undefined && car.status !== 'sold' && car.status !== 'ready'
 }
 
+/** How many of these bays have a car in them: only cars sitting in one of those bays count. */
+export function parkedCount(slots: Slot[], cars: Car[]): number {
+  const codes = new Set(slots.map((s) => s.code))
+  return cars.filter((c) => c.slot !== null && codes.has(c.slot)).length
+}
+
 /** "22 bays, 7 cars, 15 free" for one yard's bays: only cars sitting in one of those bays count. */
 export function bayCountLine(slots: Slot[], cars: Car[]): string {
-  const codes = new Set(slots.map((s) => s.code))
-  const parked = cars.filter((c) => c.slot !== null && codes.has(c.slot)).length
+  const parked = parkedCount(slots, cars)
   const n = (count: number, one: string) => `${count} ${count === 1 ? one : `${one}s`}`
   return `${n(slots.length, 'bay')}, ${n(parked, 'car')}, ${slots.length - parked} free`
 }
@@ -47,6 +52,32 @@ export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom
 export const STATUS_ORDER: ShownStatus[] = ['ready', 'needs_groom', 'being_groomed', 'sold', 'on_hold']
 
 export type CarSort = 'status' | 'location'
+
+/** No yard, or a yard we don't know: the "Not in a yard" list. */
+const notInAYard = (c: Car, yards: Yard[]): boolean => c.yardId === null || !yards.some((y) => y.id === c.yardId)
+
+export interface YardGlance {
+  /** Each yard in map order: bays with a car in them (the same count as the line above the map), and all its bays. */
+  yards: { id: string; name: string; used: number; total: number }[]
+  /** Every car by status, in the map key's order, statuses with no cars left out (the same split as the list By status). */
+  statuses: { status: ShownStatus; count: number }[]
+  cars: number
+  /** Cars not in a yard (the list By location's last section). */
+  away: number
+}
+
+/** The Map panel's "Yard at a glance" (Phase 32), counted with the same rules as the lists below it and the line above the map. */
+export function yardGlance(cars: Car[], tasks: Task[], yards: Yard[], slots: Slot[]): YardGlance {
+  return {
+    yards: yards.map((y) => {
+      const bays = slots.filter((s) => s.yardId === y.id)
+      return { id: y.id, name: y.name, used: parkedCount(bays, cars.filter((c) => c.yardId === y.id)), total: bays.length }
+    }),
+    statuses: SHOWN_STATUSES.map((status) => ({ status, count: cars.filter((c) => shownStatus(c, tasks) === status).length })).filter((s) => s.count > 0),
+    cars: cars.length,
+    away: cars.filter((c) => notInAYard(c, yards)).length,
+  }
+}
 
 /**
  * The Map page's car list, every car once, in sections that have cars: by status (Ready first) or by location (each
@@ -63,7 +94,7 @@ export function carGroups(cars: Car[], tasks: Task[], yards: Yard[], by: CarSort
       ? STATUS_ORDER.map((s) => ({ id: s, title: STATUS_LABEL[s], cars: sorted.filter((c) => shownStatus(c, tasks) === s) }))
       : [
           ...yards.map((y) => ({ id: y.id, title: y.name, cars: sorted.filter((c) => c.yardId === y.id) })),
-          { id: 'none', title: 'Not in a yard', cars: sorted.filter((c) => c.yardId === null || !yards.some((y) => y.id === c.yardId)) },
+          { id: 'none', title: 'Not in a yard', cars: sorted.filter((c) => notInAYard(c, yards)) },
         ]
   return groups.filter((g) => g.cars.length > 0)
 }
