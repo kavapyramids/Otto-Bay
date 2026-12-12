@@ -320,6 +320,27 @@ describe('Calendar on a phone (Phase 32: the strip of seven days)', () => {
     expect(screen.queryByRole('button', { name: 'Today' })).toBeNull()
   })
 
+  it('picking a day in the month that is already in the strip focuses it only once the address has it (the strip is redrawn then)', async () => {
+    const user = userEvent.setup()
+    // Viewing the week that holds today+7, which also holds today+3; picking today+3 brings back the rolling seven.
+    await setup('rj', [], {}, `/calendar?day=${nextWeek}`)
+    expect(within(strip()).getAllByRole('button').map((b) => b.dataset.stripDay)).toContain(later)
+    await user.click(screen.getByRole('button', { name: 'Month' }))
+    // Whether the day's button was already picked when it was focused: before the fix it was focused in the old strip, not yet picked.
+    const pickedWhenFocused: (string | null)[] = []
+    const realFocus = HTMLElement.prototype.focus
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+      if (this.dataset.stripDay === later) pickedWhenFocused.push(this.getAttribute('aria-pressed'))
+      realFocus.call(this, options)
+    })
+    await user.click(screen.getByRole('button', { name: dayButton(later) }))
+    spy.mockRestore()
+    expect(within(strip()).getAllByRole('button')[0].dataset.stripDay).toBe(today)
+    expect(pressed().map((b) => b.dataset.stripDay)).toEqual([later])
+    expect(document.activeElement?.getAttribute('data-strip-day')).toBe(later)
+    expect(pickedWhenFocused).toEqual(['true'])
+  })
+
   it('Close month goes back to the strip without changing the day', async () => {
     const user = userEvent.setup()
     await setup('rj', [], {}, `/calendar?day=${later}`)

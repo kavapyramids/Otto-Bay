@@ -97,14 +97,16 @@ export default function Calendar() {
   const shown = details ? state.tasks.find((t) => t.id === details) : undefined
   const pickDay = (d: string) => setParams({ day: d }, { replace: true })
   // Switching between the strip and the month puts focus on the picked day in the one now on show, so it is never lost.
-  // The day lands in the address a render later than the switch, so wait until that day's button is on screen.
+  // The day lands in the address a render later than the switch, so wait until the address has it (the day's button can already be
+  // in the strip before then, and the strip's days are redrawn when the address changes) and that day's button is on screen.
   const refocus = useRef<string | null>(null)
   const showMonth = (open: boolean, focusDay = day) => {
     refocus.current = focusDay
     setMonthOpen(open)
   }
   useEffect(() => {
-    const target = refocus.current && document.querySelector<HTMLElement>(`[data-strip-day="${refocus.current}"], [data-day="${refocus.current}"]`)
+    if (refocus.current !== day) return
+    const target = document.querySelector<HTMLElement>(`[data-strip-day="${refocus.current}"], [data-day="${refocus.current}"]`)
     if (!target) return
     refocus.current = null
     target.focus()
