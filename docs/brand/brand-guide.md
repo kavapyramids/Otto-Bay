@@ -64,7 +64,7 @@ Free is a leafy green so it never reads as teal.
 | `panel-inverse-line` | #5A6F7A | #6B7F89 | Borders (3:1) |
 | `panel-inverse-accent` | #3CC8C4 | #075E66 | Selected fill, today ring, focus ring, markers |
 | `panel-inverse-on-accent` | #04262A | #FFFFFF | Text on the accent |
-| `panel-inverse-high` / `-medium` | #FF7A7A / #F5C542 | #C62828 / #8A5F00 | Priority dots (low uses muted) |
+| `panel-inverse-high` / `-medium` | #FF7A7A / #F5C542 | #BF2424 / #845B00 | Priority dots (low uses muted) and the Now panel's countdown text (at least 4.5:1 on the panel) |
 
 Meaning is still never by colour alone: selection is a fill, today a thick ring, and the words stay in the labels. In forced-colours mode the selected day uses the system Highlight colours.
 

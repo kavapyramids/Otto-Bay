@@ -25,6 +25,13 @@ describe('YourDay (Phase 32)', () => {
     expect(card.textContent).toContain('1 on the go, 1 waiting')
     expect(card.textContent).toContain('Average job 31 min')
   })
+  it('leaves out the average line until a job has been finished (avgJobMin is null)', () => {
+    render(<YourDay done={0} onTheGo={1} waiting={2} avgJobMin={null} />)
+    const card = screen.getByRole('region', { name: 'Your day' })
+    expect(card.textContent).toContain('1 on the go, 2 waiting')
+    expect(card.textContent).not.toContain('Average job')
+    expect(card.querySelectorAll('p')).toHaveLength(1)
+  })
   it('an empty day shows 0 of 0 and says so', () => {
     render(<YourDay done={0} onTheGo={0} waiting={0} avgJobMin={null} />)
     expect(screen.getByRole('img', { name: '0 of 0 jobs done today' })).toBeTruthy()

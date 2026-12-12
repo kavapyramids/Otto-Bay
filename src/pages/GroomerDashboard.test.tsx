@@ -105,6 +105,23 @@ describe('the Now card (Phase 32)', () => {
     expect(screen.getAllByRole('img', { name: '0 of 1 jobs done today' }).length).toBeGreaterThan(0)
   })
 
+  it('a changed job shows the Edited chip beside the priority, with the time of the change as its title', async () => {
+    const editedAt = new Date(2026, 11, 12, 9, 5).toISOString()
+    renderAs({ ...BEFORE, tasks: [{ ...working, startedAt: new Date().toISOString(), editedAt, priority: 'high' }] })
+    const now = await screen.findByRole('region', { name: 'Now' })
+    const chip = within(now).getByText('Edited')
+    expect(chip.getAttribute('title')).toBe('Changed at 9:05 am')
+    expect(chip.className).toContain('text-panel-inverse-muted')
+    expect(chip.nextElementSibling?.textContent).toBe('High')
+  })
+
+  it('an unchanged job has no Edited chip', async () => {
+    renderAs({ ...BEFORE, tasks: [{ ...working, startedAt: new Date().toISOString() }] })
+    const now = await screen.findByRole('region', { name: 'Now' })
+    await within(now).findByText('Finish')
+    expect(within(now).queryByText('Edited')).toBeNull()
+  })
+
   it('with nothing on the go, the next job is a plain card with its Start button, not the dark panel', async () => {
     renderAs({ ...BEFORE, tasks: [{ ...working, status: 'queued', startedAt: null }] })
     const start = await screen.findByRole('button', { name: 'Start' })

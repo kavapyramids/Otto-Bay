@@ -11,6 +11,7 @@ import { timedLabel } from '../lib/time.ts'
 import { useApp } from '../state.tsx'
 import CarIcon from './CarIcon.tsx'
 import PriorityChip from './PriorityChip.tsx'
+import { EditedChip } from './TaskCard.tsx'
 
 /** The time warning on the inverted panel: the panel's own red and amber, the words always written out. */
 const DUE_TEXT: Record<UrgencyColour, string> = {
@@ -46,7 +47,10 @@ export default function NowCard({ task, headingId, children }: { task: Task; hea
         <h2 id={headingId} className="text-sm font-semibold text-panel-inverse-muted">
           Now
         </h2>
-        <PriorityChip priority={task.priority} />
+        <span className="flex gap-1">
+          {task.editedAt && <EditedChip editedAt={task.editedAt} tone="border-panel-inverse-line text-panel-inverse-muted" />}
+          <PriorityChip priority={task.priority} />
+        </span>
       </div>
       <h3 className="font-display text-[28px] leading-8 font-bold">{task.type}</h3>
       {(task.rego || car) && (

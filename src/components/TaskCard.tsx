@@ -27,6 +27,15 @@ const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export const PLATE = 'inline-block rounded-sm border border-ink px-1.5 font-mono text-base font-semibold tracking-[0.04em] uppercase'
 
+/** "Edited" with the time of the change as its hover title. `tone` is its border and text colour (the Now panel passes its own). */
+export function EditedChip({ editedAt, tone = 'border-line text-ink-muted' }: { editedAt: string; tone?: string }) {
+  return (
+    <span className={`rounded-full border px-2 text-xs font-semibold ${tone}`} title={`Changed at ${format(new Date(editedAt), 'h:mm aaa')}`}>
+      Edited
+    </span>
+  )
+}
+
 /** Links to the car's bay on the Map page. */
 export function RegoPlate({ rego }: { rego: string }) {
   const { state } = useApp()
@@ -91,11 +100,7 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
             </span>
           )}
           {task.status === 'cancelled' && <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">Cancelled</span>}
-          {task.editedAt && !finished && (
-            <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted" title={`Changed at ${format(new Date(task.editedAt), 'h:mm aaa')}`}>
-              Edited
-            </span>
-          )}
+          {task.editedAt && !finished && <EditedChip editedAt={task.editedAt} />}
           {task.status === 'queued' && task.scheduledFor !== null && isBooked(task, now) && (
             <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">{bookedLabel(task.scheduledFor)}</span>
           )}
