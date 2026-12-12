@@ -26,6 +26,7 @@ afterEach(() => {
 })
 
 const today = yardDate(NOW)
+const EDITED = '2026-12-03T22:00:00Z'
 // Days relative to today.
 const later = addDays(today, 3)
 const nextWeek = addDays(today, 7)
@@ -159,7 +160,8 @@ describe('Calendar (Phase 26: the month grid)', () => {
   })
 
   describe('the card opens the job pop-up, with Edit and Cancel job inside (Phase 32)', () => {
-    const booked = (day = today) => makeTask({ id: 'b', rego: 'GBA101', createdBy: 'rosie', scheduledFor: day, editedAt: 'v1' })
+    // The version the edit sends back is the last change's time (the pop-up writes it out, so it has to be a real one).
+    const booked = (day = today) => makeTask({ id: 'b', rego: 'GBA101', createdBy: 'rosie', scheduledFor: day, editedAt: EDITED })
     const card = () => screen.getByRole('button', { name: 'Groom car GBA101, show details' })
     const popup = () => screen.getByRole('dialog', { name: 'Groom car' })
     const actions = () => within(popup()).queryAllByRole('button', { name: /^(Edit|Cancel job)$/ })
@@ -260,7 +262,7 @@ describe('Calendar (Phase 26: the month grid)', () => {
       await user.click(within(box).getByRole('button', { name: 'Edit' }))
       expect((screen.getByLabelText('Day') as HTMLInputElement).value).toBe(nextWeek)
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
-      expect(updateTask).toHaveBeenCalledWith('rj', 'b', expect.objectContaining({ scheduledFor: nextWeek }), 'v1')
+      expect(updateTask).toHaveBeenCalledWith('rj', 'b', expect.objectContaining({ scheduledFor: nextWeek }), EDITED)
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(document.activeElement).toBe(card())
     })
