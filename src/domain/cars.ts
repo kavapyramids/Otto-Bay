@@ -59,7 +59,7 @@ const notInAYard = (c: Car, yards: Yard[]): boolean => c.yardId === null || !yar
 export interface YardGlance {
   /** Each yard in map order: bays with a car in them (the same count as the line above the map), and all its bays. */
   yards: { id: string; name: string; used: number; total: number }[]
-  /** Every car by status, in the map key's order, statuses with no cars left out (the same split as the list By status). */
+  /** Every car by status, in the list By status's order (Ready first), statuses with no cars left out (the same split as that list). */
   statuses: { status: ShownStatus; count: number }[]
   cars: number
   /** Cars not in a yard (the list By location's last section). */
@@ -73,7 +73,7 @@ export function yardGlance(cars: Car[], tasks: Task[], yards: Yard[], slots: Slo
       const bays = slots.filter((s) => s.yardId === y.id)
       return { id: y.id, name: y.name, used: parkedCount(bays, cars.filter((c) => c.yardId === y.id)), total: bays.length }
     }),
-    statuses: SHOWN_STATUSES.map((status) => ({ status, count: cars.filter((c) => shownStatus(c, tasks) === status).length })).filter((s) => s.count > 0),
+    statuses: STATUS_ORDER.map((status) => ({ status, count: cars.filter((c) => shownStatus(c, tasks) === status).length })).filter((s) => s.count > 0),
     cars: cars.length,
     away: cars.filter((c) => notInAYard(c, yards)).length,
   }

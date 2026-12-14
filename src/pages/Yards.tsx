@@ -2,12 +2,13 @@ import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Link } from 'react-router'
 import CarIcon from '../components/CarIcon.tsx'
+import Drawer from '../components/Drawer.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { StatusBar, StatusTag } from '../components/CarStatus.tsx'
 import { PLATE } from '../components/TaskCard.tsx'
 import YardMap from '../components/YardMap.tsx'
 import { segment } from '../components/buttons.ts'
-import { carGroups, shownStatus, yardGlance, type CarSort } from '../domain/cars.ts'
+import { carGroups, shownStatus, STATUS_LABEL, yardGlance, type CarSort, type ShownStatus } from '../domain/cars.ts'
 import { carPlace } from '../lib/slots.ts'
 import type { Car } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
@@ -47,7 +48,7 @@ export default function Yards() {
 }
 
 /** One car row that opens the car on the map: plate, where it is, its colour and make, and (`status`) its status. */
-function CarRow({ car, status }: { car: Car; status?: boolean }) {
+function CarRow({ car, status, onOpen }: { car: Car; status?: boolean; onOpen?: () => void }) {
   const { state } = useApp()
   return (
     <li>
@@ -55,6 +56,7 @@ function CarRow({ car, status }: { car: Car; status?: boolean }) {
         to={`/yards?${new URLSearchParams(car.yardId ? { yard: car.yardId, car: car.rego } : { car: car.rego })}`}
         replace
         preventScrollReset
+        onClick={onOpen}
         className="flex min-h-[52px] items-center gap-3 px-3 py-2 hover:bg-surface-alt"
       >
         {/* The plate drawn plainly: the whole row is already the link. */}
@@ -97,8 +99,12 @@ function CarList({ id, title, cars, status }: { id: string; title: string; cars:
  */
 function YardAtAGlance() {
   const { state } = useApp()
+  // The status whose cars the pop-up lists (a tap on its legend entry or its part of the bar), or closed.
+  const [open, setOpen] = useState<ShownStatus | null>(null)
   const g = yardGlance(state.cars, state.tasks, state.yards, state.slots)
   if (g.yards.length === 0 && g.cars === 0) return null
+  const cars = open ? (carGroups(state.cars, state.tasks, state.yards, 'status').find((x) => x.id === open)?.cars ?? []) : []
+  const n = (count: number) => `${count} ${count === 1 ? 'car' : 'cars'}`
   return (
     <section aria-labelledby="glance-heading" className="space-y-3 rounded-md border border-line bg-surface p-4">
       <h2 id="glance-heading" className="font-display text-lg font-bold">
@@ -124,17 +130,46 @@ function YardAtAGlance() {
           <h3 className="text-sm font-semibold">
             {g.cars} {g.cars === 1 ? 'car' : 'cars'} by status
           </h3>
-          <StatusBar parts={g.statuses} />
-          <ul aria-label="Cars by status" className="flex flex-wrap gap-x-4 gap-y-1">
+          <StatusBar parts={g.statuses} onPick={setOpen} />
+          <ul aria-label="Cars by status" className="flex flex-wrap gap-x-1 gap-y-1">
             {g.statuses.map((s) => (
-              <li key={s.status} className="inline-flex items-center gap-1.5">
-                <StatusTag status={s.status} />
-                <span className="text-sm font-semibold tabular-nums">{s.count}</span>
+              <li key={s.status}>
+                <button
+                  type="button"
+                  id={`glance-${s.status}`}
+                  aria-label={`${STATUS_LABEL[s.status]}, ${n(s.count)}, show list`}
+                  onClick={() => setOpen(s.status)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-sm px-2 hover:bg-surface-alt"
+                >
+                  <StatusTag status={s.status} />
+                  <span className="text-sm font-semibold tabular-nums">{s.count}</span>
+                </button>
               </li>
             ))}
           </ul>
           {g.away > 0 && <p className="text-sm text-ink-muted">{g.away} not in a yard</p>}
         </div>
+      )}
+      {/* The cars with that status, the same rows (and order) as its list By status. A row opens the car on the map, so the pop-up
+          steps aside; closing it any other way puts focus back on the status's legend entry. */}
+      {open && (
+        <Drawer
+          look="popup"
+          labelledBy="status-cars-title"
+          onClose={() => {
+            document.getElementById(`glance-${open}`)?.focus()
+            setOpen(null)
+          }}
+        >
+          <h2 id="status-cars-title" className="pr-12 font-display text-lg font-bold">
+            {STATUS_LABEL[open]}, {n(cars.length)}
+          </h2>
+          <ul aria-label={`${STATUS_LABEL[open]} cars`} className="mt-3 divide-y divide-line rounded-md border border-line bg-surface">
+            {cars.map((c) => (
+              <CarRow key={c.rego} car={c} onOpen={() => setOpen(null)} />
+            ))}
+          </ul>
+        </Drawer>
       )}
     </section>
   )

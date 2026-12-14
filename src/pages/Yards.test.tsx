@@ -92,4 +92,26 @@ describe('Yard at a glance (Phase 32)', () => {
     }
     expect(within(card).getByText('1 not in a yard')).toBeTruthy()
   })
+
+  it('a status in the legend opens a pop-up of exactly its cars from the list By status (a car not in a yard says so); closing it puts focus back', async () => {
+    const user = userEvent.setup()
+    show()
+    const card = await screen.findByRole('region', { name: 'Yard at a glance' })
+    const legend = within(card).getByRole('list', { name: 'Cars by status' })
+    // The legend runs in the list By status's order, Ready first.
+    const sections = screen.getAllByRole('heading', { level: 2, name: /, \d+ cars?$/ }).map((h) => h.textContent?.replace(/, \d+ cars?$/, ''))
+    expect(within(legend).getAllByRole('button').map((b) => b.getAttribute('aria-label')?.replace(/, \d+ cars?, show list$/, ''))).toEqual(sections)
+    const plates = (el: HTMLElement) => within(el).getAllByRole('link').map((row) => row.querySelector('span')?.textContent)
+    for (const word of sections) {
+      const listed = plates(screen.getByRole('region', { name: new RegExp(`^${word}, `) }))
+      const entry = within(legend).getByRole('button', { name: `${word}, ${listed.length} ${listed.length === 1 ? 'car' : 'cars'}, show list` })
+      await user.click(entry)
+      const popup = screen.getByRole('dialog', { name: `${word}, ${listed.length} ${listed.length === 1 ? 'car' : 'cars'}` })
+      expect(plates(popup)).toEqual(listed)
+      if (word === 'Ready') expect(within(popup).getByRole('link', { name: /GBZ900/ }).textContent).toContain('Not in a yard')
+      await user.click(within(popup).getByRole('button', { name: 'Close' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.activeElement).toBe(entry)
+    }
+  })
 })

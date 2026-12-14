@@ -46,11 +46,19 @@ export function StatusBadge({ status, cx, cy }: { status: ShownStatus; cx: numbe
  * One thin bar of cars split by status (the Map panel's "Yard at a glance"), each part as wide as its count, in the
  * status colours. Hidden from screen readers: the legend beside it says every status and count in words.
  */
-export function StatusBar({ parts }: { parts: { status: ShownStatus; count: number }[] }) {
+export function StatusBar({ parts, onPick }: { parts: { status: ShownStatus; count: number }[]; onPick?: (status: ShownStatus) => void }) {
   return (
     <span aria-hidden className="flex h-2.5 gap-[3px] overflow-hidden rounded-[2px]">
+      {/* A click on a part does what its legend entry does (mouse only: the legend entries are the real buttons). */}
       {parts.map((p) => (
-        <span key={p.status} data-status={p.status} style={{ flexGrow: p.count }} className={`min-w-[3px] basis-0 rounded-[2px] ${STATUS_LOOK[p.status].fill}`} />
+        <span
+          key={p.status}
+          data-status={p.status}
+          title={onPick ? `${STATUS_LABEL[p.status]}, ${p.count}` : undefined}
+          onClick={onPick && (() => onPick(p.status))}
+          style={{ flexGrow: p.count }}
+          className={`min-w-[3px] basis-0 rounded-[2px] ${STATUS_LOOK[p.status].fill} ${onPick ? 'cursor-pointer hover:opacity-80' : ''}`}
+        />
       ))}
     </span>
   )

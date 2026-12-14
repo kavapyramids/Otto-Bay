@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { SHOWN_STATUSES, bayCountLine, canMarkCleaned, carGroups, readyAfterFinish, shownStatus, yardGlance } from './cars.ts'
+import { STATUS_ORDER, bayCountLine, canMarkCleaned, carGroups, readyAfterFinish, shownStatus, yardGlance } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
@@ -124,9 +124,9 @@ describe('yardGlance (the Map panel, Phase 32): its numbers agree with the lists
   const tasks = [makeTask({ rego: 'B', status: 'in_progress' })]
   const glance = yardGlance(cars, tasks, yards, slots)
 
-  it('counts each status as the list By status does, in the map key order', () => {
+  it("counts each status as the list By status does, in that list's order (Ready first)", () => {
     const byStatus = carGroups(cars, tasks, yards, 'status')
-    expect(glance.statuses).toEqual(SHOWN_STATUSES.flatMap((s) => {
+    expect(glance.statuses).toEqual(STATUS_ORDER.flatMap((s) => {
       const g = byStatus.find((x) => x.id === s)
       return g ? [{ status: s, count: g.cars.length }] : []
     }))
