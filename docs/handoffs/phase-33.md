@@ -114,3 +114,76 @@ Karlos must approve it before any of Phases 33 to 37 is built. If it is not link
 - Map key order differs from Yard at a glance (Ready first). Falls away with the Map redesign.
 - Legal pages are drafts with a long checklist; nothing links to them.
 - "Staff" on the whiteboard: Karlos to say what it meant.
+
+
+## Decisions from Karlos, 15 Dec 2026 (these replace the "Open" notes above)
+
+Karlos reviewed the design page for Phases 33 to 37 and approved it with the changes below.
+The design page itself is a private artifact; ask him for the link. Build from these notes
+where the two disagree.
+
+### Phase 33: Alerts
+- **Feedback:** every piece of feedback, anonymous or named, is emailed to the owners at once
+  and also stays in the in-app inbox, where they mark it reviewed or fixed. The email is a
+  notice: kind, what was written, and the name or "Anonymous". Because the email is instant,
+  the form's wording must say so plainly, and the inbox no longer hides anonymous feedback
+  until the next day.
+- **Dots:** three states only, as today: green Free, red Busy (on a job), grey Off shift.
+  No orange. Check what happens to today's "On a break" state before removing anything.
+- **"Car moved" alert:** goes to the person who moved the car and to managers.
+- **Notification settings:** a switch per event for Email and for Phone. Approved as drawn.
+- **Map/List switch:** removed entirely.
+- **Alert pop-ups (built in Phase 32's close-out):** one at a time, newest on top, top left
+  over the logo, gone after 5 seconds with a shrinking bar.
+
+### Phase 34: Sign-in
+- Forgot your password by emailed code is the only path on the sign-in screen. Remove the
+  "ask your manager" line there and the temporary first-time password step where it is no
+  longer needed.
+- Managers can still reset a person's password or PIN and change their email and details.
+- **Who can edit whom:** nobody edits another person's details unless they manage them.
+  A department manager (for example used cars) edits the people in their own team.
+  A branch manager edits everyone. This needs each person to belong to a department
+  (New cars, Used cars, Service team, Groomers). **Open:** build departments here or in
+  Phase 36 with the Service team. Keep every existing guard (admin excluded, own-email rules).
+
+### Phase 35: Cars
+- **New / Used:** two buttons at the top of the form. A label only; everyone sees every car.
+- **Registered:** a switch, on by default. Off swaps Rego for Stock number. No guessing from
+  the characters typed. No helper text under either field.
+- **Colour:** type to filter, add a new colour for everyone, with a small swatch preview.
+  A new colour picks from the existing paints ("close enough"); no extra colour system.
+- **Status:** can be chosen once, when the car is first added. After that it changes only
+  through jobs. Keep the Send a job button beside it.
+- **Sold / Unavailable:** flags, set only by sales and manager roles.
+- **Notes** heading without "(optional)".
+- **Cars page:** no filter row. Columns in this order: Rego, Stock number, Colour,
+  Make and model, Body type, Status, Notes (holds the Sold tag and sold date), Where,
+  Last change. Click a heading to sort, click again to reverse. Right-click a heading to
+  choose which columns show; the choice is remembered per person. **Open:** remembered on the
+  device or on the account; and what replaces right-click on a phone (suggest a Columns button).
+- **Nav order:** Office, Map, Cars, Calendar, Reports, Staff. Groomers: My jobs, Map, Cars,
+  Calendar (confirm whether groomers get Office).
+- A sold car stays until pickup, then is kept 30 days. Nothing is deleted automatically.
+
+### Phase 36: Jobs
+- Send a job as drawn, with an icon per job type.
+- **Priority** buttons coloured as they are today.
+- **Start by / Done by:** a dropdown, default "Start by", filled with the current day and time.
+- **Details** moved to the bottom of every job type, heading without "(optional)".
+- **Status table:** Groom: Needs groom, Being groomed, Ready. Service: Needs service,
+  Being serviced, then Needs groom. Fill tank: suggested "Being filled" while in progress
+  (to confirm), otherwise no change. Move car: no status change, moves the car when finished.
+- **Service team:** a new department with a job queue like the groomers'. Approved as drawn.
+
+### Phase 37: Map
+- Yard at a glance sits level with the top of the map. The key moves from under the map into
+  Yard at a glance, with an "All cars" button (opens the Cars page) under the key and one line
+  under that: "Click a status to show those cars."
+- Laptop: all three location panels open. Phone: status strip straight under the map, then
+  the rego or stock number search, then the location panels collapsed.
+- **Moving a car:** both ways. Tap the car then tap a bay, or press and hold then drag.
+  Dropping anywhere near a bay (over its number or label) snaps to that bay. Make it obvious
+  the car is movable while held. Confirm before it moves.
+- **Yard editor:** the Road, Footpath, Building and Fence blocks are always visible on the
+  left; selecting something on the yard opens its editing section. Anyone can edit a layout.

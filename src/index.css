@@ -429,6 +429,22 @@ dialog.popup.picker {
   }
 }
 
+/* The alert's countdown bar (components/Alerts.tsx): shrinks over the alert's 5 seconds, paused with the alert. */
+.alert-bar {
+  transform-origin: left;
+  animation: alert-bar 5s linear forwards;
+}
+@keyframes alert-bar {
+  to {
+    transform: scaleX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .alert-bar {
+    animation: none;
+  }
+}
+
 /* A refused write shows inside the open panel or dialog, so the page banner behind it steps aside. */
 body:has(dialog[open]) .app-error {
   display: none;

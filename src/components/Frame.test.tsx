@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { MemoryRouter, Route, Routes, createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +8,7 @@ import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
-import { Banner } from './Alerts.tsx'
+import { AlertQueue, Banner } from './Alerts.tsx'
 import Drawer from './Drawer.tsx'
 import ErrorScreen from './ErrorScreen.tsx'
 
@@ -18,27 +19,69 @@ afterEach(() => {
 
 describe('alert banners', () => {
   beforeEach(() => vi.useFakeTimers())
+  const alert = (id: string, text: string) => ({ id, text, sound: false, notify: true })
 
-  it('tidy themselves away after 10 seconds, but not while hovered or focused', () => {
+  it('tidy themselves away after 5 seconds, pausing while hovered and carrying on from where they were', () => {
     const onDismiss = vi.fn()
-    render(<Banner alert={{ id: 'a', text: 'Eyad sent a job', sound: false, notify: true }} onDismiss={onDismiss} />)
-    const text = screen.getByText('Eyad sent a job')
-    fireEvent.mouseEnter(text.parentElement!)
+    render(<Banner alert={alert('a', 'Eyad sent a job')} onDismiss={onDismiss} />)
+    const banner = screen.getByText('Eyad sent a job').parentElement!
+    act(() => void vi.advanceTimersByTime(2_000))
+    fireEvent.mouseEnter(banner)
     act(() => void vi.advanceTimersByTime(30_000))
     expect(onDismiss).not.toHaveBeenCalled()
-    fireEvent.mouseLeave(text.parentElement!)
-    act(() => void vi.advanceTimersByTime(9_000))
+    fireEvent.mouseLeave(banner)
+    act(() => void vi.advanceTimersByTime(2_900))
     expect(onDismiss).not.toHaveBeenCalled()
-    act(() => void vi.advanceTimersByTime(1_500))
+    act(() => void vi.advanceTimersByTime(200))
     expect(onDismiss).toHaveBeenCalledOnce()
   })
 
-  it('stays while the Dismiss button has focus', () => {
+  it('stays while the Dismiss button has focus or a finger is on it', () => {
     const onDismiss = vi.fn()
-    render(<Banner alert={{ id: 'a', text: 'Eyad sent a job', sound: false, notify: true }} onDismiss={onDismiss} />)
-    fireEvent.focus(screen.getByRole('button', { name: 'Dismiss alert' }))
+    render(<Banner alert={alert('a', 'Eyad sent a job')} onDismiss={onDismiss} />)
+    const button = screen.getByRole('button', { name: 'Dismiss alert' })
+    fireEvent.focus(button)
+    act(() => void vi.advanceTimersByTime(30_000))
+    fireEvent.blur(button)
+    fireEvent.touchStart(button)
     act(() => void vi.advanceTimersByTime(30_000))
     expect(onDismiss).not.toHaveBeenCalled()
+    fireEvent.touchEnd(button)
+    act(() => void vi.advanceTimersByTime(5_000))
+    expect(onDismiss).toHaveBeenCalledOnce()
+  })
+
+  it('shows one at a time, the newest on top with a count of those waiting, then the next with its own 5 seconds', () => {
+    function Queue() {
+      const [alerts, setAlerts] = useState([alert('a', 'Eyad is on GBB616'), alert('b', 'Eyad finished GBB616')])
+      return <AlertQueue alerts={alerts} onDismiss={(id) => setAlerts((old) => old.filter((x) => x.id !== id))} />
+    }
+    render(<Queue />)
+    const live = document.querySelector('[aria-live="polite"]')!
+    expect(live.textContent).toContain('Eyad finished GBB616')
+    expect(live.textContent).toContain('+1')
+    expect(screen.queryByText('Eyad is on GBB616')).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Dismiss alert' })).toHaveLength(1)
+
+    act(() => void vi.advanceTimersByTime(5_000))
+    expect(screen.queryByText('Eyad finished GBB616')).toBeNull()
+    expect(screen.getByText('Eyad is on GBB616')).toBeTruthy()
+    expect(live.textContent).not.toContain('+')
+    act(() => void vi.advanceTimersByTime(4_900))
+    expect(screen.getByText('Eyad is on GBB616')).toBeTruthy()
+    act(() => void vi.advanceTimersByTime(100))
+    expect(live.textContent).toBe('')
+  })
+
+  it('Dismiss goes at once and brings up the one waiting', () => {
+    function Queue() {
+      const [alerts, setAlerts] = useState([alert('a', 'First'), alert('b', 'Second')])
+      return <AlertQueue alerts={alerts} onDismiss={(id) => setAlerts((old) => old.filter((x) => x.id !== id))} />
+    }
+    render(<Queue />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss alert' }))
+    expect(screen.queryByText('Second')).toBeNull()
+    expect(screen.getByText('First')).toBeTruthy()
   })
 })
 

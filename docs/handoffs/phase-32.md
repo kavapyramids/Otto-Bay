@@ -229,3 +229,9 @@ Moved to later phases, not started here: the three-colour system, per-yard sampl
 Commit `ea1cd7d`: the Calendar's Now line starts to the right of the hour labels, and the Map's status pop-up refocuses in an effect and closes when its cars all go.
 
 Checks at that commit, all run on the dev server: typecheck pass, lint 0 errors and 6 known warnings, 1,636 unit tests, build pass, end-to-end 272 passed and 16 skipped.
+
+## Alerts on a phone
+
+The cause: PR #55's phone run of `e2e/cars-and-alerts.spec.ts` went red because the alert banners covered the Map page's yard buttons. They were fixed at the top, full width, stacked and 10 seconds each, and once the big headings went the yard buttons moved up from y=166 to y=90, under two stacked banners (y=8 to 156 on a 375px phone), so a tap on Moorhouse landed on a banner.
+
+The fix, Karlos's choice: one alert at a time, in the top left corner over the Ottobay logo (phone and laptop), gone after 5 seconds with a thin bar shrinking over them. The newest shows; any others wait behind it, shown as a small "+1" count, and each gets its own 5 seconds when it comes up. On a phone it is 216px wide and 48px tall (no bell icon there, for room), so it stays inside the header row, left of Search and the name menu; on a laptop 320px wide with the bell. The text wraps to two lines at most (the full text is still read out and is the hover title). The countdown pauses while hovered, focused or touched; with reduced motion the bar stands still and the alert still goes. The live region stays, so each alert is read when it shows, the ones that waited included. No spacing added back to the pages. Tests: `Frame.test.tsx` (5 seconds, pause and carry on, one at a time, the next with its own 5 seconds, Dismiss), and the end-to-end test checks each alert as it shows and dismisses "finished" straight away.
