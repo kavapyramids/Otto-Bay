@@ -51,7 +51,7 @@ describe('alert banners', () => {
     expect(onDismiss).toHaveBeenCalledOnce()
   })
 
-  it('shows one at a time, the newest on top with a count of those waiting, then the next with its own 5 seconds', () => {
+  it('shows one at a time, the newest on top with the edge of those waiting behind, then the next with its own 5 seconds', () => {
     function Queue() {
       const [alerts, setAlerts] = useState([alert('a', 'Eyad is on GBB616'), alert('b', 'Eyad finished GBB616')])
       return <AlertQueue alerts={alerts} onDismiss={(id) => setAlerts((old) => old.filter((x) => x.id !== id))} />
@@ -59,14 +59,14 @@ describe('alert banners', () => {
     render(<Queue />)
     const live = document.querySelector('[aria-live="polite"]')!
     expect(live.textContent).toContain('Eyad finished GBB616')
-    expect(live.textContent).toContain('+1')
+    expect(live.querySelector('[data-waiting]')?.getAttribute('data-waiting')).toBe('1')
     expect(screen.queryByText('Eyad is on GBB616')).toBeNull()
     expect(screen.getAllByRole('button', { name: 'Dismiss alert' })).toHaveLength(1)
 
     act(() => void vi.advanceTimersByTime(5_000))
     expect(screen.queryByText('Eyad finished GBB616')).toBeNull()
     expect(screen.getByText('Eyad is on GBB616')).toBeTruthy()
-    expect(live.textContent).not.toContain('+')
+    expect(live.querySelector('[data-waiting]')).toBeNull()
     act(() => void vi.advanceTimersByTime(4_900))
     expect(screen.getByText('Eyad is on GBB616')).toBeTruthy()
     act(() => void vi.advanceTimersByTime(100))

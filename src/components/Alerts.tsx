@@ -73,7 +73,7 @@ export function AlertBanners() {
 }
 
 /**
- * One alert at a time, in the top left corner over the logo: the newest shows, any others wait behind it (a small count),
+ * One alert at a time, in the top left corner over the logo: the newest shows, any others wait behind it (a card edge),
  * and each gets its own 5 seconds when it comes up. Small enough on a phone to stay inside the header.
  * The live region is always there, so each alert is read out when it shows, the ones that waited included.
  */
@@ -81,12 +81,20 @@ export function AlertQueue({ alerts, onDismiss }: { alerts: Alert[]; onDismiss: 
   const top = alerts.at(-1)
   return (
     <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-50 px-2 sm:px-4 md:px-8">
-      <div className="mx-auto max-w-6xl">{top && <Banner key={top.id} alert={top} waiting={alerts.length - 1} onDismiss={() => onDismiss(top.id)} />}</div>
+      <div className="mx-auto max-w-6xl">
+        {top && (
+          <div className="relative w-fit">
+            {/* The edge of the next card shows when others are waiting; they are read out when they show, so it is for the eye only. */}
+            {alerts.length > 1 && <div aria-hidden data-waiting={alerts.length - 1} className="absolute inset-x-2 -bottom-1 h-4 rounded-b-md bg-asphalt opacity-60" />}
+            <Banner key={top.id} alert={top} onDismiss={() => onDismiss(top.id)} />
+          </div>
+        )}
+      </div>
     </div>
   )
 }
 
-export function Banner({ alert, waiting = 0, onDismiss }: { alert: Alert; waiting?: number; onDismiss: () => void }) {
+export function Banner({ alert, onDismiss }: { alert: Alert; onDismiss: () => void }) {
   // The countdown pauses while the pointer is over it, something in it has focus, or a finger is on it, and carries on
   // from where it was once they leave.
   const [held, setHeld] = useState(false)
@@ -119,12 +127,6 @@ export function Banner({ alert, waiting = 0, onDismiss }: { alert: Alert; waitin
     >
       <Bell className="size-4 shrink-0 max-sm:hidden" aria-hidden />
       <p className="line-clamp-2 min-w-0 flex-1 text-xs leading-tight font-semibold break-words sm:text-sm">{alert.text}</p>
-      {waiting > 0 && (
-        // The waiting ones are read out when they show, so the count is for the eye only.
-        <span aria-hidden className="shrink-0 rounded-full bg-white/20 px-1.5 text-xs font-semibold">
-          +{waiting}
-        </span>
-      )}
       <button type="button" onClick={onDismiss} aria-label="Dismiss alert" className="grid min-h-11 min-w-11 shrink-0 place-items-center">
         <X className="size-5" aria-hidden />
       </button>
