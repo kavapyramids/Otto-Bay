@@ -187,3 +187,14 @@ where the two disagree.
   the car is movable while held. Confirm before it moves.
 - **Yard editor:** the Road, Footpath, Building and Fence blocks are always visible on the
   left; selecting something on the yard opens its editing section. Anyone can edit a layout.
+
+## Answers from Karlos, 15 Dec 2026 (Phase 33 build)
+
+- **"Car moved" alert:** counts only a car going into a different bay or yard (later also a finished Move car job). A new car, a removal or an edit does not count. It goes to the person who moved it and to every manager (branch, general, and the used-car and new-car managers once teams exist in Phase 34).
+- **"Car moved" switches:** Phone is on by default for managers and groomers and off for sales. Email is off by default for everyone.
+- **"A job is flagged"** stays as a sixth row, for managers only.
+- **"A job I asked for is done"** covers finished only. The started, picked up and back in the queue phone updates stop.
+- **Email switches** stay off by default, and people's current choices are kept.
+- **Inbox status:** "Working on it" is renamed "Reviewed" (the label only).
+- **Staff page:** people who take no jobs show "Doesn't take jobs" with no dot.
+- **Email testing:** done on the dev server with a separate dev-only Resend key that sends only to the owners' inbox.
