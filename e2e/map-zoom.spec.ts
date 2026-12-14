@@ -236,8 +236,9 @@ test.describe('touch', () => {
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Show the whole yard' }).click()
-    // Chromium swallows the first tap after a touch drag (it ends the drag's momentum), so this one tap lands off the map.
-    await page.getByRole('heading', { name: 'Map', level: 1 }).tap()
+    // Chromium swallows the first tap after a touch drag (it ends the drag's momentum), so this one tap lands off the map
+    // (on the yard's bay count line; the page heading is for screen readers only since Phase 32).
+    await page.getByText(/^\d+ bays, \d+ cars?, \d+ free$/).first().tap()
     await svg.getByRole('button', { name: /^GBA202/ }).tap()
     await expect(page.getByRole('dialog')).toBeVisible()
   })
