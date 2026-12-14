@@ -107,7 +107,7 @@ export function Banner({ alert, waiting = 0, onDismiss }: { alert: Alert; waitin
   return (
     // No role here: the wrapper's aria-live reads it out, and the dashboards keep their one role="status" message.
     <div
-      className="pointer-events-auto relative flex w-[13.5rem] items-center gap-2 overflow-hidden rounded-md bg-asphalt py-0.5 pr-0.5 pl-3 text-white shadow-lg sm:w-80"
+      className="pointer-events-auto relative flex w-[12.5rem] items-center gap-2 overflow-hidden rounded-md bg-asphalt py-0.5 pr-0.5 pl-3 text-white shadow-lg sm:w-80"
       title={alert.text}
       onMouseEnter={hold}
       onMouseLeave={go}
@@ -118,7 +118,7 @@ export function Banner({ alert, waiting = 0, onDismiss }: { alert: Alert; waitin
       onTouchCancel={go}
     >
       <Bell className="size-4 shrink-0 max-sm:hidden" aria-hidden />
-      <p className="line-clamp-2 min-w-0 flex-1 text-sm leading-tight font-semibold break-words">{alert.text}</p>
+      <p className="line-clamp-2 min-w-0 flex-1 text-xs leading-tight font-semibold break-words sm:text-sm">{alert.text}</p>
       {waiting > 0 && (
         // The waiting ones are read out when they show, so the count is for the eye only.
         <span aria-hidden className="shrink-0 rounded-full bg-white/20 px-1.5 text-xs font-semibold">
