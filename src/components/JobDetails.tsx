@@ -22,7 +22,7 @@ export const JOB_POPUP_TITLE = 'job-popup-title'
 const clockRow = (label: string): [string, ReactNode] => (label.startsWith('waiting ') ? ['Waiting', label.slice(8)] : ['Due', label.replace(/^due /, '')])
 
 /**
- * Everything about one job, for the pop-up a card on the Office page opens: the car and where it is (with Go to yard),
+ * Everything about one job, for the pop-up a card on the Office page or the Calendar opens: the car and where it is (with Go to yard),
  * who asked, who it is for or who did it, the times, the note and the flags. `actions` are the buttons the person may use.
  */
 export default function JobDetails({ task, actions }: { task: Task; actions?: ReactNode }) {
@@ -34,6 +34,8 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
   const finished = task.status === 'done' || task.status === 'cancelled'
   const timed = timedLabel(task, now)
   const forName = name(task.assignedTo, 'Any groomer')
+  // A job booked for a later day (opened from the Calendar) isn't waiting yet: its chip says the day, and there is no clock.
+  const booked = task.status === 'queued' && task.scheduledFor !== null && isBooked(task, now)
 
   const rows: [string, ReactNode][] = [
     ['Asked by', `${name(task.createdBy, 'Someone')}, ${when(task.createdAt)}`],
@@ -42,7 +44,7 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
     ...(task.finishedAt ? [[task.status === 'cancelled' ? 'Cancelled' : 'Finished', when(task.finishedAt)] as [string, ReactNode]] : []),
     ...(!finished && timed ? [['Time', timed] as [string, ReactNode]] : []),
     // "waiting 12 min" with no time set, else "due in 25 min" or "8 min overdue".
-    ...(!finished ? [clockRow(urgency(task, now).label)] : []),
+    ...(!finished && !booked ? [clockRow(urgency(task, now).label)] : []),
     ...(task.editedAt ? [['Changed', when(task.editedAt)] as [string, ReactNode]] : []),
   ]
 
@@ -61,7 +63,7 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
             </span>
           )}
           {task.status === 'cancelled' && <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">Cancelled</span>}
-          {task.status === 'queued' && task.scheduledFor !== null && isBooked(task, now) && (
+          {booked && task.scheduledFor && (
             <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">{bookedLabel(task.scheduledFor)}</span>
           )}
         </p>

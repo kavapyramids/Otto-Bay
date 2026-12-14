@@ -5,6 +5,7 @@ import { Link } from 'react-router'
 import ActivityFeed from '../components/ActivityFeed.tsx'
 import FinishDialog from '../components/FinishDialog.tsx'
 import Fold from '../components/Fold.tsx'
+import NowCard, { NOW_BUTTON } from '../components/NowCard.tsx'
 import PageHead from '../components/PageHead.tsx'
 import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import YourDay from '../components/YourDay.tsx'
@@ -29,7 +30,7 @@ interface PendingPhotos {
 const title = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 const FEED_LINES = 6
 
-/** A groomer's page (My jobs), phone-first: Now, Up next, Done today folded, and on a laptop a right-hand column with Done today, Your day and Recent activity (the same sections stack under Up next on a phone). */
+/** A groomer's page (My jobs), phone-first: Now (the dark panel while a job is on the go), Your day, Up next, then Done today and Recent activity; on a laptop the last two and Your day are a right-hand column. */
 export default function GroomerDashboard() {
   const { state, now, act, busy, error, authKind } = useApp()
   const me = useMe()
@@ -123,7 +124,7 @@ export default function GroomerDashboard() {
   return (
     <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-6">
-        <PageHead title={isGroomer ? 'My jobs' : "Groomers' jobs"} note={format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')} />
+        <PageHead quiet title={isGroomer ? 'My jobs' : "Groomers' jobs"} note={format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')} />
         <p role="status" className="font-semibold empty:sr-only">
           {said}
         </p>
@@ -137,29 +138,33 @@ export default function GroomerDashboard() {
         )}
 
         <section aria-labelledby="now-heading" data-tour="now" className="space-y-3">
-          <h2 id="now-heading" className="label">
-            Now
-          </h2>
-          {current ? (
-            <TaskCard task={current} big>
-              {takeButton(current, `${BTN_MAIN} min-h-12 w-full text-lg`)}
-              {isGroomer && current.status === 'in_progress' && (
-                <button type="button" className={`${BTN_MAIN} min-h-12 w-full text-lg`} onClick={() => setFinishingId(current.id)}>
+          {current?.status === 'in_progress' ? (
+            // The job they are on is the dark panel with one big Finish button (Phase 32).
+            <NowCard task={current} headingId="now-heading">
+              {isGroomer && (
+                <button type="button" className={NOW_BUTTON} onClick={() => setFinishingId(current.id)}>
                   Finish
                 </button>
               )}
-            </TaskCard>
+            </NowCard>
           ) : (
-            <p className="rounded-md border border-line bg-surface p-4 font-display text-xl">Nothing waiting. Nice.</p>
+            <>
+              <h2 id="now-heading" className="label">
+                Now
+              </h2>
+              {current ? (
+                <TaskCard task={current} big>
+                  {takeButton(current, `${BTN_MAIN} min-h-12 w-full text-lg`)}
+                </TaskCard>
+              ) : (
+                <p className="rounded-lg border border-line bg-surface p-4 font-display text-xl">Nothing waiting. Nice.</p>
+              )}
+            </>
           )}
         </section>
 
-        {/* Phones: Your day is one compact block under Now. Laptops have it in the right rail. */}
-        {isGroomer && (
-          <section aria-label="Your day" className="rounded-md border border-line bg-surface p-3 lg:hidden">
-            <YourDay {...day} />
-          </section>
-        )}
+        {/* Phones: Your day sits under Now. Laptops have it in the right-hand column, under Done today. */}
+        {isGroomer && <YourDay {...day} className="lg:hidden" />}
 
         <section aria-labelledby="next-heading" className="space-y-3">
           <h2 id="next-heading" className="label">
@@ -200,14 +205,7 @@ export default function GroomerDashboard() {
             <p className="text-ink-muted">Nothing finished yet today.</p>
           )}
         </Fold>
-        {isGroomer && (
-          <section aria-label="Your day" className="hidden rounded-md border border-line bg-surface lg:block">
-            <h2 className="border-b border-line px-4 py-3 font-display text-xl font-semibold">Your day</h2>
-            <div className="p-4">
-              <YourDay {...day} />
-            </div>
-          </section>
-        )}
+        {isGroomer && <YourDay {...day} className="max-lg:hidden" />}
         <Fold id="groomer-activity" person={me.id} title="Recent activity">
           <ActivityFeed now={now} lines={feed} bare />
         </Fold>

@@ -91,12 +91,13 @@ test('Eyad hears about a new job from another tab; Rosie hears when it starts an
   await expect(toasts.getByText("Eyad's on GBB616")).toBeVisible()
   await groomer.getByRole('button', { name: 'Finish' }).click()
   await groomer.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+  // One alert shows at a time for 5 seconds, the newest on top, so each is checked (and Dismiss tried) as it shows.
   await expect(toasts.getByText('Eyad finished Groom car GBB616')).toBeVisible()
+  await toasts.getByText('Eyad finished Groom car GBB616').locator('..').getByRole('button', { name: 'Dismiss alert' }).click()
+  await expect(toasts.getByText('Eyad finished Groom car GBB616')).toHaveCount(0)
   await expect(office.getByRole('button', { name: 'GBB616, Silver hatch, row 2, bay 2, Ready' })).toHaveCount(0) // the office board has no map
+  // Any alert still up sits over the logo, clear of the Map page's yard buttons.
   await openTab(office, 'Map')
   await office.getByRole('button', { name: 'Moorhouse', exact: true }).click()
   await expect(office.getByRole('button', { name: 'GBB616, Silver hatch, row 2, bay 2, Ready' })).toBeVisible()
-
-  await toasts.getByText('Eyad finished Groom car GBB616').locator('..').getByRole('button', { name: 'Dismiss alert' }).click()
-  await expect(toasts.getByText('Eyad finished Groom car GBB616')).toHaveCount(0)
 })

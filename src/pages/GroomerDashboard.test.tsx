@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -74,6 +74,60 @@ describe('Your day for the admin (Phase 13)', () => {
         </MemoryRouter>
       </AppProvider>,
     )
-    expect((await screen.findAllByText(/1 done, average 20 min\./)).length).toBeGreaterThan(0)
+    expect((await screen.findAllByText('Average job 20 min')).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('img', { name: '1 of 1 jobs done today' }).length).toBeGreaterThan(0)
+  })
+})
+
+describe('the Now card (Phase 32)', () => {
+  const renderAs = (state: AppState) => {
+    const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
+    const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb('eyad'), () => {}) } as unknown as Auth
+    render(
+      <AppProvider backend={{ source: 'supabase', store, auth }}>
+        <MemoryRouter>
+          <GroomerDashboard />
+        </MemoryRouter>
+      </AppProvider>,
+    )
+  }
+
+  it('a job on the go is the dark panel: the rego, how long they have been on it, and one Finish button', async () => {
+    const startedAt = new Date(Date.now() - 25 * 60_000).toISOString()
+    renderAs({ ...BEFORE, tasks: [{ ...working, startedAt, details: 'Tyres and glass too.' }] })
+    const now = await screen.findByRole('region', { name: 'Now' })
+    const card = within(now).getByRole('article', { name: 'Groom car GBA101' })
+    expect(card.className).toContain('bg-panel-inverse')
+    expect(card.textContent).toContain('On it for 25 min')
+    expect(card.textContent).toContain('Tyres and glass too.')
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Finish'])
+    // Your day counts it as on the go.
+    expect(screen.getAllByRole('img', { name: '0 of 1 jobs done today' }).length).toBeGreaterThan(0)
+  })
+
+  it('a changed job shows the Edited chip beside the priority, with the time of the change as its title', async () => {
+    const editedAt = new Date(2026, 11, 12, 9, 5).toISOString()
+    renderAs({ ...BEFORE, tasks: [{ ...working, startedAt: new Date().toISOString(), editedAt, priority: 'high' }] })
+    const now = await screen.findByRole('region', { name: 'Now' })
+    const chip = within(now).getByText('Edited')
+    expect(chip.getAttribute('title')).toBe('Changed at 9:05 am')
+    expect(chip.className).toContain('text-panel-inverse-muted')
+    expect(chip.nextElementSibling?.textContent).toBe('High')
+  })
+
+  it('an unchanged job has no Edited chip', async () => {
+    renderAs({ ...BEFORE, tasks: [{ ...working, startedAt: new Date().toISOString() }] })
+    const now = await screen.findByRole('region', { name: 'Now' })
+    await within(now).findByText('Finish')
+    expect(within(now).queryByText('Edited')).toBeNull()
+  })
+
+  it('with nothing on the go, the next job is a plain card with its Start button, not the dark panel', async () => {
+    renderAs({ ...BEFORE, tasks: [{ ...working, status: 'queued', startedAt: null }] })
+    const start = await screen.findByRole('button', { name: 'Start' })
+    const card = within(screen.getByRole('region', { name: 'Now' })).getByRole('article')
+    expect(card.contains(start)).toBe(true)
+    expect(card.className).not.toContain('bg-panel-inverse')
+    expect(screen.queryByRole('button', { name: 'Finish' })).toBeNull()
   })
 })

@@ -7,8 +7,8 @@ import { canNotify, chime, forget, needsHomeScreen, remember, remembered, system
 import { useApp } from '../state.tsx'
 import { BTN } from './buttons.ts'
 
-/** How long a banner stays before it tidies itself away. */
-const BANNER_MS = 10_000
+/** How long an alert stays before it tidies itself away (the bar's 5s in index.css matches). */
+export const BANNER_MS = 5_000
 /** Set when someone turned alerts off on this device, so they aren't quietly turned back on. */
 const PUSH_OFF_KEY = 'groomers-bay-push-off'
 
@@ -69,40 +69,68 @@ export function AlertBanners() {
   }, [state, me, settings])
 
   const dismiss = (id: string) => setShown((old) => old.filter((a) => a.id !== id))
+  return <AlertQueue alerts={shown} onDismiss={dismiss} />
+}
 
+/**
+ * One alert at a time, in the top left corner over the logo: the newest shows, any others wait behind it (a card edge),
+ * and each gets its own 5 seconds when it comes up. Small enough on a phone to stay inside the header.
+ * The live region is always there, so each alert is read out when it shows, the ones that waited included.
+ */
+export function AlertQueue({ alerts, onDismiss }: { alerts: Alert[]; onDismiss: (id: string) => void }) {
+  const top = alerts.at(-1)
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-2 z-50 mx-auto flex max-w-md flex-col gap-2 px-4">
-      {shown.map((a) => (
-        <Banner key={a.id} alert={a} onDismiss={() => dismiss(a.id)} />
-      ))}
+    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-[max(0.5rem,env(safe-area-inset-top))] z-50 px-2 sm:px-4 md:px-8">
+      <div className="mx-auto max-w-6xl">
+        {top && (
+          <div className="relative w-fit">
+            {/* The edge of the next card shows when others are waiting; they are read out when they show, so it is for the eye only. */}
+            {alerts.length > 1 && <div aria-hidden data-waiting={alerts.length - 1} className="absolute inset-x-2 -bottom-1 h-4 rounded-b-md bg-asphalt opacity-60" />}
+            <Banner key={top.id} alert={top} onDismiss={() => onDismiss(top.id)} />
+          </div>
+        )}
+      </div>
     </div>
   )
 }
 
 export function Banner({ alert, onDismiss }: { alert: Alert; onDismiss: () => void }) {
-  // It stays while the pointer is over it or something in it has focus, and tidies itself away after BANNER_MS once they leave.
+  // The countdown pauses while the pointer is over it, something in it has focus, or a finger is on it, and carries on
+  // from where it was once they leave.
   const [held, setHeld] = useState(false)
+  const left = useRef(BANNER_MS)
   useEffect(() => {
     if (held) return
-    const timer = setTimeout(onDismiss, BANNER_MS)
-    return () => clearTimeout(timer)
+    const start = Date.now()
+    const timer = setTimeout(onDismiss, left.current)
+    return () => {
+      clearTimeout(timer)
+      left.current -= Date.now() - start
+    }
     // A new onDismiss on re-render doesn't restart the timer.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held])
+  const hold = () => setHeld(true)
+  const go = () => setHeld(false)
   return (
     // No role here: the wrapper's aria-live reads it out, and the dashboards keep their one role="status" message.
     <div
-      className="pointer-events-auto flex items-start gap-3 rounded-md bg-asphalt p-3 text-white"
-      onMouseEnter={() => setHeld(true)}
-      onMouseLeave={() => setHeld(false)}
-      onFocus={() => setHeld(true)}
-      onBlur={() => setHeld(false)}
+      className="pointer-events-auto relative flex w-[12.5rem] items-center gap-2 overflow-hidden rounded-md bg-asphalt py-0.5 pr-0.5 pl-3 text-white shadow-lg sm:w-80"
+      title={alert.text}
+      onMouseEnter={hold}
+      onMouseLeave={go}
+      onFocus={hold}
+      onBlur={go}
+      onTouchStart={hold}
+      onTouchEnd={go}
+      onTouchCancel={go}
     >
-      <Bell className="mt-0.5 size-5 shrink-0" aria-hidden />
-      <p className="flex-1 font-semibold">{alert.text}</p>
+      <Bell className="size-4 shrink-0 max-sm:hidden" aria-hidden />
+      <p className="line-clamp-2 min-w-0 flex-1 text-xs leading-tight font-semibold break-words sm:text-sm">{alert.text}</p>
       <button type="button" onClick={onDismiss} aria-label="Dismiss alert" className="grid min-h-11 min-w-11 shrink-0 place-items-center">
         <X className="size-5" aria-hidden />
       </button>
+      <div aria-hidden className="alert-bar absolute inset-x-0 bottom-0 h-[3px] bg-white/70" style={{ animationPlayState: held ? 'paused' : 'running' }} />
     </div>
   )
 }

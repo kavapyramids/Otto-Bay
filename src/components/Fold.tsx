@@ -34,11 +34,13 @@ interface FoldProps {
   defaultOpen?: boolean
   /** The title's heading level: h2, or h3 when the fold sits under another section. */
   level?: 'h2' | 'h3'
+  /** Corners: 'lg' (12px) for a page-level card on a page already in the Phase 32 look (Office), 'md' elsewhere until its page is done. */
+  rounded?: 'md' | 'lg'
   /** A function gets whether the section is open, for content that should load only once it has been opened. */
   children: ReactNode | ((open: boolean) => ReactNode)
 }
 
-export default function Fold({ id, person = '', title, count, summary, defaultOpen = false, level: Heading = 'h2', children }: FoldProps) {
+export default function Fold({ id, person = '', title, count, summary, defaultOpen = false, level: Heading = 'h2', rounded = 'md', children }: FoldProps) {
   const key = `${person}/${id}`
   const [open, setOpen] = useState(() => readFolds()[key] ?? defaultOpen)
 
@@ -51,7 +53,7 @@ export default function Fold({ id, person = '', title, count, summary, defaultOp
         setOpen(now)
         saveFold(key, now)
       }}
-      className="rounded-md border border-line bg-surface"
+      className={`${rounded === 'lg' ? 'rounded-lg' : 'rounded-md'} border border-line bg-surface`}
     >
       <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-2.5 px-4 py-2.5 [&::-webkit-details-marker]:hidden">
         <Heading className="font-display text-xl font-semibold">{title}</Heading>

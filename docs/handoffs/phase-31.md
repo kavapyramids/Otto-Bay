@@ -63,3 +63,11 @@ It held one thing: **Cancel job**, on waiting cards and on in-progress cards, fo
 
 - Reports with charts moves to Phase 32; the sign-in tidy to Phase 33.
 - No pop-up on My jobs cards (not asked).
+
+## Phase 31 done (12 Dec 2026)
+- **Merged** in PR #54 as merge commit `b90e2ce` (11 Dec 2026 UTC), after PR #53 (Phase 30, `44f9cb1`). The docs PR #20 (public legal page drafts, lawyer notes removed) merged as `c7d5fc6`. GitHub `check` and `database` were green on each; the red `Vercel` check is the Hobby-plan block.
+- **No migration and no Edge Function** in this phase. Phases 30 and 31 went live together: the three Phase 30 migrations first (see `phase-30.md`), then one production deployment.
+- **Production deploy:** Vercel project `ottobay` (team KP Enterprise). Deployment `dpl_8MX1VzV57MvkTMwBPtyCrJwFFeJ4` of `main` at `c7d5fc6`, target production, created as `kavapyramids` through the Vercel connector, git source type `github` with the repo's numeric id `1465144148` (it survives a rename), ref `main`. Ready in about 15 seconds. `/`, `/office` and `/groomer` returned 200 signed out on both `ottobay.vercel.app` and `groomers-bay.vercel.app`. Nobody signed in on live afterwards.
+- **Rollback:** promote `dpl_HwTydmXe7LEsbKV5fb1UAjSapfJ4` (Phase 29).
+- **Repo:** Karlos renamed it to `kavapyramids/Otto-Bay` (the old name redirects). "Automatically delete head branches" is on; 51 merged remote branches were deleted on 12 Dec, leaving `main` and `feat/ottobay-own-app`.
+- **Next:** Phase 32, in progress on `phase-32` (see `phase-32.md`).

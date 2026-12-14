@@ -18,10 +18,27 @@ const WORD = { busy: 'Busy', free: 'Free', break: 'On a break', off: 'Off', any:
 /** The word beside a column's name, so status never rests on colour alone. */
 export const markerWord = (kind: Lane['kind']): string => WORD[kind]
 
-/** One line under the name: what the day looks like for this column. */
-export function laneLine(lane: Lane, done: number, avgJobMin: number | null): string {
-  if (lane.kind === 'any') return lane.queued.length ? `${lane.queued.length} waiting. The first free groomer takes it.` : 'Nothing waiting for any groomer.'
-  return `${done} done today${avgJobMin === null ? '' : `, average ${avgJobMin} min`}`
+/** A column's day so far (Phase 32): jobs done today (counted by the caller), on the go now, and waiting. */
+export interface LaneDay {
+  done: number
+  onTheGo: number
+  waiting: number
+}
+
+export const laneDay = (lane: Lane, done: number): LaneDay => ({ done, onTheGo: lane.current.length, waiting: lane.queued.length })
+
+/** The day bar's segments, one per job, in the Today strip's order: done, on the go, waiting. */
+export const daySegments = ({ done, onTheGo, waiting }: LaneDay): ('done' | 'on_the_go' | 'waiting')[] => [
+  ...Array<'done'>(done).fill('done'),
+  ...Array<'on_the_go'>(onTheGo).fill('on_the_go'),
+  ...Array<'waiting'>(waiting).fill('waiting'),
+]
+
+/** One line under the name, the day bar in words: "3 done, 1 on the go, 1 waiting", leaving out what is zero. */
+export function laneLine(lane: Lane, day: LaneDay): string {
+  if (lane.kind === 'any') return day.waiting ? `${day.waiting} waiting. The first free groomer takes it.` : 'Nothing waiting for any groomer.'
+  const parts = [day.done && `${day.done} done`, day.onTheGo && `${day.onTheGo} on the go`, day.waiting && `${day.waiting} waiting`].filter(Boolean)
+  return parts.length ? parts.join(', ') : 'Nothing yet today'
 }
 
 /**

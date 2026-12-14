@@ -1,98 +1,66 @@
 import { TZDate } from '@date-fns/tz'
 import { ChevronDown } from 'lucide-react'
-import { useId, useState, type ReactNode } from 'react'
-import type { JobRow, TodaySummary } from '../domain/reports.ts'
+import { useId, useState } from 'react'
+import { todayRing, type JobRow, type Report, type TodaySummary } from '../domain/reports.ts'
 import { SQUARE } from '../lib/status.ts'
 import { chartRange, clip } from '../lib/chartRange.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
+import Ring from './charts/Ring.tsx'
+import Tile from './charts/Tile.tsx'
 
-/** The "Today so far" strip on the office page. Squares are told apart by fill, not colour: solid done, hatched on the go, outlined waiting. */
-const ORDER: JobRow['status'][] = ['done', 'on_the_go', 'waiting']
-const STATUS_WORD: Record<JobRow['status'], string> = { done: 'Done', on_the_go: 'On the go', waiting: 'Waiting' }
+const mins = (m: number | null) => (m === null ? null : `${m} min`)
+const onTime = (n: number, of: number) => (of ? `${n} of ${of}` : null)
+/** The tile's comparison line (yesterday up to this time of day), in words only: no arrow or colour has to say whether it is better. */
+const before = (value: string | null) => ({ words: value === null ? 'Yesterday: none' : `Yesterday ${value}`, dir: null })
 
-const min = (m: number | null) => (m === null ? 'none yet' : `${m} min`)
+/** What the three tiles compare with: the same day so far, yesterday (from buildReport's Today range). */
+export type Yesterday = Pick<Report, 'prevAvgWaitMin' | 'prevAvgJobMin' | 'prevOnTime' | 'prevOnTimeOf'>
 
-export default function TodayStrip({ summary, jobs, now }: { summary: TodaySummary; jobs: JobRow[]; now: Date }) {
+/**
+ * "Today so far" on the office page (Phase 32): one ring (jobs done of today's total, the same jobs as the cards), the
+ * jobs on the go and waiting in words, three small tiles that compare with yesterday in words, and the day chart one tap away.
+ */
+export default function TodayStrip({ summary, jobs, now, yesterday }: { summary: TodaySummary; jobs: JobRow[]; now: Date; yesterday: Yesterday }) {
   const [open, setOpen] = useState(false)
   const panel = useId()
-  const stats = useId()
-  const line = `${summary.done} done, ${summary.onTheGo} on the go, ${summary.waiting} waiting`
-  const sorted = ORDER.flatMap((s) => jobs.filter((j) => j.status === s))
+  const ring = todayRing(summary)
+  const line = ring.total ? `${summary.onTheGo} on the go, ${summary.waiting} waiting` : 'No jobs yet today.'
 
   return (
-    <section aria-label="Today so far" className="rounded-md border border-line bg-surface">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={open ? panel : undefined}
-        // The name is the heading and the count line; the three figures are the description.
-        aria-label={jobs.length === 0 ? 'Today so far: no jobs yet today' : `Today so far: ${line}`}
-        aria-describedby={stats}
-        onClick={() => setOpen(!open)}
-        className="grid min-h-11 w-full grid-cols-3 gap-x-3 gap-y-4 p-4 text-left sm:grid-cols-[minmax(0,1.7fr)_repeat(3,minmax(0,1fr))] sm:gap-4"
-      >
-        <span className="col-span-3 grid min-w-0 gap-2 sm:col-span-1">
-          <span className="label flex items-center gap-2">
+    <section aria-labelledby={`${panel}-h`} className="grid gap-4 rounded-lg border border-line bg-surface p-4 sm:px-5 sm:py-[18px] md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-6">
+      <div className="flex items-center gap-4">
+        <div role="img" aria-label={`${ring.done} of ${ring.total} jobs done today`}>
+          <Ring percent={ring.percent} size={96} label={String(ring.done)} sub={`of ${ring.total}`} big />
+        </div>
+        <div className="grid justify-items-start gap-1">
+          <h2 id={`${panel}-h`} className="font-display text-xl font-bold">
             Today so far
+          </h2>
+          <p className="text-sm text-ink-muted">{line}</p>
+          <button
+            type="button"
+            aria-expanded={open}
+            aria-controls={open ? panel : undefined}
+            onClick={() => setOpen(!open)}
+            className="-mx-1 inline-flex min-h-11 items-center gap-1 px-1 text-sm font-semibold text-brand-text underline-offset-2 hover:underline"
+          >
+            {open ? 'Hide the day chart' : 'Show the day chart'}
             <ChevronDown aria-hidden className={`size-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} />
-          </span>
-          {jobs.length === 0 ? (
-            <span className="font-semibold">No jobs yet today.</span>
-          ) : (
-            <>
-              <span aria-hidden className="flex flex-wrap gap-1">
-                {sorted.map((j) => (
-                  <span key={j.id} className={`size-[22px] rounded-sm ${SQUARE[j.status]}`} />
-                ))}
-              </span>
-              <span className="font-semibold">{line}</span>
-            </>
-          )}
-          <Key />
-        </span>
-        <span id={stats} className="contents">
-        <Stat label="Average wait" value={min(summary.avgWaitMin)} note="From asking to Start" />
-        <Stat label="Average job" value={min(summary.avgJobMin)} note="From Start to Finish" />
-        <Stat label="On time" value={summary.onTimeOf ? `${summary.onTime} of ${summary.onTimeOf}` : 'none yet'} note="Finished by Done by">
-          {summary.onTimeOf > 0 && (
-            <span aria-hidden className="relative mt-1.5 block h-2 rounded-sm bg-line">
-              <span className="absolute inset-y-0 left-0 rounded-sm bg-ink" style={{ width: `${(summary.onTime / summary.onTimeOf) * 100}%` }} />
-            </span>
-          )}
-        </Stat>
-        </span>
-      </button>
+          </button>
+        </div>
+      </div>
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <Tile heading="h3" label="Average wait" value={mins(summary.avgWaitMin) ?? 'None yet'} change={before(mins(yesterday.prevAvgWaitMin))} />
+        <Tile heading="h3" label="Average job" value={mins(summary.avgJobMin) ?? 'None yet'} change={before(mins(yesterday.prevAvgJobMin))} />
+        <Tile heading="h3" label="On time" value={onTime(summary.onTime, summary.onTimeOf) ?? 'None'} change={before(onTime(yesterday.prevOnTime, yesterday.prevOnTimeOf))} />
+      </div>
       {open && (
-        <div id={panel} className="border-t border-line p-4">
+        <div id={panel} className="border-t border-line pt-4 md:col-span-2">
           <JobChart jobs={jobs} now={now} />
         </div>
       )}
     </section>
-  )
-}
-
-function Key() {
-  return (
-    <span className="flex flex-wrap gap-x-3.5 gap-y-1 text-[13px] text-ink-muted">
-      {ORDER.map((s) => (
-        <span key={s} className="inline-flex items-center gap-1.5">
-          <span aria-hidden className={`size-3 rounded-[3px] ${SQUARE[s]}`} />
-          {STATUS_WORD[s]}
-        </span>
-      ))}
-    </span>
-  )
-}
-
-function Stat({ label, value, note, children }: { label: string; value: string; note: string; children?: ReactNode }) {
-  return (
-    <span className="block sm:border-l sm:border-line sm:pl-5">
-      <span className="block text-[13px] text-ink-muted">{label}</span>
-      <span className="block font-display text-2xl leading-none sm:text-3xl font-bold tabular-nums">{value}</span>
-      {children}
-      <span className="block text-[13px] text-ink-muted">{note}</span>
-    </span>
   )
 }
 

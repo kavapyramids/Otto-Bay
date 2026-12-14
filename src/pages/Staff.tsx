@@ -83,7 +83,7 @@ export default function Staff() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <PageHead title="Staff" note="Add people, change roles and give first-time passwords.">
+      <PageHead quiet title="Staff">
         <button
           ref={addRef}
           type="button"

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -7,7 +7,7 @@ import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
-import { addDays, fullDayLabel, lastBookableDay, monthLabel, stepMonth } from '../domain/calendar.ts'
+import { addDays, fullDayLabel, lastBookableDay, monthLabel, stepMonth, weekOf } from '../domain/calendar.ts'
 import { makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
 import { yardAt } from '../lib/time.ts'
@@ -26,6 +26,7 @@ afterEach(() => {
 })
 
 const today = yardDate(NOW)
+const EDITED = '2026-12-03T22:00:00Z'
 // Days relative to today.
 const later = addDays(today, 3)
 const nextWeek = addDays(today, 7)
@@ -158,60 +159,223 @@ describe('Calendar (Phase 26: the month grid)', () => {
     expect(screen.getAllByTestId('mine-marker')).toHaveLength(1)
   })
 
-  describe('Edit and Cancel', () => {
-    const booked = (day = today) => makeTask({ id: 'b', rego: 'GBA101', createdBy: 'rosie', scheduledFor: day, editedAt: 'v1' })
-    const buttons = () => screen.queryAllByRole('button', { name: /^(Edit|Cancel) / })
+  describe('the card opens the job pop-up, with Edit and Cancel job inside (Phase 32)', () => {
+    // The version the edit sends back is the last change's time (the pop-up writes it out, so it has to be a real one).
+    const booked = (day = today) => makeTask({ id: 'b', rego: 'GBA101', createdBy: 'rosie', scheduledFor: day, editedAt: EDITED })
+    const card = () => screen.getByRole('button', { name: 'Groom car GBA101, show details' })
+    const popup = () => screen.getByRole('dialog', { name: 'Groom car' })
+    const actions = () => within(popup()).queryAllByRole('button', { name: /^(Edit|Cancel job)$/ })
+    const openPopup = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.click(card())
+      return popup()
+    }
 
-    it('a groomer sees no buttons', async () => {
-      await setup('eyad', [booked()])
-      expect(screen.getByText('GBA101')).toBeTruthy()
-      expect(buttons()).toHaveLength(0)
+    it('the card has no buttons of its own: one button named with the job, the rego and its time', async () => {
+      await setup('rj', [booked(), makeTask({ id: 't', type: 'Airport pickup', rego: 'GBA102', scheduledFor: today, startBy: yardAt(today, '09:30') })])
+      expect(screen.queryAllByRole('button', { name: /^(Edit|Cancel)/ })).toHaveLength(0)
+      expect(card()).toBeTruthy()
+      expect(screen.getByRole('button', { name: 'Airport pickup GBA102, start by 9:30 am, show details' })).toBeTruthy()
     })
 
-    it('sales sees them on their own job only; Tracy and RJ on any', async () => {
+    it('a groomer can open it and sees the details but no Edit or Cancel job', async () => {
+      const user = userEvent.setup()
+      await setup('eyad', [booked()])
+      const box = await openPopup(user)
+      expect(within(box).getByText('GBA101')).toBeTruthy()
+      expect(actions()).toHaveLength(0)
+    })
+
+    it('sales gets them on their own job only; Tracy and RJ on any', async () => {
+      const user = userEvent.setup()
       await setup('martin', [booked()])
-      expect(buttons()).toHaveLength(0)
+      await openPopup(user)
+      expect(actions()).toHaveLength(0)
       cleanup()
       await setup('rosie', [booked()])
-      expect(buttons()).toHaveLength(2)
+      await openPopup(user)
+      expect(actions().map((b) => b.textContent)).toEqual(['Edit', 'Cancel job'])
       cleanup()
       await setup('tracy', [booked()])
-      expect(buttons()).toHaveLength(2)
+      await openPopup(user)
+      expect(actions()).toHaveLength(2)
     })
 
-    it('Cancel asks first, then cancels', async () => {
+    it('opens with Enter and with Space, and focus goes back to the card when it closes', async () => {
+      const user = userEvent.setup()
+      await setup('rj', [booked()])
+      card().focus()
+      await user.keyboard('{Enter}')
+      expect(popup()).toBeTruthy()
+      await user.click(within(popup()).getByRole('button', { name: 'Close' }))
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.activeElement).toBe(card())
+      await user.keyboard(' ')
+      expect(popup()).toBeTruthy()
+    })
+
+    it('the rego plate opens the car on the map, not the pop-up', async () => {
+      const user = userEvent.setup()
+      const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [{ rego: 'GBA101', make: 'Toyota Hilux', colour: 'White', yardId: null, slot: null, status: 'needs_groom' }], tasks: [booked()], log: [], photos: [] }
+      await setup('rj', [], { load: async () => state })
+      const plate = await screen.findByRole('link', { name: 'GBA101' })
+      expect(plate.getAttribute('href')).toBe('/yards?car=GBA101')
+      await user.click(plate)
+      expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    it('Cancel job asks first, then cancels and closes the pop-up', async () => {
       const user = userEvent.setup()
       const cancelTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }))
       await setup('rj', [booked()], { cancelTask })
-      await user.click(screen.getByRole('button', { name: 'Cancel Groom car GBA101' }))
+      const box = await openPopup(user)
+      await user.click(within(box).getByRole('button', { name: 'Cancel job' }))
       expect(cancelTask).not.toHaveBeenCalled()
-      const ask = screen.getByRole('group', { name: 'Are you sure?' })
+      const ask = within(box).getByRole('group', { name: 'Are you sure?' })
       expect(within(ask).getByText(/can't be brought back/)).toBeTruthy()
       await user.click(within(ask).getByRole('button', { name: 'Cancel job' }))
       expect(cancelTask).toHaveBeenCalledWith('rj', 'b')
       expect(await screen.findByText('Cancelled Groom car GBA101.')).toBeTruthy()
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.activeElement?.getAttribute('data-day')).toBe(today)
     })
 
-    it('Keep it as it is closes the question without cancelling', async () => {
+    it('Keep it as it is closes the question without cancelling, back on Cancel job', async () => {
       const user = userEvent.setup()
       const cancelTask = vi.fn()
       await setup('rj', [booked()], { cancelTask })
-      await user.click(screen.getByRole('button', { name: 'Cancel Groom car GBA101' }))
-      await user.click(screen.getByRole('button', { name: 'Keep it as it is' }))
+      const box = await openPopup(user)
+      await user.click(within(box).getByRole('button', { name: 'Cancel job' }))
+      await user.click(within(box).getByRole('button', { name: 'Keep it as it is' }))
       expect(cancelTask).not.toHaveBeenCalled()
       expect(screen.queryByRole('group', { name: 'Are you sure?' })).toBeNull()
+      expect(document.activeElement).toBe(within(box).getByRole('button', { name: 'Cancel job' }))
     })
 
-    it('Edit opens the form with the day, and an untouched save sends the same day', async () => {
+    it('Edit opens the form with the day, and an untouched save sends the same day and closes the pop-up', async () => {
       const user = userEvent.setup()
       const updateTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [booked(nextWeek)], log: [], photos: [] }))
       await setup('rj', [booked(nextWeek)], { updateTask })
       await tap(user, nextWeek)
-      await user.click(screen.getByRole('button', { name: 'Edit Groom car GBA101' }))
+      const box = await openPopup(user)
+      expect(within(box).getByText(/^Booked for /)).toBeTruthy()
+      expect(within(box).queryByText('Waiting')).toBeNull()
+      await user.click(within(box).getByRole('button', { name: 'Edit' }))
       expect((screen.getByLabelText('Day') as HTMLInputElement).value).toBe(nextWeek)
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
-      expect(updateTask).toHaveBeenCalledWith('rj', 'b', expect.objectContaining({ scheduledFor: nextWeek }), 'v1')
+      expect(updateTask).toHaveBeenCalledWith('rj', 'b', expect.objectContaining({ scheduledFor: nextWeek }), EDITED)
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.activeElement).toBe(card())
+    })
+
+    it('a failed edit shows its refusal once, in the form, and not again in the pop-up after the form closes', async () => {
+      const user = userEvent.setup()
+      const updateTask = vi.fn(async () => {
+        throw Object.assign(new Error('That job changed. Look again.'), { code: 'P0001' })
+      })
+      await setup('rj', [booked()], { updateTask })
+      const box = await openPopup(user)
+      await user.click(within(box).getByRole('button', { name: 'Edit' }))
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(updateTask).toHaveBeenCalled()
+      expect(await screen.findAllByRole('alert')).toHaveLength(1)
+      await user.click(screen.getByRole('button', { name: 'Back' }))
+      expect(popup()).toBeTruthy()
+      expect(screen.queryAllByRole('alert')).toHaveLength(0)
+    })
+
+    it('closes and puts focus on the day when its job goes away elsewhere while open', async () => {
+      const user = userEvent.setup()
+      let tasks = [booked()]
+      let changed = () => {}
+      const load = async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [] })
+      await setup('rj', [], { load, subscribe: (cb: () => void) => ((changed = cb), () => {}) })
+      await openPopup(user)
+      tasks = []
+      await act(async () => changed())
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.activeElement?.getAttribute('data-day')).toBe(today)
     })
   })
 })
 
+
+describe('Calendar on a phone (Phase 32: the strip of seven days)', () => {
+  beforeEach(() => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(max-width: 639px)', addEventListener: () => {}, removeEventListener: () => {} }))
+  })
+  afterEach(() => vi.unstubAllGlobals())
+
+  const strip = () => screen.getByRole('group', { name: 'Days' })
+  const pressed = () => within(strip()).getAllByRole('button').filter((b) => b.getAttribute('aria-pressed') === 'true')
+
+  it('leads with today and the next six days as buttons with spoken names, today marked and picked, and no month', async () => {
+    const user = userEvent.setup()
+    await setup('rj', [makeTask({ id: 'a', rego: 'GBA101', scheduledFor: later }), makeTask({ id: 'b', rego: 'GBA102', scheduledFor: later })])
+    expect(screen.queryByRole('grid')).toBeNull()
+    const days = within(strip()).getAllByRole('button')
+    expect(days).toHaveLength(7)
+    expect(days.map((b) => b.dataset.stripDay)).toEqual(Array.from({ length: 7 }, (_, i) => addDays(today, i)))
+    expect(days[0].getAttribute('aria-label')).toBe(`Today, ${fullDayLabel(today)}, no bookings`)
+    expect(days[0].getAttribute('aria-current')).toBe('date')
+    expect(pressed()).toEqual([days[0]])
+    expect(days[3].getAttribute('aria-label')).toBe(`${fullDayLabel(later)}, 2 bookings`)
+    expect(days[3].querySelectorAll('.rounded-full')).toHaveLength(2)
+    // Tapping a day picks it and lists its jobs under the strip.
+    await user.click(days[3])
+    expect(pressed()).toEqual([days[3]])
+    expect(within(jobsOn(later)).getByText('GBA101')).toBeTruthy()
+    expect(screen.getByText('2 booked')).toBeTruthy()
+  })
+
+  it('Month opens the month grid on the picked day; tapping a day there goes back to the strip on that day, with focus on it', async () => {
+    const user = userEvent.setup()
+    const far = addDays(today, 10)
+    await setup('rj', [makeTask({ id: 'f', rego: 'GBA110', scheduledFor: far })])
+    await user.click(screen.getByRole('button', { name: 'Month' }))
+    expect(screen.queryByRole('group', { name: 'Days' })).toBeNull()
+    expect(document.activeElement?.getAttribute('data-day')).toBe(today)
+    // The arrow keys move the day in the month without closing it.
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('grid')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: dayButton(far) }))
+    // A day past the rolling seven: the strip shows the Monday-to-Sunday week that holds it, and Today goes back.
+    expect(screen.queryByRole('grid')).toBeNull()
+    expect(within(strip()).getAllByRole('button').map((b) => b.dataset.stripDay)).toEqual(weekOf(far))
+    expect(pressed().map((b) => b.dataset.stripDay)).toEqual([far])
+    expect(document.activeElement?.getAttribute('data-strip-day')).toBe(far)
+    expect(within(jobsOn(far)).getByText('GBA110')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Today' }))
+    expect(within(strip()).getAllByRole('button')[0].dataset.stripDay).toBe(today)
+    expect(screen.queryByRole('button', { name: 'Today' })).toBeNull()
+  })
+
+  it('picking a day in the month that is already in the strip focuses it only once the address has it (the strip is redrawn then)', async () => {
+    const user = userEvent.setup()
+    // Viewing the week that holds today+7, which also holds today+3; picking today+3 brings back the rolling seven.
+    await setup('rj', [], {}, `/calendar?day=${nextWeek}`)
+    expect(within(strip()).getAllByRole('button').map((b) => b.dataset.stripDay)).toContain(later)
+    await user.click(screen.getByRole('button', { name: 'Month' }))
+    // Whether the day's button was already picked when it was focused: before the fix it was focused in the old strip, not yet picked.
+    const pickedWhenFocused: (string | null)[] = []
+    const realFocus = HTMLElement.prototype.focus
+    const spy = vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (this: HTMLElement, options?: FocusOptions) {
+      if (this.dataset.stripDay === later) pickedWhenFocused.push(this.getAttribute('aria-pressed'))
+      realFocus.call(this, options)
+    })
+    await user.click(screen.getByRole('button', { name: dayButton(later) }))
+    spy.mockRestore()
+    expect(within(strip()).getAllByRole('button')[0].dataset.stripDay).toBe(today)
+    expect(pressed().map((b) => b.dataset.stripDay)).toEqual([later])
+    expect(document.activeElement?.getAttribute('data-strip-day')).toBe(later)
+    expect(pickedWhenFocused).toEqual(['true'])
+  })
+
+  it('Close month goes back to the strip without changing the day', async () => {
+    const user = userEvent.setup()
+    await setup('rj', [], {}, `/calendar?day=${later}`)
+    await user.click(screen.getByRole('button', { name: 'Month' }))
+    await user.click(screen.getByRole('button', { name: 'Close month' }))
+    expect(pressed().map((b) => b.dataset.stripDay)).toEqual([later])
+    expect(document.activeElement?.getAttribute('data-strip-day')).toBe(later)
+  })
+})

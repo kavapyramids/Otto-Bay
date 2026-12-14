@@ -97,10 +97,10 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   // 6. The office board shows it done and flagged, with the note and who did it.
   await signInAs(page, 'Rosie')
   await unfold(page, 'Done today')
-  await unfold(page, 'Flagged')
+  await unfold(page, 'Needs a look')
   const folds = (title: string) => page.locator('details').filter({ has: page.getByRole('heading', { name: title, exact: true }) })
   await expect(folds('Done today').locator('summary')).toContainText('3')
-  await expect(folds('Flagged').locator('summary')).toContainText('3')
+  await expect(folds('Needs a look').locator('summary')).toContainText('3')
   // Who did it is in the card's pop-up, not on the card.
   await expect(folds('Done today')).not.toContainText('Done by')
   await folds('Done today').getByRole('button', { name: /^Groom car GBA202, show details/ }).click()
@@ -110,7 +110,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await donePopup.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByText('“Car was in L-2, not L-1”').first()).toBeVisible()
   // The photo shows on the flagged card; tap it to see it full size.
-  await folds('Flagged').getByRole('button', { name: /^Open photo 1 of 1 for / }).click()
+  await folds('Needs a look').getByRole('button', { name: /^Open photo 1 of 1 for / }).click()
   const photo = page.getByRole('dialog', { name: /^Photo 1 of 1 for / })
   await expect(photo.getByRole('img')).toBeVisible()
   await photo.getByRole('button', { name: 'Close' }).click()
@@ -138,8 +138,9 @@ test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie
   await signInAs(page, 'Tracy')
   await page.getByRole('link', { name: 'Reports' }).click()
   await expect(page.getByRole('heading', { name: 'Reports' })).toBeVisible()
-  await page.getByRole('button', { name: 'Last 7 days' }).click()
-  await expect(page.getByRole('region', { name: 'Headline numbers' })).toContainText('42')
-  await expect(page.getByRole('region', { name: 'Flags' })).toContainText('Car not where the map says')
+  // 7 days is the default range.
+  await expect(page.getByRole('button', { name: '7 days', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('region', { name: 'Jobs finished' })).toContainText('42')
+  await expect(page.getByRole('region', { name: 'Priority and problems' })).toContainText('Car not where the map says')
   await expectNoSidewaysScroll(page)
 })

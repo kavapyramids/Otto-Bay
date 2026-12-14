@@ -5,10 +5,8 @@ export interface DayCounts {
   avgJobMin: number | null
 }
 
-/** "2 done, average 21 min. 2 waiting for you." in words, so the squares never carry the meaning alone. */
-export function dayLine({ done, onTheGo, waiting, avgJobMin }: DayCounts): string {
-  const parts = [done ? `${done} done${avgJobMin === null ? '' : `, average ${avgJobMin} min`}.` : 'Nothing done yet.']
-  if (onTheGo) parts.push('1 on the go.')
-  parts.push(waiting ? `${waiting} waiting for you.` : 'Nothing waiting for you.')
-  return parts.join(' ')
+/** Your day under its ring (Phase 32): "1 on the go, 2 waiting" and "Average job 21 min"; the ring's own name says how many are done. */
+export function dayLine({ done, onTheGo, waiting, avgJobMin }: DayCounts): [string, string | null] {
+  const open = done + onTheGo + waiting ? `${onTheGo} on the go, ${waiting} waiting` : 'No jobs yet today.'
+  return [open, avgJobMin === null ? null : `Average job ${avgJobMin} min`]
 }

@@ -1,7 +1,7 @@
 import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { Plus, RotateCcw } from 'lucide-react'
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import { useSearchParams } from 'react-router'
 import ActivityFeed from '../components/ActivityFeed.tsx'
@@ -19,10 +19,10 @@ import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
 import { can, canCancel, canEdit, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
-import { jobStats, todayJobs, todaySummary } from '../domain/reports.ts'
+import { buildReport, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
-import { boardLanes, laneLine, markerWord } from '../lib/lanes.ts'
+import { boardLanes, laneDay, markerWord } from '../lib/lanes.ts'
 import { focusJob as focusCard, jobCardId, useFocusJob } from '../lib/focus.ts'
 import { bookedMessage, cancelQuestion, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
@@ -38,7 +38,7 @@ const noSubscribe = () => () => {}
 const readSlot = () => document.getElementById(DRAWER_SLOT)
 const noSlot = () => null
 
-/** The office page (Phase 9, Direction A): today's numbers, the board by groomer, and on the right Done today, Flagged and Recent activity. */
+/** The office page (Phase 9, Direction A; Phase 32 look): today's numbers, the board by groomer, and on the right Done today, Needs a look (flagged jobs) and Recent activity. */
 export default function OfficeDashboard() {
   const { state, now, act, busy, error, clearError, store } = useApp()
   const me = useMe()
@@ -103,6 +103,8 @@ export default function OfficeDashboard() {
   const editing = panel && panel !== 'new' ? queuedAll.find((t) => t.id === panel) : undefined
   const lanes = boardLanes(state.staff, state.tasks, now)
   const summary = todaySummary(state.tasks, state.staff, now)
+  // Yesterday up to this time, for the three tiles: the whole Today report, so built only when the tasks or the clock change.
+  const yesterday = useMemo(() => buildReport(state.tasks, state.staff, 'today', now), [state.tasks, state.staff, now])
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
   const flaggedToday = flagged.some((t) => Date.parse(t.finishedAt!) >= yardMidnight(now).getTime())
@@ -310,17 +312,16 @@ export default function OfficeDashboard() {
   const shown = details ? state.tasks.find((t) => t.id === details) : undefined
 
   const lane = (l: (typeof lanes)[number]) => {
-    // From the lane's own done jobs, so a hidden or Off groomer who still holds a job isn't "0 done today".
-    const stat = jobStats(doneToday(state.tasks, now, l.id ?? undefined))
-    const line = laneLine(l, stat.jobsDone, stat.avgJobMin)
+    // From the lane's own done jobs, so a hidden or Off groomer who still holds a job isn't "0 done today". Any groomer has none: a job is a groomer's once started.
+    const day = laneDay(l, l.id ? doneToday(state.tasks, now, l.id).length : 0)
     return (
       <BoardLane
         key={l.id ?? 'any'}
         lane={l}
-        line={line}
+        day={day}
         column={columns}
         renderCurrent={(t) => (
-          <TaskCard task={t} heading="h4" onOpen={openDetails(t)}>
+          <TaskCard task={t} current heading="h4" onOpen={openDetails(t)}>
             {currentActions(t) || null}
           </TaskCard>
         )}
@@ -341,6 +342,7 @@ export default function OfficeDashboard() {
           key={l.id ?? 'any'}
           id={`office-lane-${l.id ?? 'any'}`}
           person={me.id}
+          rounded="lg"
           title={l.name}
           level="h3"
           summary={l.kind === 'any' ? `${l.queued.length} waiting` : `${markerWord(l.kind)}, ${l.queued.length} up next`}
@@ -372,7 +374,7 @@ export default function OfficeDashboard() {
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 tabIndex={-1} className="font-display text-[28px] leading-8 font-bold">Office</h1>
+            <h1 tabIndex={-1} className="sr-only">Office</h1>
             <p className="text-sm text-ink-muted">{format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')}</p>
           </div>
           {canSend && sendButton('hidden sm:inline-flex')}
@@ -381,7 +383,7 @@ export default function OfficeDashboard() {
           {sent}
         </p>
 
-        <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now, me)} now={now} />
+        <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now, me)} now={now} yesterday={yesterday} />
 
         <h2 className="sr-only">Jobs by groomer</h2>
         {board}
@@ -395,21 +397,22 @@ export default function OfficeDashboard() {
       </div>
 
       {/* Right-hand column on a laptop; on a phone it stacks under the page in the same order. */}
-      <aside aria-label="Done today, flagged jobs and recent activity" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-        <Fold id="office-done" person={me.id} title="Done today" count={done.length} summary={doneSummary} defaultOpen>
+      <aside aria-label="Done today, jobs that need a look and recent activity" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+        <Fold id="office-done" person={me.id} rounded="lg" title="Done today" count={done.length} summary={doneSummary} defaultOpen>
           {done.length ? <CardGrid tasks={done} onOpen={openDetails} /> : <p className="text-sm text-ink-muted">Nothing finished yet today. Finished jobs show up here, with who did them.</p>}
         </Fold>
         <Fold
           id="office-flagged"
           person={me.id}
-          title="Flagged"
+          rounded="lg"
+          title="Needs a look"
           count={flagged.length}
-          summary={flagged.length ? (flaggedToday ? 'Something was flagged today.' : 'From earlier days.') : 'No problems flagged.'}
+          summary={flagged.length ? (flaggedToday ? 'Something was flagged today.' : 'From earlier days.') : 'Nothing needs a look.'}
           defaultOpen
         >
-          {flagged.length ? <CardGrid tasks={flagged} onOpen={openDetails} /> : <p className="text-sm text-ink-muted">No problems flagged. When a groomer flags one as they finish, it shows up here.</p>}
+          {flagged.length ? <CardGrid tasks={flagged} onOpen={openDetails} /> : <p className="text-sm text-ink-muted">Nothing needs a look. When a groomer flags a job as they finish, it shows up here.</p>}
         </Fold>
-        <Fold id="office-activity" person={me.id} title="Recent activity" summary={activity[0] ? `${clock(activity[0].at)} ${lineText(activity[0])}` : 'Nothing yet.'}>
+        <Fold id="office-activity" person={me.id} rounded="lg" title="Recent activity" summary={activity[0] ? `${clock(activity[0].at)} ${lineText(activity[0])}` : 'Nothing yet.'}>
           <ActivityFeed now={now} lines={activity} bare />
         </Fold>
       </aside>

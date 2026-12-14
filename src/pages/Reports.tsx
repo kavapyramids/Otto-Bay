@@ -2,153 +2,232 @@ import { format } from 'date-fns'
 import { Flag } from 'lucide-react'
 import { useState } from 'react'
 import { Navigate } from 'react-router'
+import HoursChart from '../components/charts/HoursChart.tsx'
+import LinesChart from '../components/charts/LinesChart.tsx'
+import Ring from '../components/charts/Ring.tsx'
+import StackedColumns from '../components/charts/StackedColumns.tsx'
+import Tile, { Arrow } from '../components/charts/Tile.tsx'
+import { PANEL_SERIES_COLOUR, SERIES_COLOUR } from '../components/charts/chartKit.ts'
 import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { RegoPlate } from '../components/TaskCard.tsx'
 import { can } from '../domain/permissions.ts'
-import { buildReport, RANGE_LABELS, type Bar, type GroomerStat, type ReportRange } from '../domain/reports.ts'
+import { beforeWords, buildReport, hourWords, RANGE_LABELS, reportGroomers, type GroomerRow, type Report, type ReportRange } from '../domain/reports.ts'
+import type { Priority, Task } from '../domain/types.ts'
+import { inYard } from '../lib/time.ts'
+import { useMedia } from '../lib/useMedia.ts'
 import { useApp, useMe } from '../state.tsx'
 
-const minLabel = (min: number | null) => (min === null ? 'No jobs yet' : `${min} min`)
-/** Up to this many columns, every hour gets a label; beyond it, every third hour. */
-const LABEL_EVERY_HOUR_UP_TO = 9
-const hourLabel = (hour: number) => format(new Date(2026, 0, 1, hour), 'haaa')
+/** The range each person last picked, per device: one localStorage entry, a map of person to range (like Fold). */
+const RANGE_KEY = 'gb-report-range'
+const RANGES = Object.keys(RANGE_LABELS) as ReportRange[]
+const DEFAULT_RANGE: ReportRange = 'last7'
 
-/** Tracy and RJ's reports: how the groomers' day and week are going. All the maths is in src/domain/reports.ts. */
+function savedRange(person: string): ReportRange {
+  try {
+    const saved = (JSON.parse(localStorage.getItem(RANGE_KEY) ?? '{}') as Record<string, unknown>)[person]
+    return RANGES.includes(saved as ReportRange) ? (saved as ReportRange) : DEFAULT_RANGE
+  } catch {
+    return DEFAULT_RANGE
+  }
+}
+
+function saveRange(person: string, range: ReportRange): void {
+  try {
+    const all = JSON.parse(localStorage.getItem(RANGE_KEY) ?? '{}') as Record<string, unknown>
+    localStorage.setItem(RANGE_KEY, JSON.stringify({ ...(all && typeof all === 'object' ? all : {}), [person]: range }))
+  } catch {
+    // Private browsing or a full disk: the switch still works, it just forgets next time.
+  }
+}
+
+const CARD = 'min-w-0 rounded-lg border border-line bg-surface p-4'
+const minWords = (min: number | null) => (min === null ? 'None yet' : `${min} min`)
+
+/** Tracy and RJ's reports (rebuilt in Phase 32): how the groomers' day, week or month is going. All the maths is in src/domain/reports.ts. */
 export default function Reports() {
   const { state, now } = useApp()
   const me = useMe()
-  const [range, setRange] = useState<ReportRange>('today')
+  const phone = useMedia('(max-width: 639px)')
+  const [range, setRange] = useState<ReportRange>(() => savedRange(me?.id ?? ''))
+  const [pick, setPick] = useState('')
   if (!can(me, 'viewReports')) return <Navigate to="/office" replace />
 
-  const r = buildReport(state.tasks, state.log, state.staff, range, now, me)
-  const stats = [
-    { label: 'Jobs done', value: String(r.jobsDone) },
-    { label: 'Average wait', value: minLabel(r.avgWaitMin), note: 'From asking to Start' },
-    { label: 'Average job', value: minLabel(r.avgJobMin), note: 'From Start to Finish' },
-    { label: 'Finished late', value: String(r.late), note: 'After the Done by time', alert: r.late > 0 },
-    { label: 'Flagged', value: String(r.flagged), alert: r.flagged > 0 },
-    { label: 'Sorted it myself', value: String(r.sortedMyself), note: "When the groomer was busy" },
-  ]
+  const groomers = reportGroomers(state.staff)
+  // A groomer who has since been hidden falls back to everyone.
+  const groomerId = groomers.some((s) => s.id === pick) ? pick : null
+  const r = buildReport(state.tasks, state.staff, range, now, groomerId, me)
+  const unit = range === 'today' ? 'Hour' : 'Day'
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <PageHead title="Reports" note="How the groomers' day and week are going.">
-        <div role="group" aria-label="Date range" className="flex gap-1 border-b border-line">
-          {(Object.keys(RANGE_LABELS) as ReportRange[]).map((key) => (
-            <button
-              key={key}
-              type="button"
-              aria-pressed={key === range}
-              onClick={() => setRange(key)}
-              className={`-mb-px min-h-11 border-b-2 px-3 py-2 font-semibold ${key === range ? 'border-brand text-ink' : 'border-transparent text-ink-muted hover:text-ink'}`}
-            >
-              {RANGE_LABELS[key]}
-            </button>
-          ))}
+    <div className="mx-auto max-w-6xl space-y-4">
+      <PageHead
+        quiet
+        title="Reports"
+        note={
+          <>
+            {r.period}
+            <span className="max-sm:hidden">, up to {r.upTo}.</span>
+          </>
+        }
+      >
+        <div className="flex w-full flex-wrap items-center justify-between gap-2.5 sm:w-auto">
+          <div role="group" aria-label="Date range" className="inline-flex gap-0.5 rounded-md border border-line bg-surface p-[3px]">
+            {RANGES.map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={key === range}
+                onClick={() => {
+                  setRange(key)
+                  saveRange(me?.id ?? '', key)
+                }}
+                className={`rounded-sm px-3.5 py-1.5 font-display text-sm font-semibold max-sm:px-3 ${key === range ? 'bg-brand text-on-brand' : 'text-ink-muted hover:text-ink'}`}
+              >
+                {RANGE_LABELS[key]}
+              </button>
+            ))}
+          </div>
+          <select aria-label="Groomer" value={groomerId ?? ''} onChange={(e) => setPick(e.target.value)} className="text-sm">
+            <option value="">All groomers</option>
+            {groomers.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
         </div>
       </PageHead>
 
-      <section aria-label="Headline numbers">
-        <dl className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-          {stats.map((s) => (
-            <div key={s.label} className="rounded-md border border-line bg-surface p-4">
-              <dt className="label">{s.label}</dt>
-              <dd className={`mt-1 font-display text-[28px] leading-8 font-bold ${s.alert ? 'text-alert' : ''}`}>{s.value}</dd>
-              {s.note && <dd className="mt-1 text-sm text-ink-muted">{s.note}</dd>}
-            </div>
-          ))}
-        </dl>
-      </section>
-
-      {r.jobsDone === 0 ? (
-        <p className="rounded-md border border-line bg-surface p-4 text-ink-muted">No jobs finished {range === 'today' ? 'yet today' : 'in this range'}.</p>
-      ) : (
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-          <BarList title="Jobs by type" bars={r.byType} />
-          <BarList title="Jobs by who asked" bars={r.byAsker} />
-          <HourChart hours={r.byHour} />
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_288px]">
+        <Headline r={r} range={range} phone={phone} unit={unit} />
+        <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-1">
+          <Tile label="Average wait" value={minWords(r.avgWaitMin)} change={r.avgWaitMin === null ? null : r.waitChange} />
+          <Tile label="Average job" value={minWords(r.avgJobMin)} change={r.avgJobMin === null ? null : r.jobChange} />
+          <OnTime r={r} phone={phone} />
         </div>
-      )}
-      <GroomerTable rows={r.byGroomer} />
+      </div>
 
-      <section aria-labelledby="flags-heading" className="space-y-3">
-        <h2 id="flags-heading" className="label">
-          Flags ({r.flags.length})
-        </h2>
-        {r.flags.length ? (
-          <ul className="space-y-3">
-            {r.flags.map((t) => (
-              <li key={t.id} className="rounded-md border border-line bg-surface p-3">
-                <p className="flex flex-wrap items-center gap-2">
-                  <Flag className="size-4 text-alert" aria-hidden />
-                  <span className="font-display text-lg font-bold">{t.type}</span>
-                  {t.rego && <RegoPlate rego={t.rego} />}
-                  <span className="text-sm text-ink-muted">{format(new Date(t.finishedAt!), 'EEE d MMM, h:mm aaa')}</span>
-                </p>
-                {t.finishNote && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{t.finishNote}”</p>}
-                <PhotoThumbs task={t} />
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-ink-muted">No problems flagged.</p>
-        )}
-      </section>
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section aria-labelledby="howlong-h" className={CARD}>
+          <h2 id="howlong-h" className="font-display text-lg font-semibold">
+            How long a groom takes
+          </h2>
+          <p className="mt-1 mb-3 text-[13px] text-ink-muted">Average minutes each {unit.toLowerCase()}. Job is Start to Finish, wait is asking to Start.</p>
+          <LinesChart buckets={r.buckets} phone={phone} unit={unit} />
+        </section>
+        <section aria-labelledby="when-h" className={CARD}>
+          <h2 id="when-h" className="font-display text-lg font-semibold">
+            When work happens
+          </h2>
+          <p className="mt-1 mb-3 text-[13px] text-ink-muted">
+            Jobs started and finished in each hour. {r.busiestStartHour === null ? 'None yet.' : `Busiest start: ${hourWords(r.busiestStartHour)}.`}
+          </p>
+          <HoursChart hours={r.hours} phone={phone} />
+        </section>
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <GroomerTable rows={r.groomers} />
+        <Problems r={r} range={range} />
+      </div>
     </div>
   )
 }
 
-/** Horizontal bars, longest first. The count is always written next to the bar. */
-function BarList({ title, bars }: { title: string; bars: Bar[] }) {
-  const max = Math.max(...bars.map((b) => b.count))
+/** The inverted panel: jobs finished, the change in words, the groomers with their totals, and the stacked columns. */
+function Headline({ r, range, phone, unit }: { r: Report; range: ReportRange; phone: boolean; unit: string }) {
   return (
-    <section aria-label={title} className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <h2 className="label">{title}</h2>
-      <ul className="space-y-2">
-        {bars.map((b) => (
-          <li key={b.label} className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)_2rem] items-center gap-2 text-sm">
-            <span className="truncate" title={b.label}>
-              {b.label}
-            </span>
-            <span className="h-3 rounded-sm bg-surface-alt">
-              <span className="block h-full rounded-sm bg-ink" style={{ width: `${(b.count / max) * 100}%` }} />
-            </span>
-            <span className="text-right font-mono">{b.count}</span>
-          </li>
-        ))}
-      </ul>
+    <section aria-labelledby="jobs-h" className="grid min-w-0 items-end gap-4 rounded-lg bg-panel-inverse p-[18px] text-panel-inverse-ink sm:grid-cols-[186px_minmax(0,1fr)] sm:px-[22px] sm:pt-[22px] sm:pb-3.5">
+      <div className="flex flex-col gap-1.5 self-stretch">
+        <h2 id="jobs-h" className="font-display text-[15px] font-semibold text-panel-inverse-muted">
+          Jobs finished
+        </h2>
+        <p className="font-display text-[60px] leading-[0.95] font-bold tracking-tight sm:text-[72px]">{r.jobsDone}</p>
+        <p className="flex gap-1.5 text-[13px] leading-[1.35] text-panel-inverse-muted">
+          <Arrow dir={r.jobsChange.dir} />
+          {r.jobsChange.words}
+        </p>
+        <ul aria-label="Jobs finished by groomer" className="mt-auto flex flex-wrap gap-x-3.5 gap-y-1.5 pt-1 text-sm sm:flex-col sm:pt-0 sm:pb-[30px]">
+          {r.series.map((s) => (
+            <li key={s.id} className="flex items-center gap-2">
+              <i className="size-3 rounded-[3px]" style={{ background: PANEL_SERIES_COLOUR[s.slot] }} />
+              {s.name} {s.total}
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="min-w-0">
+        <StackedColumns buckets={r.buckets} series={r.series} phone={phone} unit={unit} label={`Jobs finished each ${unit.toLowerCase()}${range === 'today' ? ' today' : ''}, by groomer`} />
+      </div>
     </section>
   )
 }
 
-/** Phase 8: jobs done and average job time for each groomer (a done job always has one). */
-function GroomerTable({ rows }: { rows: GroomerStat[] }) {
+function OnTime({ r, phone }: { r: Report; phone: boolean }) {
+  const before = `${beforeWords(r)}: ${r.prevOnTimeShare === null ? 'none' : `${r.prevOnTimeShare}%`}`
   return (
-    <section aria-label="By groomer" className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <h2 className="label">By groomer</h2>
-      <table className="w-full text-left text-sm">
-        <thead>
-          <tr className="text-ink-muted">
-            <th scope="col" className="py-1 font-semibold">
+    <section aria-label="On time" className="col-span-2 flex min-w-0 items-center gap-3 rounded-[10px] border border-line bg-surface p-2.5 sm:px-3.5 sm:py-3 lg:col-span-1">
+      <Ring percent={r.onTimeShare} size={phone ? 70 : 78} sub="on time" />
+      <div className="flex flex-col gap-0.5">
+        <h2 className="font-display text-[15px] font-semibold">On time</h2>
+        <p className="text-xs leading-[1.35] text-ink-muted sm:text-[12.5px]">
+          {r.onTimeOf ? `${r.onTime} of ${r.onTimeOf} jobs with a Done by time.` : 'No jobs with a Done by time yet.'} {before}
+        </p>
+      </div>
+    </section>
+  )
+}
+
+function GroomerTable({ rows }: { rows: GroomerRow[] }) {
+  const most = Math.max(1, ...rows.map((g) => g.jobsDone))
+  const th = 'px-2 py-2.5 text-left font-semibold whitespace-nowrap max-sm:px-1.5 max-sm:whitespace-normal'
+  const td = 'border-t border-line px-2 py-2.5 whitespace-nowrap tabular-nums max-sm:px-1.5'
+  return (
+    <section aria-labelledby="groomers-h" className={CARD}>
+      <h2 id="groomers-h" className="font-display text-lg font-semibold">
+        By groomer
+      </h2>
+      <table className="mt-2.5 w-full border-collapse text-sm">
+        <thead className="text-[12.5px] text-ink-muted max-sm:text-xs">
+          <tr>
+            <th scope="col" className={th}>
               Groomer
             </th>
-            <th scope="col" className="py-1 text-right font-semibold">
-              Jobs done
+            <th scope="col" className={th}>
+              Jobs finished
             </th>
-            <th scope="col" className="py-1 text-right font-semibold">
+            <th scope="col" className={th}>
               Average job
+            </th>
+            <th scope="col" className={`${th} max-sm:hidden`}>
+              Average wait
+            </th>
+            <th scope="col" className={th}>
+              On time
+            </th>
+            <th scope="col" className={`${th} max-sm:hidden`}>
+              Flagged
             </th>
           </tr>
         </thead>
         <tbody>
           {rows.map((g) => (
-            <tr key={g.label} className="border-t border-line">
-              <th scope="row" className="py-1 font-normal">
-                {g.label}
+            <tr key={g.id}>
+              <th scope="row" className={`${td} text-left font-display text-[15px] font-semibold`}>
+                <i className="mr-2 inline-block size-[11px] rounded-[3px] align-[-1px]" style={{ background: SERIES_COLOUR[g.slot] }} />
+                {g.name}
               </th>
-              <td className="py-1 text-right font-mono">{g.jobsDone}</td>
-              <td className="py-1 text-right font-mono">{minLabel(g.avgJobMin)}</td>
+              <td className={td}>
+                <span className="mr-2.5 inline-block h-2 w-[84px] overflow-hidden rounded-sm bg-surface-alt align-middle max-sm:mr-1.5 max-sm:w-11" aria-hidden>
+                  <i className="block h-full rounded-sm" style={{ width: `${(g.jobsDone / most) * 100}%`, background: SERIES_COLOUR[g.slot] }} />
+                </span>
+                <b>{g.jobsDone}</b>
+              </td>
+              <td className={td}>{minWords(g.avgJobMin)}</td>
+              <td className={`${td} max-sm:hidden`}>{minWords(g.avgWaitMin)}</td>
+              <td className={td}>{g.onTimeOf ? `${Math.round((g.onTime / g.onTimeOf) * 100)}%` : 'None'}</td>
+              <td className={`${td} max-sm:hidden`}>{g.flagged}</td>
             </tr>
           ))}
         </tbody>
@@ -157,24 +236,76 @@ function GroomerTable({ rows }: { rows: GroomerStat[] }) {
   )
 }
 
-/** Columns per hour the jobs were asked for, so the rush shows up. */
-function HourChart({ hours }: { hours: { hour: number; count: number }[] }) {
-  const max = Math.max(...hours.map((h) => h.count))
+const PRIORITIES: [Priority, string][] = [
+  ['high', 'High'],
+  ['medium', 'Medium'],
+  ['low', 'Low'],
+]
+const PRIORITY_FILL: Record<Priority, string> = { high: 'bg-priority-high', medium: 'bg-priority-medium', low: 'bg-priority-low' }
+
+/** When a flagged job finished: the time today, the day this week, the date in 30 days. */
+function flagWhen(t: Task, range: ReportRange): string {
+  return format(new Date(t.finishedAt!), range === 'today' ? 'h:mm aaa' : range === 'last7' ? 'EEE' : 'EEE d MMM', inYard)
+}
+
+function Problems({ r, range }: { r: Report; range: ReportRange }) {
+  const total = r.jobsDone
+  const parts = PRIORITIES.filter(([p]) => r.priority[p] > 0)
   return (
-    <section aria-label="Jobs by hour of the day" className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <h2 className="label">Jobs by hour asked</h2>
-      <ol className="flex h-40 items-end gap-1">
-        {hours.map((h) => (
-          <li key={h.hour} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1" aria-label={`${hourLabel(h.hour)}: ${h.count}`}>
-            <span className="font-mono text-xs">{h.count || ''}</span>
-            <span className="w-full max-w-12 rounded-sm bg-ink" style={{ height: `${(h.count / max) * 75}%` }} />
-            {/* Crowded charts label every third hour; every column still has its hour in its accessible name. */}
-            <span className="text-xs text-ink-muted" aria-hidden>
-              {hours.length <= LABEL_EVERY_HOUR_UP_TO || h.hour % 3 === 0 ? hourLabel(h.hour) : ' '}
-            </span>
-          </li>
-        ))}
-      </ol>
+    <section aria-labelledby="problems-h" className={CARD}>
+      <h2 id="problems-h" className="font-display text-lg font-semibold">
+        Priority and problems
+      </h2>
+      {total > 0 ? (
+        <>
+          <div role="img" aria-label={`Jobs by priority: ${parts.map(([p, name]) => `${name} ${r.priority[p]}`).join(', ')}`} className="mt-3 flex h-7 gap-0.5 overflow-hidden rounded-sm">
+            {parts.map(([p]) => (
+              <span key={p} className={`flex min-w-6 items-center justify-center text-[13px] font-semibold text-ink ${PRIORITY_FILL[p]}`} style={{ flex: r.priority[p] }}>
+                {r.priority[p]}
+              </span>
+            ))}
+          </div>
+          <ul className="mt-2.5 flex flex-wrap gap-x-3.5 gap-y-1.5 text-[13px]">
+            {PRIORITIES.map(([p, name]) => (
+              <li key={p} className="inline-flex items-center gap-1.5">
+                <i className={`size-3 rounded-[3px] border border-ink/20 ${PRIORITY_FILL[p]}`} />
+                {name}, {Math.round((r.priority[p] / total) * 100)}%
+              </li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p className="mt-3 text-sm text-ink-muted">No jobs finished yet.</p>
+      )}
+      <div className="mt-4 mb-1.5 flex gap-7">
+        <p className="flex flex-col">
+          <b className="font-display text-[30px] leading-[1.1] font-bold">{r.late}</b>
+          <span className="text-[13px] text-ink-muted">finished late</span>
+        </p>
+        <p className="flex flex-col">
+          <b className="flex items-center gap-1.5 font-display text-[30px] leading-[1.1] font-bold">
+            <Flag aria-hidden className="size-5 text-alert" />
+            {r.flagged}
+          </b>
+          <span className="text-[13px] text-ink-muted">flagged</span>
+        </p>
+      </div>
+      {r.flags.length ? (
+        <ul aria-label="Flagged jobs">
+          {r.flags.map((t) => (
+            <li key={t.id} className="border-t border-line py-2 text-sm">
+              <div className="flex items-center gap-2.5">
+                {t.rego ? <RegoPlate rego={t.rego} /> : <span className="font-semibold">{t.type}</span>}
+                <span className="min-w-0 flex-1">{t.finishNote ?? 'Flagged'}</span>
+                <span className="text-[13px] whitespace-nowrap text-ink-muted">{flagWhen(t, range)}</span>
+              </div>
+              <PhotoThumbs task={t} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-ink-muted">No problems flagged.</p>
+      )}
     </section>
   )
 }

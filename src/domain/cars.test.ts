@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { bayCountLine, canMarkCleaned, carGroups, readyAfterFinish, shownStatus } from './cars.ts'
+import { STATUS_ORDER, bayCountLine, canMarkCleaned, carGroups, readyAfterFinish, shownStatus, yardGlance } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
@@ -103,5 +103,50 @@ describe('bayCountLine (the count on the Map tab)', () => {
   it('ignores cars that are not in one of these bays, and reads 1 bay and 0 free', () => {
     expect(bayCountLine([bay('M1-1')], [car({ slot: 'M1-1' }), car({ rego: 'B', slot: 'Z9' }), car({ rego: 'C', slot: null })])).toBe('1 bay, 1 car, 0 free')
     expect(bayCountLine([], [])).toBe('0 bays, 0 cars, 0 free')
+  })
+})
+
+describe('yardGlance (the Map panel, Phase 32): its numbers agree with the lists and the line above the map', () => {
+  const yards = [
+    { id: 'st-david', name: 'St David St' },
+    { id: 'moorhouse', name: 'Moorhouse' },
+  ]
+  const bay = (yardId: string, code: string) => ({ yardId, code, x: 0, y: 0, vertical: false, sectionId: null })
+  const slots = [bay('st-david', 'M1-1'), bay('st-david', 'M1-2'), bay('st-david', 'M1-3'), bay('moorhouse', 'M1-1')]
+  const cars = [
+    car({ rego: 'A', slot: 'M1-1', status: 'ready' }),
+    car({ rego: 'B', slot: 'M1-2' }),
+    car({ rego: 'C', yardId: 'moorhouse', slot: 'M1-1', status: 'sold' }),
+    car({ rego: 'D', yardId: null, slot: null, status: 'ready' }),
+    car({ rego: 'E', yardId: 'gone', slot: 'M1-3', status: 'on_hold' }),
+    car({ rego: 'F', slot: 'Z9' }),
+  ]
+  const tasks = [makeTask({ rego: 'B', status: 'in_progress' })]
+  const glance = yardGlance(cars, tasks, yards, slots)
+
+  it("counts each status as the list By status does, in that list's order (Ready first)", () => {
+    const byStatus = carGroups(cars, tasks, yards, 'status')
+    expect(glance.statuses).toEqual(STATUS_ORDER.flatMap((s) => {
+      const g = byStatus.find((x) => x.id === s)
+      return g ? [{ status: s, count: g.cars.length }] : []
+    }))
+    expect(glance.statuses.reduce((n, s) => n + s.count, 0)).toBe(glance.cars)
+    expect(glance.cars).toBe(cars.length)
+  })
+
+  it('counts not in a yard as the list By location does', () => {
+    expect(glance.away).toBe(carGroups(cars, tasks, yards, 'location').find((g) => g.id === 'none')?.cars.length)
+    expect(glance.away).toBe(2)
+  })
+
+  it("counts each yard's used bays as the line above the map does", () => {
+    for (const y of glance.yards) {
+      const bays = slots.filter((s) => s.yardId === y.id)
+      expect(bayCountLine(bays, cars.filter((c) => c.yardId === y.id))).toBe(`${y.total} ${y.total === 1 ? 'bay' : 'bays'}, ${y.used} ${y.used === 1 ? 'car' : 'cars'}, ${y.total - y.used} free`)
+    }
+    expect(glance.yards).toEqual([
+      { id: 'st-david', name: 'St David St', used: 2, total: 3 },
+      { id: 'moorhouse', name: 'Moorhouse', used: 1, total: 1 },
+    ])
   })
 })

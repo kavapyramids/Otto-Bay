@@ -27,6 +27,15 @@ const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export const PLATE = 'inline-block rounded-sm border border-ink px-1.5 font-mono text-base font-semibold tracking-[0.04em] uppercase'
 
+/** "Edited" with the time of the change as its hover title. `tone` is its border and text colour (the Now panel passes its own). */
+export function EditedChip({ editedAt, tone = 'border-line text-ink-muted' }: { editedAt: string; tone?: string }) {
+  return (
+    <span className={`rounded-full border px-2 text-xs font-semibold ${tone}`} title={`Changed at ${format(new Date(editedAt), 'h:mm aaa')}`}>
+      Edited
+    </span>
+  )
+}
+
 /** Links to the car's bay on the Map page. */
 export function RegoPlate({ rego }: { rego: string }) {
   const { state } = useApp()
@@ -43,6 +52,8 @@ interface TaskCardProps {
   task: Task
   /** The groomer's Now card: bigger type and the urgency stripe. */
   big?: boolean
+  /** The job a groomer is on now, on the office board (Phase 32): a teal left edge marks it as the current one. */
+  current?: boolean
   /** In a named groomer's column, which already says who the job is for. */
   hideFor?: boolean
   /** The card's heading level: h3 under a page section, h4 inside the office board. */
@@ -52,7 +63,7 @@ interface TaskCardProps {
   children?: ReactNode
 }
 
-export default function TaskCard({ task, big = false, hideFor = false, heading: Heading = 'h3', onOpen, children }: TaskCardProps) {
+export default function TaskCard({ task, big = false, current = false, hideFor = false, heading: Heading = 'h3', onOpen, children }: TaskCardProps) {
   const { state, now } = useApp()
   const me = useMe()
   const { colour, label } = urgency(task, now)
@@ -66,7 +77,7 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
     <article
       id={jobCardId(task.id)}
       tabIndex={-1}
-      className={`rounded-md border border-line ${finished ? 'bg-surface' : style.card} ${big ? `border-l-4 ${style.stripe} p-4` : 'p-3'}${onOpen ? ' relative hover:border-ink' : ''}`}
+      className={`rounded-md border border-line ${finished ? 'bg-surface' : style.card} ${big ? `border-l-4 ${style.stripe} p-4` : current ? 'border-l-4 border-l-brand p-3 hover:border-l-brand' : 'p-3'}${onOpen ? ' relative hover:border-ink' : ''}`}
       aria-label={`${task.type}${task.rego ? ` ${task.rego}` : ''}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -89,11 +100,7 @@ export default function TaskCard({ task, big = false, hideFor = false, heading: 
             </span>
           )}
           {task.status === 'cancelled' && <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">Cancelled</span>}
-          {task.editedAt && !finished && (
-            <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted" title={`Changed at ${format(new Date(task.editedAt), 'h:mm aaa')}`}>
-              Edited
-            </span>
-          )}
+          {task.editedAt && !finished && <EditedChip editedAt={task.editedAt} />}
           {task.status === 'queued' && task.scheduledFor !== null && isBooked(task, now) && (
             <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">{bookedLabel(task.scheduledFor)}</span>
           )}
