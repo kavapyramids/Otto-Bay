@@ -224,3 +224,8 @@ The last batch of Phase 32, four jobs, one commit each:
 
 Moved to later phases, not started here: the three-colour system, per-yard sample cars and the Map redesign.
 
+## Close-out fixes
+
+Commit `ea1cd7d`: the Calendar's Now line starts to the right of the hour labels, and the Map's status pop-up refocuses in an effect and closes when its cars all go.
+
+Checks at that commit, all run on the dev server: typecheck pass, lint 0 errors and 6 known warnings, 1,636 unit tests, build pass, end-to-end 272 passed and 16 skipped.
