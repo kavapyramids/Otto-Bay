@@ -41,7 +41,6 @@ function saveRange(person: string, range: ReportRange): void {
   }
 }
 
-const NOUN: Record<ReportRange, string> = { today: 'day', last7: 'week', last30: 'month' }
 const CARD = 'min-w-0 rounded-lg border border-line bg-surface p-4'
 const minWords = (min: number | null) => (min === null ? 'None yet' : `${min} min`)
 
@@ -63,10 +62,10 @@ export default function Reports() {
   return (
     <div className="mx-auto max-w-6xl space-y-4">
       <PageHead
+        quiet
         title="Reports"
         note={
           <>
-            <span className="max-sm:hidden">How the groomers' {NOUN[range]} is going. </span>
             {r.period}
             <span className="max-sm:hidden">, up to {r.upTo}.</span>
           </>

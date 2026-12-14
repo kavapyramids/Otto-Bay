@@ -36,11 +36,13 @@ function tabsFor(me: Staff): Tab[] {
   return tabs
 }
 
+// The tab you're on: a teal-tinted fill, bold label, teal icon and a thick teal bar (top on a phone, underline on a
+// laptop), so it never rests on colour alone. The pages no longer repeat their name in a big heading.
 const tab = ({ isActive }: { isActive: boolean }) =>
-  `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-semibold sm:min-h-11 sm:flex-none sm:-mb-px sm:flex-row sm:gap-2 sm:border-b-2 sm:px-3 sm:py-2 sm:font-display sm:text-base ${
+  `relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs sm:min-h-11 sm:flex-none sm:-mb-px sm:flex-row sm:gap-2 sm:rounded-t-sm sm:border-b-[3px] sm:px-3 sm:py-2 sm:font-display sm:text-base ${
     isActive
-      ? 'text-ink before:absolute before:inset-x-1/4 before:top-0 before:h-[3px] before:rounded-b-sm before:bg-brand sm:border-brand sm:before:hidden'
-      : 'text-ink-muted hover:text-ink sm:border-transparent'
+      ? 'bg-brand-tint font-bold text-brand-text before:absolute before:inset-x-3 before:top-0 before:h-1 before:rounded-b-sm before:bg-brand sm:border-brand sm:before:hidden'
+      : 'font-semibold text-ink-muted hover:text-ink sm:border-transparent'
   }`
 
 /** The site header: logo, Find a rego, the name menu and the tabs (a fixed bar along the bottom on phones). */

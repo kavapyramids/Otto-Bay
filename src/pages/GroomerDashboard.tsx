@@ -124,7 +124,7 @@ export default function GroomerDashboard() {
   return (
     <div className="mx-auto grid max-w-6xl gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="min-w-0 space-y-6">
-        <PageHead title={isGroomer ? 'My jobs' : "Groomers' jobs"} note={format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')} />
+        <PageHead quiet title={isGroomer ? 'My jobs' : "Groomers' jobs"} note={format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')} />
         <p role="status" className="font-semibold empty:sr-only">
           {said}
         </p>

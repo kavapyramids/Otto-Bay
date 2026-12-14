@@ -37,7 +37,7 @@ function saveSort(person: string | undefined, sort: CarSort): void {
 export default function Yards() {
   return (
     <div className="mx-auto max-w-6xl space-y-6">
-      <PageHead title="Map" note="Where every car is parked, and which are ready." />
+      <PageHead quiet title="Map" />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <YardMap />
         <CarLists />

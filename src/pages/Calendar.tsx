@@ -114,7 +114,7 @@ export default function Calendar() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-4">
-      <PageHead title="Calendar" note="Jobs booked for a later day" />
+      <PageHead quiet title="Calendar" />
 
       <p role="status" className="font-semibold empty:sr-only">
         {sent}

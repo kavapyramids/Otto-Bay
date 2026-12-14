@@ -374,7 +374,7 @@ export default function OfficeDashboard() {
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 tabIndex={-1} className="font-display text-[28px] leading-8 font-bold">Office</h1>
+            <h1 tabIndex={-1} className="sr-only">Office</h1>
             <p className="text-sm text-ink-muted">{format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')}</p>
           </div>
           {canSend && sendButton('hidden sm:inline-flex')}
