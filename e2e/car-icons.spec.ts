@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, preferDrawnMap, switchPerson } from './helpers.ts'
+import { openTab, switchPerson } from './helpers.ts'
 
 /** Phase 18: every car is drawn as a small icon of its body type, in its colour. */
 
@@ -32,7 +32,6 @@ test('the Ready list shows the icon with "colour make" in words', async ({ page 
 })
 
 test('an occupied bay draws the car from above with its rego on it, and the bay stays one button', async ({ page }) => {
-  await preferDrawnMap(page)
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')

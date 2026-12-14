@@ -9,7 +9,6 @@ import type { Car, CarStatus, Slot } from '../domain/types.ts'
 import { PAINT } from '../lib/paint.ts'
 import { bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
-import BayList from './BayList.tsx'
 import BayField from './BayField.tsx'
 import BayMap from './BayMap.tsx'
 import CarIcon from './CarIcon.tsx'
@@ -20,24 +19,12 @@ import MoveCarPicker, { BayChoice } from './MoveCarPicker.tsx'
 import { StatusIcon, StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER, segment, tab } from './buttons.ts'
 
-/** List or Map, per device (the drawn map unless someone picked the list). */
-const VIEW_KEY = 'gb-yard-view'
-type View = 'list' | 'map'
-
-function readView(): View {
-  try {
-    return localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'map'
-  } catch {
-    return 'map'
-  }
-}
-
 /** Scrolls glide unless the person asked their device for reduced motion. */
 const glide = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
 
 /**
  * The yard maps: one tab per yard, bays drawn from the slots and filled with the car's paint colour.
- * The drawn map fills the tab and zooms (BayMap); a List / Map toggle swaps it for the bays listed by section.
+ * The drawn map fills the tab and zooms (BayMap).
  * Any bay opens one pop-up (a native dialog over a dimmed page): add a car to a free bay, or the car's details, status and move
  * form for a taken one. The page never scrolls sideways.
  * Which yard and bay are picked lives in the URL (?yard, ?car, ?slot), so any rego link can open it.
@@ -54,23 +41,10 @@ export default function YardMap() {
   const sections = useMemo(() => state.sections.filter((s) => s.yardId === yardId), [state.sections, yardId])
   const yardName = state.yards.find((y) => y.id === yardId)?.name
 
-  const [view, setView] = useState<View>(readView)
-  const asList = view === 'list'
-  const chooseView = (next: View) => {
-    setView(next)
-    try {
-      localStorage.setItem(VIEW_KEY, next)
-    } catch {
-      // The choice still works for now, it is just forgotten next time.
-    }
-  }
-
-  // A link from search lands on the car: its row in the list, else the top of the section.
+  // A link from search lands on the car: the top of the section.
   useEffect(() => {
-    if (!focusRego) return
-    const row = asList ? ref.current?.querySelector('[aria-pressed="true"][data-bay]') : null
-    ;(row ?? ref.current)?.scrollIntoView({ block: row ? 'center' : 'start', behavior: glide() })
-  }, [focusRego, asList])
+    if (focusRego) ref.current?.scrollIntoView({ block: 'start', behavior: glide() })
+  }, [focusRego])
 
   const pick = (next: Record<string, string>) => setParams(next, { replace: true, preventScrollReset: true })
   // The page's banner is hidden behind the pop-up, so a refusal shows inside it; a new pick starts without the last one's.
@@ -137,27 +111,8 @@ export default function YardMap() {
         <p className="rounded-md border border-line bg-surface-alt p-4 text-ink-muted">No bays in this yard yet.</p>
       ) : (
         <>
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-            <div role="group" aria-label="Show the yard as" className="grid grid-cols-2 overflow-hidden rounded-sm border border-line">
-              {(['map', 'list'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  aria-pressed={view === v}
-                  onClick={() => chooseView(v)}
-                  className={`${segment(view === v)} px-4`}
-                >
-                  {v === 'list' ? 'List' : 'Map'}
-                </button>
-              ))}
-            </div>
-            <p className="text-ink-muted">{bayCountLine(slots, state.cars.filter((c) => c.yardId === yardId))}</p>
-          </div>
-          {asList ? (
-            <BayList slots={slots} sections={sections} cars={state.cars} tasks={state.tasks} label={`${yardName} yard bays`} picked={focusSlot} onPick={onPick} />
-          ) : (
-            <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
-          )}
+          <p className="text-ink-muted">{bayCountLine(slots, state.cars.filter((c) => c.yardId === yardId))}</p>
+          <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
         </>
       )}
 

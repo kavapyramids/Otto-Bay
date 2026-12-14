@@ -97,7 +97,6 @@ These records are cleared the next time someone signs in or asks for a PIN reset
 | `sb-[PROJECT]-auth-token` | Keeps you signed in. Removed when you sign out. |
 | `gb-appearance` | Your choice of light, dark or match my device |
 | `gb-folds` | Which sections you have folded away |
-| `gb-yard-view` | Whether you last used the map or the list |
 | `groomers-bay-push-off` | Remembers that you turned alerts off on this device |
 
 5.18 The demo version also keeps its sample data in your browser (`groomers-bay-demo-v7`, `groomers-bay-demo-v7-emails` and `groomers-bay-person`). That data never leaves your device.

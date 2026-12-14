@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Phase 33: Alerts (in progress)
 - **Started (15 Dec 2026):** the alerts rework, with Karlos's answers recorded in `docs/handoffs/phase-33.md`. Nothing built yet.
+- **Map / List switch removed (15 Dec 2026, Karlos):** the Map always shows the drawn yard map, on a phone too. The bay count line stays; the saved `gb-yard-view` choice is no longer used.
 
 ### Phase 32: five pages to the approved design (live 15 Dec 2026)
 - **Reports rebuilt (page 1 of 5):** a Today / 7 days / 30 days switch (7 days by default, remembered per person) and a groomer filter; a dark headline panel with jobs finished, the change on the period before in words, each groomer's total and jobs per day (or per hour today) as columns split by groomer; Average wait, Average job and On time (a ring) tiles; "How long a groom takes" (average job and wait as lines, a gap on a day with no jobs); "When work happens" (started and finished per hour, busiest start named); By groomer (jobs, average job and wait, on time, flagged); Priority and problems (the priority split as one bar, finished late, flagged, and the flagged jobs with their rego linking to the map). Jobs by type, jobs by who asked and "sorted it myself" are gone.

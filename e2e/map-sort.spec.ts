@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, preferDrawnMap, switchPerson } from './helpers.ts'
+import { openTab, switchPerson } from './helpers.ts'
 
 /** Phase 31: the list beside the map lists every car, By status (Ready first) or By location, and remembers the choice. */
 
@@ -11,7 +11,6 @@ async function signInAs(page: Page, name: string) {
 const sections = (page: Page) => page.getByRole('region', { name: /, \d+ cars?$/ })
 
 test('the Map car list sorts by status or by location, each car once, and remembers the choice per person', async ({ page }) => {
-  await preferDrawnMap(page)
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await openTab(page, 'Map')

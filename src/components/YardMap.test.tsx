@@ -66,43 +66,21 @@ function screenIs(width: 'phone' | 'wide') {
   }))
 }
 
-describe('the yard list', () => {
+describe('the yard map on every screen', () => {
   beforeEach(() => {
     localStorage.clear()
-    localStorage.setItem('gb-yard-view', 'list')
     window.HTMLElement.prototype.scrollIntoView = () => {}
-    screenIs('phone')
   })
   afterEach(() => vi.unstubAllGlobals())
 
-  it('groups bays under section names and shows each car and Empty bays', async () => {
+  it.each(['phone', 'wide'] as const)('draws the map on a %s, with no list and no swipe hint', async (width) => {
+    screenIs(width)
     open('/yards?yard=moorhouse')
-    const list = await screen.findByRole('group', { name: 'Moorhouse yard bays' })
-    expect(within(list).getByRole('heading', { name: 'Left fence' })).toBeTruthy()
-    expect(within(list).getByRole('heading', { name: 'Middle rows' })).toBeTruthy()
-    const row = within(list).getByRole('button', { name: /GBA202/ })
-    expect(row.textContent).toContain('middle row 1, bay 2')
-    expect(row.textContent).toContain('Red Toyota Corolla')
-    expect(row.textContent).toContain('Needs groom')
-    expect(within(list).getAllByText('Empty').length).toBeGreaterThan(0)
-    expect(screen.queryByRole('group', { name: 'Moorhouse yard map' })).toBeNull()
-  })
-
-  it('selects a row and opens the same panel as the drawn map', async () => {
-    open('/yards?yard=moorhouse')
-    const row = await screen.findByRole('button', { name: /GBA202/ })
-    expect(row.getAttribute('aria-pressed')).toBe('false')
-    await userEvent.click(row)
-    expect(await screen.findByRole('heading', { name: 'GBA202, bay M1-2' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: /GBA202/ }).getAttribute('aria-pressed')).toBe('true')
-    // An empty bay opens the add form.
-    await userEvent.click(screen.getAllByText('Empty')[0].closest('button')!)
-    expect(await screen.findByRole('heading', { name: /^Add a car, bay / })).toBeTruthy()
-  })
-
-  it('opens on the car from a link and marks its row', async () => {
-    open('/yards?car=GBA303')
-    expect((await screen.findByRole('button', { name: /GBA303/ })).getAttribute('aria-pressed')).toBe('true')
+    expect(await screen.findByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
+    expect(screen.queryByRole('group', { name: 'Moorhouse yard bays' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Show the yard as' })).toBeNull()
+    expect(screen.queryByText(/Swipe it sideways/)).toBeNull()
+    for (const name of ['Zoom in', 'Zoom out', 'Show the whole yard']) expect(screen.getByRole('button', { name })).toBeTruthy()
   })
 
   it.each([
@@ -117,45 +95,12 @@ describe('the yard list', () => {
     const scrolls: ScrollIntoViewOptions[] = []
     window.HTMLElement.prototype.scrollIntoView = (o?: boolean | ScrollIntoViewOptions) => void scrolls.push(o as ScrollIntoViewOptions)
     open('/yards?car=GBA303')
-    await screen.findByRole('button', { name: /GBA303/ })
+    await screen.findByRole('group', { name: 'Moorhouse yard map' })
     await waitFor(() => expect(scrolls.length).toBeGreaterThan(0))
     expect(scrolls.every((o) => o.behavior === behavior)).toBe(true)
   })
 
-  it('switches between List and Map, and remembers the choice', async () => {
-    open('/yards?yard=moorhouse')
-    await screen.findByRole('group', { name: 'Moorhouse yard bays' })
-    expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true')
-    await userEvent.click(screen.getByRole('button', { name: 'Map' }))
-    expect(screen.getByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
-    expect(screen.queryByRole('group', { name: 'Moorhouse yard bays' })).toBeNull()
-    expect(localStorage.getItem('gb-yard-view')).toBe('map')
-    cleanup()
-    open('/yards?yard=moorhouse')
-    expect(await screen.findByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
-  })
-})
-
-describe('the yard map opens as the map on every screen', () => {
-  beforeEach(() => {
-    localStorage.clear()
-    window.HTMLElement.prototype.scrollIntoView = () => {}
-  })
-  afterEach(() => vi.unstubAllGlobals())
-
-  it.each(['phone', 'wide'] as const)('draws the map first on a %s, with the list one tap away and no swipe hint', async (width) => {
-    screenIs(width)
-    open('/yards?yard=moorhouse')
-    expect(await screen.findByRole('group', { name: 'Moorhouse yard map' })).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Map' }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.queryByRole('group', { name: 'Moorhouse yard bays' })).toBeNull()
-    expect(screen.queryByText(/Swipe it sideways/)).toBeNull()
-    for (const name of ['Zoom in', 'Zoom out', 'Show the whole yard']) expect(screen.getByRole('button', { name })).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: 'List' }))
-    expect(screen.getByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
-  })
-
-  it('shows the yard bay and car count beside Map and List, and Edit layout in the yard tabs row (Phase 30)', async () => {
+  it('shows the yard bay and car count above the map, and Edit layout in the yard tabs row (Phase 30)', async () => {
     screenIs('wide')
     open('/yards?yard=moorhouse')
     await screen.findByRole('group', { name: 'Zoom the map' })
@@ -201,12 +146,6 @@ describe('the yard map opens as the map on every screen', () => {
     // Remove car is the last control in the pop-up.
     const controls = [...popup.querySelectorAll('button, a[href], input, select')].filter((el) => el.closest('[aria-label="Close"]') === null)
     expect(controls[controls.length - 1]).toBe(remove)
-  })
-
-  it('keeps a remembered List choice', async () => {
-    localStorage.setItem('gb-yard-view', 'list')
-    open('/yards?yard=moorhouse')
-    expect(await screen.findByRole('group', { name: 'Moorhouse yard bays' })).toBeTruthy()
   })
 
   it('every role, sales included, gets the add, move and status controls, and the hint is the same for all', async () => {
@@ -357,7 +296,7 @@ describe('the body type on the car form (Phase 18)', () => {
 })
 
 describe('named bays (Phase 28)', () => {
-  it('the list, the map and the pop-up show a bay name with its code; unnamed bays read as before', async () => {
+  it('the map and the pop-up show a bay name with its code; unnamed bays read as before', async () => {
     open('/yards?yard=moorhouse&car=GBA202', { 'M1-2': 'Wash', 'M1-3': 'Detail' })
     // The car's pop-up title and place line.
     const popup = await screen.findByRole('dialog', { name: 'GBA202, Wash (M1-2)' })
@@ -386,13 +325,6 @@ describe('named bays (Phase 28)', () => {
     expect(Number(bay.getAttribute('font-size'))).toBeGreaterThan(Number(long.getAttribute('font-size')))
     // A nose-in bay is 26 across, so its name runs along the long side, turned on its side.
     expect(bay.getAttribute('transform')).toContain('rotate(-90)')
-  })
-
-  it('the list shows the name with the code', async () => {
-    localStorage.setItem('gb-yard-view', 'list')
-    open('/yards?yard=moorhouse', { 'M1-3': 'Detail' })
-    expect(await screen.findByRole('button', { name: /Detail \(M1-3\)/ })).toBeTruthy()
-    localStorage.removeItem('gb-yard-view')
   })
 
   it('an unnamed free bay is still drawn as its number', async () => {
