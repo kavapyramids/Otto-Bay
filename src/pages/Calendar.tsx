@@ -96,9 +96,8 @@ export default function Calendar() {
   }, [details, day])
   const shown = details ? state.tasks.find((t) => t.id === details) : undefined
   // The open job went away (cancelled or finished elsewhere): close the pop-up properly, so focus goes back as above.
-  useEffect(() => {
-    if (details !== null && !shown) setDetails(null)
-  }, [details, shown])
+  // Set during render (React's pattern for state that follows other data), not in an effect.
+  if (details !== null && !shown) setDetails(null)
   const pickDay = (d: string) => setParams({ day: d }, { replace: true })
   // Switching between the strip and the month puts focus on the picked day in the one now on show, so it is never lost.
   // The day lands in the address a render later than the switch, so wait until the address has it (the day's button can already be
