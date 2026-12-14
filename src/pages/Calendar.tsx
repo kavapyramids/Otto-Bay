@@ -63,7 +63,7 @@ function CalendarJob({ task, when, onOpen }: { task: Task; when: TimedJob | null
 
 /** Tracy, RJ, the groomers, sales and the admin all see this: every job booked for a later day, as a month. */
 export default function Calendar() {
-  const { state, me, now, error, clearError } = useApp()
+  const { state, me, now, clearError } = useApp()
   const today = yardDate(now)
   const [params, setParams] = useSearchParams()
   // The picked day is in the address (/calendar?day=2026-12-03). Anything that isn't a day inside the booking limits is today.
@@ -95,6 +95,10 @@ export default function Calendar() {
     target?.focus()
   }, [details, day])
   const shown = details ? state.tasks.find((t) => t.id === details) : undefined
+  // The open job went away (cancelled or finished elsewhere): close the pop-up properly, so focus goes back as above.
+  useEffect(() => {
+    if (details !== null && !shown) setDetails(null)
+  }, [details, shown])
   const pickDay = (d: string) => setParams({ day: d }, { replace: true })
   // Switching between the strip and the month puts focus on the picked day in the one now on show, so it is never lost.
   // The day lands in the address a render later than the switch, so wait until the address has it (the day's button can already be
@@ -179,15 +183,10 @@ export default function Calendar() {
         </section>
       </div>
 
-      {/* The Office's job pop-up (JobDetails); its buttons are Edit and Cancel job, for whoever the board's rules give them. */}
+      {/* The Office's job pop-up (JobDetails); its buttons are Edit and Cancel job, for whoever the board's rules give them, and they show any refusal. */}
       {shown && (
         <Drawer look="popup" labelledBy={JOB_POPUP_TITLE} onClose={() => setDetails(null)}>
           <JobDetails task={shown} actions={me && (canEdit(me, shown) || canCancel(me, shown)) ? <BookedJobActions task={shown} say={say} onDone={() => setDetails(null)} /> : undefined} />
-          {error && (
-            <p role="alert" className="mt-3 font-semibold text-alert">
-              {error}
-            </p>
-          )}
         </Drawer>
       )}
     </div>

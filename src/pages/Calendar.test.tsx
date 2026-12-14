@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -265,6 +265,35 @@ describe('Calendar (Phase 26: the month grid)', () => {
       expect(updateTask).toHaveBeenCalledWith('rj', 'b', expect.objectContaining({ scheduledFor: nextWeek }), EDITED)
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(document.activeElement).toBe(card())
+    })
+
+    it('a failed edit shows its refusal once, in the form, and not again in the pop-up after the form closes', async () => {
+      const user = userEvent.setup()
+      const updateTask = vi.fn(async () => {
+        throw Object.assign(new Error('That job changed. Look again.'), { code: 'P0001' })
+      })
+      await setup('rj', [booked()], { updateTask })
+      const box = await openPopup(user)
+      await user.click(within(box).getByRole('button', { name: 'Edit' }))
+      await user.click(screen.getByRole('button', { name: 'Save changes' }))
+      expect(updateTask).toHaveBeenCalled()
+      expect(await screen.findAllByRole('alert')).toHaveLength(1)
+      await user.click(screen.getByRole('button', { name: 'Back' }))
+      expect(popup()).toBeTruthy()
+      expect(screen.queryAllByRole('alert')).toHaveLength(0)
+    })
+
+    it('closes and puts focus on the day when its job goes away elsewhere while open', async () => {
+      const user = userEvent.setup()
+      let tasks = [booked()]
+      let changed = () => {}
+      const load = async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [] })
+      await setup('rj', [], { load, subscribe: (cb: () => void) => ((changed = cb), () => {}) })
+      await openPopup(user)
+      tasks = []
+      await act(async () => changed())
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(document.activeElement?.getAttribute('data-day')).toBe(today)
     })
   })
 })
