@@ -1,5 +1,5 @@
 import { ChevronRight } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import CarIcon from '../components/CarIcon.tsx'
 import Drawer from '../components/Drawer.tsx'
@@ -101,9 +101,18 @@ function YardAtAGlance() {
   const { state } = useApp()
   // The status whose cars the pop-up lists (a tap on its legend entry or its part of the bar), or closed.
   const [open, setOpen] = useState<ShownStatus | null>(null)
+  // The status the pop-up was closed from (not by opening a car): once it is closed, focus goes back to that legend entry.
+  const closedFrom = useRef<ShownStatus | null>(null)
+  useEffect(() => {
+    if (open !== null || !closedFrom.current) return
+    document.getElementById(`glance-${closedFrom.current}`)?.focus()
+    closedFrom.current = null
+  }, [open])
   const g = yardGlance(state.cars, state.tasks, state.yards, state.slots)
   if (g.yards.length === 0 && g.cars === 0) return null
   const cars = open ? (carGroups(state.cars, state.tasks, state.yards, 'status').find((x) => x.id === open)?.cars ?? []) : []
+  // Its cars all went away while it was open: close it rather than show an empty list (set during render, like Calendar's vanished job).
+  if (open && cars.length === 0) setOpen(null)
   const n = (count: number) => `${count} ${count === 1 ? 'car' : 'cars'}`
   return (
     <section aria-labelledby="glance-heading" className="space-y-3 rounded-md border border-line bg-surface p-4">
@@ -157,7 +166,7 @@ function YardAtAGlance() {
           look="popup"
           labelledBy="status-cars-title"
           onClose={() => {
-            document.getElementById(`glance-${open}`)?.focus()
+            closedFrom.current = open
             setOpen(null)
           }}
         >

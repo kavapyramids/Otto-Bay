@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -17,9 +17,10 @@ beforeEach(() => {
 
 function show() {
   const cars = [...CARS, { rego: 'GBZ900', make: 'Mazda 3', colour: 'Blue', yardId: null, slot: null, status: 'ready' as const }]
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars, tasks: [], log: [], photos: [] }
+  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars, tasks: [], log: [], photos: [] }
+  let changed = () => {}
   const auth = { kind: 'pin', watch: (cb: (id: string) => void) => (cb('eyad'), () => {}) } as unknown as Auth
-  const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
+  const store = { load: async () => state, subscribe: (cb: () => void) => ((changed = cb), () => {}) } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
     <AppProvider backend={backend}>
@@ -28,6 +29,11 @@ function show() {
       </MemoryRouter>
     </AppProvider>,
   )
+  // The yard loses every car: the next load has none.
+  return () => {
+    state = { ...state, cars: [] }
+    changed()
+  }
 }
 
 describe('the Map page car list (Phase 31)', () => {
@@ -113,5 +119,15 @@ describe('Yard at a glance (Phase 32)', () => {
       expect(screen.queryByRole('dialog')).toBeNull()
       expect(document.activeElement).toBe(entry)
     }
+  })
+
+  it('closes the status pop-up when its cars all disappear, instead of showing an empty list', async () => {
+    const user = userEvent.setup()
+    const dropCars = show()
+    const card = await screen.findByRole('region', { name: 'Yard at a glance' })
+    await user.click(within(card).getByRole('button', { name: /^Ready, \d+ cars?, show list$/ }))
+    expect(screen.getByRole('dialog')).toBeTruthy()
+    await act(async () => dropCars())
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 })

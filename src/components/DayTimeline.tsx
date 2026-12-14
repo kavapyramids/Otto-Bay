@@ -63,7 +63,7 @@ export default function DayTimeline({ jobs, day, nowMinute, renderJob, label }: 
                 ))}
               </ul>
               {now?.hour === hour && (
-                <div aria-hidden className="pointer-events-none absolute inset-x-0 border-t-2 border-ink" style={{ top: `${now.fraction * 100}%` }}>
+                <div aria-hidden className="pointer-events-none absolute right-0 left-16 border-t-2 border-ink" style={{ top: `${now.fraction * 100}%` }}>
                   <span className="absolute top-0.5 right-1 rounded-sm bg-ink px-1 font-mono text-xs text-surface">Now {clockWords(`${hour}:${(nowMinute ?? 0) % 60}`)}</span>
                 </div>
               )}
