@@ -122,8 +122,8 @@ test('Eyad goes on a break; the office sees it; Tracy sees the reports and Rosie
 
   await signInAs(page, 'Eyad')
   await openAccountMenu(page)
-  await page.getByRole('group', { name: 'Your status' }).getByRole('button', { name: 'On break' }).click()
-  await expect(page.getByRole('button', { name: 'On break', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('group', { name: 'Your status' }).getByRole('button', { name: 'On a break' }).click()
+  await expect(page.getByRole('button', { name: 'On a break', exact: true })).toHaveAttribute('aria-pressed', 'true')
 
   await signInAs(page, 'Rosie')
   await expect(await lane(page, 'Eyad')).toContainText('On a break')

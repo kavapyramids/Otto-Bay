@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { Staff } from '../domain/types.ts'
-import { MARKER, boardLanes, daySegments, laneDay, laneLine } from './lanes.ts'
+import { MARKER, boardLanes, markerWord, personKind, daySegments, laneDay, laneLine } from './lanes.ts'
 
 const off = (id: string): Staff[] => STAFF.map((s) => (s.id === id ? { ...s, shiftStatus: 'off' as const } : s))
 
@@ -65,8 +65,21 @@ describe("a groomer's day bar (Phase 32)", () => {
 })
 
 describe('MARKER', () => {
-  it('shows Busy in the brand teal: being on a job is normal, so it never uses the alert red', () => {
-    expect(MARKER.busy).toEqual({ dot: 'bg-brand', text: 'text-brand-text' })
+  it('shows Busy in red (the owner\'s decision, always with the word); Free green, On a break amber, Off shift grey', () => {
+    expect(MARKER.busy).toEqual({ dot: 'bg-alert', text: 'text-alert' })
+    expect(MARKER.free.dot).toBe('bg-free')
+    expect(MARKER.break.dot).toBe('bg-soon')
+    expect(MARKER.off.dot).toBe('bg-ink-muted')
+    expect(['busy', 'free', 'break', 'off'].map((k) => markerWord(k as 'busy'))).toEqual(['Busy', 'Free', 'On a break', 'Off shift'])
+  })
+
+  it('personKind: a job on the go wins, then off shift or turned off, then break, else free', () => {
+    const s = (shiftStatus: Staff['shiftStatus'], active = true) => ({ ...STAFF[0], shiftStatus, active })
+    expect(personKind(s('off'), true)).toBe('busy')
+    expect(personKind(s('on_shift', false), false)).toBe('off')
+    expect(personKind(s('off'), false)).toBe('off')
+    expect(personKind(s('on_break'), false)).toBe('break')
+    expect(personKind(s('on_shift'), false)).toBe('free')
   })
 })
 

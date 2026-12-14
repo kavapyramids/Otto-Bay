@@ -29,7 +29,7 @@ interface FoldProps {
   title: string
   count?: number
   /** One line shown beside the title while the section is closed. */
-  summary?: string
+  summary?: ReactNode
   /** Used until the person chooses. */
   defaultOpen?: boolean
   /** The title's heading level: h2, or h3 when the fold sits under another section. */

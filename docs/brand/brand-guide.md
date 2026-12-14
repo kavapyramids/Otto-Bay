@@ -34,9 +34,9 @@ Teal is the brand: the main button on a screen, the current tab, selected items,
 
 | Token | Light | Dark | Job |
 |---|---|---|---|
-| `brand` | #0A7C86 | #3CC8C4 | Main buttons, current tab, selection, Busy dot |
+| `brand` | #0A7C86 | #3CC8C4 | Main buttons, current tab, selection |
 | `brand-deep` | #075E66 | #6FE0DB | Hover and pressed on `brand` |
-| `brand-text` | #075E66 | #6FE0DB | Teal words, link hover, focus ring, Busy word |
+| `brand-text` | #075E66 | #6FE0DB | Teal words, link hover, focus ring |
 | `on-brand` | #FFFFFF | #04262A | Text on `brand` and `brand-deep` (dark text in dark mode) |
 | `asphalt` | #0E1B24 | #1E2E37 | Alert pop-ups (white text on it), logo letters |
 | `ink` | #0E1B24 | #EAF2F4 | Body text and icons |
@@ -78,7 +78,7 @@ Meaning is still never by colour alone: selection is a fill, today a thick ring,
 | `series-other` | #7A8B94 | #6F838C | Other |
 | `panel-inverse-series-1` / `-2` / `-3` / `-other` | #1FAAB0 / #9A85F2 / #E0609A / #7A8B94 | #00879B / #6A4CE2 / #C2407E / #6B7F89 | The same, on the inverted panel |
 
-- **Status:** Free = `free`. On a job (Busy) = `brand`: being on a job is normal, not a problem. Off = `ink-muted`. Always show the word as well as the colour.
+- **Status dots (people):** a filled 10px dot with its word beside it, never colour alone. Free = `free`, Busy = `alert`, On a break = `soon`, Off shift = `ink-muted`. Exception to "red means a problem", the owner's decision: red also marks a Busy person, always with the word "Busy". A waiting job never changes the dot; the waiting count stays as words. The words are at least 4.5:1 on `surface` (`src/lib/tokens.test.ts`). They show only on the Office lanes, the header name button, the Send a job For list and the Staff page.
 - **Time warning on task cards** (time never changes the order; it only warms the card):
 
   | Time left | Card | Stripe and countdown |

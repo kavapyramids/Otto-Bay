@@ -13,10 +13,17 @@ export interface Lane {
   queued: Task[]
 }
 
-const WORD = { busy: 'Busy', free: 'Free', break: 'On a break', off: 'Off', any: '' } as const
+const WORD = { busy: 'Busy', free: 'Free', break: 'On a break', off: 'Off shift', any: '' } as const
 
 /** The word beside a column's name, so status never rests on colour alone. */
 export const markerWord = (kind: Lane['kind']): string => WORD[kind]
+
+/** A person's status: Busy with a job on the go, else Off shift (or turned off), On a break or Free. The one place this is worked out. */
+export const personKind = (s: Staff, hasJobOnTheGo: boolean): Exclude<Lane['kind'], 'any'> =>
+  hasJobOnTheGo ? 'busy' : !s.active || s.shiftStatus === 'off' ? 'off' : s.shiftStatus === 'on_break' ? 'break' : 'free'
+
+/** The same from the whole job list, for the places that have no lane (the header, the Staff page). */
+export const staffKind = (s: Staff, tasks: Task[]) => personKind(s, tasks.some((t) => t.status === 'in_progress' && t.assignedTo === s.id))
 
 /** A column's day so far (Phase 32): jobs done today (counted by the caller), on the go now, and waiting. */
 export interface LaneDay {
@@ -55,15 +62,15 @@ export function boardLanes(staff: Staff[], tasks: Task[], now: Date = new Date()
       const mine = queued.filter((t) => t.assignedTo === s.id)
       const here = s.active && s.shiftStatus !== 'off'
       if (!here && !going.length && !mine.length) return []
-      const kind = going.length ? 'busy' : !here ? 'off' : s.shiftStatus === 'on_break' ? 'break' : 'free'
+      const kind = personKind(s, going.length > 0)
       return [{ id: s.id, name: s.name, kind, current: going, queued: mine }]
     })
   return [...people, { id: null, name: 'Any groomer', kind: 'any', current: current(null), queued: queued.filter((t) => t.assignedTo === null) }]
 }
 
-/** The marker beside a groomer's name: a colour, and always the word too (markerWord). */
+/** The dot colour and word colour for each status. Busy is red by the owner's decision, always with its word (brand guide). */
 export const MARKER: Record<Exclude<Lane['kind'], 'any'>, { dot: string; text: string }> = {
-  busy: { dot: 'bg-brand', text: 'text-brand-text' },
+  busy: { dot: 'bg-alert', text: 'text-alert' },
   free: { dot: 'bg-free', text: 'text-free' },
   break: { dot: 'bg-soon', text: 'text-soon' },
   off: { dot: 'bg-ink-muted', text: 'text-ink-muted' },

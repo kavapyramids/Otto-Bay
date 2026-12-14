@@ -173,7 +173,7 @@ test('booking a later day for a busy groomer asks nothing, and the groomer going
   // Eyad goes Off: his live queued job moves to Any groomer; the booked one stays with him.
   await signInAs(page, 'Eyad')
   await openAccountMenu(page)
-  await page.locator('#account-menu').getByRole('button', { name: 'Off', exact: true }).click()
+  await page.locator('#account-menu').getByRole('button', { name: 'Off shift', exact: true }).click()
   await signInAs(page, 'Rosie')
   await openTab(page, 'Office')
   await expect(await lane(page, 'Any groomer')).toContainText('GBZ932')

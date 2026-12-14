@@ -1,18 +1,8 @@
 import type { ReactNode } from 'react'
 import type { Task } from '../domain/types.ts'
-import { MARKER, daySegments, laneLine, markerWord, type Lane, type LaneDay } from '../lib/lanes.ts'
+import { daySegments, laneLine, type LaneDay, type Lane } from '../lib/lanes.ts'
 import { SQUARE } from '../lib/status.ts'
-
-function LaneMarker({ kind }: { kind: Lane['kind'] }) {
-  if (kind === 'any') return null
-  const m = MARKER[kind]
-  return (
-    <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border border-current px-2.5 py-0.5 text-sm font-semibold ${m.text}`}>
-      <span aria-hidden className={`size-2 rounded-full ${m.dot}`} />
-      {markerWord(kind)}
-    </span>
-  )
-}
+import StatusDot from './StatusDot.tsx'
 
 /** A thin bar for the column's day, one segment per job: solid done, hatched on the go, outlined waiting (the Today strip's fills). */
 function DayBar({ name, day, words }: { name: string; day: LaneDay; words: string }) {
@@ -47,7 +37,7 @@ export default function BoardLane({ lane, day, column, renderCurrent, renderQueu
       <div className="flex items-center gap-2">
         {column && <h3 className="min-w-0 truncate font-display text-[21px] leading-7 font-bold">{lane.name}</h3>}
         <span className={column ? 'ml-auto' : ''}>
-          <LaneMarker kind={lane.kind} />
+          <StatusDot kind={lane.kind} />
         </span>
       </div>
       <DayBar name={lane.name} day={day} words={line} />

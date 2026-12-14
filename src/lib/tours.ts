@@ -38,7 +38,7 @@ const TOURS: Partial<Record<Role, TourStep[]>> = {
   groomer: [
     { target: 'tab-my-jobs', title: 'My jobs', text: "My jobs shows the job you're on now and what's up next." },
     { target: 'now', title: 'Now', text: "Tap Start or I'm on it for the top job, then Finish when it's done.", path: '/groomer' },
-    { target: 'account', title: 'Your status', text: "Tap your name to go On shift, On break or Off. Jobs for any groomer reach you while you're On shift." },
+    { target: 'account', title: 'Your status', text: "Tap your name to go On shift, On a break or Off shift. Jobs for any groomer reach you while you're On shift." },
     map,
     search,
     account,
