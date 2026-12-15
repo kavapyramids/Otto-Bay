@@ -226,3 +226,15 @@ Departments first, then jobs, each as written in its migration's header (one tra
 5. Deploy the app (production deployment of `main` through the Vercel API, as CLAUDE.md says).
 6. On the Staff page, put each groomer in a department.
 
+
+## Screens batch 1: the job screens (done)
+
+Built: Send a job (five job buttons, For with the Service team, car box with the status line, per-type fields, Now saves no time),
+the new statuses on the Map key, chips, Cars page and car pop-up (open jobs plus Send a job), Finish for Move car (bay picker,
+one or two cars) and Fill tank (Filled to), job cards and Now cards for the new types, and My jobs for the Service department
+(`workQueue` in `domain/queue.ts`; Service people get a My jobs tab). Pictures are in `docs/handoffs/screens/phase-36/`
+(`PHASE36_SHOTS=... npx playwright test --project=desktop phase-36-shots`).
+
+Left for the next batch: the Office board's "Cars that need service" section and the Service team lane, History lines for the new
+jobs, alerts wording, the Reports department table, the Staff page department changes, the Map key as a filter with counts,
+Finish pictures for two cars, Another place and Fill tank.
