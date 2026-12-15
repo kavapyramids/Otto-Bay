@@ -99,9 +99,13 @@ for (const scheme of ['light', 'dark'] as const)
       await dialog(page).getByRole('button', { name: 'Picked up' }).click()
       await snap(page, base, 'pop-picked-up-confirm')
       await closePopup(page)
-      await tap(page, /^GBA525, /)
+      // GBA525 is in the other yard.
+      await page.getByRole('button', { name: 'St David St' }).click()
+      await page.getByRole('group', { name: 'St David St yard map' }).getByRole('button', { name: /^GBA525, / }).first().focus()
+      await page.keyboard.press('Enter')
       await snap(page, base, 'pop-ready-unavailable')
       await closePopup(page)
+      await page.getByRole('button', { name: 'Moorhouse', exact: true }).click()
 
       // The groomer's view.
       await switchPerson(page)
