@@ -164,6 +164,13 @@ The old app is safe on the new database in between: its activity feed and car hi
 - Between the migrations and the function redeploy, feedback isn't emailed (pg_net logs a refused
   post).
 
+## Office layout change (owner's request, 15 Dec 2026)
+
+The date line above Today so far is gone; the date and time (same format, yard time zone) are now small
+and muted inside the Today so far card, under its heading. From lg up, Send a job is the first thing in
+the right column (full width, only for people who can send). One button is visible at each width: the
+floating slot below sm, the row above the board from sm to lg, the right column from lg.
+
 ## Phase 33 build done
 
 All seven commits are on `phase-33`. Not done here: PR, live steps, and the dev server test copy

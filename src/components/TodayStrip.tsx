@@ -1,4 +1,5 @@
 import { TZDate } from '@date-fns/tz'
+import { format } from 'date-fns'
 import { ChevronDown } from 'lucide-react'
 import { useId, useState } from 'react'
 import { todayRing, type JobRow, type Report, type TodaySummary } from '../domain/reports.ts'
@@ -37,6 +38,7 @@ export default function TodayStrip({ summary, jobs, now, yesterday }: { summary:
           <h2 id={`${panel}-h`} className="font-display text-xl font-bold">
             Today so far
           </h2>
+          <p className="text-xs text-ink-muted">{format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')}</p>
           <p className="text-sm text-ink-muted">{line}</p>
           <button
             type="button"

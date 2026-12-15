@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Started (15 Dec 2026):** teams and team managers first, then password reset by emailed code and changing your own work email. Karlos's decisions are in `docs/handoffs/phase-34.md`. Nothing built yet.
 
 ### Phase 33: Alerts (in progress)
+- **Office date and Send a job moved (built 15 Dec 2026, owner's request, not live):** the date and time now sit inside the Today so far card, so there is no empty line above it. On a laptop Send a job is at the top of the right column, above Done today; on a tablet and phone it stays where it was.
 - **Started (15 Dec 2026):** the alerts rework, with Karlos's answers recorded in `docs/handoffs/phase-33.md`. Nothing built yet.
 - **Map / List switch removed (15 Dec 2026, Karlos):** the Map always shows the drawn yard map, on a phone too. The bay count line stays; the saved `gb-yard-view` choice is no longer used.
 - **Feedback emailed at once (built 15 Dec 2026, not live):** every piece of feedback, anonymous included, is emailed to `FEEDBACK_EMAIL_TO` as soon as it is sent and shows in the inbox straight away (the next-day wait for anonymous feedback is gone). The email has the kind, the words, the sender or Anonymous, and a link to the inbox. The send form now says the email goes straight away. "Working on it" shows as "Reviewed". Migration `20261220000000_feedback_email.sql`.

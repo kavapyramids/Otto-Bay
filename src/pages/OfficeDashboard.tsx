@@ -373,13 +373,9 @@ export default function OfficeDashboard() {
   return (
     <div className="mx-auto grid max-w-7xl grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
       <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <h1 tabIndex={-1} className="sr-only">Office</h1>
-            <p className="text-sm text-ink-muted">{format(new TZDate(now, YARD_TZ), 'EEEE d MMM, h:mm aaa')}</p>
-          </div>
-          {canSend && sendButton('hidden sm:inline-flex')}
-        </div>
+        <h1 tabIndex={-1} className="sr-only">Office</h1>
+        {/* One Send a job is visible at every width: the phone's floating slot below sm, this row from sm to lg, the right column from lg. */}
+        {canSend && <div className="hidden justify-end sm:flex lg:hidden">{sendButton('inline-flex')}</div>}
         <p role="status" className="font-semibold empty:sr-only">
           {sent}
         </p>
@@ -399,6 +395,7 @@ export default function OfficeDashboard() {
 
       {/* Right-hand column on a laptop; on a phone it stacks under the page in the same order. */}
       <aside aria-label="Done today, jobs that need a look and recent activity" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+        {canSend && sendButton('hidden w-full justify-center lg:inline-flex')}
         <Fold id="office-done" person={me.id} rounded="lg" title="Done today" count={done.length} summary={doneSummary} defaultOpen>
           {done.length ? <CardGrid tasks={done} onOpen={openDetails} /> : <p className="text-sm text-ink-muted">Nothing finished yet today. Finished jobs show up here, with who did them.</p>}
         </Fold>
