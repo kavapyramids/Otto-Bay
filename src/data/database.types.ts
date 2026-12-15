@@ -237,14 +237,14 @@ isOneToOne: false
                   ]
                 },"staff": {
                   Row: {
-                    "active": boolean,"id": string,"login": string,"name": string,"rank": number,"role": Database["public"]['Enums']["staff_role"],"shift_status": Database["public"]['Enums']["shift_status"]
+                    "active": boolean,"id": string,"login": string,"name": string,"rank": number,"role": Database["public"]['Enums']["staff_role"],"shift_status": Database["public"]['Enums']["shift_status"],"team": Database["public"]['Enums']["staff_team"] | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "active"?: boolean,"id": string,"login": string,"name": string,"rank": number,"role": Database["public"]['Enums']["staff_role"],"shift_status"?: Database["public"]['Enums']["shift_status"]
+                    "active"?: boolean,"id": string,"login": string,"name": string,"rank": number,"role": Database["public"]['Enums']["staff_role"],"shift_status"?: Database["public"]['Enums']["shift_status"],"team"?: Database["public"]['Enums']["staff_team"] | null
                   }
                   Update: {
-                    "active"?: boolean,"id"?: string,"login"?: string,"name"?: string,"rank"?: number,"role"?: Database["public"]['Enums']["staff_role"],"shift_status"?: Database["public"]['Enums']["shift_status"]
+                    "active"?: boolean,"id"?: string,"login"?: string,"name"?: string,"rank"?: number,"role"?: Database["public"]['Enums']["staff_role"],"shift_status"?: Database["public"]['Enums']["shift_status"],"team"?: Database["public"]['Enums']["staff_team"] | null
                   }
                   Relationships: [
                     
@@ -414,7 +414,7 @@ isOneToOne: false
 { Args: { "p_note": string,"p_path": string }; Returns: undefined
                            },
 "add_staff":
-{ Args: { "p_id": string,"p_login": string,"p_name": string,"p_role": Database["public"]['Enums']["staff_role"] }; Returns: undefined
+{ Args: { "p_id": string,"p_login": string,"p_name": string,"p_role": Database["public"]['Enums']["staff_role"],"p_team"?: Database["public"]['Enums']["staff_team"] }; Returns: undefined
                            },
 "add_task_photo":
 { Args: { "p_path": string,"p_task": string }; Returns: undefined
@@ -577,6 +577,9 @@ isOneToOne: false
 "set_staff_active":
 { Args: { "p_active": boolean,"p_staff": string }; Returns: undefined
                            },
+"set_staff_team":
+{ Args: { "p_staff": string,"p_team": Database["public"]['Enums']["staff_team"] }; Returns: undefined
+                           },
 "set_work_email":
 { Args: { "p_email": string,"p_staff": string }; Returns: undefined
                            },
@@ -614,7 +617,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "car_status": "needs_groom"|"ready"|"sold"|"on_hold","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed"|"setup_code"|"temp_password"|"password_set"|"sign_in_unlocked"|"car_moved","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"
+            "car_status": "needs_groom"|"ready"|"sold"|"on_hold","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed"|"setup_code"|"temp_password"|"password_set"|"sign_in_unlocked"|"car_moved","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin"|"team_manager","staff_team": "new_cars"|"used_cars"|"service"|"groomers","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -734,7 +737,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "car_status": ["needs_groom", "ready", "sold", "on_hold"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed", "setup_code", "temp_password", "password_set", "sign_in_unlocked", "car_moved"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other"]
+            "car_status": ["needs_groom", "ready", "sold", "on_hold"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed", "setup_code", "temp_password", "password_set", "sign_in_unlocked", "car_moved"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin", "team_manager"],"staff_team": ["new_cars", "used_cars", "service", "groomers"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other"]
           }
         }
 } as const

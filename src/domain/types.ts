@@ -1,7 +1,7 @@
 /** Shared shapes for the task rules and the data layer (plan section 4, "Data"). Times are ISO strings so they survive localStorage and Postgres. */
 
 /** 'admin' is KP Enterprise's own login (Phase 13): made only from the database, never from the Staff page. */
-export type Role = 'groomer' | 'sales' | 'manager' | 'gm' | 'admin'
+export type Role = 'groomer' | 'sales' | 'team_manager' | 'manager' | 'gm' | 'admin'
 
 /** The groomer's shift status. Information for the office, never a block on sending tasks. */
 export type ShiftStatus = 'on_shift' | 'on_break' | 'off'

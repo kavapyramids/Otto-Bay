@@ -109,9 +109,9 @@ export function canCancel(staff: Staff, task: Task): boolean {
 /** Only Tracy (manager) and RJ (GM) manage staff and PINs (Phase 7). */
 export const canManageStaff = (staff: Staff): boolean => isBoss(staff)
 
-const RANK: Record<Role, number> = { admin: 4, gm: 3, manager: 2, sales: 1, groomer: 0 }
+const RANK: Record<Role, number> = { admin: 4, gm: 3, manager: 2, team_manager: 1, sales: 1, groomer: 0 }
 
-/** 4 admin, 3 GM, 2 manager, 1 sales, 0 groomer. Same as private.rank_for in the database. */
+/** 4 admin, 3 GM, 2 manager, 1 team manager and sales, 0 groomer. Same as private.rank_for in the database. */
 export const rankForRole = (role: Role): number => RANK[role]
 
 /**
