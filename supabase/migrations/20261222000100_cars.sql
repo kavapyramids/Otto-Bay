@@ -351,6 +351,12 @@ declare
   c public.cars;
 begin
   if me.role not in ('groomer', 'sales', 'team_manager', 'manager', 'gm', 'admin') then perform private.deny(); end if;
+  -- Registering rewrites the car's jobs: lock them before the car, in finish_task's order (job, then car), so a groom
+  -- finishing at the same moment waits instead of deadlocking.
+  if coalesce(p_registered, false)
+     and exists (select 1 from public.cars where rego = upper(trim(p_key)) and not registered) then
+    perform 1 from public.tasks where rego = upper(trim(p_key)) for update;
+  end if;
   c := private.board_car(upper(trim(p_key)));
   if c.registered then
     if not coalesce(p_registered, true) then raise exception 'A car with a rego stays registered.' using errcode = '22023'; end if;
