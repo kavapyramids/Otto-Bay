@@ -142,6 +142,7 @@ test('a move and a note in the car\'s Notes both show in the car history (Phase 
   await expect(notes.getByText('Came back from the panel shop')).toBeVisible()
 
   await page.goto('/history?rego=GBA202')
-  await expect(page.getByRole('list', { name: 'Car changes' })).toContainText('Added or moved by Eyad')
+  // Phase 33: a move into a different bay says where it went.
+  await expect(page.getByRole('list', { name: 'Car changes' })).toContainText(/Moved to .+ by Eyad/)
   await expect(page.getByRole('region', { name: 'Notes', exact: true })).toContainText('Came back from the panel shop')
 })

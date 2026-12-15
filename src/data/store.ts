@@ -35,6 +35,8 @@ export interface LogEntry {
     | 'finished'
     | 'cancelled'
     | 'car_saved'
+    /** Phase 33: an existing car put into a different bay or yard; the note is where ("Moorhouse, row 2, bay 4"). */
+    | 'car_moved'
     | 'car_removed'
     | 'edited'
     | 'shift_changed'
@@ -71,7 +73,7 @@ export interface LogEntry {
 }
 
 /** What a car's history lists: status changes, moves and removals. */
-export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_removed']
+export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_moved', 'car_removed']
 
 /** `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor). */
 export interface TaskDraft extends Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'> {

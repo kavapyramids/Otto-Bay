@@ -64,6 +64,12 @@ describe('activityLines', () => {
     expect(text([entry({ action: 'car_removed', taskId: null })], [])).toEqual(['Kiz removed GBA202 from the yard'])
   })
 
+  it('a car moved to a bay says where it went (Phase 33)', () => {
+    const moved = entry({ action: 'car_moved', taskId: null, note: 'Moorhouse, row 1, bay 4' })
+    expect(text([moved], [])).toEqual(['Kiz moved GBA202 to Moorhouse, row 1, bay 4'])
+    expect(activityLines([moved], [], STAFF, 'tracy', 5)[0]).toMatchObject({ rego: 'GBA202', note: null })
+  })
+
   it('never shows staff, PIN, sign-in, shift or yard actions', () => {
     const hidden: LogEntry['action'][] = ['shift_changed', 'yard_edited', 'staff_added', 'staff_changed', 'pin_reset', 'setup_code', 'code_sign_in', 'temp_password', 'password_set']
     expect(text(hidden.map((action) => entry({ action })))).toEqual([])

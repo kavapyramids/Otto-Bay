@@ -156,15 +156,17 @@ export function createSupabaseStore(db: Db): DataStore {
   const removeTaskPhotoFiles = (paths: string[]) => removeFiles(PHOTO_BUCKET, paths)
 
   async function myProfile(staffId: string): Promise<MyProfile> {
-    const [emails, alerts] = await Promise.all([
+    const [emails, alerts, me] = await Promise.all([
       db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle(),
       // No row yet: the defaults (alertSettings).
       db.from('alert_settings').select('*').eq('staff_id', staffId).maybeSingle(),
+      // The role, for "car moved" until the person picks (Phase 33).
+      db.from('staff').select('role').eq('id', staffId).maybeSingle(),
     ])
-    const error = emails.error ?? alerts.error
+    const error = emails.error ?? alerts.error ?? me.error
     if (error) throw new Error(dbErrorWords(error))
     const row = emails.data
-    return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false, alerts: alertSettings(alerts.data) }
+    return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false, alerts: alertSettings(alerts.data, me.data?.role ?? '') }
   }
 
   /**

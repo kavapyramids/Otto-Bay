@@ -1,5 +1,5 @@
 import { alertFor, DEFAULT_ALERT_SETTINGS, entryId, pushWanted, upNext, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
-import type { AppState } from '../data/store.ts'
+import type { AppState, LogEntry } from '../data/store.ts'
 import type { Staff } from './types.ts'
 
 /**
@@ -21,6 +21,13 @@ export interface Alert {
 /** More than this at once (a phone waking up after a while) becomes one summary instead of a pile of banners. */
 export const MAX_ALERTS = 3
 
+/** A finished groom that turned its car Ready: finish_task logs car_status at the same moment, by the same person (as send-alerts reads it). */
+function turnedReady(e: LogEntry, state: AppState): boolean {
+  if (e.action !== 'finished') return false
+  const rego = state.tasks.find((t) => t.id === e.taskId)?.rego
+  return !!rego && state.log.some((c) => c.action === 'car_status' && c.at === e.at && c.staffId === e.staffId && c.rego === rego)
+}
+
 /**
  * The alerts for `me` from one reload. `before` is null on the first load, which never alerts. The banner always shows
  * (it's the board); the phone switches in `settings` decide the sound and the system notification. Null (not loaded
@@ -33,7 +40,9 @@ export function alertsFor(me: Staff, before: AppState | null, after: AppState, n
   const alerts: Alert[] = []
   for (const e of after.log) {
     if (seen.has(entryId(e))) continue
-    const alert = alertFor(me, e, { tasks: after.tasks, staff: after.staff, topBefore: e.taskId === topBefore, now })
+    // Your own car move is a push only (to your other devices); this device just did it, so no banner (Phase 33).
+    if (e.action === 'car_moved' && e.staffId === me.id) continue
+    const alert = alertFor(me, e, { tasks: after.tasks, staff: after.staff, topBefore: e.taskId === topBefore, now, carTurnedReady: turnedReady(e, after) })
     if (!alert) continue
     const notify = settings !== null && pushWanted(settings, alert.kind)
     alerts.push({ id: entryId(e), text: alert.text, sound: alert.sound && notify, notify })

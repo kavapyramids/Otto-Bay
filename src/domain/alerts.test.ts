@@ -53,16 +53,35 @@ describe('alertsFor: who hears about what (handoff Phase 5, task 1)', () => {
     expect(texts('eyad', before, reworded)).toEqual([])
   })
 
-  it('the person who asked hears when Eyad starts and finishes their job, without a sound', () => {
+  it('the person who asked hears when Eyad finishes their job (not when he starts it), without a sound', () => {
     const queued = after(base, groom, 'rosie', 'created', -10)
     const started = after(queued, { ...groom, status: 'in_progress', startedAt: at(1) }, 'eyad', 'started')
-    expect(texts('rosie', queued, started)).toEqual(['Eyad started Groom car GBA202'])
+    expect(texts('rosie', queued, started)).toEqual([])
     const finished = after(started, { ...groom, status: 'done', finishedAt: at(2) }, 'eyad', 'finished', 2)
     const [alert] = alertsFor(who('rosie'), started, finished, NOW)
     expect(alert.text).toBe('Eyad finished Groom car GBA202')
     expect(alert.sound).toBe(false)
     // Someone else's job: nothing for Martin.
     expect(texts('martin', started, finished)).toEqual([])
+  })
+
+  it('a groom that turns the car Ready is one alert for the asker, "GBA202 is ready" (Phase 33)', () => {
+    const started = after(base, { ...groom, status: 'in_progress' }, 'eyad', 'started', -5)
+    const finished = after(started, { ...groom, status: 'done' }, 'eyad', 'finished', 2)
+    const ready: AppState = { ...finished, log: [...finished.log, { at: at(2), staffId: 'eyad', action: 'car_status', taskId: null, rego: 'GBA202', note: null }] }
+    expect(texts('rosie', started, ready)).toEqual(['GBA202 is ready'])
+    // A car_status from another moment (Tracy setting it by hand) is not this groom.
+    const other: AppState = { ...finished, log: [...finished.log, { at: at(3), staffId: 'tracy', action: 'car_status', taskId: null, rego: 'GBA202', note: null }] }
+    expect(texts('rosie', started, other)).toEqual(['Eyad finished Groom car GBA202'])
+  })
+
+  it('a car moved to a bay: Tracy, RJ and the admin hear it; sales and groomers do not; the mover gets no banner (Phase 33)', () => {
+    const move: LogEntry = { at: at(1), staffId: 'eyad', action: 'car_moved', taskId: null, rego: 'GBA202', note: 'Moorhouse, row 1, bay 4' }
+    const moved = { ...base, staff: [...STAFF, ADMIN], log: [move] }
+    const start = { ...base, staff: [...STAFF, ADMIN] }
+    for (const id of ['tracy', 'rj']) expect(texts(id, start, moved)).toEqual(['Eyad moved GBA202 to Moorhouse, row 1, bay 4.'])
+    expect(alertsFor(ADMIN, start, moved, NOW).map((a) => a.text)).toEqual(['Eyad moved GBA202 to Moorhouse, row 1, bay 4.'])
+    for (const id of ['rosie', 'charlie', 'eyad']) expect(texts(id, start, moved)).toEqual([])
   })
 
   it('a flagged job tells the asker, Tracy and RJ, with the note', () => {
@@ -134,9 +153,9 @@ describe('alertsFor and the phone switches (2 Dec 2026)', () => {
   })
 
   it('another kind is not affected', () => {
-    const started = after(created, { ...groom, status: 'in_progress' }, 'eyad', 'started', 2)
-    expect(alertsFor(who('rosie'), created, started, NOW, offNewJobs)[0]).toMatchObject({ notify: true })
-    expect(alertsFor(who('rosie'), created, started, NOW, { ...DEFAULT_ALERT_SETTINGS, push_my_requests: false })[0]).toMatchObject({ notify: false })
+    const finished = after(created, { ...groom, status: 'done' }, 'eyad', 'finished', 2)
+    expect(alertsFor(who('rosie'), created, finished, NOW, offNewJobs)[0]).toMatchObject({ notify: true })
+    expect(alertsFor(who('rosie'), created, finished, NOW, { ...DEFAULT_ALERT_SETTINGS, push_my_requests: false })[0]).toMatchObject({ notify: false })
   })
 
   it('a summary is quiet only when every alert in it is', () => {

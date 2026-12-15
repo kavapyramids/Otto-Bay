@@ -1,6 +1,6 @@
 import { Bell, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { DEFAULT_ALERT_SETTINGS, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
+import { alertSettings, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { AppState } from '../data/store.ts'
 import { alertsFor, MAX_ALERTS, type Alert } from '../domain/alerts.ts'
 import { canNotify, chime, forget, needsHomeScreen, remember, remembered, systemNotify, tryTurnOnPush, turnOffPush } from '../lib/notify.ts'
@@ -22,6 +22,7 @@ export const ALERT_SETTINGS_CHANGED = 'ottobay-alert-settings-changed'
 function useAlertSettings(): AlertSettings | null {
   const { me, store } = useApp()
   const meId = me?.id
+  const role = me?.role
   // Kept with whose they are, so a different person signing in on this device starts quiet again.
   const [loaded, setLoaded] = useState<{ meId: string; settings: AlertSettings } | null>(null)
   useEffect(() => {
@@ -32,7 +33,7 @@ function useAlertSettings(): AlertSettings | null {
         .then(() => store.myProfile(meId))
         .then(
           (p) => live && setLoaded({ meId, settings: p.alerts }),
-          () => live && setLoaded((old) => (old?.meId === meId ? old : { meId, settings: DEFAULT_ALERT_SETTINGS })),
+          () => live && setLoaded((old) => (old?.meId === meId ? old : { meId, settings: alertSettings(null, role ?? '') })),
         )
     void load()
     window.addEventListener(ALERT_SETTINGS_CHANGED, load)
@@ -40,7 +41,7 @@ function useAlertSettings(): AlertSettings | null {
       live = false
       window.removeEventListener(ALERT_SETTINGS_CHANGED, load)
     }
-  }, [meId, store])
+  }, [meId, role, store])
   return loaded && loaded.meId === meId ? loaded.settings : null
 }
 

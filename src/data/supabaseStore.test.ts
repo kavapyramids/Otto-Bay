@@ -139,7 +139,7 @@ describe('supabaseStore reads use the same rule', () => {
   })
 
   it('myProfile reads the alert switches, with the defaults when there is no row yet', async () => {
-    const rows: Record<string, object | null> = { staff_emails: { work_email: 'rj@example.com', email_ready_alerts: true }, alert_settings: { push_flagged: false } }
+    const rows: Record<string, object | null> = { staff_emails: { work_email: 'rj@example.com', email_ready_alerts: true }, alert_settings: { push_flagged: false }, staff: { role: 'gm' } }
     const db = (alerts: object | null) => ({
       from: (table: string) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: table === 'alert_settings' ? alerts : rows[table], error: null }) }) }) }),
     })

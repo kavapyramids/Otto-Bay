@@ -65,11 +65,12 @@ describe('Profile for the admin', () => {
     expect(screen.getByRole('heading', { name: 'Change PIN' })).toBeTruthy()
   })
 
-  it('has no email notifications card and no tutorial on Settings', async () => {
+  it('has the alerts grid with no Email column, and no tutorial on Settings', async () => {
     show('karlos', '/profile/settings')
     await screen.findByRole('heading', { name: 'Appearance' })
-    expect(screen.getByRole('heading', { name: 'Phone notifications' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Email notifications' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Alerts' })).toBeTruthy()
+    await screen.findAllByRole('switch')
+    expect(screen.queryByRole('columnheader', { name: 'Email' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Show me around again' })).toBeNull()
   })
 })
@@ -121,12 +122,12 @@ describe('Profile passwords and PINs (Phase 27)', () => {
 })
 
 describe('Settings', () => {
-  it('shows phone and email notifications, appearance and a tutorial card; the button starts the tour', async () => {
+  it('shows the alerts grid, appearance and a tutorial card; the button starts the tour', async () => {
     const heard = vi.fn()
     window.addEventListener('gb-tour', heard)
     show('eyad', '/profile/settings')
-    expect(await screen.findByRole('heading', { name: 'Phone notifications' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Email notifications' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Alerts' })).toBeTruthy()
+    expect(await screen.findByRole('columnheader', { name: 'Email' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Appearance' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Tutorial' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Show me around again' }))
