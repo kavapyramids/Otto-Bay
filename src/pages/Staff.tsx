@@ -84,30 +84,28 @@ export default function Staff() {
     if (refocusAdd) addRef.current?.focus()
   }, [refocusAdd])
   if (!canManageStaff(me)) return <Navigate to="/office" replace />
-  // A team manager sees one heading, "Your team: Used cars", with their own sales people and themselves (the same rule as the database).
+  // A department manager sees one heading, "Your department: Used cars", with their own groomers and sales people and themselves (the same rule as the database).
   const lead = me.role === 'team_manager'
   const people = state.staff.filter((s) => !isAdmin(s) && (!lead || s.id === me.id || manages(me, s))).sort(order)
-  const groups = lead ? [{ key: 'used_cars', title: `Your team${me.team ? `: ${TEAM_TITLE[me.team]}` : ''}`, people }] : staffGroups(people)
+  const groups = lead ? [{ key: 'used_cars', title: `Your department${me.team ? `: ${TEAM_TITLE[me.team]}` : ''}`, people }] : staffGroups(people)
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHead quiet title="Staff">
-        {!lead && (
-          <button
-            ref={addRef}
-            type="button"
-            className={`${BTN_MAIN} flex items-center gap-2`}
-            aria-haspopup="dialog"
-            onClick={() => {
-              setAdded(null)
-              clearError()
-              setAdding(true)
-            }}
-          >
-            <Plus aria-hidden className="size-5" />
-            Add a person
-          </button>
-        )}
+        <button
+          ref={addRef}
+          type="button"
+          className={`${BTN_MAIN} flex items-center gap-2`}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setAdded(null)
+            clearError()
+            setAdding(true)
+          }}
+        >
+          <Plus aria-hidden className="size-5" />
+          Add a person
+        </button>
       </PageHead>
       <p role="status" className="font-semibold empty:hidden">
         {added}
@@ -144,10 +142,10 @@ export default function Staff() {
             </p>
           ),
       )}
+      <p className="text-sm text-ink-muted">Status words: Free, Busy, On a break, Off shift</p>
       {groups.map((g) => (
         <section key={g.key} className="space-y-2">
           <h2 className="label">{g.title}</h2>
-          {g.key === 'groomers' && <p className="text-sm text-ink-muted">Status words: Free, Busy, On a break, Off shift</p>}
           <ul className="divide-y divide-line rounded-md border border-line bg-surface">
             {g.people.map((person) => (
               <StaffRow
@@ -200,6 +198,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
   // A team manager looks after their own sales people only: no role, team or Turn off (the database refuses them all).
   const lead = me.role === 'team_manager'
   const [formRole, setFormRole] = useState<Role>(person.role)
+  const hasNoDepartment = person.team == null || person.team === 'groomers'
   // A manager can't set their own work email (RJ does); a general manager can, and Forgot PIN then waits 24 hours.
   const ownEmailRule = ownWorkEmailProblem(me, person.id)
   // A groomer is "hidden"; anyone else is "turned off". Both do the same thing.
@@ -259,8 +258,8 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     const draft = { name: String(data.get('name') ?? '').trim(), role: lead ? person.role : (String(data.get('role')) as Role) }
     // The email box is off until the emails have loaded, and an off box sends nothing: then the email is left alone.
     const nextEmail = String(data.get('email') ?? '').trim().toLowerCase() || null
-    // The team picker shows for sales people and team managers; a team manager role needs the team saved first (update_staff keeps it).
-    const picker = !lead && (draft.role === 'sales' || draft.role === 'team_manager')
+    // The department picker shows for groomers, sales people and department managers; a department manager role needs the department saved first (update_staff keeps it).
+    const picker = !lead && (draft.role === 'groomer' || draft.role === 'sales' || draft.role === 'team_manager')
     const nextTeam = picker ? ((String(data.get('team') ?? '') || null) as Team | null) : teamAfterRoleChange(person, draft.role)
     const teamChanged = nextTeam !== teamAfterRoleChange(person, draft.role)
     const rule =
@@ -466,7 +465,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
           </h2>
           <p className="mb-4 text-sm text-ink-muted">
             {roleLabel(person)}
-            {person.team && person.role !== 'groomer' && person.role !== 'team_manager' && ` · ${TEAM_TITLE[person.team]}`}
+            {person.team && person.team !== 'groomers' && ` · ${TEAM_TITLE[person.team]}`}
             {emailsReady && ` · ${email ?? 'No work email'}`}
           </p>
 
@@ -496,9 +495,9 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                   <label className="grid gap-1">
                     <span className="label">Role</span>
                     <select name="role" value={formRole} onChange={(e) => setFormRole(e.target.value as Role)}>
-                      {/* Team manager only for someone who already has new or used cars (the team is saved first). */}
+                      {/* Department manager only for someone who already has a department (it is saved first). */}
                       {rolesToGive(me, person.role)
-                        .filter((r) => r !== 'team_manager' || person.role === 'team_manager' || person.team === 'new_cars' || person.team === 'used_cars')
+                        .filter((r) => r !== 'team_manager' || person.role === 'team_manager' || (person.team != null && person.team !== 'groomers'))
                         .map((r) => (
                           <option key={r} value={r}>
                             {ROLE_NAME[r]}
@@ -506,12 +505,10 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                         ))}
                     </select>
                   </label>
-                  {(person.role === 'sales' || person.role === 'team_manager') && !(person.team === 'new_cars' || person.team === 'used_cars') && (
-                    <p className="text-sm text-ink-muted">Pick New cars or Used cars first to make a team manager.</p>
-                  )}
-                  {(formRole === 'sales' || formRole === 'team_manager') && (
+                  {hasNoDepartment && (person.role === 'sales' || person.role === 'groomer') && <p className="text-sm text-ink-muted">Pick a department first to make a department manager.</p>}
+                  {(formRole === 'groomer' || formRole === 'sales' || formRole === 'team_manager') && (
                     <label className="grid gap-1">
-                      <span className="label">Team</span>
+                      <span className="label">Department</span>
                       <select key={formRole} name="team" defaultValue={person.team && person.team !== 'groomers' ? person.team : ''}>
                         <TeamOptions role={formRole} />
                       </select>
@@ -558,7 +555,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                   go('edit')
                 }}
                 aria-label={`Change ${person.name}`}>
-                <ActionBody label="Change details" help={lead ? 'Name and work email.' : person.role === 'sales' || person.role === 'team_manager' ? 'Name, work email, role and team.' : 'Name, work email and role.'} />
+                <ActionBody label="Change details" help={lead ? 'Name and work email.' : person.role === 'groomer' || person.role === 'sales' || person.role === 'team_manager' ? 'Name, work email, role and department.' : 'Name, work email and role.'} />
               </button>
               {isMe ? (
                 <Link to="/profile#change-pin" className={ACTION} aria-label="Change PIN">

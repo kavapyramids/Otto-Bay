@@ -1,16 +1,16 @@
 import { useState, type FormEvent } from 'react'
 import { BTN, BTN_MAIN } from '../components/buttons.ts'
-import { rolesToGive, staffChangeProblem, staffNameProblem, teamProblem, workEmailProblem } from '../domain/permissions.ts'
+import { addDepartmentProblem, rolesToGive, staffChangeProblem, staffNameProblem, teamProblem, workEmailProblem } from '../domain/permissions.ts'
 import type { Role, Team } from '../domain/types.ts'
 import { teamChoices, TEAM_TITLE } from '../lib/staffGroups.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
 
-/** The Team picker's options; `none` adds "No team yet" (sales people only). */
+/** The Department picker's options; groomers and sales people may have none yet, a department manager needs one. */
 export function TeamOptions({ role }: { role: Role }) {
   return (
     <>
-      {role === 'sales' && <option value="">No team yet</option>}
+      {role !== 'team_manager' && <option value="">No department yet</option>}
       {teamChoices(role).map((t) => (
         <option key={t} value={t}>
           {TEAM_TITLE[t]}
@@ -21,23 +21,26 @@ export function TeamOptions({ role }: { role: Role }) {
 }
 
 /**
- * The add form: a first name, a role (and a team for sales people and team managers) and a work email (everyone but the
- * admin has one). The new person is Not set up until they use a temporary password, so the form says where to make one.
+ * The add form: a first name, a role (and a department for groomers, sales people and department managers) and a work email
+ * (everyone but the admin has one). A department manager adds a groomer or a sales person into their own department: they
+ * pick which, and the department is fixed. The new person is Not set up until they use a temporary password, so the form says
+ * where to make one.
  */
 export default function AddPerson({ onCancel, onAdded }: { onCancel: () => void; onAdded: (notice: string) => void }) {
   const { state, act, busy, error } = useApp()
   const me = useMe()
   const [problem, setProblem] = useState<string | null>(null)
-  const [role, setRole] = useState<Role>('sales')
-  const hasTeam = role === 'sales' || role === 'team_manager'
+  const lead = me.role === 'team_manager'
+  const [role, setRole] = useState<Role>(lead ? 'groomer' : 'sales')
+  const hasTeam = role === 'groomer' || role === 'sales' || role === 'team_manager'
 
   async function add(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const form = e.currentTarget
     const data = new FormData(form)
-    const team = hasTeam ? ((String(data.get('team') ?? '') || null) as Team | null) : null
+    const team = lead ? me.team : hasTeam ? ((String(data.get('team') ?? '') || null) as Team | null) : null
     const draft = { name: String(data.get('name') ?? '').trim(), role, email: String(data.get('email') ?? '').trim().toLowerCase(), team }
-    const rule = staffNameProblem(draft.name) ?? workEmailProblem(draft.email) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state) ?? teamProblem(draft.role, team)
+    const rule = staffNameProblem(draft.name) ?? workEmailProblem(draft.email) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state) ?? addDepartmentProblem(me, team) ?? teamProblem(draft.role, team)
     setProblem(rule)
     if (rule) return
     let notice: string | null = null
@@ -82,10 +85,11 @@ export default function AddPerson({ onCancel, onAdded }: { onCancel: () => void;
             ))}
           </select>
         </label>
-        {hasTeam && (
+        {lead && me.team && <p className="text-sm text-ink-muted">They join your department: {TEAM_TITLE[me.team]}.</p>}
+        {hasTeam && !lead && (
           <label className="grid basis-40 gap-1">
-            <span className="label">Team</span>
-            {/* key: a team manager's list has no "No team yet", so the choice starts again when the role changes. */}
+            <span className="label">Department</span>
+            {/* key: a department manager's list has no "No department yet", so the choice starts again when the role changes. */}
             <select key={role} name="team" defaultValue={role === 'team_manager' ? 'used_cars' : ''} onChange={clear}>
               <TeamOptions role={role} />
             </select>
