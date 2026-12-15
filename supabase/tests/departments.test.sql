@@ -142,6 +142,24 @@ select is(pg_temp.as_(10, format('select public.claim_task(%L)', (select id from
   'ok', 'Kiz takes it');
 select is(pg_temp.as_(9, format('select public.set_staff_active(%L, false)', pg_temp.id(10))),
   'P0001: Kiz has a job in progress. Try again once it''s finished.', 'Tia can''t turn Kiz off mid-job');
+select is(pg_temp.as_(6, format('select public.set_staff_team(%L, %L)', pg_temp.id(10), 'new_cars')),
+  'P0001: Kiz has a job in progress. Try again once it''s finished.', 'L2: nor can Kiz leave the Service department mid-job');
+select is(pg_temp.who(10), 'Kiz sales service true', 'Kiz is still in Service');
+insert into public.tasks (type, details, created_by, assigned_to, status, started_at)
+values ('Other', 'L2 groomer job', pg_temp.id(6), pg_temp.id(2), 'in_progress', now());
+select is(pg_temp.as_(6, format('select public.set_staff_team(%L, %L)', pg_temp.id(2), 'service')), 'ok',
+  'a groomer mid-job can change department (groomers work Any groomer in every department)');
+select is(pg_temp.as_(6, format('select public.set_staff_team(%L, %L)', pg_temp.id(2), 'new_cars')), 'ok', 'and back');
+
+-- A department manager can't turn off a feedback reader's login (review L3); a branch manager still can.
+insert into private.feedback_readers (staff_id) values (pg_temp.id(5));
+select is(pg_temp.as_(12, format('select public.set_staff_active(%L, false)', pg_temp.id(5))),
+  '42501: This login is managed by KP Enterprise.', 'L3: Nate can''t turn off Sam, a feedback reader in his department');
+select is(pg_temp.who(5), 'Sam sales new_cars true', 'Sam is still on');
+select is(pg_temp.as_(6, format('select public.set_staff_active(%L, false)', pg_temp.id(5)))
+          || pg_temp.as_(6, format('select public.set_staff_active(%L, true)', pg_temp.id(5))), 'okok',
+  'a branch manager turns a reader off and on, as in feedback.test.sql');
+delete from private.feedback_readers where staff_id = pg_temp.id(5);
 
 -- 3. The sending department on every job. ------------------------------------------------------------------------------
 select has_column('public', 'tasks', 'sender_team', 'tasks has sender_team');

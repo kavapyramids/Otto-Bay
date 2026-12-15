@@ -195,18 +195,23 @@ update public.staff set active = true where id in (select id from who);
 select is(pg_temp.where_is('EMC099'), 'emc-yard/A1-1 needs_groom', 'none of those changed the car');
 select is(pg_temp.where_is('EMC096'), 'gone', 'or added one');
 
--- 5. Removing a car while a groomer is working on it: as today, the car goes and its job and history stay. ----------
+-- 5. Removing a car while a groomer is working on it: refused since Phase 36 (keep_job_cars in
+-- 20261223000100_jobs.sql). Once the job is over the car goes, and its job and history stay. --------------------------
 insert into public.cars (rego, make, colour) values ('EMC050', 'Toyota', 'White');
 insert into public.tasks (id, type, rego, created_by, assigned_to, status, started_at) values
   ('28170000-0000-4000-8000-0000000000b1', 'Groom car', 'EMC050', '28170000-0000-4000-8000-000000000002',
    '28170000-0000-4000-8000-000000000001', 'in_progress', now());
 insert into public.task_log (staff_id, action, task_id, rego) values
   ('28170000-0000-4000-8000-000000000001', 'claimed', '28170000-0000-4000-8000-0000000000b1', 'EMC050');
+select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.remove_car('EMC050')$$),
+  'P0001: EMC050 still has a job waiting. Finish or remove it first.', 'sales can''t remove a car that is on a job in progress');
+select is(pg_temp.where_is('EMC050'), 'unparked needs_groom', 'the car stays');
+update public.tasks set status = 'done', finished_at = now() where id = '28170000-0000-4000-8000-0000000000b1';
 select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.remove_car('EMC050')$$), 'ok',
-  'sales removes a car that is on a job in progress');
+  'once the job is over, sales removes the car');
 select is(pg_temp.where_is('EMC050'), 'gone', 'the car is gone');
 select is((select status::text || ' ' || rego from public.tasks where id = '28170000-0000-4000-8000-0000000000b1'),
-  'in_progress EMC050', 'the job stays, in progress, with its rego');
+  'done EMC050', 'the job stays, with its rego');
 select is((select count(*)::int from public.task_log where task_id = '28170000-0000-4000-8000-0000000000b1' and action = 'claimed'), 1,
   'and its history stays');
 

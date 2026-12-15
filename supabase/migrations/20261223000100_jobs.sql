@@ -11,7 +11,8 @@
 --    cars.away_note: where a car went that isn't a yard ("the panel shop"); cleared when the car gets a bay.
 -- 3. What a job does to its car's status (the table in the handoff): Groom sent makes a Ready car Needs groom, Service
 --    sent makes the car Needs service; finished unflagged, Groom makes it Ready (not while a Service job is open) and
---    Service makes it Needs groom; a flagged finish changes nothing; cancelling puts it back. Move car finished
+--    Service makes it Needs groom; a flagged finish changes nothing; cancelling the last open Groom or Service job puts
+--    back the status from before the first of them was sent, whatever order they are cancelled in. Move car finished
 --    unflagged moves the car (and the car to bring back) to the bay the driver picked, or to Another place.
 -- 4. The Service team is one queue: a job sent to it has no name on it until someone on the team takes it. Its people
 --    are active sales people and team managers in the service team, and the admin. A team manager may now be in the
@@ -139,14 +140,14 @@ create trigger cars_clear_away_note before insert or update on public.cars
   for each row when (new.yard_id is not null and new.away_note is not null)
   execute function private.clear_away_note();
 
--- A car can't be picked up while any job waits on it (the car to bring back included), and a car can't be removed
--- while a Move car job waits on it (Move car needs a car on the Cars list). Same words as mark_picked_up.
+-- A car can't be picked up or removed while any job waits on it or is in progress (the car to bring back included,
+-- jobs of the old types too), so a job never outlives its car. Same words as mark_picked_up.
 create function private.keep_job_cars() returns trigger
 language plpgsql set search_path = '' as $$
 begin
   if tg_op = 'UPDATE' and new.picked_up_at is null then return new; end if;
   if exists (select 1 from public.tasks t where t.status in ('queued', 'in_progress')
-             and (t.back_rego = old.rego or (t.rego = old.rego and (tg_op = 'UPDATE' or t.type = 'Move car')))) then
+             and (t.rego = old.rego or t.back_rego = old.rego)) then
     raise exception '% still has a job waiting. Finish or remove it first.', private.car_label(old.rego, old.registered);
   end if;
   return case when tg_op = 'DELETE' then old else new end;
@@ -156,13 +157,24 @@ create trigger cars_keep_job_cars before delete or update of picked_up_at on pub
   execute function private.keep_job_cars();
 
 -- Registering a stock car (edit_car) renames its key in tasks.rego; the car to bring back is renamed here, with the
--- same rule: only rows since the car was last added under that key.
+-- same rule: only rows since the car was last added under that key. A job already open under the new rego (sent while
+-- that rego wasn't on the Cars list) can't end up beside an open job of the same kind (job_car's rule, same words).
+-- edit_car holds the tasks lock while it registers, so no job is sent in between.
 create function private.rename_back_rego() returns trigger
 language plpgsql set search_path = '' as $$
 declare
   v_since timestamptz := coalesce((select max(at) from public.task_log where rego = old.rego and action = 'car_removed'),
                                   '-infinity');
+  v_type public.task_type;
 begin
+  select a.type into v_type from public.tasks a join public.tasks b on b.type = a.type
+  where a.status in ('queued', 'in_progress') and (a.rego = old.rego or a.back_rego = old.rego) and a.created_at > v_since
+    and b.status in ('queued', 'in_progress') and (b.rego = new.rego or b.back_rego = new.rego)
+  limit 1;
+  if found then
+    raise exception '% already has a % job waiting.', private.car_label(new.rego, new.registered),
+      case v_type when 'Groom car' then 'Groom' else v_type::text end using errcode = '22023';
+  end if;
   update public.tasks set back_rego = new.rego where back_rego = old.rego and created_at > v_since;
   return new;
 end $$;
@@ -384,12 +396,16 @@ begin
   end if;
 
   lock table public.tasks in row exclusive mode;
+  -- The two cars of a Move car job are locked in rego order, as move_on_finish and update_task lock them.
+  if j.back_rego < v_rego then perform private.job_car('Move car', j.back_rego, null); end if;
   c := private.job_car(p_type, v_rego, null);
-  -- ponytail: the two cars of a Move car job are locked in the order sent, so two jobs swapping the same pair at the
-  -- same moment can deadlock (one is refused with "Something went wrong"); lock in rego order if that ever matters.
-  if j.back_rego is not null then perform private.job_car('Move car', j.back_rego, null); end if;
+  if j.back_rego > v_rego then perform private.job_car('Move car', j.back_rego, null); end if;
   if c.rego is not null and p_type in ('Groom car', 'Service') then
-    j.status_before := c.status;
+    -- What a cancel puts back is the same for every open Groom or Service job on the car: the status from before the
+    -- first of them was sent (finish_task moves it on when one is finished). So the order they are cancelled in
+    -- doesn't matter.
+    j.status_before := coalesce((select o.status_before from public.tasks o where o.rego = c.rego
+      and o.type in ('Groom car', 'Service') and o.status in ('queued', 'in_progress') limit 1), c.status);
     v_status := case when p_type = 'Service' then 'needs_service'::public.car_status
                      when c.status = 'ready' then 'needs_groom'::public.car_status end;
   end if;
@@ -452,6 +468,7 @@ declare
   t public.tasks;
   j public.tasks;
   v_rego text := nullif(upper(trim(p_rego)), '');
+  v_car text;
 begin
   if me.role = 'groomer' then perform private.deny(); end if;
   if p_assigned_to is not null and coalesce(p_team, 'groomers') = 'groomers' then
@@ -468,15 +485,15 @@ begin
   if p_scheduled_for is distinct from t.scheduled_for then perform private.check_booked_day(p_scheduled_for); end if;
   j := private.job_fields(t.type, v_rego, p_team, p_assigned_to, p_fuel, p_work, p_move_to_yard, p_move_to_place,
     p_back_rego, p_back_to_yard, p_back_to_place);
-  if v_rego is distinct from t.rego then
-    if t.type in ('Groom car', 'Service') then
-      raise exception 'A Groom or Service job keeps its car. Cancel it and send a new one.' using errcode = '22023';
-    end if;
-    perform private.job_car(t.type, v_rego, p_task);
+  if v_rego is distinct from t.rego and t.type in ('Groom car', 'Service') then
+    raise exception 'A Groom or Service job keeps its car. Cancel it and send a new one.' using errcode = '22023';
   end if;
-  if j.back_rego is distinct from t.back_rego and j.back_rego is not null then
-    perform private.job_car('Move car', j.back_rego, p_task);
-  end if;
+  -- The cars that change are locked in rego order, as create_task and move_on_finish lock them.
+  for v_car in select k from unnest(array[case when v_rego is distinct from t.rego then v_rego end,
+                 case when j.back_rego is distinct from t.back_rego then j.back_rego end]) k
+               where k is not null order by k loop
+    perform private.job_car(case when v_car = v_rego then t.type else 'Move car' end, v_car, p_task);
+  end loop;
   update public.tasks
   set details = coalesce(trim(p_details), ''), rego = v_rego, priority = p_priority, start_by = p_start_by,
       done_by = p_done_by, assigned_to = p_assigned_to, scheduled_for = p_scheduled_for, team = j.team, fuel = j.fuel,
@@ -600,6 +617,13 @@ declare
 begin
   if not private.works_any(me) then perform private.deny(); end if;
   if v_fuel not in ('half', 'full') then raise exception 'Pick Half or Full.' using errcode = '22023'; end if;
+  -- Lock order, as cancel_task: tasks, then a Groom or Service job's car, then the jobs (this one and the car's other
+  -- open Groom or Service job), so a finish and a cancel on one car can't deadlock. Under the tasks lock a Groom or
+  -- Service job's car can't change (update_task refuses it, and edit_car waits for the lock).
+  lock table public.tasks in row exclusive mode;
+  select * into c from public.cars
+  where rego = (select rego from public.tasks where id = p_task and type in ('Groom car', 'Service'))
+  for no key update;
   update public.tasks
   set status = 'done', finished_at = now(), finish_note = nullif(trim(p_note), ''), flagged = coalesce(p_flagged, false),
       fuel = case when fuel is not null then coalesce(v_fuel, fuel) end
@@ -607,13 +631,24 @@ begin
   returning * into t;
   if not found then raise exception 'Only your job in progress can be finished.'; end if;
   insert into public.task_log (staff_id, action, task_id) values (me.id, 'finished', p_task);
-  if t.flagged or t.rego is null then return; end if;
+  if t.rego is null then return; end if;
   if t.type = 'Move car' then
-    perform private.move_on_finish(me.id, t, p_slot, p_back_slot);
+    if not t.flagged then perform private.move_on_finish(me.id, t, p_slot, p_back_slot); end if;
     return;
   end if;
   if t.type not in ('Groom car', 'Service') then return; end if;
-  select * into c from public.cars where rego = t.rego for no key update;
+  -- The car's other open Groom or Service job now puts back what this job alone leaves: Service done, Needs groom;
+  -- Groom done, Ready; flagged, what sending it made (Needs service, or Needs groom for a Groom on a Ready car).
+  if t.status_before is not null then
+    update public.tasks set status_before = case
+      when t.flagged and t.type = 'Service' then 'needs_service'::public.car_status
+      when t.flagged and t.status_before = 'ready' then 'needs_groom'::public.car_status
+      when t.flagged then t.status_before
+      when t.type = 'Service' then 'needs_groom'::public.car_status
+      else 'ready'::public.car_status end
+    where rego = t.rego and type in ('Groom car', 'Service') and status in ('queued', 'in_progress');
+  end if;
+  if t.flagged then return; end if;
   perform private.set_job_status(me.id, c, case
     when t.type = 'Service' then 'needs_groom'::public.car_status
     when exists (select 1 from public.tasks o where o.rego = t.rego and o.type = 'Service'
@@ -634,8 +669,9 @@ begin
 end $$;
 
 -- Cancel: as 20261203000100_admin_role.sql, and a Groom or Service job puts its car's status back: an open Service job
--- on the car wins (Needs service), then an open Groom job (Needs groom), else the status the car had when this job was
--- sent. Jobs from before this release saved no status, so cancelling them changes none.
+-- on the car wins (Needs service), then an open Groom job (Needs groom), else the status saved on the job (the same on
+-- every open Groom or Service job on the car; see create_task). Jobs from before this release saved no status, so
+-- cancelling them changes none.
 create or replace function public.cancel_task(p_task uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -643,7 +679,11 @@ declare
   t public.tasks;
   c public.cars;
 begin
+  -- finish_task's lock order: tasks, then the car, then the job.
   lock table public.tasks in row exclusive mode;
+  select * into c from public.cars
+  where rego = (select rego from public.tasks where id = p_task and type in ('Groom car', 'Service'))
+  for no key update;
   select * into t from public.tasks where id = p_task for update;
   if not found then raise exception 'Unknown task: %', p_task; end if;
   if t.status in ('done', 'cancelled') then raise exception 'This task is already over.'; end if;
@@ -653,7 +693,6 @@ begin
   update public.tasks set status = 'cancelled' where id = p_task;
   insert into public.task_log (staff_id, action, task_id) values (me.id, 'cancelled', p_task);
   if t.status_before is null or t.rego is null then return; end if;
-  select * into c from public.cars where rego = t.rego for no key update;
   perform private.set_job_status(me.id, c, case
     when exists (select 1 from public.tasks o where o.rego = t.rego and o.type = 'Service'
                  and o.status in ('queued', 'in_progress')) then 'needs_service'::public.car_status

@@ -12,7 +12,8 @@
 --    their sign-in and turn them off or on. They never change a role or move anyone between departments; only a
 --    branch manager, general manager or admin does (set_staff_team, update_staff), as before.
 -- 3. Turning a login off, or a role change, waits while the person has a job in progress: groomers as before, and now
---    the service department too (private.works_any).
+--    the service department too (private.works_any). So does a move into or out of Service that changes whether they
+--    work the Service queue.
 -- 4. Every job records the sender's department when it was sent (tasks.sender_team, null for a sender with none), and
 --    public.department_report(from, to) counts jobs by sending and receiving department for Reports.
 -- 5. The refusal "You can only change people in your own team." now says "department": unlock_sign_in, clear_pin,
@@ -182,6 +183,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   me public.staff := private.caller();
   t public.staff;
+  v_moved public.staff;
 begin
   if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
   perform private.lock_staff();
@@ -194,12 +196,21 @@ begin
     raise exception 'Only groomers, sales people and department managers have a department.';
   end if;
   perform private.check_team(t.role, p_team);
+  -- Moving into or out of Service changes whether they work the Service queue, so it waits for a job in progress, as
+  -- turning a login off does (check_staff_change). claim_task's lock on their row keeps a claim from slipping in.
+  v_moved := t;
+  v_moved.team := p_team;
+  if private.works_any(t) <> private.works_any(v_moved)
+     and exists (select 1 from public.tasks where status = 'in_progress' and assigned_to = t.id) then
+    raise exception '% has a job in progress. Try again once it''s finished.', t.name;
+  end if;
   update public.staff set team = p_team where id = p_staff;
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'staff_changed', p_staff);
 end $$;
 
 -- As 20261221000300_remove_reset_links.sql, open to a department manager (check_staff_change keeps them to their own
--- department's groomers and sales people).
+-- department's groomers and sales people). A department manager can't turn a feedback reader's login off or on (the
+-- reader-logins refusal of clear_pin and the others); a branch or general manager still can, as before.
 create or replace function public.set_staff_active(p_staff uuid, p_active boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -217,6 +228,9 @@ begin
   select * into t from public.staff where id = p_staff;
   if not found then raise exception 'Unknown staff member.'; end if;
   perform private.check_staff_change(me, t, t.role, p_active);
+  if me.role = 'team_manager' and exists (select 1 from private.feedback_readers r where r.staff_id = t.id) then
+    raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
+  end if;
   update public.staff set active = p_active where id = p_staff;
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'staff_changed', p_staff);
   if not p_active then
