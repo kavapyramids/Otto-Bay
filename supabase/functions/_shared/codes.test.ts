@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CODE_LENGTH, CODE_MINUTES, codeKey, emailChangeCodeEmail, emailChangeKey, emailTakenEmail, newSignInCode, oldEmailNotice, resetCodeEmail, signInCodeEmail } from './codes.ts'
+import { emailKey } from './password.ts'
+import { CODE_LENGTH, CODE_MINUTES, codeKey, emailChangeAddrKey, emailChangeCodeEmail, emailChangeKey, emailTakenEmail, newSignInCode, oldEmailNotice, resetCodeEmail, signInCodeEmail } from './codes.ts'
 
 describe('codeKey: each use of a code hashes in its own domain', () => {
   it('a sign-in code keeps the form it had before Phase 34, so codes sent before the release still work', () => {
@@ -9,6 +10,11 @@ describe('codeKey: each use of a code hashes in its own domain', () => {
   it('the same email and code give a different key for each use, so a reset code never signs in and back', () => {
     const keys = [codeKey('sign_in', 'r@yard.test', '01234567'), codeKey('reset', 'r@yard.test', '01234567'), emailChangeKey('r@yard.test', '01234567')]
     expect(new Set(keys).size).toBe(3)
+  })
+
+  it("an own-email change hashes the new address outside the 'email:' domain the address limits count", () => {
+    expect(emailChangeAddrKey(' Rosie@Yard.Test ')).toBe('email_change_addr:rosie@yard.test')
+    expect(emailChangeAddrKey('rosie@yard.test')).not.toBe(emailKey('rosie@yard.test'))
   })
 
   it('an own-email code is tied to the login', () => {

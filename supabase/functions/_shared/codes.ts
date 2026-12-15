@@ -31,6 +31,11 @@ export function newSignInCode(): string {
  */
 export const codeKey = (use: 'sign_in' | 'reset', email: string, code: string): string => `${use === 'sign_in' ? 'code' : 'reset'}:${email}:${code}`
 export const emailChangeKey = (staffId: string, code: string): string => `email_change:${staffId}:${code}`
+/**
+ * The text the new address's keyed hash is made from for an own-email change: its own domain, never emailKey's
+ * 'email:', so asking to take a colleague's address never counts toward that colleague's Forgot PIN and code limits.
+ */
+export const emailChangeAddrKey = (email: string): string => `email_change_addr:${email.trim().toLowerCase()}`
 
 type Email = { subject: string; text: string; html: string }
 const IGNORE = "If you didn't ask for this, ignore this email and tell Tracy or RJ."

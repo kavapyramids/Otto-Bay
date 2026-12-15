@@ -23,7 +23,7 @@ import { createClient } from '@supabase/supabase-js';
 // The function's own code, so every hash here is made exactly as forgot-pin makes it.
 import { keyedHash } from '../supabase/functions/_shared/guard.ts';
 import { CODE_LENGTH, CODE_WRONG } from '../supabase/functions/forgot-pin/logic.ts';
-import { codeKey, emailChangeKey } from '../supabase/functions/_shared/codes.ts';
+import { codeKey, emailChangeAddrKey, emailChangeKey } from '../supabase/functions/_shared/codes.ts';
 
 const status = spawnSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8' });
 if (status.status !== 0) {
@@ -299,7 +299,7 @@ try {
   const changeCode = newCode();
   const ask = async (email, code, pw = secret) => {
     const { data, error } = await admin.rpc('email_change_request', {
-      p_staff: rosa.id, p_secret: pw, p_new_email: email, p_email_hash: await emailHash(email),
+      p_staff: rosa.id, p_secret: pw, p_new_email: email, p_email_hash: await keyedHash(emailChangeAddrKey(email), service),
       p_code_hash: await keyedHash(emailChangeKey(rosa.id, code), service), p_ip_hash: await ipHash(freshIp()), p_ip_unknown: false,
     });
     if (error) throw new Error(`email_change_request (${error.code})`);

@@ -3,8 +3,9 @@
 -- docs/handoffs/phase-34.md). pgTAP, run against the local stack only (never live), all inside one transaction that is
 -- rolled back. Run with `supabase test db`, or:
 --   docker exec -i supabase_db_groomers-bay psql -U postgres -v ON_ERROR_STOP=1 -f - < supabase/tests/reset_and_own_email.test.sql
--- The hashes stand in for the Edge Functions' keyed hashes: 'eh:' plus the trimmed, lower-case email; codes are plain
--- labels (forgot-pin and manage-staff hash each kind of code in its own domain).
+-- The hashes stand in for the Edge Functions' keyed hashes: 'eh:' plus the trimmed, lower-case email ('ech:' for an
+-- own-email change's new address, which manage-staff hashes in its own domain); codes are plain labels (forgot-pin and
+-- manage-staff hash each kind of code in its own domain).
 begin;
 create extension if not exists pgtap with schema extensions;
 set search_path to extensions, public;
@@ -43,7 +44,7 @@ declare
   v text;
 begin
   select row(r.outcome, r.email, r.alarm)::text into v
-  from public.email_change_request(pg_temp.id(n), p_secret, p_email, 'eh:' || lower(trim(p_email)), p_code, p_ip, false) r;
+  from public.email_change_request(pg_temp.id(n), p_secret, p_email, 'ech:' || lower(trim(p_email)), p_code, p_ip, false) r;
   return v;
 exception when others then
   return sqlstate || ': ' || sqlerrm;
@@ -315,6 +316,17 @@ select is(pg_temp.count_as(n, $$select count(*)::int from public.task_log where 
   'a general manager and the admin read them all (' || n || ')')
 from unnest(array[1, 7]) n;
 select ok((select count(*) from public.task_log where action::text in ('password_reset', 'email_changed')) >= 4, 'and there are some to read');
+
+-- 7b. Asking to take a colleague's address never uses up their sign-in and reset codes (security review). Made here with
+-- the colleague's own 'eh:' hash, the worst case: private.code_request leaves email-change rows out of its counts.
+select is(row(r.outcome, r.email, r.alarm)::text, '(taken,pat@yard.test,f)', v.p || ' asks to take Pat''s address')
+from (values (1, 'gina'), (3, 'nate'), (18, 'rua')) v (n, p),
+     public.email_change_request(pg_temp.id(v.n), 'own-' || v.p, 'pat@yard.test', 'eh:pat@yard.test', 'ec-pat' || v.n, 'ip-x' || v.n, false) r;
+select is(pg_temp.reqs('pat@yard.test', 'ip-p1', 'sc-p1'), '(send,pat@yard.test,f)', 'Pat still gets a sign-in code');
+select is(pg_temp.reqr('pat@yard.test', 'ip-p1', 'rc-p1'), '(send,pat@yard.test,f)', 'and a reset code');
+select is(pg_temp.reqs('pat@yard.test', 'ip-p1', 'sc-p2'), '(send,pat@yard.test,f)', 'and another sign-in code: her own 3 an hour are hers');
+select is((select count(*)::int from private.pin_reset_requests where email_hash = 'eh:pat@yard.test' and ip_hash like 'email_change:%' and outcome = 'send'), 3,
+  'each taken notice is counted as a send, in the email-change domain');
 
 -- 8. The shop's 50 emails a day hold for own-email codes too --------------------------------------------------------------
 insert into private.pin_reset_requests (ip_hash, email_hash, outcome)

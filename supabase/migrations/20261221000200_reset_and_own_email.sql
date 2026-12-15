@@ -48,7 +48,9 @@ alter table private.sign_in_codes add column purpose text not null default 'sign
   constraint sign_in_codes_purpose check (purpose in ('sign_in', 'reset'));
 
 -- The body of 20261204000000_email_sign_in_code.sql's sign_in_code_request, with the purpose stored. Its comment there
--- holds for both purposes: the same outcomes, limits, locks and rows; the same eligibility (an active login with this
+-- holds for both purposes: the same outcomes, limits, locks and rows (except that the own-email change's rows, ip_hash
+-- 'email_change:<id>', never count toward an address's limits here, so asking to take a colleague's address can't use
+-- up their sign-in and reset codes; manage-staff also hashes those addresses in their own domain); the same eligibility (an active login with this
 -- work email, not the admin, not deleted or banned, and not an email they set themselves in the last 24 hours); and a
 -- live code for this email asked from another address blocks a new one, whichever purpose either has.
 create function private.code_request(p_purpose text, p_email text, p_email_hash text, p_ip_hash text, p_ip_unknown boolean,
@@ -66,8 +68,10 @@ begin
   perform pg_advisory_xact_lock(hashtextextended('pin_reset:ip:' || p_ip_hash, 0));
   perform pg_advisory_xact_lock(hashtextextended('pin_reset:email:' || p_email_hash, 0));
   delete from private.pin_reset_requests where at < now() - interval '1 day';
-  if (select count(*) from private.pin_reset_requests r where r.email_hash = p_email_hash and r.at > now() - interval '1 hour') >= 3
-     or ((select count(*) from private.pin_reset_requests r where r.email_hash = p_email_hash and r.outcome = 'send') >= 3
+  if (select count(*) from private.pin_reset_requests r
+      where r.email_hash = p_email_hash and r.ip_hash not like 'email_change:%' and r.at > now() - interval '1 hour') >= 3
+     or ((select count(*) from private.pin_reset_requests r
+          where r.email_hash = p_email_hash and r.ip_hash not like 'email_change:%' and r.outcome = 'send') >= 3
          and not private.ip_trusted(p_ip_hash, p_ip_unknown))
      or (select count(*) from private.pin_reset_requests r where r.ip_hash = p_ip_hash and r.at > now() - interval '15 minutes')
         >= (case when coalesce(p_ip_unknown, true) then 3 else 5 end) then
@@ -362,8 +366,10 @@ end $$;
 -- 4. Own work email. -------------------------------------------------------------------------------------------------
 -- At most one pending change a person: the new address (clean, as staff_emails holds it), the keyed hash of the code
 -- sent there, when it runs out (10 minutes) and its wrong tries (the 3rd deletes it). The budgets are counted in
--- private.pin_reset_requests (so every email sent is inside the shop's 50 a day) with ip_hash 'email_change:<id>':
--- never a real address hash, so these rows never use up an address's own limits.
+-- private.pin_reset_requests (so every email sent is inside the shop's 50 a day) with ip_hash 'email_change:<id>' (never
+-- a real address hash) and email_hash the new address's keyed hash in its own domain (manage-staff hashes
+-- 'email_change_addr:' and the address, never 'email:'), so these rows never use up an address's own limits for
+-- Forgot PIN links or sign-in and reset codes (and private.code_request leaves them out as well).
 create table private.email_changes (
   staff_id uuid primary key references public.staff (id) on delete cascade,
   new_email text not null,
@@ -377,7 +383,7 @@ revoke all on private.email_changes from public, anon, authenticated, service_ro
 
 -- Ask for a code to the new address (Profile; manage-staff email_change_send, which has checked the caller's token and
 -- that its session is live). p_secret is their current password's peppered secret; p_email_hash and p_code_hash are
--- the keyed hashes of the new address and of the code. Refused with words: the admin (no email), anyone with no
+-- the keyed hashes of the new address (in the 'email_change_addr:' domain, never the 'email:' one) and of the code. Refused with words: the admin (no email), anyone with no
 -- password of their own, a new address that isn't one, or the one they have. Outcome, with the clean new address and
 -- the shop alarm:
 --   'too_many' / 'wrong': from private.password_check (the 'staff:<id>' limits and their password, as Change
@@ -385,8 +391,9 @@ revoke all on private.email_changes from public, anon, authenticated, service_ro
 --   'busy': 3 asked in the last hour or 5 in the last day by this person, or 3 in the last day for this new address.
 --     Not counted;
 --   'capped': the shop's 50 emails a day are used. Counted; nothing stored or sent. alarm on the first of the day;
---   'taken': the address is someone else's. Counted; nothing stored; manage-staff emails that address that nothing
---     was changed, and its reply is the same as for 'send';
+--   'taken': the address is someone else's. Counted as a 'send' (manage-staff really does email that address that
+--     nothing was changed, so it is inside the shop's 50 a day and the 3 a day for that address, in the email-change
+--     domain only); nothing stored; manage-staff's reply is the same as for 'send';
 --   'send': counted; the code (10 minutes) replaces any pending change of theirs.
 create function public.email_change_request(p_staff uuid, p_secret text, p_new_email text, p_email_hash text,
   p_code_hash text, p_ip_hash text, p_ip_unknown boolean)

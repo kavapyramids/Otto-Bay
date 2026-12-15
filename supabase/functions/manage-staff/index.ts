@@ -31,7 +31,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { serverPasswordProblem } from '../_shared/common-passwords.ts'
 import { emailKey, newTempPassword, passwordSecret } from '../_shared/password.ts'
-import { CODE_WRONG, emailChangeCodeEmail, emailChangeKey, emailTakenEmail, newSignInCode, oldEmailNotice } from '../_shared/codes.ts'
+import { CODE_WRONG, emailChangeAddrKey, emailChangeCodeEmail, emailChangeKey, emailTakenEmail, newSignInCode, oldEmailNotice } from '../_shared/codes.ts'
 import { emailSetUp, sendEmail } from '../_shared/email.ts'
 import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type Team, type TempKind } from './logic.ts'
 
@@ -305,7 +305,8 @@ async function emailChangeSend(admin: SupabaseClient, req: Request, staffId: str
     p_staff: staffId,
     p_secret: await passwordSecret(password, pepper),
     p_new_email: newEmail,
-    p_email_hash: await keyedHash(emailKey(newEmail), adminKey),
+    // Its own domain, so asking for a colleague's address never uses up their Forgot PIN and code limits.
+    p_email_hash: await keyedHash(emailChangeAddrKey(newEmail), adminKey),
     p_code_hash: await keyedHash(emailChangeKey(staffId, code), adminKey),
     ...address,
   })

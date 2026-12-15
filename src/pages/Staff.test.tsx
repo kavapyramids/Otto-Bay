@@ -243,11 +243,11 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
   })
 
   it('a refused Reset password closes the question and puts focus back on the name', async () => {
-    renderPage(<Staff />, notYet([], { makeTempPassword: async () => Promise.reject(new Error('Rosie has no password of their own to reset. Use Make temporary password.')) }))
+    renderPage(<Staff />, notYet([], { removePassword: async () => Promise.reject(new Error('Rosie has no password of their own to reset.')) }))
     await manage('Rosie')
     await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
     await instant().click(await screen.findByRole('button', { name: 'Reset password' }))
-    expect(await screen.findByText('Rosie has no password of their own to reset. Use Make temporary password.')).toBeTruthy()
+    expect(await screen.findByText('Rosie has no password of their own to reset.')).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Rosie'))
   })
