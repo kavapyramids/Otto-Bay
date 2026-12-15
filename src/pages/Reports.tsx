@@ -1,6 +1,6 @@
 import { format } from 'date-fns'
 import { Flag } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Navigate } from 'react-router'
 import HoursChart from '../components/charts/HoursChart.tsx'
 import LinesChart from '../components/charts/LinesChart.tsx'
@@ -11,9 +11,12 @@ import { PANEL_SERIES_COLOUR, SERIES_COLOUR } from '../components/charts/chartKi
 import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { RegoPlate } from '../components/TaskCard.tsx'
+import { addDays } from '../domain/calendar.ts'
+import { DEPARTMENT_NAME, departmentTable, type DepartmentCount } from '../domain/departments.ts'
 import { can } from '../domain/permissions.ts'
 import { beforeWords, buildReport, hourWords, RANGE_LABELS, reportGroomers, type GroomerRow, type Report, type ReportRange } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
+import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { inYard } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -131,6 +134,7 @@ export default function Reports() {
         <GroomerTable rows={r.groomers} />
         <Problems r={r} range={range} />
       </div>
+      <DepartmentJobs />
     </div>
   )
 }
@@ -305,6 +309,107 @@ function Problems({ r, range }: { r: Report; range: ReportRange }) {
         </ul>
       ) : (
         <p className="text-sm text-ink-muted">No problems flagged.</p>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Jobs between departments (Phase 36): for the days picked, how many jobs each sending department sent to each receiving one
+ * (cancelled ones left out). Read from the store's departmentReport; its refusals are shown as it words them. A job still in the
+ * Any groomer list has no receiving department yet.
+ */
+function DepartmentJobs() {
+  const { store, now } = useApp()
+  const me = useMe()
+  const [from, setFrom] = useState(() => addDays(yardDate(now), -6))
+  const [to, setTo] = useState(() => yardDate(now))
+  const [counts, setCounts] = useState<DepartmentCount[] | null>(null)
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    if (!from || !to) return
+    let current = true
+    store
+      .departmentReport(me.id, from, to)
+      .then((c) => current && (setCounts(c), setProblem(null)))
+      .catch((e: unknown) => current && (setCounts(null), setProblem(e instanceof Error ? e.message : 'Something went wrong. Try again.')))
+    return () => {
+      current = false
+    }
+  }, [store, me.id, from, to])
+  const table = counts ? departmentTable(counts) : null
+  const th = 'px-2 py-2.5 text-left font-semibold max-sm:px-1.5'
+  const td = 'border-t border-line px-2 py-2.5 tabular-nums max-sm:px-1.5'
+  const name = (t: keyof typeof DEPARTMENT_NAME | null, receiving = false) => (t ? DEPARTMENT_NAME[t] : receiving ? 'Any groomer' : 'No department')
+  return (
+    <section aria-labelledby="departments-h" className={CARD}>
+      <h2 id="departments-h" className="font-display text-lg font-semibold">
+        Jobs between departments
+      </h2>
+      <p className="mt-1 mb-3 text-[13px] text-ink-muted">Jobs sent on these days, by the department that sent them and the department that did or took them.</p>
+      <div className="mb-3 flex flex-wrap gap-3">
+        <label className="grid gap-1">
+          <span className="label">From</span>
+          <input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        </label>
+        <label className="grid gap-1">
+          <span className="label">To</span>
+          <input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+        </label>
+      </div>
+      {problem && (
+        <p role="alert" className="font-semibold text-alert">
+          {problem}
+        </p>
+      )}
+      {table && !table.rows.length && <p className="text-sm text-ink-muted">No jobs were sent on these days.</p>}
+      {table && table.rows.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse text-sm">
+            <caption className="sr-only">Jobs by sending department (rows) and receiving department (columns)</caption>
+            <thead className="text-[12.5px] text-ink-muted">
+              <tr>
+                <th scope="col" className={th}>
+                  Sent by
+                </th>
+                {table.columns.map((c) => (
+                  <th key={c ?? 'none'} scope="col" className={th}>
+                    {name(c, true)}
+                  </th>
+                ))}
+                <th scope="col" className={th}>
+                  All
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {table.rows.map((r) => (
+                <tr key={r.sender ?? 'none'}>
+                  <th scope="row" className={`${td} text-left font-semibold`}>
+                    {name(r.sender)}
+                  </th>
+                  {r.cells.map((n, i) => (
+                    <td key={i} className={td}>
+                      {n}
+                    </td>
+                  ))}
+                  <td className={`${td} font-semibold`}>{r.total}</td>
+                </tr>
+              ))}
+              <tr>
+                <th scope="row" className={`${td} text-left font-semibold`}>
+                  All
+                </th>
+                {table.columnTotals.map((n, i) => (
+                  <td key={i} className={`${td} font-semibold`}>
+                    {n}
+                  </td>
+                ))}
+                <td className={`${td} font-semibold`}>{table.total}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       )}
     </section>
   )

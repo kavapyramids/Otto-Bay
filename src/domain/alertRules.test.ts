@@ -141,6 +141,22 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
     expect(heard(entry('eyad', 'finished'), flagged)).toEqual({ rosie: text, tracy: text, rj: text })
   })
 
+  it('the new job types read as the mock-up words: the car, Stock for a stock car, and where a Move car goes (Phase 36)', () => {
+    const svc = { ...job, type: 'Service', rego: 'KPZ516', priority: 'high', startBy: '2026-11-23T21:30:00Z', team: 'service', createdBy: 'tracy' } as Task
+    // Who hears a Service team job is the Edge Function's call; the words are the same for any groomer.
+    expect(heard(entry('tracy', 'created'), input([{ ...svc, team: 'groomers', assignedTo: 'eyad' } as Task])).eyad).toBe('Urgent job from Tracy: Service KPZ516, start by 10:30 am')
+    const move = { ...job, type: 'Move car', rego: 'KPZ482', moveTo: 'Moorhouse', assignedTo: 'eyad', startBy: '2026-11-23T22:00:00Z' } as Task
+    expect(heard(entry('rosie', 'created'), input([move])).eyad).toBe('New job from Rosie: Move car KPZ482 to Moorhouse, start by 11:00 am')
+    const stock = { ...move, rego: '40217', stock: true, moveTo: 'the panel shop', startBy: null, assignedTo: 'eyad' } as Task
+    expect(heard(entry('tracy', 'created'), input([stock])).eyad).toBe('New job from Tracy: Move car Stock 40217 to the panel shop')
+    expect(heard(entry('eyad', 'finished'), input([{ ...job, type: 'Fill tank', rego: 'GHT208', status: 'done' }])).rosie).toBe('Eyad finished Fill tank GHT208')
+  })
+
+  it('a flagged Move car says the car has not moved', () => {
+    const flagged = input([{ ...job, type: 'Move car', rego: 'KPZ482', status: 'done', flagged: true, finishNote: 'car was not in its bay' }])
+    expect(heard(entry('eyad', 'finished'), flagged).tracy).toBe('Eyad flagged KPZ482: car was not in its bay. The car has not moved.')
+  })
+
   it('other actions tell nobody', () => {
     for (const action of ['cancelled', 'sorted_myself', 'car_saved', 'photo_added', 'photo_removed']) expect(heard(entry('rosie', action), input([job]))).toEqual({})
   })

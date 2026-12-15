@@ -32,6 +32,10 @@ export interface AlertTask extends QueueTask {
   rego: string | null
   flagged: boolean
   finishNote: string | null
+  /** Phase 36: a Move car job's destination in words ("Moorhouse", "the panel shop"), for the title. The caller reads it; missing leaves the title without it. */
+  moveTo?: string | null
+  /** Phase 36: the car has no rego yet, so its key is a stock number and reads "Stock 40217". */
+  stock?: boolean
 }
 
 export interface AlertStaff {
@@ -273,7 +277,8 @@ export function alertRows(role: string): AlertRow[] {
   return boss ? [...asker, row('flagged', 'A job is flagged', null, 'email_flagged')] : asker
 }
 
-const title = (t: AlertTask) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
+/** "Service KPZ516", "Move car KPZ482 to Moorhouse", "Move car Stock 40217 to the panel shop" (Phase 36: the title carries the car and where it is going). */
+const title = (t: AlertTask) => `${t.type}${t.rego ? ` ${t.stock ? 'Stock ' : ''}${t.rego}` : ''}${t.type === 'Move car' && t.moveTo ? ` to ${t.moveTo}` : ''}`
 /** Tracy and RJ, and KP's admin login (Phase 13), which is treated like the office for alerts. */
 const isBoss = (s: Pick<AlertStaff, 'role'>) => s.role === 'manager' || s.role === 'gm' || s.role === 'admin'
 /** Who hears every car moved, whoever moved it: the bosses and, since Phase 34, team managers. */
@@ -334,7 +339,8 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   }
   // Your own job flagged is an update on a job you asked for; anyone else's is under "A job is flagged".
   if (e.action === 'finished' && task.flagged && (mine || isBoss(me))) {
-    return say(mine ? 'my_requests' : 'flagged', `${actor} flagged ${task.rego ?? task.type}${task.finishNote ? `: ${task.finishNote}` : ''}`)
+    // A flagged Move car leaves the car where it was, and the line says so.
+    return say(mine ? 'my_requests' : 'flagged', `${actor} flagged ${task.rego ? `${task.stock ? 'Stock ' : ''}${task.rego}` : task.type}${task.finishNote ? `: ${task.finishNote}` : ''}${task.type === 'Move car' ? `. The car has not moved.` : ''}`)
   }
   // A groom that made the car Ready is one alert, "GBA202 is ready", never also "Eyad finished ...".
   if (e.action === 'finished' && mine && task.type === 'Groom car' && task.rego && input.carTurnedReady) return say('car_ready', `${label(task.rego)} is ready`)

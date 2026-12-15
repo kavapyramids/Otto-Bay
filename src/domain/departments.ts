@@ -43,3 +43,26 @@ export function departmentReport(tasks: Task[], staff: Staff[], from: string, to
   const rank = (t: Team | null) => ORDER.indexOf(t)
   return [...counts.values()].sort((a, b) => rank(a.senderTeam) - rank(b.senderTeam) || rank(a.receiverTeam) - rank(b.receiverTeam))
 }
+
+/** The departments by name, as people read them (the Staff page, Reports). */
+export const DEPARTMENT_NAME: Record<Team, string> = { new_cars: 'New cars', used_cars: 'Used cars', service: 'Service', groomers: 'Groomers' }
+
+/** Sending department by receiving department, with totals; only the departments that appear get a row or a column. */
+export interface DepartmentTable {
+  columns: (Team | null)[]
+  rows: { sender: Team | null; cells: number[]; total: number }[]
+  /** Jobs in the whole table, and per column. */
+  total: number
+  columnTotals: number[]
+}
+
+/** The Reports table from `departmentReport`'s counts. */
+export function departmentTable(counts: DepartmentCount[]): DepartmentTable {
+  const present = (pick: (c: DepartmentCount) => Team | null) => ORDER.filter((t) => counts.some((c) => pick(c) === t))
+  const columns = present((c) => c.receiverTeam)
+  const rows = present((c) => c.senderTeam).map((sender) => {
+    const cells = columns.map((col) => counts.filter((c) => c.senderTeam === sender && c.receiverTeam === col).reduce((n, c) => n + c.jobs, 0))
+    return { sender, cells, total: cells.reduce((a, b) => a + b, 0) }
+  })
+  return { columns, rows, total: rows.reduce((n, r) => n + r.total, 0), columnTotals: columns.map((_, i) => rows.reduce((n, r) => n + r.cells[i], 0)) }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { departmentRangeProblem, departmentReport, receiverTeam } from './departments.ts'
+import { departmentRangeProblem, departmentReport, departmentTable, receiverTeam } from './departments.ts'
 import type { Staff, Task, Team } from './types.ts'
 
 /** Phase 36: the same counts and words as public.department_report (departments.test.sql). */
@@ -54,5 +54,25 @@ describe('departmentRangeProblem', () => {
     expect(departmentRangeProblem('2026-12-16', '2026-12-15')).toBe('Pick a first day on or before the last day.')
     expect(departmentRangeProblem('2025-12-01', '2026-12-16')).toBe('Pick a year or less.')
     expect(departmentRangeProblem('2025-12-16', '2026-12-17')).toBeNull()
+  })
+})
+
+describe('departmentTable (Reports, Phase 36)', () => {
+  it('lays the counts out by sending row and receiving column, with totals, leaving out departments that do not appear', () => {
+    const t = departmentTable([
+      { senderTeam: 'new_cars', receiverTeam: 'service', jobs: 2 },
+      { senderTeam: 'new_cars', receiverTeam: null, jobs: 3 },
+      { senderTeam: null, receiverTeam: 'service', jobs: 1 },
+    ])
+    expect(t.columns).toEqual(['service', null])
+    expect(t.rows).toEqual([
+      { sender: 'new_cars', cells: [2, 3], total: 5 },
+      { sender: null, cells: [1, 0], total: 1 },
+    ])
+    expect([t.total, t.columnTotals]).toEqual([6, [3, 3]])
+  })
+
+  it('is empty for no jobs', () => {
+    expect(departmentTable([])).toEqual({ columns: [], rows: [], total: 0, columnTotals: [] })
   })
 })
