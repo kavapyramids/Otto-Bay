@@ -7,26 +7,41 @@ async function signInAs(page: Page, name: string) {
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
-test('a used-car manager sees only their own team and cannot add or turn anyone off', async ({ page }) => {
+test('a department manager sees only their own department, adds into it, and cannot turn anyone off', async ({ page }) => {
   await page.goto('/?mia')
   await signInAs(page, 'Mia')
   await openTab(page, 'Staff')
-  await expect(page.getByRole('heading', { name: 'Your team: Used cars' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your department: Used cars' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Manage Rosie' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Manage Jean' })).toBeVisible()
   for (const other of ['Martin', 'Kiz', 'Eyad', 'Tracy']) await expect(page.getByText(other, { exact: true })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add a person' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Manage Mia' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Manage Rosie' }).click()
   await expect(page.getByRole('button', { name: "Reset Rosie's PIN" })).toBeVisible()
   await expect(page.getByRole('button', { name: /^(Turn off|Hide) Rosie/ })).toHaveCount(0)
 })
 
-test('the manager sees everyone under team headings', async ({ page }) => {
+test('a department manager adds a groomer into their own department, with no department to pick', async ({ page }) => {
+  await page.goto('/?mia')
+  await signInAs(page, 'Mia')
+  await openTab(page, 'Staff')
+  await page.getByRole('button', { name: 'Add a person' }).click()
+  const form = page.getByRole('dialog', { name: 'Add a person' })
+  await expect(form.getByLabel('Department')).toHaveCount(0)
+  await expect(form.getByText('They join your department: Used cars.')).toBeVisible()
+  await form.getByLabel('Role').selectOption('groomer')
+  await form.getByLabel('First name').fill('Zed')
+  await form.getByLabel('Work email').fill('zed@example.com')
+  await form.getByRole('button', { name: 'Add', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'Manage Zed' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Your department: Used cars' })).toBeVisible()
+})
+
+test('the manager sees everyone under department headings', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'RJ')
   await openTab(page, 'Staff')
-  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Used cars', 'New cars', 'Service team', 'Groomers', 'Managers'])
+  await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Used cars', 'New cars', 'Service', 'No department yet', 'Managers'])
 })
 
 // Not a check: `PHASE34_SHOTS=docs/handoffs/screens/phase-34 npx playwright test teams` writes the Staff page pictures.

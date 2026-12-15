@@ -84,7 +84,7 @@ describe('the admin on the Staff page', () => {
     renderPage(<Staff />, withAdmin('karlos'))
     await openAdd()
     const role = await screen.findByLabelText('Role')
-    expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales', 'Team manager', 'Branch manager', 'General manager'])
+    expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales', 'Department manager', 'Branch manager', 'General manager'])
   })
 })
 
