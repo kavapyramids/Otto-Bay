@@ -116,7 +116,7 @@ describe('Settings alert switches', () => {
     show('eyad', { store: { setAlertSetting } })
     await screen.findAllByRole('switch')
     await userEvent.setup().click(sw('New job for me, Phone'))
-    expect(setAlertSetting).toHaveBeenCalledWith('eyad', 'push_new_job', false)
+    expect(setAlertSetting).toHaveBeenCalledWith('eyad', 'push_new_job', false, 'groomer')
     expect(await screen.findByText('New job for me: Phone is off.')).toBeTruthy()
     expect(sw('New job for me, Phone').checked).toBe(false)
     expect(told).toHaveBeenCalledOnce()
@@ -128,7 +128,7 @@ describe('Settings alert switches', () => {
     show('tracy', { profile: { ...PROFILE, workEmail: 'tracy@example.com' }, store: { setAlertSetting } })
     await screen.findAllByRole('switch')
     await userEvent.setup().click(sw('A car was moved to a bay, Email'))
-    expect(setAlertSetting).toHaveBeenCalledWith('tracy', 'email_car_moved', true)
+    expect(setAlertSetting).toHaveBeenCalledWith('tracy', 'email_car_moved', true, 'manager')
     expect(await screen.findByText('A car was moved to a bay: Email is on.')).toBeTruthy()
   })
 
@@ -137,7 +137,7 @@ describe('Settings alert switches', () => {
     show('rosie', { profile: { ...PROFILE, workEmail: 'rosie@example.com' }, store: { setEmailReadyAlerts } })
     await screen.findAllByRole('switch')
     await userEvent.setup().click(sw('Car is ready, Email'))
-    expect(setEmailReadyAlerts).toHaveBeenCalledWith('rosie', true)
+    expect(setEmailReadyAlerts).toHaveBeenCalledWith('rosie', true, 'sales')
     expect(await screen.findByText('Car is ready: Email is on.')).toBeTruthy()
   })
 
