@@ -100,6 +100,12 @@ export function canSetCarStatus(_staff: Staff, _status: CarStatus): boolean {
   return true
 }
 
+/**
+ * Sold and Unavailable are set by sales and the manager roles only, never a groomer (Phase 35). Same rule as set_car_flag in the
+ * database. Marking a sold car picked up is open to everyone (mark_picked_up), so it has no rule here.
+ */
+export const canSetCarFlag = (staff: Pick<Staff, 'role'>): boolean => staff.role !== 'groomer'
+
 /** Anyone can cancel their own queued task; Tracy (manager) and RJ (GM) can cancel any unfinished task. */
 export function canCancel(staff: Staff, task: Task): boolean {
   if (isBoss(staff)) return task.status === 'queued' || task.status === 'in_progress'

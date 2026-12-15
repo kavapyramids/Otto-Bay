@@ -8,13 +8,17 @@ export const tidyRego = (text: string): string => text.toUpperCase().replace(/[^
 
 const RESULT_LIMIT = 8
 
-/** Cars whose rego contains the search. Ones that start with it come first, then A to Z. */
+/**
+ * Cars whose rego or stock number contains the search (a stock car's key is its stock number, so that is its rego too).
+ * Ones that start with it come first, then A to Z.
+ */
 export function findCars(cars: Car[], query: string, limit = RESULT_LIMIT): Car[] {
   const q = tidyRego(query)
   if (!q) return []
+  const starts = (c: Car) => Number(c.rego.startsWith(q) || !!c.stockNo?.startsWith(q))
   return cars
-    .filter((c) => c.rego.includes(q))
-    .sort((a, b) => Number(b.rego.startsWith(q)) - Number(a.rego.startsWith(q)) || a.rego.localeCompare(b.rego))
+    .filter((c) => c.rego.includes(q) || !!c.stockNo?.includes(q))
+    .sort((a, b) => starts(b) - starts(a) || a.rego.localeCompare(b.rego))
     .slice(0, limit)
 }
 

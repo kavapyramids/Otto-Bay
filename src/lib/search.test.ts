@@ -19,6 +19,14 @@ describe('rego search (handoff Phase 5, task 3)', () => {
     expect(findCars(CARS, 'GB', 4)).toHaveLength(4)
   })
 
+  it('finds a car by its stock number too, a stock car (key is the number) or a registered car that kept it (Phase 35)', () => {
+    const stock = { ...CARS[0], rego: '40217', registered: false, stockNo: '40217' }
+    const kept = { ...CARS[1], stockNo: '51234' }
+    expect(findCars([...CARS, stock, kept], '4021').map((c) => c.rego)).toEqual(['40217'])
+    expect(findCars([...CARS, stock, kept], 'stock 5123').map((c) => c.rego)).toEqual([])
+    expect(findCars([...CARS, stock, kept], '5123').map((c) => c.rego)).toEqual([kept.rego])
+  })
+
   it('finds nothing for an empty search or no match', () => {
     expect(regos('')).toEqual([])
     expect(regos(' - ')).toEqual([])

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { draftOf } from '../data/store.ts'
 import type { Car, Slot } from '../domain/types.ts'
 import { findCars, tidyRego } from '../lib/search.ts'
 import { bayLabel, bayTitle, carPlace } from '../lib/slots.ts'
@@ -36,7 +37,7 @@ export function BayChoice({ mode, onChange }: { mode: 'new' | 'move'; onChange: 
 }
 
 /**
- * "Move a car here": every car on the board, searchable by rego, then a plain confirm line. Saves through the same saveCar call as the
+ * "Move a car here": every car on the board, searchable by rego, then a plain confirm line. Saves through the same editCar call as the
  * Bay box on a car's own form, with only its yard and bay changed (the store and save_car keep the status, and the rules are theirs).
  */
 export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
@@ -70,8 +71,8 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
       setGone(true)
       return setPicked(null)
     }
-    const next: Car = { ...current, yardId: slot.yardId, slot: slot.code }
-    if (await act((store) => store.saveCar(me.id, next, false))) onMoved()
+    const draft = { ...draftOf(current), yardId: slot.yardId, slot: slot.code }
+    if (await act((store) => store.editCar(me.id, current.rego, draft))) onMoved()
   }
 
   const heading = (

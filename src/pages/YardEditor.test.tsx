@@ -19,7 +19,7 @@ const save = vi.fn()
 
 async function setup(who: string, at = '/yards/edit?yard=moorhouse', reload?: (saved: YardLayout, state: AppState) => AppState) {
   save.mockReset()
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [] }
+  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], goneCars: [], colours: [] }
   const store = { load: async () => state, subscribe: () => () => {}, saveYardLayout: async (id: string, layout: YardLayout) => (save(id, layout), reload ? reload(layout, state) : state) } as unknown as DataStore
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store, auth }

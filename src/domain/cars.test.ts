@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { STATUS_ORDER, bayCountLine, canMarkCleaned, carGroups, readyAfterFinish, shownStatus, yardGlance } from './cars.ts'
+import { STATUS_ORDER, bayCountLine, canMarkCleaned, carGroups, carLabel, readyAfterFinish, shownStatus, splitCars, yardGlance } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
@@ -17,27 +17,35 @@ describe('car status (handoff Phase 5, task 2)', () => {
     expect(shownStatus(car({ status: 'ready' }), [{ ...groom, rego: 'GBA101' }])).toBe('ready')
   })
 
-  it('finishing a Groom job makes the car Ready, unless it was flagged or the car is sold or already ready', () => {
+  it('shows the Sold and Unavailable flags as Sold and On hold on the map, Being groomed beating both (Phase 35)', () => {
+    const groom = makeTask({ rego: 'GBA202', status: 'in_progress' })
+    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z' }), [])).toBe('sold')
+    expect(shownStatus(car({ unavailable: true }), [])).toBe('on_hold')
+    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z', unavailable: true, status: 'ready' }), [])).toBe('sold')
+    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z' }), [groom])).toBe('being_groomed')
+  })
+
+  it('finishing a Groom job makes the car Ready, sold or not, unless it was flagged, already ready or picked up (Phase 35)', () => {
     const done = makeTask({ rego: 'GBA202', status: 'done' })
     expect(readyAfterFinish(done, car())).toBe(true)
-    expect(readyAfterFinish(done, car({ status: 'on_hold' }))).toBe(true)
+    expect(readyAfterFinish(done, car({ unavailable: true }))).toBe(true)
+    expect(readyAfterFinish(done, car({ soldAt: '2026-12-01T00:00:00Z' }))).toBe(true)
+    expect(readyAfterFinish(done, car({ pickedUpAt: '2026-12-02T00:00:00Z' }))).toBe(false)
     expect(readyAfterFinish({ ...done, flagged: true }, car())).toBe(false)
-    expect(readyAfterFinish(done, car({ status: 'sold' }))).toBe(false)
     expect(readyAfterFinish(done, car({ status: 'ready' }))).toBe(false)
     expect(readyAfterFinish({ ...done, type: 'Airport pickup' }, car())).toBe(false)
     expect(readyAfterFinish(done, undefined)).toBe(false)
   })
 
-  it('every role sets any status, as a groomer does (Karlos, 8 Dec 2026)', () => {
+  it('every role sets Needs groom or Ready, as a groomer does (Karlos, 8 Dec 2026)', () => {
     for (const id of ['eyad', 'rj', 'tracy', 'rosie'])
-      for (const status of ['needs_groom', 'ready', 'sold', 'on_hold'] as const) expect(canSetCarStatus(who(id), status)).toBe(true)
+      for (const status of ['needs_groom', 'ready'] as const) expect(canSetCarStatus(who(id), status)).toBe(true)
   })
 
-  it('On hold stays until Eyad clears it: "Cleaned" shows for a car on hold or needing a groom, never for sold or ready', () => {
-    expect(canMarkCleaned(car({ status: 'on_hold' }))).toBe(true)
+  it('"Cleaned" shows for a car needing a groom, never for one that is ready; the flags no longer decide it', () => {
     expect(canMarkCleaned(car({ status: 'needs_groom' }))).toBe(true)
+    expect(canMarkCleaned(car({ status: 'needs_groom', unavailable: true }))).toBe(true)
     expect(canMarkCleaned(car({ status: 'ready' }))).toBe(false)
-    expect(canMarkCleaned(car({ status: 'sold' }))).toBe(false)
     // Anyone may clear a car now, office staff too.
     expect(canSetCarStatus(who('eyad'), 'ready')).toBe(true)
     expect(canSetCarStatus(who('rosie'), 'ready')).toBe(true)
@@ -55,8 +63,8 @@ describe('carGroups (the Map page list, Phase 31)', () => {
     car({ rego: 'MAIN2', slot: 'M1-2', status: 'ready' }),
     car({ rego: 'LOOSE', yardId: null, slot: null, status: 'ready' }),
     car({ rego: 'DIRTY', slot: 'M1-3' }),
-    car({ rego: 'SOLD', slot: 'M1-4', status: 'sold' }),
-    car({ rego: 'HELD', yardId: null, slot: null, status: 'on_hold' }),
+    car({ rego: 'SOLD', slot: 'M1-4', soldAt: '2026-12-01T00:00:00Z' }),
+    car({ rego: 'HELD', yardId: null, slot: null, unavailable: true }),
   ]
   const shape = (by: 'status' | 'location', tasks = [makeTask({ rego: 'NONE' })]) => carGroups(cars, tasks, yards, by).map((g) => [g.title, g.cars.map((c) => c.rego)])
 
@@ -116,9 +124,9 @@ describe('yardGlance (the Map panel, Phase 32): its numbers agree with the lists
   const cars = [
     car({ rego: 'A', slot: 'M1-1', status: 'ready' }),
     car({ rego: 'B', slot: 'M1-2' }),
-    car({ rego: 'C', yardId: 'moorhouse', slot: 'M1-1', status: 'sold' }),
+    car({ rego: 'C', yardId: 'moorhouse', slot: 'M1-1', soldAt: '2026-12-01T00:00:00Z' }),
     car({ rego: 'D', yardId: null, slot: null, status: 'ready' }),
-    car({ rego: 'E', yardId: 'gone', slot: 'M1-3', status: 'on_hold' }),
+    car({ rego: 'E', yardId: 'gone', slot: 'M1-3', unavailable: true }),
     car({ rego: 'F', slot: 'Z9' }),
   ]
   const tasks = [makeTask({ rego: 'B', status: 'in_progress' })]
@@ -148,5 +156,23 @@ describe('yardGlance (the Map panel, Phase 32): its numbers agree with the lists
       { id: 'st-david', name: 'St David St', used: 2, total: 3 },
       { id: 'moorhouse', name: 'Moorhouse', used: 1, total: 1 },
     ])
+  })
+})
+
+describe('carLabel (Phase 35)', () => {
+  it('is the rego, or Stock and the number while the car has no rego', () => {
+    expect(carLabel(car({ rego: 'GBA101' }))).toBe('GBA101')
+    expect(carLabel(car({ rego: '40217', registered: true }))).toBe('40217')
+    expect(carLabel(car({ rego: '40217', registered: false, stockNo: '40217' }))).toBe('Stock 40217')
+  })
+})
+
+describe('splitCars (Phase 35)', () => {
+  it('keeps cars on the board apart from the ones picked up in the last 30 days, and drops older picked-up ones', () => {
+    const now = new Date('2026-12-22T00:00:00Z')
+    const board = car({ rego: 'ON' })
+    const recent = car({ rego: 'NEW', pickedUpAt: '2026-12-01T00:00:00Z' })
+    const old = car({ rego: 'OLD', pickedUpAt: '2026-11-01T00:00:00Z' })
+    expect(splitCars([board, recent, old], now)).toEqual({ cars: [board], goneCars: [recent] })
   })
 })

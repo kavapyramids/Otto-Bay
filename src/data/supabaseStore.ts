@@ -1,6 +1,7 @@
 import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
 import { alertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { FeedbackItem } from '../domain/feedback.ts'
+import { splitCars } from '../domain/cars.ts'
 import { HISTORY_PAGE } from '../domain/history.ts'
 import { LAYOUT_HISTORY_PAGE } from '../domain/layoutHistory.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
@@ -8,7 +9,7 @@ import { rangeStart } from '../domain/reports.ts'
 import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
-import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toColour, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
@@ -98,12 +99,13 @@ export function createSupabaseStore(db: Db): DataStore {
     // The log from the start of the longest report range (last 7 days, NZ time), every row of it, oldest first.
     // Older entries are read by the history page, a page at a time.
     const since = rangeStart('last7', new Date()).toISOString()
-    const [staff, yards, sections, slots, cars, tasks, photos, log] = await Promise.all([
+    const [staff, yards, sections, slots, cars, colours, tasks, photos, log] = await Promise.all([
       db.from('staff').select('*'),
       db.from('yards').select('id, name').order('sort'),
       db.from('sections').select('*').order('prefix'),
       db.from('slots').select('*'),
       db.from('cars').select('*'),
+      db.from('colours').select('name, paint').order('name'),
       // ponytail: every task, finished ones too; filter to recent ones if the table grows past a demo's worth.
       db.from('tasks').select('*').order('created_at'),
       db.from('task_photos').select('*').order('uploaded_at'),
@@ -114,7 +116,8 @@ export function createSupabaseStore(db: Db): DataStore {
       yards: check(yards).map(toYard),
       sections: check(sections).map(toSection),
       slots: check(slots).map(toSlot),
-      cars: check(cars).map(toCar),
+      ...splitCars(check(cars).map(toCar), new Date()),
+      colours: check(colours).map(toColour),
       tasks: check(tasks).map(toTask),
       log: log.map(toLog),
       photos: check(photos).map(toPhoto),
@@ -223,9 +226,42 @@ export function createSupabaseStore(db: Db): DataStore {
       return refreshed()
     },
 
-    async saveCar(_staffId, car, isNew = false) {
-      check(await db.rpc('save_car', saveCarArgs(car, isNew)))
+    async addCar(_staffId, draft) {
+      check(await db.rpc('add_car', addCarArgs(draft)))
       return refreshed()
+    },
+
+    async editCar(_staffId, key, draft) {
+      check(await db.rpc('edit_car', editCarArgs(key, draft)))
+      return refreshed()
+    },
+
+    async setCarFlag(_staffId, rego, flag, on) {
+      check(await db.rpc('set_car_flag', { p_rego: rego, p_flag: flag, p_on: on }))
+      return refreshed()
+    },
+
+    async markPickedUp(_staffId, rego) {
+      check(await db.rpc('mark_picked_up', { p_rego: rego }))
+      return refreshed()
+    },
+
+    async addColour(_staffId, name, paint) {
+      const stored = check(await db.rpc('add_colour', { p_name: name, p_paint: paint }))
+      return { state: await refreshed({ name: stored }), name: stored }
+    },
+
+    async carColumns(staffId) {
+      // No row: the person never chose, so every column.
+      return check(await db.from('staff_prefs').select('car_columns').eq('staff_id', staffId).maybeSingle())?.car_columns ?? null
+    },
+
+    async setCarColumns(_staffId, columns) {
+      check(await db.rpc('set_car_columns', { p_columns: columns }))
+    },
+
+    async carNotesLatest() {
+      return check(await db.rpc('car_notes_latest'))
     },
 
     async removeCar(_staffId, rego) {

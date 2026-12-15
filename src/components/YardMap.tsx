@@ -4,8 +4,9 @@ import { Link, useSearchParams } from 'react-router'
 import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
 import { SHOWN_STATUSES, bayCountLine, STATUS_LABEL, canMarkCleaned, shownStatus } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
-import { canEditYards } from '../domain/permissions.ts'
-import type { Car, CarStatus, Slot } from '../domain/types.ts'
+import { canEditYards, canSetCarFlag } from '../domain/permissions.ts'
+import { draftOf } from '../data/store.ts'
+import type { Car, CarStatus, NewOrUsed, Slot } from '../domain/types.ts'
 import { PAINT } from '../lib/paint.ts'
 import { bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
@@ -141,7 +142,7 @@ function EmptyBay({ slot, onAdded, onMoved }: { slot: Slot; onAdded: (car: Car) 
 }
 
 /** The statuses anyone sets by hand ("Being groomed" comes from the job in progress). */
-const SETTABLE: CarStatus[] = ['needs_groom', 'ready', 'sold', 'on_hold']
+const SETTABLE: CarStatus[] = ['needs_groom', 'ready']
 
 /** Under the map, a plain row: what each badge means. Which cars are where is in the list beside the map. */
 function MapKey() {
@@ -182,6 +183,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
   const [params, setParams] = useSearchParams()
   const shown = shownStatus(car, state.tasks)
   const setStatus = (status: CarStatus) => act((store) => store.setCarStatus(me!.id, car.rego, status))
+  const setFlag = (flag: 'sold' | 'unavailable', on: boolean) => act((store) => store.setCarFlag(me!.id, car.rego, flag, on))
 
   // Status first (a 2 by 2 grid), then Cleaned: what most people open the pop-up for.
   const statusButtons = !isNew && (
@@ -200,9 +202,22 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
               className={`${segment(car.status === s, true)} flex items-center gap-1 px-3 text-sm`}
             >
               <StatusIcon status={s} />
-              {s === 'sold' ? 'Sold' : STATUS_LABEL[s]}
+              {STATUS_LABEL[s]}
             </button>
           ))}
+          {/* Phase 35: Sold and On hold are flags beside the status (the database's Sold and Unavailable), for sales and managers only. */}
+          {me && canSetCarFlag(me) && (
+            <>
+              <button type="button" aria-pressed={!!car.soldAt} onClick={() => void setFlag('sold', !car.soldAt)} className={`${segment(!!car.soldAt, true)} flex items-center gap-1 px-3 text-sm`}>
+                <StatusIcon status="sold" />
+                Sold
+              </button>
+              <button type="button" aria-pressed={!!car.unavailable} onClick={() => void setFlag('unavailable', !car.unavailable)} className={`${segment(!!car.unavailable, true)} flex items-center gap-1 px-3 text-sm`}>
+                <StatusIcon status="on_hold" />
+                On hold
+              </button>
+            </>
+          )}
         </div>
       </div>
       {(canMarkCleaned(car) || shown === 'being_groomed') && (
@@ -225,24 +240,30 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
     const f = new FormData(e.currentTarget)
     const [yardId, slot] = String(f.get('place')).split('|')
     const bodyType = f.get('bodyType')
-    const next: Car = {
-      rego: String(f.get('rego')).trim().toUpperCase(),
+    const rego = String(f.get('rego')).trim().toUpperCase()
+    const newOrUsed = f.get('newOrUsed')
+    const draft = {
+      ...draftOf(car),
+      rego: isNew ? rego : draftOf(car).rego,
+      newOrUsed: newOrUsed === 'new' || newOrUsed === 'used' ? (newOrUsed as NewOrUsed) : null,
       make: String(f.get('make')).trim(),
       colour: String(f.get('colour')),
       yardId: yardId || null,
       slot: slot || null,
-      // Saving never changes the status (the store and save_car keep it); this just fills the shape.
-      status: car.status,
       // Auto (empty) saves null: the icon goes back to the guess.
       bodyType: isBodyType(bodyType) ? bodyType : null,
     }
-    if (await act((store) => store.saveCar(me!.id, next, isNew))) onMoved(next)
+    // Saving never changes the status (adding starts Needs groom); this just fills the shape the screen moves to.
+    const next: Car = { ...car, rego: isNew ? rego : car.rego, make: draft.make, colour: draft.colour, yardId: draft.yardId, slot: draft.slot, bodyType: draft.bodyType, newOrUsed: draft.newOrUsed }
+    const saved = isNew ? await act((store) => store.addCar(me!.id, draft)) : await act((store) => store.editCar(me!.id, car.rego, draft))
+    if (saved) onMoved(next)
   }
 
   async function remove() {
     const onJob = state.tasks.some((t) => t.rego === car.rego && (t.status === 'in_progress' || (t.status === 'queued' && isLive(t, now))))
     if (onJob && !window.confirm(`${car.rego} is on a job that isn't finished. Remove it anyway?`)) return
-    if (await act((store) => store.removeCar(me!.id, car.rego))) {
+    // A sold car is picked up, never removed (the database refuses to remove it).
+    if (await act((store) => (car.soldAt ? store.markPickedUp(me!.id, car.rego) : store.removeCar(me!.id, car.rego)))) {
       const rest = new URLSearchParams(params)
       rest.delete('car')
       setParams(rest, { replace: true, preventScrollReset: true })
@@ -253,7 +274,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
   const fields = (
     // Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change
     // (Notes and the fold beside it keep what they hold). Notes about the car go in Notes, never on this form.
-    <form key={[car.rego, car.yardId, car.slot, car.colour, car.make, car.bodyType].join('|')} onSubmit={save} className="space-y-3">
+    <form key={[car.rego, car.yardId, car.slot, car.colour, car.make, car.bodyType, car.newOrUsed].join('|')} onSubmit={save} className="space-y-3">
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="grid gap-1">
           <span className="label">Rego</span>
@@ -266,9 +287,19 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
         <label className="grid gap-1">
           <span className="label">Colour</span>
           <select name="colour" defaultValue={car.colour}>
-            {Object.keys(PAINT).map((c) => (
+            {(state.colours.length ? state.colours.map((c) => c.name) : Object.keys(PAINT)).map((c) => (
               <option key={c}>{c}</option>
             ))}
+          </select>
+        </label>
+        <label className="grid gap-1">
+          <span className="label">New or used</span>
+          <select name="newOrUsed" required={isNew} defaultValue={car.newOrUsed ?? ''}>
+            <option value="" disabled={isNew}>
+              {isNew ? 'Pick one' : 'Not set'}
+            </option>
+            <option value="new">New</option>
+            <option value="used">Used</option>
           </select>
         </label>
         <label className="grid gap-1">
@@ -314,7 +345,7 @@ function CarPanel({ car, isNew = false, onMoved }: CarPanelProps) {
             <HistoryLink rego={car.rego} />
             <button type="button" onClick={() => void remove()} className={`${BTN_QUIET_DANGER} inline-flex items-center gap-2`} disabled={busy}>
               <Trash2 className="size-4" aria-hidden />
-              {busy ? 'Saving…' : 'Remove car'}
+              {busy ? 'Saving…' : car.soldAt ? 'Picked up' : 'Remove car'}
             </button>
           </div>
         </>

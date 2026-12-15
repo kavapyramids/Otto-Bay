@@ -29,7 +29,7 @@ const PAT: Person = { id: 'pat', name: 'Pat', role: 'sales', rank: 1, shiftStatu
 const staff = [...STAFF, MIA, ANA, PAT]
 
 function backend(who: string, extra: Partial<DataStore> = {}): Backend {
-  const state: AppState = { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+  const state: AppState = { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const store = { load: async () => state, subscribe: () => () => {}, workEmails: async () => ({}), notSetUp: async () => [], ...extra } as unknown as DataStore
   return { source: 'supabase', store, auth }
@@ -63,7 +63,7 @@ describe('the manager view, grouped by team', () => {
   })
 
   it('Pick a team opens the Manage sheet on the details, and saves the team through the store', async () => {
-    const setStaffTeam = vi.fn(async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }) as AppState)
+    const setStaffTeam = vi.fn(async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }) as AppState)
     show('tracy', { setStaffTeam })
     await instant().click(await screen.findByRole('button', { name: 'Pick a team for Pat' }))
     const sheet = screen.getByRole('dialog', { name: 'Pat' })
@@ -93,7 +93,7 @@ describe('the Manage sheet', () => {
 
   it('saves a new team manager with the team first, then the role', async () => {
     const calls: string[] = []
-    const ok = async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }) as AppState
+    const ok = async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }) as AppState
     show('tracy', {
       setStaffTeam: vi.fn(async () => (calls.push('team'), ok())),
       updateStaff: vi.fn(async () => (calls.push('role'), ok())),

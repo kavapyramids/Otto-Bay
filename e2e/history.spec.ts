@@ -53,7 +53,7 @@ test("car history opens from search: the rego's jobs, when it was last groomed a
   // A status change to show.
   await findRego(page, 'GBA202')
   await page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: /GBA202/ }).click()
-  await page.getByRole('group', { name: 'Status of GBA202' }).getByRole('button', { name: 'On hold' }).click()
+  await page.getByRole('group', { name: 'Status of GBA202' }).getByRole('button', { name: 'Ready' }).click()
 
   await signInAs(page, 'Rosie')
   await findRego(page, 'GBA202')

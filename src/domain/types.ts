@@ -103,20 +103,49 @@ export interface Section {
   y: number
 }
 
-/** What a car on the yard maps needs. "Being groomed" isn't stored: it comes from the job in progress (domain/cars.ts). */
-export type CarStatus = 'needs_groom' | 'ready' | 'sold' | 'on_hold'
+/**
+ * The work status a car is stored with (Phase 35): only these two. "Being groomed" isn't stored: it comes from the job in
+ * progress (domain/cars.ts). Sold and Unavailable are flags on the car (soldAt, unavailable), not statuses.
+ */
+export type CarStatus = 'needs_groom' | 'ready'
 
+/** A label only (Phase 35): everyone sees every car. Blank on the cars that were there before it. */
+export type NewOrUsed = 'new' | 'used'
+
+/**
+ * The newer fields are optional so a car built without them reads as an ordinary registered car (missing `registered` is
+ * true, the others are blank or off); every car from the database or the demo store carries all of them.
+ */
 export interface Car {
+  /** The car's key everywhere (jobs, notes, history, links): its rego, or its stock number while it has no rego yet. */
   rego: string
   make: string
   colour: string
   /** Both null when the car isn't parked in a yard. */
   yardId: string | null
   slot: string | null
-  /** A new car starts as needs_groom. Saving or moving a car leaves its status alone. */
+  /** Chosen once, when the car is added; after that it changes through jobs (and, until Phase 36, the Map pop-up's pair). */
   status: CarStatus
   /** A correction staff made on the car form (Phase 18). Null or missing: the icon uses the guess (domain/bodyType.ts). */
   bodyType?: BodyType | null
+  /** Off: no rego yet, and `rego` holds the stock number. Missing reads as true. */
+  registered?: boolean
+  stockNo?: string | null
+  newOrUsed?: NewOrUsed | null
+  /** The Sold flag and when it was set. Null or missing: not sold. */
+  soldAt?: string | null
+  /** The Unavailable flag (what On hold was). */
+  unavailable?: boolean
+  /** A sold car that has left the yard; it stays on the Cars page for 30 days (AppState.goneCars). */
+  pickedUpAt?: string | null
+  /** The car's last change, for the Cars page. */
+  changedAt?: string
+}
+
+/** A colour anyone can pick for a car (Phase 35): its name and the paint it is drawn with (a PAINT name in lib/paint.ts). */
+export interface Colour {
+  name: string
+  paint: string
 }
 
 /** Same six values as the cars body_type check in the database. */

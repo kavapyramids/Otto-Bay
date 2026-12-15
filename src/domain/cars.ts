@@ -1,10 +1,19 @@
+import { carLabel } from '../../supabase/functions/_shared/alertRules.ts'
 import type { Car, CarStatus, Slot, Task, Yard } from './types.ts'
 
+/** A car as people see it: "GBA101", or "Stock 40217" while it has no rego (the same rule the alerts and the ready email use). */
+export { carLabel }
+
+/** True unless the car is a stock car with no rego yet. A car built without the field is registered. */
+export const isRegistered = (car: Pick<Car, 'registered'>): boolean => car.registered !== false
+
 /**
- * Car status on the yard maps (Phase 5). Four statuses are stored; "Being groomed" is never stored, it's read
- * from the job in progress, so it can't go stale when a job is cancelled. Same rules as finish_task in the database.
+ * What a car on the yard maps shows as its status. Two statuses are stored (Needs groom, Ready); "Being groomed" is read
+ * from the job in progress so it can't go stale when a job is cancelled; Sold and On hold are the Sold and Unavailable
+ * flags (Phase 35), shown here the way the map and lists showed them before, until the Map redesign (Phase 37) draws the
+ * flags beside the status. Same Ready rule as finish_task in the database.
  */
-export type ShownStatus = CarStatus | 'being_groomed'
+export type ShownStatus = CarStatus | 'being_groomed' | 'sold' | 'on_hold'
 
 /** In the order the map key and the counts use. */
 export const SHOWN_STATUSES: ShownStatus[] = ['needs_groom', 'being_groomed', 'ready', 'sold', 'on_hold']
@@ -19,14 +28,29 @@ export const STATUS_LABEL: Record<ShownStatus, string> = {
 
 const isGroom = (t: Task) => t.type === 'Groom car'
 
+/** Being groomed beats the flags (a groom is under way); then Sold, then Unavailable (shown as On hold); else the stored status. */
 export function shownStatus(car: Car, tasks: Task[]): ShownStatus {
   const grooming = tasks.some((t) => isGroom(t) && t.status === 'in_progress' && t.rego === car.rego)
-  return grooming ? 'being_groomed' : car.status
+  if (grooming) return 'being_groomed'
+  if (car.soldAt) return 'sold'
+  return car.unavailable ? 'on_hold' : car.status
 }
 
-/** Finishing a Groom job makes the car Ready, unless the groomer flagged a problem or the car is sold (that matters more). */
+/** Finishing a Groom job makes the car Ready, sold or not, unless the groomer flagged a problem. A car that was picked up is never on the board. */
 export function readyAfterFinish(task: Task, car: Car | undefined): boolean {
-  return isGroom(task) && !task.flagged && car !== undefined && car.status !== 'sold' && car.status !== 'ready'
+  return isGroom(task) && !task.flagged && car !== undefined && !car.pickedUpAt && car.status !== 'ready'
+}
+
+/** A sold car picked up stays on the Cars page this many days; the table keeps older ones, and nothing shows them. */
+export const PICKED_UP_KEEP_DAYS = 30
+
+/** All the car rows into the board (not picked up) and the ones picked up in the last 30 days; older picked-up ones go in neither. */
+export function splitCars(cars: Car[], now: Date): { cars: Car[]; goneCars: Car[] } {
+  const since = now.getTime() - PICKED_UP_KEEP_DAYS * 24 * 60 * 60 * 1000
+  return {
+    cars: cars.filter((c) => !c.pickedUpAt),
+    goneCars: cars.filter((c) => c.pickedUpAt && new Date(c.pickedUpAt).getTime() > since),
+  }
 }
 
 /** How many of these bays have a car in them: only cars sitting in one of those bays count. */
@@ -43,10 +67,10 @@ export function bayCountLine(slots: Slot[], cars: Car[]): string {
 }
 
 /**
- * A groomer's "Cleaned" button: a car on hold or needing a groom goes straight to Ready, without a job.
+ * A groomer's "Cleaned" button: a car needing a groom goes straight to Ready, without a job.
  * Who may press it is canSetCarStatus(staff, 'ready'): every role since 8 Dec 2026.
  */
-export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom' || car.status === 'on_hold'
+export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom'
 
 /** The Map page's list by status: Ready first, because that is what the office asks most. */
 export const STATUS_ORDER: ShownStatus[] = ['ready', 'needs_groom', 'being_groomed', 'sold', 'on_hold']

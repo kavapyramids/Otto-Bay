@@ -128,3 +128,23 @@ describe('the KP admin in the activity feed (Phase 13, Phase 26)', () => {
     expect(lines([entry({ action: 'finished', staffId: 'karlos' })])).toEqual(['You finished GBA202 Groom car'])
   })
 })
+
+describe('activity lines for the Phase 35 actions', () => {
+  it('says what a flag change was, a pick-up, a registration and a new colour in plain words', () => {
+    const car = (action: LogEntry['action'], note: string | null, staffId = 'rosie') => entry({ action, note, staffId, taskId: null })
+    expect(text([car('car_flag', 'Sold')])).toEqual(['Rosie marked GBA202 as sold'])
+    expect(text([car('car_flag', 'Not sold')])).toEqual(['Rosie marked GBA202 as not sold'])
+    expect(text([car('car_flag', 'Unavailable')])).toEqual(['Rosie marked GBA202 as unavailable'])
+    expect(text([car('car_flag', 'Available')])).toEqual(['Rosie marked GBA202 as available'])
+    expect(text([car('car_picked_up', null)])).toEqual(['Rosie marked GBA202 as picked up'])
+    expect(text([car('car_registered', '40217')])).toEqual(['Rosie registered GBA202 (it was stock 40217)'])
+    expect(text([entry({ action: 'colour_added', note: 'Teal', staffId: 'rosie', taskId: null, rego: null })])).toEqual(['Rosie added the colour Teal'])
+  })
+
+  it("keeps the admin's rows out unless the reader is the admin, as for every other action", () => {
+    const log = [entry({ action: 'car_flag', note: 'Sold', staffId: ADMIN.id, taskId: null })]
+    const name = (me: string) => activityLines(log, [], [...STAFF, ADMIN], me, 5).map(lineText)
+    expect(name('rosie')).toEqual(['Office marked GBA202 as sold'])
+    expect(name(ADMIN.id)).toEqual(['You marked GBA202 as sold'])
+  })
+})

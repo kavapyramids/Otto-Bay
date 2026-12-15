@@ -2,19 +2,22 @@ import { ALERT_SETTINGS, alertSettings, DEFAULT_ALERT_SETTINGS, yardDate, type A
 import { ADD_NEEDS_EMAIL } from '../../supabase/functions/manage-staff/logic.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
-import { readyAfterFinish } from '../domain/cars.ts'
-import { displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, manages, setTeamProblem, teamAfterRoleChange, teamProblem, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { ADDED_COLOURS_MAX, canBringBack, carKey, cleanColourName, COLOUR_LIST_FULL_WORDS, COLOUR_NAME_WORDS, COLOURS_PER_DAY, COLOURS_TODAY_WORDS, keyTaken, PICK_PAINT_WORDS } from '../domain/carRules.ts'
+import { PICKED_UP_KEEP_DAYS, carLabel, readyAfterFinish } from '../domain/cars.ts'
+import { columnsProblem } from '../domain/carsTable.ts'
+import { PAINT } from '../lib/paint.ts'
+import { displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, manages, setTeamProblem, teamAfterRoleChange, teamProblem, canEditYards, canSetCarFlag, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
 import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
-import { TASK_TYPES, type Car, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
+import { TASK_TYPES, type Car, type Colour, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
 import { cleanBayName, layoutOf, layoutProblem } from '../domain/yards.ts'
 import { LAYOUT_HISTORY_PAGE, layoutSnapshot, sameSnapshot, type LayoutChange } from '../domain/layoutHistory.ts'
 import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
-import { CARS, SECTIONS, SLOTS, STAFF, YARDS, olderHistory, sampleLog, sampleTasks } from './seed.ts'
-import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
+import { CARS, COLOURS, SECTIONS, STOCK_CARS, SLOTS, STAFF, YARDS, olderHistory, sampleLog, sampleTasks } from './seed.ts'
+import { CAR_ACTIONS, type AppState, type CarDraft, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
 import { carPlace } from '../lib/slots.ts'
 
 /** The demo's KP admin login (Phase 13), shown only with ?admin. Never in the seed or the sample data. */
@@ -89,6 +92,9 @@ interface StoredFeedbackBook {
  * alone, like feedback. Their photos live in memory for the session only. The daily limit is counted from the notes.
  */
 const CAR_NOTES_KEY = 'groomers-bay-demo-car-notes-v1'
+/** Each person's Cars page columns (staff_prefs), and when each car key was last added (so registering moves only that car's own rows). Both go with Reset demo data. */
+const PREFS_KEY = `${DEMO_KEY}-car-prefs`
+const ADDED_KEY = `${DEMO_KEY}-car-added`
 
 interface StoredCarNote {
   id: string
@@ -101,7 +107,7 @@ interface StoredCarNote {
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 function seedState(now: Date): Omit<AppState, 'photos'> {
-  return { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [...olderHistory(now), ...sampleTasks(now)], log: sampleLog(now) }
+  return { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: [...CARS, ...STOCK_CARS], goneCars: [], colours: COLOURS, tasks: [...olderHistory(now), ...sampleTasks(now)], log: sampleLog(now) }
 }
 
 /**
@@ -129,6 +135,35 @@ export function createDemoStore(
     return { ...state, staff: [...others, ...mia, ...(options.admin ? [state.staff.find(isAdmin) ?? ADMIN] : [])] }
   }
 
+  /**
+   * Demo data saved before Phase 35 (the same key): a sold or on-hold status becomes Needs groom with the matching flag,
+   * the new car fields get their defaults, and the colour list is the 17 plus any colour a car already has (as the
+   * migration does). Picked-up cars older than 30 days drop out (the database keeps them but nothing shows them).
+   */
+  function normaliseCars(state: AppState): AppState {
+    const at = (rego: string) => [...state.log].reverse().find((e) => e.rego === rego)?.at ?? state.log[0]?.at ?? now().toISOString()
+    const fix = (c: Car): Car => {
+      const old = c.status as string
+      return {
+        ...c,
+        status: old === 'ready' ? 'ready' : 'needs_groom',
+        registered: c.registered ?? true,
+        stockNo: c.stockNo ?? null,
+        newOrUsed: c.newOrUsed ?? null,
+        soldAt: c.soldAt ?? (old === 'sold' ? at(c.rego) : null),
+        unavailable: c.unavailable ?? old === 'on_hold',
+        pickedUpAt: c.pickedUpAt ?? null,
+        changedAt: c.changedAt ?? at(c.rego),
+      }
+    }
+    const cars = state.cars.map(fix)
+    const gone = (state.goneCars ?? []).map(fix)
+    const since = now().getTime() - PICKED_UP_KEEP_DAYS * 24 * 60 * 60 * 1000
+    const known = state.colours ?? COLOURS
+    const unknown = [...new Set([...cars, ...gone].map((c) => c.colour))].filter((n) => !known.some((k) => k.name === n)).map((name) => ({ name, paint: 'Grey' }))
+    return { ...state, cars, goneCars: gone.filter((c) => new Date(c.pickedUpAt!).getTime() > since), colours: [...known, ...unknown] }
+  }
+
   function read(): AppState {
     const raw = storage.getItem(KEY)
     if (raw) {
@@ -136,7 +171,7 @@ export function createDemoStore(
         const state = JSON.parse(raw) as AppState
         // Demo data saved before Phase 14 has no booked day: a missing one reads as null (ready now).
         if (Array.isArray(state.tasks) && Array.isArray(state.staff))
-          return withAdminOnlyIfAsked({ ...state, tasks: state.tasks.map((t) => ({ ...t, scheduledFor: t.scheduledFor ?? null })), photos })
+          return withAdminOnlyIfAsked(normaliseCars({ ...state, tasks: state.tasks.map((t) => ({ ...t, scheduledFor: t.scheduledFor ?? null })), photos }))
       } catch {
         // Deliberate: unreadable demo data falls back to the seed, the same as pressing reset.
       }
@@ -329,7 +364,45 @@ export function createDemoStore(
     if (!state.slots.some((s) => s.yardId === car.yardId && s.code === car.slot))
       throw new Error(`No slot ${car.slot} in yard ${car.yardId}.`)
     const other = state.cars.find((c) => c.rego !== car.rego && c.yardId === car.yardId && c.slot === car.slot)
-    if (other) throw new Error(`Slot ${car.slot} is taken by ${other.rego}.`)
+    if (other) throw new Error(`Slot ${car.slot} is taken by ${carLabel(other)}.`)
+  }
+
+  /** A car on the board by key, or the database's refusal: unknown, or picked up. */
+  function boardCar(state: AppState, key: string): Car {
+    const k = key.trim().toUpperCase()
+    const car = state.cars.find((c) => c.rego === k)
+    if (car) return car
+    const gone = state.goneCars.find((c) => c.rego === k)
+    throw new Error(gone ? `${carLabel(gone)} has been picked up.` : `Unknown car: ${k}`)
+  }
+
+  /** The checks add_car and edit_car share, in the database's order after the key: body type and colour. */
+  function checkCarFields(state: AppState, d: CarDraft): void {
+    if (d.bodyType != null && !isBodyType(d.bodyType)) throw new Error('Pick a body type from the list.')
+    if (!state.colours.some((c) => c.name === d.colour)) throw new Error('Pick a colour from the list.')
+  }
+
+  /** Stock numbers are one per car, picked up ones included (cars_stock_no_key). */
+  function checkStockFree(state: AppState, own: string[], stock: string | null): void {
+    if (stock && [...state.cars, ...state.goneCars].some((c) => !own.includes(c.rego) && c.stockNo === stock)) throw new Error(keyTaken(false))
+  }
+
+  const readAdded = (): Record<string, string> => {
+    try {
+      return (JSON.parse(storage.getItem(ADDED_KEY) ?? '{}') as Record<string, string>) ?? {}
+    } catch {
+      // Deliberate: unreadable demo data counts as none, so every row of the key moves (the same as after a reset).
+      return {}
+    }
+  }
+  const writeAdded = (added: Record<string, string>) => storage.setItem(ADDED_KEY, JSON.stringify(added))
+  const readPrefs = (): Record<string, string[]> => {
+    try {
+      return (JSON.parse(storage.getItem(PREFS_KEY) ?? '{}') as Record<string, string[]>) ?? {}
+    } catch {
+      // Deliberate: unreadable demo columns count as none (every column).
+      return {}
+    }
   }
 
   return {
@@ -431,42 +504,160 @@ export function createDemoStore(
       return write(status === 'off' ? sendToAny(changed, staffId, staffId, `${me.name} is off`, now()) : changed)
     },
 
-    async saveCar(staffId, car, isNew = false) {
+    async addCar(staffId, draft) {
+      const state = read()
+      const me = actor(state, staffId)
+      allow(can(me, 'editCars'))
+      const k = carKey(draft.registered, draft.rego, draft.stockNo)
+      if ('problem' in k) throw new Error(k.problem)
+      if (!draft.newOrUsed) throw new Error('Pick New or Used.')
+      const status = draft.status ?? 'needs_groom'
+      if (status !== 'needs_groom' && status !== 'ready') throw new Error('A new car starts as Needs groom or Ready.')
+      checkCarFields(state, draft)
+      checkParking(state, { rego: k.key, yardId: draft.yardId, slot: draft.slot } as Car)
+      if (state.cars.some((c) => c.rego === k.key)) throw new Error(keyTaken(draft.registered))
+      const gone = state.goneCars.find((c) => c.rego === k.key)
+      if (gone && !canBringBack(gone, draft)) throw new Error(keyTaken(draft.registered))
+      checkStockFree(state, [k.key], k.stock)
+      const at = now().toISOString()
+      const fields = { make: draft.make.trim(), colour: draft.colour, bodyType: draft.bodyType ?? null, yardId: draft.yardId, slot: draft.slot, status, newOrUsed: draft.newOrUsed, stockNo: k.stock, registered: draft.registered, pickedUpAt: null, changedAt: at }
+      // A car brought back keeps its history and notes. Someone who may set flags brings it back fresh; anyone else (a groomer) can
+      // undo a mistaken Picked up but never un-sell it, so it comes back still Sold with its date.
+      const back: Car | null = gone ? { ...gone, ...fields, ...(canSetCarFlag(me) ? { soldAt: null, unavailable: false } : {}) } : null
+      const car: Car = back ?? { rego: k.key, ...fields, soldAt: null, unavailable: false }
+      if (!gone) writeAdded({ ...readAdded(), [k.key]: at })
+      const next = { ...state, cars: [...state.cars, car], goneCars: state.goneCars.filter((c) => c.rego !== k.key) }
+      return write(withLog(next, staffId, 'car_saved', { rego: k.key, at }))
+    },
+
+    async editCar(staffId, key, draft) {
+      const state = read()
+      const me = actor(state, staffId)
+      allow(can(me, 'editCars'))
+      const car = boardCar(state, key)
+      const registering = car.registered === false && draft.registered
+      let k: ReturnType<typeof carKey>
+      if (car.registered !== false) {
+        if (!draft.registered) throw new Error('A car with a rego stays registered.')
+        k = carKey(true, draft.rego, draft.stockNo)
+        if (!('problem' in k) && k.key !== car.rego) throw new Error("A car's rego can't be changed.")
+      } else if (draft.registered) {
+        k = carKey(true, draft.rego, draft.stockNo)
+      } else {
+        k = carKey(false, null, draft.stockNo)
+        if (!('problem' in k) && k.key !== car.rego) throw new Error('Register the car before changing its stock number.')
+      }
+      if ('problem' in k) throw new Error(k.problem)
+      checkCarFields(state, draft)
+      checkParking(state, { rego: car.rego, yardId: draft.yardId, slot: draft.slot } as Car)
+      const renamed = k.key !== car.rego
+      if (renamed && [...state.cars, ...state.goneCars].some((c) => c.rego === k.key)) throw new Error(keyTaken(true))
+      checkStockFree(state, [k.key, car.rego], k.stock)
+      const at = now().toISOString()
+      const moved = draft.yardId !== null && (car.yardId !== draft.yardId || car.slot !== draft.slot)
+      const edited: Car = { ...car, rego: k.key, registered: car.registered !== false || draft.registered, stockNo: k.stock, newOrUsed: draft.newOrUsed ?? car.newOrUsed ?? null, make: draft.make.trim(), colour: draft.colour, bodyType: draft.bodyType ?? null, yardId: draft.yardId, slot: draft.slot, changedAt: at }
+      let next: AppState = { ...state, cars: state.cars.map((c) => (c === car ? edited : c)) }
+      if (renamed) {
+        // Only this car's own rows move: those since it was last added under the old key, not an earlier car's that used it.
+        const added = readAdded()
+        const since = added[car.rego] ?? ''
+        const notes = readCarNotes()
+        writeCarNotes(notes.map((n) => (n.rego === car.rego && n.at >= since ? { ...n, rego: k.key } : n)))
+        const rest = { ...added, [k.key]: since }
+        delete rest[car.rego]
+        writeAdded(rest)
+        next = { ...next, tasks: next.tasks.map((t) => (t.rego === car.rego && t.createdAt >= since ? { ...t, rego: k.key } : t)), log: next.log.map((e) => (e.rego === car.rego && e.at >= since ? { ...e, rego: k.key } : e)) }
+      }
+      // Registering is logged with the old stock number; a registration that keeps the key is also a save, as the database logs it.
+      if (registering) next = withLog(next, staffId, 'car_registered', { rego: k.key, note: car.rego, at })
+      if (!renamed || moved) {
+        const note = moved ? carPlace(edited, state.yards, state.slots).slice(0, 200) : null
+        next = withLog(next, staffId, moved ? 'car_moved' : 'car_saved', { rego: k.key, note, at })
+      }
+      return write(next)
+    },
+
+    async setCarFlag(staffId, rego, flag, on) {
+      const state = read()
+      if (!canSetCarFlag(actor(state, staffId))) throw new Error('Only sales and managers can change Sold or Unavailable.')
+      if (flag !== 'sold' && flag !== 'unavailable') throw new Error('Pick Sold or Unavailable.')
+      const car = boardCar(state, rego)
+      const at = now().toISOString()
+      const isOn = flag === 'sold' ? !!car.soldAt : !!car.unavailable
+      if (isOn === on) return state
+      const changed = flag === 'sold' ? { soldAt: on ? at : null } : { unavailable: on }
+      const note = flag === 'sold' ? (on ? 'Sold' : 'Not sold') : on ? 'Unavailable' : 'Available'
+      const cars = state.cars.map((c) => (c === car ? { ...c, ...changed, changedAt: at } : c))
+      return write(withLog({ ...state, cars }, staffId, 'car_flag', { rego: car.rego, note, at }))
+    },
+
+    async markPickedUp(staffId, rego) {
       const state = read()
       allow(can(actor(state, staffId), 'editCars'))
-      // Same words as save_car; null (or none sent) means the icon uses the guess.
-      if (car.bodyType != null && !isBodyType(car.bodyType)) throw new Error('Pick a body type from the list.')
-      const exists = state.cars.some((c) => c.rego === car.rego)
-      if (isNew && exists) throw new Error('Rego already exists')
-      checkParking(state, car)
-      const saved = { ...car, bodyType: car.bodyType ?? null }
-      // Saving or moving a car never changes its status; a new car starts as Needs groom (same as save_car).
-      const cars = exists
-        ? state.cars.map((c) => (c.rego === car.rego ? { ...saved, status: c.status } : c))
-        : [...state.cars, { ...saved, status: 'needs_groom' as const }]
-      // An existing car put into a different bay or yard is a move, with where it went (same rule as save_car, Phase 33).
-      const old = state.cars.find((c) => c.rego === car.rego)
-      const moved = !!old && car.yardId !== null && (old.yardId !== car.yardId || old.slot !== car.slot)
-      const note = moved ? carPlace(car, state.yards, state.slots).slice(0, 200) : null
-      return write(withLog({ ...state, cars }, staffId, moved ? 'car_moved' : 'car_saved', { rego: car.rego, note }))
+      const car = boardCar(state, rego)
+      if (!car.soldAt) throw new Error('Only a sold car can be picked up.')
+      const at = now().toISOString()
+      const gone: Car = { ...car, pickedUpAt: at, yardId: null, slot: null, changedAt: at }
+      const next = { ...state, cars: state.cars.filter((c) => c !== car), goneCars: [...state.goneCars, gone] }
+      return write(withLog(next, staffId, 'car_picked_up', { rego: car.rego, at }))
     },
 
     async setCarStatus(staffId, rego, status) {
       const state = read()
       allow(canSetCarStatus(actor(state, staffId), status))
-      const car = state.cars.find((c) => c.rego === rego)
-      if (!car) throw new Error(`Unknown car: ${rego}`)
+      const car = boardCar(state, rego)
       if (car.status === status) return state
-      const cars = state.cars.map((c) => (c === car ? { ...c, status } : c))
-      return write(withLog({ ...state, cars }, staffId, 'car_status', { rego }))
+      const at = now().toISOString()
+      const cars = state.cars.map((c) => (c === car ? { ...c, status, changedAt: at } : c))
+      return write(withLog({ ...state, cars }, staffId, 'car_status', { rego: car.rego, at }))
     },
 
     async removeCar(staffId, rego) {
       const state = read()
       allow(can(actor(state, staffId), 'editCars'))
-      if (!state.cars.some((c) => c.rego === rego)) throw new Error(`Unknown car: ${rego}`)
-      const cars = state.cars.filter((c) => c.rego !== rego)
-      return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego }))
+      const car = boardCar(state, rego)
+      if (car.soldAt) throw new Error(`${carLabel(car)} is sold. Mark it picked up instead.`)
+      const cars = state.cars.filter((c) => c !== car)
+      return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego: car.rego }))
+    },
+
+    async addColour(staffId, name, paint) {
+      const state = read()
+      allow(can(actor(state, staffId), 'editCars'))
+      const clean = cleanColourName(name)
+      if (!clean) throw new Error(COLOUR_NAME_WORDS)
+      const same = state.colours.find((c) => c.name.toLowerCase() === clean.toLowerCase())
+      if (same) return { state, name: same.name }
+      const day = now().getTime() - 24 * 60 * 60 * 1000
+      const added = state.log.filter((e) => e.action === 'colour_added')
+      if (added.filter((e) => e.staffId === staffId && new Date(e.at).getTime() > day).length >= COLOURS_PER_DAY) throw new Error(COLOURS_TODAY_WORDS)
+      if (added.length >= ADDED_COLOURS_MAX) throw new Error(COLOUR_LIST_FULL_WORDS)
+      if (!Object.keys(PAINT).includes(paint)) throw new Error(PICK_PAINT_WORDS)
+      const colour: Colour = { name: clean, paint }
+      return { state: write(withLog({ ...state, colours: [...state.colours, colour] }, staffId, 'colour_added', { note: clean })), name: clean }
+    },
+
+    async carColumns(staffId) {
+      actor(read(), staffId)
+      return readPrefs()[staffId] ?? null
+    },
+
+    async setCarColumns(staffId, columns) {
+      actor(read(), staffId)
+      refuse(columnsProblem(columns))
+      storage.setItem(PREFS_KEY, JSON.stringify({ ...readPrefs(), [staffId]: columns }))
+    },
+
+    async carNotesLatest(staffId) {
+      const state = read()
+      actor(state, staffId)
+      const keys = new Set([...state.cars, ...state.goneCars].map((c) => c.rego))
+      const newest = new Map<string, StoredCarNote>()
+      for (const n of readCarNotes()) {
+        const top = newest.get(n.rego)
+        if (keys.has(n.rego) && (!top || n.at > top.at || (n.at === top.at && n.id > top.id))) newest.set(n.rego, n)
+      }
+      return [...newest.values()].map((n) => ({ rego: n.rego, body: n.body, at: n.at }))
     },
 
     async saveYardLayout(staffId, layout) {
@@ -824,6 +1015,8 @@ export function createDemoStore(
       files.clear()
       storage.removeItem(KEY)
       storage.removeItem(EMAILS_KEY)
+      storage.removeItem(PREFS_KEY)
+      storage.removeItem(ADDED_KEY)
       creds.clear()
       return read()
     },

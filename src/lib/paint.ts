@@ -1,13 +1,38 @@
-/** Paint colours for the bay fill; text flips to dark on the light ones. */
+/**
+ * The 17 paints (Phase 35), the same names as the starting colours in public.colours (20261222000100_cars.sql). A colour
+ * someone adds takes the closest of these. `light` picks the outline ink on the map; each paint passes paint.test.ts.
+ */
 export const PAINT: Record<string, { fill: string; light: boolean }> = {
-  White: { fill: '#ffffff', light: true },
-  Silver: { fill: '#c4c4c0', light: true },
-  Grey: { fill: '#737370', light: false },
-  Black: { fill: '#1d1d1b', light: false },
-  Red: { fill: '#c8081a', light: false },
-  Blue: { fill: '#1f4e9c', light: false },
+  White: { fill: '#f2f4f5', light: true },
+  'Pearl white': { fill: '#eeede6', light: true },
+  Silver: { fill: '#b9c1c6', light: false },
+  Grey: { fill: '#7d878d', light: false },
+  Gunmetal: { fill: '#4a5359', light: false },
+  Black: { fill: '#1c2226', light: false },
+  Red: { fill: '#b3262a', light: false },
+  Maroon: { fill: '#6e1f2a', light: false },
+  Blue: { fill: '#2c5aa0', light: false },
+  'Dark blue': { fill: '#1f3354', light: false },
+  Green: { fill: '#2f6b45', light: false },
+  Yellow: { fill: '#e2b92b', light: false },
+  Orange: { fill: '#d7672a', light: false },
+  Brown: { fill: '#6b4a33', light: false },
+  Beige: { fill: '#cdbb97', light: false },
+  Gold: { fill: '#b8973e', light: false },
+  Purple: { fill: '#5b3f7a', light: false },
 }
-export const paint = (colour: string) => PAINT[colour] ?? { fill: '#9a9a96', light: false }
+
+const UNKNOWN = { fill: '#9a9a96', light: false }
+
+// ponytail: colours someone added, by name, set when the board loads (state.tsx). A module-level map keeps paint() a plain
+// function for the map and the icons; the ceiling is one board per page, which is how the app runs.
+let added: Record<string, string> = {}
+export const setColourPaints = (colours: { name: string; paint: string }[]) => {
+  added = Object.fromEntries(colours.map((c) => [c.name, c.paint]))
+}
+
+/** A colour's paint: a starting colour is its own paint, an added one takes the paint it was added with, anything else is grey. */
+export const paint = (colour: string) => PAINT[colour] ?? PAINT[added[colour]] ?? UNKNOWN
 
 /**
  * How much of a car's paint is shown, in percent; the rest is the colour it is mixed into. One strength for every paint and every

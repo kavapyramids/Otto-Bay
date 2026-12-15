@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
 import sampleSql from '../../supabase/migrations/20261202000000_two_yards.sql?raw'
+import carsSql from '../../supabase/migrations/20261222000100_cars.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
@@ -12,8 +13,8 @@ import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRu
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
 import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
 import { createDemoStore, DEMO_EMAIL_CODE, DEMO_KEY, DemoRefusal, LAYOUT_HISTORY_KEEP } from './demoStore.ts'
-import { CARS, CHARLIE_HISTORY, DEMO_PASSWORD, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
-import { TempPasswordLive, type AppState, type TaskDraft } from './store.ts'
+import { CARS, CHARLIE_HISTORY, DEMO_PASSWORD, HISTORY, SORTED_MYSELF, STAFF, STOCK_CARS } from './seed.ts'
+import { draftOf, TempPasswordLive, type AppState, type CarDraft, type TaskDraft } from './store.ts'
 
 /** Sales logins hear about car moves only once they turn it on (Phase 33); everything else is the default. */
 const SALES_ALERTS = { ...DEFAULT_ALERT_SETTINGS, push_car_moved: false }
@@ -179,7 +180,8 @@ describe('sample data (what a reset sets up)', () => {
   })
 
   it('the live reset (SQL migration) uses the same cars, jobs and log entries', () => {
-    for (const c of CARS) expect(sql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}')`)
+    // private.seed_cars() (the cars migration) holds each car's status, New or Used and flags; the stock cars are the demo's own.
+    for (const c of CARS) expect(carsSql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}', '${c.newOrUsed}', ${!!c.soldAt}, ${c.unavailable})`)
     for (const rego of ['GBA101', 'GBA303', 'GBB404']) expect(sql).toContain(`'${rego}'`)
     for (const [days, at, wait, work, type, priority, asker, rego, due, note] of [...HISTORY, ...CHARLIE_HISTORY])
       expect(sql).toContain(`(${[days, at, wait, work, type, priority, nameOf(asker), rego, due, note].map(sqlText).join(', ')})`)
@@ -303,91 +305,308 @@ describe("Eyad's shift status", () => {
   })
 })
 
+/** A registered car's form as the form sends it. */
+const carDraft = (over: Partial<CarDraft> = {}): CarDraft => ({ registered: true, rego: 'TST100', stockNo: '', newOrUsed: 'used', make: 'Toyota Prius', colour: 'Silver', bodyType: null, yardId: null, slot: null, ...over })
+const stockDraft = (stockNo: string, over: Partial<CarDraft> = {}): CarDraft => carDraft({ registered: false, rego: '', stockNo, ...over })
+const carOf = (state: AppState, rego: string) => state.cars.find((c) => c.rego === rego)
+
 describe('cars through the store', () => {
   it('Eyad can move a car to another yard', async () => {
     const { cars } = await store.load()
-    const moved = { ...cars[0], yardId: 'st-david', slot: 'M2-1' }
-    const state = await store.saveCar('eyad', moved)
-    expect(state.cars.find((c) => c.rego === moved.rego)).toEqual({ ...moved, bodyType: null })
+    const state = await store.editCar('eyad', cars[0].rego, { ...draftOf(cars[0]), yardId: 'st-david', slot: 'M2-1' })
+    expect(carOf(state, cars[0].rego)).toMatchObject({ ...cars[0], yardId: 'st-david', slot: 'M2-1', bodyType: null })
   })
 
-  it('saves a body type correction, and null goes back to the guess (same as save_car)', async () => {
+  it('saves a body type correction, and null goes back to the guess (same as edit_car)', async () => {
     const { cars } = await store.load()
-    const bodyOf = (state: AppState) => state.cars.find((c) => c.rego === cars[0].rego)?.bodyType
-    expect(bodyOf(await store.saveCar('eyad', { ...cars[0], bodyType: 'ute' }))).toBe('ute')
-    expect(bodyOf(await store.saveCar('eyad', { ...cars[0], bodyType: null }))).toBeNull()
-    expect(bodyOf(await store.saveCar('eyad', { ...cars[0], bodyType: 'van' }))).toBe('van')
-    // A car saved without one (an older open tab) is back on the guess, as in the database.
-    expect(bodyOf(await store.saveCar('eyad', { ...cars[0], bodyType: undefined }))).toBeNull()
+    const base = draftOf(cars[0])
+    const bodyOf = (state: AppState) => carOf(state, cars[0].rego)?.bodyType
+    expect(bodyOf(await store.editCar('eyad', cars[0].rego, { ...base, bodyType: 'ute' }))).toBe('ute')
+    expect(bodyOf(await store.editCar('eyad', cars[0].rego, { ...base, bodyType: null }))).toBeNull()
+    expect(bodyOf(await store.editCar('eyad', cars[0].rego, { ...base, bodyType: 'van' }))).toBe('van')
   })
 
   it('refuses a body type not in the list in the same words as the database, and changes nothing', async () => {
     const { cars } = await store.load()
-    const bad = { ...cars[0], make: 'Changed', bodyType: 'wagon' as never }
-    await expect(store.saveCar('eyad', bad)).rejects.toThrow('Pick a body type from the list.')
-    await expect(store.saveCar('eyad', { ...bad, rego: 'TST101' }, true)).rejects.toThrow('Pick a body type from the list.')
+    const bad = { ...draftOf(cars[0]), make: 'Changed', bodyType: 'wagon' as never }
+    await expect(store.editCar('eyad', cars[0].rego, bad)).rejects.toThrow('Pick a body type from the list.')
+    await expect(store.addCar('eyad', { ...bad, rego: 'TST101' })).rejects.toThrow('Pick a body type from the list.')
     const after = await store.load()
-    expect(after.cars.find((c) => c.rego === cars[0].rego)?.make).toBe(cars[0].make)
-    expect(after.cars.some((c) => c.rego === 'TST101')).toBe(false)
-    await expect(store.saveCar('rj', bad)).rejects.toThrow('Pick a body type from the list.')
+    expect(carOf(after, cars[0].rego)?.make).toBe(cars[0].make)
+    expect(carOf(after, 'TST101')).toBeUndefined()
+    await expect(store.editCar('rj', cars[0].rego, bad)).rejects.toThrow('Pick a body type from the list.')
   })
 
   it('office staff edit, move and remove cars too (Karlos, 8 Dec 2026)', async () => {
     const { cars } = await store.load()
-    const moved = await store.saveCar('rj', { ...cars[0], yardId: null, slot: null })
-    expect(moved.cars.find((c) => c.rego === cars[0].rego)?.slot).toBeNull()
+    const moved = await store.editCar('rj', cars[0].rego, { ...draftOf(cars[0]), yardId: null, slot: null })
+    expect(carOf(moved, cars[0].rego)?.slot).toBeNull()
     expect(moved.log.at(-1)).toMatchObject({ staffId: 'rj', action: 'car_saved', rego: cars[0].rego })
     const removed = await store.removeCar('rosie', cars[0].rego)
-    expect(removed.cars.some((c) => c.rego === cars[0].rego)).toBe(false)
+    expect(carOf(removed, cars[0].rego)).toBeUndefined()
   })
 
   it('will not park two cars in one slot or in a slot that does not exist', async () => {
     const { cars } = await store.load()
     const [a, b] = cars
-    await expect(store.saveCar('eyad', { ...a, yardId: b.yardId, slot: b.slot })).rejects.toThrow(/taken/)
-    await expect(store.saveCar('eyad', { ...a, yardId: 'moorhouse', slot: 'Z9-9' })).rejects.toThrow(/No slot/)
+    await expect(store.editCar('eyad', a.rego, { ...draftOf(a), yardId: b.yardId, slot: b.slot })).rejects.toThrow(/taken/)
+    await expect(store.editCar('eyad', a.rego, { ...draftOf(a), yardId: 'moorhouse', slot: 'Z9-9' })).rejects.toThrow(/No slot/)
   })
 
-  it('Eyad can add a new car and remove one', async () => {
-    const added = await store.saveCar(
-      'eyad',
-      { rego: 'TST100', make: 'Toyota Prius', colour: 'Silver', yardId: null, slot: null, status: 'ready' },
-      true,
-    )
-    // A new car always starts as Needs groom, whatever the form sent (same as save_car).
-    expect(added.cars.find((c) => c.rego === 'TST100')?.status).toBe('needs_groom')
+  it('Eyad can add a new car (Needs groom or Ready) and remove one', async () => {
+    const added = await store.addCar('eyad', carDraft({ status: 'ready' }))
+    expect(carOf(added, 'TST100')).toMatchObject({ status: 'ready', registered: true, newOrUsed: 'used', soldAt: null, unavailable: false, pickedUpAt: null })
+    expect(carOf(await store.addCar('eyad', carDraft({ rego: 'TST101' })), 'TST101')?.status).toBe('needs_groom')
+    await expect(store.addCar('eyad', carDraft({ rego: 'TST102', status: 'sold' as never }))).rejects.toThrow('A new car starts as Needs groom or Ready.')
     const removed = await store.removeCar('eyad', 'TST100')
-    expect(removed.cars.some((c) => c.rego === 'TST100')).toBe(false)
+    expect(carOf(removed, 'TST100')).toBeUndefined()
   })
 
-  it('adding a car whose rego already exists fails, but editing that car still works', async () => {
+  it('refuses a bad add in the words of the database', async () => {
+    await expect(store.addCar('eyad', carDraft({ newOrUsed: null }))).rejects.toThrow('Pick New or Used.')
+    await expect(store.addCar('eyad', carDraft({ rego: 'GB-1' }))).rejects.toThrow('Regos are letters and numbers, up to 8.')
+    await expect(store.addCar('eyad', carDraft({ rego: '' }))).rejects.toThrow('Regos are letters and numbers, up to 8.')
+    await expect(store.addCar('eyad', stockDraft(''))).rejects.toThrow('Type the stock number.')
+    await expect(store.addCar('eyad', stockDraft('123456789'))).rejects.toThrow('Stock numbers are letters and numbers, up to 8.')
+    await expect(store.addCar('eyad', carDraft({ colour: 'Teal' }))).rejects.toThrow('Pick a colour from the list.')
+    await expect(store.addCar('eyad', carDraft({ rego: 'gba101' }))).rejects.toThrow('Rego already exists')
+    await expect(store.addCar('eyad', carDraft({ yardId: 'moorhouse', slot: 'L-1' }))).rejects.toThrow('Slot L-1 is taken by GBA101.')
+    expect((await store.load()).cars).toHaveLength(CARS.length + STOCK_CARS.length)
+  })
+
+  it('adds a stock car (no rego) by its stock number, tidied, and the stock number is used once', async () => {
+    const state = await store.addCar('eyad', stockDraft(' ab12 ', { rego: 'ignored' }))
+    expect(carOf(state, 'AB12')).toMatchObject({ rego: 'AB12', registered: false, stockNo: 'AB12' })
+    await expect(store.addCar('eyad', stockDraft('ab12'))).rejects.toThrow('That stock number is already used.')
+    await expect(store.addCar('eyad', carDraft({ rego: 'TST100', stockNo: 'ab12' }))).rejects.toThrow('That stock number is already used.')
+    await expect(store.addCar('eyad', carDraft({ rego: 'AB12' }))).rejects.toThrow('Rego already exists')
+  })
+
+  it('editing needs a car on the board, and a registered car keeps its rego and stays registered', async () => {
     const { cars } = await store.load()
-    const copy = { ...cars[0], make: 'Toyota Prius', yardId: null, slot: null }
-    await expect(store.saveCar('eyad', copy, true)).rejects.toThrow('Rego already exists')
-    const state = await store.saveCar('eyad', copy)
-    expect(state.cars.find((c) => c.rego === copy.rego)?.make).toBe('Toyota Prius')
+    const base = draftOf(cars[0])
+    await expect(store.editCar('eyad', 'NOPE1', base)).rejects.toThrow('Unknown car: NOPE1')
+    await expect(store.editCar('eyad', cars[0].rego, { ...base, rego: 'ZZZ999' })).rejects.toThrow("A car's rego can't be changed.")
+    await expect(store.editCar('eyad', cars[0].rego, { ...base, registered: false, rego: '', stockNo: '777' })).rejects.toThrow('A car with a rego stays registered.')
+    // A blank New or Used keeps the car's own.
+    expect(carOf(await store.editCar('eyad', cars[0].rego, { ...base, newOrUsed: null }), cars[0].rego)?.newOrUsed).toBe('used')
+    expect(carOf(await store.editCar('eyad', cars[0].rego, { ...base, newOrUsed: 'new' }), cars[0].rego)?.newOrUsed).toBe('new')
+  })
+
+  it('a stock car changes its stock number only by being registered', async () => {
+    await store.addCar('eyad', stockDraft('40500'))
+    await expect(store.editCar('eyad', '40500', stockDraft('40501'))).rejects.toThrow('Register the car before changing its stock number.')
+    expect(carOf(await store.editCar('eyad', '40500', stockDraft('40500', { make: 'Toyota Yaris' })), '40500')?.make).toBe('Toyota Yaris')
+  })
+
+  it('registering a stock car renames its key in jobs, history and notes, logs car_registered with the old number, and moves its own rows', async () => {
+    await store.addCar('eyad', stockDraft('40600', { make: 'Toyota Yaris' }))
+    await store.addCarNote('eyad', '40600', 'Dent on the left door')
+    const { taskId } = await store.createTask('rosie', { ...draft, rego: '40600' })
+    const registered = await store.editCar('rj', '40600', carDraft({ rego: 'rego1', stockNo: '40600', make: 'Toyota Yaris' }))
+    expect(carOf(registered, '40600')).toBeUndefined()
+    expect(carOf(registered, 'REGO1')).toMatchObject({ registered: true, stockNo: '40600' })
+    expect(registered.tasks.find((t) => t.id === taskId)?.rego).toBe('REGO1')
+    expect(registered.log.filter((e) => e.rego === '40600')).toHaveLength(0)
+    expect(registered.log.at(-1)).toMatchObject({ action: 'car_registered', rego: 'REGO1', note: '40600', staffId: 'rj' })
+    expect((await store.carNotesFor('eyad', 'REGO1')).map((n) => n.body)).toEqual(['Dent on the left door'])
+    expect(await store.carNotesFor('eyad', '40600')).toEqual([])
+  })
+
+  it('registering leaves behind rows from before the car was added under that key (an earlier car that used the number)', async () => {
+    const seeded = await store.load()
+    const earlier = { ...seeded.tasks[0], id: 'earlier', rego: '40700', createdAt: '2026-11-01T00:00:00.000Z' }
+    storage.setItem(DEMO_KEY, JSON.stringify({ ...seeded, tasks: [...seeded.tasks, earlier], photos: undefined }))
+    await store.addCar('eyad', stockDraft('40700'))
+    const registered = await store.editCar('eyad', '40700', carDraft({ rego: 'REGO2', stockNo: '40700' }))
+    expect(registered.tasks.find((t) => t.id === 'earlier')?.rego).toBe('40700')
+  })
+
+  it('registering with a rego equal to its own stock number just marks it registered, key unchanged', async () => {
+    await store.addCar('eyad', stockDraft('40800'))
+    const state = await store.editCar('eyad', '40800', carDraft({ rego: '40800', stockNo: '40800' }))
+    expect(carOf(state, '40800')).toMatchObject({ rego: '40800', registered: true, stockNo: '40800' })
+    expect(state.log.filter((e) => e.rego === '40800').map((e) => e.action).slice(-2)).toEqual(['car_registered', 'car_saved'])
+    expect(state.log.filter((e) => e.action === 'car_registered').at(-1)?.note).toBe('40800')
+  })
+
+  it('registering refuses a rego another car has, and a stock number another car holds', async () => {
+    await store.addCar('eyad', stockDraft('40900'))
+    await expect(store.editCar('eyad', '40900', carDraft({ rego: 'GBA101', stockNo: '40900' }))).rejects.toThrow('Rego already exists')
+    await store.addCar('eyad', stockDraft('40901'))
+    await expect(store.editCar('eyad', '40900', carDraft({ rego: 'REGO3', stockNo: '40901' }))).rejects.toThrow('That stock number is already used.')
+  })
+})
+
+describe('Sold, Unavailable and Picked up (Phase 35)', () => {
+  it('only sales and managers set the flags; a groomer is refused in the database words', async () => {
+    await expect(store.setCarFlag('eyad', 'GBA202', 'sold', true)).rejects.toThrow('Only sales and managers can change Sold or Unavailable.')
+    for (const who of ['rosie', 'tracy', 'rj']) expect(carOf(await store.setCarFlag(who, 'GBA202', 'unavailable', who === 'rosie'), 'GBA202')?.unavailable).toBe(who === 'rosie')
+    await expect(store.setCarFlag('rosie', 'GBA202', 'broken' as never, true)).rejects.toThrow('Pick Sold or Unavailable.')
+    await expect(store.setCarFlag('rosie', 'NOPE1', 'sold', true)).rejects.toThrow('Unknown car: NOPE1')
+  })
+
+  it('sold is dated, logged as car_flag with what changed, and the same flag again adds nothing', async () => {
+    const sold = await store.setCarFlag('rosie', 'GBA202', 'sold', true)
+    expect(carOf(sold, 'GBA202')).toMatchObject({ soldAt: NOW.toISOString(), status: 'needs_groom' })
+    expect(sold.log.at(-1)).toMatchObject({ action: 'car_flag', rego: 'GBA202', note: 'Sold', staffId: 'rosie' })
+    expect((await store.setCarFlag('rosie', 'GBA202', 'sold', true)).log).toHaveLength(sold.log.length)
+    expect((await store.setCarFlag('rosie', 'GBA202', 'sold', false)).log.at(-1)?.note).toBe('Not sold')
+    expect((await store.setCarFlag('rosie', 'GBA202', 'unavailable', true)).log.at(-1)?.note).toBe('Unavailable')
+    expect((await store.setCarFlag('rosie', 'GBA202', 'unavailable', false)).log.at(-1)?.note).toBe('Available')
+  })
+
+  it('only a sold car is picked up, by anyone; its bay is freed and it moves to the picked-up list', async () => {
+    await expect(store.markPickedUp('eyad', 'GBA202')).rejects.toThrow('Only a sold car can be picked up.')
+    const state = await store.markPickedUp('eyad', 'GBA303')
+    expect(carOf(state, 'GBA303')).toBeUndefined()
+    expect(state.goneCars.find((c) => c.rego === 'GBA303')).toMatchObject({ pickedUpAt: NOW.toISOString(), yardId: null, slot: null, soldAt: expect.any(String) })
+    expect(state.log.at(-1)).toMatchObject({ action: 'car_picked_up', rego: 'GBA303', staffId: 'eyad' })
+    await expect(store.editCar('eyad', 'GBA303', carDraft({ rego: 'GBA303' }))).rejects.toThrow('GBA303 has been picked up.')
+    await expect(store.setCarFlag('rosie', 'GBA303', 'sold', false)).rejects.toThrow('GBA303 has been picked up.')
+  })
+
+  it('a picked-up car stays in the picked-up list for 30 days and then drops out', async () => {
+    await store.markPickedUp('eyad', 'GBA303')
+    const later = createDemoStore(storage, () => new Date(NOW.getTime() + 31 * 24 * 60 * 60 * 1000))
+    expect((await later.load()).goneCars).toEqual([])
+    const sooner = createDemoStore(storage, () => new Date(NOW.getTime() + 29 * 24 * 60 * 60 * 1000))
+    expect((await sooner.load()).goneCars.map((c) => c.rego)).toEqual(['GBA303'])
+  })
+
+  it('a sold car is not removed, it is picked up', async () => {
+    await expect(store.removeCar('eyad', 'GBA303')).rejects.toThrow('GBA303 is sold. Mark it picked up instead.')
+    await store.addCar('eyad', stockDraft('41000'))
+    await store.setCarFlag('rosie', '41000', 'sold', true)
+    await expect(store.removeCar('eyad', '41000')).rejects.toThrow('Stock 41000 is sold. Mark it picked up instead.')
+  })
+})
+
+describe('bringing a picked-up car back (database review, 15 Dec 2026)', () => {
+  beforeEach(async () => {
+    await store.markPickedUp('eyad', 'GBA303')
+  })
+
+  it('a registered car comes back under its own rego with its history, fresh when someone who sets flags adds it', async () => {
+    const state = await store.addCar('rosie', carDraft({ rego: 'GBA303', status: 'ready', newOrUsed: 'new' }))
+    expect(state.goneCars.some((c) => c.rego === 'GBA303')).toBe(false)
+    expect(carOf(state, 'GBA303')).toMatchObject({ status: 'ready', soldAt: null, unavailable: false, pickedUpAt: null, newOrUsed: 'new' })
+    expect(state.log.filter((e) => e.rego === 'GBA303' && e.action === 'car_picked_up')).toHaveLength(1)
+    expect(state.log.at(-1)).toMatchObject({ action: 'car_saved', rego: 'GBA303' })
+  })
+
+  it('a groomer can undo a mistaken Picked up, but the car comes back still Sold with its date', async () => {
+    const soldAt = (await store.load()).goneCars.find((c) => c.rego === 'GBA303')!.soldAt
+    const state = await store.addCar('eyad', carDraft({ rego: 'GBA303', yardId: 'moorhouse', slot: 'R2-4' }))
+    expect(carOf(state, 'GBA303')).toMatchObject({ soldAt, pickedUpAt: null, yardId: 'moorhouse', slot: 'R2-4', status: 'needs_groom' })
+  })
+
+  it('every other match is refused in the old words: stock for rego, rego for stock, a stock number that matches', async () => {
+    await expect(store.addCar('rosie', stockDraft('GBA303'))).rejects.toThrow('That stock number is already used.')
+    await store.addCar('eyad', stockDraft('41100'))
+    await store.setCarFlag('rosie', '41100', 'sold', true)
+    await store.markPickedUp('eyad', '41100')
+    await expect(store.addCar('rosie', stockDraft('41100'))).rejects.toThrow('That stock number is already used.')
+    await expect(store.addCar('rosie', carDraft({ rego: '41100' }))).rejects.toThrow('Rego already exists')
+    await expect(store.addCar('rosie', carDraft({ rego: 'TST100', stockNo: '41100' }))).rejects.toThrow('That stock number is already used.')
+  })
+})
+
+describe('colours, columns and notes for the Cars page (Phase 35)', () => {
+  it('start as the 17 colours, each its own paint', async () => {
+    const { colours } = await store.load()
+    expect(colours).toHaveLength(17)
+    expect(colours.every((c) => c.name === c.paint)).toBe(true)
+  })
+
+  it('adds a colour with its closest paint, tidied, logged without a rego, and a name already there adds nothing', async () => {
+    const { state, name } = await store.addColour('eyad', '  teal   green ', 'Green')
+    expect(name).toBe('Teal green')
+    expect(state.colours.at(-1)).toEqual({ name: 'Teal green', paint: 'Green' })
+    expect(state.log.at(-1)).toMatchObject({ action: 'colour_added', rego: null, note: 'Teal green', staffId: 'eyad' })
+    const again = await store.addColour('rosie', 'TEAL GREEN', 'Blue')
+    expect(again.name).toBe('Teal green')
+    expect(again.state.colours).toHaveLength(18)
+    expect(carOf(await store.addCar('eyad', carDraft({ colour: 'Teal green' })), 'TST100')?.colour).toBe('Teal green')
+  })
+
+  it('refuses a bad name, a paint that is not one of the 17, and a sixth colour in a day', async () => {
+    await expect(store.addColour('eyad', 'R2', 'Red')).rejects.toThrow('Colour names use letters, spaces and hyphens, 2 to 20 of them.')
+    await expect(store.addColour('eyad', 'Teal', 'Cyan')).rejects.toThrow('Pick the closest paint for this colour.')
+    for (const n of ['Aqua', 'Cyan', 'Lime', 'Mint', 'Navy']) await store.addColour('eyad', n, 'Blue')
+    await expect(store.addColour('eyad', 'Olive', 'Green')).rejects.toThrow("You've added 5 colours today. Try again tomorrow.")
+    await store.addColour('rosie', 'Olive', 'Green')
+    const tomorrow = createDemoStore(storage, () => new Date(NOW.getTime() + 25 * 60 * 60 * 1000))
+    expect((await tomorrow.addColour('eyad', 'Plum', 'Purple')).name).toBe('Plum')
+  })
+
+  it('stops at 80 added colours', async () => {
+    const letters = 'abcdefghijklmnopqrstuvwxyz'
+    const names = Array.from({ length: 81 }, (_, i) => `Shade ${letters[i % 26]}${letters[Math.floor(i / 26)]}`)
+    const onDay = (i: number) => createDemoStore(storage, () => new Date(NOW.getTime() + i * 25 * 60 * 60 * 1000))
+    for (let i = 0; i < 80; i++) await onDay(Math.floor(i / 5)).addColour('eyad', names[i], 'Grey')
+    await expect(onDay(40).addColour('eyad', names[80], 'Grey')).rejects.toThrow('The colour list is full. Ask your manager.')
+  })
+
+  it("keeps each person's columns and refuses a bad choice in the database words", async () => {
+    expect(await store.carColumns('eyad')).toBeNull()
+    await store.setCarColumns('eyad', ['rego', 'where'])
+    expect(await store.carColumns('eyad')).toEqual(['rego', 'where'])
+    expect(await store.carColumns('rosie')).toBeNull()
+    await expect(store.setCarColumns('eyad', [])).rejects.toThrow('Pick at least one column.')
+    await expect(store.setCarColumns('eyad', ['size'])).rejects.toThrow("That column isn't on the Cars page.")
+    await expect(store.setCarColumns('eyad', ['rego', 'rego'])).rejects.toThrow('Each column can be picked once.')
+    expect(await store.carColumns('eyad')).toEqual(['rego', 'where'])
+  })
+
+  it('gives each car its newest note, for cars on the board and recently picked up', async () => {
+    await store.addCarNote('eyad', 'GBA202', 'First')
+    await store.addCarNote('rosie', 'GBA202', 'Second')
+    await store.addCarNote('eyad', 'GBA303', 'Sold car')
+    await store.addCarNote('eyad', 'GBA101', 'Clean')
+    await store.markPickedUp('eyad', 'GBA303')
+    const latest = await store.carNotesLatest('rosie')
+    expect(latest.find((n) => n.rego === 'GBA202')?.body).toBe('Second')
+    expect(latest.map((n) => n.rego).sort()).toEqual(['GBA101', 'GBA202', 'GBA303'])
+  })
+
+  it('turns demo data saved before this release into Needs groom with the flag, and gives the new fields their defaults', async () => {
+    const seeded = await store.load()
+    const old = seeded.cars.map(({ registered: _r, stockNo: _s, newOrUsed: _n, soldAt: _a, unavailable: _u, pickedUpAt: _p, changedAt: _c, ...c }) => ({ ...c, status: c.rego === 'GBA303' ? 'sold' : c.rego === 'GBA525' ? 'on_hold' : c.status }))
+    const { goneCars: _g, colours: _k, ...rest } = seeded
+    storage.setItem(DEMO_KEY, JSON.stringify({ ...rest, cars: old, photos: undefined }))
+    const state = await createDemoStore(storage, () => NOW).load()
+    expect(carOf(state, 'GBA303')).toMatchObject({ status: 'needs_groom', unavailable: false, registered: true, newOrUsed: null })
+    expect(carOf(state, 'GBA303')?.soldAt).toEqual(expect.any(String))
+    expect(carOf(state, 'GBA525')).toMatchObject({ status: 'needs_groom', soldAt: null, unavailable: true })
+    expect(state.goneCars).toEqual([])
+    expect(state.colours).toHaveLength(17)
   })
 })
 
 describe('car status through the store', () => {
   const statusOf = (state: AppState, rego: string) => state.cars.find((c) => c.rego === rego)?.status
 
-  it('the sample cars have a mix of statuses', async () => {
+  it('the sample cars have both stored statuses, two sold, one unavailable, New and Used, and stock cars', async () => {
     const { cars } = await store.load()
-    expect(new Set(cars.map((c) => c.status))).toEqual(new Set(['needs_groom', 'ready', 'sold', 'on_hold']))
+    expect(new Set(cars.map((c) => c.status))).toEqual(new Set(['needs_groom', 'ready']))
+    expect(cars.filter((c) => c.soldAt).map((c) => c.rego)).toEqual(['GBA303', 'GBC727'])
+    expect(cars.filter((c) => c.unavailable).map((c) => c.rego)).toEqual(['GBA525'])
+    expect(new Set(cars.map((c) => c.newOrUsed))).toEqual(new Set(['new', 'used']))
+    expect(cars.filter((c) => !c.registered).map((c) => c.rego)).toEqual(['40217', '40233'])
   })
 
-  it('Eyad sets any status and it is logged; the same status again adds nothing', async () => {
-    const state = await store.setCarStatus('eyad', 'GBA202', 'on_hold')
-    expect(statusOf(state, 'GBA202')).toBe('on_hold')
+  it('Eyad sets Needs groom or Ready and it is logged; the same status again adds nothing', async () => {
+    const state = await store.setCarStatus('eyad', 'GBA202', 'ready')
+    expect(statusOf(state, 'GBA202')).toBe('ready')
     expect(state.log.at(-1)).toMatchObject({ staffId: 'eyad', action: 'car_status', rego: 'GBA202' })
-    const again = await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+    const again = await store.setCarStatus('eyad', 'GBA202', 'ready')
     expect(again.log).toHaveLength(state.log.length)
   })
 
-  it('office staff set any status too (Karlos, 8 Dec 2026)', async () => {
-    expect(statusOf(await store.setCarStatus('rosie', 'GBA202', 'sold'), 'GBA202')).toBe('sold')
-    expect(statusOf(await store.setCarStatus('rj', 'GBA202', 'ready'), 'GBA202')).toBe('ready')
+  it('office staff set the status too (Karlos, 8 Dec 2026)', async () => {
+    expect(statusOf(await store.setCarStatus('rosie', 'GBA202', 'ready'), 'GBA202')).toBe('ready')
+    expect(statusOf(await store.setCarStatus('rj', 'GBA202', 'needs_groom'), 'GBA202')).toBe('needs_groom')
     await expect(store.setCarStatus('eyad', 'NOPE1', 'ready')).rejects.toThrow(/Unknown car/)
   })
 
@@ -403,26 +622,28 @@ describe('car status through the store', () => {
     expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBB616')).toBe('needs_groom')
   })
 
-  it('"Cleaned": Eyad clears an on-hold car to Ready without a job (logged)', async () => {
-    await store.setCarStatus('eyad', 'GBA202', 'on_hold')
+  it('finishing a Groom job makes a sold car Ready too, and keeps its flags (Phase 35)', async () => {
+    await store.setCarFlag('rosie', 'GBA202', 'sold', true)
+    await store.setCarFlag('rosie', 'GBA202', 'unavailable', true)
+    const { taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA202' })
+    await store.startTask('eyad', taskId!)
+    const done = await store.finishTask('eyad', taskId!)
+    expect(carOf(done, 'GBA202')).toMatchObject({ status: 'ready', unavailable: true })
+    expect(carOf(done, 'GBA202')?.soldAt).toEqual(expect.any(String))
+  })
+
+  it('"Cleaned": Eyad clears a car needing a groom to Ready without a job (logged)', async () => {
     const cleaned = await store.setCarStatus('eyad', 'GBA202', 'ready')
     expect(statusOf(cleaned, 'GBA202')).toBe('ready')
     expect(cleaned.log.at(-1)).toMatchObject({ staffId: 'eyad', action: 'car_status', rego: 'GBA202' })
     expect(cleaned.tasks.filter((t) => t.rego === 'GBA202' && t.status !== 'done')).toHaveLength(0)
   })
 
-  it('finishing a Groom job turns an On hold car Ready', async () => {
-    await store.setCarStatus('eyad', 'GBA202', 'on_hold')
-    const { taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA202' })
-    await store.startTask('eyad', taskId!)
-    expect(statusOf(await store.finishTask('eyad', taskId!), 'GBA202')).toBe('ready')
-  })
-
-  it('editing or moving a car keeps its status', async () => {
+  it('editing or moving a car keeps its status and its flags', async () => {
     const { cars } = await store.load()
-    const sold = cars.find((c) => c.status === 'sold')!
-    const moved = await store.saveCar('eyad', { ...sold, yardId: null, slot: null, status: 'ready' })
-    expect(statusOf(moved, sold.rego)).toBe('sold')
+    const sold = cars.find((c) => c.soldAt)!
+    const moved = await store.editCar('eyad', sold.rego, { ...draftOf(sold), yardId: null, slot: null })
+    expect(carOf(moved, sold.rego)).toMatchObject({ status: sold.status, soldAt: sold.soldAt })
   })
 })
 
@@ -525,7 +746,7 @@ describe('yard layouts (Phase 6)', () => {
     const state = await store.saveYardLayout('rj', removeBay(moorhouse(await store.load()), 'M2-4'))
     expect(state.slots.some((s) => s.yardId === 'moorhouse' && s.code === 'M2-4')).toBe(false)
     const car = state.cars.find((c) => c.rego === 'GBA202')!
-    await expect(store.saveCar('eyad', { ...car, slot: 'M2-4' })).rejects.toThrow(/No slot M2-4/)
+    await expect(store.editCar('eyad', car.rego, { ...draftOf(car), slot: 'M2-4' })).rejects.toThrow(/No slot M2-4/)
   })
 })
 
@@ -587,8 +808,8 @@ describe('job history (Phase 6)', () => {
   })
 
   it("lists a car's status changes, newest first", async () => {
-    await store.setCarStatus('eyad', 'GBA202', 'on_hold')
     await store.setCarStatus('eyad', 'GBA202', 'ready')
+    await store.setCarStatus('eyad', 'GBA202', 'needs_groom')
     const changes = await store.carStatusLog('GBA202')
     expect(changes.slice(0, 2).map((e) => e.action)).toEqual(['car_status', 'car_status'])
     expect(changes.every((e) => e.rego === 'GBA202' && e.action === 'car_status')).toBe(true)
@@ -1030,14 +1251,14 @@ describe('more than one groomer (Phase 8)', () => {
   })
 
   it('a move into a different bay is car_moved with where it went; other saves and removals have no note (as save_car)', async () => {
-    const car = { ...CARS[0], yardId: 'st-david', slot: 'M1-2' }
-    let state = await store.saveCar('eyad', car)
+    const car = { ...draftOf(CARS[0]), yardId: 'st-david', slot: 'M1-2' }
+    let state = await store.editCar('eyad', 'GBA101', car)
     expect(lastLog(state)).toMatchObject({ action: 'car_moved', rego: 'GBA101', note: 'St David St, middle row 1, bay 2' })
-    state = await store.saveCar('eyad', car)
+    state = await store.editCar('eyad', 'GBA101', car)
     expect(lastLog(state)).toMatchObject({ action: 'car_saved', rego: 'GBA101', note: null })
-    state = await store.saveCar('eyad', { ...car, yardId: null, slot: null })
+    state = await store.editCar('eyad', 'GBA101', { ...car, yardId: null, slot: null })
     expect(lastLog(state)).toMatchObject({ action: 'car_saved', note: null })
-    state = await store.saveCar('eyad', car)
+    state = await store.editCar('eyad', 'GBA101', car)
     expect(lastLog(state)).toMatchObject({ action: 'car_moved', note: 'St David St, middle row 1, bay 2' })
     state = await store.removeCar('eyad', 'GBA101')
     expect(lastLog(state)).toMatchObject({ action: 'car_removed', note: null })
@@ -1046,7 +1267,7 @@ describe('more than one groomer (Phase 8)', () => {
   })
 
   it('a new car is car_saved even when it goes straight into a bay', async () => {
-    const state = await store.saveCar('eyad', { rego: 'TST102', make: 'Toyota Yaris', colour: 'Red', yardId: 'st-david', slot: 'M1-2', status: 'needs_groom' }, true)
+    const state = await store.addCar('eyad', carDraft({ rego: 'TST102', make: 'Toyota Yaris', colour: 'Red', yardId: 'st-david', slot: 'M1-2' }))
     expect(lastLog(state)).toMatchObject({ action: 'car_saved', rego: 'TST102', note: null })
   })
 })

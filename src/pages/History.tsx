@@ -380,9 +380,15 @@ function LayoutChangeList({ open, yards }: { open: boolean; yards: { id: string;
   )
 }
 
-const CAR_CHANGE: Partial<Record<LogEntry['action'], string>> = { car_status: 'Status changed', car_saved: 'Added or moved', car_moved: 'Moved', car_removed: 'Removed' }
+const CAR_CHANGE: Partial<Record<LogEntry['action'], string>> = { car_status: 'Status changed', car_saved: 'Added or moved', car_moved: 'Moved', car_removed: 'Removed', car_picked_up: 'Picked up' }
 /** "Moved to Moorhouse, row 1, bay 4" for a Phase 33 move (its note is where), else the plain words. */
-const carChange = (e: LogEntry): string | undefined => (e.action === 'car_moved' && e.note ? `Moved to ${e.note}` : CAR_CHANGE[e.action])
+const carChange = (e: LogEntry): string | undefined => {
+  if (e.action === 'car_moved' && e.note) return `Moved to ${e.note}`
+  // Phase 35: a flag's note says what changed ("Sold", "Not sold", "Unavailable", "Available"); a registration's is the old stock number.
+  if (e.action === 'car_flag') return e.note ? `Marked ${e.note.toLowerCase()}` : 'Flag changed'
+  if (e.action === 'car_registered') return e.note ? `Registered (it was stock ${e.note})` : 'Registered'
+  return CAR_CHANGE[e.action]
+}
 
 /** A car's history: when it was last groomed, how often this month, and its status changes. */
 function CarHistory({ rego }: { rego: string }) {

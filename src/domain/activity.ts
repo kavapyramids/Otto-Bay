@@ -47,7 +47,14 @@ const SHOWN: Partial<Record<Action, { verb: string; tail?: string; withType?: bo
   car_moved: { verb: 'moved' },
   car_removed: { verb: 'removed', tail: ' from the yard' },
   car_status: { verb: 'changed the status of' },
+  car_flag: { verb: 'marked' },
+  car_picked_up: { verb: 'marked', tail: ' as picked up' },
+  car_registered: { verb: 'registered' },
+  colour_added: { verb: 'added the colour' },
 }
+
+/** car_flag's note says what changed; the feed reads "Rosie marked GBA101 as sold". */
+const FLAG_TAIL: Record<string, string> = { Sold: ' as sold', 'Not sold': ' as not sold', Unavailable: ' as unavailable', Available: ' as available' }
 
 export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], meId: string, limit: number): ActivityLine[] {
   const viewer = staff.find((s) => s.id === meId)
@@ -82,7 +89,12 @@ export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], me
         const shown = SHOWN[e.action]!
         // A move says where the car went (Phase 33): "Tracy moved GBA101 to Moorhouse, row 1, bay 4".
         const where = e.action === 'car_moved' && e.note ? ` to ${e.note}` : ''
-        parts = line(`${actor} ${shown.verb} `, (e.action === 'created' ? ` to ${target}` : '') + where + (shown.tail ?? ''), shown.withType)
+        // Registering names the stock number it had (the note); a car_flag note says which flag.
+        const registered = e.action === 'car_registered' && e.note ? ` (it was stock ${e.note})` : ''
+        const flagged = e.action === 'car_flag' ? (FLAG_TAIL[e.note ?? ''] ?? ' as changed') : ''
+        // A colour has no car: "Tracy added the colour Teal".
+        if (e.action === 'colour_added') return { id: `${e.at}-${e.staffId}-${e.action}-${i}`, at: e.at, before: `${actor} ${shown.verb} ${e.note ?? ''}`.trimEnd(), rego: null, after: '', late, note }
+        parts = line(`${actor} ${shown.verb} `, (e.action === 'created' ? ` to ${target}` : '') + where + registered + flagged + (shown.tail ?? ''), shown.withType)
         if (e.action === 'finished') {
           note = task?.finishNote ?? null
           const mins = lateMinutes(task?.doneBy ?? null, e.at)

@@ -5,8 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
-import type { AppState, DataStore } from '../data/store.ts'
-import type { Car } from '../domain/types.ts'
+import { draftOf, type AppState, type CarDraft, type DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 import YardMap from './YardMap.tsx'
 
@@ -26,14 +25,14 @@ beforeEach(() => {
 /** `named` names bays by code, `who` is the signed-in person. */
 function open(entry: string, named: Record<string, string> = {}, who = 'eyad', extra: Partial<DataStore> = {}) {
   const slots = SLOTS.map((b) => (named[b.code] ? { ...b, name: named[b.code] } : b))
-  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots, cars: CARS, tasks: [], log: [], photos: [] }
+  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots, cars: CARS, tasks: [], log: [], photos: [], goneCars: [], colours: [] }
   let changed: () => void = () => {}
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '', signOut: async () => {} }
-  const saved: Car[] = []
+  const saved: { key: string; draft: CarDraft }[] = []
   const store = {
     load: async () => state,
     subscribe: (cb: () => void) => ((changed = cb), () => {}),
-    saveCar: async (_staffId: string, car: Car) => (saved.push(car), state),
+    editCar: async (_staffId: string, key: string, draft: CarDraft) => (saved.push({ key, draft }), state),
     ...extra,
   } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
@@ -279,11 +278,11 @@ describe('the body type on the car form (Phase 18)', () => {
     const yard = open('/yards?yard=moorhouse&car=GBA202')
     await userEvent.selectOptions(await bodyType(), 'SUV')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(yard.saved.at(-1)?.bodyType).toBe('suv'))
+    await waitFor(() => expect(yard.saved.at(-1)?.draft.bodyType).toBe('suv'))
     await userEvent.selectOptions(await bodyType(), 'Auto')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(yard.saved).toHaveLength(2))
-    expect(yard.saved[1].bodyType).toBeNull()
+    expect(yard.saved[1].draft.bodyType).toBeNull()
   })
 
   it('shows a stored correction, and resets when someone else changes it', async () => {
@@ -389,7 +388,7 @@ describe('Move a car here (Phase 28)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
     await waitFor(() => expect(yard.saved).toHaveLength(1))
     const before = CARS.find((c) => c.rego === 'GBA202')!
-    expect(yard.saved[0]).toEqual({ ...before, yardId: 'moorhouse', slot: 'M1-3' })
+    expect(yard.saved[0]).toEqual({ key: 'GBA202', draft: { ...draftOf(before), yardId: 'moorhouse', slot: 'M1-3' } })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
@@ -412,8 +411,8 @@ describe('Move a car here (Phase 28)', () => {
     act(() => yard.someoneElseSets('GBA202', { colour: 'Blue', status: 'ready' }))
     await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
     await waitFor(() => expect(yard.saved).toHaveLength(1))
-    const now = { ...CARS.find((c) => c.rego === 'GBA202')!, colour: 'Blue', status: 'ready' }
-    expect(yard.saved[0]).toEqual({ ...now, yardId: 'moorhouse', slot: 'M1-3' })
+    const now = { ...CARS.find((c) => c.rego === 'GBA202')!, colour: 'Blue', status: 'ready' as const }
+    expect(yard.saved[0]).toEqual({ key: 'GBA202', draft: { ...draftOf(now), yardId: 'moorhouse', slot: 'M1-3' } })
   })
 
   it('a car that has gone since it was picked is not saved: a plain message, back to the list', async () => {

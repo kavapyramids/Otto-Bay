@@ -1,11 +1,11 @@
 import { isBodyType } from '../domain/bodyType.ts'
 import type { LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
+import type { Car, Colour, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
 import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { Database } from './database.types.ts'
-import type { LogEntry, TaskDraft } from './store.ts'
+import type { CarDraft, LogEntry, TaskDraft } from './store.ts'
 
 /** The one place database rows (snake_case) turn into the app's shapes (camelCase), and back into function arguments. */
 
@@ -74,9 +74,19 @@ export const toCar = (r: Row<'cars'>): Car => ({
   colour: r.colour,
   yardId: r.yard_id,
   slot: r.slot,
-  status: r.status,
+  // The enum still lists sold and on_hold (a database enum can't lose values), but a check keeps stored rows to these two.
+  status: r.status === 'ready' ? 'ready' : 'needs_groom',
   bodyType: isBodyType(r.body_type) ? r.body_type : null,
+  registered: r.registered,
+  stockNo: r.stock_no,
+  newOrUsed: r.new_or_used === 'new' || r.new_or_used === 'used' ? r.new_or_used : null,
+  soldAt: r.sold_at,
+  unavailable: r.unavailable,
+  pickedUpAt: r.picked_up_at,
+  changedAt: r.changed_at,
 })
+
+export const toColour = (r: Pick<Row<'colours'>, 'name' | 'paint'>): Colour => ({ name: r.name, paint: r.paint })
 
 /** The database keeps 'Move to main yard' in its job type list but no row has it (20261202000000_two_yards.sql). */
 export const toTask = (r: Row<'tasks'>): Task => ({
@@ -155,16 +165,34 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEdi
 }
 
 /**
- * The body type is always sent: null saves "back to the guess". Left out, save_car keeps the stored one (for open tabs
- * on an older app). The generated type has no null for a defaulted argument, hence the one cast.
+ * add_car and edit_car arguments. Blank rego and stock number go as empty strings (the database counts them as none). The bay
+ * is sent when the car is parked (left out, the car is not parked); the body type is always sent, null saving "back to the
+ * guess" (the generated type has no null for a defaulted argument, hence the cast). A blank New or Used on an edit keeps the car's.
  */
-export function saveCarArgs(car: Car, isNew: boolean): Args<'save_car'> {
+export function addCarArgs(d: CarDraft): Args<'add_car'> {
   return {
-    p_rego: car.rego,
-    p_make: car.make,
-    p_colour: car.colour,
-    ...(car.yardId && car.slot && { p_yard: car.yardId, p_slot: car.slot }),
-    p_is_new: isNew,
-    p_body_type: (car.bodyType ?? null) as string,
+    p_rego: d.registered ? d.rego : '',
+    p_registered: d.registered,
+    p_stock_no: d.stockNo,
+    p_new_or_used: d.newOrUsed ?? '',
+    p_make: d.make,
+    p_colour: d.colour,
+    p_status: d.status ?? 'needs_groom',
+    p_body_type: (d.bodyType ?? null) as string,
+    ...(d.yardId && d.slot && { p_yard: d.yardId, p_slot: d.slot }),
+  }
+}
+
+export function editCarArgs(key: string, d: CarDraft): Args<'edit_car'> {
+  return {
+    p_key: key,
+    p_registered: d.registered,
+    p_rego: d.registered ? d.rego : '',
+    p_stock_no: d.stockNo,
+    p_make: d.make,
+    p_colour: d.colour,
+    ...(d.newOrUsed && { p_new_or_used: d.newOrUsed }),
+    p_body_type: (d.bodyType ?? null) as string,
+    ...(d.yardId && d.slot && { p_yard: d.yardId, p_slot: d.slot }),
   }
 }

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
-import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSeeSignInChanges, canSetCarStatus, displayName, isAdmin, seenBy, staffName, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem, OFFICE_NAME_PROBLEM } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSeeSignInChanges, canSetCarFlag, canSetCarStatus, displayName, isAdmin, seenBy, staffName, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem, OFFICE_NAME_PROBLEM } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -317,7 +317,7 @@ describe('the KP admin login (Phase 13)', () => {
     for (const action of ['createTask', 'startTask', 'claimTask', 'finishTask', 'editCars', 'viewReports', 'reprioritise', 'setShift'] as const)
       expect(can(ADMIN, action)).toBe(true)
     for (const rule of [canRelease, canExportHistory, canManageStaff, canEditYards, canResetDemo, canSeeSignInChanges]) expect(rule(ADMIN)).toBe(true)
-    for (const status of ['needs_groom', 'ready', 'sold', 'on_hold'] as const) expect(canSetCarStatus(ADMIN, status)).toBe(true)
+    for (const status of ['needs_groom', 'ready'] as const) expect(canSetCarStatus(ADMIN, status)).toBe(true)
     expect(canEdit(ADMIN, makeTask({ createdBy: 'rosie' }))).toBe(true)
     expect(canCancel(ADMIN, makeTask({ createdBy: 'rosie', status: 'in_progress' }))).toBe(true)
   })
@@ -401,5 +401,14 @@ describe('newPasswordProblem (Phase 27: Change password and the first-time step)
 
   it("refuses the first-time password itself (it is fruit and numbers, so the shape rule says so first)", () => {
     expect(newPasswordProblem('feijoa0427', 'feijoa0427', { email: null, temporary: 'feijoa0427' })).toBe(PASSWORD_WORDS.temp)
+  })
+})
+
+describe('who sets the Sold and Unavailable flags (Phase 35)', () => {
+  it('sales and every manager role do, a groomer does not', () => {
+    for (const role of ['sales', 'team_manager', 'manager', 'gm', 'admin'] as const) expect(canSetCarFlag({ role })).toBe(true)
+    expect(canSetCarFlag({ role: 'groomer' })).toBe(false)
+    expect(canSetCarFlag(eyad)).toBe(false)
+    for (const person of office) expect(canSetCarFlag(person)).toBe(true)
   })
 })

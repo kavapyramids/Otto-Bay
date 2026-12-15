@@ -38,9 +38,16 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
   await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Rego')).toHaveValue('ZZ9')
 })
 
-test('Eyad sets a car on hold, Rosie marks it sold, and the car list by status follows', async ({ page }) => {
+test('Rosie sets a car on hold and sold (a groomer cannot), and the car list by status follows', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
+  await openTab(page, 'Map')
+  // Phase 35: Sold and On hold are flags only sales and managers set, so the groomer's pop-up has just Needs groom and Ready.
+  await findRego(page, 'GBA202')
+  await results(page).getByRole('link', { name: /GBA202/ }).click()
+  await expect(page.getByRole('group', { name: 'Status of GBA202' }).getByRole('button', { name: 'On hold' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await signInAs(page, 'Rosie')
   await openTab(page, 'Map')
   // Phase 31: the list beside the map is by status, so a car moves section when its status changes.
   const section = (title: string) => page.getByRole('region', { name: new RegExp(`^${title}, \\d+ cars?$`) })
@@ -57,10 +64,7 @@ test('Eyad sets a car on hold, Rosie marks it sold, and the car list by status f
   await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, On hold' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
-  // Every role sets any status now, sales included: Rosie marks it sold.
-  await signInAs(page, 'Rosie')
-  await findRego(page, 'GBA202')
-  await results(page).getByRole('link', { name: /GBA202/ }).click()
+  // Sold is a flag beside On hold, and wins on the Map: Rosie marks it sold too.
   const rosieStatus = page.getByRole('group', { name: 'Status of GBA202' })
   await rosieStatus.getByRole('button', { name: 'Sold' }).click()
   await expect(rosieStatus.getByRole('button', { name: 'Sold' })).toHaveAttribute('aria-pressed', 'true')

@@ -16,7 +16,7 @@ vi.mock('../lib/photos.ts', () => ({ shrinkPhoto: async (f: Blob) => f }))
 afterEach(cleanup)
 
 const working = makeTask({ id: 'job', type: 'Groom car', rego: 'GBA101', status: 'in_progress', assignedTo: 'eyad' })
-const BEFORE: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [working], log: [], photos: [] }
+const BEFORE: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [working], log: [], photos: [], goneCars: [], colours: [] }
 const AFTER: AppState = { ...BEFORE, tasks: [{ ...working, status: 'done', finishedAt: new Date().toISOString() }] }
 
 describe('finishing with photos (Phase 11, H5)', () => {

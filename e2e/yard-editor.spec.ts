@@ -386,6 +386,7 @@ test('sales can add a car and open the layout editor; Eyad can lay out a yard', 
   await expect(popup.getByRole('heading', { name: /^Add a car/ })).toBeVisible()
   await popup.getByLabel('Rego').fill('GBZ777')
   await popup.getByLabel('Make and model').fill('Mazda 3')
+  await popup.getByLabel('New or used').selectOption('used')
   await popup.getByRole('button', { name: 'Add car' }).click()
   await popup.getByRole('button', { name: 'Close' }).click()
   await expect(page.getByRole('button', { name: /^GBZ777, / })).toBeVisible()

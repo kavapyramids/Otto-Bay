@@ -1,6 +1,7 @@
 import { startOfDay } from 'date-fns'
-import type { Car, Priority, Section, Slot, Staff, Task, TaskType, Yard } from '../domain/types.ts'
+import type { Car, CarStatus, Colour, NewOrUsed, Priority, Section, Slot, Staff, Task, TaskType, Yard } from '../domain/types.ts'
 import { sectionBays } from '../domain/yards.ts'
+import { PAINT } from '../lib/paint.ts'
 import type { LogEntry } from './store.ts'
 
 /** The sample site's staff (plan section 1). First names only. */
@@ -49,23 +50,56 @@ export const SECTIONS: Section[] = [
 
 export const SLOTS: Slot[] = SECTIONS.flatMap(sectionBays)
 
+/** A sample car: made-up rego, parked in its bay, registered, with New or Used and the flags it starts with. */
+const car = (rego: string, make: string, colour: string, yardId: string | null, slot: string | null, status: CarStatus, newOrUsed: NewOrUsed, flags: { sold?: boolean; unavailable?: boolean } = {}): Car => ({
+  rego,
+  make,
+  colour,
+  yardId,
+  slot,
+  status,
+  registered: true,
+  stockNo: null,
+  newOrUsed,
+  soldAt: flags.sold ? SAMPLE_SOLD_AT : null,
+  unavailable: flags.unavailable ?? false,
+  pickedUpAt: null,
+  changedAt: SAMPLE_CHANGED_AT,
+})
+
+/** The sample cars' fixed dates (the database stamps them with the time of the reset; a test can't depend on that). */
+const SAMPLE_SOLD_AT = '2026-12-20T01:00:00.000Z'
+const SAMPLE_CHANGED_AT = '2026-12-20T01:00:00.000Z'
+
 /**
- * Made-up regos only, with a mix of statuses. Kept in step with private.seed_cars() in
- * supabase/migrations/20261202000000_two_yards.sql (a test checks they match).
+ * Made-up regos only, with a mix of statuses, flags and New or Used. Kept in step with private.seed_cars() in
+ * supabase/migrations/20261222000100_cars.sql (a test checks they match).
  */
 export const CARS: Car[] = [
-  { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'moorhouse', slot: 'L-1', status: 'ready' },
-  { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'needs_groom' },
-  { rego: 'GBA303', make: 'Toyota Hilux', colour: 'Black', yardId: 'moorhouse', slot: 'R2-4', status: 'sold' },
-  { rego: 'GBA414', make: 'Toyota C-HR', colour: 'White', yardId: 'moorhouse', slot: 'L-3', status: 'ready' },
-  { rego: 'GBA525', make: 'Toyota Highlander', colour: 'Grey', yardId: 'st-david', slot: 'M2-3', status: 'on_hold' },
-  { rego: 'GBB404', make: 'Toyota Yaris', colour: 'Blue', yardId: 'moorhouse', slot: 'M1-1', status: 'needs_groom' },
-  { rego: 'GBB505', make: 'Toyota Land Cruiser', colour: 'Silver', yardId: 'moorhouse', slot: 'R1-3', status: 'ready' },
-  { rego: 'GBB616', make: 'Toyota Prius', colour: 'Silver', yardId: 'moorhouse', slot: 'R2-2', status: 'needs_groom' },
-  { rego: 'GBC606', make: 'Toyota Camry', colour: 'Grey', yardId: 'st-david', slot: 'R1-2', status: 'ready' },
-  { rego: 'GBC727', make: 'Toyota Hiace', colour: 'White', yardId: 'st-david', slot: 'M1-1', status: 'sold' },
-  { rego: 'GBC838', make: 'Toyota bZ4X', colour: 'Blue', yardId: 'st-david', slot: 'R1-5', status: 'needs_groom' },
+  car('GBA101', 'Toyota RAV4', 'White', 'moorhouse', 'L-1', 'ready', 'used'),
+  car('GBA202', 'Toyota Corolla', 'Red', 'moorhouse', 'M1-2', 'needs_groom', 'used'),
+  car('GBA303', 'Toyota Hilux', 'Black', 'moorhouse', 'R2-4', 'ready', 'used', { sold: true }),
+  car('GBA414', 'Toyota C-HR', 'White', 'moorhouse', 'L-3', 'ready', 'new'),
+  car('GBA525', 'Toyota Highlander', 'Grey', 'st-david', 'M2-3', 'needs_groom', 'used', { unavailable: true }),
+  car('GBB404', 'Toyota Yaris', 'Blue', 'moorhouse', 'M1-1', 'needs_groom', 'new'),
+  car('GBB505', 'Toyota Land Cruiser', 'Silver', 'moorhouse', 'R1-3', 'ready', 'used'),
+  car('GBB616', 'Toyota Prius', 'Silver', 'moorhouse', 'R2-2', 'needs_groom', 'used'),
+  car('GBC606', 'Toyota Camry', 'Grey', 'st-david', 'R1-2', 'ready', 'new'),
+  car('GBC727', 'Toyota Hiace', 'White', 'st-david', 'M1-1', 'needs_groom', 'used', { sold: true }),
+  car('GBC838', 'Toyota bZ4X', 'Blue', 'st-david', 'R1-5', 'needs_groom', 'new'),
 ]
+
+/**
+ * Two cars with no rego yet, for the demo only (the sample data migration has none): not parked, so no bay changes. Their
+ * key is the stock number. Kept apart from CARS so the tests that count the sample bays and cars keep their numbers.
+ */
+export const STOCK_CARS: Car[] = [
+  { ...car('40217', 'Toyota Corolla Cross', 'Pearl white', null, null, 'needs_groom', 'new'), registered: false, stockNo: '40217' },
+  { ...car('40233', 'Toyota Hilux', 'Gunmetal', null, null, 'needs_groom', 'new'), registered: false, stockNo: '40233' },
+]
+
+/** The 17 starting colours, each its own paint (public.colours in 20261222000100_cars.sql; paint.test.ts keeps the lists in step). */
+export const COLOURS: Colour[] = Object.keys(PAINT).map((name) => ({ name, paint: name }))
 
 /** A finished job from the past week: [days ago, asked at (hh:mm), wait min, work min, type, priority, asked by, rego, done by (min after asking), flag note]. */
 export type HistoryRow = [number, string, number, number, TaskType, Priority | null, string, string, number | null, string | null]
