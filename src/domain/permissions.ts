@@ -158,7 +158,7 @@ export function rolesToGive(me: Staff, current?: Role): Role[] {
 /** Same words as private.check_team in the database: a team has to fit the role. A groomer's own team is filled in, so none is fine. */
 export function teamProblem(role: Role, team: Team | null | undefined): string | null {
   const t = team ?? null
-  if (role === 'team_manager' && t !== 'new_cars' && t !== 'used_cars') return 'A team manager needs the new cars or used cars team.'
+  if (role === 'team_manager' && t !== 'new_cars' && t !== 'used_cars' && t !== 'service') return 'A team manager needs the new cars, used cars or service department.'
   if (t === null) return null
   const fits = role === 'groomer' ? t === 'groomers' : role === 'sales' ? t !== 'groomers' : role === 'team_manager'
   return fits ? null : "That team doesn't fit their role."

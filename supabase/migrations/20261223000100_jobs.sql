@@ -101,7 +101,7 @@ create or replace function private.check_team(p_role public.staff_role, p_team p
 language plpgsql immutable set search_path = '' as $$
 begin
   if p_role = 'team_manager' and (p_team is null or p_team not in ('new_cars', 'used_cars', 'service')) then
-    raise exception 'A team manager needs the new cars, used cars or service team.';
+    raise exception 'A team manager needs the new cars, used cars or service department.';
   end if;
   if p_team is not null and not (case p_role
        when 'groomer' then p_team = 'groomers'
@@ -187,7 +187,7 @@ language sql immutable set search_path = '' as $$
 $$;
 
 -- A job's fields, checked and cleaned for its type, in a tasks row (only these fields are set). Fields a type doesn't
--- use are dropped. The words are the app's (jobFieldsProblem in src/domain/jobs.ts).
+-- use are dropped. The words are the app's (cleanJobFields in src/domain/jobs.ts).
 create function private.job_fields(p_type public.task_type, p_rego text, p_team public.staff_team, p_assigned_to uuid,
   p_fuel text, p_work text, p_move_to_yard text, p_move_to_place text, p_back_rego text, p_back_to_yard text,
   p_back_to_place text) returns public.tasks
@@ -201,7 +201,7 @@ begin
     raise exception 'Pick the groomers or the Service team.' using errcode = '22023';
   end if;
   if j.team = 'service' and p_assigned_to is not null then
-    raise exception 'Service team jobs are for the whole team.' using errcode = '22023';
+    raise exception 'Service team jobs are for the whole department.' using errcode = '22023';
   end if;
   if p_type in ('Groom car', 'Fill tank') then
     j.fuel := nullif(lower(trim(p_fuel)), '');
@@ -671,7 +671,7 @@ begin
   if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
   if p_to is not null then
     if exists (select 1 from public.tasks where id = p_task and team = 'service') then
-      raise exception 'Service team jobs are for the whole team.' using errcode = '22023';
+      raise exception 'Service team jobs are for the whole department.' using errcode = '22023';
     end if;
     perform private.lock_groomer(p_to);
   end if;

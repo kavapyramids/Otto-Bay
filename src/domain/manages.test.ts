@@ -131,9 +131,9 @@ describe('Reset PIN, temporary password and Unlock for a team manager', () => {
 })
 
 describe('teams fit roles (private.check_team)', () => {
-  it('a team manager needs new cars or used cars', () => {
-    for (const t of ['new_cars', 'used_cars'] as const) expect(teamProblem('team_manager', t)).toBeNull()
-    for (const t of [null, undefined, 'service', 'groomers'] as const) expect(teamProblem('team_manager', t)).toBe('A team manager needs the new cars or used cars team.')
+  it('a team manager needs new cars, used cars or (Phase 36) service', () => {
+    for (const t of ['new_cars', 'used_cars', 'service'] as const) expect(teamProblem('team_manager', t)).toBeNull()
+    for (const t of [null, undefined, 'groomers'] as const) expect(teamProblem('team_manager', t)).toBe('A team manager needs the new cars, used cars or service department.')
   })
   it('sales: any sales team or none; never groomers', () => {
     for (const t of [null, 'new_cars', 'used_cars', 'service'] as const) expect(teamProblem('sales', t)).toBeNull()
@@ -169,7 +169,8 @@ describe('setTeamProblem (public.set_staff_team)', () => {
     expect(setTeamProblem(usedLead, usedSales, 'new_cars', state)).toBe('You are not allowed to do that.')
     expect(setTeamProblem(usedSales, usedSales2, 'new_cars', state)).toBe('You are not allowed to do that.')
     expect(setTeamProblem(branch, groomer, 'service', state)).toBe('Only sales people and team managers have a team to choose.')
-    expect(setTeamProblem(branch, usedLead, 'service', state)).toBe('A team manager needs the new cars or used cars team.')
+    expect(setTeamProblem(branch, usedLead, 'service', state)).toBeNull()
+    expect(setTeamProblem(branch, usedLead, 'groomers', state)).toBe('A team manager needs the new cars, used cars or service department.')
     expect(setTeamProblem(branch, usedSales, 'groomers', state)).toBe("That team doesn't fit their role.")
     expect(setTeamProblem(branch, branch2, 'service', state)).toBe('Only a general manager can change or appoint managers.')
   })

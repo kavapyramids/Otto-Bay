@@ -194,7 +194,7 @@ from (values (3, 'sales'), (4, 'the service team'), (5, 'the service team manage
 where t = case when n % 2 = 0 then 'service' else 'groomers' end;
 select is((select string_agg(team || ' ' || n, ',' order by team) from (select team::text, count(*) n from public.tasks
   where id in (select id::uuid from job) group by team) q), 'groomers 4,service 4', 'each job is in the queue it was sent to');
-select is(pg_temp.send(3, 'Other', null, 'service', p_for => pg_temp.id(4)), '22023: Service team jobs are for the whole team.',
+select is(pg_temp.send(3, 'Other', null, 'service', p_for => pg_temp.id(4)), '22023: Service team jobs are for the whole department.',
   'a Service team job has no name on it');
 select is(pg_temp.send(3, 'Other', null, 'new_cars'), '22023: Pick the groomers or the Service team.', 'only the two queues');
 select is(pg_temp.send(3, 'Other', null, 'groomers', p_for => pg_temp.id(4)), 'P0001: Pick a groomer who''s on the board, or Any groomer.',
@@ -362,7 +362,7 @@ select is(pg_temp.claim(4, 'q2'), 'P0001: That job is for the groomers.', 'the S
 select is(pg_temp.claim(1, 'q2'), 'ok', 'a groomer can');
 select is(pg_temp.claim(8, 'q1'), 'ok', 'the admin works the Service team queue too');
 select is(pg_temp.as_(6, format('select public.release_task(%L, %L)', pg_temp.j('q1'), pg_temp.id(1))),
-  '22023: Service team jobs are for the whole team.', 'a Service team job can''t be put back for a groomer');
+  '22023: Service team jobs are for the whole department.', 'a Service team job can''t be put back for a groomer');
 select is(pg_temp.as_(6, format('select public.release_task(%L, null)', pg_temp.j('q1'))), 'ok', 'it goes back to the team');
 select is(pg_temp.as_(4, format('select public.release_task(%L, null)', pg_temp.j('q1'))), '42501: You are not allowed to do that.',
   'only managers put a job back');

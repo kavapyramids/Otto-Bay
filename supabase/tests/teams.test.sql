@@ -245,7 +245,7 @@ select is(pg_temp.team(8), 'none sales 1', 'so Sally has no team yet again');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(9), 'new_cars')),
           'P0001: Only sales people and team managers have a team to choose.', 'a groomer''s team can''t be chosen');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, null)', pg_temp.id(3))),
-          'P0001: A team manager needs the new cars, used cars or service team.', 'a team manager can''t be left with no team');
+          'P0001: A team manager needs the new cars, used cars or service department.', 'a team manager can''t be left with no team');
 -- Phase 36: a team manager may lead the service team.
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(3), 'service')), 'ok',
           'a team manager can lead the service team');
@@ -292,7 +292,7 @@ select is(pg_temp.as_(2, format('select public.add_staff(%L, %L, %L, %L, %L)', p
           'ok', 'a branch manager adds a sales person to a team');
 select is(pg_temp.team(21), 'used_cars sales 1', 'in that team');
 select is(pg_temp.as_(2, format('select public.add_staff(%L, %L, %L, %L)', pg_temp.id(22), 'tmnew22', 'Nell', 'team_manager')),
-          'P0001: A team manager needs the new cars, used cars or service team.', 'a team manager can''t be added with no team');
+          'P0001: A team manager needs the new cars, used cars or service department.', 'a team manager can''t be added with no team');
 select is(pg_temp.as_(2, format('select public.add_staff(%L, %L, %L, %L, %L)', pg_temp.id(22), 'tmnew22', 'Nell', 'team_manager', 'new_cars')),
           'ok', 'a branch manager adds a team manager to new cars');
 select is(pg_temp.team(22), 'new_cars team_manager 1', 'with rank 1');

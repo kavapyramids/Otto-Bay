@@ -1,0 +1,149 @@
+import { describe, expect, it } from 'vitest'
+import { YARDS } from '../data/seed.ts'
+import { makeTask } from './fixtures.ts'
+import { checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend } from './jobs.ts'
+import type { Car, Task } from './types.ts'
+
+const car = (over: Partial<Car> = {}): Car => ({ rego: 'KPZ482', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'ready', ...over })
+const open = (over: Partial<Task>) => makeTask({ id: 'o1', rego: 'KPZ482', status: 'queued', ...over })
+
+describe('job kinds (Phase 36)', () => {
+  it('calls Groom car "Groom" in words, the rest by their type', () => {
+    expect(jobKind('Groom car')).toBe('Groom')
+    expect(jobKind('Fill tank')).toBe('Fill tank')
+    expect(jobKind('Move car')).toBe('Move car')
+  })
+})
+
+describe('cleanJobFields: the fields for each type, with the database words', () => {
+  const clean = (type: Task['type'], fields: Parameters<typeof cleanJobFields>[2] = {}, rego: string | null = 'KPZ482', assignedTo: string | null = null) =>
+    cleanJobFields(type, rego, fields, assignedTo, YARDS)
+
+  it('keeps a job in the groomers queue unless it says service; a Service team job has no name on it', () => {
+    expect(clean('Other').team).toBe('groomers')
+    expect(clean('Other', { team: 'service' }).team).toBe('service')
+    expect(() => clean('Other', { team: 'service' }, null, 'eyad')).toThrow('Service team jobs are for the whole department.')
+  })
+
+  it('needs Half or Full for Fill tank, allows it on Groom, and drops it elsewhere', () => {
+    expect(() => clean('Fill tank')).toThrow('Pick Half or Full.')
+    expect(() => clean('Groom car', { fuel: 'lots' as 'full' })).toThrow('Pick Half or Full.')
+    expect(clean('Fill tank', { fuel: 'half' }).fuel).toBe('half')
+    expect(clean('Groom car', { fuel: 'full' }).fuel).toBe('full')
+    expect(clean('Groom car').fuel).toBeNull()
+    expect(clean('Other', { fuel: 'full' }).fuel).toBeNull()
+  })
+
+  it('needs what needs work for Service, trimmed, up to 200', () => {
+    expect(() => clean('Service', { work: '  ' })).toThrow('Say what needs work.')
+    expect(() => clean('Service', { work: 'x'.repeat(201) })).toThrow('What needs work can be up to 200 characters.')
+    expect(clean('Service', { work: ' Brake\npads ' }).work).toBe('Brake pads')
+    expect(clean('Groom car', { work: 'no' }).work).toBeNull()
+  })
+
+  it('Move car: a car, then exactly one of a yard or another place', () => {
+    expect(() => clean('Move car', { moveToYard: 'moorhouse' }, null)).toThrow('Pick a car on the Cars list.')
+    expect(() => clean('Move car')).toThrow('Pick a yard or Another place.')
+    expect(() => clean('Move car', { moveToYard: 'nowhere' })).toThrow('Pick a yard or Another place.')
+    expect(() => clean('Move car', { moveToYard: 'moorhouse', moveToPlace: 'Panel shop' })).toThrow('Pick a yard or Another place.')
+    expect(() => clean('Move car', { moveToPlace: 'x'.repeat(61) })).toThrow('A place can be up to 60 characters.')
+    expect(clean('Move car', { moveToPlace: '  the panel shop ' })).toMatchObject({ moveToYard: null, moveToPlace: 'the panel shop', backRego: null })
+    expect(clean('Groom car', { moveToYard: 'moorhouse' }).moveToYard).toBeNull()
+  })
+
+  it('Move car: a car to bring back is another car and goes somewhere', () => {
+    const move = { moveToYard: 'st-david' }
+    expect(() => clean('Move car', { ...move, backRego: 'kpz482', backToYard: 'moorhouse' })).toThrow('Pick a different car to bring back.')
+    expect(() => clean('Move car', { ...move, backRego: 'GHT219' })).toThrow('Pick a yard or Another place for the car to bring back.')
+    expect(() => clean('Move car', { ...move, backRego: 'GH-219', backToYard: 'moorhouse' })).toThrow('Regos are letters and numbers, up to 8.')
+    expect(clean('Move car', { ...move, backRego: ' ght219 ', backToYard: 'moorhouse' })).toMatchObject({ backRego: 'GHT219', backToYard: 'moorhouse', backToPlace: null })
+    expect(clean('Move car', { ...move, backToYard: 'moorhouse' })).toMatchObject({ backRego: null, backToYard: null })
+  })
+})
+
+describe('checkJobCar: picked up, Move car needs a listed car, one open job of each kind', () => {
+  const cars = [car(), car({ rego: '40217', registered: false, stockNo: '40217' })]
+  const gone = [car({ rego: 'GHT190', soldAt: '2026-12-01T00:00:00Z', pickedUpAt: '2026-12-02T00:00:00Z', yardId: null, slot: null })]
+
+  it('refuses a picked-up car for every type', () => {
+    for (const type of ['Groom car', 'Fill tank', 'Move car', 'Service', 'Other'] as const)
+      expect(() => checkJobCar([], cars, gone, type, 'GHT190', null)).toThrow('GHT190 has been picked up, so it cannot take a job.')
+  })
+
+  it('takes a rego that is not on the list for every type but Move car', () => {
+    expect(checkJobCar([], cars, gone, 'Groom car', 'ZZZ999', null)).toBeUndefined()
+    expect(() => checkJobCar([], cars, gone, 'Move car', 'ZZZ999', null)).toThrow('Move car needs a car that is on the Cars list. ZZZ999 is not on it.')
+    expect(checkJobCar([], cars, gone, 'Other', null, null)).toBeUndefined()
+  })
+
+  it('refuses the same kind twice, open only, the car to bring back included, and not the job being changed', () => {
+    expect(() => checkJobCar([open({})], cars, gone, 'Groom car', 'KPZ482', null)).toThrow('KPZ482 already has a Groom job waiting.')
+    expect(() => checkJobCar([open({ status: 'in_progress' })], cars, gone, 'Groom car', 'KPZ482', null)).toThrow('KPZ482 already has a Groom job waiting.')
+    expect(checkJobCar([open({ status: 'done' })], cars, gone, 'Groom car', 'KPZ482', null)).toEqual(cars[0])
+    expect(checkJobCar([open({ type: 'Service' })], cars, gone, 'Groom car', 'KPZ482', null)).toEqual(cars[0])
+    expect(checkJobCar([open({})], cars, gone, 'Groom car', 'KPZ482', 'o1')).toEqual(cars[0])
+    const move = open({ type: 'Move car', rego: 'GHT219', backRego: 'KPZ482' })
+    expect(() => checkJobCar([move], cars, gone, 'Move car', 'KPZ482', null)).toThrow('KPZ482 already has a Move car job waiting.')
+    expect(() => checkJobCar([open({ rego: '40217' })], cars, gone, 'Groom car', '40217', null)).toThrow('Stock 40217 already has a Groom job waiting.')
+  })
+})
+
+describe('what a job does to its car status (the handoff table)', () => {
+  it('on send: Groom makes a Ready car Needs groom; Service makes it Needs service; the rest nothing', () => {
+    expect(statusOnSend('Groom car', car())).toBe('needs_groom')
+    expect(statusOnSend('Groom car', car({ status: 'needs_groom' }))).toBeNull()
+    expect(statusOnSend('Groom car', car({ status: 'needs_service' }))).toBeNull()
+    expect(statusOnSend('Service', car())).toBe('needs_service')
+    expect(statusOnSend('Service', car({ status: 'needs_service' }))).toBeNull()
+    expect(statusOnSend('Fill tank', car())).toBeNull()
+    expect(statusOnSend('Move car', car())).toBeNull()
+    expect(statusOnSend('Groom car', undefined)).toBeNull()
+  })
+
+  it('on finish: Groom makes it Ready unless a Service job is open; Service makes it Needs groom; a flag changes nothing', () => {
+    const groom = makeTask({ id: 'g', rego: 'KPZ482', status: 'done', type: 'Groom car' })
+    const service = makeTask({ id: 's', rego: 'KPZ482', status: 'done', type: 'Service', work: 'Oil' })
+    expect(statusOnFinish(groom, car({ status: 'needs_groom' }), [groom])).toBe('ready')
+    expect(statusOnFinish(groom, car({ status: 'needs_service' }), [groom, open({ type: 'Service' })])).toBeNull()
+    expect(statusOnFinish({ ...groom, flagged: true }, car({ status: 'needs_groom' }), [])).toBeNull()
+    expect(statusOnFinish(groom, car(), [])).toBeNull()
+    expect(statusOnFinish(groom, car({ status: 'needs_groom', pickedUpAt: '2026-12-02T00:00:00Z' }), [])).toBeNull()
+    expect(statusOnFinish(service, car({ status: 'needs_service' }), [service])).toBe('needs_groom')
+    expect(statusOnFinish({ ...service, flagged: true }, car({ status: 'needs_service' }), [])).toBeNull()
+    expect(statusOnFinish({ ...groom, type: 'Customer pickup prep' }, car({ status: 'needs_groom' }), [])).toBeNull()
+    expect(statusOnFinish(groom, undefined, [])).toBeNull()
+  })
+
+  it('on cancel: an open Service job wins, then an open Groom job, else what the car had; old jobs saved nothing', () => {
+    const groom = makeTask({ id: 'g', rego: 'KPZ482', status: 'cancelled', statusBefore: 'ready' })
+    expect(statusOnCancel(groom, car({ status: 'needs_groom' }), [groom])).toBe('ready')
+    expect(statusOnCancel(groom, car({ status: 'needs_groom' }), [groom, open({ type: 'Service' })])).toBe('needs_service')
+    const service = makeTask({ id: 's', type: 'Service', rego: 'KPZ482', status: 'cancelled', statusBefore: 'needs_service' })
+    expect(statusOnCancel(service, car({ status: 'needs_service' }), [service, open({ type: 'Groom car' })])).toBe('needs_groom')
+    expect(statusOnCancel({ ...groom, statusBefore: null }, car({ status: 'needs_groom' }), [])).toBeNull()
+    expect(statusOnCancel({ ...groom, statusBefore: undefined }, car({ status: 'needs_groom' }), [])).toBeNull()
+    expect(statusOnCancel(groom, car(), [])).toBeNull()
+  })
+})
+
+describe('moveTargets: where a finished Move car job puts each car', () => {
+  const move = makeTask({ type: 'Move car', rego: 'KPZ482', moveToYard: 'st-david', backRego: 'GHT219', backToYard: 'moorhouse' })
+  const cars = [car(), car({ rego: 'GHT219', yardId: 'st-david', slot: 'R1-1' })]
+
+  it('needs a bay for each car going to a yard, in that yard', () => {
+    expect(() => moveTargets(move, cars, YARDS, null, 'L-1')).toThrow('Pick a bay in St David St for KPZ482.')
+    expect(() => moveTargets(move, cars, YARDS, 'R1-1', ' ')).toThrow('Pick a bay in Moorhouse for GHT219.')
+    expect(moveTargets(move, cars, YARDS, 'R1-1', 'M1-2')).toEqual([
+      { rego: 'KPZ482', yardId: 'st-david', slot: 'R1-1', awayNote: null },
+      { rego: 'GHT219', yardId: 'moorhouse', slot: 'M1-2', awayNote: null },
+    ])
+  })
+
+  it('needs no bay for another place, and moves nothing when flagged or not a Move car', () => {
+    expect(moveTargets({ ...move, moveToYard: null, moveToPlace: 'the panel shop', backRego: null, backToYard: null }, cars, YARDS, 'M1-1', null)).toEqual([
+      { rego: 'KPZ482', yardId: null, slot: null, awayNote: 'the panel shop' },
+    ])
+    expect(moveTargets({ ...move, flagged: true }, cars, YARDS, null, null)).toEqual([])
+    expect(moveTargets({ ...move, type: 'Move to storage yard' }, cars, YARDS, null, null)).toEqual([])
+  })
+})

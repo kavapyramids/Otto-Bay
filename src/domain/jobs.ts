@@ -1,0 +1,137 @@
+import { carLabel } from './cars.ts'
+import type { Car, CarStatus, Fuel, JobTeam, Task, TaskType, Yard } from './types.ts'
+
+/**
+ * The job rules of Phase 36, the same as the database (20261223000100_jobs.sql): the fields each job type takes, which
+ * cars can take a job, and what a job does to its car's status when it is sent, finished or cancelled.
+ */
+
+/** A job's own fields, cleaned (private.job_fields). Fields a type doesn't use are null. */
+export interface JobFields {
+  team: JobTeam
+  fuel: Fuel | null
+  work: string | null
+  moveToYard: string | null
+  moveToPlace: string | null
+  backRego: string | null
+  backToYard: string | null
+  backToPlace: string | null
+}
+
+/** What a form sends: anything may be missing or untidy. */
+export type JobFieldsDraft = Partial<{ [K in keyof JobFields]: string | null }>
+
+/** "Groom" for Groom car in words, the rest by their type. */
+export const jobKind = (type: TaskType): string => (type === 'Groom car' ? 'Groom' : type)
+
+const isOpen = (t: Task) => t.status === 'queued' || t.status === 'in_progress'
+const blank = (s: string | null | undefined): string | null => s?.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() || null
+const fail = (words: string): never => {
+  throw new Error(words)
+}
+
+/** Checks and cleans a job's fields for its type, with the database's words; `rego` is already tidied. */
+export function cleanJobFields(type: TaskType, rego: string | null, f: JobFieldsDraft, assignedTo: string | null, yards: Yard[]): JobFields {
+  const team = (f.team ?? 'groomers') as JobTeam
+  if (team !== 'groomers' && team !== 'service') fail('Pick the groomers or the Service team.')
+  if (team === 'service' && assignedTo !== null) fail('Service team jobs are for the whole department.')
+  const out: JobFields = { team, fuel: null, work: null, moveToYard: null, moveToPlace: null, backRego: null, backToYard: null, backToPlace: null }
+  if (type === 'Groom car' || type === 'Fill tank') {
+    const fuel = blank(f.fuel)?.toLowerCase() ?? null
+    if ((fuel === null && type === 'Fill tank') || (fuel !== null && fuel !== 'half' && fuel !== 'full')) fail('Pick Half or Full.')
+    out.fuel = fuel as Fuel | null
+  }
+  if (type === 'Service') {
+    out.work = blank(f.work) ?? fail('Say what needs work.')
+    if (out.work.length > 200) fail('What needs work can be up to 200 characters.')
+  }
+  if (type !== 'Move car') return out
+  if (!rego) fail('Pick a car on the Cars list.')
+  const isYard = (id: string | null) => id !== null && yards.some((y) => y.id === id)
+  out.moveToYard = blank(f.moveToYard)
+  out.moveToPlace = blank(f.moveToPlace)
+  out.backRego = blank(f.backRego)?.toUpperCase() ?? null
+  if (out.backRego !== null) {
+    if (!/^[A-Z0-9]{1,8}$/.test(out.backRego)) fail('Regos are letters and numbers, up to 8.')
+    if (out.backRego === rego?.toUpperCase()) fail('Pick a different car to bring back.')
+    out.backToYard = blank(f.backToYard)
+    out.backToPlace = blank(f.backToPlace)
+  }
+  if ([out.moveToPlace, out.backToPlace].some((p) => p !== null && p.length > 60)) fail('A place can be up to 60 characters.')
+  const one = (yard: string | null, place: string | null) => (yard === null) !== (place === null) && (yard === null || isYard(yard))
+  if (!one(out.moveToYard, out.moveToPlace)) fail('Pick a yard or Another place.')
+  if (out.backRego !== null && !one(out.backToYard, out.backToPlace)) fail('Pick a yard or Another place for the car to bring back.')
+  return out
+}
+
+/**
+ * The car a job of `type` is for (private.job_car): a picked-up car takes no job, Move car needs a car on the Cars list,
+ * and a car has one open job of each kind at most (the car to bring back counts for Move car). Returns the car, or
+ * undefined for no rego or a rego that isn't on the list. `taskId` is the job being changed, which doesn't count.
+ */
+export function checkJobCar(tasks: Task[], cars: Car[], goneCars: Car[], type: TaskType, rego: string | null, taskId: string | null): Car | undefined {
+  if (!rego) return undefined
+  const gone = goneCars.find((c) => c.rego === rego && c.pickedUpAt)
+  if (gone) fail(`${carLabel(gone)} has been picked up, so it cannot take a job.`)
+  const car = cars.find((c) => c.rego === rego)
+  if (!car && type === 'Move car') fail(`Move car needs a car that is on the Cars list. ${rego} is not on it.`)
+  const twice = tasks.some((t) => isOpen(t) && t.id !== taskId && t.type === type && (t.rego === rego || t.backRego === rego))
+  if (twice) fail(`${car ? carLabel(car) : rego} already has a ${jobKind(type)} job waiting.`)
+  return car
+}
+
+/** A status to write, or null when nothing changes (no car, a picked-up car, or the same status). */
+const change = (car: Car | undefined, status: CarStatus | null): CarStatus | null =>
+  car && !car.pickedUpAt && status && car.status !== status ? status : null
+
+/** Sending: a Groom job makes a Ready car Needs groom; a Service job makes the car Needs service; the rest change nothing. */
+export function statusOnSend(type: TaskType, car: Car | undefined): CarStatus | null {
+  if (type === 'Service') return change(car, 'needs_service')
+  return type === 'Groom car' && car?.status === 'ready' ? change(car, 'needs_groom') : null
+}
+
+/**
+ * Finishing (unflagged): Service makes the car Needs groom; Groom makes it Ready, unless a Service job for it is still open.
+ * A flagged finish, and every other type, changes nothing (Move car moves the car: moveTargets).
+ */
+export function statusOnFinish(task: Task, car: Car | undefined, tasks: Task[]): CarStatus | null {
+  if (task.flagged) return null
+  if (task.type === 'Service') return change(car, 'needs_groom')
+  if (task.type !== 'Groom car') return null
+  const service = tasks.some((t) => isOpen(t) && t.id !== task.id && t.type === 'Service' && t.rego === task.rego)
+  return service ? null : change(car, 'ready')
+}
+
+/** Cancelling a Groom or Service job: an open Service job wins, then an open Groom job, else the status saved when it was sent. */
+export function statusOnCancel(task: Task, car: Car | undefined, tasks: Task[]): CarStatus | null {
+  if (!task.statusBefore) return null
+  const open = (type: TaskType) => tasks.some((t) => isOpen(t) && t.id !== task.id && t.type === type && t.rego === task.rego)
+  return change(car, open('Service') ? 'needs_service' : open('Groom car') ? 'needs_groom' : task.statusBefore)
+}
+
+/** Where one car goes when a Move car job is finished: a yard's bay, or away at another place (awayNote). */
+export interface MoveTarget {
+  rego: string
+  yardId: string | null
+  slot: string | null
+  awayNote: string | null
+}
+
+/**
+ * The moves a finished Move car job makes (private.move_on_finish): each car to the bay the driver picked in its yard, or
+ * away at another place (no bay). A flagged finish, or an old move job, moves nothing. The caller checks the bays are free.
+ */
+export function moveTargets(task: Task, cars: Car[], yards: Yard[], slot: string | null, backSlot: string | null): MoveTarget[] {
+  if (task.flagged || task.type !== 'Move car' || !task.rego) return []
+  const one = (rego: string, yardId: string | null | undefined, place: string | null | undefined, bay: string | null): MoveTarget => {
+    if (!yardId) return { rego, yardId: null, slot: null, awayNote: place ?? null }
+    const picked = bay?.trim() || null
+    if (!picked) {
+      const car = cars.find((c) => c.rego === rego)
+      fail(`Pick a bay in ${yards.find((y) => y.id === yardId)?.name ?? yardId} for ${car ? carLabel(car) : rego}.`)
+    }
+    return { rego, yardId, slot: picked, awayNote: null }
+  }
+  const first = one(task.rego, task.moveToYard, task.moveToPlace, slot)
+  return task.backRego ? [first, one(task.backRego, task.backToYard, task.backToPlace, backSlot)] : [first]
+}
