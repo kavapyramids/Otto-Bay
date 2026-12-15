@@ -879,7 +879,7 @@ describe('departments (Phase 36)', () => {
   it("every job records the sender's department, and the Reports table counts by sending and receiving department", async () => {
     const day = format(new TZDate(NOW, YARD_TZ), 'yyyy-MM-dd')
     const before = await store.departmentReport('rj', day, day)
-    const sent = await store.createTask('rosie', { ...draft, type: 'Other', details: 'For Kiz', team: 'service' })
+    const sent = await store.createTask('rosie', { ...draft, type: 'Other', details: 'For Kiz', team: 'service', assignedTo: null })
     expect(byId(sent.state, sent.taskId!).senderTeam).toBe('used_cars')
     const after = await store.departmentReport('rj', day, day)
     const cell = (rows: typeof after) => rows.find((r) => r.senderTeam === 'used_cars' && r.receiverTeam === 'service')?.jobs ?? 0
