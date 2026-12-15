@@ -37,10 +37,11 @@
 --     private.car_note(public.staff, text), private.log_car_save(uuid, text, boolean, text, text, text, text),
 --     private.sets_car_flags(public.staff_role);
 --   drop table private.cars_converted_20261222;
---   then run, unchanged, the create or replace of save_car and set_car_status from 20261221000100_teams.sql,
---     remove_car from 20261221000100_teams.sql, finish_task from 20261203000100_admin_role.sql and seed_cars from
---     20261202000000_two_yards.sql (those files hold the latest of each; create or replace keeps each function's
---     grants, so no grant is needed);
+--   then run, unchanged, the create or replace of save_car, set_car_status and remove_car from
+--     20261221000100_teams.sql (there each is the text of an execute $sql$ ... $sql$; inside its do block: run that
+--     text, from create or replace to end $fn$, followed by a semicolon), finish_task from
+--     20261203000100_admin_role.sql and seed_cars from 20261202000000_two_yards.sql (those files hold the latest of
+--     each; create or replace keeps each function's grants, so no grant is needed);
 --   alter table public.cars drop column registered, drop column stock_no, drop column new_or_used,
 --     drop column sold_at, drop column unavailable, drop column picked_up_at, drop column changed_at;
 --   drop table public.staff_prefs, public.colours;
