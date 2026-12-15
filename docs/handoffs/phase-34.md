@@ -69,3 +69,8 @@ Branch `phase-34`, cut from `phase-33`. Read this with `CLAUDE.md` and the Phase
   `StaffAdd.tsx` split out. Reset password wording unchanged (the code flow is slice 3).
 - Saving a new team manager writes the team first, then the role (the database needs the team before the role).
 - Demo store: a team manager reads only the work emails and Not set up list of the people they manage.
+- Checks (dev server, commit 834e300): typecheck, lint (0 errors, 6 warnings), unit 1695 of 1695, build, end-to-end 278 passed
+  and 24 skipped (the extra skips are the picture tests, which run only with `PHASE34_SHOTS=<folder>`).
+- Test copy: `livelike.sh refresh phase-34` applied both teams migrations, copy at branch phase-34, commit 834e300, port 3200, 10 staff.
+- Pictures: `docs/handoffs/screens/phase-34/` (manager and team manager, list and Manage sheet, light and dark, laptop and phone).
+- The demo sign-in list shows team managers under Office once `?mia` is used.
