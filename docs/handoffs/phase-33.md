@@ -196,5 +196,5 @@ where the two disagree.
 - **"A job I asked for is done"** covers finished only. The started, picked up and back in the queue phone updates stop.
 - **Email switches** stay off by default, and people's current choices are kept.
 - **Inbox status:** "Working on it" is renamed "Reviewed" (the label only).
-- **Staff page:** people who take no jobs show "Doesn't take jobs" with no dot.
+- **Staff page:** groomers keep their status dot and word. Non-groomer rows (sales, branch managers, general managers) are blank in that spot: no dot, no word (owner's decision, 15 Dec 2026).
 - **Email testing:** done on the dev server with a separate dev-only Resend key that sends only to the owners' inbox.

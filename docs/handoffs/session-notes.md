@@ -19,7 +19,7 @@ The running record for Karlos and whoever picks up the work next. Updated at the
   - "A job I asked for is done" covers finished only; the started, picked up and back in the queue phone updates stop.
   - Email switches stay off by default and people's current choices are kept.
   - The inbox status "Working on it" is renamed "Reviewed" (label only).
-  - The Staff page shows "Doesn't take jobs" with no dot for people who take no jobs.
+  - The Staff page: groomers keep their status dot and word; non-groomer rows are blank in that spot (owner's decision, 15 Dec 2026).
   - Email is tested on the dev server with a separate dev-only Resend key that sends only to the owners' inbox.
 
 ## 15 Dec 2026: Phase 32 closed and sent to GitHub (where it differs from anything below, this wins)

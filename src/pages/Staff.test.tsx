@@ -89,14 +89,16 @@ describe('the admin on the Staff page', () => {
 })
 
 describe('status dots (Phase 33)', () => {
-  it("a groomer shows their status word, Busy with a job on the go; people who take no jobs say so and have no dot", async () => {
+  it("a groomer shows their status dot and word, Busy with a job on the go; people who take no jobs have a blank spot", async () => {
     const job = makeTask({ id: 'j1', status: 'in_progress', assignedTo: 'eyad' })
     renderPage(<Staff />, pinBackend(undefined, 'rj', { load: async () => ({ ...EMPTY, tasks: [job] }) }))
     const row = async (name: string) => (await screen.findByRole('button', { name: `Manage ${name}` })).closest('li') as HTMLElement
-    expect(within(await row('Eyad')).getByText('Busy')).toBeTruthy()
+    const eyad = await row('Eyad')
+    expect(within(eyad).getByText('Busy')).toBeTruthy()
+    expect(eyad.querySelector('.rounded-full.size-2\\.5')).not.toBeNull()
     expect(within(await row('Charlie')).getByText('Free')).toBeTruthy()
     const rosie = await row('Rosie')
-    expect(within(rosie).getByText("Doesn't take jobs")).toBeTruthy()
+    expect(within(rosie).queryByText("Doesn't take jobs")).toBeNull()
     expect(rosie.querySelector('.rounded-full.size-2\\.5')).toBeNull()
   })
 })

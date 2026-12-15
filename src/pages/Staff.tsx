@@ -465,8 +465,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
       </div>
       <p className="col-start-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-muted sm:col-start-2 sm:row-start-1">
         {ROLE_NAME[person.role]}
-        {person.active &&
-          (person.role === 'groomer' ? <StatusDot kind={staffKind(person, state.tasks)} /> : <span>Doesn't take jobs</span>)}
+        {person.active && person.role === 'groomer' && <StatusDot kind={staffKind(person, state.tasks)} />}
       </p>
       <p className="col-start-1 text-sm break-all text-ink-muted sm:col-start-3 sm:row-start-1">{email ?? (emailsReady ? 'No work email' : '')}</p>
       {canActOn(me, person) && (
