@@ -238,3 +238,15 @@ one or two cars) and Fill tank (Filled to), job cards and Now cards for the new 
 Left for the next batch: the Office board's "Cars that need service" section and the Service team lane, History lines for the new
 jobs, alerts wording, the Reports department table, the Staff page department changes, the Map key as a filter with counts,
 Finish pictures for two cars, Another place and Fill tank.
+
+## Screens batch 2 (done)
+
+- The demo store and job rules mirror the database review fixes (`docs/handoffs/phase-36-db-fixes.md`): status before carries forward, removal blocked by any open job, department moves refused while a job is in progress, renames that would clash refused.
+- Fixes to batch 1: the Map key counts cars per status and filters by clicking a status; Priority reads High, Medium, Low; the Start by box reads "Now"; one Send a job link in the car pop-up; the Fill tank refusal shows beside Half and Full; the car box list works by keyboard.
+- Office board: the Service team lane and "Cars that need service". History: lines for Move car, Fill tank and Service, the doer's word (Driver, Done by, Groomer) and an "Old job types" group. Alerts: the car and where a Move car goes are in the words (who gets which alert is unchanged). Reports: a department table (sent by, received by) for branch managers, general managers and the admin.
+- Staff page says "department": the three departments, groomers under theirs, "No department yet", the Department picker for groomers, sales people and department managers, and "Department manager". A department manager sees only their own department and adds a groomer or sales person into it.
+
+Still needed on live (not in this branch):
+- `job_history` (view) has no columns for fuel, work, move destination, bring-back or sender department, so the new History lines and the bay picked show in the demo only until a migration adds them.
+- `send-alerts` does not yet pass `moveTo` or `stock` (nor the yard name) to `alertRules.ts`; wire it, then redeploy `send-alerts` and `forgot-pin`.
+- `manage-staff`: see live step 4 above.
