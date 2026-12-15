@@ -156,7 +156,7 @@ export function createSupabaseStore(db: Db): DataStore {
   const removeTaskPhotoFiles = (paths: string[]) => removeFiles(PHOTO_BUCKET, paths)
 
   /** `role` is the signed-in person's, from the app: "car moved" follows it until they pick (Phase 33). */
-  async function myProfile(staffId: string, role: string): Promise<MyProfile> {
+  async function myProfile(staffId: string, role = ''): Promise<MyProfile> {
     const [emails, alerts] = await Promise.all([
       db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle(),
       // No row yet: the defaults (alertSettings).

@@ -241,8 +241,11 @@ export interface DataStore {
   notSetUp(staffId: string): Promise<string[]>
   /** Which ways in the signed-in person has, for Profile's password and PIN cards. */
   mySignInWays(staffId: string): Promise<SignInWays>
-  /** The signed-in person's own work email and "car is ready" email switch (Profile page). */
-  myProfile(staffId: string, role: string): Promise<MyProfile>
+  /**
+   * The signed-in person's own work email and "car is ready" email switch (Profile page). `role` is theirs, from the app: the
+   * live store uses it for the "car moved" default instead of reading it again; the demo store looks it up itself.
+   */
+  myProfile(staffId: string, role?: string): Promise<MyProfile>
   /**
    * Work emails by staff id, for the Staff page. Tracy and RJ get everyone's; anyone else gets only their own
    * (row-level security). People with no email are left out.
@@ -251,9 +254,9 @@ export interface DataStore {
   /** Tracy or RJ add, change or clear (null or blank) a work email, for themselves or someone they outrank. Logged as staff_changed. */
   setWorkEmail(staffId: string, targetId: string, email: string | null): Promise<AppState>
   /** The signed-in person switches their own "car is ready" emails on or off. Returns their profile after the change. */
-  setEmailReadyAlerts(staffId: string, on: boolean, role: string): Promise<MyProfile>
+  setEmailReadyAlerts(staffId: string, on: boolean, role?: string): Promise<MyProfile>
   /** The signed-in person switches one of their own phone or email alerts. Returns their profile after the change. */
-  setAlertSetting(staffId: string, setting: AlertSetting, on: boolean, role: string): Promise<MyProfile>
+  setAlertSetting(staffId: string, setting: AlertSetting, on: boolean, role?: string): Promise<MyProfile>
   /** Alerts on this device reach this person when the app is closed (Web Push). No-op in demo mode. */
   savePushDevice(staffId: string, device: PushDevice): Promise<void>
   /** Stop push alerts to this device. No-op in demo mode. */
