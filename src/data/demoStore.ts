@@ -30,7 +30,7 @@ const EMAILS_KEY = `${DEMO_KEY}-emails`
 /** Who has no password of their own yet (Phase 27's Not set up), kept apart like the real private tables. Sample people start set up. */
 const SETUP_KEY = `${DEMO_KEY}-setup`
 
-export { DemoRefusal, type DemoLogins } from './demoLogins.ts'
+export { DEMO_EMAIL_CODE, DemoRefusal, type DemoLogins } from './demoLogins.ts'
 
 /** Layout history entries kept per yard, as save_yard_layout keeps 200: a save past it drops that yard's oldest. The log rows stay. */
 export const LAYOUT_HISTORY_KEEP = 200
@@ -164,7 +164,12 @@ export function createDemoStore(
   const writeEmails = (emails: Record<string, StoredProfile>) => storage.setItem(EMAILS_KEY, JSON.stringify(emails))
 
   /** Passwords, PINs and the Not set up book (demoLogins.ts), with the Staff page's credential writes. */
-  const creds = createDemoLogins({ storage, setupKey: SETUP_KEY, now, read, write, withLog, actor, readEmails })
+  // Own work email change (Phase 34): the address and its 24-hour hold, as public.email_change_confirm stores them.
+  const setOwnEmail = (staffId: string, email: string) => {
+    const emails = readEmails()
+    writeEmails({ ...emails, [staffId]: { ...emails[staffId], workEmail: email } })
+  }
+  const creds = createDemoLogins({ storage, setupKey: SETUP_KEY, now, read, write, withLog, actor, readEmails, setOwnEmail })
   const { logins } = creds
 
   function actor(state: AppState, staffId: string): Staff {
@@ -566,6 +571,10 @@ export function createDemoStore(
 
     async unlockSignIn(staffId, targetId) {
       return creds.unlockSignIn(staffId, targetId)
+    },
+
+    async removePassword(staffId, targetId) {
+      return creds.removePassword(staffId, targetId)
     },
 
     async makeTempPassword(staffId, targetId, kind) {

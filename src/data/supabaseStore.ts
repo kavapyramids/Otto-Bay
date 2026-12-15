@@ -303,6 +303,11 @@ export function createSupabaseStore(db: Db): DataStore {
       return refreshed()
     },
 
+    async removePassword(_staffId, targetId) {
+      await manageStaff({ action: 'remove_password', staffId: targetId })
+      return refreshed()
+    },
+
     async makeTempPassword(_staffId, targetId, kind) {
       const { data, error } = await db.functions.invoke<Record<string, unknown>>(MANAGE_STAFF, { body: { action: 'make_temp_password', staffId: targetId, kind } })
       if (error) {

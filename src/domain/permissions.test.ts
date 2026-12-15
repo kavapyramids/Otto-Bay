@@ -204,9 +204,9 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(workEmailProblem(`${'x'.repeat(243)}@example.com`)).toBe("That doesn't look like an email address.")
   })
 
-  it('only a general manager sets their own work email', () => {
-    expect(ownWorkEmailProblem(tracy, tracy.id)).toBe('Ask RJ to change your own work email.')
-    expect(ownWorkEmailProblem(rj, rj.id)).toBeNull()
+  it('nobody sets their own work email on the Staff page (Phase 34)', () => {
+    expect(ownWorkEmailProblem(tracy, tracy.id)).toBe('Change your own work email on your Profile.')
+    expect(ownWorkEmailProblem(rj, rj.id)).toBe('Change your own work email on your Profile.')
     expect(ownWorkEmailProblem(tracy, rj.id)).toBeNull()
   })
 

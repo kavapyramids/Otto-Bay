@@ -21,15 +21,27 @@
 //   still works), then public.sign_in_code_use checks the limits and uses up the code, and for a match an admin-made
 //   one-time sign-in link's token hash goes back, as pin-sign-in does. Other sessions are left alone. Every refusal but
 //   too many tries is the one CODE_WRONG reply.
+// Phase 34: Forgot password, by an emailed code (docs/handoffs/phase-34.md, slice 3). Two more actions:
+// - send_reset_code { email, captchaToken }: send_code with a reset code (public.password_reset_request): the same
+//   limits, the same shop cap and the same one live code a person, so a reset code replaces a sign-in code and back.
+// - reset_password { email, code, newPassword, captchaToken }: the robot check, the password rules
+//   (serverPasswordProblem, with the email), then public.password_reset_use checks the limits and the code, stores the
+//   new password (passwordSecret with PIN_PEPPER), removes any temporary one, keeps the PIN and ends every session;
+//   for a match this device is signed in as code_sign_in does. Every refusal but too many tries is CODE_WRONG.
+// The code hash has its own prefix for each use (codeKey in _shared/codes.ts), and the database also checks the
+// purpose, so a reset code never signs in and a sign-in code never resets.
 // Phase 13: KP's admin login never gets a link, a code or a reset here (it has no work email anyway).
-// Never logged: the token, the code or their hashes, the PIN, the email address, the robot-check token, the request
+// Never logged: the token, the code or their hashes, the PIN, the password, the email address, the robot-check token, the request
 // body or the IP.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { resetPinEmail } from '../_shared/alertRules.ts'
+import { codeKey, newSignInCode, resetCodeEmail, signInCodeEmail } from '../_shared/codes.ts'
+import { serverPasswordProblem } from '../_shared/common-passwords.ts'
 import { emailSetUp, sendEmail } from '../_shared/email.ts'
+import { passwordSecret } from '../_shared/password.ts'
 import { clientIp, CORS, envKey, keyedHash, legacyPin, pinMark, pinPassword, readPepper, reply, setupCodeHash, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
-import { CODE_WRONG, newResetToken, newSignInCode, readForgot, resetRefusal, setupRefusal, signInCodeEmail, tokenHash } from './logic.ts'
+import { CODE_WRONG, newResetToken, readForgot, resetRefusal, setupRefusal, tokenHash } from './logic.ts'
 
 /** Supabase's hook for finishing work after the reply; not there when the code runs outside Supabase (tests, local checks). */
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
@@ -69,17 +81,22 @@ Deno.serve(async (req) => {
   try {
     // Every action: a reset tries a new PIN against everyone's and a code sign-in tries a code, so all get the robot check.
     if (!(await turnstilePassed(turnstileSecret, request.captchaToken, fetch, Deno.env.get('TURNSTILE_HOSTNAMES')))) return reply(400, { error: "The robot check didn't work. Try again." })
-    if (request.action === 'request' || request.action === 'send_code') {
+    if (request.action === 'request' || request.action === 'send_code' || request.action === 'send_reset_code') {
       if (!emailSetUp()) return reply(200, { status: 'not_set_up' })
       // An email that can't be anyone's gets the same reply as an unknown one, and isn't counted (it tests nobody).
       // Every outcome (send, none, capped, too_many) gets this same reply.
       if (request.email) {
         if (request.action === 'request') await requestLink(admin, request.email, ipHash, ip === UNKNOWN_IP, adminKey)
-        else await requestCode(admin, request.email, ipHash, ip === UNKNOWN_IP, adminKey)
+        else await requestCode(admin, request.action === 'send_code' ? 'sign_in' : 'reset', request.email, ipHash, ip === UNKNOWN_IP, adminKey)
       }
       return reply(200, { status: 'sent' })
     }
     if (request.action === 'code_sign_in') return await codeSignIn(admin, request.email, request.code, ipHash, ip === UNKNOWN_IP, adminKey)
+    if (request.action === 'reset_password') {
+      const problem = serverPasswordProblem(request.newPassword, { email: request.email })
+      if (problem) return reply(400, { error: problem })
+      return await codeSignIn(admin, request.email, request.code, ipHash, ip === UNKNOWN_IP, adminKey, await passwordSecret(request.newPassword, pepper))
+    }
     if (request.action === 'setup') return await resetPin(admin, await setupCodeHash(request.code, adminKey), request.newPin, ipHash, ip === UNKNOWN_IP, pepper, setupRefusal)
     return await resetPin(admin, await tokenHash(request.token), request.newPin, ipHash, ip === UNKNOWN_IP, pepper, resetRefusal)
   } catch (e) {
@@ -117,39 +134,42 @@ async function sendLater(sending: Promise<boolean>): Promise<void> {
   else await sending
 }
 
-/** The code's keyed hash: tied to the work email, so a code only ever matches the email it was sent to. */
-const codeHash = (email: string, code: string, adminKey: string) => keyedHash(`code:${email}:${code}`, adminKey)
+type CodeUse = 'sign_in' | 'reset'
+
+/** The code's keyed hash: tied to the work email and its use, so a code only ever matches what it was sent for. */
+const codeHash = (use: CodeUse, email: string, code: string, adminKey: string) => keyedHash(codeKey(use, email, code), adminKey)
 
 /**
- * Stores a fresh sign-in code for a known, active work email (voiding any open one) and sends it to the work email as
- * the database stores it. The caller's reply doesn't depend on any of it.
+ * Stores a fresh sign-in or reset code for a known, active work email (voiding any open one) and sends it to the work
+ * email as the database stores it. The caller's reply doesn't depend on any of it.
  */
-async function requestCode(admin: SupabaseClient, email: string, ipHash: string, ipUnknown: boolean, adminKey: string): Promise<void> {
+async function requestCode(admin: SupabaseClient, use: CodeUse, email: string, ipHash: string, ipUnknown: boolean, adminKey: string): Promise<void> {
   const code = newSignInCode()
-  const { data, error } = await admin.rpc('sign_in_code_request', {
+  const { data, error } = await admin.rpc(use === 'sign_in' ? 'sign_in_code_request' : 'password_reset_request', {
     p_email: email,
     p_email_hash: await keyedHash(`email:${email}`, adminKey),
     p_ip_hash: ipHash,
     p_ip_unknown: ipUnknown,
-    p_code_hash: await codeHash(email, code, adminKey),
+    p_code_hash: await codeHash(use, email, code, adminKey),
   })
   if (error) throw new Error(`request code (${error.code ?? 'no code'})`)
   const row = (data as { outcome: string; email: string | null; alarm: boolean }[] | null)?.[0]
   if (!row) throw new Error('request code (no row)')
   if (row.alarm) console.warn(SHOP_CAP)
   if (row.outcome !== 'send' || !row.email) return
-  await sendLater(sendEmail(row.email, signInCodeEmail(code)))
+  await sendLater(sendEmail(row.email, use === 'sign_in' ? signInCodeEmail(code) : resetCodeEmail(code)))
 }
 
-/** Checks a code; for a match, the token hash of a one-time sign-in link (as pin-sign-in). Other sessions stay. */
-async function codeSignIn(admin: SupabaseClient, email: string, code: string, ipHash: string, ipUnknown: boolean, adminKey: string): Promise<Response> {
-  const { data, error } = await admin.rpc('sign_in_code_use', {
-    p_email: email,
-    p_email_hash: await keyedHash(`email:${email}`, adminKey),
-    p_code_hash: await codeHash(email, code, adminKey),
-    p_ip_hash: ipHash,
-    p_ip_unknown: ipUnknown,
-  })
+/**
+ * Checks a code; for a match, the token hash of a one-time sign-in link (as pin-sign-in). With newSecret it is a reset
+ * code: the new password is stored and every session ended first (public.password_reset_use); without, a sign-in code,
+ * and other sessions stay.
+ */
+async function codeSignIn(admin: SupabaseClient, email: string, code: string, ipHash: string, ipUnknown: boolean, adminKey: string, newSecret?: string): Promise<Response> {
+  const shared = { p_email: email, p_email_hash: await keyedHash(`email:${email}`, adminKey), p_ip_hash: ipHash, p_ip_unknown: ipUnknown }
+  const { data, error } = newSecret
+    ? await admin.rpc('password_reset_use', { ...shared, p_code_hash: await codeHash('reset', email, code, adminKey), p_new_secret: newSecret })
+    : await admin.rpc('sign_in_code_use', { ...shared, p_code_hash: await codeHash('sign_in', email, code, adminKey) })
   if (error) throw new Error(`use code (${error.code ?? 'no code'})`)
   const row = (data as { outcome: string; email: string | null; staff_id: string | null }[] | null)?.[0]
   if (!row) throw new Error('use code (no row)')

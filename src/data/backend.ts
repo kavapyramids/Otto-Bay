@@ -5,6 +5,7 @@ import type { Role } from '../domain/types.ts'
 import type { DataStore } from './store.ts'
 import { createSupabaseStore, functionError } from './supabaseStore.ts'
 import { CODE_LENGTH, CODE_MINUTES, CODE_WRONG } from '../../supabase/functions/forgot-pin/logic.ts'
+import { SOMETHING_WENT_WRONG } from '../lib/words.ts'
 
 type DataSource = 'supabase' | 'demo'
 
@@ -127,6 +128,26 @@ export interface Auth {
   askCode(email: string, captchaToken?: string): Promise<'sent' | 'not_set_up'>
   /** Signs in with the emailed code. Throws the server's words (CODE_WRONG for a wrong or used code). */
   codeSignIn(email: string, code: string, captchaToken?: string): Promise<void>
+  /**
+   * Forgot password (Phase 34): emails an 8-number reset code to a work email. The same one answer for every email
+   * (CODE_SENT), or 'not_set_up' until email is. Throws for the robot check or a failure. Not in the demo.
+   */
+  askResetCode(email: string, captchaToken?: string): Promise<'sent' | 'not_set_up'>
+  /**
+   * The reset code and a new password (the password rules, checked again on the server): the password is changed, the
+   * PIN kept, every session ended, and this device signed in. Throws the server's words (CODE_WRONG for a wrong, used
+   * or expired code, TOO_MANY_TRIES, or a password rule's words). Not in the demo.
+   */
+  resetPassword(email: string, code: string, newPassword: string, captchaToken?: string): Promise<void>
+  /**
+   * The signed-in person's own new work email, step 1 (Phase 34): their current password, then a code goes to the new
+   * address. Returns the words to show ("We sent a code to <address>.", the same when the address is taken). Throws
+   * the server's words: WRONG_PASSWORD, TOO_MANY_TRIES, "Set a password first, or ask your manager.", "That's already
+   * your work email.", "That doesn't look like an email address.", too many codes, no emails today, emails not set up.
+   */
+  emailChangeSend(newEmail: string, password: string, captchaToken?: string): Promise<string>
+  /** Step 2: the code. Returns the new work email; their other sessions end, this one stays. Throws CODE_WRONG or TOO_MANY_TRIES. */
+  emailChangeConfirm(code: string): Promise<string>
   signOut(): Promise<void>
 }
 
@@ -232,6 +253,18 @@ function demoAuth(store: DataStore, logins: DemoLogins): Auth {
     async codeSignIn() {
       throw new Error(NOT_IN_DEMO)
     },
+    async askResetCode() {
+      throw new Error(NOT_IN_DEMO)
+    },
+    async resetPassword() {
+      throw new Error(NOT_IN_DEMO)
+    },
+    async emailChangeSend(newEmail, password) {
+      return logins.emailChangeSend(signedIn(), newEmail, password)
+    },
+    async emailChangeConfirm(code) {
+      return logins.emailChangeConfirm(signedIn(), code)
+    },
     async signOut() {
       write(null)
     },
@@ -319,6 +352,28 @@ export function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
       const { data, error } = await db.functions.invoke<{ token_hash?: string }>('forgot-pin', { body: { action: 'code_sign_in', email, code, captchaToken } })
       if (error) throw new Error(await functionError(error))
       await sessionFrom(data?.token_hash)
+    },
+    async askResetCode(email, captchaToken) {
+      const { data, error } = await db.functions.invoke<{ status?: string }>('forgot-pin', { body: { action: 'send_reset_code', email, captchaToken } })
+      if (error) throw new Error(await functionError(error))
+      return data?.status === 'not_set_up' ? 'not_set_up' : 'sent'
+    },
+    async resetPassword(email, code, newPassword, captchaToken) {
+      const { data, error } = await db.functions.invoke<{ token_hash?: string }>('forgot-pin', { body: { action: 'reset_password', email, code, newPassword, captchaToken } })
+      if (error) throw new Error(await functionError(error))
+      await sessionFrom(data?.token_hash)
+    },
+    async emailChangeSend(newEmail, password, captchaToken) {
+      const { data, error } = await db.functions.invoke<{ message?: string }>('manage-staff', { body: { action: 'email_change_send', newEmail, password, captchaToken } })
+      if (error) throw new Error(await functionError(error))
+      if (typeof data?.message !== 'string') throw new Error(SOMETHING_WENT_WRONG)
+      return data.message
+    },
+    async emailChangeConfirm(code) {
+      const { data, error } = await db.functions.invoke<{ email?: string }>('manage-staff', { body: { action: 'email_change_confirm', code } })
+      if (error) throw new Error(await functionError(error))
+      if (typeof data?.email !== 'string') throw new Error(SOMETHING_WENT_WRONG)
+      return data.email
     },
     async signOut() {
       const { error } = await db.auth.signOut()

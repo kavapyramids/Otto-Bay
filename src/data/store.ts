@@ -56,6 +56,9 @@ export interface LogEntry {
     | 'password_set'
     /** Phase 27 fix: a manager unlocked someone's sign-in (their wrong tries came off). Never on the board. */
     | 'sign_in_unlocked'
+    /** Phase 34: a password reset (a manager's Reset password, or their own by emailed code) and an own work email change. Never on the board. */
+    | 'password_reset'
+    | 'email_changed'
     | 'claimed'
     | 'reassigned'
     | 'released'
@@ -109,7 +112,7 @@ export interface TempPassword {
   expiresAt: string
 }
 
-/** Which Make temporary password: 'new', 'replace' or 'reset' (manage-staff's readRequest reads the same three). */
+/** Which Make temporary password: 'new' or 'replace' (manage-staff's readRequest reads the same two). */
 export type { TempKind }
 
 /** Make temporary password refused because a usable one is still out: the Staff page offers Make a new temporary password. */
@@ -235,12 +238,16 @@ export interface DataStore {
   /**
    * Make temporary password (Phase 27; tempPasswordProblem decides) for someone with a work email. 'new': only for
    * someone Not set up with no usable temporary password (else TempPasswordLive, with when it lasts until). 'replace':
-   * the same, over a usable one (Make a new temporary password, after a confirm). 'reset' (Reset password): only for
-   * someone with their own password, which it removes along with their PIN, ending their sessions. Said outright, so a
-   * mis-tap never replaces a password. Shown once, never stored. Logged temp_password (note 'Password reset' for a reset,
-   * plus pin_reset if they had a PIN); the caller reloads.
+   * the same, over a usable one (Make a new temporary password, after a confirm). Said outright, so a mis-tap never
+   * replaces a password. Shown once, never stored. Logged temp_password; the caller reloads.
    */
   makeTempPassword(staffId: string, targetId: string, kind: TempKind): Promise<TempPassword>
+  /**
+   * Reset password (Phase 34; passwordResetProblem decides) for someone with a work email and a password of their own:
+   * the password goes and they are signed out everywhere; their PIN stays. They choose a new password with Forgot your
+   * password (an emailed code). Logged password_reset; returns the board after.
+   */
+  removePassword(staffId: string, targetId: string): Promise<AppState>
   /** The ids of people with no password of their own yet (the Staff page's Not set up). Empty for anyone who can't manage staff. */
   notSetUp(staffId: string): Promise<string[]>
   /** Which ways in the signed-in person has, for Profile's password and PIN cards. */

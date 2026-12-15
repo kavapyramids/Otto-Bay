@@ -223,6 +223,18 @@ export function tempPasswordProblem(me: Staff, target: Staff | undefined): strin
   })
 }
 
+/**
+ * Reset password on the Staff page (Phase 34): the rules and words of public.remove_password for the person; the
+ * database also needs their work email and a password of their own.
+ */
+export function passwordResetProblem(me: Staff, target: Staff | undefined): string | null {
+  return credentialProblem(me, target, {
+    own: 'Use Change password on your Profile.',
+    inactive: 'Only an active login can have its password reset.',
+    rank: "Only a general manager can reset a manager's password.",
+  })
+}
+
 /** Unlock sign-in on the Staff page (Phase 27 fix): the rules and words of public.unlock_sign_in. */
 export function unlockProblem(me: Staff, target: Staff | undefined): string | null {
   return credentialProblem(me, target, {
@@ -272,13 +284,14 @@ export function workEmailProblem(email: string): string | null {
 }
 
 /**
- * Same as the database: only a general manager may set their own work email; others ask RJ. The admin has no work
- * email at all (no Forgot PIN). An admin as someone else's target is refused by staffChangeProblem.
+ * Same as the database (Phase 34): nobody sets their own work email on the Staff page; everyone changes it on Profile,
+ * with a code sent to the new address. The admin has no work email at all. An admin as someone else's target is
+ * refused by staffChangeProblem.
  */
-const OWN_EMAIL_PROBLEM = 'Ask RJ to change your own work email.'
+export const OWN_EMAIL_PROBLEM = 'Change your own work email on your Profile.'
 export function ownWorkEmailProblem(me: Staff, targetId: string): string | null {
-  if (me.id !== targetId || me.role === 'gm') return null
-  return isAdmin(me) ? ADMIN_PROBLEM : me.role === 'team_manager' ? OWN_TEAM_PROBLEM : OWN_EMAIL_PROBLEM
+  if (me.id !== targetId) return null
+  return isAdmin(me) ? ADMIN_PROBLEM : OWN_EMAIL_PROBLEM
 }
 
 /**

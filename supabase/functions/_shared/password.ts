@@ -1,8 +1,8 @@
 /**
  * The password rules (Phase 27, docs/handoffs/phase-27.md sections 6 and 7): the words for a refused password, the
  * temporary ("first-time") password's format, and the peppered secret the database stores a bcrypt hash of.
- * Imported by pin-sign-in, manage-staff, the app and scripts/issue-passwords.mjs. Not by forgot-pin, so a change here
- * never needs it redeployed. No Deno globals here, so Vitest tests it. The common-password list is not here: it is in
+ * Imported by pin-sign-in, manage-staff, forgot-pin (since Phase 34, for Forgot password), the app and
+ * scripts/issue-passwords.mjs. A change here needs all three functions redeployed. No Deno globals here, so Vitest tests it. The common-password list is not here: it is in
  * common-passwords.ts, which only the functions import (serverPasswordProblem), so it stays out of the app's bundle.
  * The durations and the 5-wrong-tries rule are not here: they live in the database (private.temp_password_*).
  */

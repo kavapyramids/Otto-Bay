@@ -6,7 +6,7 @@ import Drawer from '../components/Drawer.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { TempPasswordLive, type TempKind, type TempPassword } from '../data/store.ts'
 import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_MAIN } from '../components/buttons.ts'
-import { canActOn, canManageStaff, isAdmin, manages, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, teamAfterRoleChange, teamProblem, tempPasswordProblem, unlockProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { canActOn, canManageStaff, isAdmin, manages, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, teamAfterRoleChange, teamProblem, tempPasswordProblem, passwordResetProblem, unlockProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person, Team } from '../domain/types.ts'
 import StatusDot from '../components/StatusDot.tsx'
 import { staffKind } from '../lib/lanes.ts'
@@ -323,9 +323,8 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
     tempPasswordProblem(me, person) ?? (emailsReady && !email ? `${person.name} has no work email yet. Add their work email first.` : null)
 
   /**
-   * Not through act: the password is shown once from this reply, and nothing in the board changes. 'reset': Reset
-   * password (after its question), which replaces their own password and PIN. 'new': Make temporary password; when one
-   * is still usable the row asks first, and 'replace' makes the new one.
+   * Not through act: the password is shown once from this reply, and nothing in the board changes. 'new': Make
+   * temporary password; when one is still usable the row asks first, and 'replace' makes the new one.
    */
   async function makeTempPassword(kind: TempKind) {
     const rule = tempRule()
@@ -338,7 +337,6 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
     let next: Mode = 'view'
     try {
       setMade(await store.makeTempPassword(me.id, person.id, kind))
-      if (kind === 'reset') onPasswordReset()
       // The history now has a sign-in change (History shows it to managers): load it, as a write through act would.
       void act((s) => s.load())
     } catch (e) {
@@ -352,8 +350,19 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
     }
   }
 
+  /** Reset password (Phase 34): their own password goes and they are signed out; the PIN stays. */
+  async function removePassword() {
+    const next = await act((store) => store.removePassword(me.id, person.id))
+    setMode('view')
+    toName()
+    if (next) {
+      onPasswordReset()
+      setDone(`${person.name}'s password is removed. They choose a new one with Forgot your password.`)
+    }
+  }
+
   function askResetPassword() {
-    const rule = tempRule()
+    const rule = passwordResetProblem(me, person) ?? (emailsReady && !email ? `${person.name} has no work email yet. Add their work email first.` : null)
     setDone(null)
     setProblem(rule)
     if (rule) return
@@ -596,7 +605,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
                           setUpKnown ? `Reset ${person.name}'s password` : `Reset ${person.name}'s password: can't tell yet whether they are set up`
                         }
                       >
-                        <ActionBody label={making ? 'Making…' : 'Reset password'} help="For a forgotten password. Shown once." />
+                        <ActionBody label="Reset password" help="For a forgotten password. Their PIN stays." />
                       </button>
                     </>
                   )}
@@ -661,7 +670,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
 
         {mode === 'confirm-pin' && <RemovePinDialog name={person.name} busy={busy} onConfirm={() => void removePin()} onClose={keep} />}
         {mode === 'confirm-password' && (
-          <ResetPasswordDialog name={person.name} busy={making} onConfirm={() => void makeTempPassword('reset')} onClose={keep} />
+          <ResetPasswordDialog name={person.name} busy={busy} onConfirm={() => void removePassword()} onClose={keep} />
         )}
         {made && (
           <TempPasswordDialog

@@ -7,6 +7,7 @@
 import { isNewPin, isSignInPin, isWeakPin, NEW_PIN_SHAPE, PIN_LENGTH, PIN_TAKEN, readToken, readWorkEmail, TOO_MANY_TRIES, WEAK_PIN } from '../_shared/guard.ts'
 import { serverPasswordProblem } from '../_shared/common-passwords.ts'
 import { readPassword } from '../_shared/password.ts'
+import { CODE_SHAPE, CODE_WRONG } from '../_shared/codes.ts'
 
 export type Role = 'groomer' | 'sales' | 'team_manager' | 'manager' | 'gm'
 
@@ -14,8 +15,11 @@ export type Role = 'groomer' | 'sales' | 'team_manager' | 'manager' | 'gm'
 export type Team = 'new_cars' | 'used_cars' | 'service'
 const TEAMS: readonly string[] = ['new_cars', 'used_cars', 'service']
 
-export type TempKind = 'new' | 'replace' | 'reset'
-const TEMP_KINDS: readonly string[] = ['new', 'replace', 'reset']
+/** Phase 34: Reset password is its own action (remove_password); a temporary password is only new or a replacement. */
+export type TempKind = 'new' | 'replace'
+const TEMP_KINDS: readonly string[] = ['new', 'replace']
+/** The reply to an app from before Phase 34 asking for the old Reset password (a temporary password). */
+export const RESET_CHANGED = 'Reset password has changed. Reload the page, then try again.'
 
 /**
  * The hint public.make_temp_password raises with "<Name> already has a temporary password" (review fix A7): the reply
@@ -34,8 +38,13 @@ export type StaffRequest =
   | { action: 'clear_pin'; staffId: string }
   /** Unlock sign-in (Phase 27 fix): their wrong tries come off; no password or PIN changes. */
   | { action: 'unlock_sign_in'; staffId: string }
-  /** Which button (public.make_temp_password's p_kind): Make temporary password, Make a new temporary password, Reset password. */
+  /** Which button (public.make_temp_password's p_kind): Make temporary password, Make a new temporary password. */
   | { action: 'make_temp_password'; staffId: string; kind: TempKind }
+  /** Phase 34, Reset password: their own password goes and their sessions end; the PIN stays (public.remove_password). */
+  | { action: 'remove_password'; staffId: string }
+  /** Phase 34: the caller's own new work email, confirmed by a code sent to it. Their current password proves it is them. */
+  | { action: 'email_change_send'; newEmail: string; password: string; captchaToken: string | null }
+  | { action: 'email_change_confirm'; code: string }
   /** Remove my PIN on Profile (review fix B3): their password proves it is them. */
   | { action: 'remove_my_pin'; password: string; captchaToken: string | null }
   | { action: 'change_pin'; oldPin: string; newPin: string; captchaToken: string | null }
@@ -144,16 +153,27 @@ export function readRequest(body: unknown): StaffRequest | string {
     if (b.team !== undefined && b.team !== null && (typeof b.team !== 'string' || !TEAMS.includes(b.team))) return 'Pick a team.'
     return { action: 'add', name, role: b.role as Role, email, team: (b.team ?? null) as Team | null }
   }
+  if (b.action === 'email_change_send') {
+    const newEmail = readWorkEmail(b.newEmail)
+    if (newEmail === null) return NOT_AN_EMAIL
+    const password = readPassword(b.password)
+    if (password === null) return WRONG_PASSWORD
+    return { action: 'email_change_send', newEmail, password, captchaToken }
+  }
+  if (b.action === 'email_change_confirm') return typeof b.code === 'string' && CODE_SHAPE.test(b.code) ? { action: 'email_change_confirm', code: b.code } : CODE_WRONG
   if (b.action === 'setup_code') return SETUP_CODES_GONE
-  if (b.action !== 'set_active' && b.action !== 'clear_pin' && b.action !== 'unlock_sign_in' && b.action !== 'make_temp_password') return NONSENSE
+  const ON_A_PERSON = ['set_active', 'clear_pin', 'unlock_sign_in', 'make_temp_password', 'remove_password']
+  if (typeof b.action !== 'string' || !ON_A_PERSON.includes(b.action)) return NONSENSE
   if (typeof b.staffId !== 'string' || !UUID.test(b.staffId)) return 'Unknown staff member.'
   if (b.action === 'clear_pin') return { action: 'clear_pin', staffId: b.staffId }
+  if (b.action === 'remove_password') return { action: 'remove_password', staffId: b.staffId }
   if (b.action === 'unlock_sign_in') return { action: 'unlock_sign_in', staffId: b.staffId }
   if (b.action === 'make_temp_password') {
-    // kind, or (from an app deployed before it) reset: true for Reset password; neither is Make temporary password.
+    // An app from before Phase 34 asks for Reset password as kind 'reset' or reset: true: it is told to reload.
+    if (b.kind === 'reset' || b.reset === true) return RESET_CHANGED
     if (b.kind !== undefined) return typeof b.kind === 'string' && TEMP_KINDS.includes(b.kind) ? { action: 'make_temp_password', staffId: b.staffId, kind: b.kind as TempKind } : NONSENSE
-    if (b.reset !== undefined && typeof b.reset !== 'boolean') return NONSENSE
-    return { action: 'make_temp_password', staffId: b.staffId, kind: b.reset === true ? 'reset' : 'new' }
+    if (b.reset !== undefined && b.reset !== false) return NONSENSE
+    return { action: 'make_temp_password', staffId: b.staffId, kind: 'new' }
   }
   if (typeof b.active !== 'boolean') return NONSENSE
   return { action: 'set_active', staffId: b.staffId, active: b.active }

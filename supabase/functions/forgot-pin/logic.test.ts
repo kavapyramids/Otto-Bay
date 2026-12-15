@@ -190,3 +190,26 @@ describe('resetRefusal: words for each refused reset', () => {
     expect(resetRefusal('used_up')).not.toBe(resetRefusal('taken'))
   })
 })
+
+describe('readForgot: Forgot password (Phase 34)', () => {
+  it('send_reset_code: as send_code, the work email clean (null when it cannot be anyone\'s)', () => {
+    expect(readForgot({ action: 'send_reset_code', email: ' Rosie@Yard.Test ', captchaToken: 'tok' })).toEqual({ action: 'send_reset_code', email: 'rosie@yard.test', captchaToken: 'tok' })
+    expect(readForgot({ action: 'send_reset_code', email: 'rosie' })).toEqual({ action: 'send_reset_code', email: null, captchaToken: null })
+  })
+
+  it('reset_password: the email, the code and the new password exactly as typed (its rules are checked in index.ts)', () => {
+    expect(readForgot({ action: 'reset_password', email: 'Rosie@yard.test', code: '01234567', newPassword: ' harbour lights 7', captchaToken: 't' })).toEqual({
+      action: 'reset_password',
+      email: 'rosie@yard.test',
+      code: '01234567',
+      newPassword: ' harbour lights 7',
+      captchaToken: 't',
+    })
+  })
+
+  it('reset_password: a wrong-shaped code or email gets the one code reply; a missing password makes no sense', () => {
+    for (const bad of ['1234567', '123456789', 'abcdefgh', 12345678]) expect(readForgot({ action: 'reset_password', email: 'r@yard.test', code: bad, newPassword: 'x' })).toBe(CODE_WRONG)
+    expect(readForgot({ action: 'reset_password', email: 'r', code: '01234567', newPassword: 'x' })).toBe(CODE_WRONG)
+    expect(readForgot({ action: 'reset_password', email: 'r@yard.test', code: '01234567' })).toBe("That request didn't make sense.")
+  })
+})

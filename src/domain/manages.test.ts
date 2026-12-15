@@ -126,7 +126,7 @@ describe('Reset PIN, temporary password and Unlock for a team manager', () => {
     expect(pinResetProblem(branch, usedLead)).toBeNull()
   })
   it("a team manager can't set their own work email", () => {
-    expect(ownWorkEmailProblem(usedLead, usedLead.id)).toBe(OWN_TEAM_PROBLEM)
+    expect(ownWorkEmailProblem(usedLead, usedLead.id)).toBe('Change your own work email on your Profile.')
   })
 })
 

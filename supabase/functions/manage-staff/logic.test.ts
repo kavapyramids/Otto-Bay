@@ -13,6 +13,7 @@ import {
   PIN_LIMIT,
   readRequest,
   refusalWords,
+  RESET_CHANGED,
   SETUP_CODES_GONE,
   targetRefusal,
   tokenSessionId,
@@ -141,15 +142,36 @@ describe('readRequest', () => {
     expect(readRequest({ action: 'make_temp_password', staffId: id })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'new' })
   })
 
-  it('reads Make temporary password: new, replace (over a live one) or reset, said outright, never guessed', () => {
+  it('reads Make temporary password: new or replace (over a live one), said outright, never guessed', () => {
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
-    for (const kind of ['new', 'replace', 'reset'] as const)
+    for (const kind of ['new', 'replace'] as const)
       expect(readRequest({ action: 'make_temp_password', staffId: id, kind })).toEqual({ action: 'make_temp_password', staffId: id, kind })
-    // The older body shape still reads the same way.
-    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: true })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'reset' })
+    // An app from before Phase 34 asking for the old Reset password is told to reload.
+    expect(readRequest({ action: 'make_temp_password', staffId: id, kind: 'reset' })).toBe(RESET_CHANGED)
+    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: true })).toBe(RESET_CHANGED)
     expect(readRequest({ action: 'make_temp_password', staffId: id, reset: false })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'new' })
     for (const bad of [{ kind: 'Reset' }, { kind: 'again' }, { kind: 1 }, { reset: 'yes' }, { reset: 1 }])
       expect(readRequest({ action: 'make_temp_password', staffId: id, ...bad })).toBe("That request didn't make sense.")
+  })
+
+  it('reads Reset password (Phase 34): only the person, never a password', () => {
+    const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+    expect(readRequest({ action: 'remove_password', staffId: id, password: 'x' })).toEqual({ action: 'remove_password', staffId: id })
+    expect(readRequest({ action: 'remove_password', staffId: 'nope' })).toBe('Unknown staff member.')
+  })
+
+  it('reads own work email change (Phase 34): the new address clean, the password as typed, the code its 8 numbers', () => {
+    expect(readRequest({ action: 'email_change_send', newEmail: ' Rosie@Yard.Test ', password: 'harbour lights 7', captchaToken: 't', staffId: 'x' })).toEqual({
+      action: 'email_change_send',
+      newEmail: 'rosie@yard.test',
+      password: 'harbour lights 7',
+      captchaToken: 't',
+    })
+    expect(readRequest({ action: 'email_change_send', newEmail: 'rosie', password: 'p' })).toBe(NOT_AN_EMAIL)
+    expect(readRequest({ action: 'email_change_send', newEmail: 'r@yard.test', password: '' })).toBe(WRONG_PASSWORD)
+    expect(readRequest({ action: 'email_change_confirm', code: '01234567', staffId: 'x' })).toEqual({ action: 'email_change_confirm', code: '01234567' })
+    for (const bad of ['1234567', '123456789', '1234567a', 12345678, undefined])
+      expect(readRequest({ action: 'email_change_confirm', code: bad })).toBe("That code didn't work. Check it, or ask for a new one.")
   })
 
   it('reads Remove my PIN: the password exactly as typed; whose PIN comes from the token, never the body', () => {
