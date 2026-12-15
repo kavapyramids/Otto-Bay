@@ -61,6 +61,8 @@ for (const scheme of ['light', 'dark'] as const)
       // Add a car.
       let popup = await open(page, 'Rosie', 'empty').then(() => dialog(page))
       await snap(page, base, 'add-empty')
+      await popup.getByLabel('Rego').fill('ZZ101')
+      await popup.getByLabel('Make and model').fill('Toyota Yaris')
       await popup.getByRole('button', { name: 'Add car' }).click()
       await snap(page, base, 'add-error')
       await fillAdd(popup, 'ZZ101')
