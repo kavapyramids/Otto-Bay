@@ -96,7 +96,7 @@ no direct writes. Not in the realtime publication: `add_colour` logs `colour_add
 | `edit_car(p_key, p_registered, p_rego, p_stock_no, p_make, p_colour, p_new_or_used = null, p_body_type = null, p_yard = null, p_slot = null, p_note = null)` | everyone | void | Details and bay of a car on the board (`p_key` is its key now). A different bay logs `car_moved` (alerts, as before), else `car_saved`. A stock car with Registered on is renamed to `p_rego` in `cars`, `tasks`, `task_log` and `car_notes` (one transaction, row lock), logging `car_registered` with the old stock number as the note. Never touches status or flags. Blank New or Used keeps the car's. Body type null = the guess. Yard and slot left out = not parked |
 | `set_car_flag(p_rego, p_flag, p_on)` | sales, team managers, branch and general managers, admin | void | `p_flag` `sold` (sets or clears `sold_at`) or `unavailable`. Only a real change is logged: `car_flag`, note `Sold`, `Not sold`, `Unavailable` or `Available` |
 | `mark_picked_up(p_rego)` | everyone | void | Sold cars only: `picked_up_at = now()`, bay freed. Logs `car_picked_up` |
-| `remove_car(p_rego, p_note = null)` | everyone | void | As before, but refuses a sold car |
+| `remove_car(p_rego, p_note = null)` | everyone | void | As before, but refuses a sold car, and an Unavailable car for anyone who can't change the flags (`20261222000200_remove_car_flags.sql`) |
 | `set_car_status(p_rego, p_status)` | everyone | void | Same signature (old app and the stop-gap pair). `needs_groom`/`ready` as before; `sold`/`on_hold` set the matching flag through `set_car_flag` (its role rule) |
 | `save_car(...)` (8 arguments, unchanged) | everyone | void | For an app from before this release: as before, plus the colour must be in the list, `changed_at`, and "new" on a picked-up car brings it back as Needs groom |
 | `finish_task` | groomers, admin | void | An unflagged Groom job makes its car Ready, sold or not, unless the car is picked up |
@@ -128,6 +128,7 @@ sample cars with the flags and New or Used.
 | Pick a body type from the list. | 22023 | Existing words |
 | Only a sold car can be picked up. | P0001 | `mark_picked_up` |
 | GBA101 is sold. Mark it picked up instead. (or "Stock 40217 is sold. ...") | P0001 | `remove_car` |
+| GBA101 is unavailable. Ask sales or a manager to remove it. (or "Stock 40217 is unavailable. ...") | 42501 | `remove_car`, for groomers (a sold car gets the sold words first) |
 | GBA101 has been picked up. | P0001 | Any change to a picked-up car except adding it again |
 | Unknown car: GBA101 | P0001 | Existing words |
 | Slot A1-2 is taken by GBA101. (or "by Stock 40217.") | P0001 | Existing words, now with the label |
@@ -244,9 +245,31 @@ the test stack's containers at the same time; the clean rerun above passed.
 
 A last read-only security review found nothing Critical, High or Medium. Six Lows were fixed in the migration: `cars` locked before the colours step, picking up takes the job lock, columns must be one list, a rego is never another car's stock number and the reverse, colour names tidied, and a blank make refused (details in `phase-35-db-fixes.md`). The demo store gives the same words. pgTAP after a clean `supabase db reset`: 19 files, 3291 checks, 0 failing (`cars.test.sql` 370).
 
+An automated review then found one real gap: a groomer could clear Unavailable by removing the car and adding it again
+(`remove_car` let anyone remove an Unavailable car, and `add_car` makes a fresh car with no flag). The two migrations
+were already on the dev server test copy and in the pull request, so a third, `20261222000200_remove_car_flags.sql`,
+re-creates `remove_car` unchanged except for one rule: an Unavailable car is refused with 42501 "<car> is unavailable.
+Ask sales or a manager to remove it." unless the caller's role passes `private.sets_car_flags`. A sold car still gets the
+sold words first. The demo store gives the same words, and the Map pop-up shows them like its other refusals.
+Every other way a flag could be lost was checked and is already closed:
+- `add_car` on a key on the board is refused ("Rego already exists" / "That stock number is already used."); on a
+  picked-up car it brings it back still Sold and Unavailable for anyone who can't change the flags.
+- `save_car` (an app from before this release) never touches the flags of a car on the board, keeps them when it
+  brings back a picked-up car, and "new" on a car on the board is refused.
+- `edit_car` never touches status or flags; registering a stock car renames the same row, so the flags go with it.
+- `mark_picked_up` needs Sold and keeps `sold_at` and `unavailable`; bringing the car back keeps them (above).
+- `set_car_status` routes Sold and On hold through `set_car_flag` (42501 for groomers); Needs groom and Ready don't touch
+  the flags. `finish_task` only sets Ready.
+- Nobody can write `cars` directly (insert, update and delete revoked since `20261201000000_audit_hardening.sql`).
+- `reset_demo` was dropped (`20261212000000_remove_switches.sql`); `private.seed_cars()` has no grants.
+- Saving a yard layout refuses while cars are in bays it would drop ("Move ... out of bay ... first."), and no foreign
+  key removes cars. No Edge Function writes `cars`.
+
+pgTAP `remove_car_flags.test.sql` (22 checks): 17 ok and 5 not ok on the stack without the new migration, 22 ok with it.
+
 ## Live steps, in order (the whole phase; Karlos's OK for each)
 
-Nothing is on live. Phase 34 is live already (15 Dec 2026). The two migrations are reviewed and frozen: take the byte
+Nothing is on live. Phase 34 is live already (15 Dec 2026). The three migrations are reviewed and frozen: take the byte
 length and MD5 again from `git show HEAD:<path>` on the merged `main` (the working copy on Windows has CRLF line ends;
 the committed files are pure ASCII with LF) and compare before applying.
 
@@ -254,6 +277,7 @@ the committed files are pure ASCII with LF) and compare before applying.
 |---|---|---|
 | `supabase/migrations/20261222000000_cars_enum.sql` | 821 | `5d911204ef9eaf04cb65e0c02cfaa1bf` |
 | `supabase/migrations/20261222000100_cars.sql` | 49936 | `40816d5fff444af85cf9c346cd7a6170` |
+| `supabase/migrations/20261222000200_remove_car_flags.sql` | 2803 | `54fcf3e5ac980e99cdbd9c93fdd3fa56` |
 
 0. **Read-only checks on live, before approving the migration.** Counts and any unexpected source go in the chat only;
    regos stay out of git. Karlos looks over the list before step 2. If the second colours query shows `true` in
@@ -364,6 +388,8 @@ The conversion preview (the body of `private.old_status_conversion()`; `now()` s
    times out, apply it again. Keep its output: it lists each car that was Sold or On hold and the status it got. From
    here until step 4 an open old app behaves as described above. The migration stops with a message, changing
    nothing, if two cars' colours still differ in capitals after the spaces are tidied.
+2a. **Apply `20261222000200_remove_car_flags.sql`** straight after step 2, the same way, after checking its text against
+   the table above. It only re-creates `remove_car` (same grants), so it is quick and an open old app is unaffected.
 3. **Redeploy `send-alerts` only.** `_shared/alertRules.ts` and `send-alerts/index.ts` changed, and `send-alerts` is the
    only function that imports `alertRules.ts`; `manage-staff`, `forgot-pin` and `pin-sign-in` are unchanged. Not
    between 03:55 and 06:00 UTC (the reminder runs). An old `send-alerts` keeps working with the new database meanwhile.
@@ -377,6 +403,8 @@ The conversion preview (the body of `private.old_status_conversion()`; `now()` s
 
 **Rollback.**
 - App first: redeploy the previous production deployment, then `send-alerts` from Phase 34's `main` (v29's source).
+- `20261222000200` (undo it first): its header says how: run the `remove_car` text from section 7 of
+  `20261222000100_cars.sql` unchanged (grants are kept), then delete its `schema_migrations` row.
 - `20261222000100`: its header holds the runnable steps, in order: drop `cars_status_kept` and the other three
   constraints, put the flags back as statuses (a car with both becomes Sold; the status each had before is lost
   again), give a rego to or delete cars with no rego or picked up, drop the new functions and tables and
@@ -478,8 +506,17 @@ of 1743 (111 files), build pass, e2e 282 passed and 32 skipped.
 - **Cars load:** `supabaseStore.load()` asks only for cars not picked up or picked up in the last 30 days (`carsLoadFilter`), with `splitCars` kept as the client-side safety net.
 - `CLAUDE.md` Layout lists `/cars`, the groomer redirect and the new files.
 
-## Checks (16 Dec 2026, dev server, commit 5253054)
+## Slice 6: Staff page tidy-up (16 Dec 2026)
 
-typecheck pass; lint 0 errors, 7 warnings; unit 1798 of 1798; build pass; end-to-end 303 passed, 51 skipped, 0 failed.
-pgTAP was last run at b374cdd (migrations byte-identical): 19 files, 3270 checks, 0 not ok. It was not re-run after that,
-because the database worker re-runs it after its own migration fixes.
+- The Pick a team button is gone from the staff rows; a person's team is chosen in Change details.
+- Side panels (Manage, Change details, Add a person, Send a job, the car panels) span their full width, through the
+  shared `Drawer`.
+- The help text is cut to one short line.
+- The car pop-up's icon steps clear of the close button.
+- Pictures: `staff-*.png` in `docs/handoffs/screens/phase-35/` (laptop and phone, light).
+
+## Checks (16 Dec 2026, dev server, commit CHECKS_SHA)
+
+CHECKS_LINE
+pgTAP after a clean `supabase db reset` at 32aaa9d (all three migrations): 20 files, 3313 checks, 0 not ok
+(`remove_car_flags.test.sql` 22).
