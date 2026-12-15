@@ -211,7 +211,10 @@ select is(pg_temp.team(5), 'new_cars sales 1', 'so Sid is still sales in new car
 -- 6. A team manager works like sales: cars, notes, jobs, the yard map. No boss powers. --------------------------------
 select is(pg_temp.as_(3, $$select public.save_car('TMZ341', 'Toyota', 'White', null, null, false, null, 'keep')$$), 'ok',
           'a team manager saves a car');
-select is(pg_temp.as_(3, $$select public.set_car_status('TMZ341', 'on_hold')$$), 'ok', 'a team manager changes a car''s status');
+select is(pg_temp.as_(3, $$select public.set_car_status('TMZ341', 'ready')$$), 'ok', 'a team manager changes a car''s status');
+-- Since 20261222000100_cars.sql an old app's On hold is the Unavailable flag, which a team manager may set.
+select is(pg_temp.as_(3, $$select public.set_car_status('TMZ341', 'on_hold')$$), 'ok', 'a team manager puts a car on hold');
+select is((select status || ' ' || unavailable from public.cars where rego = 'TMZ341'), 'ready true', 'which marks it Unavailable');
 select is(pg_temp.as_(3, $$select public.add_car_note('TMZ341', 'Scratch on the back bumper')$$), 'ok', 'a team manager adds a car note');
 select is(pg_temp.as_(3, $$select public.create_task('Groom car', 'For a pickup', 'TMZ341')$$), 'ok', 'a team manager asks for a job');
 select is(pg_temp.as_(3, $$select public.save_yard_layout('tm-no-yard', 'Nowhere', '[]', '[]')$$),
