@@ -144,10 +144,10 @@ describe('TaskForm "For" list', () => {
     expect(radio(/^Charlie/).closest('label')?.textContent).toBe('CharlieOn a break, 2 waiting')
   })
 
-  it('says Off for a groomer who is off and has nothing waiting', () => {
+  it('says Off shift for a groomer who is off and has nothing waiting', () => {
     const staff = STAFF.map((s) => (s.id === 'charlie' ? { ...s, shiftStatus: 'off' as const } : s))
     render(<TaskForm askFor={() => null} staff={staff} tasks={[]} cars={CARS} assignedTo={null} onSubmit={async () => true} />)
-    expect(radio(/^Charlie/).closest('label')?.textContent).toBe('CharlieOff')
+    expect(radio(/^Charlie/).closest('label')?.textContent).toBe('CharlieOff shift')
   })
 
   it('asks the question for the groomer picked, and never for Any groomer', async () => {

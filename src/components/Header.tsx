@@ -9,13 +9,14 @@ import Logo from './Logo.tsx'
 import RegoSearch from './RegoSearch.tsx'
 import { useFeedbackSignals } from '../lib/feedbackSignals.ts'
 import { BTN_ICON } from './buttons.ts'
+import StatusDot from './StatusDot.tsx'
+import { staffKind } from '../lib/lanes.ts'
 
 const SHIFTS: [ShiftStatus, string][] = [
   ['on_shift', 'On shift'],
-  ['on_break', 'On break'],
-  ['off', 'Off'],
+  ['on_break', 'On a break'],
+  ['off', 'Off shift'],
 ]
-const SHIFT_DOT: Record<ShiftStatus, string> = { on_shift: 'bg-free', on_break: 'bg-soon', off: 'bg-ink-muted' }
 
 type Tab = [path: string, label: string, icon: LucideIcon]
 
@@ -60,7 +61,8 @@ export default function Header() {
     <header className="border-b border-line bg-surface px-4 md:px-8">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:pb-0">
         <Link to="/" className="flex items-center gap-3 pointer-coarse:min-h-11">
-          <Logo width={110} />
+          {/* Smaller on the narrowest phones so the name button and its status word stay on this row. */}
+          <Logo width={110} className="h-auto w-[84px] min-[400px]:w-[110px]" />
         </Link>
         {me && (
           <>
@@ -102,12 +104,11 @@ export default function Header() {
 
 /** The name button (initial, name, a groomer's status) and its small menu: shift status, Profile, Settings, Sign out or Switch person. */
 function AccountMenu({ me }: { me: Staff }) {
-  const { authKind, signOut, act } = useApp()
+  const { authKind, signOut, act, state } = useApp()
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
   const isGroomer = me.role === 'groomer'
   const { unseen } = useFeedbackSignals(me)
-  const shift = SHIFTS.find(([v]) => v === me.shiftStatus)?.[1]
   const close = () => setOpen(false)
   const wrapper = useRef<HTMLDivElement>(null)
   // Tabbing away closes it. A blur with no related target is iOS Safari not focusing a tapped button, so the pointer rule below handles that one.
@@ -148,15 +149,12 @@ function AccountMenu({ me }: { me: Staff }) {
         onClick={() => setOpen((o) => !o)}
         className="relative flex h-11 items-center gap-2 rounded-sm border border-line bg-surface pr-2 pl-1.5 font-semibold hover:border-ink"
       >
-        <span aria-hidden className="grid size-8 place-items-center rounded-full bg-ink font-display text-surface">
+        <span aria-hidden className="hidden size-8 place-items-center rounded-full bg-ink font-display text-surface min-[360px]:grid">
           {me.name.charAt(0).toUpperCase()}
         </span>
         <span className="sr-only sm:not-sr-only">{me.name}</span>
         {isGroomer && (
-          <span className="flex items-center gap-1.5 text-sm font-normal text-ink-muted">
-            <span aria-hidden className={`size-2 rounded-full ${SHIFT_DOT[me.shiftStatus]}`} />
-            <span className="sr-only sm:not-sr-only">{shift}</span>
-          </span>
+          <StatusDot kind={staffKind(me, state.tasks)} className="text-[13px] sm:text-sm" />
         )}
         <ChevronDown className="size-4" aria-hidden />
         {unseen > 0 && <NewReplyDot className="absolute -top-0.5 -right-0.5" />}

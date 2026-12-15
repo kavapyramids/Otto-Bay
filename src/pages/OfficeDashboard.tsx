@@ -22,7 +22,8 @@ import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from
 import { buildReport, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
-import { boardLanes, laneDay, markerWord } from '../lib/lanes.ts'
+import { boardLanes, laneDay } from '../lib/lanes.ts'
+import StatusDot from '../components/StatusDot.tsx'
 import { focusJob as focusCard, jobCardId, useFocusJob } from '../lib/focus.ts'
 import { bookedMessage, cancelQuestion, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
@@ -345,7 +346,7 @@ export default function OfficeDashboard() {
           rounded="lg"
           title={l.name}
           level="h3"
-          summary={l.kind === 'any' ? `${l.queued.length} waiting` : `${markerWord(l.kind)}, ${l.queued.length} up next`}
+          summary={l.kind === 'any' ? `${l.queued.length} waiting` : <><StatusDot kind={l.kind} /> · {l.queued.length} up next</>}
           defaultOpen={l.current.length > 0 || l.queued.some((t) => urgency(t, now).colour !== 'white')}
         >
           {lane(l)}
