@@ -13,7 +13,7 @@ for (const width of [390, 320]) {
     const box = (await account.boundingBox())!
     expect(box.x + box.width).toBeLessThanOrEqual(width)
     // Still on the logo's row: the status did not push the name button down.
-    const logo = (await page.getByRole('link').first().boundingBox())!
+    const logo = (await page.locator('header a[href="/"]').first().boundingBox())!
     expect(box.y).toBeLessThan(logo.y + logo.height)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   })
