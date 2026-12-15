@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, openHistory, switchPerson } from './helpers.ts'
+import { findRego, openHistory, openTab, sendJob, switchPerson } from './helpers.ts'
 
 /** Phase 6, task 3: job history with filters in the URL, car history, and the managers' CSV export. */
 
@@ -49,11 +49,14 @@ test('filters narrow the list, live in the URL, and an empty result says so', as
 
 test("car history opens from search: the rego's jobs, when it was last groomed and its status changes", async ({ page }) => {
   await page.goto('/')
+  // A status change to show (Phase 36: only jobs change a status): Rosie sends a Groom job, Eyad does it, GBA202 is Ready.
+  await signInAs(page, 'Rosie')
+  await sendJob(page, 'GBA202', 'Any groomer')
   await signInAs(page, 'Eyad')
-  // A status change to show.
-  await findRego(page, 'GBA202')
-  await page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: /GBA202/ }).click()
-  await page.getByRole('group', { name: 'Status of GBA202' }).getByRole('button', { name: 'Ready' }).click()
+  await openTab(page, 'My jobs')
+  await page.getByRole('article', { name: 'Groom car GBA202' }).getByRole('button', { name: "I'm on it" }).click()
+  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
 
   await signInAs(page, 'Rosie')
   await findRego(page, 'GBA202')
