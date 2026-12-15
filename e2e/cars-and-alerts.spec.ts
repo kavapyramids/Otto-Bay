@@ -35,7 +35,7 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
   await findRego(page, 'zz 9')
   await expect(page.getByText('No car with that rego in the yards.')).toBeVisible()
   await page.getByRole('link', { name: 'Send a job for ZZ9 anyway' }).click()
-  await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Rego')).toHaveValue('ZZ9')
+  await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Car', { exact: true })).toHaveValue('ZZ9')
 })
 
 test('Rosie sets a car unavailable and sold (a groomer cannot), and the car list by status follows', async ({ page }) => {

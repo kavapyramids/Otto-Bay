@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { justAfterYardMidnight, lane, openAccountMenu, openTab, pickFor, sendJob, switchPerson, yardDayAhead } from './helpers.ts'
+import { justAfterYardMidnight, lane, openAccountMenu, openTab, pickFor, pickPriority, sendJob, switchPerson, yardDayAhead } from './helpers.ts'
 
 /** Phase 14: a job booked for a later day lives in the Calendar until yard midnight on its day, then joins the board. Phase 26: the Calendar is a month grid. */
 
@@ -18,8 +18,8 @@ async function book(page: Page, rego: string, day: string, priority = 'medium') 
   await openTab(page, 'Office')
   await page.getByRole('button', { name: 'Send a job' }).first().click()
   const form = page.getByRole('form', { name: 'Send a job' })
-  await form.getByLabel('Rego').fill(rego)
-  await form.getByLabel('Priority').selectOption(priority)
+  await form.getByLabel('Car', { exact: true }).fill(rego)
+  await pickPriority(form, priority)
   await form.getByLabel('Day', { exact: true }).fill(day)
   await form.getByRole('button', { name: 'Send to Any groomer' }).click()
   await expect(page.getByRole('status').filter({ hasText: /^Booked for/ })).toBeVisible()
@@ -162,7 +162,7 @@ test('booking a later day for a busy groomer asks nothing, and the groomer going
 
   await page.getByRole('button', { name: 'Send a job' }).first().click()
   const form = page.getByRole('form', { name: 'Send a job' })
-  await form.getByLabel('Rego').fill('GBZ933')
+  await form.getByLabel('Car', { exact: true }).fill('GBZ933')
   await pickFor(form, 'Eyad')
   const day7 = yardDayAhead(7)
   await form.getByLabel('Day', { exact: true }).fill(day7)

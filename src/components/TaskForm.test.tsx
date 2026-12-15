@@ -56,7 +56,7 @@ describe('TaskForm edit mode', () => {
     render(<TaskForm askFor={() => LOCK} {...common} onSubmit={onSubmit} editing={task} onCancel={() => {}} />)
     const user = userEvent.setup()
     expect(screen.getByRole('heading', { name: 'Change this job' })).toBeTruthy()
-    expect((screen.getByRole('button', { name: 'Airport pickup' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(screen.getByRole('group', { name: 'Job' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Airport pickup'])
     expect((screen.getByLabelText('Car') as HTMLInputElement).value).toBe('GBA202')
     expect((screen.getByLabelText('Time') as HTMLInputElement).value).toBe('15:30')
     await user.click(within(screen.getByRole('group', { name: 'Priority' })).getByRole('button', { name: 'High' }))
@@ -217,6 +217,7 @@ describe('TaskForm booked day (Phase 14)', () => {
 
   it('an empty day sends scheduledFor null and the time works as today or tomorrow, as before', async () => {
     const { onSubmit, user } = setup()
+    fireEvent.change(screen.getByLabelText('Time kind'), { target: { value: 'doneBy' } })
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '14:00' } })
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     const draft = (onSubmit.mock.calls[0] as unknown[])[0] as { scheduledFor: string | null; doneBy: string | null }
@@ -374,7 +375,12 @@ describe('TaskForm job types (Phase 36)', () => {
     await user.type(screen.getAllByLabelText('Car')[1], 'gba202')
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Move car', rego: 'GBA101', moveToYard: YARDS[0].id, moveToPlace: null, backRego: 'GBA202' }), undefined)
-    await user.click(screen.getByRole('button', { name: 'Remove' }))
+  })
+
+  it('Move car to Another place sends the words and no yard', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Move car'))
+    await user.type(screen.getByLabelText('Car'), 'GBA101')
     await user.selectOptions(screen.getByLabelText('To'), 'other')
     await user.type(screen.getByLabelText('Where'), 'the panel shop')
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))

@@ -91,7 +91,7 @@ test('Send a job opens a panel: Escape closes it, focus returns, and the sent me
   await expect(button).toBeFocused()
 
   await button.click()
-  await panel.getByLabel('Rego').fill('GBX300')
+  await panel.getByLabel('Car', { exact: true }).fill('GBX300')
   await panel.getByRole('button', { name: /^Send to / }).click()
   await expect(panel).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('Sent to')
@@ -106,7 +106,7 @@ test('Send a job anyway from the search opens the panel while already on Office,
   await findRego(page, 'zz 9')
   await page.getByRole('link', { name: 'Send a job for ZZ9 anyway' }).click()
   const panel = page.getByRole('dialog', { name: 'Send a job' })
-  await expect(panel.getByLabel('Rego')).toHaveValue('ZZ9')
+  await expect(panel.getByLabel('Car', { exact: true })).toHaveValue('ZZ9')
 
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)

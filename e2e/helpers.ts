@@ -54,12 +54,17 @@ export function pickFor(form: Locator, who: string) {
   return form.getByRole('radio', { name: new RegExp(`^${who}`) }).check()
 }
 
+/** Taps a priority button in the panel (low, medium or high). */
+export function pickPriority(form: Locator, priority: string) {
+  return form.getByRole('group', { name: 'Priority' }).getByRole('button', { name: new RegExp(`^${priority}`, 'i') }).click()
+}
+
 /** Opens the Send a job panel, fills it in and sends. Rego and the For picker are the parts that vary. */
 export async function sendJob(page: Page, rego: string, to: string, priority = 'low') {
   await page.getByRole('button', { name: 'Send a job' }).click()
   const form = page.getByRole('form', { name: 'Send a job' })
-  await form.getByLabel('Rego').fill(rego)
-  await form.getByLabel('Priority').selectOption(priority)
+  await form.getByLabel('Car', { exact: true }).fill(rego)
+  await pickPriority(form, priority)
   await pickFor(form, to)
   await form.getByRole('button', { name: `Send to ${to}` }).click()
 }
