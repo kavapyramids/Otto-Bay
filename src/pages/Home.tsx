@@ -9,7 +9,7 @@ import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
 import { readSignInWay, saveSignInWay, type SignInWay } from '../lib/signInWay.ts'
-import { ROLE_NAME } from '../lib/status.ts'
+import { roleLabel } from '../lib/staffGroups.ts'
 import { safeReturnPath } from '../lib/returnPath.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
@@ -407,7 +407,7 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
 
 const GROUPS: { title: string; roles: Role[] }[] = [
   { title: 'Groomer', roles: ['groomer'] },
-  { title: 'Office', roles: ['sales'] },
+  { title: 'Office', roles: ['sales', 'team_manager'] },
   { title: 'Managers', roles: ['gm', 'manager'] },
   // Only there when the demo was opened with ?admin (see defaultBackend); a real or default demo list has no admin.
   { title: 'KP', roles: ['admin'] },
@@ -465,7 +465,7 @@ function PickPerson({ onSignIn }: { onSignIn: () => void }) {
                   className="w-full rounded-md border border-line bg-surface p-4 text-left hover:border-ink"
                 >
                   <span className="block font-display text-xl font-semibold">{p.name}</span>
-                  <span className="text-sm text-ink-muted">{ROLE_NAME[p.role]}</span>
+                  <span className="text-sm text-ink-muted">{roleLabel(p)}</span>
                 </button>
               </li>
             ))}
