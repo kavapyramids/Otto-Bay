@@ -46,10 +46,10 @@ describe('sorting the Cars page', () => {
     expect(order(cars, 'where', 'desc')).toEqual(['C', 'B', 'A', 'D'])
   })
 
-  it('sorts by status the way the Map lists it: Ready first, then flags as the Map shows them', () => {
+  it('sorts by the status the Cars page shows: Ready first; Sold and Unavailable are flags in Notes, not statuses', () => {
     const cars = [car('N'), car('S', { soldAt: '2026-12-01T00:00:00Z' }), car('R', { status: 'ready' }), car('U', { unavailable: true })]
     expect(order(cars, 'status', 'asc')).toEqual(['R', 'N', 'S', 'U'])
-    expect(order(cars, 'status', 'desc')).toEqual(['U', 'S', 'N', 'R'])
+    expect(order(cars, 'status', 'desc')).toEqual(['N', 'S', 'U', 'R'])
   })
 
   it('sorts by last change, newest first by default, and by notes with blanks last', () => {
