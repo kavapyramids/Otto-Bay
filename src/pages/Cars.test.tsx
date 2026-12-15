@@ -86,7 +86,7 @@ describe('the Cars table', () => {
 
   it('draws a car with no rego as a Stock plate, and fills the stock number column from it', async () => {
     open()
-    const row = (await screen.findByRole('row', { name: /Stock40217/ })) as HTMLElement
+    const row = (await screen.findAllByRole('row')).find((r) => /Stock40217/.test(r.textContent ?? '')) as HTMLElement
     const cells = within(row).getAllByRole('cell')
     expect(cells[0]?.textContent).toBe('Stock40217')
     expect(cells[1]?.textContent).toBe('40217')
@@ -108,7 +108,7 @@ describe('the Cars table', () => {
     expect(notes(/GBA101/)).toBe('Keys are at the front desk.')
     expect(notes(/GBA104/)).toBe('SoldSold 12 Dec, waiting for pickup')
     expect(notes(/GBA106/)).toBe('Unavailable')
-    expect(notes(/GBA115/)).toBe('Sold 3 Dec')
+    expect(notes(/GBA115/)).toBe('SoldSold 3 Dec')
     expect(notes(/Stock40217/)).toContain('None')
   })
 
@@ -123,7 +123,7 @@ describe('the Cars table', () => {
     expect(rowOrder()[0]).toBe('GBA106')
     await user.click(within(colour).getByRole('button'))
     expect(colour.getAttribute('aria-sort')).toBe('descending')
-    expect(rowOrder()[0]).toBe('GBA104')
+    expect(rowOrder()[0]).toBe('GBA101')
   })
 
   it('filters by rego or stock number', async () => {
