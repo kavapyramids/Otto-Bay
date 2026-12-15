@@ -130,16 +130,32 @@ live-like copy.
 
 ## Live steps, in order (the whole phase; Karlos's OK for each)
 
-The whole phase goes live together, after the PR is merged. Nothing here has been applied to live or the test copy yet
-except `20261221000000` and `20261221000100` (test copy only).
+The whole phase goes live together, after the PR is merged. Nothing is on live. The dev server's test copy has the
+first five migrations (`20261221000000` to `20261221000300`) applied; `20261221000400` is not on it yet. Since then
+`20261221000200` and `20261221000300` changed in comments only, so the test copy's copies differ from the repo's in
+comments, not in what they do.
 
-1. Apply the first four migrations through the Supabase CLI or MCP, in this order, each checked against the repo copy
-   first (byte length and MD5 of `git show HEAD:<path>`; all five files are pure ASCII):
+**Run steps 1 to 4 back to back.** In the gaps people see:
+- Between the migrations (step 1) and the function deploy (step 2): a manager using the old Reset password gets a
+  developer-style refusal ("make_temp_password needs the 43-character secret, the 64-hex email hash and new or
+  replace."), because the old `manage-staff` still sends kind `reset`.
+- Between the function deploy (step 2) and the app deploy (step 4): Reset password says "Reset password has changed.
+  Reload the page, then try again.", but reloading still loads the old app. A manager or general manager editing their
+  own email on the old Staff page is told "Change your own work email on your Profile.", which the old Profile can't
+  do yet.
+
+1. Apply these five migrations through the Supabase CLI or MCP, in this order, each checked against the repo copy
+   first (byte length and MD5 of `git show HEAD:<path>`; all six files are pure ASCII, with LF line ends):
    - `20261221000000_team_manager_enum.sql`: 627 bytes, MD5 `afe70c4d545e2e1eac32594ae2c70c22`
    - `20261221000100_teams.sql`: 40269 bytes, MD5 `e45652f4b91d52d9be86d5b2a1cd4368`
    - `20261221000150_reset_and_own_email_enum.sql`: 750 bytes, MD5 `560d454b0d10e585ceb24d0708c42f67`
-   - `20261221000200_reset_and_own_email.sql`: 40156 bytes, MD5 `9bcc650f8d5934fe94d02ff37627e563`
+   - `20261221000200_reset_and_own_email.sql`: 40219 bytes, MD5 `11495c72cf408c9493c4ff24c701363d`
+   - `20261221000400_email_change_hardening.sql`: 12787 bytes, MD5 `8111fb9b9ff0e15792ddb528ee1568b2`
    The two enum files must each be applied (and committed) on their own before the file after them.
+   `20261221000400` only re-creates `email_change_request` and `email_change_confirm` from `20261221000200` (same
+   signatures, owner and grants), so it must come after `20261221000200`. It touches nothing `20261221000300` changes,
+   so its place relative to that one doesn't matter; it goes here so the hardened versions are live before any
+   `manage-staff` can call them.
 2. Straight after step 1, deploy all four Edge Functions from the merged `main`:
    - `manage-staff`: the old one sends `make_temp_password` with kind `reset`, which `20261221000200` refuses, and the
      new one calls `email_change_request` with `p_session`, which only `20261221000200` has. It also imports `guard.ts`.
@@ -149,19 +165,26 @@ except `20261221000000` and `20261221000100` (test copy only).
      comment). Behaviour is the same; redeploy so every function bundles the same shared files.
    - `send-alerts`: `_shared/alertRules.ts` changed (team managers hear every car moved; `resetPinEmail` went).
      Not between 03:55 and 06:00 UTC (the reminder runs).
-3. Then apply `20261221000300_remove_reset_links.sql`: 6049 bytes, MD5 `1b2297d5b1daac0062ed38a5e8b9990f`. Only after
-   the new `forgot-pin` is live: the old one calls `pin_reset_request` and `pin_reset_use`, which this drops (nobody can
-   get a link since Phase 27, so an old call would only fail). It re-creates `clear_pin` and `set_staff_active` without
+3. Then apply `20261221000300_remove_reset_links.sql`: 7443 bytes, MD5 `29193cce1b8275afe43d8a48c176fb5a`. Only after
+   the new `forgot-pin` is live: the old one calls `pin_reset_request` and `pin_reset_use`, which this drops. The app
+   hasn't asked for a link since Phase 27, but the live `forgot-pin` still answers `request` and `reset` to a direct
+   call that passes the robot check, so a link (30 minutes) could exist at the deploy step. After the deploy the old
+   `/reset-pin` page gets a clean "That request didn't make sense." and the person uses Forgot your password. No
+   security impact. It re-creates `clear_pin` and `set_staff_active` without
    their link delete, then drops the three functions and `private.pin_reset_tokens`. It has `lock_timeout` 5s; if it
    times out, run it again (it is one transaction).
 4. Deploy `main` to production through the Vercel API as usual, then check `/`, `/office`, `/groomer` and that
    `/reset-pin` goes to `/`.
-5. Regenerate nothing on live: `src/data/database.types.ts` is already from these five migrations.
+5. Regenerate nothing on live: `src/data/database.types.ts` is already from these migrations (`20261221000400`
+   changes no signature, so the generator's output is the same).
 
 Rollback notes:
+- `20261221000400`: re-run the two `create function` statements for `email_change_request` and `email_change_confirm`
+  from `20261221000200` as `create or replace` (grants stay), then delete its schema_migrations row.
 - `20261221000300`: its header has the steps (re-create the table and the three functions from the migrations it names,
-  with their grants, and put back the link deletes in `clear_pin` and `set_staff_active`). Only needed if an old
-  `forgot-pin` must run again.
+  then revoke execute from public, anon and authenticated on all three and grant only service_role on the two link
+  functions, and put back the link deletes in `clear_pin` and `set_staff_active`). Without the revokes a signed-in
+  person could reset a colleague's PIN. Only needed if an old `forgot-pin` must run again.
 - `20261221000200` and `20261221000100`: their headers have the rollback. Roll back `20261221000300` first: its
   re-created `clear_pin` and `set_staff_active` are the versions after `20261221000100`.
 - Functions: redeploy the previous versions from `1ba71ff` (Phase 33's `main`). An old `manage-staff` with the new
@@ -199,9 +222,10 @@ Four LOW findings on slice 3, fixed in `20261221000200_reset_and_own_email.sql` 
 
 ## Slice 5 built (15 Dec 2026, not pushed to origin, not live): removal, car moved, wording
 
-- **Old Forgot PIN links and setup codes removed** (commit 75c8bb9). Live hasn't offered either since Phase 27 (the
-  link request went in commit 4fed4b9; `manage-staff` already refused `setup_code`; links lasted 30 minutes), so no one
-  can hold a working link. Migration `20261221000300_remove_reset_links.sql` re-creates `clear_pin` (the teams version)
+- **Old Forgot PIN links and setup codes removed** (commit 75c8bb9). The live app hasn't offered either since Phase 27
+  (the link request went in commit 4fed4b9; `manage-staff` already refused `setup_code`; links lasted 30 minutes).
+  Corrected in the final review: the live `forgot-pin` still answers `request` and `reset` to a direct call, so a link
+  could exist at the deploy step (see Live steps, step 3; no security impact). Migration `20261221000300_remove_reset_links.sql` re-creates `clear_pin` (the teams version)
   and `set_staff_active` (the password sign-in version) without `delete from private.pin_reset_tokens` (checked line
   by line: the delete is the only change), then drops `pin_reset_request`, `pin_reset_use`, `issue_setup_code` and the
   table. `20261221000200` no longer touches the table either. `forgot-pin` keeps `send_code`, `code_sign_in`,
@@ -236,3 +260,31 @@ Four LOW findings on slice 3, fixed in `20261221000200_reset_and_own_email.sql` 
   The security fixes alone (032c9bf): pgTAP 18 files, 2982 checks, 0 failing; unit 1723 of 1723.
 - Not run: `scripts/check-email-code.mjs` (local stack with `forgot-pin` served; its calls changed for fix 4). The
   test copy (`livelike.sh`) was not refreshed, so it still has only `20261221000000` and `20261221000100`.
+
+## Final review fixes (15 Dec 2026, not live)
+
+A final read-only review found one MEDIUM and three LOWs. `20261221000000` to `20261221000300` were already applied on
+the dev server's test copy, so behaviour changes went in a new migration and only comments changed in the old ones.
+- **M1 (comment, `20261221000300`):** the rollback now says to revoke execute from public, anon and authenticated on
+  the three re-created functions (a new function in `public` gets execute for authenticated and service_role by
+  default) and grant only service_role on `pin_reset_request` and `pin_reset_use`; `issue_setup_code` ended with no
+  grant to authenticated. Without that a signed-in person could reset a colleague's PIN. Its header also no longer says
+  no link can be live (see Live steps, step 3).
+- **L2 (comment, `20261221000200`):** `password_reset_use`'s comment now says the bcrypt hash is made while the
+  person's email change lock and row are held, and only when the code looks right.
+- **L1 and L3 (`20261221000400_email_change_hardening.sql`):** `email_change_confirm` deletes other people's pending
+  changes to the same address with `for update skip locked`, so two people confirming one address at once can't
+  deadlock (each held their own row, then waited on the other's under `private.lock_staff()`). Checked against the
+  code: a skipped change is harmless because `staff_emails.work_email` is unique (`20261128000000_work_emails.sql`), so
+  that person's confirm hits `unique_violation` and answers `wrong` (code used up), as for an address taken since the
+  code was sent. Both session checks also need `not_after` unset or in the future, as `private.session_live()` does.
+  pgTAP: Ivy's own session past its `not_after` is refused and not counted for both functions, and both functions are
+  still owned by postgres (the existing grant and security definer checks run after this migration too).
+- **Accepted, not changed:** the old-address notice row (`email_change_confirm`, `ip_hash` `email_change:<id>`) counts
+  toward that person's own 3 email-change asks an hour and 5 a day, as the comment in the function says.
+- Types: not regenerated; `20261221000400` changes no signature, so the generator's output is the same.
+- Checks (dev server, commit 458c40c): typecheck, lint (0 errors, 6 warnings), unit 1693 of 1693, build, end-to-end
+  282 passed and 32 skipped. pgTAP on the `groomers-bay` test stack after a clean `supabase db reset` (all six
+  migrations): 18 files, 2918 checks, 0 failing (`reset_and_own_email` 220). `scripts/check-email-code.mjs` against
+  that stack with `forgot-pin` served (scratch env file with Cloudflare's always-pass Turnstile test secret and a random
+  pepper, deleted afterwards): 60 passed, 0 failed. The commits after 458c40c change only migration comments and docs.
