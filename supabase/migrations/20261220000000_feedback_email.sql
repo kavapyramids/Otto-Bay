@@ -12,7 +12,9 @@
 --    with the service role and emails it to FEEDBACK_EMAIL_TO. The post is queued by pg_net and sent after the
 --    transaction commits, so a refused send posts nothing. Until both Vault secrets exist nothing is posted, and any
 --    error here is swallowed, so sending feedback never fails because of the email. No record is kept of what was
---    emailed (a "sent" table would add a timed row for each anonymous piece of feedback).
+--    emailed (a "sent" table would add a timed row for each anonymous piece of feedback). Two other records do exist:
+--    pg_net keeps a row per post in net._http_response for a few hours, with a time, and Supabase keeps its own function
+--    logs. Neither holds the feedback id, and both need database or dashboard access.
 --
 -- Rollback: roll the app deployment back first. Then in one transaction: drop trigger feedback_email on public.feedback;
 -- drop function private.push_feedback(); run the three functions from 20261206000000_feedback.sql (lines 136 to 177

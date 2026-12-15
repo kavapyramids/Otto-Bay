@@ -22,8 +22,9 @@
 --
 -- Rollback: roll the app deployment back and redeploy send-alerts and forgot-pin from the previous commit first. Then
 -- in ONE transaction: run save_car from 20261219000100_car_note_cap_on_save.sql (step 3, as create or replace) and the
--- revoke after it; run private.push_alert from 20261205000000_booked_jobs.sql (lines 226 to 249); run
--- set_alert_setting from 20261210000000_alert_settings.sql (lines 41 to 63); drop function private.car_place(text,
+-- revoke after it; run private.push_alert from 20261205000000_booked_jobs.sql (lines 226 to 250); run
+-- set_alert_setting from 20261210000000_alert_settings.sql (lines 41 to 63), written as create or replace (the old file
+-- says create function, which would fail because the function exists); drop function private.car_place(text,
 -- text); alter table public.alert_settings drop column push_car_ready, drop column push_car_moved, drop column
 -- email_my_requests, drop column email_flagged, drop column email_car_moved; and delete this migration's row from
 -- supabase_migrations.schema_migrations (look it up by name). The 'car_moved' rows already in task_log can stay: the
