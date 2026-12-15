@@ -19,18 +19,17 @@
 --    make_temp_password and remove_password are re-created exactly as their latest definitions with only that word
 --    changed (as listed below each).
 --
--- Rollback (one transaction): drop function public.department_report(date, date); drop trigger tasks_sender_team on
--- public.tasks; drop function private.fill_sender_team(); alter table public.tasks drop column sender_team; re-run, as
--- create or replace, private.fill_team, private.manages, private.check_staff_change, public.add_staff,
--- public.update_staff, public.set_staff_team and public.unlock_sign_in from 20261221000100_teams.sql,
--- public.make_temp_password and public.remove_password from 20261221000200_reset_and_own_email.sql (remove_password was
--- made with create function there: write create or replace), public.clear_pin and public.set_staff_active from
--- 20261221000300_remove_reset_links.sql, and private.check_team from 20261223000100_jobs.sql; then, before putting the
--- old staff_team_fits_role back, give every groomer the groomers team (update public.staff set team = 'groomers' where
--- role = 'groomer'), clear any other team on a groomer first, and move any department manager or sales person who is
--- now in a department the old check refuses (there is none: the old check takes the same three for them); drop and
--- re-create staff_team_fits_role as in 20261223000100_jobs.sql; delete this migration's schema_migrations row. Every
--- function here is create or replace except department_report and fill_sender_team, so grants are kept.
+-- Rollback (one transaction, before the rollback of 20261223000100_jobs.sql; proved on the dev stack, see the handoff):
+-- drop function public.department_report(date, date); drop trigger tasks_sender_team on public.tasks; drop function
+-- private.fill_sender_team(); alter table public.tasks drop column sender_team; alter table public.staff drop constraint
+-- staff_team_fits_role; re-run, as create or replace, private.fill_team, private.manages, private.check_staff_change,
+-- public.add_staff, public.update_staff, public.set_staff_team and public.unlock_sign_in from 20261221000100_teams.sql,
+-- public.make_temp_password and public.remove_password from 20261221000200_reset_and_own_email.sql (remove_password
+-- was made with create function there: write create or replace), public.clear_pin and public.set_staff_active from
+-- 20261221000300_remove_reset_links.sql, and private.check_team from 20261223000100_jobs.sql; then
+--   update public.staff set team = 'groomers' where role = 'groomer';
+-- and add staff_team_fits_role back as in 20261223000100_jobs.sql; delete this migration's schema_migrations row.
+-- Every function here is create or replace except department_report and fill_sender_team, so grants are kept.
 --
 -- Step 0 (read-only, before applying): who changes and what the jobs report would start from.
 --   select id, name, role, team from public.staff where team = 'groomers' order by name;  -- each becomes no department
