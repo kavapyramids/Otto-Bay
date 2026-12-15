@@ -39,7 +39,7 @@ const STATUSES: { value: CarStatus; label: string }[] = [
  * Inputs the form can check itself fail with the database's words; everything else goes to the store and shows what it refuses with.
  */
 export default function CarForm({ mode, car, start, onDone, onCancel, showError = true }: CarFormProps) {
-  const { state, me, act, busy, error } = useApp()
+  const { me, act, busy, error } = useApp()
   const isAdd = mode === 'add'
   const base: CarDraft = isAdd
     ? { registered: true, rego: '', stockNo: '', newOrUsed: null, make: '', colour: '', bodyType: null, yardId: null, slot: null, status: 'needs_groom', ...start }
