@@ -175,7 +175,7 @@ test('Reset PIN asks first, then the PIN stops working and the password still do
   await signedInAs(page, 'Jo')
 })
 
-test('Reset password asks first, gives a temporary password, and the old password and PIN both stop working', async ({ page }) => {
+test('Reset password (Phase 34) asks first, removes the password and keeps the PIN', async ({ page }) => {
   await newHire(page, PIN)
   await signInAs(page, 'RJ')
   await page.getByRole('link', { name: 'Staff' }).click()
@@ -183,20 +183,16 @@ test('Reset password asks first, gives a temporary password, and the old passwor
   await row.getByRole('button', { name: 'Manage Jo' }).click()
   await page.getByRole('button', { name: "Reset Jo's password" }).click()
   const ask = page.getByRole('dialog', { name: "Reset Jo's password?" })
-  await expect(ask.getByText(/password and PIN and signs them out everywhere/)).toBeVisible()
-  await expect(ask.getByText(/pass on: Jo signs in with it/)).toBeVisible()
+  await expect(ask.getByText(/removes Jo's password and signs them out everywhere\. Their PIN stays\./)).toBeVisible()
   await ask.getByRole('button', { name: 'Cancel' }).click()
   await expect(ask).toBeHidden()
   await row.getByRole('button', { name: 'Manage Jo' }).click()
   await page.getByRole('button', { name: "Reset Jo's password" }).click()
   await page.getByRole('dialog', { name: "Reset Jo's password?" }).getByRole('button', { name: 'Reset password' }).click()
-  const shown = page.getByRole('dialog', { name: 'Temporary password for Jo' })
-  const temporary = ((await shown.locator('[translate="no"]').textContent()) ?? '').trim()
-  expect(temporary).toMatch(/^[a-z]+[0-9]{4}$/)
-  await shown.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByText("Jo's password is removed. They choose a new one with Forgot your password.")).toBeVisible()
   await expect(row.getByText('Not set up')).toBeVisible()
 
-  // History shows RJ the reset straight away (the page's data is loaded again after the temporary password).
+  // History shows RJ the reset straight away.
   await openTab(page, 'Office')
   await openHistory(page)
   await page.locator('details').filter({ has: page.getByRole('heading', { name: 'Sign-in changes, last 7 days' }) }).locator('summary').first().click()
@@ -207,11 +203,6 @@ test('Reset password asks first, gives a temporary password, and the old passwor
   await expect(page.getByRole('alert')).toHaveText("That email and password didn't match. Try again.")
   await page.getByRole('button', { name: 'Sign in with PIN instead' }).click()
   await pinSignIn(page, PIN)
-  await expect(page.getByRole('alert')).toBeVisible()
-
-  await page.getByRole('button', { name: 'Sign in with email and password instead' }).click()
-  await passwordSignIn(page, 'jo@example.com', temporary)
-  await firstTime(page, 'pohutukawa-77', PIN)
   await signedInAs(page, 'Jo')
 })
 
