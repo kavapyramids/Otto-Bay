@@ -19,6 +19,17 @@ async function send(page: Page, fill: (form: ReturnType<Page['getByRole']>) => P
   await expect(page.getByRole('status')).toContainText('Sent to')
 }
 
+/** Charlie's sample jobs come first in the queue (Any groomer before his own): work through them until the Now card is the one sent. */
+async function workUntil(page: Page, text: string) {
+  const now = page.getByRole('region', { name: 'Now' })
+  for (let i = 0; i < 6 && !(await now.getByText(text).count()); i++) {
+    await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
+    await now.getByRole('button', { name: 'Finish' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+    await expect(page.getByRole('status')).toContainText('Finished')
+  }
+}
+
 test('a Move car asks the driver for the bay on Finish, and puts the car there', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
@@ -32,6 +43,7 @@ test('a Move car asks the driver for the bay on Finish, and puts the car there',
     'Charlie',
   )
   await signInAs(page, 'Charlie')
+  await workUntil(page, 'GBA101')
   await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
   const now = page.getByRole('region', { name: 'Now' })
   await expect(now).toContainText('To St David St')
@@ -64,6 +76,7 @@ test('Fill tank asks Filled to, starting on what was asked', async ({ page }) =>
     'Charlie',
   )
   await signInAs(page, 'Charlie')
+  await workUntil(page, 'GBB505')
   await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
   await expect(page.getByRole('region', { name: 'Now' })).toContainText('Fill to Half')
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish' }).click()
