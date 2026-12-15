@@ -2,8 +2,7 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AppState } from '../data/store.ts'
-import { fakeDialogs, renderAs } from './carTestKit.tsx'
+import { BASE_STATE, fakeDialogs, renderAs } from './carTestKit.tsx'
 import YardMap from './YardMap.tsx'
 
 afterEach(cleanup)
@@ -12,11 +11,11 @@ beforeEach(() => {
   localStorage.clear()
 })
 
-const STATE = {} as AppState
+const STATE = BASE_STATE
 const user = () => userEvent.setup({ delay: null })
 const pop = (rego: string, who: string, store: Record<string, unknown> = {}, name?: RegExp | string) => {
   renderAs(<YardMap />, who, store as never, `/yards?yard=moorhouse&car=${rego}`)
-  return screen.findByRole('dialog', { name: name ?? new RegExp(`^${rego.length > 6 ? 'Stock ' : ''}${rego}, `) })
+  return screen.findByRole('dialog', { name: name ?? new RegExp(`^${rego}, `) })
 }
 
 describe("a car's Map pop-up", () => {
@@ -30,11 +29,12 @@ describe("a car's Map pop-up", () => {
   })
 
   it('shows Sold and Unavailable tags beside the status, with words', async () => {
+    // Each word shows twice: as the tag beside the status and as the name of its switch.
     const popup = await pop('GBA303', 'rosie')
-    expect(within(popup).getByText('Sold', { selector: 'span' })).toBeTruthy()
+    expect(within(popup).getAllByText(/^Sold/)).toHaveLength(2)
     cleanup()
     const other = await pop('GBA525', 'rosie')
-    expect(within(other).getByText('Unavailable', { selector: 'span' })).toBeTruthy()
+    expect(within(other).getAllByText('Unavailable')).toHaveLength(2)
   })
 
   it('an unsold car has Remove car and no Picked up', async () => {
@@ -72,11 +72,11 @@ describe("a car's Map pop-up", () => {
     const u = user()
     await u.click(within(popup).getByRole('button', { name: 'Picked up' }))
     await u.click(within(within(popup).getByRole('alertdialog')).getByRole('button', { name: 'Picked up' }))
-    expect((await within(popup).findByRole('alert')).textContent).toBe('GBA303 still has a job waiting. Finish or remove it first.')
+    expect(await within(popup).findByText('GBA303 still has a job waiting. Finish or remove it first.')).toBeTruthy()
   })
 
   it('a stock car is named "Stock 40217" in its heading and the picked-up question', async () => {
-    const popup = await pop('40217', 'rosie')
+    const popup = await pop('40217', 'rosie', {}, /^Stock 40217, /)
     expect(within(popup).getByRole('heading', { name: /^Stock 40217, / })).toBeTruthy()
     expect(within(popup).getByRole('group', { name: 'Status of Stock 40217' })).toBeTruthy()
   })

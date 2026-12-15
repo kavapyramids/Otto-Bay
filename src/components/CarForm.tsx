@@ -114,17 +114,17 @@ export default function CarForm({ mode, car, start, onDone, onCancel, showError 
       <NewOrUsedChoice value={age} onChange={(v) => (setAge(v), setProblem(null))} autoFocus={isAdd} invalid={problem?.on === 'age'} describedBy={problem?.on === 'age' ? alertId : undefined} />
       <SwitchRow label="Registered" on={registered} disabled={!isAdd && !wasStock} onChange={setRegistered} />
       {registered ? (
-        <Field label="Rego">
+        <Field key="rego" label="Rego">
           <input name="rego" defaultValue={base.rego} readOnly={!isAdd && !wasStock} required pattern="[A-Za-z0-9]{1,8}" autoComplete="off" className="font-mono uppercase" />
         </Field>
       ) : (
-        <Field label="Stock number">
+        <Field key="stock" label="Stock number">
           <input name="stockNo" defaultValue={base.stockNo} readOnly={wasStock} required pattern="[A-Za-z0-9]{1,8}" autoComplete="off" className="font-mono uppercase" />
         </Field>
       )}
       {/* A stock car being registered keeps its stock number in view, read-only. */}
       {wasStock && registered && (
-        <Field label="Stock number">
+        <Field key="stock-kept" label="Stock number">
           <input name="stockNo" defaultValue={base.stockNo} readOnly className="font-mono uppercase" />
         </Field>
       )}

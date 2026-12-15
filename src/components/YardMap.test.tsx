@@ -124,10 +124,10 @@ describe('the yard map on every screen', () => {
     const details = within(popup).getByRole('heading', { name: 'Edit details' }).closest('details')!
     expect(details.open).toBe(true)
     for (const field of ['Make and model', 'Colour', 'Body type']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
-    expect(details.contains(within(popup).getByRole('group', { name: 'Bay' }))).toBe(true)
+    expect(details.contains(within(popup).getByRole('group', { name: 'Where' }))).toBe(true)
     expect(details.contains(within(popup).getByRole('button', { name: 'Save' }))).toBe(true)
     // The Bay control (its choice in words and Choose on a map) spans both columns.
-    expect(within(popup).getByRole('group', { name: 'Bay' }).className).toContain('sm:col-span-2')
+    expect(within(popup).getByRole('group', { name: 'Where' }).className).toContain('sm:col-span-2')
     const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     const status = within(popup).getByRole('group', { name: 'Status of GBA202' })
     const notes = await within(popup).findByRole('heading', { name: 'Notes' })

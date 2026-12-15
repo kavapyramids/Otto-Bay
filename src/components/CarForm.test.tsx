@@ -3,14 +3,14 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CARS, STOCK_CARS } from '../data/seed.ts'
-import type { AppState, CarDraft } from '../data/store.ts'
+import type { CarDraft } from '../data/store.ts'
 import CarForm from './CarForm.tsx'
-import { fakeDialogs, renderAs } from './carTestKit.tsx'
+import { BASE_STATE, fakeDialogs, renderAs } from './carTestKit.tsx'
 
 afterEach(cleanup)
 beforeEach(fakeDialogs)
 
-const STATE = {} as AppState
+const STATE = BASE_STATE
 const car = (rego: string) => [...CARS, ...STOCK_CARS].find((c) => c.rego === rego)!
 const user = () => userEvent.setup({ delay: null })
 

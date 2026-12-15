@@ -18,9 +18,12 @@ export function fakeDialogs() {
   window.HTMLElement.prototype.scrollIntoView = () => {}
 }
 
+/** The board the made-up store starts with, for a write that answers with the state unchanged. */
+export const BASE_STATE: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: [...CARS, ...STOCK_CARS], tasks: [], log: [], photos: [], goneCars: [], colours: COLOURS }
+
 /** Renders `ui` as `who` against a made-up store whose writes are the ones in `store` (each returns the state, unchanged unless it says). */
 export function renderAs(ui: ReactNode, who: string, store: Partial<DataStore> = {}, entry = '/yards?yard=moorhouse') {
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: [...CARS, ...STOCK_CARS], tasks: [], log: [], photos: [], goneCars: [], colours: COLOURS }
+  const state = BASE_STATE
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '', signOut: async () => {} }
   const full = { load: async () => state, subscribe: () => () => {}, ...store } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store: full, auth }

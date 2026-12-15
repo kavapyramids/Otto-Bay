@@ -38,14 +38,15 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
   await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Rego')).toHaveValue('ZZ9')
 })
 
-test('Rosie sets a car on hold and sold (a groomer cannot), and the car list by status follows', async ({ page }) => {
+test('Rosie sets a car unavailable and sold (a groomer cannot), and the car list by status follows', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
-  // Phase 35: Sold and On hold are flags only sales and managers set, so the groomer's pop-up has just Needs groom and Ready.
+  // Phase 35: Sold and Unavailable are switches only sales and managers can flip, so the groomer's are greyed.
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
-  await expect(page.getByRole('group', { name: 'Status of GBA202' }).getByRole('button', { name: 'On hold' })).toHaveCount(0)
+  await expect(page.getByRole('switch', { name: 'Sold' })).toBeDisabled()
+  await expect(page.getByRole('switch', { name: 'Unavailable' })).toBeDisabled()
   await page.keyboard.press('Escape')
   await signInAs(page, 'Rosie')
   await openTab(page, 'Map')
@@ -56,18 +57,14 @@ test('Rosie sets a car on hold and sold (a groomer cannot), and the car list by 
 
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
-  const status = page.getByRole('group', { name: 'Status of GBA202' })
-  await status.getByRole('button', { name: 'On hold' }).click()
-  await expect(status.getByRole('button', { name: 'On hold' })).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('switch', { name: 'Unavailable' }).check()
   await expect(section('On hold').getByRole('link', { name: /^GBA202/ })).toBeVisible()
   await expect(section('Needs groom').getByRole('link', { name: /^GBA202/ })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, On hold' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
-  // Sold is a flag beside On hold, and wins on the Map: Rosie marks it sold too.
-  const rosieStatus = page.getByRole('group', { name: 'Status of GBA202' })
-  await rosieStatus.getByRole('button', { name: 'Sold' }).click()
-  await expect(rosieStatus.getByRole('button', { name: 'Sold' })).toHaveAttribute('aria-pressed', 'true')
+  // Sold is a flag beside Unavailable, and wins on the Map: Rosie marks it sold too.
+  await page.getByRole('switch', { name: 'Sold' }).check()
   await page.keyboard.press('Escape')
   await expect(section('Sold, awaiting pickup').getByRole('link', { name: /^GBA202/ })).toBeVisible()
   await expect(section('On hold').getByRole('link', { name: /^GBA202/ })).toHaveCount(0)
