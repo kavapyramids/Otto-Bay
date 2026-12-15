@@ -115,7 +115,7 @@ insert into want select m, t from unnest(array[1, 10, 12]) m, generate_series(1,
 insert into want select m, t from unnest(array[2, 11]) m, unnest(array[3, 4, 5, 6, 7, 8, 9, 13, 14, 15, 16]) t;
 insert into want values (3, 5), (3, 13), (3, 14), (3, 15), (3, 16), (4, 6);
 select set_eq(
-  $$select right(m.id::text, 2)::int, right(t.id::text, 2)::int from public.staff m, public.staff t
+  $$select right(m.id::text, 2)::int as me, right(t.id::text, 2)::int as t from public.staff m, public.staff t
     where m.id::text like '34000000-3400-%' and t.id::text like '34000000-3400-%' and private.manages(m, t)$$,
   'select me, t from want',
   'manages: a gm and the admin everyone but the admin; a branch manager groomers, sales and team managers; a team '
