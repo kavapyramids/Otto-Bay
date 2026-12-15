@@ -14,7 +14,7 @@ import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
 import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type CarStatus, type Colour, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
-import { checkJobCar, cleanJobFields, moveTargets, statusOnCancel, statusOnFinish, statusOnSend } from '../domain/jobs.ts'
+import { afterFinishStatusBefore, checkJobCar, cleanJobFields, hasOpenJob, moveTargets, renameClashProblem, statusBeforeOnSend, statusOnCancel, statusOnFinish, statusOnSend } from '../domain/jobs.ts'
 import { cleanBayName, layoutOf, layoutProblem } from '../domain/yards.ts'
 import { LAYOUT_HISTORY_PAGE, layoutSnapshot, sameSnapshot, type LayoutChange } from '../domain/layoutHistory.ts'
 import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
@@ -388,10 +388,9 @@ export function createDemoStore(
     return withLog({ ...state, cars }, staffId, 'car_status', { rego, at })
   }
 
-  /** A car with a job waiting can't be picked up or removed (private.keep_job_cars): any open job for a pick-up, a Move car job for a removal. */
-  function checkNoJobs(state: AppState, car: Car, pickUp: boolean): void {
-    const open = state.tasks.some((t) => (t.status === 'queued' || t.status === 'in_progress') && (t.backRego === car.rego || (t.rego === car.rego && (pickUp || t.type === 'Move car'))))
-    if (open) throw new Error(`${carLabel(car)} still has a job waiting. Finish or remove it first.`)
+  /** A car with any job waiting can't be picked up or removed (private.keep_job_cars). */
+  function checkNoJobs(state: AppState, car: Car): void {
+    if (hasOpenJob(state.tasks, car.rego)) throw new Error(`${carLabel(car)} still has a job waiting. Finish or remove it first.`)
   }
 
   /** The checks add_car and edit_car share, in the database's order after the key: body type and colour. */
@@ -474,7 +473,7 @@ export function createDemoStore(
       // The same checks as create_task: the car (and the car to bring back), then what sending does to its status.
       const car = checkJobCar(state.tasks, state.cars, state.goneCars, task.type, rego, null)
       checkJobCar(state.tasks, state.cars, state.goneCars, 'Move car', fields.backRego, null)
-      const statusBefore = car && (task.type === 'Groom car' || task.type === 'Service') ? car.status : null
+      const statusBefore = statusBeforeOnSend(task.type, car, state.tasks)
       const tasks = placed.tasks.map((t) => (t.id === task.id ? { ...t, statusBefore } : t))
       const at = now().toISOString()
       const created = withLog({ ...state, tasks }, staffId, 'created', { taskId: task.id, rego, at })
@@ -507,7 +506,10 @@ export function createDemoStore(
       if (details?.fuel != null && details.fuel !== 'half' && details.fuel !== 'full') throw new Error('Pick Half or Full.')
       const done = finishTask(state.tasks, staffId, taskId, now(), details)
       // Fill tank (or Groom with Fill the tank too): the job says what the tank was filled to.
-      const tasks = done.map((t) => (t.id === taskId && t.fuel ? { ...t, fuel: details?.fuel ?? t.fuel } : t))
+      const tasks = afterFinishStatusBefore(
+        done.map((t) => (t.id === taskId && t.fuel ? { ...t, fuel: details?.fuel ?? t.fuel } : t)),
+        done.find((t) => t.id === taskId)!,
+      )
       // One time for every row, as finish_task's transaction: that is how a finished job is seen to have made the car Ready.
       const at = now().toISOString()
       const finished = withLog({ ...state, tasks }, staffId, 'finished', { taskId, at })
@@ -630,6 +632,9 @@ export function createDemoStore(
       const edited: Car = { ...car, rego: k.key, registered: car.registered !== false || draft.registered, stockNo: k.stock, newOrUsed: draft.newOrUsed ?? car.newOrUsed ?? null, make: draft.make.trim(), colour: draft.colour, bodyType: draft.bodyType ?? null, yardId: draft.yardId, slot: draft.slot, changedAt: at, awayNote: draft.yardId ? null : (car.awayNote ?? null) }
       let next: AppState = { ...state, cars: state.cars.map((c) => (c === car ? edited : c)) }
       if (renamed) {
+        const since0 = readAdded()[car.rego] ?? ''
+        const clash = renameClashProblem(state.tasks, car.rego, k.key, since0)
+        if (clash) throw new Error(clash)
         // Only this car's own rows move: those since it was last added under the old key, not an earlier car's that used it.
         const added = readAdded()
         const since = added[car.rego] ?? ''
@@ -668,7 +673,7 @@ export function createDemoStore(
       allow(can(actor(state, staffId), 'editCars'))
       const car = boardCar(state, rego)
       if (!car.soldAt) throw new Error('Only a sold car can be picked up.')
-      checkNoJobs(state, car, true)
+      checkNoJobs(state, car)
       const at = now().toISOString()
       const gone: Car = { ...car, pickedUpAt: at, yardId: null, slot: null, changedAt: at }
       const next = { ...state, cars: state.cars.filter((c) => c !== car), goneCars: [...state.goneCars, gone] }
@@ -680,7 +685,7 @@ export function createDemoStore(
       allow(can(actor(state, staffId), 'editCars'))
       const car = boardCar(state, rego)
       if (car.soldAt) throw new Error(`${carLabel(car)} is sold. Mark it picked up instead.`)
-      checkNoJobs(state, car, false)
+      checkNoJobs(state, car)
       const cars = state.cars.filter((c) => c !== car)
       return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego: car.rego }))
     },

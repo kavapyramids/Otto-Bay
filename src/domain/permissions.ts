@@ -195,7 +195,12 @@ export function setTeamProblem(me: Staff, target: Staff, team: Team | null, stat
   const rule = staffChangeProblem(me, target, target, state)
   if (rule) return rule
   if (!hasDepartment(target.role)) return 'Only groomers, sales people and department managers have a department.'
-  return teamProblem(target.role, team)
+  const fit = teamProblem(target.role, team)
+  if (fit) return fit
+  // Moving into or out of Service changes whether they work the Service queue (database review, L2).
+  const busy = state.tasks.some((t) => t.status === 'in_progress' && t.assignedTo === target.id)
+  if (busy && worksJobs(target) !== worksJobs({ ...target, team })) return `${target.name} has a job in progress. Try again once it's finished.`
+  return null
 }
 
 /**

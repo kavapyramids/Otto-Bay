@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { YARDS } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend, sendEffect, moveStops, jobLines } from './jobs.ts'
+import { afterFinishStatusBefore, hasOpenJob, renameClashProblem, statusBeforeOnSend, checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend, sendEffect, moveStops, jobLines } from './jobs.ts'
 import type { Car, Task } from './types.ts'
 
 const car = (over: Partial<Car> = {}): Car => ({ rego: 'KPZ482', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'ready', ...over })
@@ -190,5 +190,53 @@ describe('jobLines: what a card says under the car', () => {
       'To Another place: the panel shop',
       `Bring back GHT219 to ${YARDS[1].name}`,
     ])
+  })
+})
+
+describe('one status to bring back for every open Groom or Service job on a car (database review, M1)', () => {
+  it('a job sent while another is open copies that one status_before; else the car status', () => {
+    expect(statusBeforeOnSend('Groom car', car(), [])).toBe('ready')
+    const first = open({ type: 'Service', statusBefore: 'ready' })
+    expect(statusBeforeOnSend('Groom car', car({ status: 'needs_service' }), [first])).toBe('ready')
+    expect(statusBeforeOnSend('Groom car', car({ status: 'needs_groom' }), [open({ type: 'Groom car', statusBefore: null })])).toBe('needs_groom')
+    expect(statusBeforeOnSend('Fill tank', car(), [])).toBeNull()
+    expect(statusBeforeOnSend('Service', undefined, [])).toBeNull()
+  })
+
+  it('finishing leaves the other open job what the finished job alone leaves', () => {
+    const other = open({ id: 'o2', type: 'Groom car', statusBefore: 'ready' })
+    const finished = (type: Task['type'], flagged: boolean, before: Task['statusBefore']) => makeTask({ id: 'f1', type, rego: 'KPZ482', status: 'done', flagged, statusBefore: before })
+    const after = (t: Task) => afterFinishStatusBefore([t, other], t).find((x) => x.id === 'o2')?.statusBefore
+    expect(after(finished('Service', false, 'ready'))).toBe('needs_groom')
+    expect(after(finished('Groom car', false, 'ready'))).toBe('ready')
+    expect(after(finished('Service', true, 'ready'))).toBe('needs_service')
+    expect(after(finished('Groom car', true, 'ready'))).toBe('needs_groom')
+    expect(after(finished('Groom car', true, 'needs_groom'))).toBe('needs_groom')
+    expect(after(finished('Service', false, null))).toBe('ready')
+    expect(after(finished('Other', false, 'ready'))).toBe('ready')
+  })
+
+  it('cancelling in either order puts the car back to the status from before the first job', () => {
+    const groom = open({ id: 'g', type: 'Groom car', statusBefore: 'ready' })
+    const service = open({ id: 's', type: 'Service', statusBefore: 'ready' })
+    // Groom cancelled first: the Service is still open, so Needs service; then the Service: its saved status.
+    expect(statusOnCancel(groom, car({ status: 'needs_service' }), [{ ...groom, status: 'cancelled' }, service])).toBe('needs_service')
+    expect(statusOnCancel(service, car({ status: 'needs_service' }), [{ ...groom, status: 'cancelled' }, { ...service, status: 'cancelled' }])).toBe('ready')
+    expect(statusOnCancel(groom, car({ status: 'needs_service' }), [{ ...groom, status: 'cancelled' }, { ...service, status: 'cancelled' }])).toBe('ready')
+  })
+})
+
+describe('any open job blocks a removal; a rename may not double a kind (database review, M2, L4)', () => {
+  it('hasOpenJob sees the car itself and the car to bring back, any type', () => {
+    expect(hasOpenJob([open({ type: 'Other' })], 'KPZ482')).toBe(true)
+    expect(hasOpenJob([open({ rego: 'AAA111', type: 'Move car', backRego: 'KPZ482' })], 'KPZ482')).toBe(true)
+    expect(hasOpenJob([open({ status: 'done' })], 'KPZ482')).toBe(false)
+  })
+  it('renameClashProblem refuses two open jobs of one kind on the new rego', () => {
+    const stock = open({ id: 'a', rego: '40217', type: 'Groom car', createdAt: '2026-12-02T09:00:00' })
+    const there = open({ id: 'b', rego: 'KPZ482', type: 'Groom car' })
+    expect(renameClashProblem([stock, there], '40217', 'KPZ482', '2026-12-01')).toBe('KPZ482 already has a Groom job waiting.')
+    expect(renameClashProblem([stock, { ...there, type: 'Service' }], '40217', 'KPZ482', '2026-12-01')).toBeNull()
+    expect(renameClashProblem([stock, there], '40217', 'KPZ482', '2026-12-03')).toBeNull()
   })
 })

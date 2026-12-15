@@ -81,6 +81,49 @@ export function checkJobCar(tasks: Task[], cars: Car[], goneCars: Car[], type: T
   return car
 }
 
+const keepsStatus = (type: TaskType) => type === 'Groom car' || type === 'Service'
+
+/**
+ * Sending a Groom or Service job: the status to bring back on cancel. Every open Groom or Service job on a car holds the
+ * same one, so a new job copies the car's other open job's, else the car's status now (database review, M1).
+ */
+export function statusBeforeOnSend(type: TaskType, car: Car | undefined, tasks: Task[]): CarStatus | null {
+  if (!car || !keepsStatus(type)) return null
+  return tasks.find((t) => isOpen(t) && keepsStatus(t.type) && t.rego === car.rego)?.statusBefore ?? car.status
+}
+
+/**
+ * After a Groom or Service job finishes (flagged or not), what the car's other open Groom or Service jobs hold as the
+ * status to bring back: what the finished job alone leaves. Returns `tasks` with those rows updated (M1).
+ */
+export function afterFinishStatusBefore(tasks: Task[], task: Task): Task[] {
+  if (!task.statusBefore || !keepsStatus(task.type)) return tasks
+  const left: CarStatus = task.flagged
+    ? task.type === 'Service'
+      ? 'needs_service'
+      : task.statusBefore === 'ready'
+        ? 'needs_groom'
+        : task.statusBefore
+    : task.type === 'Service'
+      ? 'needs_groom'
+      : 'ready'
+  return tasks.map((t) => (t.id !== task.id && isOpen(t) && keepsStatus(t.type) && t.rego === task.rego && t.statusBefore ? { ...t, statusBefore: left } : t))
+}
+
+/**
+ * Registering a stock car renames its open jobs (those from `since`) to the new rego. Refused when that would leave the
+ * rego with two open jobs of one kind (private.rename_back_rego). `tasks` are the jobs before the rename.
+ */
+export function renameClashProblem(tasks: Task[], oldKey: string, newKey: string, since: string): string | null {
+  const open = tasks.filter(isOpen)
+  const moving = open.filter((t) => t.createdAt >= since && (t.rego === oldKey || t.backRego === oldKey))
+  const clash = open.find((o) => !moving.includes(o) && (o.rego === newKey || o.backRego === newKey) && moving.some((m) => m.type === o.type))
+  return clash ? `${newKey} already has a ${jobKind(clash.type)} job waiting.` : null
+}
+
+/** Removing or picking up a car: any open job for it (or with it to bring back) blocks it (private.keep_job_cars). */
+export const hasOpenJob = (tasks: Task[], rego: string): boolean => tasks.some((t) => isOpen(t) && (t.rego === rego || t.backRego === rego))
+
 /** A status to write, or null when nothing changes (no car, a picked-up car, or the same status). */
 const change = (car: Car | undefined, status: CarStatus | null): CarStatus | null =>
   car && !car.pickedUpAt && status && car.status !== status ? status : null

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { addDepartmentProblem, canActOn, canManageStaff, manages, OWN_TEAM_PROBLEM, pinResetProblem, rolesToGive, setTeamProblem, staffChangeProblem, tempPasswordProblem, teamAfterRoleChange, teamProblem, unlockProblem, ownWorkEmailProblem } from './permissions.ts'
+import { makeTask } from './fixtures.ts'
 import type { Role, Staff, Team } from './types.ts'
 
 /** Phase 34: the app's `manages` and everything built on it, row for row as private.manages and teams.test.sql in the database. */
@@ -174,6 +175,21 @@ describe('departments fit roles (private.check_team, Phase 36)', () => {
     expect(teamAfterRoleChange(usedSales, 'groomer')).toBe('used_cars')
     expect(teamAfterRoleChange(usedGroomer, 'sales')).toBe('used_cars')
     expect(teamAfterRoleChange({ team: 'groomers' }, 'groomer')).toBeNull()
+  })
+})
+
+describe('setTeamProblem and a job in progress (database review, L2)', () => {
+  const job = (by: string) => ({ ...makeTask({ status: 'in_progress', assignedTo: by }) })
+  it('refuses a move into or out of Service while the person has a job in progress', () => {
+    const busy = { staff: everyone, tasks: [job('kiz'), job('gus'), job('tama')] }
+    expect(setTeamProblem(branch, serviceSales, 'used_cars', busy)).toBe("kiz has a job in progress. Try again once it's finished.")
+    expect(setTeamProblem(branch, noTeamSales, 'service', busy)).toBe("tama has a job in progress. Try again once it's finished.")
+  })
+  it('lets a groomer, or a move that keeps the queue the same, go ahead', () => {
+    const busy = { staff: everyone, tasks: [job('gus'), job('kiz'), job('tama')] }
+    expect(setTeamProblem(branch, usedGroomer, 'service', busy)).toBeNull()
+    expect(setTeamProblem(branch, serviceSales, null, { ...busy, tasks: [] })).toBeNull()
+    expect(setTeamProblem(branch, noTeamSales, 'used_cars', busy)).toBeNull()
   })
 })
 

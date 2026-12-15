@@ -1505,3 +1505,60 @@ describe('booked jobs (Phase 14)', () => {
     expect(byId(await store.load(), taskId!).scheduledFor).toBeNull()
   })
 })
+
+describe('database review fixes (Phase 36)', () => {
+  const statusOf = (state: AppState, rego: string) => state.cars.find((c) => c.rego === rego)?.status
+  const service = { ...draft, type: 'Service' as const, rego: 'GBA101', assignedTo: null, team: 'service' as const, work: 'Brake pads' }
+
+  it('a Groom then a Service job on a Ready car ends Ready whichever is cancelled first', async () => {
+    for (const groomFirst of [true, false]) {
+      store = createDemoStore(memoryStorage(), () => NOW)
+      const groom = await store.createTask('rosie', { ...draft, rego: 'GBA101' })
+      const svc = await store.createTask('rosie', service)
+      expect(statusOf(svc.state, 'GBA101')).toBe('needs_service')
+      expect(byId(svc.state, svc.taskId!).statusBefore).toBe('ready')
+      const [one, two] = groomFirst ? [groom.taskId!, svc.taskId!] : [svc.taskId!, groom.taskId!]
+      await store.cancelTask('rosie', one)
+      expect(statusOf(await store.cancelTask('rosie', two), 'GBA101')).toBe('ready')
+    }
+  })
+
+  it('a Service job sent first, then a Groom, ends Ready whichever is cancelled first', async () => {
+    for (const serviceFirst of [true, false]) {
+      store = createDemoStore(memoryStorage(), () => NOW)
+      const svc = await store.createTask('rosie', service)
+      const groom = await store.createTask('rosie', { ...draft, rego: 'GBA101' })
+      const [one, two] = serviceFirst ? [svc.taskId!, groom.taskId!] : [groom.taskId!, svc.taskId!]
+      await store.cancelTask('rosie', one)
+      expect(statusOf(await store.cancelTask('rosie', two), 'GBA101')).toBe('ready')
+    }
+  })
+
+  it('finishing one job leaves the other to bring the car back to what the finished one left', async () => {
+    const svc = await store.createTask('rosie', service)
+    const groom = await store.createTask('rosie', { ...draft, rego: 'GBA101' })
+    await store.claimTask('kiz', svc.taskId!)
+    const done = await store.finishTask('kiz', svc.taskId!)
+    expect(statusOf(done, 'GBA101')).toBe('needs_groom')
+    expect(byId(done, groom.taskId!).statusBefore).toBe('needs_groom')
+    expect(statusOf(await store.cancelTask('rosie', groom.taskId!), 'GBA101')).toBe('needs_groom')
+  })
+
+  it('any open job blocks removing a car, with the pick-up words', async () => {
+    await store.createTask('rosie', { ...draft, type: 'Other', rego: 'GBA101' })
+    await expect(store.removeCar('eyad', 'GBA101')).rejects.toThrow('GBA101 still has a job waiting. Finish or remove it first.')
+  })
+
+  it('registering a stock car onto a rego with an open job of the same kind is refused', async () => {
+    await store.addCar('eyad', { registered: false, rego: '', stockNo: '40601', newOrUsed: 'used', make: 'Toyota Yaris', colour: 'Silver', bodyType: null, yardId: null, slot: null })
+    await store.createTask('rosie', { ...draft, rego: '40601' })
+    await store.createTask('rosie', { ...draft, rego: 'REGO2' })
+    await expect(store.editCar('rj', '40601', { registered: true, rego: 'REGO2', stockNo: '40601', newOrUsed: 'used', make: 'Toyota Yaris', colour: 'Silver', bodyType: null, yardId: null, slot: null })).rejects.toThrow('REGO2 already has a Groom job waiting.')
+  })
+
+  it('moving a service person to another department while they have a job in progress is refused', async () => {
+    const svc = await store.createTask('rosie', service)
+    await store.claimTask('kiz', svc.taskId!)
+    await expect(store.setStaffTeam('rj', 'kiz', 'used_cars')).rejects.toThrow("Kiz has a job in progress. Try again once it's finished.")
+  })
+})
