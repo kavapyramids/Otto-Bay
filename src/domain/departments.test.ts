@@ -7,7 +7,7 @@ const person = (id: string, role: Staff['role'], team: Team | null): Staff => ({
 const staff = [person('sal', 'sales', 'used_cars'), person('gil', 'groomer', 'new_cars'), person('gary', 'groomer', null), person('kiz', 'sales', 'service')]
 let n = 0
 const job = (over: Partial<Task>): Task => ({
-  id: `t${++n}`, type: 'Other', details: '', rego: null, priority: 'normal', startBy: null, doneBy: null, createdBy: 'sal',
+  id: `t${++n}`, type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null, createdBy: 'sal',
   createdAt: '2026-12-16T01:00:00Z', status: 'queued', startedAt: null, finishedAt: null, finishNote: null, flagged: false,
   editedAt: null, assignedTo: null, scheduledFor: null, team: 'groomers', senderTeam: 'used_cars', ...over,
 })
