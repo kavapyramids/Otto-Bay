@@ -142,3 +142,13 @@ live-like copy.
 4. Then the screens (Forgot password on the sign-in screen, own email on Profile) in their own PR.
 5. Regenerate nothing on live: `src/data/database.types.ts` is already from these migrations.
 
+
+## Slice 4 built (15 Dec 2026, not pushed to origin, not live): screens
+
+- Forgot your password? (`src/pages/ForgotPassword.tsx`, a `forgot` view of the sign-in screen in `Home.tsx`): email step, then code plus new password twice, the wrong-code line, and "Password saved. You've been signed out everywhere else." shown once on the first screen after sign-in (handed through the redirect state, shown by `App.tsx`). Same robot check and CODE_SENT / CODE_NOT_SET_UP words as "Email me a code instead". The old "ask Tracy or RJ" toggle (`FORGOT_PASSWORD`) is gone.
+- Your email card on Profile (`src/pages/profile/YourEmail.tsx`, between You and Change password; the admin has none): address or No work email yet, Change email / Add email in a sheet (new address and current password, then the 8-number code), Email saved, and the Set a password first case. `state.tsx` now exposes `askResetCode`, `resetPassword`, `emailChangeSend`, `emailChangeConfirm`.
+- Staff: the Reset password question now reads "Removes Sam's password and signs Sam out. Sam sets a new one with "Forgot your password?". Sam's PIN stays."; a person with no work email gets the help line about Make temporary password in the Manage sheet.
+- Demo: Forgot password works with the fixed demo code (the screen says which); `logins.resetPassword` in `demoLogins.ts`. No 3-tries limit in the demo.
+- Left as the mock-up has it: "No work email yet. Ask Tracy or RJ." in the You card, "No work email? Ask your manager." on the reset screen, and the Settings alert note. "Add your work email in Profile" (the handoff ties it to alert rules) is for slice 5.
+- Checks (dev server, commit 2501a1d): typecheck, lint (0 errors, 6 warnings), unit 1723 of 1723, build, end-to-end 282 passed and 32 skipped (picture tests skipped).
+- Pictures: `docs/handoffs/screens/phase-34/` files `*-forgot-*`, `*-email-*`, `*-signin-links` (laptop light and dark, phone light), made with `PHASE34_SHOTS=<folder> npx playwright test onboarding -g pictures`.
