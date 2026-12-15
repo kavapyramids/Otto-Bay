@@ -120,8 +120,11 @@ select is(pg_temp.where_is('EMC00' || w.n), 'unparked on_hold', w.label || '''s 
 from who w order by w.n;
 
 -- Logged under the person who did it, as before.
+-- Phase 33: the move into another bay is 'car_moved'; the add and taking it out of its bay stay 'car_saved'.
 select is((select count(*)::int from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_saved'),
-  3, w.label || '''s add and two moves are logged') from who w order by w.n;
+  2, w.label || '''s add and unparking are logged as saves') from who w order by w.n;
+select is((select string_agg(note, ',') from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_moved'),
+  'Car test yard, row 1, bay ' || (w.n + 5), w.label || '''s move is one car_moved row, with where it went') from who w order by w.n;
 select is((select count(*)::int from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_status'),
   2, w.label || '''s two status changes are logged') from who w order by w.n;
 -- Since 20261219000000_one_notes.sql a move's note is a Notes entry (car_notes), not text on the log row.
@@ -204,6 +207,56 @@ select is((select status::text || ' ' || rego from public.tasks where id = '2817
   'in_progress EMC050', 'the job stays, in progress, with its rego');
 select is((select count(*)::int from public.task_log where task_id = '28170000-0000-4000-8000-0000000000b1' and action = 'claimed'), 1,
   'and its history stays');
+
+-- 6. Phase 33: what counts as a move (20261220000200_alert_grid.sql). -------------------------------------------------
+create temp table mark as select coalesce(max(id), 0) as at from public.task_log;
+create function pg_temp.logged() returns text language sql as $$
+  select coalesce(string_agg(action::text || coalesce(':' || note, ''), ' | ' order by id), '') from public.task_log
+  where id > (select at from mark) and rego like 'EMM%';
+$$;
+create function pg_temp.save(p_sql text) returns text language sql as $$
+  select pg_temp.try_as('28170000-0000-4000-8000-000000000001', p_sql);
+$$;
+select is(pg_temp.save($$select public.save_car('EMM001', 'Test car', 'Blue', 'emc-yard', 'A1-2', true)$$), 'ok', 'a new car into a bay');
+select is(pg_temp.save($$select public.save_car('EMM002', 'Test car', 'Blue', 'emc-yard', 'A1-3')$$), 'ok',
+  'a car that did not exist, saved without "new"');
+select is(pg_temp.logged(), 'car_saved | car_saved', 'a new car is never a move');
+update mark set at = (select max(id) from public.task_log);
+select is(pg_temp.save($$select public.save_car('EMM001', 'Test car', 'Red', 'emc-yard', 'A1-2')$$), 'ok', 'the same bay, a new colour');
+select is(pg_temp.logged(), 'car_saved', 'a details edit in the same bay is a save');
+update mark set at = (select max(id) from public.task_log);
+select is(pg_temp.save($$select public.save_car('EMM001', 'Test car', 'Red', 'emc-yard', 'A1-4')$$), 'ok', 'into another bay');
+select is(pg_temp.save($$select public.save_car('EMM001', 'Test car', 'Red')$$), 'ok', 'out of the yard');
+select is(pg_temp.save($$select public.save_car('EMM001', 'Test car', 'Red')$$), 'ok', 'saved again while not in a yard');
+select is(pg_temp.save($$select public.save_car('EMM001', 'Test car', 'Red', 'emc-yard', 'A1-2')$$), 'ok', 'from not in a yard into a bay');
+select is(pg_temp.logged(), 'car_moved:Car test yard, row 1, bay 4 | car_saved | car_saved | car_moved:Car test yard, row 1, bay 2',
+  'a move and parking an unparked car are moves; unparking and saving while unparked are saves');
+
+-- The place words, as carPlace in src/lib/slots.ts.
+update public.slots set name = 'Wash' where yard_id = 'emc-yard' and code = 'A1-9';
+insert into public.slots (yard_id, code, x, y, vertical) values ('emc-yard', 'L-3', 0, 80, true), ('emc-yard', 'M2-7', 0, 120, true),
+  ('emc-yard', 'R12-4', 0, 160, true);
+select is(private.car_place('emc-yard', c), w, c || ' reads as ' || w)
+from (values ('A1-9', 'Car test yard, Wash (A1-9)'), ('L-3', 'Car test yard, fence, bay 3'), ('M2-7', 'Car test yard, middle row 2, bay 7'),
+             ('R12-4', 'Car test yard, row 12, bay 4'), ('A1-1', 'Car test yard, row 1, bay 1')) v (c, w);
+update mark set at = (select max(id) from public.task_log);
+select is(pg_temp.save($$select public.save_car('EMM001', 'Test car', 'Red', 'emc-yard', 'A1-9')$$), 'ok', 'into the named bay');
+select is(pg_temp.logged(), 'car_moved:Car test yard, Wash (A1-9)', 'the note names the bay');
+select ok(not has_function_privilege(r, 'private.car_place(text, text)', 'execute'), r || ' can''t run car_place')
+from unnest(array['anon', 'authenticated', 'service_role']) r;
+
+-- A move sends one push (private.push_alert); a save sends none.
+select vault.create_secret('http://127.0.0.1:9/send-alerts', 'send_alerts_url')
+where not exists (select 1 from vault.secrets where name = 'send_alerts_url');
+select vault.create_secret('test-only-not-a-secret', 'send_alerts_secret')
+where not exists (select 1 from vault.secrets where name = 'send_alerts_secret');
+create temp table queued as select coalesce(max(id), 0) as at from net.http_request_queue;
+select is(pg_temp.save($$select public.save_car('EMM001', 'Test car', 'Blue', 'emc-yard', 'A1-9')$$), 'ok', 'a save in the same bay');
+select is((select count(*)::int from net.http_request_queue where id > (select at from queued)), 0, 'sends no push');
+select is(pg_temp.save($$select public.save_car('EMM001', 'Test car', 'Blue', 'emc-yard', 'A1-8')$$), 'ok', 'a move');
+select is((select convert_from(body, 'utf8')::jsonb from net.http_request_queue where id > (select at from queued)),
+  jsonb_build_object('log_id', (select max(id) from public.task_log where rego = 'EMM001' and action = 'car_moved')),
+  'sends one push, for the car_moved row');
 
 select * from finish();
 rollback;

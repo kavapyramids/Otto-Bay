@@ -336,5 +336,25 @@ select ok((select prosrc !~ '[^\x01-\x7f]' from pg_proc where oid = p::regproced
 from (values ('public.set_alert_setting(text, boolean)'), ('public.claim_reminders(uuid[])'), ('private.claim_reminders_at(uuid[], timestamptz)'),
              ('private.send_reminders(timestamptz)'), ('private.reminder_jobs(date, uuid[])')) v (p);
 
+-- Phase 33 (20261220000200_alert_grid.sql): the grid's new switches ------------------------------------------------------
+select is(pg_temp.stored('cccccccc-2000-4000-8000-000000000002', s), v, 'a row made before has ' || s || ' = ' || coalesce(v::text, 'null'))
+from (values ('push_car_ready', true), ('push_car_moved', null), ('email_my_requests', false), ('email_flagged', false),
+             ('email_car_moved', false)) x (s, v);
+select is(pg_temp.set_as('cccccccc-2000-4000-8000-000000000002', s, true), 'ok', 'Sal can switch ' || s)
+from (values ('push_car_ready'), ('push_car_moved'), ('email_my_requests'), ('email_flagged'), ('email_car_moved')) v (s);
+select is(pg_temp.stored('cccccccc-2000-4000-8000-000000000002', s), true, s || ' is stored on')
+from (values ('push_car_ready'), ('push_car_moved'), ('email_my_requests'), ('email_flagged'), ('email_car_moved')) v (s);
+select is(pg_temp.set_as('cccccccc-2000-4000-8000-000000000002', 'push_car_moved', false), 'ok', 'and off again');
+select is(pg_temp.stored('cccccccc-2000-4000-8000-000000000002', 'push_car_moved'), false, 'an explicit off is stored, not null');
+select is(pg_temp.stored('cccccccc-2000-4000-8000-000000000002', 'push_my_requests'), false, 'her old choice is untouched');
+select is(pg_temp.set_as('cccccccc-2000-4000-8000-000000000005', s, true), '22023: The admin login has no email alerts.',
+  'the admin can''t turn on ' || s)
+from (values ('email_my_requests'), ('email_flagged'), ('email_car_moved')) v (s);
+select is(pg_temp.set_as('cccccccc-2000-4000-8000-000000000005', 'push_car_moved', true), 'ok', 'the admin can turn car-move pushes on');
+select col_default_is('public', 'alert_settings', c, d, c || ' defaults to ' || d)
+from (values ('push_car_ready', 'true'), ('email_my_requests', 'false'), ('email_flagged', 'false'), ('email_car_moved', 'false')) v (c, d);
+select col_is_null('public', 'alert_settings', 'push_car_moved', 'push_car_moved may be null (the role default)');
+select col_hasnt_default('public', 'alert_settings', 'push_car_moved', 'push_car_moved has no default: null until picked');
+
 select * from finish();
 rollback;
