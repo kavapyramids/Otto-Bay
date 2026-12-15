@@ -515,8 +515,12 @@ of 1743 (111 files), build pass, e2e 282 passed and 32 skipped.
 - The car pop-up's icon steps clear of the close button.
 - Pictures: `staff-*.png` in `docs/handoffs/screens/phase-35/` (laptop and phone, light).
 
-## Checks (16 Dec 2026, dev server, commit CHECKS_SHA)
+## Checks (16 Dec 2026, dev server, commit 0f76bf7)
 
-CHECKS_LINE
+typecheck pass; lint 0 errors, 7 warnings; unit 1803 of 1803; build pass; end-to-end 299 passed, 55 skipped, 4 failed.
+The 4 failures ran while another branch's end-to-end tests shared the server: `flow.spec.ts:23` (desktop and phone,
+a 30-second timeout waiting for a fold), `map-zoom.spec.ts:133` and `yard-editor.spec.ts:272` (known slow drags).
+Re-run alone: `flow.spec.ts:23` (both) and `yard-editor.spec.ts:272` passed; `map-zoom.spec.ts` passed twice over
+(54 passed, 14 skipped by the spec) once the server was quiet. The commit after 0f76bf7 changes only this section.
 pgTAP after a clean `supabase db reset` at 32aaa9d (all three migrations): 20 files, 3313 checks, 0 not ok
 (`remove_car_flags.test.sql` 22).
