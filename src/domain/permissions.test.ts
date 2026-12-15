@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
-import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSeeSignInChanges, canSetCarFlag, displayName, isAdmin, seenBy, staffName, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem, OFFICE_NAME_PROBLEM } from './permissions.ts'
+import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canManageStaff, canRelease, canResetDemo, canSeeSignInChanges, canSetCarFlag, worksTeam, displayName, isAdmin, seenBy, staffName, visibleStaff, newPinProblem, newPasswordProblem, pinResetProblem, tempPasswordProblem, unlockProblem, rankForRole, rolesToGive, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem, OFFICE_NAME_PROBLEM } from './permissions.ts'
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -18,7 +18,7 @@ describe('who can do what (plan section 4, role rules)', () => {
   it('only the groomer starts and finishes tasks', () => {
     for (const action of ['startTask', 'finishTask'] as const) {
       expect(can(eyad, action)).toBe(true)
-      for (const person of office) expect(can(person, action)).toBe(false)
+      for (const person of office.filter((p) => p.team !== 'service')) expect(can(person, action)).toBe(false)
     }
   })
 
@@ -26,9 +26,12 @@ describe('who can do what (plan section 4, role rules)', () => {
     for (const person of [eyad, ...office]) expect(can(person, 'editCars')).toBe(true)
   })
 
-  it('only groomers claim an Any-groomer job', () => {
+  it('only groomers claim an Any-groomer job, and (Phase 36) the service department works the Service team queue', () => {
     expect(can(eyad, 'claimTask')).toBe(true)
-    for (const person of office) expect(can(person, 'claimTask')).toBe(false)
+    for (const person of office.filter((p) => p.team !== 'service')) expect(can(person, 'claimTask')).toBe(false)
+    expect(can(who('kiz'), 'claimTask')).toBe(true)
+    expect(worksTeam(who('kiz'), 'service') && !worksTeam(who('kiz'), 'groomers')).toBe(true)
+    expect(worksTeam(eyad, 'groomers') && !worksTeam(eyad, 'service')).toBe(true)
   })
 
   it('only Tracy and RJ put a job in progress back in the queue', () => {
@@ -94,7 +97,7 @@ describe('who can do what (plan section 4, role rules)', () => {
 
   it('only the groomer sets his shift status', () => {
     expect(can(eyad, 'setShift')).toBe(true)
-    for (const person of office) expect(can(person, 'setShift')).toBe(false)
+    for (const person of office.filter((p) => p.team !== 'service')) expect(can(person, 'setShift')).toBe(false)
   })
 })
 

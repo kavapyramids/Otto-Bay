@@ -29,7 +29,7 @@ function memoryStorage() {
   }
 }
 
-const draft: TaskDraft = {
+const base: TaskDraft = {
   type: 'Groom car',
   details: 'Front of the yard for a 2pm handover',
   rego: null,
@@ -39,6 +39,7 @@ const draft: TaskDraft = {
   assignedTo: 'eyad',
   scheduledFor: null,
 }
+const draft = base
 
 const byId = (state: AppState, id: string) => state.tasks.find((t) => t.id === id)!
 
@@ -237,6 +238,8 @@ describe('tasks through the store', () => {
 
 describe('editing a queued task', () => {
   const changes = { details: 'Now for a 4pm pickup', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: null, assignedTo: 'eyad', scheduledFor: null }
+  // Phase 36: a Groom job keeps its car, so these jobs are sent for the car the change names.
+  const draft = { ...base, rego: 'GBA202' }
 
   it('the asker can change it; it is marked edited, logged, and re-sorted', async () => {
     const { taskId } = await store.createTask('rosie', draft)
@@ -253,8 +256,8 @@ describe('editing a queued task', () => {
     expect(byId(await store.updateTask('tracy', taskId!, changes, null), taskId!).priority).toBe('high')
   })
 
-  it('tidies the rego and details the same way the database does', async () => {
-    const { taskId } = await store.createTask('rosie', draft)
+  it('tidies the rego and details the same way the database does (an Other job may change its car)', async () => {
+    const { taskId } = await store.createTask('rosie', { ...draft, type: 'Other', rego: null })
     const state = await store.updateTask('rosie', taskId!, { ...changes, rego: ' gba202 ', details: '  Spaces  ' }, null)
     expect(byId(state, taskId!)).toMatchObject({ rego: 'GBA202', details: 'Spaces' })
   })
@@ -640,9 +643,9 @@ describe('car status through the store', () => {
     expect(statusOf(done, 'GBA202')).toBe('ready')
     expect(done.log.slice(-2).map((e) => e.action)).toEqual(['finished', 'car_status'])
 
-    const flagged = await store.createTask('rosie', { ...draft, rego: 'GBB616' })
+    const flagged = await store.createTask('rosie', { ...draft, rego: 'GBA525' })
     await store.startTask('eyad', flagged.taskId!)
-    expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBB616')).toBe('needs_groom')
+    expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBA525')).toBe('needs_groom')
   })
 
   it('finishing a Groom job makes a sold car Ready too, and keeps its flags (Phase 35)', async () => {

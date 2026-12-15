@@ -133,8 +133,9 @@ test('the Map pop-up shows the status but has no Needs groom and Ready pair: job
   await openMap(page, 'Eyad')
   await openCar(page, /^GBA202, /)
   const popup = page.getByRole('dialog', { name: /^GBA202, / })
-  await expect(popup.getByText('Needs groom', { exact: true })).toBeVisible()
-  await expect(page.getByRole('group', { name: 'Status of GBA202' })).toHaveCount(0)
+  const status = popup.getByRole('group', { name: 'Status of GBA202' })
+  await expect(status).toContainText('Needs groom')
+  await expect(status.getByRole('button')).toHaveCount(0)
 })
 
 test('on a phone the car panel is centred between the header and the tab bar, not a bottom sheet', async ({ page }) => {

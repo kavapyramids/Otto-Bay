@@ -144,13 +144,13 @@ describe('the yard map on every screen', () => {
     expect(controls[controls.length - 1]).toBe(remove)
   })
 
-  it('every role, sales included, gets the add, move and status controls, and the hint is the same for all', async () => {
+  it('every role, sales included, gets the add and move controls and sees the status, and the hint is the same for all', async () => {
     for (const who of ['rosie', 'tracy', 'eyad']) {
       open('/yards?yard=moorhouse&car=GBA202', {}, who)
       const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
       // Sold and Unavailable are switches on the car form (Phase 35): sales and managers can flip them, a groomer sees them greyed.
       expect((within(popup).getByRole('switch', { name: 'Sold' }) as HTMLInputElement).disabled).toBe(who === 'eyad')
-      expect(within(popup).getByRole('button', { name: 'Needs groom' })).toBeTruthy()
+      expect(within(within(popup).getByRole('group', { name: 'Status of GBA202' })).getByText('Needs groom')).toBeTruthy()
       expect(within(popup).getByRole('button', { name: 'Remove car' })).toBeTruthy()
       expect(screen.queryByText(/Only groomers/)).toBeNull()
       cleanup()

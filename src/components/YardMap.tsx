@@ -215,7 +215,7 @@ function CarPanel({ car, onMoved }: CarPanelProps) {
         <CarIcon car={car} size={24} />
       </div>
       <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards, state.slots)}</p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <div role="group" aria-label={`Status of ${label}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {/* Phase 36: jobs change the status, nobody sets it by hand, so the Needs groom and Ready pair is gone. */}
         <StatusTag status={shown === 'sold' || shown === 'on_hold' ? car.status : shown} />
         {sold && <StatusTag status="sold" />}
