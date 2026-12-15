@@ -62,6 +62,11 @@ export interface LogEntry {
     | 'claimed'
     | 'reassigned'
     | 'released'
+    /** Phase 35 (20261222000000_cars_enum.sql): Sold or Unavailable on or off, a sold car picked up, a stock car registered (note: the old stock number), a colour added (note: its name). */
+    | 'car_flag'
+    | 'car_picked_up'
+    | 'car_registered'
+    | 'colour_added'
   taskId: string | null
   rego: string | null
   /**

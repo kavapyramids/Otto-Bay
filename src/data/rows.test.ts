@@ -80,7 +80,9 @@ describe('database rows to app shapes', () => {
       active: false,
       team: 'groomers',
     })
-    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'sold', body_type: 'van' })).toEqual({
+    // Phase 35's columns, which toCar doesn't read yet (the data layer slice maps them).
+    const p35 = { registered: true, stock_no: null, new_or_used: null, sold_at: null, unavailable: false, picked_up_at: null, changed_at: '2026-12-22T00:00:00Z' }
+    expect(toCar({ ...p35, rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'sold', body_type: 'van' })).toEqual({
       rego: 'GBA101',
       make: 'Toyota RAV4',
       colour: 'White',
@@ -89,7 +91,7 @@ describe('database rows to app shapes', () => {
       status: 'sold',
       bodyType: 'van',
     })
-    const row = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: null, slot: null, status: 'sold' as const }
+    const row = { ...p35, rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: null, slot: null, status: 'sold' as const }
     // No correction stored (or a database from before Phase 18, or a value this app doesn't know): the icon uses the guess.
     expect(toCar({ ...row, body_type: null }).bodyType).toBeNull()
     expect(toCar(row as Parameters<typeof toCar>[0]).bodyType).toBeNull()
