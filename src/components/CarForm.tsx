@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { draftOf, type CarDraft } from '../data/store.ts'
 import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
+import { carLabel } from '../domain/cars.ts'
 import { CAR_NOTE_MAX } from '../domain/carNotes.ts'
 import { can, canSetCarFlag } from '../domain/permissions.ts'
 import type { Car, CarStatus, NewOrUsed } from '../domain/types.ts'
@@ -109,7 +110,7 @@ export default function CarForm({ mode, car, start, onDone, onCancel, showError 
   const words = problem?.words ?? (showError ? error : null)
 
   return (
-    <form onSubmit={submit} className="space-y-3" aria-label={isAdd ? 'Add a car' : `Edit ${car!.rego}`}>
+    <form onSubmit={submit} className="space-y-3" aria-label={isAdd ? 'Add a car' : `Edit ${carLabel(car!)}`}>
       <NewOrUsedChoice value={age} onChange={(v) => (setAge(v), setProblem(null))} autoFocus={isAdd} invalid={problem?.on === 'age'} describedBy={problem?.on === 'age' ? alertId : undefined} />
       <SwitchRow label="Registered" on={registered} disabled={!isAdd && !wasStock} onChange={setRegistered} />
       {registered ? (

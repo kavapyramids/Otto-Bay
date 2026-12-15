@@ -118,7 +118,7 @@ describe('the yard map on every screen', () => {
     expect(screen.queryByRole('list', { name: 'Cars in each yard' })).toBeNull()
   })
 
-  it("a car's pop-up runs Status and Cleaned, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
+  it("a car's pop-up runs Status, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
     const details = within(popup).getByRole('heading', { name: 'Edit details' }).closest('details')!
@@ -130,14 +130,11 @@ describe('the yard map on every screen', () => {
     expect(within(popup).getByRole('group', { name: 'Bay' }).className).toContain('sm:col-span-2')
     const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     const status = within(popup).getByRole('group', { name: 'Status of GBA202' })
-    const cleaned = within(popup).getByRole('button', { name: 'Cleaned' })
     const notes = await within(popup).findByRole('heading', { name: 'Notes' })
     const history = within(popup).getByRole('link', { name: 'History' })
     const remove = within(popup).getByRole('button', { name: 'Remove car' })
-    for (const first of [status, cleaned]) {
-      expect(details.contains(first)).toBe(false)
-      expect(follows(first, details)).toBe(true)
-    }
+    expect(details.contains(status)).toBe(false)
+    expect(follows(status, details)).toBe(true)
     expect(follows(details, notes)).toBe(true)
     expect(details.contains(notes)).toBe(false)
     expect(follows(notes, history)).toBe(true)
@@ -151,8 +148,8 @@ describe('the yard map on every screen', () => {
     for (const who of ['rosie', 'tracy', 'eyad']) {
       open('/yards?yard=moorhouse&car=GBA202', {}, who)
       const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
-      // Sold and On hold are flags (Phase 35): sales and managers get them, a groomer does not.
-      expect(within(popup).queryByRole('button', { name: 'Sold' }) !== null).toBe(who !== 'eyad')
+      // Sold and Unavailable are switches on the car form (Phase 35): sales and managers can flip them, a groomer sees them greyed.
+      expect((within(popup).getByRole('switch', { name: 'Sold' }) as HTMLInputElement).disabled).toBe(who === 'eyad')
       expect(within(popup).getByRole('button', { name: 'Needs groom' })).toBeTruthy()
       expect(within(popup).getByRole('button', { name: 'Remove car' })).toBeTruthy()
       expect(screen.queryByText(/Only groomers/)).toBeNull()
@@ -184,16 +181,16 @@ describe('the yard map on every screen', () => {
     expect(box()).toEqual(before)
   })
 
-  it('an empty bay opens "Add a car, bay <code>" with focus on Rego', async () => {
+  it('an empty bay opens "Add a car, bay <code>" with focus on New or used', async () => {
     open('/yards?yard=moorhouse')
     const empty = (await screen.findAllByRole('button', { name: /^Empty, / }))[0]
     await userEvent.click(empty)
     const popup = await screen.findByRole('dialog', { name: /^Add a car, bay [A-Z]+\d*-\d+$/ })
-    await waitFor(() => expect(document.activeElement).toBe(within(popup).getByLabelText('Rego')))
+    await waitFor(() => expect(document.activeElement).toBe(within(popup).getByRole('radio', { name: 'New' })))
   })
 
   // Phase 30: a car has one place for notes, its Notes list. No car form may grow a note box again.
-  it('has no note box on Edit details, Add a car or Move a car here (notes go in Notes)', async () => {
+  it('has no note box on Edit details or Move a car here (notes go in Notes); Add a car has Notes for the first one', async () => {
     const noNoteBox = (popup: HTMLElement) => {
       expect(popup.querySelector('[name="note"]')).toBeNull()
       expect(within(popup).queryByLabelText(/^Note \(optional\)$/)).toBeNull()
@@ -204,7 +201,8 @@ describe('the yard map on every screen', () => {
     open('/yards?yard=moorhouse')
     await userEvent.click((await screen.findAllByRole('button', { name: /^Empty, / }))[0])
     const add = await screen.findByRole('dialog', { name: /^Add a car, / })
-    noNoteBox(add)
+    expect(within(add).getByLabelText('Notes')).toBeTruthy()
+    expect(within(add).queryByLabelText(/optional/)).toBeNull()
     await userEvent.click(within(add).getByRole('button', { name: 'Move a car here' }))
     await userEvent.click(within(within(add).getByRole('list', { name: 'Cars on the board' })).getAllByRole('button')[0])
     await within(add).findByRole('button', { name: 'Move car' })
@@ -243,16 +241,16 @@ describe('the yard map on every screen', () => {
 describe('the car pop-up on the yard map', () => {
   it('resets its form when someone else changes the car', async () => {
     const other = open('/yards?yard=moorhouse&car=GBA202')
-    const colour = (await screen.findByLabelText('Colour')) as HTMLSelectElement
+    const colour = (await screen.findByLabelText('Colour')) as HTMLInputElement
     expect(colour.value).toBe('Red')
     act(() => other.someoneElseSets('GBA202', { colour: 'Blue' }))
-    await waitFor(() => expect((screen.getByLabelText('Colour') as HTMLSelectElement).value).toBe('Blue'))
+    await waitFor(() => expect((screen.getByLabelText('Colour') as HTMLInputElement).value).toBe('Blue'))
   })
 
   it("shows a refused write inside the pop-up, where the page's banner is hidden", async () => {
     open('/yards?yard=moorhouse&car=GBA202', {}, 'rosie', { setCarFlag: async () => Promise.reject(new Error('That car is on hold.')) })
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
-    await userEvent.setup({ delay: null }).click(within(popup).getByRole('button', { name: 'Sold' }))
+    await userEvent.setup({ delay: null }).click(within(popup).getByRole('switch', { name: 'Sold' }))
     expect((await within(popup).findByText('That car is on hold.')).getAttribute('role')).toBe('alert')
   })
 })
