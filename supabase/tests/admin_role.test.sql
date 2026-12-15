@@ -5,9 +5,6 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path to extensions, public;
 select no_plan();
--- Phase 27 (review fix A4) took issue_setup_code from signed-in callers; the checks below still prove its rules, so
--- this test gives the right back for itself (rolled back with everything else).
-grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 
 -- Runs p_sql as a signed-in staff member, through the authenticated role like the API does. Returns 'ok', or
 -- 'SQLSTATE: message' when it is refused.
@@ -150,8 +147,6 @@ select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.update_staff('bbbbbbbb-0000-4000-8000-000000000001', 'Gee Two', 'gm')$$), 'ok', 'admin changes a general manager');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
-  $$select public.issue_setup_code('bbbbbbbb-0000-4000-8000-000000000001', repeat('a', 64))$$), 'ok', 'admin resets a general manager''s PIN');
-select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.add_staff('cccccccc-0000-4000-8000-000000000001', 'tnewone', 'Newbie', 'manager')$$), 'ok', 'admin adds a manager');
 -- The Storage API sets this before it deletes; the delete policy then decides.
 set local storage.allow_delete_query = 'true';
@@ -173,8 +168,6 @@ select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000003',
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000002',
   $$select public.update_staff('bbbbbbbb-0000-4000-8000-000000000001', 'Gee', 'gm')$$),
   'P0001: Only a general manager can change or appoint managers.', 'a manager still can''t change a general manager');
-select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
-  $$select public.issue_setup_code('bbbbbbbb-0000-4000-8000-000000000002', repeat('b', 64))$$), 'ok', 'a general manager still resets a manager''s PIN');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
   $$select public.claim_task('dddddddd-0000-4000-8000-000000000002')$$), 'ok', 'a groomer still claims an Any groomer job');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
@@ -225,12 +218,12 @@ select is(pg_temp.try_as(who, format('select public.set_work_email(%L, %L)', 'aa
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('bbbbbbbb-0000-4000-8000-000000000002', 'a branch manager'),
              ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin'),
              ('aaaaaaaa-0000-4000-8000-000000000001', 'itself')) v (who, label);
-select is(pg_temp.try_as(who, format('select public.issue_setup_code(%L, repeat(%L, 64))', 'aaaaaaaa-0000-4000-8000-000000000001', 'a')),
-  '42501: This login is managed by KP Enterprise.', 'issue_setup_code refuses an admin: ' || label)
+select is(pg_temp.try_as(who, format('select public.clear_pin(%L)', 'aaaaaaaa-0000-4000-8000-000000000001')),
+  '42501: This login is managed by KP Enterprise.', 'Reset PIN (clear_pin) refuses an admin: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('bbbbbbbb-0000-4000-8000-000000000002', 'a branch manager'),
              ('aaaaaaaa-0000-4000-8000-000000000002', 'another admin')) v (who, label);
-select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.issue_setup_code('aaaaaaaa-0000-4000-8000-000000000001', repeat('a', 64))$$),
-  'P0001: Use Change PIN on your Profile.', 'issue_setup_code refuses the admin itself');
+select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.clear_pin('aaaaaaaa-0000-4000-8000-000000000001')$$),
+  'P0001: Use Change PIN on your Profile.', 'Reset PIN refuses the admin itself');
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'bbbbbbbb-0000-4000-8000-000000000003', 'Sal', 'admin')),
   '42501: This login is managed by KP Enterprise.', 'update_staff refuses making someone an admin: ' || label)
 from (values ('bbbbbbbb-0000-4000-8000-000000000001'::uuid, 'gm'), ('aaaaaaaa-0000-4000-8000-000000000001', 'an admin')) v (who, label);
@@ -277,19 +270,13 @@ from (values ('Charlie'), ('Eyad'), ('Jean'), ('Kiz'), ('Martin'), ('RJ'), ('Ros
 select is(pg_temp.val_as('bbbbbbbb-0000-4000-8000-000000000003',
   $$select name from public.staff where id = 'aaaaaaaa-0000-4000-8000-000000000001'$$), 'Karlos', 'sales can resolve the admin''s name');
 
--- 5. Forgot PIN never matches an admin, even one given a work email by direct SQL ----------------------------------
+-- 5. Forgot password never matches an admin, even one given a work email by direct SQL --------------------------------
+-- (The old Forgot PIN links are gone, Phase 34; a reset code is asked for the same way.)
 insert into public.staff_emails (staff_id, work_email) values ('aaaaaaaa-0000-4000-8000-000000000001', 'karlos@example.com');
-select is((select outcome from public.pin_reset_request('karlos@example.com', 'test-email-a', 'test-ip', false, 'test-token-a')),
-  'none', 'Forgot PIN does not match an admin''s work email');
-select is((select outcome from public.pin_reset_request('tsales@example.com', 'test-email-s', 'test-ip', false, 'test-token-s')),
-  'send', 'Forgot PIN still matches anyone else''s');
--- A link for an admin (only direct SQL could make one) can't be used: same reply as an expired link, nothing logged.
-insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at, ip_hash)
-values ('test-token-admin', 'aaaaaaaa-0000-4000-8000-000000000001', 'test-email-a', now() + interval '30 minutes', 'test-ip');
-select is((select row(outcome, staff_id)::text from public.pin_reset_use('test-token-admin', 'not-a-real-password', null, 'test-ip-2', false)),
-  '(expired,)', 'a reset link can''t be used for an admin');
-select is((select row(outcome, staff_id)::text from public.pin_reset_use('no-such-token', 'not-a-real-password', null, 'test-ip-2', false)),
-  '(expired,)', 'the reply is the same as for an unknown link');
+select is((select outcome from public.password_reset_request('karlos@example.com', 'test-email-a', 'test-ip', false, 'test-code-a')),
+  'none', 'Forgot password does not match an admin''s work email');
+select is((select outcome from public.password_reset_request('tsales@example.com', 'test-email-s', 'test-ip', false, 'test-code-s')),
+  'send', 'Forgot password still matches anyone else''s');
 
 -- 6. scripts/create-admin.mjs: the service role can still add an admin and its staff history row ------------------
 insert into auth.users (id, email, created_at) values ('aaaaaaaa-0000-4000-8000-000000000003', 'tadminthree@groomersbay.test', now());

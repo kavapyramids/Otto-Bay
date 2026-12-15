@@ -122,8 +122,6 @@ export interface Auth {
   removeMyPin(password: string, captchaToken?: string): Promise<void>
   /** The signed-in person changes their own PIN with the old one: the admin only (it has no password). Real logins only. */
   changePin(oldPin: string, newPin: string, captchaToken?: string): Promise<void>
-  /** A new PIN from a Forgot PIN link's token. Doesn't sign in. Throws the server's words. Real logins only. */
-  resetPin(token: string, newPin: string, captchaToken?: string): Promise<void>
   /** Emails an 8-number sign-in code to a work email. Same one answer for every email. Throws for the robot check or a failure. */
   askCode(email: string, captchaToken?: string): Promise<'sent' | 'not_set_up'>
   /** Signs in with the emailed code. Throws the server's words (CODE_WRONG for a wrong or used code). */
@@ -151,7 +149,7 @@ export interface Auth {
   signOut(): Promise<void>
 }
 
-/** The Forgot PIN link's page and emailed codes in the demo, which sends no email. */
+/** Emailed codes in the demo, which sends no email. */
 export const NOT_IN_DEMO = "That isn't available in the demo."
 
 /** The one answer to every code request, known email or not. */
@@ -243,9 +241,6 @@ function demoAuth(store: DataStore, logins: DemoLogins): Auth {
     },
     async changePin() {
       throw new Error('The demo has no PINs.')
-    },
-    async resetPin() {
-      throw new Error(NOT_IN_DEMO)
     },
     async askCode() {
       throw new Error(NOT_IN_DEMO)
@@ -339,10 +334,6 @@ export function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
     },
     async changePin(oldPin, newPin, captchaToken) {
       await changePinWith({ action: 'change_pin', oldPin, newPin, captchaToken })
-    },
-    async resetPin(token, newPin, captchaToken) {
-      const { error } = await db.functions.invoke('forgot-pin', { body: { action: 'reset', token, newPin, captchaToken } })
-      if (error) throw new Error(await functionError(error))
     },
     async askCode(email, captchaToken) {
       const { data, error } = await db.functions.invoke<{ status?: string }>('forgot-pin', { body: { action: 'send_code', email, captchaToken } })

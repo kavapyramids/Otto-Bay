@@ -75,8 +75,6 @@ export const ADD_NEEDS_EMAIL = 'Enter their work email.'
 /** The same words the database uses (private.clean_work_email). */
 export const NOT_AN_EMAIL = "That doesn't look like an email address."
 
-/** Phase 27: the setup-code screens leave the app; the database objects stay until the tidy. */
-export const SETUP_CODES_GONE = 'Setup codes are gone. Use Make temporary password on their row.'
 
 /** add made the person but set_work_email refused (someone took the email meanwhile): the reply's notice. */
 export const addedNoEmail = (words: string): string => `They're added, but their work email wasn't saved: ${words} Add it on their row.`
@@ -161,7 +159,6 @@ export function readRequest(body: unknown): StaffRequest | string {
     return { action: 'email_change_send', newEmail, password, captchaToken }
   }
   if (b.action === 'email_change_confirm') return typeof b.code === 'string' && CODE_SHAPE.test(b.code) ? { action: 'email_change_confirm', code: b.code } : CODE_WRONG
-  if (b.action === 'setup_code') return SETUP_CODES_GONE
   const ON_A_PERSON = ['set_active', 'clear_pin', 'unlock_sign_in', 'make_temp_password', 'remove_password']
   if (typeof b.action !== 'string' || !ON_A_PERSON.includes(b.action)) return NONSENSE
   if (typeof b.staffId !== 'string' || !UUID.test(b.staffId)) return 'Unknown staff member.'

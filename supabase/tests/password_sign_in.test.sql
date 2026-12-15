@@ -9,7 +9,6 @@ select no_plan();
 
 -- Start from empty limits and passwords, so rows left on the local stack don't count.
 delete from private.pin_reset_requests;
-delete from private.pin_reset_tokens;
 delete from private.pin_tries;
 delete from private.pin_ok;
 delete from private.staff_passwords;
@@ -181,9 +180,6 @@ select ok(not has_function_privilege('anon', f, 'execute') and has_function_priv
   'a signed-in caller can try ' || f || ' (the function decides); anon cannot')
 from unnest(array['public.clear_pin(uuid)', 'public.my_sign_in_ways()', 'public.staff_not_set_up()',
                   'public.make_temp_password(uuid, text, text, text)', 'public.set_staff_active(uuid, boolean)']) f;
-select ok(not has_function_privilege(r, 'public.issue_setup_code(uuid, text)', 'execute'),
-  'nothing calls issue_setup_code any more, so ' || r || ' cannot (A4)')
-from unnest(array['anon', 'authenticated']) r;
 select ok(not has_function_privilege(r, f, 'execute'), 'nobody outside the database runs ' || f || ' (' || r || ')')
 from unnest(array['anon', 'authenticated', 'service_role']) r,
      unnest(array['private.temp_password_expires_after()', 'private.temp_password_removed_after()', 'private.temp_password_wrong_limit()',
@@ -537,14 +533,11 @@ select is((select count(*)::int from auth.users where id in (pg_temp.id(3), pg_t
 insert into auth.sessions (id, user_id, created_at) values ('5e550000-2700-4000-8000-000000000041', pg_temp.id(4), now());
 insert into private.sign_in_codes (staff_id, code_hash, email_hash, ip_hash, expires_at)
 values (pg_temp.id(4), 'code', 'eh', 'ip', now() + interval '10 minutes');
-insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
-values ('pw-old-link', pg_temp.id(4), 'eh', now() + interval '30 minutes');
 select is(pg_temp.clear(2, 4), 'ok', 'a manager resets a groomer''s PIN');
 select is((select row(encrypted_password, raw_app_meta_data ? 'pin_hmac', raw_app_meta_data ->> 'provider')::text from auth.users where id = pg_temp.id(4)),
   '("",f,email)', 'her PIN and its mark are cleared, the rest of app_metadata stays');
-select is((select count(*)::int from auth.sessions where user_id = pg_temp.id(4)) + (select count(*)::int from private.sign_in_codes where staff_id = pg_temp.id(4))
-       + (select count(*)::int from private.pin_reset_tokens where staff_id = pg_temp.id(4)), 0,
-  'her sessions, sign-in code and reset link are gone');
+select is((select count(*)::int from auth.sessions where user_id = pg_temp.id(4)) + (select count(*)::int from private.sign_in_codes where staff_id = pg_temp.id(4)), 0,
+  'her sessions and sign-in code are gone');
 select is(pg_temp.pw_is(4, 'own-rosie'), true, 'her password is untouched, so she signs in with it and sets a new PIN');
 select is((select string_agg(action::text, ',') from public.task_log where staff_id = pg_temp.id(2) and target_staff_id = pg_temp.id(4)), 'pin_reset',
   'logged as the manager''s PIN reset');
@@ -694,8 +687,6 @@ insert into auth.sessions (id, user_id, created_at) values ('5e550000-2700-4000-
 insert into private.pin_tries (ip_hash, account_key) values ('ip-r1', pg_temp.hx('rosie')), ('ip-r1', pg_temp.hx('other'));
 insert into private.sign_in_codes (staff_id, code_hash, email_hash, ip_hash, expires_at)
 values (pg_temp.id(4), 'code-r', 'eh', 'ip', now() + interval '10 minutes');
-insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
-values ('pw-old-link-r', pg_temp.id(4), 'eh', now() + interval '30 minutes');
 select is(pg_temp.make(2, 4, pg_temp.sec('tmp-rosie'), pg_temp.hx('rosie')), 'P0001: Rosie has set their own password.',
   'Make temporary password never replaces her own: a mis-tap changes nothing');
 select is(pg_temp.make(2, 4, pg_temp.sec('tmp-rosie'), pg_temp.hx('rosie'), 'replace'), 'P0001: Rosie has set their own password.',

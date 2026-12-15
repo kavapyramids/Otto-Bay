@@ -32,7 +32,7 @@ function signedOut(
     changePassword: async () => {},
     setPinWithPassword: async () => {}, removeMyPin: async () => {},
     changePin: async () => {},
-    resetPin: async () => {},
+   
     ...(over.code ?? { askCode: async () => 'sent', codeSignIn: async () => {} }),
     askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '',
     signOut: async () => {},

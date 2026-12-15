@@ -5,9 +5,6 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path to extensions, public;
 select no_plan();
--- Phase 27 (review fix A4) took issue_setup_code from signed-in callers; the checks below still prove its rules, so
--- this test gives the right back for itself (rolled back with everything else).
-grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 
 -- Runs p_sql with the given JWT claims, through the authenticated role like the API does. Returns 'ok', or
 -- 'SQLSTATE: message' when it is refused.
@@ -490,7 +487,7 @@ select is(pg_temp.val_ended('cccccccc-1500-4000-8000-000000000003',
   'an ended session of a sender doesn''t read their own feedback either');
 
 -- 13. A manager can't take over a reader's login (advisor default, item 3); the admin can -----------------------------
-select is(pg_temp.try_as(w, 'select public.issue_setup_code(''cccccccc-1500-4000-8000-000000000005'', repeat(''a'', 64))'),
+select is(pg_temp.try_as(w, 'select public.clear_pin(''cccccccc-1500-4000-8000-000000000005'')'),
   '42501: This login is managed by KP Enterprise.', 'a ' || n || ' can''t reset a reader''s PIN')
 from (values ('cccccccc-1500-4000-8000-000000000002'::uuid, 'manager'), ('cccccccc-1500-4000-8000-000000000001'::uuid, 'general manager')) v (w, n);
 select is(pg_temp.try_as(w, 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000005'', ''boss@example.test'')'),
@@ -499,12 +496,8 @@ from (values ('cccccccc-1500-4000-8000-000000000002'::uuid, 'manager'), ('cccccc
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000005'', null)'),
   '42501: This login is managed by KP Enterprise.', 'nor clear it');
 select is((select count(*)::int from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-000000000005'), 0, 'nothing was stored');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-000000000005'', repeat(''a'', 64))'), 'ok',
-  'the admin can reset a reader''s PIN');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009', 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000005'', ''ed@example.test'')'), 'ok',
   'and set a reader''s work email');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-000000000007'', repeat(''b'', 64))'), 'ok',
-  'a manager still resets a groomer who isn''t a reader');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.set_work_email(''cccccccc-1500-4000-8000-000000000007'', ''ann@example.test'')'), 'ok',
   'and sets their work email');
 -- A general manager who is a reader (Gil): their own work email is under the ordinary rules, and a caller who
@@ -516,11 +509,11 @@ select is(pg_temp.try_as('cccccccc-1500-4000-8000-00000000000a', 'select public.
   'P0001: Change your own work email on your Profile.', 'a general manager who is a reader gets the ordinary own-email refusal (Phase 34: Profile, by code)');
 select is((select work_email from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-00000000000a'), null, 'and nothing is stored');
 insert into public.staff_emails (staff_id, work_email) values ('cccccccc-1500-4000-8000-00000000000a', 'gil@example.test');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-00000000000a'', repeat(''a'', 64))'),
-  'P0001: Only a general manager can give a manager a setup code.', 'a manager resetting a reader who is a general manager gets the ordinary rank refusal');
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.clear_pin(''cccccccc-1500-4000-8000-00000000000a'')'),
+  'P0001: Only a general manager can reset a manager''s PIN.', 'a manager resetting a reader who is a general manager gets the ordinary rank refusal');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''boss@example.test'')'),
   'P0001: Only a general manager can change or appoint managers.', 'and setting their work email gets the ordinary refusal too');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-00000000000a'', repeat(''a'', 64))'),
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.clear_pin(''cccccccc-1500-4000-8000-00000000000a'')'),
   '42501: This login is managed by KP Enterprise.', 'another general manager still can''t reset their PIN');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''boss@example.test'')'),
   '42501: This login is managed by KP Enterprise.', 'nor set their work email');

@@ -25,7 +25,6 @@ import {
   yardDate,
   readyEmail,
   readyEmailTo,
-  resetPinEmail,
   type AlertEntry,
   type AlertInput,
   type AlertStaff,
@@ -722,28 +721,5 @@ describe('feedbackFresh: a replayed post never emails old feedback', () => {
     expect(feedbackFresh('2026-11-23', now)).toBe(false)
     expect(feedbackFresh('2026-03-01', new Date('2026-03-01T20:00:00Z'))).toBe(true) // 2 Mar NZ: month boundary
     expect(feedbackFresh('2026-02-28', new Date('2026-03-01T20:00:00Z'))).toBe(false)
-  })
-})
-
-describe('resetPinEmail: the Forgot PIN email', () => {
-  const token = 'aB3_-x'.repeat(7) + 'Z'
-
-  it('has the link (token in the fragment), says it lasts 30 minutes and can be ignored, and names nobody', () => {
-    const email = resetPinEmail(token, 'https://groomers-bay.vercel.app/')
-    const link = `https://groomers-bay.vercel.app/reset-pin#${token}`
-    expect(email.subject).toBe('Reset your Ottobay PIN')
-    expect(email.text).toContain(link)
-    expect(email.text).toContain('30 minutes')
-    expect(email.text).toMatch(/didn't ask/)
-    expect(email.html).toContain(`href="${link}"`)
-    expect(email.html).toContain('30 minutes')
-    for (const s of STAFF) expect(email.text + email.html).not.toContain(s.name)
-    expect(email.text + email.html).not.toMatch(/—/)
-  })
-
-  it('escapes everything put into the HTML', () => {
-    const { html } = resetPinEmail('x"><script>', 'https://x.test')
-    expect(html).not.toContain('<script>')
-    expect(html).toContain('href="https://x.test/reset-pin#x&quot;&gt;&lt;script&gt;"')
   })
 })

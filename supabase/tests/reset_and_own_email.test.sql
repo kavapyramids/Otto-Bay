@@ -13,7 +13,6 @@ select no_plan();
 
 -- Start from empty limits, so rows left on the local stack don't count.
 delete from private.pin_reset_requests;
-delete from private.pin_reset_tokens;
 delete from private.pin_tries;
 delete from private.pin_ok;
 delete from private.sign_in_codes;
@@ -155,11 +154,9 @@ values ('07700000-3400-4000-8000-000000000004', pg_temp.id(4), 'recovery_token',
 insert into private.pin_tries (ip_hash, account_key) values
   ('ip-r9', 'eh:rosie@yard.test'), ('ip-r9', 'staff:' || pg_temp.id(4)), ('ip-r9', 'eh:other@yard.test');
 create temp table rosie_pin as select encrypted_password from auth.users where id = pg_temp.id(4);
--- And a pending own-email change and an old Forgot PIN link (both made by SQL).
+-- And a pending own-email change (made by SQL).
 insert into private.email_changes (staff_id, new_email, code_hash, expires_at)
 values (pg_temp.id(4), 'rosie.new@yard.test', 'ec-rosie', now() + interval '10 minutes');
-insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
-values ('rp-link-rosie', pg_temp.id(4), 'eh:rosie@yard.test', now() + interval '30 minutes');
 select is(pg_temp.reset('rosie@yard.test', 'rc-wrong', 'new-rosie', 'ip-u3'), '(wrong,,)', 'a wrong reset code is wrong');
 select is((select tries from private.sign_in_codes where staff_id = pg_temp.id(4)), 2, 'and costs a try');
 select is(pg_temp.reset(' Rosie@Yard.test ', 'rc-r1', 'new-rosie', 'ip-u4'), pg_temp.ok_row(4),
@@ -170,9 +167,8 @@ select is(pg_temp.pw_is(4, 'new-rosie'), true, 'of the secret sent');
 select is((select count(*)::int from auth.sessions where user_id = pg_temp.id(4)), 0, 'every session ends (decision 7)');
 select is((select count(*)::int from auth.one_time_tokens where user_id = pg_temp.id(4)), 0, 'and her unused one-time link');
 select is((select count(*)::int from private.sign_in_codes where staff_id = pg_temp.id(4)), 0, 'the code is used up');
-select is((select count(*)::int from private.email_changes where staff_id = pg_temp.id(4))
-          + (select count(*)::int from private.pin_reset_tokens where staff_id = pg_temp.id(4)), 0,
-  'her pending own-email change and her Forgot PIN link go too (security review)');
+select is((select count(*)::int from private.email_changes where staff_id = pg_temp.id(4)), 0,
+  'her pending own-email change goes too (security review)');
 select is((select string_agg(account_key, ',') from private.pin_tries where ip_hash = 'ip-r9'), 'eh:other@yard.test',
   'the wrong tries on her email and login come off, no one else''s');
 select is((select u.encrypted_password = r.encrypted_password and private.has_pin(u.encrypted_password, u.raw_app_meta_data)
@@ -273,8 +269,6 @@ insert into auth.one_time_tokens (id, user_id, token_type, token_hash, relates_t
 values ('07700000-3400-4000-8000-000000000011', pg_temp.id(11), 'recovery_token', 'rp-otp-ivy', 'rp11@groomersbay.test');
 insert into private.sign_in_codes (staff_id, code_hash, email_hash, ip_hash, expires_at, purpose)
 values (pg_temp.id(11), 'rc-ivy', 'eh:ivy@yard.test', 'ip-i', now() + interval '10 minutes', 'reset');
-insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
-values ('rp-link-ivy', pg_temp.id(11), 'eh:ivy@yard.test', now() + interval '30 minutes');
 -- Nate's pending change is to the same address (made by SQL).
 update private.email_changes set new_email = 'ivy.new@yard.test' where staff_id = pg_temp.id(3);
 select is(pg_temp.ecc(1, pg_temp.sid(1), 'bad', 'ip-c1'), '(wrong,,)', 'Gina''s wrong code ' || n) from generate_series(1, 2) n;
@@ -305,9 +299,7 @@ select is((select row(work_email, self_set_at = now())::text from public.staff_e
 select is((select string_agg(id::text, ',') from auth.sessions where user_id = pg_temp.id(11)), '5e550000-3400-4000-8000-0000000000a1',
   'her other sessions end; this one stays');
 select is((select count(*)::int from auth.one_time_tokens where user_id = pg_temp.id(11)), 0, 'and her unused one-time link');
-select is((select count(*)::int from private.sign_in_codes where staff_id = pg_temp.id(11))
-          + (select count(*)::int from private.pin_reset_tokens where staff_id = pg_temp.id(11)), 0,
-  'her open code and reset link go');
+select is((select count(*)::int from private.sign_in_codes where staff_id = pg_temp.id(11)), 0, 'her open code goes');
 select is((select string_agg(s.name, ',' order by s.name) from private.email_changes c join public.staff s on s.id = c.staff_id),
   'Lee,Tracy', 'her change and Nate''s to the same address go; others stay');
 select is((select string_agg(l.action::text, ',' order by l.action::text) from public.task_log l

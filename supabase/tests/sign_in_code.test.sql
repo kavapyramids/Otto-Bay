@@ -6,13 +6,9 @@ begin;
 create extension if not exists pgtap with schema extensions;
 set search_path to extensions, public;
 select no_plan();
--- Phase 27 (review fix A4) took issue_setup_code from signed-in callers; the checks below still prove its rules, so
--- this test gives the right back for itself (rolled back with everything else).
-grant execute on function public.issue_setup_code(uuid, text) to authenticated;
 
 -- Start from empty limits, so rows left on the local stack don't count.
 delete from private.pin_reset_requests;
-delete from private.pin_reset_tokens;
 delete from private.pin_tries;
 delete from private.pin_ok;
 
@@ -20,10 +16,10 @@ delete from private.pin_ok;
 create function pg_temp.req(p_email text, p_ip text, p_code text, p_unknown boolean default false) returns text language sql as $$
   select row(r.outcome, r.email, r.alarm)::text
   from public.sign_in_code_request(p_email, 'eh:' || lower(trim(p_email)), p_ip, p_unknown, p_code) r $$;
--- Ask for a Forgot PIN link, for the shared limits.
+-- Ask for a Forgot password reset code, for the shared limits (the old Forgot PIN links are gone, Phase 34).
 create function pg_temp.link(p_email text, p_ip text, p_unknown boolean default false) returns text language sql as $$
   select row(r.outcome, r.email, r.alarm)::text
-  from public.pin_reset_request(p_email, 'eh:' || lower(trim(p_email)), p_ip, p_unknown, 'tok:' || gen_random_uuid()) r $$;
+  from public.password_reset_request(p_email, 'eh:' || lower(trim(p_email)), p_ip, p_unknown, 'rc:' || gen_random_uuid()) r $$;
 -- Use a code: the reply as (outcome,email,staff_id).
 create function pg_temp.use(p_email text, p_code text, p_ip text, p_unknown boolean default false) returns text language sql as $$
   select row(r.outcome, r.email, r.staff_id)::text
@@ -164,11 +160,11 @@ select is((select tries from private.sign_in_codes where staff_id = 'c0de0000-00
 select is(pg_temp.use('ivy@yard.test', 'code-i1', 'ip-u5'), '(ok,tcivy@groomersbay.test,c0de0000-0000-4000-8000-000000000010)',
   'the code still works from another address');
 
--- 3. Limits shared with Forgot PIN -----------------------------------------------------------------------------------
-select is(pg_temp.link('jo@yard.test', 'ip-j1'), '(send,jo@yard.test,f)', 'Jo asks for a reset link');
-select is(pg_temp.req('jo@yard.test', 'ip-j2', 'code-j1'), '(send,jo@yard.test,f)', 'then a code');
-select is(pg_temp.link('jo@yard.test', 'ip-j3'), '(none,,f)', 'then a link from a third address (none: a live link)');
-select is(pg_temp.req('jo@yard.test', 'ip-j1', 'code-j2'), '(too_many,,f)', 'the 4th request on one email in an hour, links and codes together, is too_many');
+-- 3. Limits shared with Forgot password (a "link" below is a reset code) ----------------------------------------------
+select is(pg_temp.link('jo@yard.test', 'ip-j1'), '(send,jo@yard.test,f)', 'Jo asks for a reset code');
+select is(pg_temp.req('jo@yard.test', 'ip-j2', 'code-j1'), '(none,,f)', 'then a sign-in code from another address (none: one live code a person)');
+select is(pg_temp.link('jo@yard.test', 'ip-j3'), '(none,,f)', 'then a reset code from a third address (none: a live code)');
+select is(pg_temp.req('jo@yard.test', 'ip-j1', 'code-j2'), '(too_many,,f)', 'the 4th request on one email in an hour, both kinds together, is too_many');
 
 select is(pg_temp.link('n' || n || '@nowhere.test', 'ip-k'), '(none,,f)', 'link request ' || n || ' from one address') from generate_series(1, 3) n;
 select is(pg_temp.req('n' || n || '@nowhere.test', 'ip-k', 'code-x'), '(none,,f)', 'code request ' || n || ' from one address') from generate_series(4, 5) n;
@@ -197,9 +193,10 @@ from generate_series(1, 49 - (select count(*)::int from private.pin_reset_reques
 select is(pg_temp.link('mo@yard.test', 'ip-m1'), '(send,mo@yard.test,f)', 'the 50th send of the day is a link');
 select is(pg_temp.req('nia@yard.test', 'ip-m2', 'code-n1'), '(capped,,t)', 'then a code is capped, with the alarm');
 select is(pg_temp.link('nia@yard.test', 'ip-m3'), '(capped,,f)', 'then a link is capped, no second alarm');
-select is(pg_temp.req('mo@yard.test', 'ip-m4', 'code-m1'), '(capped,,f)', 'then a code is capped, no second alarm');
+select is(pg_temp.req('mo@yard.test', 'ip-m1', 'code-m1'), '(capped,,f)', 'then a code is capped, no second alarm');
 select is((select count(*)::int from private.sign_in_codes where staff_id in
-  ('c0de0000-0000-4000-8000-000000000014', 'c0de0000-0000-4000-8000-000000000015')), 0, 'no capped code is stored');
+  ('c0de0000-0000-4000-8000-000000000014', 'c0de0000-0000-4000-8000-000000000015') and purpose = 'sign_in'), 0,
+  'no capped code is stored (Mo keeps only the reset code sent as the 50th)');
 
 -- 4. Bad calls and grants --------------------------------------------------------------------------------------------
 select throws_ok($$select * from public.sign_in_code_request('a@yard.test', null, 'ip', false, 'c')$$, '22023', null, 'request refuses a null email hash');
@@ -251,14 +248,7 @@ select is(pg_temp.as_gee($$select public.set_work_email('c0de0000-0000-4000-8000
 select ok(not pg_temp.has_code('c0de0000-0000-4000-8000-000000000018'), 'changing a work email and back cancels the code');
 select is(pg_temp.use('quin@yard.test', 'code-cl', 'ip-cl1'), '(wrong,,)', 'so it no longer signs in');
 
-select is(pg_temp.as_gee($$select public.issue_setup_code('c0de0000-0000-4000-8000-000000000019', repeat('a', 64))$$), 'ok', 'Gee resets Rua''s PIN on the Staff page');
-select ok(not pg_temp.has_code('c0de0000-0000-4000-8000-000000000019'), 'a PIN reset on the Staff page cancels the code');
-
-insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at, ip_hash)
-values ('tok-tui', 'c0de0000-0000-4000-8000-000000000021', 'eh:tui@yard.test', now() + interval '30 minutes', 'ip-cl2');
-select is((select r.outcome from public.pin_reset_use('tok-tui', 'tui-new-password', '83920571', 'ip-cl2', false) r), 'ok',
-  'Tui resets their PIN with a Forgot PIN link');
-select ok(not pg_temp.has_code('c0de0000-0000-4000-8000-000000000021'), 'a Forgot PIN reset cancels the code');
+-- (Reset PIN on the Staff page, public.clear_pin, cancels the code too: supabase/tests/password_sign_in.test.sql.)
 
 select * from finish();
 rollback;

@@ -18,8 +18,9 @@
 -- 5. password_reset and email_changed join the sign-in changes only a general manager and the admin read.
 -- Every new function is security definer with an empty search_path and explicit grants.
 --
+-- None of these functions touches the old Forgot PIN links (private.pin_reset_tokens): 20261221000300 removes them.
 -- Lock order, kept by every function here and those they meet: an email change's advisory lock, then the person's
--- private.email_changes row, reset-link rows, sign-in code rows, private.pin_tries locks, private.staff_passwords rows,
+-- private.email_changes row, sign-in code rows, private.pin_tries locks, private.staff_passwords rows,
 -- then private.lock_staff(). (email_change_request takes its row last, but under the same advisory lock as
 -- email_change_confirm, password_reset_use and remove_password, and set_work_email never waits on what it holds.)
 --
@@ -27,8 +28,8 @@
 -- public.password_reset_request(text, text, text, boolean, text), public.password_reset_use(text, text, text, text, text,
 -- boolean), public.remove_password(uuid, text), public.email_change_request(uuid, uuid, text, text, text, text, text,
 -- boolean) and public.email_change_confirm(uuid, uuid, text, text, boolean); re-run, as create or replace,
--- sign_in_code_request and sign_in_code_use from 20261204000000_email_sign_in_code.sql, and make_temp_password and set_work_email from
--- 20261221000100_teams.sql; drop function private.code_request(text, text, text, text, boolean, text); drop table
+-- sign_in_code_request and sign_in_code_use from 20261204000000_email_sign_in_code.sql, and make_temp_password and
+-- set_work_email from 20261221000100_teams.sql; drop function private.code_request(text, text, text, text, boolean, text); drop table
 -- private.email_changes; delete from private.pin_reset_requests where ip_hash like 'email_change:%'; delete from
 -- private.sign_in_codes where purpose = 'reset'; alter table private.sign_in_codes drop column purpose; drop and
 -- re-create the policy "sign-in changes for gm and admin" from 20261214000000_password_sign_in.sql; delete its
@@ -179,7 +180,7 @@ end $$;
 --   'too_many': this address is over its limit. Not counted;
 --   'ok': the person's live 'reset' code, sent to the work email typed, for an active login that isn't the admin,
 --     deleted or banned. In this one transaction: the new password is stored as their own (a first-time password is
---     replaced, counts cleared), the code is used up, their pending own-email change and Forgot PIN links go, every session and unused
+--     replaced, counts cleared), the code is used up, their pending own-email change goes, every session and unused
 --     one-time sign-in link of theirs ends, the wrong tries on their work email and login come off, and a
 --     password_reset is logged as their own. The PIN and the Auth password are not touched;
 --   'wrong': anything else. Counted against the address; a code that exists gets a wrong try, and its 3rd deletes it.
@@ -208,7 +209,6 @@ begin
   if v_staff is not null then
     perform pg_advisory_xact_lock(hashtextextended('email_change:' || v_staff, 0));
     perform 1 from private.email_changes c where c.staff_id = v_staff for update;
-    perform 1 from private.pin_reset_tokens t where t.staff_id = v_staff for update;
   end if;
   if exists (select 1 from private.sign_in_codes c join public.staff_emails e on e.staff_id = c.staff_id
              where e.work_email = lower(trim(p_email)) and c.purpose = 'reset' and c.email_hash = p_email_hash
@@ -234,7 +234,6 @@ begin
   if coalesce(v_ok, false) then
     delete from private.sign_in_codes c where c.staff_id = v_staff;
     delete from private.email_changes c where c.staff_id = v_staff;
-    delete from private.pin_reset_tokens t where t.staff_id = v_staff;
     insert into private.staff_passwords (staff_id, hash, temporary) values (v_staff, v_new_hash, false)
     on conflict on constraint staff_passwords_pkey do update
       set hash = excluded.hash, temporary = false, wrong_tries = 0, taken_tries = 0, set_at = now();
@@ -480,7 +479,7 @@ end $$;
 --   'wrong': p_session isn't a live session of theirs (checked here, not only by manage-staff). Not counted;
 --   'too_many': a limit is reached. Not counted;
 --   'ok': their live code, for an active login that isn't the admin, and the new address is still nobody's. The work
---     email changes and is held for 24 hours (self_set_at); their open sign-in or reset code and reset links go;
+--     email changes and is held for 24 hours (self_set_at); their open sign-in or reset code goes;
 --     other people's pending changes to the same address go; their other sessions and unused one-time sign-in links
 --     end; staff_changed and email_changed are logged as their own. When there was an old address, manage-staff emails
 --     it a notice: counted here as a 'send' (the shop's 50 a day), in the email-change domain (ip_hash
@@ -514,7 +513,6 @@ begin
   v_ok := coalesce(v_change.code_hash = p_code_hash and v_change.expires_at > now(), false)
     and exists (select 1 from public.staff s where s.id = p_staff and s.active and s.role <> 'admin');
   if v_ok then
-    perform 1 from private.pin_reset_tokens r where r.staff_id = p_staff for update;
     perform 1 from private.sign_in_codes c where c.staff_id = p_staff for update;
   end if;
   perform private.pin_tries_lock(p_ip_hash, null, p_staff);
@@ -534,7 +532,6 @@ begin
     return;
   end if;
   delete from private.email_changes c where c.staff_id = p_staff;
-  delete from private.pin_reset_tokens r where r.staff_id = p_staff;
   delete from private.sign_in_codes c where c.staff_id = p_staff;
   perform private.lock_staff();
   select e.work_email into v_old from public.staff_emails e where e.staff_id = p_staff;
@@ -575,10 +572,9 @@ begin
   if p_staff = me.id and me.role <> 'admin' then
     raise exception 'Change your own work email on your Profile.';
   end if;
-  -- The person's pending change, reset links and codes go first, before every staff row is locked (the lock order in
+  -- The person's pending change and codes go first, before every staff row is locked (the lock order in
   -- the header). A refusal below rolls this back.
   delete from private.email_changes where staff_id = p_staff;
-  delete from private.pin_reset_tokens where staff_id = p_staff;
   delete from private.sign_in_codes where staff_id = p_staff;
   perform private.lock_staff();
   me := private.caller();

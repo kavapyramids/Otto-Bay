@@ -295,7 +295,7 @@ export function ownWorkEmailProblem(me: Staff, targetId: string): string | null 
 }
 
 /**
- * A new PIN (Change PIN, Forgot PIN, setup): exactly PIN_LENGTH (8) digits, typed the same twice, not the PIN they have
+ * A new PIN (Set a PIN, Change PIN): exactly PIN_LENGTH (8) digits, typed the same twice, not the PIN they have
  * now, and not a date, a repeat or a run. The functions check it again.
  */
 export function newPinProblem(newPin: string, again: string, oldPin: string): string | null {

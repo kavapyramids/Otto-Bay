@@ -14,7 +14,6 @@ import {
   readRequest,
   refusalWords,
   RESET_CHANGED,
-  SETUP_CODES_GONE,
   targetRefusal,
   tokenSessionId,
   uniquePin,
@@ -234,9 +233,8 @@ describe('readRequest (Phase 27: passwords)', () => {
     expect(NOT_AN_EMAIL).toBe("That doesn't look like an email address.")
   })
 
-  it('setup codes are gone from the app (the database objects stay until the tidy)', () => {
-    expect(readRequest({ action: 'setup_code', staffId: id })).toBe(SETUP_CODES_GONE)
-    expect(SETUP_CODES_GONE).toMatch(/Make temporary password/)
+  it('setup codes are gone (Phase 34 removed them from the database too): the old action makes no sense', () => {
+    expect(readRequest({ action: 'setup_code', staffId: id })).toBe("That request didn't make sense.")
   })
 
   it('reads Change password: the current one exactly as typed, the new one by the password rules', () => {

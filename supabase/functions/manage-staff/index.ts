@@ -10,7 +10,8 @@
 // Phase 24: a manager never sees a PIN. setup_code (the Staff page's "Setup code" or "Reset PIN") clears the person's
 // PIN and gives back a single-use, 30-minute code, once, in this reply only; the person sets their own PIN with it
 // (forgot-pin's setup action). add makes the login with no PIN and gives back its first code the same way.
-// Phase 27 (docs/handoffs/phase-27.md): add takes a work email and makes no code; setup_code is refused. New actions:
+// Phase 27 (docs/handoffs/phase-27.md): add takes a work email and makes no code; setup_code is gone (Phase 34 removed
+// it from the database too). New actions:
 // change_password (their current password, a new one by the password rules), change_pin with { password } (set or
 // change a PIN with the password; the admin keeps { oldPin }), clear_pin (Reset PIN: clears the PIN only) and
 // make_temp_password (a first-time password for a person, shown once to the manager, never stored or logged here;

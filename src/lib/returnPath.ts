@@ -1,7 +1,7 @@
 /**
  * Where to go after signing in: the address the person first asked for, but only if it is a path inside this app.
  * It must start with one `/` (not `//` or `/\`, which a browser reads as another host), hold no spaces or control
- * characters (raw or percent-encoded), have no `.` or `..` segments, and not be the start page or the Forgot PIN page
+ * characters (raw or percent-encoded), have no `.` or `..` segments, and not be the start page or an old Forgot PIN link
  * (compared after decoding, ignoring case and trailing slashes, so `/%72eset-pin` and `/Reset-Pin` are no way round it).
  * Anything else gives null, and the normal home is used.
  */
