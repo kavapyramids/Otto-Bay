@@ -39,3 +39,18 @@ Branch `phase-34`, cut from `phase-33`. Read this with `CLAUDE.md` and the Phase
 4. Removing what is no longer used (reset links, setup codes), last. Trap: live functions still
    `delete from private.pin_reset_tokens`; re-create them without it in the same migration before dropping the table.
 5. Alert rules: team managers hear "car moved"; the wording "Add your work email in Profile".
+
+## Slice 1 built (15 Dec 2026, not live)
+
+- Migrations `20261221000000_team_manager_enum.sql` (the role and the four teams) and `20261221000100_teams.sql`
+  (one do block). `staff.team`, filled in for groomers by a trigger and checked against the role by a constraint;
+  `private.manages(me, t)`; `public.set_staff_team`; `add_staff` takes an optional team; Reset PIN, Make temporary
+  password, Unlock sign-in and work emails use `manages`. New refusal: "You can only change people in your own team."
+- **Rank not renumbered.** A team manager is rank 1, the same as sales, so no stored rank, script or app number changes.
+  Rank only orders the job queue and the Staff list; who may act on whom is `manages`.
+- A team manager can't rename themselves or set their own work email (the same "own team" refusal); slice 3's
+  confirm-by-code covers their own email.
+- Not yet: `manage-staff` can't add a team manager or pass a team (`ROLES` and the add request); `alertRules`
+  `carMovedDefault` leaves team managers out (slice 5); the app shows no teams (slice 2).
+- Checks (dev server): pgTAP 17 files, 2717 checks, 0 failing after a clean `db reset` (`teams.test.sql` 112);
+  typecheck, lint (0 errors, 6 warnings), unit 1654 of 1654, build, end-to-end 274 passed and 16 skipped.
