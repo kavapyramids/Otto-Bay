@@ -82,6 +82,10 @@ select ok(has_function_privilege('authenticated', 'public.add_staff(uuid, text, 
 select ok(has_function_privilege('authenticated', 'public.set_staff_team(uuid, public.staff_team)', 'execute')
           and not has_function_privilege('anon', 'public.set_staff_team(uuid, public.staff_team)', 'execute'),
           'set_staff_team: signed in only');
+select ok(not has_function_privilege(r, f, 'execute'), r || ' can''t execute ' || f)
+from (values ('public'), ('anon'), ('service_role')) v (r),
+     (values ('public.add_staff(uuid, text, text, public.staff_role, public.staff_team)'),
+             ('public.set_staff_team(uuid, public.staff_team)')) w (f);
 select ok(not has_function_privilege('authenticated', 'private.manages(public.staff, public.staff)', 'execute')
           and not has_function_privilege('authenticated', 'private.check_team(public.staff_role, public.staff_team)', 'execute')
           and has_function_privilege('authenticated', 'private.manages_id(uuid)', 'execute')
@@ -173,11 +177,13 @@ from other_team o where o.n in (6, 7, 8);
 select is(pg_temp.as_(3, format('select public.set_work_email(%L, %L)', pg_temp.id(o.n), 'x' || o.n || '@example.com')),
           'P0001: You can only change people in your own team.', 'a team manager can''t set the work email of ' || o.label)
 from other_team o;
-select is(pg_temp.as_(3, format('select public.clear_pin(%L)', pg_temp.id(6))),
-          'P0001: You can only change people in your own team.', 'a team manager can''t reset the PIN of sales in another team');
-select is(pg_temp.as_(3, format('select public.make_temp_password(%L, %L, %L, %L)', pg_temp.id(6), pg_temp.sec('c'),
-          pg_temp.hx('tm6@example.com'), 'reset')),
-          'P0001: You can only change people in your own team.', 'a team manager can''t reset the password of sales in another team');
+select is(pg_temp.as_(3, format('select public.clear_pin(%L)', pg_temp.id(o.n))),
+          'P0001: You can only change people in your own team.', 'a team manager can''t reset the PIN of ' || o.label)
+from other_team o;
+select is(pg_temp.as_(3, format('select public.make_temp_password(%L, %L, %L, %L)', pg_temp.id(o.n), pg_temp.sec('c' || o.n),
+          pg_temp.hx('tm' || o.n || '@example.com'), 'reset')),
+          'P0001: You can only change people in your own team.', 'a team manager can''t reset the password of ' || o.label)
+from other_team o;
 select is(pg_temp.as_(3, format('select public.unlock_sign_in(%L, %L)', pg_temp.id(o.n), pg_temp.hx('x'))),
           'P0001: You can only change people in your own team.', 'a team manager can''t unlock ' || o.label)
 from other_team o;
@@ -233,6 +239,7 @@ select is((select count(*)::int from public.task_log where staff_id = pg_temp.id
            and target_staff_id = pg_temp.id(8)), 3, 'each change is in the staff history');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, null)', pg_temp.id(8))), 'ok',
           'a branch manager can take a sales person out of a team');
+select is(pg_temp.team(8), 'none sales 1', 'so Sally has no team yet again');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(9), 'new_cars')),
           'P0001: Only sales people and team managers have a team to choose.', 'a groomer''s team can''t be chosen');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, null)', pg_temp.id(3))),
@@ -289,7 +296,47 @@ select is(pg_temp.as_(2, format('select public.add_staff(%L, %L, %L, %L, %L)', p
 select is(pg_temp.as_(1, format('select public.add_staff(%L, %L, %L, %L, %L)', pg_temp.id(24), 'tmnew24', 'Nora', 'manager', 'new_cars')),
           'P0001: That team doesn''t fit their role.', 'a new branch manager can''t have a team');
 
--- The guards that were there before are unchanged.
+-- 8. A team manager's powers follow their role, team and login at once. ---------------------------------------------
+-- Una (used cars) manages Sue (sales, used cars) and sees Newt, the used-cars new hire, as not set up.
+select is(pg_temp.ids_as(4, 'select staff_id from public.staff_emails'), array[4, 6], 'Una reads her own work email and Sue''s');
+select is(pg_temp.ids_as(4, 'select * from public.staff_not_set_up()'), array[21], 'and sees Newt as not set up');
+select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(4), 'new_cars')), 'ok', 'Tracy moves Una to new cars');
+select is(pg_temp.ids_as(4, 'select staff_id from public.staff_emails'), array[4, 5, 14, 15, 16],
+          'at once Una reads new cars'' work emails, not Sue''s');
+select is(pg_temp.ids_as(4, 'select * from public.staff_not_set_up()'), array[13, 14, 15, 16], 'and new cars'' not set up, not Newt');
+select is(pg_temp.as_(4, format('select public.update_staff(%L, %L, %L)', pg_temp.id(6), 'Sue', 'sales')),
+          'P0001: You can only change people in your own team.', 'and can no longer change Sue');
+select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(4), 'used_cars')), 'ok', 'Una goes back to used cars');
+select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(4), 'Una', 'sales')), 'ok', 'Tracy makes Una sales');
+select is(pg_temp.ids_as(4, 'select staff_id from public.staff_emails'), array[4], 'as sales she reads only her own work email');
+select is(pg_temp.ids_as(4, 'select * from public.staff_not_set_up()'), '{}'::int[], 'and sees nobody as not set up');
+select is(pg_temp.as_(4, format('select public.update_staff(%L, %L, %L)', pg_temp.id(6), 'Sue', 'sales')),
+          '42501: You are not allowed to do that.', 'and changes nobody');
+select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(4), 'Una', 'team_manager')), 'ok',
+          'Una is a team manager again');
+select is(pg_temp.as_(4, format('select public.update_staff(%L, %L, %L)', pg_temp.id(6), 'Sue', 'sales')), 'ok', 'and changes Sue again');
+select is(pg_temp.as_(2, format('select public.set_staff_active(%L, false)', pg_temp.id(4))), 'ok', 'Tracy turns Una off');
+select is(pg_temp.ids_as(4, 'select staff_id from public.staff_emails'), '{}'::int[], 'turned off, she reads no work email, her own included');
+select is(pg_temp.ids_as(4, 'select * from public.staff_not_set_up()'), '{}'::int[], 'and sees nobody as not set up');
+select is(pg_temp.as_(4, format('select public.update_staff(%L, %L, %L)', pg_temp.id(6), 'Sue', 'sales')),
+          '42501: This login is turned off. Ask Tracy or RJ.', 'and changes nobody');
+select is(pg_temp.as_(2, format('select public.set_staff_active(%L, true)', pg_temp.id(4))), 'ok', 'Tracy turns Una on again');
+
+-- Two team managers in one team can't act on each other.
+select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(6), 'Sue', 'team_manager')), 'ok',
+          'Tracy makes Sue a second used-cars team manager');
+select is(pg_temp.ids_as(4, 'select staff_id from public.staff_emails'), array[4], 'Una no longer reads Sue''s work email');
+create temp table peer_acts (label text, stmt text);
+insert into peer_acts values
+  ('rename', 'select public.update_staff(%1$L, ''Someone'', ''team_manager'')'),
+  ('set the work email of', 'select public.set_work_email(%1$L, ''peer'' || left(%1$L, 8) || ''@example.com'')'),
+  ('reset the PIN of', 'select public.clear_pin(%1$L)'),
+  ('reset the password of', 'select public.make_temp_password(%1$L, ''' || pg_temp.sec('p') || ''', ''' || pg_temp.hx('peer') || ''', ''reset'')'),
+  ('unlock', 'select public.unlock_sign_in(%1$L, ''' || pg_temp.hx('peer') || ''')');
+select is(pg_temp.as_(m.me, format(a.stmt, pg_temp.id(m.t))), 'P0001: You can only change people in your own team.',
+          'a team manager can''t ' || a.label || ' another team manager in their team (' || m.me || ' on ' || m.t || ')')
+from peer_acts a, (values (4, 6), (6, 4)) m (me, t);
+
 select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(11), 'Max', 'sales')),
           'P0001: Only a general manager can change or appoint managers.', 'a branch manager still can''t change another');
 select is(pg_temp.as_(1, format('select public.set_staff_active(%L, false)', pg_temp.id(1))),
