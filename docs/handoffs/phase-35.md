@@ -321,3 +321,34 @@ Rollback notes:
   functions and columns go and the old functions are re-created from the files it names. Log rows with the new actions
   stay.
 - `20261222000000`: nothing to do. Unused enum values are harmless and can't be dropped.
+
+## Slice 2 done: data layer, demo store, sample data, domain rules
+
+Checks on dev-1 at `9732253` (before this note's commit): typecheck pass, lint 0 errors and 6 warnings, unit 1743
+of 1743 (111 files), build pass, e2e 282 passed and 32 skipped.
+
+- **Store calls** (`src/data/store.ts`, Supabase and demo): `addCar(staffId, CarDraft)`, `editCar(staffId, key, CarDraft)`,
+  `setCarFlag(staffId, rego, 'sold' | 'unavailable', on)`, `markPickedUp`, `removeCar`, `setCarStatus` (Needs groom / Ready),
+  `addColour(staffId, name, paint)` returning `{ state, name }`, `carColumns(staffId)` (null: every column),
+  `setCarColumns`, `carNotesLatest` returning `{ rego, body, at }[]`. `saveCar` is gone; `draftOf(car)` builds an edit's
+  starting draft. State has `cars` (on the board), `goneCars` (picked up in the last 30 days) and `colours`.
+- **Domain:** `canSetCarFlag`, `readyAfterFinish` (no "unless sold", never a picked-up car), `carLabel`, `splitCars`,
+  `carRules.ts` (key, colour and cap words), `carsTable.ts` (columns, `columnsProblem`, sort, `nextSort`), stock number
+  search in `findCars`, 17 paints (a test keeps them equal to the migration), `setColourPaints` for added colours.
+- **Demo only differences:** picked-up cars older than 30 days drop from the demo; two stock cars (40217, 40233, in
+  Moorhouse L-2 and L-4) are demo-only and not in `seed_cars()`.
+- **Rules from the coordinator (15 Dec), built and tested in the demo store; the database worker must match these words:**
+  1. A picked-up car comes back only when it is registered and the car added is registered with the same rego. Any other
+     match is refused: "That stock number is already used." for a stock car, "Rego already exists" for a registered one
+     (a stock number matching any car's stock number is refused the same way).
+  2. Someone who may set flags brings it back fresh (not sold, not unavailable). Anyone else (a groomer) brings it back
+     still Sold with its original date (and its Unavailable flag as it was).
+  3. Registering a stock car with a rego equal to its stock number marks it registered and keeps the key; it logs
+     `car_registered` (note: the stock number) then `car_saved`. When the key changes, only rows since the car was last
+     added under that key move (jobs, history lines, notes).
+- **Existing screens touched (minimum change), for the form slice to redo:** `YardMap.tsx` car pop-up (status pair is
+  Needs groom / Ready; Sold and On hold are flag buttons shown only to those who may set flags; a New or used field
+  added and required to add; sold car shows Picked up instead of Remove car; colour list from `state.colours`),
+  `MoveCarPicker.tsx` (uses `editCar`), `History.tsx` car change lines, `activity.ts` feed lines, `state.tsx`.
+  The Map still shows Sold and On hold sections through `shownStatus` reading the flags.
+- **Not done or not verified:** no database change (none found wrong); no visual check in a browser; pgTAP not run.
