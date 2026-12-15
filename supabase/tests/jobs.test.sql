@@ -23,7 +23,7 @@ begin
     return sqlstate || ': ' || sqlerrm;
   end;
   execute 'reset role';
-  return coalesce(v, 'ok');
+  return coalesce(nullif(v, ''), 'ok');
 end $$;
 create function pg_temp.as_(n int, p_sql text) returns text language sql as $$
   select pg_temp.run(jsonb_build_object('sub', pg_temp.id(n), 'role', 'authenticated'), 'authenticated', p_sql);
@@ -88,9 +88,9 @@ insert into public.sections (id, yard_id, name, prefix, row_count, bays_per_row,
   ('36000000-0000-4000-8000-0000000000a1', 'p36-yard', 'Test rows', 'A', 1, 20, 'gate', 0, 0),
   ('36000000-0000-4000-8000-0000000000a2', 'p36-two', 'Test rows', 'B', 1, 10, 'gate', 0, 0);
 insert into public.slots (yard_id, code, x, y, vertical, section_id)
-select 'p36-yard', 'A1-' || n, (n - 1) * 40, 0, true, '36000000-0000-4000-8000-0000000000a1' from generate_series(1, 20) n
+select 'p36-yard', 'A1-' || n, (n - 1) * 40, 0, true, '36000000-0000-4000-8000-0000000000a1'::uuid from generate_series(1, 20) n
 union all
-select 'p36-two', 'B1-' || n, (n - 1) * 40, 0, true, '36000000-0000-4000-8000-0000000000a2' from generate_series(1, 10) n;
+select 'p36-two', 'B1-' || n, (n - 1) * 40, 0, true, '36000000-0000-4000-8000-0000000000a2'::uuid from generate_series(1, 10) n;
 insert into public.cars (rego, make, colour, yard_id, slot, status) values
   ('P36G01', 'Test car', 'Red', 'p36-yard', 'A1-1', 'ready'),
   ('P36G02', 'Test car', 'Red', 'p36-yard', 'A1-2', 'needs_groom'),
