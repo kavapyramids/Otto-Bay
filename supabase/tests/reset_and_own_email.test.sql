@@ -212,11 +212,15 @@ select is(pg_temp.reset('kp@yard.test', 'rc-kp', 'new-kp', 'ip-u11'), '(wrong,,)
 select is(pg_temp.pw_is(7, 'own-kp'), true, 'and the admin keeps its password');
 
 -- 4. Asking to change your own work email -------------------------------------------------------------------------------
+-- An old session of Ivy's, past its time limit (20261221000400: it is not live, as private.session_live() has it).
+insert into auth.sessions (id, user_id, created_at, not_after)
+values ('5e550000-3400-4000-8000-0000000000e1', pg_temp.id(11), now() - interval '2 days', now() - interval '1 second');
 create temp table ask_counts as
   select (select count(*) from private.pin_tries) t, (select count(*) from private.pin_reset_requests) r;
 select is(row(r.outcome, r.email, r.alarm)::text, '(wrong,,f)', 'asking with ' || v.label || ' is wrong (security review)')
 from (values (null::uuid, 'no session'), (pg_temp.sid(12), 'someone else''s session'),
-             ('5e550000-3400-4000-8000-0000000001ff'::uuid, 'an ended session')) v (s, label),
+             ('5e550000-3400-4000-8000-0000000001ff'::uuid, 'an ended session'),
+             ('5e550000-3400-4000-8000-0000000000e1'::uuid, 'her own session past its not_after')) v (s, label),
      public.email_change_request(pg_temp.id(11), v.s, 'own-ivy', 'ivy.x@yard.test', 'ech:ivy.x@yard.test', 'ec-x', 'ip-e0', false) r;
 select is((select row(count(*) - a.t)::text from private.pin_tries, ask_counts a group by a.t)
           || (select row(count(*) - a.r)::text from private.pin_reset_requests, ask_counts a group by a.r), '(0)(0)',
@@ -282,7 +286,8 @@ select is(pg_temp.ecc(2, pg_temp.sid(2), 'ec-sh2', 'ip-c2'), '(wrong,,)', 'an ex
 select is(pg_temp.ecc(20, pg_temp.sid(20), 'ec-sh2', 'ip-c2'), '(wrong,,)', 'someone with no pending change gets the same wrong');
 select is(pg_temp.ecc(11, v.s, 'ec-i1', 'ip-c3'), '(wrong,,)', 'Ivy''s right code with ' || v.label || ' is wrong (security review)')
 from (values (null::uuid, 'no session'), (pg_temp.sid(12), 'someone else''s session'),
-             ('5e550000-3400-4000-8000-0000000001ff'::uuid, 'an ended session')) v (s, label);
+             ('5e550000-3400-4000-8000-0000000001ff'::uuid, 'an ended session'),
+             ('5e550000-3400-4000-8000-0000000000e1'::uuid, 'her own session past its not_after')) v (s, label);
 select is((select row(c.tries, (select count(*) from private.pin_tries t where t.ip_hash = 'ip-c3'))::text
            from private.email_changes c where c.staff_id = pg_temp.id(11)), '(0,0)', 'not counted, and her change stays');
 create temp table sends as select count(*) n from private.pin_reset_requests where outcome = 'send';
@@ -382,6 +387,12 @@ select throws_ok($$select * from public.email_change_confirm('e5000000-3400-4000
   '22023', null, 'a confirm needs the code');
 select throws_ok($$insert into private.sign_in_codes (staff_id, code_hash, email_hash, ip_hash, expires_at, purpose)
   values ('e5000000-3400-4000-8000-000000000012', 'c', 'e', 'ip', now(), 'other')$$, '23514', null, 'a code''s purpose is sign_in or reset');
+-- These run after 20261221000400, which re-creates email_change_request and email_change_confirm: their owner, grants,
+-- security definer and empty search_path must be as 20261221000200 made them.
+select is(pg_get_userbyid(p.proowner)::text, 'postgres', p.oid::regprocedure || ' is still owned by postgres')
+from pg_proc p
+where p.oid in ('public.email_change_request(uuid,uuid,text,text,text,text,text,boolean)'::regprocedure,
+                'public.email_change_confirm(uuid,uuid,text,text,boolean)'::regprocedure);
 select is(has_function_privilege(r, f, 'execute'), r = 'service_role',
   r || (case when r = 'service_role' then ' can' else ' can''t' end) || ' execute ' || f)
 from (values ('public'), ('anon'), ('authenticated'), ('service_role')) v (r),
