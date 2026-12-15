@@ -81,7 +81,7 @@ export default function AlertCards() {
     setProblem(null)
     setSaved(null)
     try {
-      const next = s === 'email_ready' ? await store.setEmailReadyAlerts(me.id, on) : await store.setAlertSetting(me.id, s, on)
+      const next = s === 'email_ready' ? await store.setEmailReadyAlerts(me.id, on, me.role) : await store.setAlertSetting(me.id, s, on, me.role)
       setProfile((p) => p && withValue(p, s, valueOf(next, s)))
       setSaved(`${row.label}: ${s.startsWith('push_') ? 'Phone' : 'Email'} is ${valueOf(next, s) ? 'on' : 'off'}.`)
       window.dispatchEvent(new Event(ALERT_SETTINGS_CHANGED))

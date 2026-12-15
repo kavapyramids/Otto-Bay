@@ -155,18 +155,17 @@ export function createSupabaseStore(db: Db): DataStore {
   const removeCarNoteFiles = (paths: string[]) => removeFiles(CAR_NOTE_BUCKET, paths)
   const removeTaskPhotoFiles = (paths: string[]) => removeFiles(PHOTO_BUCKET, paths)
 
-  async function myProfile(staffId: string): Promise<MyProfile> {
-    const [emails, alerts, me] = await Promise.all([
+  /** `role` is the signed-in person's, from the app: "car moved" follows it until they pick (Phase 33). */
+  async function myProfile(staffId: string, role: string): Promise<MyProfile> {
+    const [emails, alerts] = await Promise.all([
       db.from('staff_emails').select('*').eq('staff_id', staffId).maybeSingle(),
       // No row yet: the defaults (alertSettings).
       db.from('alert_settings').select('*').eq('staff_id', staffId).maybeSingle(),
-      // The role, for "car moved" until the person picks (Phase 33).
-      db.from('staff').select('role').eq('id', staffId).maybeSingle(),
     ])
-    const error = emails.error ?? alerts.error ?? me.error
+    const error = emails.error ?? alerts.error
     if (error) throw new Error(dbErrorWords(error))
     const row = emails.data
-    return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false, alerts: alertSettings(alerts.data, me.data?.role ?? '') }
+    return { workEmail: row?.work_email ?? null, emailReadyAlerts: row?.email_ready_alerts ?? false, alerts: alertSettings(alerts.data, role) }
   }
 
   /**
@@ -362,14 +361,14 @@ export function createSupabaseStore(db: Db): DataStore {
       return refreshed()
     },
 
-    async setEmailReadyAlerts(staffId, on) {
+    async setEmailReadyAlerts(staffId, on, role) {
       check(await db.rpc('set_email_ready_alerts', { p_on: on }))
-      return myProfile(staffId)
+      return myProfile(staffId, role)
     },
 
-    async setAlertSetting(staffId, setting, on) {
+    async setAlertSetting(staffId, setting, on, role) {
       check(await db.rpc('set_alert_setting', { p_setting: setting, p_on: on }))
-      return myProfile(staffId)
+      return myProfile(staffId, role)
     },
 
     // Both act for the signed-in person only (the functions use auth.uid()), so the staff id isn't sent.

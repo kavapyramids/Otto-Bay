@@ -144,8 +144,8 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
               <input type="radio" name="for" value={o.id ?? ''} checked={forId === o.id} onChange={() => setForId(o.id)} className="size-[18px] shrink-0 accent-brand" />
               <span className="whitespace-nowrap">{o.name}</span>
               <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 text-right text-[13px] text-ink-muted">
-                {o.kind ? <StatusDot kind={o.kind} className="text-[13px]" /> : o.status}
-                {o.waiting > 0 && <span className="-ml-2">, {o.waiting} waiting</span>}
+                {/* The word and the count are one text run, so a wrapped line never starts with a comma and a screen reader hears "Busy, 2 waiting". */}
+                {o.kind ? <StatusDot kind={o.kind} className="text-[13px]">{o.waiting > 0 ? `, ${o.waiting} waiting` : undefined}</StatusDot> : o.status}
               </span>
             </label>
           ))}

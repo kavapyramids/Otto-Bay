@@ -30,7 +30,7 @@ function useAlertSettings(): AlertSettings | null {
     let live = true
     const load = () =>
       Promise.resolve()
-        .then(() => store.myProfile(meId))
+        .then(() => store.myProfile(meId, role ?? ''))
         .then(
           (p) => live && setLoaded({ meId, settings: p.alerts }),
           () => live && setLoaded((old) => (old?.meId === meId ? old : { meId, settings: alertSettings(null, role ?? '') })),

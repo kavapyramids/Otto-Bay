@@ -142,9 +142,9 @@ export const isBooked = (task: Pick<QueueTask, 'scheduledFor'>, now: Date): bool
 
 /**
  * Same for the same change on every device and the server: the in-app banner id and the push tag, so the OS replaces instead
- * of doubling. Never who did it: the tag reaches every phone told, and the admin's id is not theirs to see (Phase 26).
+ * of doubling. A car row has no job, so its rego keeps two moves in the same millisecond apart. Never who did it: the tag reaches every phone told, and the admin's id is not theirs to see (Phase 26).
  */
-export const entryId = (e: AlertEntry): string => `${e.at}|${e.action}|${e.taskId ?? ''}`
+export const entryId = (e: AlertEntry): string => `${e.at}|${e.action}|${e.taskId ?? e.rego ?? ''}`
 
 export interface AlertInput {
   /** The entry's task as it is now, and every queued task (for "top of your queue"). Others are ignored. */
@@ -445,12 +445,17 @@ export function parseAlertsRequest(body: unknown): { logId: number } | { taskIds
 
 const FEEDBACK_KINDS: Record<string, string> = { bug: 'Bug', idea: 'Idea', like: 'Like' }
 
+/** Right-to-left and other bidi control characters, which could make an email's words read in a different order. */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g
+
 /**
  * The feedback email to the owners (Phase 33): the kind in the subject (never the words), then the kind, the words and
  * who sent it ("Anonymous" when nobody is named), and a link to the inbox. No reply-to.
  */
 export function feedbackEmail(kind: string | null, body: string, sender: string | null, appUrl: string): { subject: string; text: string; html: string } {
   const word = kind ? FEEDBACK_KINDS[kind] : undefined
+  body = body.replace(BIDI_CONTROLS, '')
+  sender = sender?.replace(BIDI_CONTROLS, '') ?? null
   const lines = [...(word ? [`Kind: ${word}`] : []), body, `From: ${sender ?? 'Anonymous'}`]
   const link = `${appUrl.replace(/\/+$/, '')}/feedback/inbox`
   return {
@@ -522,7 +527,7 @@ export function eventSends(
 ): { pushes: Push[]; mails: Mail[] } {
   const tag = entryId(entry)
   const pushes = heard
-    .filter((h) => !settings || pushWanted(settings(h.staff.id), h.alert.kind))
+    .filter((h) => pushWanted(settings ? settings(h.staff.id) : alertSettings(null, h.staff.role), h.alert.kind))
     .map((h) => ({ staffId: h.staff.id, text: h.alert.text, urgent: h.alert.sound, url: alertLink(h.staff.role), tag }))
   const mails = heard.flatMap((h) => {
     const key = emailSwitch(entry, h.alert.kind)
@@ -547,7 +552,7 @@ export function reminderSends(
   appUrl: string,
 ): { pushes: Push[]; mails: Mail[] } {
   const pushes = reminders
-    .filter((r) => !settings || pushWanted(settings(r.staff.id), 'reminders'))
+    .filter((r) => pushWanted(settings ? settings(r.staff.id) : alertSettings(null, r.staff.role), 'reminders'))
     .map((r) => ({ staffId: r.staff.id, text: r.text, urgent: false, url: alertLink(r.staff.role), tag }))
   const mails = reminders.flatMap((r) => {
     const to = mailTo(r.staff, settings, 'email_reminders', emails)

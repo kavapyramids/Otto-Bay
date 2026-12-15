@@ -282,6 +282,9 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
     expect(entryId(entry('rosie', 'created'))).toBe('2026-11-23T20:00:00.123+00:00|created|g1')
     expect(entryId({ ...entry('rosie', 'created'), taskId: null })).toBe('2026-11-23T20:00:00.123+00:00|created|')
     expect(entryId(entry('karlos', 'created'))).toBe(entryId(entry('rosie', 'created')))
+    // A car row has no job: its rego keeps two moves in the same millisecond apart.
+    expect(entryId({ ...moved('eyad'), rego: 'GBA202' })).not.toBe(entryId({ ...moved('eyad'), rego: 'GBB616' }))
+    expect(entryId(moved('eyad'))).toBe('2026-11-23T20:00:00.123+00:00|car_moved|GBA202')
   })
 })
 
@@ -565,6 +568,14 @@ describe('eventSends and reminderSends: what goes out, by the switches', () => {
     expect(pushes[0].tag).toBe(entryId(fromAdmin))
   })
 
+  it('with no readable settings, pushes follow the role defaults: car moved goes to a groomer but not to sales or the admin', () => {
+    const carMoved = { text: 'Eyad moved GBA202 to Moorhouse, row 2, bay 4.', sound: false, kind: 'car_moved' as const }
+    const heard = [eyad, rosie, admin].map((staff) => ({ staff, alert: carMoved }))
+    expect(eventSends(moved('eyad'), heard, null, emails, URL).pushes.map((p) => p.staffId)).toEqual(['eyad'])
+    const reminders = [eyad, rosie].map((staff) => ({ staff, text: 't', lines: ['x'] }))
+    expect(reminderSends(reminders as never, 'reminder|d|1', null, emails, URL).pushes.map((p) => p.staffId)).toEqual(['eyad', 'rosie'])
+  })
+
   it('emails a new job only when it was created, the switch is on and there is a work email', () => {
     const heard = [{ staff: eyad, alert: newJob }]
     const on = settingsOf({ eyad: { email_new_job: true } })
@@ -680,6 +691,12 @@ describe('feedbackEmail: every piece of feedback, emailed to the owners at once'
     const email = feedbackEmail(null, 'Nice', 'Rosie', 'https://x.test')
     expect(email.subject).toBe('Ottobay feedback')
     expect(email.text).not.toContain('Kind:')
+  })
+
+  it('strips bidi control characters from the words and the sender', () => {
+    const email = feedbackEmail('bug', 'a\u202Eb\u2066c\u2069d', 'Ro\u202Asie\u202E', 'https://x.test')
+    expect(email.text).toContain('\n\nabcd\n\nFrom: Rosie\n')
+    expect(email.html).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/)
   })
 
   it('anonymous feedback says Anonymous, never a name', () => {
