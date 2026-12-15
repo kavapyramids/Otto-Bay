@@ -504,10 +504,10 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
                           </option>
                         ))}
                     </select>
-                    {(person.role === 'sales' || person.role === 'team_manager') && !(person.team === 'new_cars' || person.team === 'used_cars') && (
-                      <span className="text-sm text-ink-muted">A team manager needs New cars or Used cars. Pick one and save, then make them a team manager.</span>
-                    )}
                   </label>
+                  {(person.role === 'sales' || person.role === 'team_manager') && !(person.team === 'new_cars' || person.team === 'used_cars') && (
+                    <p className="text-sm text-ink-muted">A team manager needs New cars or Used cars. Pick one and save, then make them a team manager.</p>
+                  )}
                   {(formRole === 'sales' || formRole === 'team_manager') && (
                     <label className="grid gap-1">
                       <span className="label">Team</span>

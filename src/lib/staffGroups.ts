@@ -1,8 +1,10 @@
-import type { Staff, Team } from '../domain/types.ts'
+import type { Role, Staff, Team } from '../domain/types.ts'
 import { ROLE_NAME } from './status.ts'
 
 /** Phase 34: the Staff page's headings, in the order they show. Empty ones are left out. */
 export const TEAM_TITLE: Record<Team, string> = { used_cars: 'Used cars', new_cars: 'New cars', service: 'Service team', groomers: 'Groomers' }
+/** The teams a role can be put in, as the database allows: a team manager leads new or used cars; sales people may also have none yet. */
+export const teamChoices = (role: Role): Team[] => (role === 'team_manager' ? ['new_cars', 'used_cars'] : ['new_cars', 'used_cars', 'service'])
 export type GroupKey = 'used_cars' | 'new_cars' | 'service' | 'groomers' | 'none' | 'managers'
 const GROUPS: { key: GroupKey; title: string }[] = [
   { key: 'used_cars', title: TEAM_TITLE.used_cars },

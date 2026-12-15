@@ -84,7 +84,7 @@ describe('the admin on the Staff page', () => {
     renderPage(<Staff />, withAdmin('karlos'))
     await openAdd()
     const role = await screen.findByLabelText('Role')
-    expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales', 'Branch manager', 'General manager'])
+    expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales', 'Team manager', 'Branch manager', 'General manager'])
   })
 })
 
@@ -112,7 +112,7 @@ describe('Add someone (Phase 27)', () => {
     await instant().type(screen.getAllByLabelText('Work email')[0], ' Ana@Example.com ')
     await instant().click(screen.getByRole('button', { name: 'Add' }))
     expect(await screen.findByText('Ana is added. Make them a temporary password on their row below so they can sign in.')).toBeTruthy()
-    expect(addStaff).toHaveBeenCalledWith('rj', { name: 'Ana', role: 'sales', email: 'ana@example.com' })
+    expect(addStaff).toHaveBeenCalledWith('rj', { name: 'Ana', role: 'sales', email: 'ana@example.com', team: null })
   })
 
   it('refuses a bad email before asking the store', async () => {
@@ -451,7 +451,7 @@ describe('only a GM manages managers', () => {
     expect(screen.queryByRole('button', { name: 'Manage RJ' })).toBeNull()
     await openAdd()
     const roles = [...(screen.getByLabelText('Role') as HTMLSelectElement).options].map((o) => o.value)
-    expect(roles).toEqual(['groomer', 'sales'])
+    expect(roles).toEqual(['groomer', 'sales', 'team_manager'])
   })
 })
 

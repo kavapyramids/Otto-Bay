@@ -79,7 +79,7 @@ describe('the Manage sheet', () => {
     await instant().click(await screen.findByRole('button', { name: 'Manage Rosie' }))
     await instant().click(screen.getByRole('button', { name: 'Change Rosie' }))
     const roles = [...screen.getByLabelText('Role').querySelectorAll('option')].map((o) => o.textContent)
-    expect(roles).toEqual(['Groomer', 'Sales', 'Team manager', 'Branch manager'])
+    expect(roles).toEqual(['Groomer', 'Sales', 'Team manager'])
     expect([...screen.getByLabelText('Team').querySelectorAll('option')].map((o) => o.textContent)).toEqual(['No team yet', 'New cars', 'Used cars', 'Service team'])
   })
 

@@ -2,12 +2,9 @@ import { useState, type FormEvent } from 'react'
 import { BTN, BTN_MAIN } from '../components/buttons.ts'
 import { rolesToGive, staffChangeProblem, staffNameProblem, teamProblem, workEmailProblem } from '../domain/permissions.ts'
 import type { Role, Team } from '../domain/types.ts'
-import { TEAM_TITLE } from '../lib/staffGroups.ts'
+import { teamChoices, TEAM_TITLE } from '../lib/staffGroups.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { useApp, useMe } from '../state.tsx'
-
-/** The teams a role can be put in, as the database allows: a team manager leads new or used cars; sales people may also have none yet. */
-export const teamChoices = (role: Role): Team[] => (role === 'team_manager' ? ['new_cars', 'used_cars'] : ['new_cars', 'used_cars', 'service'])
 
 /** The Team picker's options; `none` adds "No team yet" (sales people only). */
 export function TeamOptions({ role }: { role: Role }) {
