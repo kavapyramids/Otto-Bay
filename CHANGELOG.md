@@ -9,6 +9,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Phase 34: Sign-in (in progress)
+- **Started (15 Dec 2026):** teams and team managers first, then password reset by emailed code and changing your own work email. Karlos's decisions are in `docs/handoffs/phase-34.md`. Nothing built yet.
+
 ### Phase 33: Alerts (in progress)
 - **Started (15 Dec 2026):** the alerts rework, with Karlos's answers recorded in `docs/handoffs/phase-33.md`. Nothing built yet.
 - **Map / List switch removed (15 Dec 2026, Karlos):** the Map always shows the drawn yard map, on a phone too. The bay count line stays; the saved `gb-yard-view` choice is no longer used.
