@@ -172,13 +172,13 @@ select is(pg_temp.old_update('bbbbbbbb-1400-4000-8000-000000000003', 'dddddddd-1
 
 -- Calls in named form (as supabase-js sends them) reach the right signature: 8 names keep the day, 9 names set it.
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format(
-  'select public.update_task(p_task => %L, p_details => %L, p_rego => null, p_priority => null, p_start_by => null, p_done_by => null, p_expected_edited_at => %L, p_assigned_to => null)',
+  'select public.update_task(p_task => %L, p_details => %L, p_rego => ''GBZ101'', p_priority => null, p_start_by => null, p_done_by => null, p_expected_edited_at => %L, p_assigned_to => null)',
   (select id from booked where name = 'week'), 'Named, 8', (select edited_at from public.tasks where id = (select id from booked where name = 'week')))),
   'ok', 'update_task with 8 names resolves');
 select is((select row(details, scheduled_for)::text from public.tasks where id = (select id from booked where name = 'week')),
   row('Named, 8', pg_temp.d(7))::text, 'and keeps the booked day');
 select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format(
-  'select public.update_task(p_task => %L, p_details => %L, p_rego => null, p_priority => null, p_start_by => null, p_done_by => null, p_expected_edited_at => %L, p_assigned_to => null, p_scheduled_for => %L)',
+  'select public.update_task(p_task => %L, p_details => %L, p_rego => ''GBZ101'', p_priority => null, p_start_by => null, p_done_by => null, p_expected_edited_at => %L, p_assigned_to => null, p_scheduled_for => %L)',
   (select id from booked where name = 'week'), 'Named, 9', (select edited_at from public.tasks where id = (select id from booked where name = 'week')), pg_temp.d(6))),
   'ok', 'update_task with 9 names resolves');
 select is((select row(details, scheduled_for)::text from public.tasks where id = (select id from booked where name = 'week')),
@@ -199,8 +199,9 @@ select is(pg_temp.set_day('bbbbbbbb-1400-4000-8000-000000000003', 'dddddddd-1400
   'P0001: A job can''t be booked for a day that has passed.', 'but moving it to another past day is refused');
 
 -- The old signatures: 8 arguments (an open tab on the old app) keeps the day; the 7-argument stub is gone (Phase 17).
-select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format('select public.update_task(%L, %L, null, null, null, null, %L, null)',
-    (select id from booked where name = 'week'), 'Changed on the old app', (select edited_at from public.tasks where id = (select id from booked where name = 'week')))),
+-- (Phase 36: a Groom job keeps its car, so these send the job's rego.)
+select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format('select public.update_task(%L, %L, %L, null, null, null, %L, null)',
+    (select id from booked where name = 'week'), 'Changed on the old app', 'GBZ101', (select edited_at from public.tasks where id = (select id from booked where name = 'week')))),
   'ok', 'the 8-argument update_task still works');
 select is((select row(details, scheduled_for)::text from public.tasks where id = (select id from booked where name = 'week')),
   row('Changed on the old app', pg_temp.d(7))::text, 'and keeps the booked day');
@@ -209,10 +210,10 @@ select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format('select 
   'P0001: Someone just changed this job. Check it and try again.', 'the 8-argument update_task still checks for a stale edit');
 select is(to_regprocedure('public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz)'), null,
   'the 7-argument update_task is dropped');
-select is(count(*)::int, 2, 'update_task has two versions left, with 8 and 9 arguments')
-from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs in (8, 9);
+select is(count(*)::int, 3, 'update_task has three versions left, with 8, 9 and (Phase 36) 17 arguments')
+from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs in (8, 9, 17);
 select is(count(*)::int, 0, 'and no other update_task')
-from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs not in (8, 9);
+from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs not in (8, 9, 17);
 -- A 7-argument call, in place or with the 7 names as supabase-js sends them, finds no function: neither remaining
 -- version has a default, so it can't land on the 8- or 9-argument one by accident.
 select ok(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format('select public.update_task(%L, %L, null, null, null, null, null)',

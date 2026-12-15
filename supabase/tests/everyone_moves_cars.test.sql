@@ -108,11 +108,12 @@ select is(pg_temp.where_is('EMC00' || w.n), 'emc-yard/A1-' || (w.n + 5) || ' nee
 from who w order by w.n;
 select is((select body_type from public.cars where rego = 'EMC00' || w.n), 'ute', w.label || '''s move kept the body type')
 from who w order by w.n;
+-- Phase 36 (20261223000100_jobs.sql): nobody sets Needs groom or Ready by hand; a job changes the status.
 select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'ready')$$, 'EMC00' || w.n)),
-  'ok', w.label || ' marks a car Ready') from who w order by w.n;
+  '22023: Send a job instead.', w.label || ' can''t mark a car Ready') from who w order by w.n;
 -- Since 20261222000100_cars.sql On hold is the Unavailable flag (cars.test.sql); the status goes back to Needs groom.
 select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'needs_groom')$$, 'EMC00' || w.n)),
-  'ok', w.label || ' marks a car Needs groom') from who w order by w.n;
+  '22023: Send a job instead.', w.label || ' can''t mark a car Needs groom') from who w order by w.n;
 select is(pg_temp.where_is('EMC00' || w.n), 'emc-yard/A1-' || (w.n + 5) || ' needs_groom', w.label || '''s status is saved')
 from who w order by w.n;
 select is(pg_temp.try_as(w.id, format($$select public.save_car(%L, 'Test car', 'Blue')$$, 'EMC00' || w.n)),
@@ -127,14 +128,14 @@ select is((select count(*)::int from public.task_log where staff_id = w.id and r
 select is((select string_agg(note, ',') from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_moved'),
   'Car test yard, row 1, bay ' || (w.n + 5), w.label || '''s move is one car_moved row, with where it went') from who w order by w.n;
 select is((select count(*)::int from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_status'),
-  2, w.label || '''s two status changes are logged') from who w order by w.n;
+  0, w.label || '''s refused status changes log nothing') from who w order by w.n;
 -- Since 20261219000000_one_notes.sql a move's note is a Notes entry (car_notes), not text on the log row.
 select is((select body from public.car_notes where created_by = w.id and rego = 'EMC00' || w.n),
   'Moved along', w.label || '''s move note is in the car''s Notes') from who w order by w.n;
 -- Tapping the status a car already has still adds nothing.
-select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.set_car_status('EMC002', 'needs_groom')$$), 'ok',
-  'setting the same status again works');
-select is((select count(*)::int from public.task_log where rego = 'EMC002' and action = 'car_status'), 2,
+select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.set_car_status('EMC002', 'needs_groom')$$),
+  '22023: Send a job instead.', 'setting the same status again is refused too');
+select is((select count(*)::int from public.task_log where rego = 'EMC002' and action = 'car_status'), 0,
   'and logs nothing');
 
 select is(pg_temp.try_as(w.id, format($$select public.remove_car(%L, 'Gone to auction')$$, 'EMC00' || w.n)),
@@ -166,7 +167,7 @@ select is(pg_temp.try_as(w.id, $$select public.save_car(' emc099 ', 'Test car', 
 select is(pg_temp.try_as(w.id, $$select public.remove_car('EMC097')$$),
   'P0001: Unknown car: EMC097', w.label || ' can''t remove a car that isn''t there') from who w order by w.n;
 select is(pg_temp.try_as(w.id, $$select public.set_car_status('EMC097', 'ready')$$),
-  'P0001: Unknown car: EMC097', w.label || ' can''t set the status of a car that isn''t there') from who w order by w.n;
+  '22023: Send a job instead.', w.label || ' can''t set the status of a car that isn''t there') from who w order by w.n;
 select is(pg_temp.where_is('EMC099'), 'emc-yard/A1-1 needs_groom', 'the refusals changed nothing');
 select is(pg_temp.where_is('EMC098'), 'gone', 'and added nothing');
 

@@ -211,10 +211,11 @@ select is(pg_temp.team(5), 'new_cars sales 1', 'so Sid is still sales in new car
 -- 6. A team manager works like sales: cars, notes, jobs, the yard map. No boss powers. --------------------------------
 select is(pg_temp.as_(3, $$select public.save_car('TMZ341', 'Toyota', 'White', null, null, false, null, 'keep')$$), 'ok',
           'a team manager saves a car');
-select is(pg_temp.as_(3, $$select public.set_car_status('TMZ341', 'ready')$$), 'ok', 'a team manager changes a car''s status');
+select is(pg_temp.as_(3, $$select public.set_car_status('TMZ341', 'ready')$$), '22023: Send a job instead.',
+          'a team manager, like everyone, sends a job instead of setting a status (Phase 36)');
 -- Since 20261222000100_cars.sql an old app's On hold is the Unavailable flag, which a team manager may set.
 select is(pg_temp.as_(3, $$select public.set_car_status('TMZ341', 'on_hold')$$), 'ok', 'a team manager puts a car on hold');
-select is((select status || ' ' || unavailable from public.cars where rego = 'TMZ341'), 'ready true', 'which marks it Unavailable');
+select is((select status || ' ' || unavailable from public.cars where rego = 'TMZ341'), 'needs_groom true', 'which marks it Unavailable');
 select is(pg_temp.as_(3, $$select public.add_car_note('TMZ341', 'Scratch on the back bumper')$$), 'ok', 'a team manager adds a car note');
 select is(pg_temp.as_(3, $$select public.create_task('Groom car', 'For a pickup', 'TMZ341')$$), 'ok', 'a team manager asks for a job');
 select is(pg_temp.as_(3, $$select public.save_yard_layout('tm-no-yard', 'Nowhere', '[]', '[]')$$),
@@ -244,9 +245,13 @@ select is(pg_temp.team(8), 'none sales 1', 'so Sally has no team yet again');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(9), 'new_cars')),
           'P0001: Only sales people and team managers have a team to choose.', 'a groomer''s team can''t be chosen');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, null)', pg_temp.id(3))),
-          'P0001: A team manager needs the new cars or used cars team.', 'a team manager can''t be left with no team');
-select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(3), 'service')),
-          'P0001: A team manager needs the new cars or used cars team.', 'a team manager can''t be in the service team');
+          'P0001: A team manager needs the new cars, used cars or service team.', 'a team manager can''t be left with no team');
+-- Phase 36: a team manager may lead the service team.
+select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(3), 'service')), 'ok',
+          'a team manager can lead the service team');
+select is(pg_temp.team(3), 'service team_manager 1', 'Nate leads the service team');
+select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(3), 'new_cars')), 'ok',
+          'and goes back to new cars');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(5), 'groomers')),
           'P0001: That team doesn''t fit their role.', 'sales can''t be in the groomers team');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(11), 'new_cars')),
@@ -260,8 +265,10 @@ select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(4), 'used_cars')), 'ok', 'and back');
 
 -- Roles and teams together.
-select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(7), 'Sam', 'team_manager')),
-          'P0001: A team manager needs the new cars or used cars team.', 'the service team has no team manager');
+select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(7), 'Sam', 'team_manager')), 'ok',
+          'a service sales person can be made the service team''s manager (Phase 36)');
+select is(pg_temp.team(7), 'service team_manager 1', 'Sam keeps the service team');
+select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(7), 'Sam', 'sales')), 'ok', 'and back to sales');
 select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(6), 'Sue', 'team_manager')), 'ok',
           'a branch manager makes a used-cars sales person a team manager');
 select is(pg_temp.team(6), 'used_cars team_manager 1', 'she keeps her team');
@@ -285,7 +292,7 @@ select is(pg_temp.as_(2, format('select public.add_staff(%L, %L, %L, %L, %L)', p
           'ok', 'a branch manager adds a sales person to a team');
 select is(pg_temp.team(21), 'used_cars sales 1', 'in that team');
 select is(pg_temp.as_(2, format('select public.add_staff(%L, %L, %L, %L)', pg_temp.id(22), 'tmnew22', 'Nell', 'team_manager')),
-          'P0001: A team manager needs the new cars or used cars team.', 'a team manager can''t be added with no team');
+          'P0001: A team manager needs the new cars, used cars or service team.', 'a team manager can''t be added with no team');
 select is(pg_temp.as_(2, format('select public.add_staff(%L, %L, %L, %L, %L)', pg_temp.id(22), 'tmnew22', 'Nell', 'team_manager', 'new_cars')),
           'ok', 'a branch manager adds a team manager to new cars');
 select is(pg_temp.team(22), 'new_cars team_manager 1', 'with rank 1');

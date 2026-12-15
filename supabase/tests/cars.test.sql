@@ -371,10 +371,11 @@ select is(pg_temp.sal($$select public.set_car_flag('P35A02', 'reserved', true)$$
 select is(pg_temp.sal($$select public.set_car_flag('P35A02', 'sold', null)$$), '22023: Pick Sold or Unavailable.', 'on or off');
 
 -- 6. The old app: set_car_status and save_car. -----------------------------------------------------------------------
-select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'ready')$$, 'P35A0' || w.n)), 'ok',
-  w.label || ' marks a car Ready') from who w order by w.n;
-select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'needs_groom')$$, 'P35A0' || w.n)), 'ok',
-  w.label || ' marks it Needs groom') from who w order by w.n;
+-- Phase 36 (20261223000100_jobs.sql): nobody sets Needs groom or Ready by hand any more.
+select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'ready')$$, 'P35A0' || w.n)),
+  '22023: Send a job instead.', w.label || ' can''t mark a car Ready') from who w order by w.n;
+select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'needs_groom')$$, 'P35A0' || w.n)),
+  '22023: Send a job instead.', w.label || ' can''t mark it Needs groom') from who w order by w.n;
 select is(pg_temp.gus($$select public.set_car_status('P35A01', 'sold')$$),
   '42501: Only sales and managers can change Sold or Unavailable.', 'an old app''s Sold, from a groomer, is refused');
 select is(pg_temp.gus($$select public.set_car_status('P35A01', 'on_hold')$$),
@@ -410,11 +411,11 @@ select is(pg_temp.try_as(w.id, format($$select public.mark_picked_up(%L)$$, 'P35
   w.label || ' marks a sold car picked up') from who w where w.flags order by w.n;
 select is(pg_temp.car('P35A0' || w.n), 'unparked needs_groom sold unavailable picked-up', w.label || '''s car left its bay and is kept')
 from who w where w.flags order by w.n;
-select is(pg_temp.logged('P35A03'), 'car_saved | car_flag:Sold | car_flag:Unavailable | car_status | car_status | car_picked_up',
+select is(pg_temp.logged('P35A03'), 'car_saved | car_flag:Sold | car_flag:Unavailable | car_picked_up',
   'picking up is logged');
 select is(pg_temp.sal(format($$select public.%s$$, f)), 'P0001: P35A03 has been picked up.', f || ' leaves a picked-up car alone')
 from unnest(array['mark_picked_up(''P35A03'')', 'remove_car(''P35A03'')', 'set_car_flag(''P35A03'', ''sold'', false)',
-  'set_car_status(''P35A03'', ''ready'')', 'edit_car(''P35A03'', true, ''P35A03'', null, ''Test car'', ''Blue'', null, null, null, null, null)',
+  'set_car_status(''P35A03'', ''sold'')', 'edit_car(''P35A03'', true, ''P35A03'', null, ''Test car'', ''Blue'', null, null, null, null, null)',
   'save_car(''P35A03'', ''Test car'', ''Blue'')']) f;
 -- Coming back (M1a): only a registered car, added again with the same rego. Any other match is refused.
 select is(pg_temp.sal($$select public.add_car(null, false, 'P35A03', 'new', 'Test car', 'Red', 'ready', null, null, null, null)$$),

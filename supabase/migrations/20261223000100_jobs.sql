@@ -173,7 +173,8 @@ create trigger cars_rename_back_rego after update of rego on public.cars
 -- Who works jobs at all: groomers, the admin, and the Service team (sales people and team managers in it).
 create function private.works_any(me public.staff) returns boolean
 language sql immutable set search_path = '' as $$
-  select me.role in ('groomer', 'admin') or (me.role in ('sales', 'team_manager') and me.team = 'service');
+  select me.role in ('groomer', 'admin')
+    or (me.role in ('sales', 'team_manager') and me.team is not distinct from 'service');
 $$;
 
 -- Who works one queue. The admin works both.
@@ -181,8 +182,8 @@ create function private.works_team(me public.staff, p_team public.staff_team) re
 language sql immutable set search_path = '' as $$
   select me.role = 'admin' or case p_team
     when 'groomers' then me.role = 'groomer'
-    when 'service' then me.role in ('sales', 'team_manager') and me.team = 'service'
-    else false end;
+    when 'service' then me.role in ('sales', 'team_manager') and me.team is not distinct from 'service'
+    else false end is true;
 $$;
 
 -- A job's fields, checked and cleaned for its type, in a tasks row (only these fields are set). Fields a type doesn't
