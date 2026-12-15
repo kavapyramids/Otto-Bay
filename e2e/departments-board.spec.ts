@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openHistory, openTab, pickFor, switchPerson } from './helpers.ts'
+import { lane, openHistory, openTab, pickFor, switchPerson, unfold } from './helpers.ts'
 
 /** Phase 36 (batch 2): the Office board's Service team lane and Cars that need service, History's old types, and Reports' department table (demo mode). */
 async function signInAs(page: Page, name: string) {
@@ -21,10 +21,9 @@ test('a Service job shows in the Service team lane and under Cars that need serv
 
   await signInAs(page, 'Tracy')
   await openTab(page, 'Office')
-  const board = page.getByRole('region', { name: 'Jobs by groomer' })
-  const lane = board.getByRole('region', { name: 'Service team' })
-  await expect(lane).toContainText('Replace wiper blades')
-  const cars = page.getByRole('group', { name: 'Cars that need service' }).or(page.locator('details', { hasText: 'Cars that need service' }))
+  await expect(await lane(page, 'Service team')).toContainText('Replace wiper blades')
+  await unfold(page, 'Cars that need service')
+  const cars = page.locator('details', { hasText: 'Cars that need service' })
   await expect(cars).toContainText('GBB404')
   await expect(cars).toContainText('Service job waiting for the Service team.')
 })
