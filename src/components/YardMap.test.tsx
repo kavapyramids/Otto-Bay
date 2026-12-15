@@ -151,7 +151,9 @@ describe('the yard map on every screen', () => {
     for (const who of ['rosie', 'tracy', 'eyad']) {
       open('/yards?yard=moorhouse&car=GBA202', {}, who)
       const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
-      expect(within(popup).getByRole('button', { name: 'Sold' })).toBeTruthy()
+      // Sold and On hold are flags (Phase 35): sales and managers get them, a groomer does not.
+      expect(within(popup).queryByRole('button', { name: 'Sold' }) !== null).toBe(who !== 'eyad')
+      expect(within(popup).getByRole('button', { name: 'Needs groom' })).toBeTruthy()
       expect(within(popup).getByRole('button', { name: 'Remove car' })).toBeTruthy()
       expect(screen.queryByText(/Only groomers/)).toBeNull()
       cleanup()
@@ -248,7 +250,7 @@ describe('the car pop-up on the yard map', () => {
   })
 
   it("shows a refused write inside the pop-up, where the page's banner is hidden", async () => {
-    open('/yards?yard=moorhouse&car=GBA202', {}, 'eyad', { setCarStatus: async () => Promise.reject(new Error('That car is on hold.')) })
+    open('/yards?yard=moorhouse&car=GBA202', {}, 'rosie', { setCarFlag: async () => Promise.reject(new Error('That car is on hold.')) })
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
     await userEvent.setup({ delay: null }).click(within(popup).getByRole('button', { name: 'Sold' }))
     expect((await within(popup).findByText('That car is on hold.')).getAttribute('role')).toBe('alert')

@@ -314,7 +314,7 @@ describe('cars through the store', () => {
   it('Eyad can move a car to another yard', async () => {
     const { cars } = await store.load()
     const state = await store.editCar('eyad', cars[0].rego, { ...draftOf(cars[0]), yardId: 'st-david', slot: 'M2-1' })
-    expect(carOf(state, cars[0].rego)).toMatchObject({ ...cars[0], yardId: 'st-david', slot: 'M2-1', bodyType: null })
+    expect(carOf(state, cars[0].rego)).toMatchObject({ ...cars[0], changedAt: NOW.toISOString(), yardId: 'st-david', slot: 'M2-1', bodyType: null })
   })
 
   it('saves a body type correction, and null goes back to the guess (same as edit_car)', async () => {
@@ -561,7 +561,7 @@ describe('colours, columns and notes for the Cars page (Phase 35)', () => {
 
   it('gives each car its newest note, for cars on the board and recently picked up', async () => {
     await store.addCarNote('eyad', 'GBA202', 'First')
-    await store.addCarNote('rosie', 'GBA202', 'Second')
+    await createDemoStore(storage, () => new Date(NOW.getTime() + 1000)).addCarNote('rosie', 'GBA202', 'Second')
     await store.addCarNote('eyad', 'GBA303', 'Sold car')
     await store.addCarNote('eyad', 'GBA101', 'Clean')
     await store.markPickedUp('eyad', 'GBA303')

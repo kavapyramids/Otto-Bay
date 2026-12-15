@@ -90,12 +90,12 @@ export const CARS: Car[] = [
 ]
 
 /**
- * Two cars with no rego yet, for the demo only (the sample data migration has none): not parked, so no bay changes. Their
+ * Two cars with no rego yet, for the demo only (the sample data migration has none): parked in two free Moorhouse bays. Their
  * key is the stock number. Kept apart from CARS so the tests that count the sample bays and cars keep their numbers.
  */
 export const STOCK_CARS: Car[] = [
-  { ...car('40217', 'Toyota Corolla Cross', 'Pearl white', null, null, 'needs_groom', 'new'), registered: false, stockNo: '40217' },
-  { ...car('40233', 'Toyota Hilux', 'Gunmetal', null, null, 'needs_groom', 'new'), registered: false, stockNo: '40233' },
+  { ...car('40217', 'Toyota Corolla Cross', 'Pearl white', 'moorhouse', 'L-2', 'needs_groom', 'new'), registered: false, stockNo: '40217' },
+  { ...car('40233', 'Toyota Hilux', 'Gunmetal', 'moorhouse', 'L-4', 'needs_groom', 'new'), registered: false, stockNo: '40233' },
 ]
 
 /** The 17 starting colours, each its own paint (public.colours in 20261222000100_cars.sql; paint.test.ts keeps the lists in step). */
