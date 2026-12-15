@@ -12,11 +12,21 @@
 -- Rollback (one transaction): re-run, in order, the create table, index, row-level security and revoke for
 -- private.pin_reset_tokens from 20261130000000_forgot_pin.sql (with the ip_hash column from
 -- 20261201000000_audit_hardening.sql); public.pin_reset_request from 20261203000100_admin_role.sql and
--- public.pin_reset_use from 20261204000000_email_sign_in_code.sql (the latest that made each), with their grants to
--- service_role; public.issue_setup_code from 20261211000000_onboarding.sql (no grant to authenticated, as
--- 20261214000000_password_sign_in.sql left it); clear_pin from 20261221000100_teams.sql and set_staff_active from
--- 20261214000000_password_sign_in.sql; then delete this migration's schema_migrations row. No row is lost: the table
--- holds only expired links.
+-- public.pin_reset_use from 20261204000000_email_sign_in_code.sql (the latest that made each);
+-- public.issue_setup_code from 20261211000000_onboarding.sql; clear_pin from 20261221000100_teams.sql and
+-- set_staff_active from 20261214000000_password_sign_in.sql; then delete this migration's schema_migrations row.
+-- Grants, in the same transaction and before anything else: a new function in public gets execute for authenticated
+-- and service_role by Supabase's per-schema defaults (see 20261201000000_audit_hardening.sql, the default privileges
+-- block), so after re-creating the three dropped functions run
+--   revoke execute on function public.pin_reset_request(text, text, text, boolean, text) from public, anon, authenticated;
+--   revoke execute on function public.pin_reset_use(text, text, text, text, boolean) from public, anon, authenticated;
+--   revoke execute on function public.issue_setup_code(uuid, text) from public, anon, authenticated;
+--   grant execute on function public.pin_reset_request(text, text, text, boolean, text) to service_role;
+--   grant execute on function public.pin_reset_use(text, text, text, text, boolean) to service_role;
+-- (as 20261130000000_forgot_pin.sql and 20261214000000_password_sign_in.sql left them; issue_setup_code ended with no
+-- grant to authenticated, so only its owner and service_role). Without the revokes a signed-in person could call
+-- pin_reset_use and reset a colleague's PIN. clear_pin and set_staff_active are create or replace, so they keep
+-- their grants. No row is lost: the table holds only expired links.
 
 -- Applied while people use the board: wait at most 5 seconds for a table lock, then fail (and apply again).
 set local lock_timeout = '5s';

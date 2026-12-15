@@ -184,9 +184,9 @@ end $$;
 --     one-time sign-in link of theirs ends, the wrong tries on their work email and login come off, and a
 --     password_reset is logged as their own. The PIN and the Auth password are not touched;
 --   'wrong': anything else. Counted against the address; a code that exists gets a wrong try, and its 3rd deletes it.
--- The bcrypt hash of the new password is made before any lock, and only when the code looks right (as
--- password_first_use); the code is then checked again under its row lock and the address lock. The person's email
--- change lock and row are taken first, in the header's lock order.
+-- The person's email change lock and row are taken first, in the header's lock order. The bcrypt hash of the new
+-- password is then made while those two are held, and only when the code looks right (as password_first_use), before
+-- the code's row lock and the address lock; the code is then checked again under its row lock and the address lock.
 create function public.password_reset_use(p_email text, p_email_hash text, p_code_hash text, p_new_secret text,
   p_ip_hash text, p_ip_unknown boolean)
 returns table (outcome text, email text, staff_id uuid)
