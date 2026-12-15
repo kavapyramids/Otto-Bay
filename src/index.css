@@ -371,11 +371,13 @@ dialog.drawer.car::backdrop {
 }
 @media (max-width: 639px) {
   dialog.drawer.car {
-    inset: var(--car-panel-top, 4.5rem) 0.75rem calc(3.75rem + env(safe-area-inset-bottom)) 0.75rem;
+    /* The header's measured height on a 375px phone is 65px: the top padding (0.75rem, or the notch), a 44px row, 0.5rem and the border; plus a small gap. */
+    --car-panel-top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.8rem);
+    inset: var(--car-panel-top) 0.75rem calc(3.75rem + env(safe-area-inset-bottom)) 0.75rem;
     margin: auto;
     width: auto;
     height: fit-content;
-    max-height: calc(100dvh - var(--car-panel-top, 4.5rem) - 3.75rem - env(safe-area-inset-bottom));
+    max-height: calc(100dvh - var(--car-panel-top) - 3.75rem - env(safe-area-inset-bottom));
     border-width: 1px;
     border-radius: 12px;
     overscroll-behavior: contain;
