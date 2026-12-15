@@ -26,7 +26,12 @@ pgTAP stack), so it was edited in place. Each fix has a pgTAP case in `cars.test
   constraints) first, then put the flags back as statuses, delete picked-up and stock cars, drop the new functions
   (with `private.sets_car_flags`) and `private.cars_converted_20261222`, re-run the old function files, drop the
   columns and tables, delete the `schema_migrations` row. `create or replace` keeps each re-created function's grants,
-  so none are needed.
+  so none are needed. The old `save_car`, `set_car_status` and `remove_car` sit inside a `do` block in
+  `20261221000100_teams.sql` as `execute $sql$ ... $sql$;`, so the header now says to run just that text (from
+  `create or replace` to `end $fn$`, plus a semicolon). Proved on the pgTAP stack: migration applied, the header's
+  rollback run as one transaction with no error, the four old functions still runnable by `authenticated` and not by
+  `anon`, and every pgTAP file from before Phase 35 (`90974dd`, 18 files, 2918 checks) passing on the rolled-back
+  database.
 - **M4. A groom after the marking.** In `private.old_status_conversion()`, a car becomes Ready when an unflagged
   `Groom car` task with status `done` finished after the marking (with no logged marking: after the row before it, or
   after the life start). Source: "Ready: groomed after it was marked Sold <time>" (or On hold). The old `finish_task`
@@ -49,7 +54,9 @@ pgTAP stack), so it was edited in place. Each fix has a pgTAP case in `cars.test
   `sold_at`, unavailable, source), no grants. Drop it with `old_status_conversion()` in Phase 36.
 - **L9. Colours that differ only in capitals.** The migration now stops with "Cars have colours that differ only in
   capitals: <list>. Make each one spelling first." when two cars' colours, or a car's and a starting colour, differ
-  only in capitals. No spelling wins silently. Step 0 below lists them first.
+  only in capitals. No spelling wins silently. Step 0 below lists them first. Not a pgTAP case (the check runs inside
+  the migration); checked by hand on the pgTAP stack at version `20261222000000`: a car's `grey` against the listed
+  `Grey`, and two cars' `teal` and `Teal`, each stop the migration with that message; two cars' `Teal` doesn't.
 - **L10. Picking up a car with a job.** `mark_picked_up` refuses while the car has a job that isn't done or cancelled:
   "<label> still has a job waiting. Finish or remove it first." (P0001).
 
@@ -59,9 +66,10 @@ picked-up row can't be reused; **L7** an old app between the migration and the n
 
 ## What the demo store and screens must change to match
 
-- `src/domain/carRules.ts` `cleanColourName`: replace `\p{L}` with the same allow-list, for example
-  `/^[A-Za-zĀĒĪŌŪāēīōū][A-Za-zĀĒĪŌŪāēīōū -]+$/`
-  after NFKC (no `̀-ͯ` range).
+- `src/domain/carRules.ts` `cleanColourName`: replace the `\p{L}` classes with the same allow-list after NFKC: a first
+  character from A-Z, a-z and the ten macron vowels (U+0100, U+0112, U+012A, U+014C, U+016A, U+0101, U+0113, U+012B,
+  U+014D, U+016B), then 1 to 19 more from those plus space and hyphen. Drop the combining-mark range (U+0300 to
+  U+036F) from the class: NFKC already folds a typed macron into its vowel.
 - `src/data/demoStore.ts` `editCar`: when registering with a rego equal to the car's own stock number, refuse a changed
   or cleared stock number with "The rego is the same as the stock number, so keep the stock number."
 - `src/data/demoStore.ts` `markPickedUp`: refuse while the car has a task that isn't done or cancelled, with
@@ -139,3 +147,13 @@ group by lower(v) having count(distinct v) > 1 and bool_or(on_car);
 ```
 
 Regos stay in the chat, never in git.
+
+## Checks (dev server `dev-1`, at `37936ce`; the commit after it changes only this note)
+
+- Typecheck PASS; unit tests 1743 of 1743 pass (the paint and seed tests that read this migration included).
+- pgTAP on the `groomers-bay` test stack after a clean `supabase db reset`: 19 files, 3270 checks, 0 failing
+  (`cars.test.sql` 349). One earlier run straight after a reset counted 3269, also with none failing.
+- The new `cars.test.sql` against the old migration (`de17e83`, with stubs for the new table and helper): 35 checks
+  fail, covering every fix above but L9 and the rollback, which were checked by hand as described.
+- Regenerated database types: identical to `src/data/database.types.ts` (the new helper and table are private, and
+  column grants don't show in the types).
