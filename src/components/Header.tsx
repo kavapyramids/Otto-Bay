@@ -1,7 +1,7 @@
 import { CalendarDays, Car, ChartColumn, ChevronDown, LayoutDashboard, ListChecks, LogOut, Map, Search, SlidersHorizontal, User, Users, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { can, canManageStaff, isAdmin } from '../domain/permissions.ts'
+import { can, canManageStaff, isAdmin, worksJobs } from '../domain/permissions.ts'
 import type { ShiftStatus, Staff } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
 import { NewReplyDot } from './FeedbackMenuBits.tsx'
@@ -33,7 +33,8 @@ function tabsFor(me: Staff): Tab[] {
   // instead of Office and no Reports or Staff.
   if (isAdmin(me)) return [office, jobs, map, cars, calendar, reports, staff]
   if (me.role === 'groomer') return [jobs, map, cars, calendar]
-  const tabs: Tab[] = [office, map, cars, calendar]
+  // The Service department works jobs too (the Service team's queue), so it has My jobs after Office.
+  const tabs: Tab[] = worksJobs(me) ? [office, jobs, map, cars, calendar] : [office, map, cars, calendar]
   if (can(me, 'viewReports')) tabs.push(reports)
   if (canManageStaff(me)) tabs.push(staff)
   return tabs
