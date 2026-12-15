@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { openTab, pickFor, switchPerson } from './helpers.ts'
+import { openTab, pickFor, pickPriority, switchPerson, unfold } from './helpers.ts'
 
 // Not a check: `PHASE36_SHOTS=docs/handoffs/screens/phase-36 npx playwright test --project=desktop phase-36-shots` writes the Phase 36
 // pictures (laptop 1280 and phone 375, light; dark for the status chips and one Send a job; animations off).
@@ -33,15 +33,62 @@ async function openPanel(page: Page): Promise<Locator> {
 const send = (form: Locator, to: string) => form.getByRole('button', { name: `Send to ${to}` }).click()
 const car = (form: Locator) => form.getByLabel('Car', { exact: true })
 
+/** Finish the Now card, picking a bay for each car of a Move car on the way. */
+async function finishNow(page: Page, stopAt?: string) {
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish' }).click()
+  const fin = page.getByRole('dialog', { name: /^Finish/ })
+  if (stopAt) return fin
+  for (let i = 0; i < 3 && (await fin.getByRole('button', { name: 'Pick a bay' }).count()); i++) {
+    await fin.getByRole('button', { name: 'Pick a bay' }).first().click()
+    await page.getByLabel('Choose from a list').selectOption({ index: 1 })
+  }
+  await fin.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('status')).toContainText('Finished')
+}
+
 /** Charlie's sample jobs come first in his queue: work through them until the Now card is the one sent. */
 async function workUntil(page: Page, text: string) {
   const now = page.getByRole('region', { name: 'Now' })
-  for (let i = 0; i < 6 && !(await now.getByText(text).count()); i++) {
+  for (let i = 0; i < 8 && !(await now.getByText(text).count()); i++) {
     await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
-    await now.getByRole('button', { name: 'Finish' }).click()
-    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
-    await expect(page.getByRole('status')).toContainText('Finished')
+    await finishNow(page)
   }
+}
+
+/** Back to the sample data: the demo keeps its data in the browser. */
+async function fresh(page: Page) {
+  await page.goto('/')
+  await page.evaluate(() => localStorage.clear())
+  await page.goto('/')
+}
+
+async function sendAs(page: Page, to: string, fill: (form: Locator) => Promise<void>) {
+  const form = await openPanel(page)
+  await fill(form)
+  await pickFor(form, to)
+  await pickPriority(form, 'high')
+  await send(form, to)
+  await expect(page.getByRole('status')).toContainText('Sent to')
+}
+const moveCar = (rego: string, to: string, where?: string, back?: string) => async (form: Locator) => {
+  await form.getByRole('button', { name: 'Move car', exact: true }).click()
+  await car(form).fill(rego)
+  await form.getByLabel('To').selectOption(to)
+  if (where) await form.getByLabel('Where').fill(where)
+  if (back) {
+    await form.getByRole('button', { name: 'Add a car to bring back' }).click()
+    await car(form).nth(1).fill(back)
+  }
+}
+const fillTank = (rego: string) => async (form: Locator) => {
+  await form.getByRole('button', { name: 'Fill tank', exact: true }).click()
+  await car(form).fill(rego)
+  await form.getByRole('group', { name: 'How much fuel' }).getByRole('button', { name: 'Half' }).click()
+}
+const service = (rego: string) => async (form: Locator) => {
+  await form.getByRole('button', { name: 'Service', exact: true }).click()
+  await car(form).fill(rego)
+  await form.getByLabel('What needs work').fill('Replace wiper blades')
 }
 
 for (const scheme of ['light', 'dark'] as const)
@@ -138,6 +185,8 @@ for (const scheme of ['light', 'dark'] as const)
 
       await openTab(page, 'Map')
       await snap(page, base, 'map-key')
+      await page.getByRole('list', { name: 'Map key' }).getByRole('button', { name: /, [1-9]\d* cars?$/ }).first().click()
+      await snap(page, base, 'map-key-filtered')
       await page.goto('/yards?car=GBB404')
       await expect(dialog(page)).toBeVisible()
       await snap(page, base, 'car-popup')
@@ -164,10 +213,67 @@ for (const scheme of ['light', 'dark'] as const)
       await snap(page, base, 'finish-b-bay-picker')
       await page.getByLabel('Choose from a list').selectOption({ index: 1 })
       await snap(page, base, 'finish-c-bay-picked')
-      await fin.getByRole('button', { name: 'Back' }).click()
+
+      // Finish: two cars, Another place, Fill tank (each from the sample data, so the Now card is the job sent).
+      for (const [name, to, fill, ask] of [
+        ['finish-d-two-cars', 'Charlie', moveCar('GBB616', 'st-david', undefined, 'GBA101'), 'GBB616'],
+        ['finish-e-another-place', 'Charlie', moveCar('GBB616', 'other', 'The panel shop'), 'GBB616'],
+        ['finish-f-fill-tank', 'Charlie', fillTank('GBB505'), 'GBB505'],
+      ] as const) {
+        await fresh(page)
+        await signInAs(page, 'Rosie')
+        await sendAs(page, to, fill)
+        await signInAs(page, 'Charlie')
+        await workUntil(page, ask)
+        await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
+        await finishNow(page, name)
+        await snap(page, base, name)
+        await page.keyboard.press('Escape')
+      }
 
       // Service person: the Service team queue.
+      await fresh(page)
+      await signInAs(page, 'Rosie')
+      await sendAs(page, 'Service team', service('GBB404'))
       await signInAs(page, 'Kiz')
       await openTab(page, 'My jobs')
       await snap(page, base, 'my-jobs-service')
+
+      // Everything done once, so the board, History and Reports have each new type.
+      await fresh(page)
+      await signInAs(page, 'Rosie')
+      await sendAs(page, 'Charlie', fillTank('GBB505'))
+      await sendAs(page, 'Charlie', moveCar('GBA101', 'st-david'))
+      await sendAs(page, 'Service team', service('GBB404'))
+      await sendAs(page, 'Service team', service('GBB616'))
+      await signInAs(page, 'Tracy')
+      await unfold(page, 'Cars that need service')
+      await page.screenshot({ path: `${base}-board.png`, fullPage: true })
+      await signInAs(page, 'Charlie')
+      await workUntil(page, 'GBB505')
+      await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
+      await finishNow(page)
+      await workUntil(page, 'GBA101')
+      await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
+      await finishNow(page)
+      await signInAs(page, 'Kiz')
+      await openTab(page, 'My jobs')
+      await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
+      await finishNow(page)
+      await signInAs(page, 'Tracy')
+      await page.goto('/history')
+      await page.screenshot({ path: `${base}-history.png`, fullPage: true })
+      await page.goto('/reports')
+      await page.screenshot({ path: `${base}-reports-departments.png`, fullPage: true })
+      await page.goto('/staff')
+      await page.screenshot({ path: `${base}-staff-branch-manager.png`, fullPage: true })
+      await page.getByRole('button', { name: 'Manage Eyad' }).click()
+      await page.getByRole('button', { name: 'Change Eyad' }).click()
+      await snap(page, base, 'staff-change-details-department')
+      await page.keyboard.press('Escape')
+      await page.goto('/?mia')
+      await switchPerson(page)
+      await page.getByRole('button', { name: /^Mia/ }).click()
+      await page.goto('/staff')
+      await page.screenshot({ path: `${base}-staff-department-manager.png`, fullPage: true })
     })
