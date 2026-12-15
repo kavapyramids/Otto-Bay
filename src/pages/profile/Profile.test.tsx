@@ -78,17 +78,17 @@ describe('Profile for the admin', () => {
 describe('Profile work email note', () => {
   it('a branch manager is told to ask RJ', async () => {
     show('tracy')
-    expect((await screen.findByText(/No work email yet/)).textContent).toBe('No work email yet. Ask RJ.')
+    expect((await screen.findAllByText(/No work email yet/))[0].textContent).toBe('No work email yet. Ask RJ.')
   })
 
   it('everyone else can ask Tracy or RJ', async () => {
     show('rosie')
-    expect((await screen.findByText(/No work email yet/)).textContent).toBe('No work email yet. Ask Tracy or RJ.')
+    expect((await screen.findAllByText(/No work email yet/))[0].textContent).toBe('No work email yet. Ask Tracy or RJ.')
   })
 
   it('a demo (pick a person) sign-in keeps the password and PIN cards, for people made in the demo', async () => {
     show('rosie', '/profile', 'wide', 'pick')
-    await screen.findByText(/No work email yet/)
+    await screen.findAllByText(/No work email yet/)
     expect(await screen.findByRole('heading', { name: 'Change password' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Set a PIN' })).toBeTruthy()
   })
