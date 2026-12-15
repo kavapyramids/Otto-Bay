@@ -10,7 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Phase 34: Sign-in (in progress)
-- **Started (15 Dec 2026):** teams and team managers first, then password reset by emailed code and changing your own work email. Karlos's decisions are in `docs/handoffs/phase-34.md`. Nothing built yet.
+- **Password reset by code and own work email (built 15 Dec 2026, not live):** Forgot password emails an 8-number code; with it and a new password you are signed in, your PIN stays and every other session ends. A manager's Reset password now removes the person's password and keeps their PIN; they then use Forgot password. Everyone changes their own work email on Profile with their password and a code sent to the new address (the screens come next). Migrations `20261221000150_reset_and_own_email_enum.sql` and `20261221000200_reset_and_own_email.sql`.
+- **Teams (built 15 Dec 2026, not live):** team managers and a team on every staff row (slices 1 and 2).
+- **Started (15 Dec 2026):** teams and team managers first, then password reset by emailed code and changing your own work email. Karlos's decisions are in `docs/handoffs/phase-34.md`.
 
 ### Phase 33: Alerts (live 15 Dec 2026)
 - **Live (15 Dec 2026):** merged as PR #56 (`1ba71ff`). The three migrations were applied to live, `send-alerts` (v26) and `forgot-pin` (v22) redeployed, `main` deployed to production, and `FEEDBACK_EMAIL_TO` set by Karlos. A feedback email reached the owners' inbox: the app's first email. Not yet proven on live: the car moved alert, and phone alerts on a real iPhone.

@@ -74,3 +74,65 @@ Branch `phase-34`, cut from `phase-33`. Read this with `CLAUDE.md` and the Phase
 - Test copy: `livelike.sh refresh phase-34` applied both teams migrations, copy at branch phase-34, commit 834e300, port 3200, 10 staff.
 - Pictures: `docs/handoffs/screens/phase-34/` (manager and team manager, list and Manage sheet, light and dark, laptop and phone).
 - The demo sign-in list shows team managers under Office once `?mia` is used.
+
+## Slice 3 built (15 Dec 2026, not live): password reset by code, own work email by code
+
+Database (`20261221000150_reset_and_own_email_enum.sql`, `20261221000200_reset_and_own_email.sql`; header has the
+decisions, the lock order and the rollback):
+- `private.sign_in_codes.purpose` (`sign_in` or `reset`); still one live code a person. `private.code_request` holds the
+  old `sign_in_code_request` body; `public.sign_in_code_request` and the new `public.password_reset_request` call it, so
+  both share the same limits, locks, budget rows and the shop's 50 emails a day. `sign_in_code_use` now needs
+  `purpose = 'sign_in'`.
+- `public.password_reset_use` (service role only): on a match, in one go, the code goes, the password is stored (bcrypt of
+  the peppered secret), any temporary one goes, every session and unused one-time link ends, the login's sign-in
+  lockout rows go, `password_reset` is logged as their own; returns the Auth email for the sign-in link. The PIN stays.
+- `public.remove_password` (signed-in managers, `manages` rules): Reset password for someone with a work email and a
+  password of their own: the password goes, sessions end, the PIN stays, logged `password_reset`. `make_temp_password`
+  no longer takes `reset`.
+- `private.email_changes`, `public.email_change_request` and `public.email_change_confirm` (service role only). Confirm
+  updates the work email under the person lock, stamps `self_set_at`, voids their codes, links and other people's
+  pending changes to that address, ends their other sessions and logs `staff_changed` and `email_changed`.
+- `set_work_email` refuses your own for everyone ("Change your own work email on your Profile."; the admin keeps
+  "This login is managed by KP Enterprise."). Its 24-hour hold now applies to every self-set address.
+- The sign-in changes policy on `task_log` now includes `password_reset` and `email_changed` (general managers and the admin).
+- Slice 1 review: `add_staff` and `set_staff_team` lose `service_role`.
+- Security review (coordinator): own-email budget rows never count toward an address's code limits. `manage-staff`
+  hashes the new address as `email_change_addr:<address>`, and `private.code_request` leaves rows with ip_hash
+  `email_change:%` out of its counts anyway. A "taken" ask is counted as a send (the "already used" notice really goes),
+  in the email-change domain only. pgTAP: three asks naming Pat's address, then Pat still gets a sign-in and a reset code.
+
+Functions (not deployed):
+- `_shared/codes.ts`: the code numbers, `codeKey` (`code:` for sign-in, kept as before; `reset:` for reset),
+  `emailChangeKey` (`email_change:<staff id>:<code>`), `emailChangeAddrKey`, and the emails (sign-in code, reset code,
+  own-email code, "already used, nothing changed", old-address notice). `forgot-pin/logic.ts` re-exports the numbers.
+- `forgot-pin`: `send_reset_code { email, captchaToken }` (reply `{ status: 'sent' | 'not_set_up' }`, as `send_code`) and
+  `reset_password { email, code, newPassword, captchaToken }` (reply `{ token_hash }`; refusals `{ error }`: the code
+  words, `TOO_MANY_TRIES` with 429, or a password rule's words). Now imports `password.ts`, `common-passwords.ts`, `codes.ts`.
+- `manage-staff`: `remove_password { staffId }` (reply `{}`), `email_change_send { newEmail, password, captchaToken }`
+  (reply `{ message: 'We sent a code to <address>.' }`) and `email_change_confirm { code }` (reply `{ email }`).
+  `make_temp_password` with kind `reset` (or `reset: true`) now says "Reset password has changed. Reload the page, then
+  try again." Imports `codes.ts` and `email.ts`.
+
+App data layer: `auth.askResetCode`, `auth.resetPassword`, `auth.emailChangeSend`, `auth.emailChangeConfirm`,
+`store.removePassword`; `TempKind` is `new | replace`. The demo: Forgot password says "That isn't available in the demo."
+(as the sign-in code does); the own-email change works with the fixed code `DEMO_EMAIL_CODE` (24681357), which its reply
+shows. The Staff page's Reset password now calls `removePassword` (its question's words changed to match); every other
+screen is for the screens worker.
+
+## Live steps, in order (the whole phase so far; Karlos's OK for each)
+
+1. Apply the migrations through the Supabase CLI or MCP, in this order, each checked against the repo copy first
+   (byte length and MD5 of `git show HEAD:<path>`):
+   - `20261221000000_team_manager_enum.sql`: 627 bytes, MD5 `afe70c4d545e2e1eac32594ae2c70c22`
+   - `20261221000100_teams.sql`: 40269 bytes, MD5 `e45652f4b91d52d9be86d5b2a1cd4368`
+   - `20261221000150_reset_and_own_email_enum.sql`: 750 bytes, MD5 `560d454b0d10e585ceb24d0708c42f67`
+   - `20261221000200_reset_and_own_email.sql`: 37936 bytes, MD5 `ef42739cf3670c4b5f299f2c48494b49`
+   The two enum files must each be applied (and committed) on their own before the file after them.
+2. Deploy `forgot-pin` and `manage-staff` together, straight after step 1 (the old `manage-staff` sends
+   `make_temp_password` with kind `reset`, which the database now refuses; the old `forgot-pin` doesn't know the new
+   actions). `pin-sign-in` too if `_shared/password.ts` changed since its last deploy (only a comment changed here).
+   `forgot-pin` needs `PIN_PEPPER`, which live already has.
+3. Deploy `main` to production (the app's Reset password and the type changes).
+4. Then the screens (Forgot password on the sign-in screen, own email on Profile) in their own PR.
+5. Regenerate nothing on live: `src/data/database.types.ts` is already from these migrations.
+
