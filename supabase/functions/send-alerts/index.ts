@@ -11,9 +11,13 @@
  * { "reminder_task_ids": [...] } from private.send_reminders (pg_cron, in the 5 pm hour at the yard), with the same
  * secret; they are refused outside that hour, and each job is claimed once (public.claim_reminders) before it is sent.
  *
+ * Feedback (Phase 33, 20261220000000_feedback_email.sql): private.push_feedback posts { "feedback_id": <id> } for every
+ * new piece of feedback, with the same secret, and it is emailed to FEEDBACK_EMAIL_TO at once. Nothing about it (id,
+ * words, kind or sender) is ever logged or returned: the reply is the same whatever happened.
+ *
  * Secrets (names only): ALERTS_SECRET (same value as the Vault secret send_alerts_secret), VAPID_PUBLIC_KEY (same as
  * the app's VITE_VAPID_PUBLIC_KEY), VAPID_PRIVATE_KEY; for the emails RESEND_API_KEY, EMAIL_FROM and APP_URL (the map
- * link; the production address when unset). SUPABASE_URL and SUPABASE_SECRET_KEYS or SUPABASE_SERVICE_ROLE_KEY
+ * link; the production address when unset) and FEEDBACK_EMAIL_TO (where feedback goes; unset, none is sent). SUPABASE_URL and SUPABASE_SECRET_KEYS or SUPABASE_SERVICE_ROLE_KEY
  * are provided by Supabase. Deployed with verify_jwt = false (supabase/config.toml): the secret guards it instead.
  * Never logs endpoints, keys, secrets, email addresses or email text.
  */
@@ -24,6 +28,8 @@ import {
   alertFor,
   alertSettings,
   eventSends,
+  feedbackEmail,
+  feedbackFresh,
   isReminderHour,
   nextYardDay,
   parseAlertsRequest,
@@ -275,6 +281,30 @@ async function sendReadyEmail(db: SupabaseClient, entry: AlertEntry, input: Aler
   return sendEmail(to, content)
 }
 
+/**
+ * Emails one new piece of feedback to the owners. Read with the service role; nothing is sent for an unknown id or for
+ * feedback older than yesterday at the yard (a replayed post). Sends nothing until RESEND_API_KEY, EMAIL_FROM and
+ * FEEDBACK_EMAIL_TO are all set. Never logs or returns the id, the words or the sender.
+ */
+async function sendFeedback(feedbackId: string): Promise<void> {
+  const to = Deno.env.get('FEEDBACK_EMAIL_TO')
+  if (!to || !Deno.env.get('RESEND_API_KEY') || !Deno.env.get('EMAIL_FROM')) {
+    console.warn('send-alerts: feedback email off.')
+    return
+  }
+  const db = service()
+  const row = check(await db.from('feedback').select('body, kind, staff_id, created_on').eq('id', feedbackId).maybeSingle()) as Row | null
+  if (!row || !feedbackFresh(String(row.created_on), new Date())) return
+  let sender: string | null = null
+  if (row.staff_id) {
+    const s = check(await db.from('staff').select('name, role').eq('id', row.staff_id).maybeSingle()) as Row | null
+    sender = s ? (s.role === 'admin' ? `${s.name} (KP)` : String(s.name)) : 'Someone'
+  }
+  if (!(await sendEmail(to, feedbackEmail((row.kind as string | null) ?? null, String(row.body), sender, appUrl())))) {
+    console.error('send-alerts: a feedback email did not go.')
+  }
+}
+
 /** Sends each person's push to every device they turned alerts on for. Returns how many went. */
 async function pushTo(db: SupabaseClient, outgoing: Push[]): Promise<number> {
   if (!outgoing.length) return 0
@@ -305,11 +335,21 @@ Deno.serve(async (req) => {
   try {
     asked = parseAlertsRequest(await req.json())
   } catch {
-    return json({ error: 'Send JSON: { "log_id": <id> } or { "reminder_task_ids": [<job id>, ...] }.' }, 400)
+    return json({ error: 'Send JSON: { "log_id": <id> }, { "reminder_task_ids": [<job id>, ...] } or { "feedback_id": <id> }.' }, 400)
   }
   if ('error' in asked) return json({ error: asked.error }, 400)
   // A replayed reminder post outside the 5 pm hour is refused; inside it, claim_reminders sends each job once at most.
   if ('taskIds' in asked && !isReminderHour(new Date())) return json({ error: 'Reminders go out at 5 pm at the yard.' }, 409)
+
+  if ('feedbackId' in asked) {
+    // The same reply whatever happened, and no error text: nothing that could tie a person to a piece of feedback.
+    try {
+      await sendFeedback(asked.feedbackId)
+    } catch {
+      console.error('send-alerts: a feedback email failed.')
+    }
+    return json({ ok: true })
+  }
 
   try {
     return json('taskIds' in asked ? await sendReminders(asked.taskIds) : await sendAlerts(asked.logId))

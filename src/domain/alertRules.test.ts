@@ -9,6 +9,8 @@ import {
   alertSwitches,
   entryId,
   eventSends,
+  feedbackEmail,
+  feedbackFresh,
   isReminderHour,
   nextYardDay,
   reminderSends,
@@ -458,6 +460,17 @@ describe('parseAlertsRequest: what send-alerts is asked to do', () => {
     for (const bad of [[], ['not-a-uuid'], [id, 7], `${id}`, null, Array(101).fill(id)])
       expect(parseAlertsRequest({ reminder_task_ids: bad })).toHaveProperty('error')
   })
+
+  it('a new piece of feedback, by its id only', () => {
+    expect(parseAlertsRequest({ feedback_id: id.toUpperCase() })).toEqual({ feedbackId: id })
+    for (const bad of [{ feedback_id: 'not-a-uuid' }, { feedback_id: 7 }, { feedback_id: null }, { feedback_id: [id] }])
+      expect(parseAlertsRequest(bad)).toHaveProperty('error')
+  })
+
+  it('refuses feedback_id with anything else', () => {
+    for (const other of [{ log_id: 42 }, { reminder_task_ids: [id] }, { body: 'x' }])
+      expect(parseAlertsRequest({ feedback_id: id, ...other })).toHaveProperty('error')
+  })
 })
 
 describe('isReminderHour: send-alerts takes reminders only in the 5 pm hour at the yard', () => {
@@ -577,6 +590,46 @@ describe('alertEmail: the new-job and reminder emails', () => {
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;')
     expect(html).toContain('O&#39;Red')
+  })
+})
+
+describe('feedbackEmail: every piece of feedback, emailed to the owners at once', () => {
+  it('names the kind in the subject, then the kind, the words and the sender', () => {
+    const email = feedbackEmail('bug', 'The map is slow', 'Rosie', 'https://ottobay.vercel.app/')
+    expect(email.subject).toBe('Ottobay feedback: Bug')
+    expect(email.text).toBe('Kind: Bug\n\nThe map is slow\n\nFrom: Rosie\n\nOpen Ottobay: https://ottobay.vercel.app/feedback/inbox\n')
+    expect(email.html).toContain('href="https://ottobay.vercel.app/feedback/inbox"')
+  })
+
+  it('a plain subject and no kind line when none was picked', () => {
+    const email = feedbackEmail(null, 'Nice', 'Rosie', 'https://x.test')
+    expect(email.subject).toBe('Ottobay feedback')
+    expect(email.text).not.toContain('Kind:')
+  })
+
+  it('anonymous feedback says Anonymous, never a name', () => {
+    expect(feedbackEmail('idea', 'Hidden', null, 'https://x.test').text).toContain('From: Anonymous')
+  })
+
+  it('never puts the words in the subject, and escapes everything in the HTML', () => {
+    const words = '<script>alert(1)</script> & "quoted"'
+    const email = feedbackEmail('like', words, "O'Red", 'https://x.test')
+    expect(email.subject).not.toContain('script')
+    expect(email.html).not.toContain('<script>')
+    expect(email.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quoted&quot;')
+    expect(email.html).toContain('O&#39;Red')
+    expect(email.text + email.html).not.toMatch(/\u2014|Groomers Bay/)
+  })
+})
+
+describe('feedbackFresh: a replayed post never emails old feedback', () => {
+  it('today and yesterday at the yard are fresh; the day before is not (yard midnight, not UTC)', () => {
+    const now = new Date('2026-11-24T11:30:00Z') // 12:30 am on the 25th in NZ
+    expect(feedbackFresh('2026-11-25', now)).toBe(true)
+    expect(feedbackFresh('2026-11-24', now)).toBe(true)
+    expect(feedbackFresh('2026-11-23', now)).toBe(false)
+    expect(feedbackFresh('2026-03-01', new Date('2026-03-01T20:00:00Z'))).toBe(true) // 2 Mar NZ: month boundary
+    expect(feedbackFresh('2026-02-28', new Date('2026-03-01T20:00:00Z'))).toBe(false)
   })
 })
 

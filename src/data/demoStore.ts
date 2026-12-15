@@ -249,15 +249,14 @@ export function createDemoStore(
 
   /**
    * The stored book as the app sees it for `me`: a reader sees all of it, anyone else only their own named feedback.
-   * Anonymous items reach a reader from the yard day after they were sent (advisor default, as in feedback_items).
+   * Anonymous items reach a reader at once (Phase 33, as in feedback_items).
    */
   function feedbackFor(me: Staff, onlyMine: boolean): FeedbackItem[] {
     const state = read()
-    const today = yardDate(now())
     // Feedback keeps "Karlos (KP)" for everyone, as the feedback functions do: staff write to KP there on purpose (Phase 26).
     const name = (id: string) => displayName(state.staff.find((s) => s.id === id) ?? { name: 'Someone', role: 'sales' }, { role: 'admin' })
     const visible = readFeedbackBook().items.filter(
-      (f) => f.staffId === me.id || (readsFeedback(me) && !onlyMine && (f.staffId !== null || f.day < today)),
+      (f) => f.staffId === me.id || (readsFeedback(me) && !onlyMine),
     )
     const items = visible.map((f): FeedbackItem => ({
       id: f.id,
@@ -681,7 +680,7 @@ export function createDemoStore(
 
     async setFeedbackStatus(staffId, feedbackId, status) {
       requireReader(actor(read(), staffId))
-      if (!STATUSES.includes(status)) throw new Error('Pick Received, Working on it or Fixed.')
+      if (!STATUSES.includes(status)) throw new Error('Pick Received, Reviewed or Fixed.')
       const book = readFeedbackBook()
       const target = findFeedback(book, feedbackId)
       writeFeedbackBook({ ...book, items: book.items.map((f) => (f === target ? { ...f, status } : f)) })

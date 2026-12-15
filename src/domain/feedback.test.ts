@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ANONYMOUS_NOTICE, cleanFeedbackText, FEEDBACK_MAX, feedbackProblem, INBOX_ANONYMOUS_NOTE, inboxOrder, SENT_THANKS, SHOP_LIMIT_WORDS, STATUS_WORDS, KIND_WORDS, unseenCount, type FeedbackItem, type FeedbackReply } from './feedback.ts'
+import { ANONYMOUS_NOTICE, cleanFeedbackText, FEEDBACK_MAX, feedbackProblem, inboxOrder, SENT_THANKS, SHOP_LIMIT_WORDS, STATUS_WORDS, KIND_WORDS, unseenCount, type FeedbackItem, type FeedbackReply } from './feedback.ts'
 
 const reply = (over: Partial<FeedbackReply> = {}): FeedbackReply => ({ id: 'r1', body: 'Thanks', at: '2026-11-28T10:00:00Z', seen: false, mine: true, authorName: 'Eyad', ...over })
 const item = (over: Partial<FeedbackItem> = {}): FeedbackItem => ({
@@ -41,13 +41,12 @@ describe('words', () => {
   it('the form, the inbox and the shop limit', () => {
     expect(SENT_THANKS).toBe("Thanks. We've got it. Replies to named feedback show under My feedback on your Profile.")
     expect(ANONYMOUS_NOTICE).toBe(
-      "Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you. The people who run Ottobay's servers could still work out when it was sent and who sent it.",
+      "Anonymous feedback is sent without your name. Karlos and Eyad get it by email straight away, so they will know when it was sent. If few people are using the app at that moment, or your words give you away, they may guess it was you. The people who run Ottobay's servers could still work out who sent it.",
     )
-    expect(INBOX_ANONYMOUS_NOTE).toBe("Anonymous feedback shows here the day after it's sent.")
     expect(SHOP_LIMIT_WORDS).toBe("That's enough anonymous feedback for today. Send it with your name, or try again tomorrow.")
   })
   it('statuses and kinds', () => {
-    expect(STATUS_WORDS).toEqual({ received: 'Received', working: 'Working on it', fixed: 'Fixed' })
+    expect(STATUS_WORDS).toEqual({ received: 'Received', working: 'Reviewed', fixed: 'Fixed' })
     expect(KIND_WORDS).toEqual({ bug: 'Bug', idea: 'Idea', like: 'Like' })
   })
 })

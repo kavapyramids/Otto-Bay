@@ -191,16 +191,11 @@ select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000001', 'select count(*
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000009', 'select public.can_read_feedback()::text'), 'true', 'the admin is a reader');
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select public.can_read_feedback()::text'), 'true', 'a flagged reader is one');
 
--- Advisor default (item 2): anonymous feedback reaches the readers only from the yard day after it was sent.
-select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_items(false) where anonymous'), '0',
-  'a reader doesn''t see today''s anonymous feedback');
-select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_items(false)'),
-  (select count(*)::text from public.feedback where staff_id is not null), 'but sees today''s named feedback at once');
-select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000009', 'select count(*)::text from public.feedback_items(false) where anonymous'), '0',
-  'nor does the admin see today''s anonymous feedback');
-update public.feedback set created_on = created_on - 1 where staff_id is null;
+-- Phase 33: anonymous feedback reaches the readers at once, the same as named feedback (it is emailed at once too).
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_items(false) where anonymous'),
-  (select count(*)::text from public.feedback where staff_id is null), 'and sees yesterday''s anonymous feedback');
+  (select count(*)::text from public.feedback where staff_id is null), 'a reader sees today''s anonymous feedback at once');
+select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_items(false)'),
+  (select count(*)::text from public.feedback), 'and today''s named feedback');
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000009', 'select count(*)::text from public.feedback_items(false)'),
   (select count(*)::text from public.feedback), 'the admin reads all of it, anonymous too');
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005',
@@ -265,7 +260,7 @@ select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009',
   'P0001: Unknown feedback.', 'a reply to feedback that doesn''t exist is refused');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000005',
   format('select public.set_feedback_status(%L, %L)', pg_temp.fid('The map is slow on my phone'), 'working')), 'ok',
-  'the flagged reader sets Working on it');
+  'the flagged reader sets Reviewed (stored as working)');
 select is((select status::text from public.feedback where body = 'The map is slow on my phone'), 'working', 'it is stored');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009',
   format('select public.set_feedback_status(%L, %L)', pg_temp.fid('Sal''s anonymous note'), 'fixed')), 'ok',
@@ -276,10 +271,10 @@ select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009',
   'and back to Received');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009',
   format('select public.set_feedback_status(%L, %L)', pg_temp.fid('Sal''s anonymous note'), 'done')),
-  'P0001: Pick Received, Working on it or Fixed.', 'an unknown status is refused');
+  'P0001: Pick Received, Reviewed or Fixed.', 'an unknown status is refused');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009',
   format('select public.set_feedback_status(%L, null)', pg_temp.fid('Sal''s anonymous note'))),
-  'P0001: Pick Received, Working on it or Fixed.', 'a missing status is refused');
+  'P0001: Pick Received, Reviewed or Fixed.', 'a missing status is refused');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000009',
   format('select public.set_feedback_status(%L, %L)', 'cccccccc-1500-4000-8000-0000000000ff', 'fixed')),
   'P0001: Unknown feedback.', 'a status for feedback that doesn''t exist is refused');
@@ -305,22 +300,15 @@ select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_reply_items(null)'), '0',
   'p_mine null reads like true: a reader gets only replies to their own feedback');
 
--- An anonymous row the readers can't see yet (sent today) is unknown to reply_feedback and set_feedback_status too.
+-- Phase 33: an anonymous row sent today can be marked at once; a reply is still refused.
 select is(pg_temp.send('cccccccc-1500-4000-8000-000000000003', 'Fresh anonymous note', true), 'ok', 'Sal sends one anonymously today');
-select is(pg_temp.try_as(w, format('select public.reply_feedback(%L, %L)', pg_temp.fid('Fresh anonymous note'), 'Thanks')),
-  'P0001: Unknown feedback.', 'a reply to today''s anonymous row is unknown feedback, for the ' || n)
-from (values ('cccccccc-1500-4000-8000-000000000005'::uuid, 'reader'), ('cccccccc-1500-4000-8000-000000000009'::uuid, 'admin')) v (w, n);
-select is(pg_temp.try_as(w, format('select public.set_feedback_status(%L, %L)', pg_temp.fid('Fresh anonymous note'), 'fixed')),
-  'P0001: Unknown feedback.', 'so is setting its status, for the ' || n)
-from (values ('cccccccc-1500-4000-8000-000000000005'::uuid, 'reader'), ('cccccccc-1500-4000-8000-000000000009'::uuid, 'admin')) v (w, n);
-select is((select status::text from public.feedback where body = 'Fresh anonymous note'), 'received', 'and its status is unchanged');
-update public.feedback set created_on = created_on - 1 where body = 'Fresh anonymous note';
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000005',
   format('select public.set_feedback_status(%L, %L)', pg_temp.fid('Fresh anonymous note'), 'working')), 'ok',
-  'from the next yard day the reader sets its status');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000005',
-  format('select public.reply_feedback(%L, %L)', pg_temp.fid('Fresh anonymous note'), 'Thanks')),
-  'P0001: We can''t reply to anonymous feedback.', 'and gets the ordinary anonymous refusal for a reply');
+  'the reader sets its status the same day');
+select is((select status::text from public.feedback where body = 'Fresh anonymous note'), 'working', 'and it is stored');
+select is(pg_temp.try_as(w, format('select public.reply_feedback(%L, %L)', pg_temp.fid('Fresh anonymous note'), 'Thanks')),
+  'P0001: We can''t reply to anonymous feedback.', 'a reply to today''s anonymous row gets the ordinary refusal, for the ' || n)
+from (values ('cccccccc-1500-4000-8000-000000000005'::uuid, 'reader'), ('cccccccc-1500-4000-8000-000000000009'::uuid, 'admin')) v (w, n);
 
 -- A reply you wrote to your own feedback is not new to you.
 select is(pg_temp.send('cccccccc-1500-4000-8000-000000000005', 'Ed''s named note', false), 'ok', 'the reader sends one with his name');
@@ -556,8 +544,8 @@ select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000001',
   $$select public.set_staff_active('cccccccc-1500-4000-8000-000000000005', true)$$), 'ok', 'RJ turns it back on');
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select public.can_read_feedback()::text'), 'true', 'a reader again');
 select is(pg_temp.val_as('cccccccc-1500-4000-8000-000000000005', 'select count(*)::text from public.feedback_items(false)'),
-  (select count(*)::text from public.feedback where staff_id is not null or created_on < private.yard_today()),
-  'who reads everything again (but today''s anonymous rows)');
+  (select count(*)::text from public.feedback),
+  'who reads everything again');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000005',
   format('select public.reply_feedback(%L, %L)', pg_temp.fid('The map is slow on my phone'), 'Back again')), 'ok', 'replies again');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000005',
@@ -608,6 +596,36 @@ select ok(not pg_temp.strips(97), 'an ordinary letter is kept');
 select is(private.clean_feedback_text(E'\u200B two words \uFEFF'), 'two words', 'a space between words is kept');
 select ok((select prosrc !~ '[^\x01-\x7f]' from pg_proc where oid = 'private.clean_feedback_text(text)'::regprocedure),
   'the stored function body is pure ASCII');
+
+-- Phase 33: every send posts only the new row's id to send-alerts, which emails it (private.push_feedback) -----------
+select vault.create_secret('http://127.0.0.1:9/send-alerts', 'send_alerts_url')
+where not exists (select 1 from vault.secrets where name = 'send_alerts_url');
+select vault.create_secret('test-only-not-a-secret', 'send_alerts_secret')
+where not exists (select 1 from vault.secrets where name = 'send_alerts_secret');
+create temp table fb_mark as select coalesce(max(id), 0) as at from net.http_request_queue;
+create function pg_temp.fb_posts() returns text language sql as $$
+  select coalesce(string_agg(convert_from(body, 'utf8'), ' | ' order by id), '') from net.http_request_queue where id > (select at from fb_mark);
+$$;
+update private.feedback_anonymous_sends set n = 0;
+select is(pg_temp.send('cccccccc-1500-4000-8000-000000000007', 'Email me named', false), 'ok', 'a named send');
+select is(pg_temp.fb_posts(), jsonb_build_object('feedback_id', pg_temp.fid('Email me named'))::text,
+  'queues exactly one post whose body is only the new row''s id');
+update fb_mark set at = (select coalesce(max(id), 0) from net.http_request_queue);
+select is(pg_temp.send('cccccccc-1500-4000-8000-000000000007', 'Email me anonymous', true), 'ok', 'an anonymous send');
+select is(pg_temp.fb_posts(), jsonb_build_object('feedback_id', pg_temp.fid('Email me anonymous'))::text,
+  'queues exactly one post with only the id: no words, no sender');
+select is((select headers ->> 'x-alerts-secret' from net.http_request_queue where id > (select at from fb_mark)),
+  (select decrypted_secret from vault.decrypted_secrets where name = 'send_alerts_secret'), 'with the shared secret');
+update fb_mark set at = (select coalesce(max(id), 0) from net.http_request_queue);
+select is(pg_temp.send('cccccccc-1500-4000-8000-000000000007', '   ', false), 'P0001: Write something first.', 'a refused send');
+select is(pg_temp.fb_posts(), '', 'queues nothing');
+delete from vault.secrets where name = 'send_alerts_url';
+select is(pg_temp.send('cccccccc-1500-4000-8000-000000000007', 'No email set up', false), 'ok', 'with no send-alerts address, sending still works');
+select is(pg_temp.fb_posts(), '', 'and posts nothing');
+select ok(not has_function_privilege(r, 'private.push_feedback()', 'execute'), r || ' can''t run push_feedback')
+from unnest(array['anon', 'authenticated', 'service_role']) r;
+select is((select count(*)::int from pg_trigger where tgrelid = 'public.feedback'::regclass and tgname = 'feedback_email' and tgenabled = 'O'), 1,
+  'the email trigger is on public.feedback');
 
 select * from finish();
 rollback;

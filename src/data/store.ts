@@ -266,11 +266,11 @@ export interface DataStore {
   sendFeedback(staffId: string, draft: FeedbackDraft): Promise<void>
   /** The person's own named feedback with its replies, newest first. Anonymous feedback is never listed: nothing ties it to them. */
   myFeedback(staffId: string): Promise<FeedbackItem[]>
-  /** Everything, with its replies, newest first; anonymous feedback from the day after it was sent. Readers only (anyone else would get just their own). */
+  /** Everything, with its replies, newest first; anonymous feedback too, from the moment it is sent. Readers only (anyone else would get just their own). */
   feedbackInbox(staffId: string): Promise<FeedbackItem[]>
   /** A reader replies to named feedback. */
   replyFeedback(staffId: string, feedbackId: string, body: string): Promise<void>
-  /** A reader sets Received, Working on it or Fixed. */
+  /** A reader sets Received, Reviewed (stored as working) or Fixed. */
   setFeedbackStatus(staffId: string, feedbackId: string, status: FeedbackStatus): Promise<void>
   /** The person has looked at My feedback: every reply to their own feedback is now seen (the dot goes). */
   markFeedbackSeen(staffId: string): Promise<void>

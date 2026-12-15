@@ -6,7 +6,7 @@ export type FeedbackStatus = 'received' | 'working' | 'fixed'
 export const KINDS: FeedbackKind[] = ['bug', 'idea', 'like']
 export const STATUSES: FeedbackStatus[] = ['received', 'working', 'fixed']
 export const KIND_WORDS: Record<FeedbackKind, string> = { bug: 'Bug', idea: 'Idea', like: 'Like' }
-export const STATUS_WORDS: Record<FeedbackStatus, string> = { received: 'Received', working: 'Working on it', fixed: 'Fixed' }
+export const STATUS_WORDS: Record<FeedbackStatus, string> = { received: 'Received', working: 'Reviewed', fixed: 'Fixed' }
 
 /** Same limits as the database: text of 1 to 1000 characters after cleaning, 10 named sends a person a yard day, 50 anonymous sends a yard day for the whole shop. */
 export const FEEDBACK_MAX = 1000
@@ -17,10 +17,9 @@ const FEEDBACK_MAX_BYTES = 16_000
 export const DAILY_LIMIT_WORDS = "That's 10 for today. You can send more tomorrow."
 export const SHOP_LIMIT_WORDS = "That's enough anonymous feedback for today. Send it with your name, or try again tomorrow."
 export const ANONYMOUS_NOTICE =
-  "Anonymous feedback is saved without your name or the time, only the day. We can't reply to it, but we'll still read it and fix it. If very few people used the app that day, or your words give you away, people may still guess it was you. The people who run Ottobay's servers could still work out when it was sent and who sent it."
+  "Anonymous feedback is sent without your name. Karlos and Eyad get it by email straight away, so they will know when it was sent. If few people are using the app at that moment, or your words give you away, they may guess it was you. The people who run Ottobay's servers could still work out who sent it."
 /** One confirmation for both kinds of send, so the next person at a shared iPad can't tell which it was. */
 export const SENT_THANKS = "Thanks. We've got it. Replies to named feedback show under My feedback on your Profile."
-export const INBOX_ANONYMOUS_NOTE = "Anonymous feedback shows here the day after it's sent."
 
 /** Spaces and characters with nothing to see (zero-width, joiners, the byte order mark, blank fillers). Same list as private.clean_feedback_text. */
 const BLANK = '[\\s\\u00A0\\u00AD\\u034F\\u115F\\u1160\\u1680\\u180E\\u2000-\\u200F\\u2028-\\u202F\\u205F-\\u2064\\u2066-\\u206F\\u2800\\u3000\\u3164\\uFEFF\\uFFA0]'

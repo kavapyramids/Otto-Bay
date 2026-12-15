@@ -4,7 +4,7 @@ import { dayLabel } from '../domain/calendar.ts'
 
 const CHIP = 'inline-flex items-center rounded-full border px-2 text-sm font-semibold'
 
-/** Received, Working on it or Fixed. Always the word, never colour alone. */
+/** Received, Reviewed or Fixed. Always the word, never colour alone. */
 export function StatusChip({ status }: { status: FeedbackItem['status'] }) {
   const tone = status === 'fixed' ? 'border-free text-free' : status === 'working' ? 'border-brand text-brand-text' : 'border-line text-ink-muted'
   return <span className={`${CHIP} ${tone}`}>{STATUS_WORDS[status]}</span>

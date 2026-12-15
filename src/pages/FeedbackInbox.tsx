@@ -4,7 +4,7 @@ import { KindChip, ReplyList, StatusChip } from '../components/FeedbackBits.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN, segment } from '../components/buttons.ts'
 import { dayLabel } from '../domain/calendar.ts'
-import { feedbackProblem, INBOX_ANONYMOUS_NOTE, inboxOrder, STATUSES, STATUS_WORDS, type FeedbackItem, type FeedbackStatus } from '../domain/feedback.ts'
+import { feedbackProblem, inboxOrder, STATUSES, STATUS_WORDS, type FeedbackItem, type FeedbackStatus } from '../domain/feedback.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 
@@ -62,7 +62,6 @@ function Inbox() {
   return (
     <div className="mx-auto max-w-2xl space-y-4">
       <PageHead title="Feedback inbox" note="Named feedback you can reply to. Anonymous feedback you can only read and mark." />
-      <p className="text-sm text-ink-muted">{INBOX_ANONYMOUS_NOTE}</p>
       <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
         {FILTERS.map((f) => (
           <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)} className={`${segment(filter === f, true)} px-3`}>

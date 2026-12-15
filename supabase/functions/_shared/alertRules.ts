@@ -327,6 +327,15 @@ export function nextYardDay(now: Date): string {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
 }
 
+/**
+ * Phase 33: feedback sent on this yard day or the one before is still emailed; an older row is a replayed post and is
+ * not (feedback keeps only its day, created_on, so the day is the only age there is).
+ */
+export function feedbackFresh(createdOn: string, now: Date): boolean {
+  const [y, m, d] = yardDate(now).split('-').map(Number)
+  return createdOn >= new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10)
+}
+
 export interface Reminder {
   staff: AlertStaff
   /** One line a job: "Groom car GBA202, from Rosie" for the groomer, "..., for Eyad" for the person who asked. */
@@ -367,8 +376,13 @@ export const MAX_REMINDER_JOBS = 100
  * What a send-alerts request asks for, or an error to send back: one task_log row (the push trigger) or the day-before
  * reminders for these jobs (private.send_reminders). The shared secret is checked before this.
  */
-export function parseAlertsRequest(body: unknown): { logId: number } | { taskIds: string[] } | { error: string } {
+export function parseAlertsRequest(body: unknown): { logId: number } | { taskIds: string[] } | { feedbackId: string } | { error: string } {
   const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
+  if ('feedback_id' in b) {
+    const id = b.feedback_id
+    if (Object.keys(b).length !== 1) return { error: 'Send feedback_id on its own.' }
+    return typeof id === 'string' && UUID.test(id) ? { feedbackId: id.toLowerCase() } : { error: 'feedback_id must be a feedback id.' }
+  }
   if ('reminder_task_ids' in b && 'log_id' in b) return { error: 'Send log_id or reminder_task_ids, not both.' }
   if ('reminder_task_ids' in b) {
     const ids = b.reminder_task_ids
@@ -377,6 +391,23 @@ export function parseAlertsRequest(body: unknown): { logId: number } | { taskIds
   }
   const logId = Number(b.log_id)
   return Number.isSafeInteger(logId) && logId > 0 ? { logId } : { error: 'log_id must be a task_log id.' }
+}
+
+const FEEDBACK_KINDS: Record<string, string> = { bug: 'Bug', idea: 'Idea', like: 'Like' }
+
+/**
+ * The feedback email to the owners (Phase 33): the kind in the subject (never the words), then the kind, the words and
+ * who sent it ("Anonymous" when nobody is named), and a link to the inbox. No reply-to.
+ */
+export function feedbackEmail(kind: string | null, body: string, sender: string | null, appUrl: string): { subject: string; text: string; html: string } {
+  const word = kind ? FEEDBACK_KINDS[kind] : undefined
+  const lines = [...(word ? [`Kind: ${word}`] : []), body, `From: ${sender ?? 'Anonymous'}`]
+  const link = `${appUrl.replace(/\/+$/, '')}/feedback/inbox`
+  return {
+    subject: word ? `Ottobay feedback: ${word}` : 'Ottobay feedback',
+    text: `${lines.join('\n\n')}\n\nOpen Ottobay: ${link}\n`,
+    html: `${lines.map((l) => `<p style="white-space:pre-wrap">${escapeHtml(l)}</p>`).join('')}<p><a href="${escapeHtml(link)}">Open Ottobay</a></p>`,
+  }
 }
 
 /** The new-job and reminder emails: the alert's lines, then a link to the page (`path`, e.g. '/groomer'). */

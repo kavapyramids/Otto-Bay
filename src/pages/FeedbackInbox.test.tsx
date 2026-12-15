@@ -54,9 +54,9 @@ describe('the feedback inbox', () => {
     show('karlos', store)
     const user = userEvent.setup()
     const anon = (await screen.findByRole('heading', { name: 'Anonymous' })).closest('li')!
-    await user.click(within(anon).getByRole('button', { name: 'Working on it' }))
+    await user.click(within(anon).getByRole('button', { name: 'Reviewed' }))
     await waitFor(async () => expect((await store.feedbackInbox('karlos')).find((i) => i.anonymous)!.status).toBe('working'))
-    expect(within(anon).getByRole('button', { name: 'Working on it' }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(anon).getByRole('button', { name: 'Reviewed' }).getAttribute('aria-pressed')).toBe('true')
   })
 
   it('filters by status and has an empty state in the yard voice', async () => {
@@ -83,17 +83,12 @@ describe('the feedback inbox', () => {
 })
 
 describe('the inbox and anonymous timing', () => {
-  it('shows anonymous feedback only from the next yard day, and says so', async () => {
+  it('shows anonymous feedback at once, with no note about waiting a day', async () => {
     const store = await seeded()
-    clock = new Date('2026-11-24T23:59:00+13:00')
-    show('karlos', store)
-    await screen.findByRole('heading', { name: 'Rosie' })
-    expect(screen.queryByRole('heading', { name: 'Anonymous' })).toBeNull()
-    expect(screen.getByText("Anonymous feedback shows here the day after it's sent.")).toBeTruthy()
-    cleanup()
-    clock = new Date('2026-11-25T00:00:00+13:00')
+    clock = new Date('2026-11-24T10:01:00+13:00')
     show('karlos', store)
     expect(await screen.findByRole('heading', { name: 'Anonymous' })).toBeTruthy()
+    expect(screen.queryByText(/the day after/)).toBeNull()
   })
 })
 
