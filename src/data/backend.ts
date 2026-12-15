@@ -158,7 +158,7 @@ export const NOT_IN_DEMO = "That isn't available in the demo."
 export const CODE_SENT = `If that work email is set up, we've sent an ${CODE_LENGTH}-number code. It lasts ${CODE_MINUTES} minutes.`
 /** Until the email service is set up. Says nothing about any person. */
 export const CODE_NOT_SET_UP = "Sign-in codes by email aren't set up yet. Sign in with your PIN, or ask Tracy or RJ."
-export { CODE_LENGTH, CODE_WRONG }
+export { CODE_LENGTH, CODE_MINUTES, CODE_WRONG }
 
 export interface Backend {
   source: DataSource
