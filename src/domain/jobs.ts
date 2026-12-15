@@ -25,6 +25,7 @@ export type JobFieldsDraft = Partial<{ [K in keyof JobFields]: string | null }>
 export const jobKind = (type: TaskType): string => (type === 'Groom car' ? 'Groom' : type)
 
 const isOpen = (t: Task) => t.status === 'queued' || t.status === 'in_progress'
+// eslint-disable-next-line no-control-regex -- matching control characters is the point (as yards.ts)
 const blank = (s: string | null | undefined): string | null => s?.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() || null
 const fail = (words: string): never => {
   throw new Error(words)
