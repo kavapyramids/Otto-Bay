@@ -457,7 +457,7 @@ isOneToOne: false
             }[]
                            },
 "email_change_request":
-{ Args: { "p_code_hash": string,"p_email_hash": string,"p_ip_hash": string,"p_ip_unknown": boolean,"p_new_email": string,"p_secret": string,"p_staff": string }; Returns: {
+{ Args: { "p_code_hash": string,"p_email_hash": string,"p_ip_hash": string,"p_ip_unknown": boolean,"p_new_email": string,"p_secret": string,"p_session": string,"p_staff": string }; Returns: {
               "alarm": boolean,"email": string,"outcome": string
             }[]
                            },
@@ -476,9 +476,6 @@ isOneToOne: false
                            },
 "finish_task":
 { Args: { "p_flagged"?: boolean,"p_note"?: string,"p_task": string }; Returns: undefined
-                           },
-"issue_setup_code":
-{ Args: { "p_code_hash": string,"p_staff": string }; Returns: undefined
                            },
 "issue_temp_password":
 { Args: { "p_email": string,"p_email_hash": string,"p_reissue": boolean,"p_secret": string,"p_staff": string }; Returns: string
@@ -533,16 +530,6 @@ isOneToOne: false
                            },
 "pin_in_use":
 { Args: { "p_password": string,"p_pin": string }; Returns: boolean
-                           },
-"pin_reset_request":
-{ Args: { "p_email": string,"p_email_hash": string,"p_ip_hash": string,"p_ip_unknown": boolean,"p_token_hash": string }; Returns: {
-              "alarm": boolean,"email": string,"outcome": string
-            }[]
-                           },
-"pin_reset_use":
-{ Args: { "p_ip_hash": string,"p_ip_unknown": boolean,"p_new_password": string,"p_new_pin": string,"p_token_hash": string }; Returns: {
-              "outcome": string,"staff_id": string
-            }[]
                            },
 "pin_sign_in":
 { Args: { "p_email"?: string,"p_email_hash"?: string,"p_ip_hash": string,"p_ip_unknown": boolean,"p_legacy_pin": string,"p_password": string }; Returns: {
