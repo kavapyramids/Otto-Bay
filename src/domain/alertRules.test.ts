@@ -487,7 +487,7 @@ describe('alert switches: which kind each alert is, and the stored switches', ()
     ])
     // The admin login has no work email: Phone only.
     expect(rows('admin')).toEqual(rows('manager').map((r) => r.replace(/\|[^|]+$/, '|-')))
-    expect(alertRows('groomer').map((r) => r.help)).toEqual(['A job sent to you or to anyone in your team', 'Only the cars you moved', "The evening before, tomorrow's jobs"])
+    expect(alertRows('groomer').map((r) => r.help)).toEqual(['A job sent to you or to any groomer', 'Only the cars you moved', "The evening before, tomorrow's jobs"])
     expect(alertRows('gm').map((r) => r.help)).toEqual([null, 'A car finished its groom', 'Any car, moved by anyone', "The evening before, tomorrow's jobs", null])
   })
 })

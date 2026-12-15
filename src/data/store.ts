@@ -4,6 +4,7 @@ import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
 import type { CarNote } from '../domain/carNotes.ts'
+import type { DepartmentCount } from '../domain/departments.ts'
 import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { AlertSetting, AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { TempKind } from '../../supabase/functions/manage-staff/logic.ts'
@@ -283,7 +284,7 @@ export interface DataStore {
   addStaff(staffId: string, draft: NewStaff): Promise<{ state: AppState; notice: string | null }>
   /** Tracy or RJ rename someone or change their role. */
   updateStaff(staffId: string, targetId: string, draft: StaffDraft): Promise<AppState>
-  /** Tracy, RJ or the admin put a sales person or team manager in a team, or (null) clear a sales person's (public.set_staff_team). */
+  /** Tracy, RJ or the admin put a groomer, sales person or department manager in a department, or (null) clear it (public.set_staff_team). */
   setStaffTeam(staffId: string, targetId: string, team: Team | null): Promise<AppState>
   /** Tracy or RJ turn a login off (no sign-in, history stays) or back on. Hiding a groomer moves their queued jobs to Any groomer. */
   setStaffActive(staffId: string, targetId: string, active: boolean): Promise<AppState>
@@ -344,6 +345,12 @@ export interface DataStore {
   sendFeedback(staffId: string, draft: FeedbackDraft): Promise<void>
   /** The person's own named feedback with its replies, newest first. Anonymous feedback is never listed: nothing ties it to them. */
   myFeedback(staffId: string): Promise<FeedbackItem[]>
+  /**
+   * Phase 36, the Reports table: jobs sent between yard days from and to ('YYYY-MM-DD', both included), cancelled ones
+   * left out, counted by sending and receiving department (public.department_report; domain/departments.ts). Tracy, RJ
+   * and the admin only, as Reports.
+   */
+  departmentReport(staffId: string, from: string, to: string): Promise<DepartmentCount[]>
   /** Everything, with its replies, newest first; anonymous feedback too, from the moment it is sent. Readers only (anyone else would get just their own). */
   feedbackInbox(staffId: string): Promise<FeedbackItem[]>
   /** A reader replies to named feedback. */

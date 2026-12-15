@@ -6,7 +6,8 @@ import { ADDED_COLOURS_MAX, canBringBack, carKey, cleanColourName, COLOUR_LIST_F
 import { PICKED_UP_KEEP_DAYS, carLabel } from '../domain/cars.ts'
 import { columnsProblem } from '../domain/carsTable.ts'
 import { PAINT } from '../lib/paint.ts'
-import { displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, manages, setTeamProblem, teamAfterRoleChange, teamProblem, canEditYards, canSetCarFlag, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { departmentRangeProblem, departmentReport } from '../domain/departments.ts'
+import { addDepartmentProblem, displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, manages, setTeamProblem, teamAfterRoleChange, teamProblem, canEditYards, canSetCarFlag, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
@@ -170,9 +171,12 @@ export function createDemoStore(
     if (raw) {
       try {
         const state = JSON.parse(raw) as AppState
-        // Demo data saved before Phase 14 has no booked day: a missing one reads as null (ready now).
-        if (Array.isArray(state.tasks) && Array.isArray(state.staff))
-          return withAdminOnlyIfAsked(normaliseCars({ ...state, tasks: state.tasks.map((t) => ({ ...t, scheduledFor: t.scheduledFor ?? null })), photos }))
+        // Demo data saved before Phase 14 has no booked day: a missing one reads as null (ready now). Before Phase 36
+        // groomers were in the Groomers team, which is gone: they have no department, as the migration leaves them.
+        if (Array.isArray(state.tasks) && Array.isArray(state.staff)) {
+          const staff = state.staff.map((s) => (s.team === 'groomers' ? { ...s, team: null } : s))
+          return withAdminOnlyIfAsked(normaliseCars({ ...state, staff, tasks: state.tasks.map((t) => ({ ...t, scheduledFor: t.scheduledFor ?? null })), photos }))
+        }
       } catch {
         // Deliberate: unreadable demo data falls back to the seed, the same as pressing reset.
       }
@@ -248,8 +252,8 @@ export function createDemoStore(
   }
 
   const withRole = (draft: StaffDraft) => ({ name: draft.name.trim(), role: draft.role, rank: rankForRole(draft.role) })
-  /** A groomer is in the groomers team and the roles with no team have none (the database's trigger); sales and team managers keep what they're given. */
-  const teamFor = (role: Staff['role'], team: Staff['team']): Staff['team'] => (role === 'groomer' ? 'groomers' : role === 'sales' || role === 'team_manager' ? (team ?? null) : null)
+  /** Groomers, sales people and department managers keep the department they're given; the other roles have none (the database's trigger). */
+  const teamFor = (role: Staff['role'], team: Staff['team']): Staff['team'] => (role === 'groomer' || role === 'sales' || role === 'team_manager' ? (team ?? null) : null)
 
   function allow(ok: boolean): void {
     if (!ok) throw new Error('You are not allowed to do that.')
@@ -452,6 +456,7 @@ export function createDemoStore(
         scheduledFor: draft.scheduledFor ?? null,
         ...fields,
         statusBefore: null,
+        senderTeam: actor(state, staffId).team ?? null,
       }
       const placed = placeRequest(state.tasks, state.staff, task, choice, now())
       if (placed.outcome === 'self') return { state: write(withLog(state, staffId, 'sorted_myself', { taskId: null, rego })), taskId: null }
@@ -766,6 +771,10 @@ export function createDemoStore(
       const email = draft.email.trim().toLowerCase()
       refuse(email ? workEmailProblem(email) : ADD_NEEDS_EMAIL)
       if (Object.values(readEmails()).some((p) => p.workEmail === email)) throw new Error('Someone else already has that email.')
+      // As add_staff: the staff rules first, then a department manager adds into their own department only.
+      const me = actor(read(), staffId)
+      refuse(staffChangeProblem(me, null, { role: draft.role, active: true }, read()))
+      refuse(addDepartmentProblem(me, draft.team))
       refuse(teamProblem(draft.role, draft.team))
       const person: Staff = { id: crypto.randomUUID(), ...withRole(draft), shiftStatus: 'on_shift', active: true, team: teamFor(draft.role, draft.team) }
       const state = changeStaff(staffId, null, person, 'staff_added')
@@ -779,7 +788,7 @@ export function createDemoStore(
       refuse(staffNameProblem(draft.name))
       const target = findStaff(read(), targetId)
       const team = teamAfterRoleChange(target, draft.role)
-      // As update_staff: a rename keeps the role and team; a role change needs a team that fits (a team manager needs new or used cars).
+      // As update_staff: a rename keeps the role and department; a role change needs a department that fits (a department manager needs one).
       if (draft.role !== target.role) refuse(teamProblem(draft.role, team))
       return changeStaff(staffId, target, { ...target, ...withRole(draft), team }, 'staff_changed')
     },
@@ -931,6 +940,13 @@ export function createDemoStore(
         replies: [],
       }
       writeFeedbackBook({ items: [...book.items, item] })
+    },
+
+    async departmentReport(staffId, from, to) {
+      const state = read()
+      allow(can(actor(state, staffId), 'viewReports'))
+      refuse(departmentRangeProblem(from, to))
+      return departmentReport(state.tasks, state.staff, from, to)
     },
 
     async myFeedback(staffId) {

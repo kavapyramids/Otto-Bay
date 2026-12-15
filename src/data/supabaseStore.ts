@@ -435,6 +435,10 @@ export function createSupabaseStore(db: Db): DataStore {
     },
 
     myFeedback: () => readFeedback(true),
+    async departmentReport(_staffId, from, to) {
+      const rows = check(await db.rpc('department_report', { p_from: from, p_to: to })) ?? []
+      return rows.map((r) => ({ senderTeam: r.sender_team, receiverTeam: r.receiver_team, jobs: r.jobs }))
+    },
     feedbackInbox: () => readFeedback(false),
 
     async replyFeedback(_staffId, feedbackId, body) {

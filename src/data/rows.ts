@@ -125,6 +125,7 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   backToYard: r.back_to_yard ?? null,
   backToPlace: r.back_to_place ?? null,
   statusBefore: (r.status_before ?? null) as CarStatus | null,
+  senderTeam: r.sender_team ?? null,
 })
 
 /** One layout history entry. The snapshots are made by the database (private.yard_snapshot) in LayoutSnapshot's shape. */

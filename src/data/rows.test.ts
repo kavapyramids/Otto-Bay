@@ -52,6 +52,7 @@ describe('database rows to app shapes', () => {
         back_to_yard: null,
         back_to_place: null,
         status_before: null,
+        sender_team: 'used_cars' as const,
       }),
     ).toEqual({
       id: 'a1',
@@ -80,6 +81,7 @@ describe('database rows to app shapes', () => {
       backToYard: null,
       backToPlace: null,
       statusBefore: null,
+      senderTeam: 'used_cars',
     })
   })
 
@@ -246,7 +248,7 @@ describe('booked day (Phase 14)', () => {
     id: 'a1', type: 'Other' as const, details: '', rego: null, priority: null, start_by: null, done_by: null, created_by: 'u1',
     created_at: '2026-11-24T01:00:00+00:00', status: 'queued' as const, started_at: null, finished_at: null, finish_note: null,
     flagged: false, edited_at: null, assigned_to: null, team: 'groomers' as const, fuel: null, work: null, move_to_yard: null,
-    move_to_place: null, back_rego: null, back_to_yard: null, back_to_place: null, status_before: null,
+    move_to_place: null, back_rego: null, back_to_yard: null, back_to_place: null, status_before: null, sender_team: null,
   }
 
   it('reads scheduled_for as scheduledFor', () => {

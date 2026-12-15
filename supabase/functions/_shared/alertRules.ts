@@ -268,7 +268,7 @@ export function alertRows(role: string): AlertRow[] {
     ? row('car_moved', 'A car was moved to a bay', 'Any car, moved by anyone', 'email_car_moved')
     : row('car_moved', 'A car I moved', 'Only the cars you moved', 'email_car_moved')
   const reminders = row('reminders', 'Day-before reminder', "The evening before, tomorrow's jobs", 'email_reminders')
-  if (role === 'groomer') return [row('new_job', 'New job for me', 'A job sent to you or to anyone in your team', 'email_new_job'), moved, reminders]
+  if (role === 'groomer') return [row('new_job', 'New job for me', 'A job sent to you or to any groomer', 'email_new_job'), moved, reminders]
   const asker = [row('my_requests', 'A job I asked for is done', null, 'email_my_requests'), row('car_ready', 'Car is ready', 'A car finished its groom', 'email_ready'), moved, reminders]
   return boss ? [...asker, row('flagged', 'A job is flagged', null, 'email_flagged')] : asker
 }

@@ -117,19 +117,20 @@ export function canCancel(staff: Staff, task: Task): boolean {
 /** Tracy (manager), RJ (GM) and the admin reach the Staff page; so does a team manager (Phase 34), for their own team only. */
 export const canManageStaff = (staff: Staff): boolean => isBoss(staff) || staff.role === 'team_manager'
 
-/** The words when a team manager acts on someone outside their own team (or themselves). Same as the database. */
-export const OWN_TEAM_PROBLEM = 'You can only change people in your own team.'
+/** The words when a department manager acts on someone outside their own department (or themselves). Same as the database. */
+export const OWN_TEAM_PROBLEM = 'You can only change people in your own department.'
 
 /**
  * Who may act on whom (Phase 34): the same answer as private.manages in the database. Nobody manages the admin; the GM and
- * the admin manage everyone else; a branch manager manages groomers, sales people and team managers; a team manager manages
- * only the sales people in their own team, never themselves. Anyone else, or a team manager with no team, manages nobody.
+ * the admin manage everyone else; a branch manager manages groomers, sales people and team managers; a department manager
+ * (role team_manager) manages the groomers and sales people in their own department (Phase 36), never themselves. Anyone
+ * else manages nobody.
  */
 export function manages(me: Staff, target: Staff): boolean {
   if (target.role === 'admin') return false
   if (me.role === 'gm' || me.role === 'admin') return true
   if (me.role === 'manager') return target.role === 'groomer' || target.role === 'sales' || target.role === 'team_manager'
-  if (me.role === 'team_manager') return target.role === 'sales' && me.team != null && target.team === me.team && target.id !== me.id
+  if (me.role === 'team_manager') return (target.role === 'sales' || target.role === 'groomer') && me.team != null && target.team === me.team && target.id !== me.id
   return false
 }
 
@@ -152,23 +153,38 @@ const outranks = (me: Staff, role: Role): boolean => role !== 'admin' && (me.rol
 export const canActOn = (me: Staff, target: Staff): boolean =>
   canManageStaff(me) && !isAdmin(target) && (target.id === me.id ? isBoss(me) : manages(me, target))
 
-/** The roles `me` can give, lowest first, plus the role the person already has (keeping it is no change). Never admin. A team manager gives none. */
+/**
+ * The roles `me` can give, lowest first, plus the role the person already has (keeping it is no change). Never admin. A
+ * department manager gives no role change, but adds a groomer or a sales person (Phase 36).
+ */
 export function rolesToGive(me: Staff, current?: Role): Role[] {
-  return (['groomer', 'sales', 'team_manager', 'manager', 'gm'] as const).filter((r) => (isBoss(me) && outranks(me, r)) || r === current)
+  const adds = me.role === 'team_manager' && current === undefined
+  return (['groomer', 'sales', 'team_manager', 'manager', 'gm'] as const).filter(
+    (r) => (isBoss(me) && outranks(me, r)) || r === current || (adds && (r === 'groomer' || r === 'sales')),
+  )
 }
 
-/** Same words as private.check_team in the database: a team has to fit the role. A groomer's own team is filled in, so none is fine. */
+/** The roles that have a department (Phase 36): groomers, sales people and department managers. */
+const hasDepartment = (role: Role): boolean => role === 'groomer' || role === 'sales' || role === 'team_manager'
+
+/**
+ * Same words as private.check_team in the database (Phase 36): there is no Groomers department; a department manager needs
+ * one of the three; groomers and sales people have one or none; nobody else has one.
+ */
 export function teamProblem(role: Role, team: Team | null | undefined): string | null {
   const t = team ?? null
-  if (role === 'team_manager' && t !== 'new_cars' && t !== 'used_cars' && t !== 'service') return 'A team manager needs the new cars, used cars or service department.'
-  if (t === null) return null
-  const fits = role === 'groomer' ? t === 'groomers' : role === 'sales' ? t !== 'groomers' : role === 'team_manager'
-  return fits ? null : "That team doesn't fit their role."
+  if (t === 'groomers') return 'There is no Groomers department any more. Pick New cars, Used cars or Service.'
+  if (role === 'team_manager' && t === null) return 'A department manager needs a department: New cars, Used cars or Service.'
+  return t !== null && !hasDepartment(role) ? "That department doesn't fit their role." : null
 }
 
-/** The team a person has after a role change, as public.update_staff keeps it: sales and team managers keep theirs, everyone else none (groomers get theirs from the trigger). */
+/** The department a person has after a role change, as public.update_staff keeps it: groomers, sales people and department managers keep theirs. */
 export const teamAfterRoleChange = (person: Pick<Staff, 'team'>, role: Role): Team | null =>
-  role === 'groomer' ? 'groomers' : (role === 'sales' || role === 'team_manager') && person.team !== 'groomers' ? (person.team ?? null) : null
+  hasDepartment(role) && person.team !== 'groomers' ? (person.team ?? null) : null
+
+/** A department manager adds people into their own department only (public.add_staff, Phase 36). */
+export const addDepartmentProblem = (me: Staff, team: Team | null | undefined): string | null =>
+  me.role === 'team_manager' && (team ?? null) !== me.team ? 'You can only add people to your own department.' : null
 
 /**
  * Putting someone in a team (public.set_staff_team): the branch manager, GM or admin only, with the Staff page's usual checks,
@@ -178,7 +194,7 @@ export function setTeamProblem(me: Staff, target: Staff, team: Team | null, stat
   if (me.role !== 'manager' && me.role !== 'gm' && me.role !== 'admin') return 'You are not allowed to do that.'
   const rule = staffChangeProblem(me, target, target, state)
   if (rule) return rule
-  if (target.role !== 'sales' && target.role !== 'team_manager') return 'Only sales people and team managers have a team to choose.'
+  if (!hasDepartment(target.role)) return 'Only groomers, sales people and department managers have a department.'
   return teamProblem(target.role, team)
 }
 
@@ -193,22 +209,23 @@ export function staffChangeProblem(
   state: { staff: Staff[]; tasks: Task[] },
 ): string | null {
   const wasActiveGm = target !== null && target.active && target.role === 'gm'
-  const wasActiveGroomer = target !== null && target.active && target.role === 'groomer'
+  const wasActiveWorker = target !== null && target.active && worksJobs(target)
   const others = state.staff.filter((s) => s.active && s.id !== target?.id)
   if (!canManageStaff(me)) return 'You are not allowed to do that.'
   if ((target && isAdmin(target)) || isAdmin(change)) return ADMIN_PROBLEM
   if (me.role === 'team_manager') {
-    // Only renaming and the work email of a sales person in their own team: nobody new, no role change, no turning off or on.
-    if (!target || change.role !== target.role || change.active !== target.active) return 'You are not allowed to do that.'
-    if (!manages(me, target)) return OWN_TEAM_PROBLEM
+    // Phase 36: adds a groomer or sales person (into their own department, which addStaff checks) and looks after their
+    // own department's groomers and sales people, turning off and on included; never a role change.
+    if (target ? change.role !== target.role : change.role !== 'groomer' && change.role !== 'sales') return 'You are not allowed to do that.'
+    if (target && !manages(me, target)) return OWN_TEAM_PROBLEM
   }
-  if ((target && target.id !== me.id && !manages(me, target)) || (change.role !== target?.role && !outranks(me, change.role)))
+  if ((target && target.id !== me.id && !manages(me, target)) || (me.role !== 'team_manager' && change.role !== target?.role && !outranks(me, change.role)))
     return 'Only a general manager can change or appoint managers.'
   if (target?.id === me.id && !change.active) return "You can't turn off your own login."
   if (wasActiveGm && (change.role !== 'gm' || !change.active) && !others.some((s) => s.role === 'gm'))
     return 'There must always be at least one active general manager.'
   const busy = state.tasks.some((t) => t.status === 'in_progress' && t.assignedTo === target?.id)
-  if (wasActiveGroomer && (change.role !== 'groomer' || !change.active) && busy)
+  if (wasActiveWorker && (change.role !== target.role || !change.active) && busy)
     return `${target.name} has a job in progress. Try again once it's finished.`
   return null
 }

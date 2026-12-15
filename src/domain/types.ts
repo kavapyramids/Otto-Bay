@@ -83,6 +83,8 @@ export interface Task {
   backToPlace?: string | null
   /** Groom or Service: the car's status when the job was sent, put back if it is cancelled. Null: nothing to put back. */
   statusBefore?: CarStatus | null
+  /** The sender's department when the job was sent (Phase 36), for the Reports table. Null: none, or a job from before. */
+  senderTeam?: Team | null
 }
 
 export interface Yard {

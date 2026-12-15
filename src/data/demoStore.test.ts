@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
+import { TZDate } from '@date-fns/tz'
+import { format } from 'date-fns'
+import { YARD_TZ } from '../lib/time.ts'
 import sampleSql from '../../supabase/migrations/20261202000000_two_yards.sql?raw'
 import carsSql from '../../supabase/migrations/20261222000100_cars.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
@@ -845,6 +848,44 @@ describe('subscribe', () => {
     stop()
     window.dispatchEvent(new StorageEvent('storage', { key: DEMO_KEY }))
     expect(calls).toBe(1)
+  })
+})
+
+describe('departments (Phase 36)', () => {
+  it('the sample groomers have no department yet, and an old saved Groomers team reads as none', async () => {
+    expect((await store.load()).staff.filter((s) => s.role === 'groomer').map((s) => s.team)).toEqual([null, null])
+    const saved = await store.load()
+    storage.setItem(DEMO_KEY, JSON.stringify({ ...saved, staff: saved.staff.map((s) => (s.role === 'groomer' ? { ...s, team: 'groomers' } : s)) }))
+    expect((await createDemoStore(storage, () => NOW).load()).staff.filter((s) => s.team === 'groomers')).toEqual([])
+  })
+
+  it('Mia (used cars) adds a groomer to her department, and looks after them; never into another department, never a manager', async () => {
+    const mia = createDemoStore(storage, () => NOW, { mia: true })
+    const { state } = await mia.addStaff('mia', { name: 'Gus', role: 'groomer', email: 'gus@example.com', team: 'used_cars' })
+    const gus = state.staff.find((s) => s.name === 'Gus')!
+    expect(gus).toMatchObject({ role: 'groomer', team: 'used_cars' })
+    expect((await mia.setStaffActive('mia', gus.id, false)).staff.find((s) => s.id === gus.id)?.active).toBe(false)
+    await expect(mia.addStaff('mia', { name: 'Bo', role: 'groomer', email: 'bo@example.com', team: 'new_cars' })).rejects.toThrow('You can only add people to your own department.')
+    await expect(mia.addStaff('mia', { name: 'Bo', role: 'team_manager', email: 'bo@example.com', team: 'used_cars' })).rejects.toThrow('You are not allowed to do that.')
+    await expect(mia.setStaffActive('mia', 'eyad', false)).rejects.toThrow('You can only change people in your own department.')
+    await expect(mia.setStaffTeam('mia', gus.id, 'new_cars')).rejects.toThrow('You are not allowed to do that.')
+  })
+
+  it('RJ puts a groomer in a department; nobody picks Groomers', async () => {
+    expect((await store.setStaffTeam('rj', 'eyad', 'service')).staff.find((s) => s.id === 'eyad')?.team).toBe('service')
+    await expect(store.setStaffTeam('rj', 'rosie', 'groomers')).rejects.toThrow('There is no Groomers department any more. Pick New cars, Used cars or Service.')
+  })
+
+  it("every job records the sender's department, and the Reports table counts by sending and receiving department", async () => {
+    const day = format(new TZDate(NOW, YARD_TZ), 'yyyy-MM-dd')
+    const before = await store.departmentReport('rj', day, day)
+    const sent = await store.createTask('rosie', { ...draft, type: 'Other', details: 'For Kiz', team: 'service' })
+    expect(byId(sent.state, sent.taskId!).senderTeam).toBe('used_cars')
+    const after = await store.departmentReport('rj', day, day)
+    const cell = (rows: typeof after) => rows.find((r) => r.senderTeam === 'used_cars' && r.receiverTeam === 'service')?.jobs ?? 0
+    expect(cell(after)).toBe(cell(before) + 1)
+    await expect(store.departmentReport('rosie', day, day)).rejects.toThrow('You are not allowed to do that.')
+    await expect(store.departmentReport('rj', day, '2000-01-01')).rejects.toThrow('Pick a first day on or before the last day.')
   })
 })
 
