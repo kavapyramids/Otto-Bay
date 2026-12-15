@@ -220,7 +220,7 @@ describe('one status to bring back for every open Groom or Service job on a car 
     const groom = open({ id: 'g', type: 'Groom car', statusBefore: 'ready' })
     const service = open({ id: 's', type: 'Service', statusBefore: 'ready' })
     // Groom cancelled first: the Service is still open, so Needs service; then the Service: its saved status.
-    expect(statusOnCancel(groom, car({ status: 'needs_service' }), [{ ...groom, status: 'cancelled' }, service])).toBe('needs_service')
+    expect(statusOnCancel(groom, car({ status: 'needs_groom' }), [{ ...groom, status: 'cancelled' }, service])).toBe('needs_service')
     expect(statusOnCancel(service, car({ status: 'needs_service' }), [{ ...groom, status: 'cancelled' }, { ...service, status: 'cancelled' }])).toBe('ready')
     expect(statusOnCancel(groom, car({ status: 'needs_service' }), [{ ...groom, status: 'cancelled' }, { ...service, status: 'cancelled' }])).toBe('ready')
   })

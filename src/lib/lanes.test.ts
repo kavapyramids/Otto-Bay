@@ -51,7 +51,7 @@ describe('the Service team lane (Phase 36)', () => {
   })
 
   it('says who is on jobs and how many are waiting, and is left out when the department has nobody and nothing', () => {
-    const lane = boardLanes(STAFF, [svc({ id: 'g', status: 'in_progress', assignedTo: 'kiz' }), svc({ id: 'w' })]).find((l) => l.team)!
+    const lane = boardLanes(STAFF, [svc({ id: 'g', status: 'in_progress', assignedTo: 'kiz' }), svc({ id: 'w', assignedTo: null })]).find((l) => l.team)!
     expect(laneLine(lane, laneDay(lane, 0))).toBe('Kiz is on a job. 1 waiting.')
     expect(laneLine({ ...lane, onJobs: ['Kiz', 'Tama'] }, { done: 0, onTheGo: 2, waiting: 2 })).toBe('Kiz and Tama are on jobs. 2 waiting.')
     expect(laneLine({ ...lane, onJobs: [] }, { done: 0, onTheGo: 0, waiting: 0 })).toBe('Nothing waiting for the Service team.')
@@ -120,12 +120,12 @@ describe('booked jobs on the board (Phase 14)', () => {
   })
 
   it('shows it from its day, at yard midnight', () => {
-    expect(boardLanes(STAFF, [later], new Date('2026-11-29T10:59:59Z')).at(-1)?.queued).toEqual([])
-    expect(boardLanes(STAFF, [later], new Date('2026-11-29T11:00:00Z')).at(-1)?.queued).toEqual([later])
+    expect(boardLanes(STAFF, [later], new Date('2026-11-29T10:59:59Z')).find((l) => l.name === 'Any groomer')?.queued).toEqual([])
+    expect(boardLanes(STAFF, [later], new Date('2026-11-29T11:00:00Z')).find((l) => l.name === 'Any groomer')?.queued).toEqual([later])
   })
 
   it('does not hold an Off groomer on the board for a booked job', () => {
     const booked = makeTask({ id: 'b', status: 'queued', assignedTo: 'charlie', scheduledFor: '2026-12-01' })
-    expect(boardLanes(off('charlie'), [booked], NOW).map((l) => l.name)).toEqual(['Eyad', 'Any groomer'])
+    expect(boardLanes(off('charlie'), [booked], NOW).map((l) => l.name)).toEqual(['Eyad', 'Any groomer', 'Service team'])
   })
 })

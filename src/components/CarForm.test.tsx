@@ -151,7 +151,7 @@ function edit(rego: string, who: string, store: Record<string, unknown> = {}) {
 describe('Edit a car', () => {
   it('has no status picker and no Send a job link: the status and the one Send a job live above, in the pop-up', async () => {
     edit('GBA202', 'rosie')
-    await screen.findByLabelText('Make')
+    await screen.findByLabelText('Make and model')
     expect(screen.queryByLabelText('Set status')).toBeNull()
     expect(screen.queryByRole('link', { name: 'Send a job' })).toBeNull()
   })

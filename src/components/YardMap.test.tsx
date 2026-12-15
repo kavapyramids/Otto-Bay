@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
 import { draftOf, type AppState, type CarDraft, type DataStore } from '../data/store.ts'
+import { shownStatus } from '../domain/cars.ts'
 import { AppProvider } from '../state.tsx'
 import YardMap from './YardMap.tsx'
 
@@ -124,8 +125,9 @@ describe('the yard map on every screen', () => {
     const map = await screen.findByRole('group', { name: 'Moorhouse yard map' })
     const key = screen.getByRole('list', { name: 'Map key' })
     const inYard = CARS.filter((c) => c.yardId === 'moorhouse')
-    const ready = inYard.filter((c) => c.status === 'ready').length
-    const other = inYard.find((c) => c.status !== 'ready')!
+    const status = (c: (typeof CARS)[number]) => shownStatus(c, [])
+    const ready = inYard.filter((c) => status(c) === 'ready').length
+    const other = inYard.find((c) => status(c) !== 'ready')!
     expect(within(key).getByRole('button', { name: new RegExp(`^Ready, ${ready} cars?$`) })).toBeTruthy()
     const bay = (rego: string) => [...map.querySelectorAll('[data-bay]')].find((b) => b.getAttribute('aria-label')?.startsWith(rego))!
     expect(bay(other.rego).getAttribute('class')).not.toContain('opacity-25')
