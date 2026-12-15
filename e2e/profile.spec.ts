@@ -24,7 +24,7 @@ test('Profile opens from the name menu and shows who you are; Settings has the a
   await page.goto('/')
   await signInAs(page, 'Tracy')
   await openProfile(page)
-  await expect(page.getByText('No work email yet. Ask RJ.')).toBeVisible()
+  await expect(page.getByText('No work email yet. Add it under Your email below.')).toBeVisible()
   // A sample person starts with a password and no PIN (Phase 27).
   await expect(page.getByRole('heading', { name: 'Change password' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Set a PIN' })).toBeVisible()
@@ -39,7 +39,7 @@ test('Tracy adds a work email; that person sees it on Profile and switches the c
   await openSettings(page)
   const emails = page.getByRole('switch', { name: 'Car is ready, Email' })
   await expect(emails).toBeDisabled()
-  await expect(page.getByText('Email needs a work email. Ask Tracy or RJ to add yours.')).toBeVisible()
+  await expect(page.getByText('Email needs a work email. Add yours in Profile.')).toBeVisible()
 
   // Off the Profile page first: it has its own Switch person button as well as the name menu's.
   await page.goto('/office')

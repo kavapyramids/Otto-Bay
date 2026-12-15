@@ -104,7 +104,7 @@ export default function ForgotPassword({ email: first, onBack, onSaved }: Props)
         <p ref={statusRef} role="status" tabIndex={-1} className="font-semibold outline-none empty:hidden">
           {answer}
         </p>
-        {!step2 && <p className="text-ink-muted">We'll email a code to your work email. No work email? Ask your manager.</p>}
+        {!step2 && <p className="text-ink-muted">We'll email a code to your work email. No work email? Sign in with your PIN and add it in Profile, or ask your manager.</p>}
         <label className="grid gap-1">
           <span className="label">Work email</span>
           <input

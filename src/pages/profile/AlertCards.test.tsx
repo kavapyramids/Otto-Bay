@@ -102,11 +102,12 @@ describe('Settings alert switches', () => {
     await screen.findAllByRole('switch')
     expect(sw('Day-before reminder, Email').disabled).toBe(true)
     expect(sw('A job is flagged, Email').disabled).toBe(true)
-    expect(screen.getByText('Email needs a work email. Ask RJ to add yours.')).toBeTruthy()
+    // Everyone adds their own work email on Profile now (Phase 34), a branch manager too.
+    expect(screen.getByText('Email needs a work email. Add yours in Profile.')).toBeTruthy()
     cleanup()
     show('rosie')
     await screen.findAllByRole('switch')
-    expect(screen.getByText('Email needs a work email. Ask Tracy or RJ to add yours.')).toBeTruthy()
+    expect(screen.getByText('Email needs a work email. Add yours in Profile.')).toBeTruthy()
   })
 
   it('a tap saves that switch, says so and tells the open app', async () => {

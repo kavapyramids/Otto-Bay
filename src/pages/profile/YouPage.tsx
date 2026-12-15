@@ -82,7 +82,7 @@ export default function YouPage() {
                 ) : !profile ? (
                   <span className="text-ink-muted">…</span>
                 ) : (
-                  (workEmail ?? <span className="text-ink-muted">No work email yet. {me.role === 'manager' ? 'Ask RJ.' : 'Ask Tracy or RJ.'}</span>)
+                  (workEmail ?? <span className="text-ink-muted">No work email yet. Add it under Your email below.</span>)
                 )}
               </dd>
             </>
