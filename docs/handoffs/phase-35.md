@@ -37,8 +37,7 @@ Piece notes (kept as they were written; folded into the sections below): [databa
 
 ## Owner's approval of the mock-up, 15 Dec 2026 (binding)
 
-The owner approved the Phase 35 mock-up ("Ottobay designs: Phase 35 cars", source
-`C:\Users\karlo\AppData\Local\Temp\claude\s\658409527880\scratchpad\p35\index.html`) as the build spec for the
+The owner approved the Phase 35 mock-up (artifact: Ottobay designs: Phase 35 cars) as the build spec for the
 screens, with two changes:
 
 5. **Phone pop-up position:** on a phone, the car's Map pop-up and the car form sit higher, centred on the screen, and
@@ -443,4 +442,5 @@ of 1743 (111 files), build pass, e2e 282 passed and 32 skipped.
 - **`--car-panel-top`** is measured, not guessed: the phone header is 65px tall at 375px wide (0.75rem top padding or the
   notch, a 44px row, 0.5rem, the border). The panel's top is that plus a small gap, `max(0.75rem, env(safe-area-inset-top))
   + 3.8rem`, so it follows a notch.
+- **Cars load:** `supabaseStore.load()` asks only for cars not picked up or picked up in the last 30 days (`carsLoadFilter`), with `splitCars` kept as the client-side safety net.
 - `CLAUDE.md` Layout lists `/cars`, the groomer redirect and the new files.

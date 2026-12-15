@@ -1,7 +1,7 @@
 import { FunctionsHttpError, type SupabaseClient } from '@supabase/supabase-js'
 import { alertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { FeedbackItem } from '../domain/feedback.ts'
-import { splitCars } from '../domain/cars.ts'
+import { PICKED_UP_KEEP_DAYS, splitCars } from '../domain/cars.ts'
 import { HISTORY_PAGE } from '../domain/history.ts'
 import { LAYOUT_HISTORY_PAGE } from '../domain/layoutHistory.ts'
 import { cleanFinishNote } from '../domain/queue.ts'
@@ -29,6 +29,9 @@ type Args<F extends keyof Database['public']['Functions']> = Database['public'][
 let channelCount = 0
 
 /** Reads page after page (rows from..to, inclusive) until one comes back short. */
+/** The `cars` filter for the board load: not picked up, or picked up within the keep window. */
+export const carsLoadFilter = (now: Date): string => `picked_up_at.is.null,picked_up_at.gt.${new Date(now.getTime() - PICKED_UP_KEEP_DAYS * 24 * 60 * 60 * 1000).toISOString()}`
+
 export async function readAllPages<T>(page: (from: number, to: number) => Promise<T[]>, size = PAGE_SIZE): Promise<T[]> {
   const all: T[] = []
   for (let from = 0; ; from += size) {
@@ -106,7 +109,8 @@ export function createSupabaseStore(db: Db): DataStore {
       db.from('yards').select('id, name').order('sort'),
       db.from('sections').select('*').order('prefix'),
       db.from('slots').select('*'),
-      db.from('cars').select('*'),
+      // Cars on the board, and those picked up in the last 30 days; older picked-up rows stay in the table (splitCars is the safety net).
+      db.from('cars').select('*').or(carsLoadFilter(new Date())),
       db.from('colours').select('name, paint').order('name'),
       // ponytail: every task, finished ones too; filter to recent ones if the table grows past a demo's worth.
       db.from('tasks').select('*').order('created_at'),
