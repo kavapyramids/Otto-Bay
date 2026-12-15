@@ -55,17 +55,18 @@ describe('the manager view, grouped by team', () => {
     expect(within(screen.getByRole('heading', { name: 'Service team' }).closest('section')!).getByText('Service')).toBeTruthy()
   })
 
-  it('only groomers get a status word, and only people with no team get Pick a team', async () => {
+  it('only groomers get a status word, and there is no Pick a team button', async () => {
     show('tracy')
     await screen.findByRole('button', { name: 'Manage Rosie' })
     expect(screen.getAllByText(/^(Free|Busy|On a break|Off shift)$/)).toHaveLength(2)
-    expect(screen.getAllByRole('button', { name: /^Pick a team for/ }).map((b) => b.getAttribute('aria-label'))).toEqual(['Pick a team for Pat'])
+    expect(screen.queryByRole('button', { name: /Pick a team/ })).toBeNull()
   })
 
-  it('Pick a team opens the Manage sheet on the details, and saves the team through the store', async () => {
+  it('Change details has the team choice for someone with no team, and saves it through the store', async () => {
     const setStaffTeam = vi.fn(async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }) as AppState)
     show('tracy', { setStaffTeam })
-    await instant().click(await screen.findByRole('button', { name: 'Pick a team for Pat' }))
+    await instant().click(await screen.findByRole('button', { name: 'Manage Pat' }))
+    await instant().click(screen.getByRole('button', { name: 'Change Pat' }))
     const sheet = screen.getByRole('dialog', { name: 'Pat' })
     await instant().selectOptions(within(sheet).getByLabelText('Team'), 'new_cars')
     await instant().click(within(sheet).getByRole('button', { name: 'Save' }))
@@ -88,7 +89,7 @@ describe('the Manage sheet', () => {
     await instant().click(await screen.findByRole('button', { name: 'Manage Kiz' }))
     await instant().click(screen.getByRole('button', { name: 'Change Kiz' }))
     expect([...screen.getByLabelText('Role').querySelectorAll('option')].map((o) => o.textContent)).not.toContain('Team manager')
-    expect(screen.getByText(/needs New cars or Used cars/)).toBeTruthy()
+    expect(screen.getByText(/Pick New cars or Used cars first/)).toBeTruthy()
   })
 
   it('saves a new team manager with the team first, then the role', async () => {
@@ -111,7 +112,8 @@ describe('the Manage sheet', () => {
       throw Object.assign(new Error('Only sales people and team managers have a team to choose.'), { code: 'P0001' })
     })
     show('tracy', { setStaffTeam })
-    await instant().click(await screen.findByRole('button', { name: 'Pick a team for Pat' }))
+    await instant().click(await screen.findByRole('button', { name: 'Manage Pat' }))
+    await instant().click(screen.getByRole('button', { name: 'Change Pat' }))
     await instant().selectOptions(screen.getByLabelText('Team'), 'service')
     await instant().click(screen.getByRole('button', { name: 'Save' }))
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0)

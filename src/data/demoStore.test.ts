@@ -436,11 +436,44 @@ describe('cars through the store', () => {
     expect(state.log.filter((e) => e.action === 'car_registered').at(-1)?.note).toBe('40800')
   })
 
+  it('registering with the stock number as the rego refuses a changed or cleared stock number', async () => {
+    await store.addCar('eyad', stockDraft('41200'))
+    const words = 'The rego is the same as the stock number, so keep the stock number.'
+    await expect(store.editCar('eyad', '41200', carDraft({ rego: '41200', stockNo: '41201' }))).rejects.toThrow(words)
+    await expect(store.editCar('eyad', '41200', carDraft({ rego: '41200', stockNo: '' }))).rejects.toThrow(words)
+  })
+
   it('registering refuses a rego another car has, and a stock number another car holds', async () => {
     await store.addCar('eyad', stockDraft('40900'))
     await expect(store.editCar('eyad', '40900', carDraft({ rego: 'GBA101', stockNo: '40900' }))).rejects.toThrow('Rego already exists')
     await store.addCar('eyad', stockDraft('40901'))
     await expect(store.editCar('eyad', '40900', carDraft({ rego: 'REGO3', stockNo: '40901' }))).rejects.toThrow('That stock number is already used.')
+  })
+})
+
+describe('final review refusals (same words as the database)', () => {
+  const REGO_IS_STOCK = "That rego is another car's stock number."
+  const STOCK_IS_REGO = "That stock number is another car's rego."
+
+  it('refuses a blank make on add and edit', async () => {
+    await expect(store.addCar('eyad', carDraft({ rego: 'TST201', make: '   ' }))).rejects.toThrow('Type the make and model.')
+    await store.addCar('eyad', stockDraft('40970'))
+    await expect(store.editCar('eyad', '40970', carDraft({ rego: 'GBA101', make: ' ' }))).rejects.toThrow('Type the make and model.')
+  })
+
+  it('refuses a rego that is another car\'s stock number, and the reverse, ignoring case', async () => {
+    await store.addCar('eyad', carDraft({ rego: 'TST202', stockNo: 'st40951' }))
+    await expect(store.addCar('eyad', carDraft({ rego: 'ST40951' }))).rejects.toThrow(REGO_IS_STOCK)
+    await expect(store.addCar('eyad', carDraft({ rego: 'TST203', stockNo: 'tst202' }))).rejects.toThrow(STOCK_IS_REGO)
+    await store.addCar('eyad', stockDraft('40960'))
+    await expect(store.editCar('eyad', '40960', carDraft({ rego: 'st40951', stockNo: '40960' }))).rejects.toThrow(REGO_IS_STOCK)
+    await expect(store.editCar('eyad', '40960', carDraft({ rego: 'TST204', stockNo: 'TST202' }))).rejects.toThrow(STOCK_IS_REGO)
+  })
+
+  it("a car's own rego and stock number don't count: stock car 40400 registers with rego 40400", async () => {
+    await store.addCar('eyad', stockDraft('40400'))
+    const state = await store.editCar('eyad', '40400', carDraft({ rego: '40400', stockNo: '40400' }))
+    expect(carOf(state, '40400')).toMatchObject({ registered: true, stockNo: '40400' })
   })
 })
 
@@ -470,6 +503,15 @@ describe('Sold, Unavailable and Picked up (Phase 35)', () => {
     expect(state.log.at(-1)).toMatchObject({ action: 'car_picked_up', rego: 'GBA303', staffId: 'eyad' })
     await expect(store.editCar('eyad', 'GBA303', carDraft({ rego: 'GBA303' }))).rejects.toThrow('GBA303 has been picked up.')
     await expect(store.setCarFlag('rosie', 'GBA303', 'sold', false)).rejects.toThrow('GBA303 has been picked up.')
+  })
+
+  it('a sold car with a job still waiting is not picked up until the job is done or cancelled', async () => {
+    await store.createTask('rosie', { ...draft, rego: 'GBA303' })
+    await expect(store.markPickedUp('eyad', 'GBA303')).rejects.toThrow('GBA303 still has a job waiting. Finish or remove it first.')
+    await store.addCar('eyad', stockDraft('41300'))
+    await store.setCarFlag('rosie', '41300', 'sold', true)
+    await store.createTask('rosie', { ...draft, rego: '41300' })
+    await expect(store.markPickedUp('eyad', '41300')).rejects.toThrow('Stock 41300 still has a job waiting. Finish or remove it first.')
   })
 
   it('a picked-up car stays in the picked-up list for 30 days and then drops out', async () => {

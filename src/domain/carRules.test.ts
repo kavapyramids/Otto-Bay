@@ -32,9 +32,11 @@ describe('colour names', () => {
     expect(cleanColourName('  burnt   orange ')).toBe('Burnt orange')
     expect(cleanColourName('māori red')).toBe('Māori red')
     expect(cleanColourName('Dark-blue')).toBe('Dark-blue')
+    expect(cleanColourName('ĀĒĪŌŪ')).toBe('ĀĒĪŌŪ')
+    expect(cleanColourName('mauve\u0304')).toBe('Mauv\u0113') // NFKC folds a typed macron into its vowel
   })
 
   it('refuse digits, symbols, one letter and more than 20', () => {
-    for (const bad of ['', 'R', 'Red 2', 'Red!', '-red', 'A'.repeat(21), 'Red\u200Bish']) expect(cleanColourName(bad)).toBeNull()
+    for (const bad of ['', 'R', 'Red 2', 'Red!', '-red', 'A'.repeat(21), 'Red\u200Bish', 'Café', 'Кrasный', 'Red\u3164', 'a\u0301bc']) expect(cleanColourName(bad)).toBeNull()
   })
 })

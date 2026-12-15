@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { SOMETHING_WENT_WRONG } from '../lib/words.ts'
 import { TempPasswordLive } from './store.ts'
-import { createSupabaseStore, functionError, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
+import { carsLoadFilter, createSupabaseStore, functionError, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
 
 /** Just enough of the Supabase client to watch channels being opened and closed. */
 function fakeDb() {
@@ -318,5 +318,28 @@ describe('supabaseStore feedback (Phase 15)', () => {
   it('a reply the database refuses shows its words', async () => {
     const { store } = feedbackDb({}, { code: 'P0001', message: "We can't reply to anonymous feedback." })
     await expect(store.replyFeedback('eyad', 'f1', 'x')).rejects.toThrow("We can't reply to anonymous feedback.")
+  })
+})
+
+describe('the cars load (Phase 35)', () => {
+  it('asks only for cars on the board and those picked up in the last 30 days', () => {
+    expect(carsLoadFilter(new Date('2026-12-16T00:00:00.000Z'))).toBe('picked_up_at.is.null,picked_up_at.gt.2026-11-16T00:00:00.000Z')
+  })
+
+  it('applies that filter to the cars read in load()', async () => {
+    const ors: [string, string][] = []
+    const query = (table: string): unknown =>
+      new Proxy(() => {}, {
+        get: (_, prop) => {
+          if (prop === 'then') return (done: (v: unknown) => unknown) => done({ data: [], error: null })
+          if (prop === 'or') return (filter: string) => (ors.push([table, filter]), query(table))
+          return () => query(table)
+        },
+      })
+    const store = createSupabaseStore({ from: query } as never)
+    await store.load()
+    expect(ors).toHaveLength(1)
+    expect(ors[0][0]).toBe('cars')
+    expect(ors[0][1]).toMatch(/^picked_up_at\.is\.null,picked_up_at\.gt\.\d{4}-\d{2}-\d{2}T/)
   })
 })

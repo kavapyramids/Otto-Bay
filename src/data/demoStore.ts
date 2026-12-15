@@ -405,6 +405,17 @@ export function createDemoStore(
     if (stock && [...state.cars, ...state.goneCars].some((c) => !own.includes(c.rego) && c.stockNo === stock)) throw new Error(keyTaken(false))
   }
 
+  /** add_car and edit_car: a rego is never another car's stock number, nor a stock number another registered car's rego. */
+  function checkRegoStockClash(state: AppState, ownRego: string, key: string, stock: string | null): void {
+    const all = [...state.cars, ...state.goneCars].filter((c) => c.rego !== ownRego)
+    if (all.some((c) => c.stockNo === key)) throw new Error("That rego is another car's stock number.")
+    if (stock && all.some((c) => c.rego === stock && c.registered !== false)) throw new Error("That stock number is another car's rego.")
+  }
+
+  const blankMake = (d: CarDraft) => {
+    if (!d.make.trim()) throw new Error('Type the make and model.')
+  }
+
   const readAdded = (): Record<string, string> => {
     try {
       return (JSON.parse(storage.getItem(ADDED_KEY) ?? '{}') as Record<string, string>) ?? {}
@@ -565,6 +576,7 @@ export function createDemoStore(
       allow(can(me, 'editCars'))
       const k = carKey(draft.registered, draft.rego, draft.stockNo)
       if ('problem' in k) throw new Error(k.problem)
+      blankMake(draft)
       if (!draft.newOrUsed) throw new Error('Pick New or Used.')
       const status = draft.status ?? 'needs_groom'
       if (status !== 'needs_groom' && status !== 'ready') throw new Error('A new car starts as Needs groom or Ready.')
@@ -574,6 +586,7 @@ export function createDemoStore(
       const gone = state.goneCars.find((c) => c.rego === k.key)
       if (gone && !canBringBack(gone, draft)) throw new Error(keyTaken(draft.registered))
       checkStockFree(state, [k.key], k.stock)
+      checkRegoStockClash(state, k.key, k.key, k.stock)
       const at = now().toISOString()
       const fields = { make: draft.make.trim(), colour: draft.colour, bodyType: draft.bodyType ?? null, yardId: draft.yardId, slot: draft.slot, status, newOrUsed: draft.newOrUsed, stockNo: k.stock, registered: draft.registered, pickedUpAt: null, changedAt: at, ...(draft.yardId ? { awayNote: null } : {}) }
       // A car brought back keeps its history and notes. Someone who may set flags brings it back fresh; anyone else (a groomer) can
@@ -589,6 +602,7 @@ export function createDemoStore(
       const state = read()
       const me = actor(state, staffId)
       allow(can(me, 'editCars'))
+      blankMake(draft)
       const car = boardCar(state, key)
       const registering = car.registered === false && draft.registered
       let k: ReturnType<typeof carKey>
@@ -603,11 +617,14 @@ export function createDemoStore(
         if (!('problem' in k) && k.key !== car.rego) throw new Error('Register the car before changing its stock number.')
       }
       if ('problem' in k) throw new Error(k.problem)
+      // Registering with the stock number as the rego keeps the key, so the stock number can't change with it.
+      if (registering && k.key === car.rego && k.stock !== car.stockNo) throw new Error('The rego is the same as the stock number, so keep the stock number.')
       checkCarFields(state, draft)
       checkParking(state, { rego: car.rego, yardId: draft.yardId, slot: draft.slot } as Car)
       const renamed = k.key !== car.rego
       if (renamed && [...state.cars, ...state.goneCars].some((c) => c.rego === k.key)) throw new Error(keyTaken(true))
       checkStockFree(state, [k.key, car.rego], k.stock)
+      checkRegoStockClash(state, car.rego, k.key, k.stock)
       const at = now().toISOString()
       const moved = draft.yardId !== null && (car.yardId !== draft.yardId || car.slot !== draft.slot)
       const edited: Car = { ...car, rego: k.key, registered: car.registered !== false || draft.registered, stockNo: k.stock, newOrUsed: draft.newOrUsed ?? car.newOrUsed ?? null, make: draft.make.trim(), colour: draft.colour, bodyType: draft.bodyType ?? null, yardId: draft.yardId, slot: draft.slot, changedAt: at, awayNote: draft.yardId ? null : (car.awayNote ?? null) }

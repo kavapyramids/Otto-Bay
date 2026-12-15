@@ -343,7 +343,7 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     const sheet = await manage('Rosie')
     const buttons = within(sheet).getAllByRole('button').filter((b) => b.getAttribute('aria-label') !== 'Close')
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Change Rosie', "Reset Rosie's PIN", "Reset Rosie's password", "Unlock Rosie's sign-in", 'Turn off Rosie'])
-    expect(within(sheet).getByText('Clears their PIN so they can choose a new one.')).toBeTruthy()
+    expect(within(sheet).getByText('They choose a new PIN.')).toBeTruthy()
     expect(within(sheet).getByText("They can't sign in until they're turned back on.")).toBeTruthy()
     expect(buttons.at(-1)!.classList).toContain('text-alert')
   })
@@ -352,7 +352,7 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     renderPage(<Staff />, notYet([]))
     const sheet = await manage('Charlie')
     expect(within(sheet).getByRole('button', { name: 'Hide Charlie' })).toBeTruthy()
-    expect(within(sheet).getByText('Takes them off the board. Their queued jobs move to Any groomer.')).toBeTruthy()
+    expect(within(sheet).getByText('Their queued jobs move to Any groomer.')).toBeTruthy()
   })
 
   it('your own sheet has only Change details and Change PIN, and no danger button', async () => {
@@ -436,7 +436,7 @@ describe('Add a person', () => {
     await instant().click(add)
     const sheet = screen.getByRole('dialog', { name: 'Add a person' })
     expect(within(sheet).getByLabelText('First name')).toBeTruthy()
-    expect(within(sheet).getByText("Once they're added, make them a temporary password from Manage so they can sign in.")).toBeTruthy()
+    expect(within(sheet).getByText('Then make them a temporary password from Manage.')).toBeTruthy()
     await instant().click(within(sheet).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })

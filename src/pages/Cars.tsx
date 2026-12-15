@@ -1,8 +1,10 @@
 import { Columns3, Plus, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useNavigate } from 'react-router'
 import { CarsCards, CarsTable } from '../components/CarsList.tsx'
+import CarForm from '../components/CarForm.tsx'
 import ColumnChooser from '../components/ColumnChooser.tsx'
+import Drawer from '../components/Drawer.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/buttons.ts'
 import { carLink, countLine, defaultOrder, matchesSearch } from '../domain/carsPage.ts'
@@ -12,16 +14,13 @@ import { useMedia } from '../lib/useMedia.ts'
 import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
 
-/** Where "Add a car" goes until the car form is wired in: the Map, where a bay is tapped to add (see docs/handoffs/phase-35-cars-page.md). */
-export const ADD_CAR_LINK = '/yards?add=1'
-
 /**
  * The Cars page (Phase 35): every car on a yard or not in one, and the cars picked up in the last 30 days (greyed), in one
  * list with a search box. Headings sort it; each person picks their columns, kept on their account. A row opens the car on
  * the Map, or in History once it has been picked up.
  */
 export default function Cars() {
-  const { state, store } = useApp()
+  const { state, store, clearError } = useApp()
   const me = useMe()
   const navigate = useNavigate()
   const wide = useMedia('(min-width: 640px)')
@@ -32,6 +31,8 @@ export default function Cars() {
   const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map())
   const [loadProblem, setLoadProblem] = useState<string | null>(null)
   const [chooserOpen, setChooserOpen] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const addButton = useRef<HTMLButtonElement>(null)
   const [problem, setProblem] = useState<string | null>(null)
   const opener = useRef<HTMLElement | null>(null)
   const saving = useRef(false)
@@ -129,11 +130,17 @@ export default function Cars() {
     </div>
   )
   const addCar = (
-    <Link to={ADD_CAR_LINK} className={`${BTN_MAIN} flex items-center gap-2`}>
+    <button ref={addButton} type="button" className={`${BTN_MAIN} flex items-center gap-2`} onClick={() => setAdding(true)}>
       <Plus className="size-4" aria-hidden />
       Add a car
-    </Link>
+    </button>
   )
+  // The panel is gone before focus goes back to the button that opened it.
+  const closeAdd = () => {
+    clearError()
+    setAdding(false)
+    addButton.current?.focus()
+  }
 
   return (
     <div className="mx-auto max-w-6xl space-y-3">
@@ -176,6 +183,14 @@ export default function Cars() {
             <CarsCards cars={rows} columns={shown} dataFor={dataFor} onOpen={open} />
           )}
         </>
+      )}
+      {adding && (
+        <Drawer labelledBy="add-car-title" look="car" onClose={closeAdd}>
+          <h3 id="add-car-title" className="mb-3 font-display text-lg font-semibold">
+            Add a car
+          </h3>
+          <CarForm mode="add" onDone={closeAdd} onCancel={closeAdd} />
+        </Drawer>
       )}
       {chooserOpen && !wide && <ColumnChooser shown={shown} onToggle={(c) => void toggle(c)} problem={problem} sheet onClose={closeChooser} />}
     </div>
