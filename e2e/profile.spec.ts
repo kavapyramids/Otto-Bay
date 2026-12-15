@@ -54,7 +54,7 @@ test('Tracy adds a work email; that person sees it on Profile and switches the c
 
   await signInAs(page, 'Rosie')
   await openProfile(page)
-  await expect(page.getByText('rosie@example.co.nz')).toBeVisible()
+  await expect(page.locator('#you').getByText('rosie@example.co.nz')).toBeVisible()
   await openSettings(page)
   await expect(emails).not.toBeChecked()
   await emails.check()
