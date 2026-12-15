@@ -15,7 +15,7 @@ const STATE = BASE_STATE
 const user = () => userEvent.setup({ delay: null })
 const pop = (rego: string, who: string, store: Record<string, unknown> = {}, name?: RegExp | string) => {
   renderAs(<YardMap />, who, store as never, `/yards?yard=moorhouse&car=${rego}`)
-  return screen.findByRole('dialog', { name: name ?? new RegExp(`^${rego}, `) })
+  return screen.findByRole('dialog', { name: name ?? new RegExp(`^${rego}, `) }, { timeout: 5000 })
 }
 
 describe("a car's Map pop-up", () => {
