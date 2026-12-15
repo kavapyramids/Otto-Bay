@@ -119,6 +119,12 @@ App data layer: `auth.askResetCode`, `auth.resetPassword`, `auth.emailChangeSend
 shows. The Staff page's Reset password now calls `removePassword` (its question's words changed to match); every other
 screen is for the screens worker.
 
+Checks (dev server, commit 91a861c): typecheck, lint (0 errors, 6 warnings), unit 1709 of 1709, build, end-to-end 278
+passed and 24 skipped. pgTAP on the test stack after a clean `db reset`: 18 files, 2967 checks, 0 failing
+(`reset_and_own_email.test.sql` 201). `scripts/check-email-code.mjs` against the test stack with `forgot-pin` served
+locally: 58 passed, 0 failed (it still refuses anything that isn't 127.0.0.1 or localhost). Nothing on live or the
+live-like copy.
+
 ## Live steps, in order (the whole phase so far; Karlos's OK for each)
 
 1. Apply the migrations through the Supabase CLI or MCP, in this order, each checked against the repo copy first
