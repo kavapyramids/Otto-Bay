@@ -26,7 +26,9 @@ const TITLES: Record<string, string> = {
 
 export default function App() {
   const { me, error, clearError } = useApp()
-  const { pathname, search, hash } = useLocation()
+  const { pathname, search, hash, state } = useLocation()
+  // A line handed over by the sign-in screen (Forgot your password? saved), shown at the top of the first screen only.
+  const notice = (state as { notice?: unknown } | null)?.notice
   // True once someone has been signed in on this screen. A person who signs out is not sent back to where they were.
   const [hadMe, setHadMe] = useState(false)
   if (me && !hadMe) setHadMe(true)
@@ -69,6 +71,11 @@ export default function App() {
             <X className="size-5" aria-hidden />
           </button>
         </div>
+      )}
+      {typeof notice === 'string' && (
+        <p role="status" className="px-4 pt-4 font-semibold text-free md:px-8">
+          {notice}
+        </p>
       )}
       <main id="main" tabIndex={-1} className="w-full flex-1 px-4 py-6 outline-none md:px-8">
         <Outlet />

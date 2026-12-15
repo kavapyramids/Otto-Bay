@@ -10,7 +10,7 @@ import { SIGN_IN_WAY_KEY } from '../lib/signInWay.ts'
 import { AppProvider } from '../state.tsx'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
 import { TEMP_USED_UP } from '../../supabase/functions/pin-sign-in/logic.ts'
-import Home, { FORGOT_PASSWORD, FORGOT_PIN } from './Home.tsx'
+import Home, { FORGOT_PIN } from './Home.tsx'
 
 afterEach(() => {
   cleanup()
@@ -91,13 +91,13 @@ describe('email and password sign-in (Phase 27)', () => {
     expect(document.activeElement).toBe(passwordBox())
   })
 
-  it('"Forgot your password?" says to ask Tracy or RJ, and sends nothing', async () => {
+  it('"Forgot your password?" opens the reset screen with the email typed so far, and sends nothing', async () => {
     const signInWithPassword = vi.fn<Auth['signInWithPassword']>()
     renderHome(signedOut({ signInWithPassword }))
-    // The live region is there, empty, before it is filled, so filling it is read out.
-    const statuses = screen.getAllByRole('status')
+    await userEvent.type(screen.getByLabelText('Work email'), 'jo@example.com')
     await userEvent.click(screen.getByRole('button', { name: 'Forgot your password?' }))
-    expect(statuses).toContain(screen.getByText(FORGOT_PASSWORD))
+    expect(screen.getByRole('heading', { name: 'Reset your password' })).toBeTruthy()
+    expect((screen.getByLabelText('Work email') as HTMLInputElement).value).toBe('jo@example.com')
     expect(signInWithPassword).not.toHaveBeenCalled()
   })
 })

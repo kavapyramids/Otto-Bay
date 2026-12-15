@@ -14,11 +14,10 @@ import { safeReturnPath } from '../lib/returnPath.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
 import FirstTime from './FirstTime.tsx'
+import ForgotPassword from './ForgotPassword.tsx'
 
 /** What "Forgot your PIN?" says, on the email and password view it switches to. */
 export const FORGOT_PIN = 'Sign in with your work email and password, then set a new PIN on Profile.'
-/** What "Forgot your password?" says. No email is sent: a manager or Karlos gives them a new first-time password. */
-export const FORGOT_PASSWORD = 'Ask Tracy or RJ for a new first-time password. You choose your own password again with it.'
 
 /**
  * Sign-in (Phase 27). Real logins: a work email and password first, or a staff PIN (the device remembers which); a right
@@ -29,18 +28,20 @@ export default function Home() {
   const { me, authKind } = useApp()
   const { state } = useLocation() as { state: { from?: unknown } | null }
   const [demoSignIn, setDemoSignIn] = useState(false)
+  // Forgot your password? saves the new password and signs in; its line shows once on the first screen (App shows it).
+  const [notice, setNotice] = useState<string | null>(null)
   // A signed-out link (like the ready email's) comes back here after sign-in, but only to a path inside the app.
-  if (me) return <Navigate to={safeReturnPath(state?.from) ?? (me.role === 'groomer' ? '/groomer' : '/office')} replace />
-  if (authKind === 'pin') return <SignIn />
-  return demoSignIn ? <SignIn onNames={() => setDemoSignIn(false)} /> : <PickPerson onSignIn={() => setDemoSignIn(true)} />
+  if (me) return <Navigate to={safeReturnPath(state?.from) ?? (me.role === 'groomer' ? '/groomer' : '/office')} replace state={notice ? { notice } : null} />
+  if (authKind === 'pin') return <SignIn onSaved={setNotice} />
+  return demoSignIn ? <SignIn onNames={() => setDemoSignIn(false)} onSaved={setNotice} /> : <PickPerson onSignIn={() => setDemoSignIn(true)} />
 }
 
 const LINK_BTN = `${BTN_QUIET} text-sm`
 
-type View = SignInWay | 'code' | 'first-time'
+type View = SignInWay | 'code' | 'forgot' | 'first-time'
 
 /** The sign-in screen's views. `onNames`: the demo's way back to its pick-a-person list. */
-function SignIn({ onNames }: { onNames?: () => void }) {
+function SignIn({ onNames, onSaved }: { onNames?: () => void; onSaved: (line: string | null) => void }) {
   const [view, setView] = useState<View>(() => readSignInWay(localStorage))
   // A line carried into the next view (Forgot your PIN?, PIN-only closed, a first-time step that ended).
   const [notice, setNotice] = useState<string | null>(null)
@@ -65,6 +66,7 @@ function SignIn({ onNames }: { onNames?: () => void }) {
     return <FirstTime email={firstTime.email} temporary={firstTime.temporary} onBack={back} />
   }
   if (view === 'code') return <EmailCode email={email} onBack={() => setView('password')} />
+  if (view === 'forgot') return <ForgotPassword email={email} onBack={() => setView('password')} onSaved={onSaved} />
   const toNames = onNames && (
     <button type="button" onClick={onNames} className={LINK_BTN}>
       Back to the names
@@ -79,6 +81,10 @@ function SignIn({ onNames }: { onNames?: () => void }) {
       onCode={(typed) => {
         setEmail(typed)
         setView('code')
+      }}
+      onForgot={(typed) => {
+        setEmail(typed)
+        setView('forgot')
       }}
       onFirstTime={(typedEmail, temporary) => {
         setFirstTime({ email: typedEmail, temporary })
@@ -104,14 +110,14 @@ interface PasswordFormProps {
   notice: string | null
   onPin: () => void
   onCode: (email: string) => void
+  onForgot: (email: string) => void
   onFirstTime: (email: string, temporary: string) => void
   extra?: ReactNode
 }
 
-function PasswordForm({ notice, onPin, onCode, onFirstTime, extra }: PasswordFormProps) {
+function PasswordForm({ notice, onPin, onCode, onForgot, onFirstTime, extra }: PasswordFormProps) {
   const { signInWithPassword } = useApp()
   const [message, setMessage] = useState<string | null>(null)
-  const [forgot, setForgot] = useState(false)
   const [busy, setBusy] = useState(false)
   const [token, setToken] = useState<string | null>(null)
   const [tries, setTries] = useState(0)
@@ -168,10 +174,6 @@ function PasswordForm({ notice, onPin, onCode, onFirstTime, extra }: PasswordFor
           Sign in
         </button>
       </form>
-      {/* Always mounted, so filling it is read out. */}
-      <p role="status" className="font-semibold empty:hidden">
-        {forgot ? FORGOT_PASSWORD : null}
-      </p>
       <div className="flex flex-wrap gap-x-6">
         <button type="button" onClick={onPin} className={LINK_BTN}>
           Sign in with PIN instead
@@ -179,7 +181,7 @@ function PasswordForm({ notice, onPin, onCode, onFirstTime, extra }: PasswordFor
         <button type="button" onClick={() => onCode(String(new FormData(formRef.current ?? undefined).get('email') ?? ''))} className={LINK_BTN}>
           Email me a code instead
         </button>
-        <button type="button" onClick={() => setForgot(true)} className={LINK_BTN} aria-expanded={forgot}>
+        <button type="button" onClick={() => onForgot(String(new FormData(formRef.current ?? undefined).get('email') ?? ''))} className={LINK_BTN}>
           Forgot your password?
         </button>
         {extra}

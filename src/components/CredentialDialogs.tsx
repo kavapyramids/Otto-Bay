@@ -51,8 +51,7 @@ export function ResetPasswordDialog({ name, busy, onConfirm, onClose }: { name: 
           Reset {name}'s password?
         </h2>
         <p id="reset-password-words">
-          This removes {name}'s password and signs them out everywhere. Their PIN stays. {name} chooses a new password with Forgot
-          your password on the sign-in screen, by a code sent to their work email.
+          Removes {name}'s password and signs {name} out. {name} sets a new one with "Forgot your password?". {name}'s PIN stays.
         </p>
         <div className="flex justify-end gap-2">
           <button type="button" onClick={() => ref.current?.close()} className={BTN} disabled={busy} autoFocus>

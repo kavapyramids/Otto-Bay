@@ -619,6 +619,11 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
                       </button>
                     </>
                   )}
+                  {emailsReady && !email && (
+                    <p className="text-sm text-ink-muted">
+                      {person.name} has no work email, so Forgot your password? can't reach them. A temporary password is shown once and {person.name} chooses their own on first sign-in.
+                    </p>
+                  )}
                   <button type="button" className={ACTION} onClick={askUnlock} aria-label={`Unlock ${person.name}'s sign-in`}>
                     <ActionBody label="Unlock sign-in" help="Clears wrong tries. Changes no PIN or password." />
                   </button>

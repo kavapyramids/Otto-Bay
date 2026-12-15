@@ -206,7 +206,7 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     await manage('Rosie')
     await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
     const ask = await screen.findByRole('dialog', { name: "Reset Rosie's password?" })
-    expect(ask.textContent).toContain("This removes Rosie's password and signs them out everywhere. Their PIN stays.")
+    expect(ask.textContent).toContain("Removes Rosie's password and signs Rosie out.")
     expect(ask.textContent).toContain('Forgot')
     expect(removePassword).not.toHaveBeenCalled()
     await instant().click(screen.getByRole('button', { name: 'Reset password' }))

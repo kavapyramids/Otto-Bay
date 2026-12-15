@@ -44,6 +44,8 @@ export interface DemoLogins {
   emailChangeSend(staffId: string, newEmail: string, password: string): string
   /** Step 2: the code (always DEMO_EMAIL_CODE here); returns the new work email. */
   emailChangeConfirm(staffId: string, code: string): string
+  /** Forgot password (Phase 34): the code (always DEMO_EMAIL_CODE here) and a new password; returns their id, signed in by demoAuth. */
+  resetPassword(email: string, code: string, newPassword: string): string
 }
 
 /** One person's demo secrets. A temporary password counts wrong tries, like the real one. */
@@ -204,6 +206,16 @@ export function createDemoLogins({ storage, setupKey, now, read, write, withLog,
       setOwnEmail(staffId, live.email)
       write(withLog(withLog(state, staffId, 'staff_changed', { targetId: staffId }), staffId, 'email_changed', { targetId: staffId }))
       return live.email
+    },
+    // ponytail: no 3-tries limit and no "ask first" in the demo; the fixed code is the whole check. The real one counts both.
+    resetPassword(email, code, newPassword) {
+      const person = byEmail(email)
+      if (!person || !CODE_SHAPE.test(code) || code !== DEMO_EMAIL_CODE) throw new Error(CODE_WRONG)
+      refuse(passwordProblem(newPassword, { email }))
+      setSecret(person.id, { password: newPassword, temp: undefined })
+      writeNotSetUp(readNotSetUp().filter((id) => id !== person.id))
+      write(withLog(read(), person.id, 'password_reset', { targetId: person.id }))
+      return person.id
     },
   }
 

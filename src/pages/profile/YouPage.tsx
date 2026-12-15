@@ -9,6 +9,7 @@ import { useApp } from '../../state.tsx'
 import ChangePassword, { PinWithPassword, RemoveMyPin } from '../ChangePassword.tsx'
 import ChangePin from '../ChangePin.tsx'
 import Section from './Section.tsx'
+import YourEmail from './YourEmail.tsx'
 import { useMyProfile } from './useMyProfile.ts'
 
 /** A load failure with a way to try again, as the work email line shows it. */
@@ -56,7 +57,7 @@ function useSignInWays() {
  */
 export default function YouPage() {
   const { me, authKind } = useApp()
-  const { profile, loadError, retry } = useMyProfile()
+  const { profile, setProfile, loadError, retry } = useMyProfile()
   const admin = !!me && isAdmin(me)
   if (!me) return null
   const workEmail = profile?.workEmail ?? null
@@ -95,7 +96,7 @@ export default function YouPage() {
           </Section>
         )
       ) : (
-        <PasswordAndPin email={workEmail} />
+        <PasswordAndPin email={profile ? workEmail : undefined} onEmail={(next) => setProfile(profile && { ...profile, workEmail: next })} />
       )}
     </div>
   )
@@ -103,7 +104,7 @@ export default function YouPage() {
 
 const NO_PASSWORD = 'You have no password of your own yet. Ask Tracy or RJ for a first-time password.'
 
-function PasswordAndPin({ email }: { email: string | null }) {
+function PasswordAndPin({ email, onEmail }: { email: string | null | undefined; onEmail: (email: string) => void }) {
   const { ways, problem, reload } = useSignInWays()
   const { authKind } = useApp()
   // Kept here, not in Remove my PIN's form, which goes once the PIN has: a live region that stays mounted, so it is read out.
@@ -112,8 +113,9 @@ function PasswordAndPin({ email }: { email: string | null }) {
   const noPassword = <p className="text-ink-muted">{NO_PASSWORD}</p>
   return (
     <>
+      <YourEmail email={email} hasPassword={ways?.hasPassword} onSaved={onEmail} />
       <Section id="change-password" title="Change password">
-        {!ways ? waiting : ways.hasPassword ? <ChangePassword email={email} /> : noPassword}
+        {!ways ? waiting : ways.hasPassword ? <ChangePassword email={email ?? null} /> : noPassword}
         {authKind === 'pick' && (
           <p className="text-sm text-ink-muted">
             Demo: the sample people's password is <span translate="no" className="font-mono">{DEMO_PASSWORD}</span>.

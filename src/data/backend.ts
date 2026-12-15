@@ -130,13 +130,13 @@ export interface Auth {
   codeSignIn(email: string, code: string, captchaToken?: string): Promise<void>
   /**
    * Forgot password (Phase 34): emails an 8-number reset code to a work email. The same one answer for every email
-   * (CODE_SENT), or 'not_set_up' until email is. Throws for the robot check or a failure. Not in the demo.
+   * (CODE_SENT), or 'not_set_up' until email is. Throws for the robot check or a failure. The demo always says 'sent'.
    */
   askResetCode(email: string, captchaToken?: string): Promise<'sent' | 'not_set_up'>
   /**
    * The reset code and a new password (the password rules, checked again on the server): the password is changed, the
    * PIN kept, every session ended, and this device signed in. Throws the server's words (CODE_WRONG for a wrong, used
-   * or expired code, TOO_MANY_TRIES, or a password rule's words). Not in the demo.
+   * or expired code, TOO_MANY_TRIES, or a password rule's words). The demo takes DEMO_EMAIL_CODE.
    */
   resetPassword(email: string, code: string, newPassword: string, captchaToken?: string): Promise<void>
   /**
@@ -253,11 +253,12 @@ function demoAuth(store: DataStore, logins: DemoLogins): Auth {
     async codeSignIn() {
       throw new Error(NOT_IN_DEMO)
     },
+    // The demo sends no email: the screen shows the fixed DEMO_EMAIL_CODE (see ForgotPassword).
     async askResetCode() {
-      throw new Error(NOT_IN_DEMO)
+      return 'sent'
     },
-    async resetPassword() {
-      throw new Error(NOT_IN_DEMO)
+    async resetPassword(email, code, newPassword) {
+      write(demo(() => logins.resetPassword(email, code, newPassword)))
     },
     async emailChangeSend(newEmail, password) {
       return logins.emailChangeSend(signedIn(), newEmail, password)

@@ -36,6 +36,10 @@ interface AppContextValue {
   removeMyPin: Auth['removeMyPin']
   askCode: Auth['askCode']
   codeSignIn: Auth['codeSignIn']
+  askResetCode: Auth['askResetCode']
+  resetPassword: Auth['resetPassword']
+  emailChangeSend: Auth['emailChangeSend']
+  emailChangeConfirm: Auth['emailChangeConfirm']
   resetPin: Auth['resetPin']
   signOut: () => Promise<void>
   now: Date
@@ -177,6 +181,10 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
         removeMyPin: auth.removeMyPin,
         askCode: auth.askCode,
         codeSignIn: auth.codeSignIn,
+        askResetCode: auth.askResetCode,
+        resetPassword: auth.resetPassword,
+        emailChangeSend: auth.emailChangeSend,
+        emailChangeConfirm: auth.emailChangeConfirm,
         resetPin: auth.resetPin,
         signOut,
         now,

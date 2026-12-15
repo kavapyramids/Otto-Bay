@@ -803,6 +803,20 @@ describe('passwords and PINs in the demo (Phase 27)', () => {
     expect(() => store.logins.emailChangeSend('rj', 'rj', DEMO_PASSWORD)).toThrow("That doesn't look like an email address.")
   })
 
+  it('Forgot password (Phase 34): the demo code and a rule-passing password replace the password, keep the PIN, and are logged', async () => {
+    const { jo, temporary } = await newHire()
+    store.logins.firstTime('jo@example.com', temporary, OWN, PIN)
+    const NEW = 'tui-and-kiwi-77'
+    expect(() => store.logins.resetPassword('jo@example.com', '11111111', NEW)).toThrow("That code didn't work.")
+    expect(() => store.logins.resetPassword('nobody@example.com', DEMO_EMAIL_CODE, NEW)).toThrow("That code didn't work.")
+    expect(() => store.logins.resetPassword('jo@example.com', DEMO_EMAIL_CODE, '12345678')).toThrow("A password can't be only numbers.")
+    expect(store.logins.resetPassword(' JO@example.com ', DEMO_EMAIL_CODE, NEW)).toBe(jo)
+    expect(refusal(() => store.logins.password('jo@example.com', OWN))).toBe('invalid_credentials')
+    expect(store.logins.password('jo@example.com', NEW)).toBe(jo)
+    expect(store.logins.pin(PIN)).toBe(jo)
+    expect((await store.load()).log.at(-1)).toMatchObject({ staffId: jo, action: 'password_reset', targetId: jo })
+  })
+
   it("the first-time step checks the password and PIN rules, then signs them in with both, logged password_set", async () => {
     const { jo, temporary } = await newHire()
     expect(refusal(() => store.logins.firstTime('jo@example.com', temporary, '12345678901', PIN))).toBe('weak_password')
