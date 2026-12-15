@@ -3,7 +3,7 @@ import { ADD_NEEDS_EMAIL } from '../../supabase/functions/manage-staff/logic.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
 import { readyAfterFinish } from '../domain/cars.ts'
-import { displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, manages, setTeamProblem, teamAfterRoleChange, teamProblem, canEditYards, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
@@ -19,6 +19,8 @@ import { carPlace } from '../lib/slots.ts'
 
 /** The demo's KP admin login (Phase 13), shown only with ?admin. Never in the seed or the sample data. */
 export const ADMIN: Staff = { id: 'karlos', name: 'Karlos', role: 'admin', rank: 4, shiftStatus: 'on_shift', active: true }
+/** The demo's used-car manager (Phase 34), shown only with ?mia, so the sample site's counts stay as the sample data migration has them. */
+export const MIA: Staff = { id: 'mia', name: 'Mia', role: 'team_manager', rank: 1, shiftStatus: 'on_shift', active: true, team: 'used_cars' }
 
 /** Bumped when the stored shape changes (v2: sample week, shift status, edits; v3: car status; v4: yard sections; v5: staff active; v6: more groomers), so old browser data is replaced. */
 export const DEMO_KEY = 'groomers-bay-demo-v7'
@@ -110,7 +112,7 @@ function seedState(now: Date): Omit<AppState, 'photos'> {
 export function createDemoStore(
   storage: StorageLike = localStorage,
   now: () => Date = () => new Date(),
-  options: { admin?: boolean } = {},
+  options: { admin?: boolean; mia?: boolean } = {},
 ): DataStore & Required<Pick<DataStore, 'reset'>> & { logins: DemoLogins } {
   // Photos aren't saved in demo mode: their rows and files live in memory for this session only.
   let photos: TaskPhoto[] = []
@@ -121,8 +123,10 @@ export function createDemoStore(
 
   /** The demo admin (Phase 13) is added only when asked for (`options.admin`); otherwise any admin in storage is dropped. */
   const withAdminOnlyIfAsked = (state: AppState): AppState => {
-    const others = state.staff.filter((s) => !isAdmin(s))
-    return { ...state, staff: options.admin ? [...others, state.staff.find(isAdmin) ?? ADMIN] : others }
+    const others = state.staff.filter((s) => !isAdmin(s) && s.id !== MIA.id)
+    // Mia, if asked for, comes after the sample people and before the admin (who stays last).
+    const mia = options.mia ? [state.staff.find((s) => s.id === MIA.id) ?? MIA] : []
+    return { ...state, staff: [...others, ...mia, ...(options.admin ? [state.staff.find(isAdmin) ?? ADMIN] : [])] }
   }
 
   function read(): AppState {
@@ -203,6 +207,8 @@ export function createDemoStore(
   }
 
   const withRole = (draft: StaffDraft) => ({ name: draft.name.trim(), role: draft.role, rank: rankForRole(draft.role) })
+  /** A groomer is in the groomers team and the roles with no team have none (the database's trigger); sales and team managers keep what they're given. */
+  const teamFor = (role: Staff['role'], team: Staff['team']): Staff['team'] => (role === 'groomer' ? 'groomers' : role === 'sales' || role === 'team_manager' ? (team ?? null) : null)
 
   function allow(ok: boolean): void {
     if (!ok) throw new Error('You are not allowed to do that.')
@@ -522,7 +528,8 @@ export function createDemoStore(
       const email = draft.email.trim().toLowerCase()
       refuse(email ? workEmailProblem(email) : ADD_NEEDS_EMAIL)
       if (Object.values(readEmails()).some((p) => p.workEmail === email)) throw new Error('Someone else already has that email.')
-      const person: Staff = { id: crypto.randomUUID(), ...withRole(draft), shiftStatus: 'on_shift', active: true }
+      refuse(teamProblem(draft.role, draft.team))
+      const person: Staff = { id: crypto.randomUUID(), ...withRole(draft), shiftStatus: 'on_shift', active: true, team: teamFor(draft.role, draft.team) }
       const state = changeStaff(staffId, null, person, 'staff_added')
       const emails = readEmails()
       writeEmails({ ...emails, [person.id]: { ...emails[person.id], workEmail: email } })
@@ -533,7 +540,17 @@ export function createDemoStore(
     async updateStaff(staffId, targetId, draft) {
       refuse(staffNameProblem(draft.name))
       const target = findStaff(read(), targetId)
-      return changeStaff(staffId, target, { ...target, ...withRole(draft) }, 'staff_changed')
+      const team = teamAfterRoleChange(target, draft.role)
+      // As update_staff: a rename keeps the role and team; a role change needs a team that fits (a team manager needs new or used cars).
+      if (draft.role !== target.role) refuse(teamProblem(draft.role, team))
+      return changeStaff(staffId, target, { ...target, ...withRole(draft), team }, 'staff_changed')
+    },
+
+    async setStaffTeam(staffId, targetId, team) {
+      const state = read()
+      const target = findStaff(state, targetId)
+      refuse(setTeamProblem(actor(state, staffId), target, team, state))
+      return write(withLog({ ...state, staff: state.staff.map((s) => (s.id === targetId ? { ...s, team } : s)) }, staffId, 'staff_changed', {}))
     },
 
     async setStaffActive(staffId, targetId, active) {
@@ -596,10 +613,16 @@ export function createDemoStore(
     },
 
     async workEmails(staffId) {
-      const me = actor(read(), staffId)
+      const state = read()
+      const me = actor(state, staffId)
+      // Tracy, RJ and the admin read every email; a team manager only those of the people they manage (the staff_emails rule).
+      const readsEmail = (reader: Staff, id: string) => {
+        const target = state.staff.find((s) => s.id === id)
+        return canManageStaff(reader) && (reader.role !== 'team_manager' || (!!target && manages(reader, target)))
+      }
       const out: Record<string, string> = {}
       for (const [id, p] of Object.entries(readEmails()))
-        if (p.workEmail && (id === staffId || canManageStaff(me))) out[id] = p.workEmail
+        if (p.workEmail && (id === staffId || readsEmail(me, id))) out[id] = p.workEmail
       return out
     },
 

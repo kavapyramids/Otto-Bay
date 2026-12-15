@@ -132,6 +132,7 @@ describe('readRequest', () => {
       name: 'Ana',
       role: 'sales',
       email: 'ana@example.com',
+      team: null,
     })
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
     expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
@@ -194,6 +195,15 @@ describe('readRequest', () => {
 
 describe('readRequest (Phase 27: passwords)', () => {
   const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+
+  it('add takes an optional team and the team manager role (Phase 34)', () => {
+    const add = { action: 'add', name: 'Mia', email: 'mia@example.com' }
+    expect(readRequest({ ...add, role: 'team_manager', team: 'used_cars' })).toEqual({ ...add, role: 'team_manager', team: 'used_cars' })
+    for (const team of ['new_cars', 'used_cars', 'service']) expect(readRequest({ ...add, role: 'sales', team })).toMatchObject({ team })
+    for (const none of [undefined, null]) expect(readRequest({ ...add, role: 'sales', team: none })).toMatchObject({ team: null })
+    // Groomers' team is filled in by the database, and nothing else is a team.
+    for (const bad of ['groomers', 'boss', 7, '']) expect(readRequest({ ...add, role: 'sales', team: bad })).toBe('Pick a team.')
+  })
 
   it('add needs a work email, stored trimmed and in lower case (as readWorkEmail)', () => {
     expect(readRequest({ action: 'add', name: 'Ana', role: 'sales', email: ' Ana.K@Example.COM ' })).toMatchObject({ email: 'ana.k@example.com' })

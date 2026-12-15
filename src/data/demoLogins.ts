@@ -1,7 +1,7 @@
 import { PIN_TAKEN } from '../../supabase/functions/_shared/guard.ts'
 import { newTempPassword, passwordProblem } from '../../supabase/functions/_shared/password.ts'
 import { WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
-import { canManageStaff, isAdmin, newPinProblem, pinResetProblem, tempPasswordProblem, unlockProblem } from '../domain/permissions.ts'
+import { canManageStaff, isAdmin, manages, newPinProblem, pinResetProblem, tempPasswordProblem, unlockProblem } from '../domain/permissions.ts'
 import type { Staff } from '../domain/types.ts'
 import { expiryWords } from '../lib/time.ts'
 import { DEMO_PASSWORD, STAFF } from './seed.ts'
@@ -227,8 +227,10 @@ export function createDemoLogins({ storage, setupKey, now, read, write, withLog,
 
     notSetUp(staffId: string): string[] {
       const state = read()
-      if (!canManageStaff(actor(state, staffId))) return []
-      return readNotSetUp().filter((id) => state.staff.some((s) => s.id === id && !isAdmin(s)))
+      const me = actor(state, staffId)
+      if (!canManageStaff(me)) return []
+      // A team manager reads only the people they manage (staff_not_set_up).
+      return readNotSetUp().filter((id) => state.staff.some((s) => s.id === id && !isAdmin(s) && (me.role !== 'team_manager' || manages(me, s))))
     },
 
     mySignInWays(staffId: string): SignInWays {

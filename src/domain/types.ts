@@ -3,6 +3,9 @@
 /** 'admin' is KP Enterprise's own login (Phase 13): made only from the database, never from the Staff page. */
 export type Role = 'groomer' | 'sales' | 'team_manager' | 'manager' | 'gm' | 'admin'
 
+/** The four teams (Phase 34). Only the groomers' team is automatic; a sales person may have none yet. */
+export type Team = 'new_cars' | 'used_cars' | 'service' | 'groomers'
+
 /** The groomer's shift status. Information for the office, never a block on sending tasks. */
 export type ShiftStatus = 'on_shift' | 'on_break' | 'off'
 
@@ -16,6 +19,11 @@ export interface Staff {
   shiftStatus: ShiftStatus
   /** Off: they can't sign in, and their history stays (Phase 7). */
   active: boolean
+  /**
+   * Phase 34: groomers are in 'groomers'; a team manager in 'new_cars' or 'used_cars'; sales people in any of the three
+   * sales teams or none yet (missing reads as none); the GM, branch manager and admin have none.
+   */
+  team?: Team | null
 }
 
 export const TASK_TYPES = [

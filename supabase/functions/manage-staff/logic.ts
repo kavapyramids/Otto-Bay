@@ -8,7 +8,11 @@ import { isNewPin, isSignInPin, isWeakPin, NEW_PIN_SHAPE, PIN_LENGTH, PIN_TAKEN,
 import { serverPasswordProblem } from '../_shared/common-passwords.ts'
 import { readPassword } from '../_shared/password.ts'
 
-export type Role = 'groomer' | 'sales' | 'manager' | 'gm'
+export type Role = 'groomer' | 'sales' | 'team_manager' | 'manager' | 'gm'
+
+/** The teams a person can be added to: groomers are filled in by the database, so the request never carries that one. */
+export type Team = 'new_cars' | 'used_cars' | 'service'
+const TEAMS: readonly string[] = ['new_cars', 'used_cars', 'service']
 
 export type TempKind = 'new' | 'replace' | 'reset'
 const TEMP_KINDS: readonly string[] = ['new', 'replace', 'reset']
@@ -18,14 +22,14 @@ const TEMP_KINDS: readonly string[] = ['new', 'replace', 'reset']
  * then carries canReplace, so the Staff page can offer Make a new temporary password.
  */
 export const TEMP_LIVE_HINT = 'temp_password_live'
-const ROLES: readonly string[] = ['groomer', 'sales', 'manager', 'gm']
+const ROLES: readonly string[] = ['groomer', 'sales', 'team_manager', 'manager', 'gm']
 
 /**
  * A request as read. Whose password or PIN and which session are never in it: those come from the caller's own token
  * (Phase 27). change_pin carries oldPin (the admin's form, and anyone with a PIN) or password (Phase 27).
  */
 export type StaffRequest =
-  | { action: 'add'; name: string; role: Role; email: string }
+  | { action: 'add'; name: string; role: Role; email: string; team: Team | null }
   | { action: 'set_active'; staffId: string; active: boolean }
   | { action: 'clear_pin'; staffId: string }
   /** Unlock sign-in (Phase 27 fix): their wrong tries come off; no password or PIN changes. */
@@ -40,6 +44,7 @@ export type StaffRequest =
 
 /** Tracy and RJ, and KP's admin login (Phase 13). The database checks it again. */
 export const canManageStaff = (role: string | undefined): boolean => role === 'manager' || role === 'gm' || role === 'admin'
+// A team manager isn't here on purpose: only Add checks this, and add_staff refuses them anyway.
 
 /** An admin login is never added, reset or turned off from the app: only by KP, with scripts/create-admin.mjs. */
 export const ADMIN_LOCKED = 'This login is managed by KP Enterprise.'
@@ -135,7 +140,9 @@ export function readRequest(body: unknown): StaffRequest | string {
     if (b.email === undefined || b.email === null || (typeof b.email === 'string' && b.email.trim() === '')) return ADD_NEEDS_EMAIL
     const email = readWorkEmail(b.email)
     if (email === null) return NOT_AN_EMAIL
-    return { action: 'add', name, role: b.role as Role, email }
+    // The team is optional (the database checks that it fits the role); anything but one of the three is refused here.
+    if (b.team !== undefined && b.team !== null && (typeof b.team !== 'string' || !TEAMS.includes(b.team))) return 'Pick a team.'
+    return { action: 'add', name, role: b.role as Role, email, team: (b.team ?? null) as Team | null }
   }
   if (b.action === 'setup_code') return SETUP_CODES_GONE
   if (b.action !== 'set_active' && b.action !== 'clear_pin' && b.action !== 'unlock_sign_in' && b.action !== 'make_temp_password') return NONSENSE

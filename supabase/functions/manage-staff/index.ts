@@ -26,7 +26,7 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { serverPasswordProblem } from '../_shared/common-passwords.ts'
 import { emailKey, newTempPassword, passwordSecret } from '../_shared/password.ts'
-import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type TempKind } from './logic.ts'
+import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type Team, type TempKind } from './logic.ts'
 
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
 const BAN_FOREVER = '876000h'
@@ -79,7 +79,7 @@ function adminOk(error: { message: string } | null, what: string): void {
  * work email, all as the manager. No code: the person is Not set up until someone makes them a temporary password.
  * Replies { added: true }, with a notice if the email was refused after the person was added (taken meanwhile).
  */
-async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: string, name: string, role: Role, workEmail: string) {
+async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: string, name: string, role: Role, workEmail: string, team: Team | null) {
   const { data: staff, error } = await admin.from('staff').select('id, login, role, active')
   adminOk(error, 'read staff')
   const rows = (staff ?? []) as { id: string; login: string; role: string; active: boolean }[]
@@ -103,7 +103,7 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
     adminOk(made.error, 'create login')
     const id = made.data.user!.id
     try {
-      await asManager(user, 'add_staff', { p_id: id, p_login: login, p_name: name, p_role: role })
+      await asManager(user, 'add_staff', { p_id: id, p_login: login, p_name: name, p_role: role, ...(team ? { p_team: team } : {}) })
     } catch (e) {
       // The database said no, so the login it was for goes too.
       const { error: undo } = await admin.auth.admin.deleteUser(id)
@@ -345,7 +345,7 @@ Deno.serve(async (req) => {
     }
 
     // Add person makes no PIN or password (Phase 27).
-    if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role, request.email))
+    if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role, request.email, request.team))
 
     // Every other action sets a PIN or a password: without PIN_PEPPER it's refused here, before any change.
     const pepper = readPepper(Deno.env.get('PIN_PEPPER'), 'manage-staff')

@@ -1,5 +1,5 @@
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, CarStatus, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Yard } from '../domain/types.ts'
+import type { Car, CarStatus, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard } from '../domain/types.ts'
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
@@ -96,6 +96,8 @@ export interface StaffDraft {
 /** Add person (Phase 27): a name, a role and a work email. */
 export interface NewStaff extends StaffDraft {
   email: string
+  /** Phase 34: a sales person's team, or a team manager's (new or used cars). Left out for roles with no team to choose. */
+  team?: Team | null
 }
 
 /**
@@ -216,6 +218,8 @@ export interface DataStore {
   addStaff(staffId: string, draft: NewStaff): Promise<{ state: AppState; notice: string | null }>
   /** Tracy or RJ rename someone or change their role. */
   updateStaff(staffId: string, targetId: string, draft: StaffDraft): Promise<AppState>
+  /** Tracy, RJ or the admin put a sales person or team manager in a team, or (null) clear a sales person's (public.set_staff_team). */
+  setStaffTeam(staffId: string, targetId: string, team: Team | null): Promise<AppState>
   /** Tracy or RJ turn a login off (no sign-in, history stays) or back on. Hiding a groomer moves their queued jobs to Any groomer. */
   setStaffActive(staffId: string, targetId: string, active: boolean): Promise<AppState>
   /**

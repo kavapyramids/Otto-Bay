@@ -1,6 +1,6 @@
 import { isNewPin, isWeakPin, PIN_LENGTH, WEAK_PIN, WORK_EMAIL } from '../../supabase/functions/_shared/guard.ts'
 import { passwordProblem } from '../../supabase/functions/_shared/password.ts'
-import type { CarStatus, Role, Staff, Task } from './types.ts'
+import type { CarStatus, Role, Staff, Task, Team } from './types.ts'
 
 /**
  * Who can do what (plan section 4). The demo store checks these; the Supabase version (Phase 3)
@@ -106,8 +106,24 @@ export function canCancel(staff: Staff, task: Task): boolean {
   return task.createdBy === staff.id && task.status === 'queued'
 }
 
-/** Only Tracy (manager) and RJ (GM) manage staff and PINs (Phase 7). */
-export const canManageStaff = (staff: Staff): boolean => isBoss(staff)
+/** Tracy (manager), RJ (GM) and the admin reach the Staff page; so does a team manager (Phase 34), for their own team only. */
+export const canManageStaff = (staff: Staff): boolean => isBoss(staff) || staff.role === 'team_manager'
+
+/** The words when a team manager acts on someone outside their own team (or themselves). Same as the database. */
+export const OWN_TEAM_PROBLEM = 'You can only change people in your own team.'
+
+/**
+ * Who may act on whom (Phase 34): the same answer as private.manages in the database. Nobody manages the admin; the GM and
+ * the admin manage everyone else; a branch manager manages groomers, sales people and team managers; a team manager manages
+ * only the sales people in their own team, never themselves. Anyone else, or a team manager with no team, manages nobody.
+ */
+export function manages(me: Staff, target: Staff): boolean {
+  if (target.role === 'admin') return false
+  if (me.role === 'gm' || me.role === 'admin') return true
+  if (me.role === 'manager') return target.role === 'groomer' || target.role === 'sales' || target.role === 'team_manager'
+  if (me.role === 'team_manager') return target.role === 'sales' && me.team != null && target.team === me.team && target.id !== me.id
+  return false
+}
 
 const RANK: Record<Role, number> = { admin: 4, gm: 3, manager: 2, team_manager: 1, sales: 1, groomer: 0 }
 
@@ -121,12 +137,41 @@ export const rankForRole = (role: Role): number => RANK[role]
  */
 const outranks = (me: Staff, role: Role): boolean => role !== 'admin' && (me.role === 'gm' || rankForRole(role) < rankForRole(me.role))
 
-/** Whether the Staff page offers `me` the buttons for `target`: themselves, or someone they outrank. Never an admin, not even itself. */
-export const canActOn = (me: Staff, target: Staff): boolean => isBoss(me) && !isAdmin(target) && (target.id === me.id || outranks(me, target.role))
+/**
+ * Whether the Staff page offers `me` the buttons for `target`: themselves (a GM, branch manager or admin; a team manager's
+ * own details are on Profile), or someone they manage. Never an admin, not even itself.
+ */
+export const canActOn = (me: Staff, target: Staff): boolean =>
+  canManageStaff(me) && !isAdmin(target) && (target.id === me.id ? isBoss(me) : manages(me, target))
 
-/** The roles `me` can give, lowest first, plus the role the person already has (keeping it is no change). Never admin. */
+/** The roles `me` can give, lowest first, plus the role the person already has (keeping it is no change). Never admin. A team manager gives none. */
 export function rolesToGive(me: Staff, current?: Role): Role[] {
-  return (['groomer', 'sales', 'manager', 'gm'] as const).filter((r) => outranks(me, r) || r === current)
+  return (['groomer', 'sales', 'team_manager', 'manager', 'gm'] as const).filter((r) => (isBoss(me) && outranks(me, r)) || r === current)
+}
+
+/** Same words as private.check_team in the database: a team has to fit the role. A groomer's own team is filled in, so none is fine. */
+export function teamProblem(role: Role, team: Team | null | undefined): string | null {
+  const t = team ?? null
+  if (role === 'team_manager' && t !== 'new_cars' && t !== 'used_cars') return 'A team manager needs the new cars or used cars team.'
+  if (t === null) return null
+  const fits = role === 'groomer' ? t === 'groomers' : role === 'sales' ? t !== 'groomers' : role === 'team_manager'
+  return fits ? null : "That team doesn't fit their role."
+}
+
+/** The team a person has after a role change, as public.update_staff keeps it: sales and team managers keep theirs, everyone else none (groomers get theirs from the trigger). */
+export const teamAfterRoleChange = (person: Pick<Staff, 'team'>, role: Role): Team | null =>
+  role === 'groomer' ? 'groomers' : (role === 'sales' || role === 'team_manager') && person.team !== 'groomers' ? (person.team ?? null) : null
+
+/**
+ * Putting someone in a team (public.set_staff_team): the branch manager, GM or admin only, with the Staff page's usual checks,
+ * then the role must have a team to choose and the team must fit it.
+ */
+export function setTeamProblem(me: Staff, target: Staff, team: Team | null, state: { staff: Staff[]; tasks: Task[] }): string | null {
+  if (me.role !== 'manager' && me.role !== 'gm' && me.role !== 'admin') return 'You are not allowed to do that.'
+  const rule = staffChangeProblem(me, target, target, state)
+  if (rule) return rule
+  if (target.role !== 'sales' && target.role !== 'team_manager') return 'Only sales people and team managers have a team to choose.'
+  return teamProblem(target.role, team)
 }
 
 /**
@@ -142,9 +187,14 @@ export function staffChangeProblem(
   const wasActiveGm = target !== null && target.active && target.role === 'gm'
   const wasActiveGroomer = target !== null && target.active && target.role === 'groomer'
   const others = state.staff.filter((s) => s.active && s.id !== target?.id)
-  if (!isBoss(me)) return 'You are not allowed to do that.'
+  if (!canManageStaff(me)) return 'You are not allowed to do that.'
   if ((target && isAdmin(target)) || isAdmin(change)) return ADMIN_PROBLEM
-  if ((target && !canActOn(me, target)) || (change.role !== target?.role && !outranks(me, change.role)))
+  if (me.role === 'team_manager') {
+    // Only renaming and the work email of a sales person in their own team: nobody new, no role change, no turning off or on.
+    if (!target || change.role !== target.role || change.active !== target.active) return 'You are not allowed to do that.'
+    if (!manages(me, target)) return OWN_TEAM_PROBLEM
+  }
+  if ((target && target.id !== me.id && !manages(me, target)) || (change.role !== target?.role && !outranks(me, change.role)))
     return 'Only a general manager can change or appoint managers.'
   if (target?.id === me.id && !change.active) return "You can't turn off your own login."
   if (wasActiveGm && (change.role !== 'gm' || !change.active) && !others.some((s) => s.role === 'gm'))
@@ -184,12 +234,12 @@ export function unlockProblem(me: Staff, target: Staff | undefined): string | nu
 
 /** Reset PIN and Make temporary password share their rules (public.clear_pin, public.make_temp_password); only the words differ. */
 function credentialProblem(me: Staff, target: Staff | undefined, words: { own: string; inactive: string; rank: string }): string | null {
-  if (!isBoss(me)) return 'You are not allowed to do that.'
+  if (!canManageStaff(me)) return 'You are not allowed to do that.'
   // Your own PIN or password changes on Profile, which asks for the one you have: an unlocked screen isn't enough.
   if (target?.id === me.id) return words.own
   if (!target?.active) return words.inactive
   if (isAdmin(target)) return ADMIN_PROBLEM
-  if (!canActOn(me, target)) return words.rank
+  if (!manages(me, target)) return me.role === 'team_manager' ? OWN_TEAM_PROBLEM : words.rank
   return null
 }
 
@@ -228,7 +278,7 @@ export function workEmailProblem(email: string): string | null {
 const OWN_EMAIL_PROBLEM = 'Ask RJ to change your own work email.'
 export function ownWorkEmailProblem(me: Staff, targetId: string): string | null {
   if (me.id !== targetId || me.role === 'gm') return null
-  return isAdmin(me) ? ADMIN_PROBLEM : OWN_EMAIL_PROBLEM
+  return isAdmin(me) ? ADMIN_PROBLEM : me.role === 'team_manager' ? OWN_TEAM_PROBLEM : OWN_EMAIL_PROBLEM
 }
 
 /**

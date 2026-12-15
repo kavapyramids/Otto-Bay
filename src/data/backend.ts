@@ -334,6 +334,10 @@ export function pinAuth(db: ReturnType<typeof createClient<Database>>): Auth {
 export const demoAdmin = (env: Env, search: string): boolean =>
   (!env.PROD || env.VITE_DEMO_ADMIN === 'yes') && new URLSearchParams(search).has('admin')
 
+/** `?mia` on the first page load adds the demo's used-car manager (Phase 34), under the same rule as ?admin. */
+export const demoMia = (env: Env, search: string): boolean =>
+  (!env.PROD || env.VITE_DEMO_ADMIN === 'yes') && new URLSearchParams(search).has('mia')
+
 let backend: Backend | undefined
 
 /** The one place the app chooses its data store and sign-in, from the build's VITE_ settings. */
@@ -343,7 +347,7 @@ export function defaultBackend(): Backend {
   const source = pickDataSource(env)
   if (source === 'demo') {
     // The demo store only: the Supabase store below has no such switch.
-    const store = createDemoStore(localStorage, () => new Date(), { admin: demoAdmin(env, location.search) })
+    const store = createDemoStore(localStorage, () => new Date(), { admin: demoAdmin(env, location.search), mia: demoMia(env, location.search) })
     backend = { source, store, auth: demoAuth(store, store.logins) }
   } else {
     const db = createClient<Database>(apiUrl(env.VITE_SUPABASE_URL!, location.origin), env.VITE_SUPABASE_PUBLISHABLE_KEY!)

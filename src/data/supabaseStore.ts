@@ -268,7 +268,7 @@ export function createSupabaseStore(db: Db): DataStore {
     // the manage-staff Edge Function; it has the database check the rules as the signed-in manager first.
     // The person exists once add replies, so a failed reload says it saved (never "try again", which would add them twice).
     async addStaff(_staffId, draft) {
-      const { notice } = await manageStaff({ action: 'add', name: draft.name, role: draft.role, email: draft.email })
+      const { notice } = await manageStaff({ action: 'add', name: draft.name, role: draft.role, email: draft.email, ...(draft.team ? { team: draft.team } : {}) })
       const words = typeof notice === 'string' ? notice : null
       try {
         return { state: await load(), notice: words }
@@ -279,6 +279,12 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async updateStaff(_staffId, targetId, draft) {
       check(await db.rpc('update_staff', { p_staff: targetId, p_name: draft.name, p_role: draft.role }))
+      return refreshed()
+    },
+
+    async setStaffTeam(_staffId, targetId, team) {
+      // p_team is typed without null, but a null clears a sales person's team (the function accepts it).
+      check(await db.rpc('set_staff_team', { p_staff: targetId, p_team: team as NonNullable<typeof team> }))
       return refreshed()
     },
 

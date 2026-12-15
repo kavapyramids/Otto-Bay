@@ -78,6 +78,7 @@ describe('database rows to app shapes', () => {
       rank: 0,
       shiftStatus: 'on_break',
       active: false,
+      team: 'groomers',
     })
     expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'sold', body_type: 'van' })).toEqual({
       rego: 'GBA101',
