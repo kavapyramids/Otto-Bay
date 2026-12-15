@@ -135,12 +135,12 @@ describe('Settings', () => {
     expect(heard).toHaveBeenCalledOnce()
   })
 
-  it('the car-ready email switch is off and disabled without a work email', async () => {
+  it('the Car is ready Email switch is off and disabled without a work email', async () => {
     show('rosie', '/profile/settings')
-    const box = await screen.findByRole('switch', { name: 'Car I asked for is ready' })
+    const box = await screen.findByRole('switch', { name: 'Car is ready, Email' })
     expect((box as HTMLInputElement).checked).toBe(false)
     expect(box.hasAttribute('disabled')).toBe(true)
-    expect(screen.getByText('This needs a work email. Ask Tracy or RJ to add yours.')).toBeTruthy()
+    expect(screen.getByText('Email needs a work email. Ask Tracy or RJ to add yours.')).toBeTruthy()
   })
 })
 
