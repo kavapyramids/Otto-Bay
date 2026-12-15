@@ -21,6 +21,9 @@ Branch `phase-34`, cut from `phase-33`. Read this with `CLAUDE.md` and the Phase
 9. Temporary passwords and the first-time step stay only for people with no work email. Anyone with a work email sets
    or resets their password through "Forgot your password?". A manager's "Reset password" for a person with an email
    removes the password and ends their sessions (the PIN is kept).
+   **Changed 15 Dec 2026 (Karlos):** "Make temporary password" stays as built: a manager can make a temporary password
+   for someone who has a work email but no password yet. This replaces "temporary passwords only for people with no
+   work email", which could not work, because password sign-in needs a work email.
 10. Service team: role sales, team service, managed by the branch manager. Their job queue is Phase 36.
 11. Only the general manager, the branch manager and the admin have no team.
 12. Teams are entered on the Staff page by the branch manager or general manager; groomers are put in the groomers
@@ -125,22 +128,46 @@ passed and 24 skipped. pgTAP on the test stack after a clean `db reset`: 18 file
 locally: 58 passed, 0 failed (it still refuses anything that isn't 127.0.0.1 or localhost). Nothing on live or the
 live-like copy.
 
-## Live steps, in order (the whole phase so far; Karlos's OK for each)
+## Live steps, in order (the whole phase; Karlos's OK for each)
 
-1. Apply the migrations through the Supabase CLI or MCP, in this order, each checked against the repo copy first
-   (byte length and MD5 of `git show HEAD:<path>`):
+The whole phase goes live together, after the PR is merged. Nothing here has been applied to live or the test copy yet
+except `20261221000000` and `20261221000100` (test copy only).
+
+1. Apply the first four migrations through the Supabase CLI or MCP, in this order, each checked against the repo copy
+   first (byte length and MD5 of `git show HEAD:<path>`; all five files are pure ASCII):
    - `20261221000000_team_manager_enum.sql`: 627 bytes, MD5 `afe70c4d545e2e1eac32594ae2c70c22`
    - `20261221000100_teams.sql`: 40269 bytes, MD5 `e45652f4b91d52d9be86d5b2a1cd4368`
    - `20261221000150_reset_and_own_email_enum.sql`: 750 bytes, MD5 `560d454b0d10e585ceb24d0708c42f67`
-   - `20261221000200_reset_and_own_email.sql`: 37936 bytes, MD5 `ef42739cf3670c4b5f299f2c48494b49`
+   - `20261221000200_reset_and_own_email.sql`: 40156 bytes, MD5 `9bcc650f8d5934fe94d02ff37627e563`
    The two enum files must each be applied (and committed) on their own before the file after them.
-2. Deploy `forgot-pin` and `manage-staff` together, straight after step 1 (the old `manage-staff` sends
-   `make_temp_password` with kind `reset`, which the database now refuses; the old `forgot-pin` doesn't know the new
-   actions). `pin-sign-in` too if `_shared/password.ts` changed since its last deploy (only a comment changed here).
-   `forgot-pin` needs `PIN_PEPPER`, which live already has.
-3. Deploy `main` to production (the app's Reset password and the type changes).
-4. Then the screens (Forgot password on the sign-in screen, own email on Profile) in their own PR.
-5. Regenerate nothing on live: `src/data/database.types.ts` is already from these migrations.
+2. Straight after step 1, deploy all four Edge Functions from the merged `main`:
+   - `manage-staff`: the old one sends `make_temp_password` with kind `reset`, which `20261221000200` refuses, and the
+     new one calls `email_change_request` with `p_session`, which only `20261221000200` has. It also imports `guard.ts`.
+   - `forgot-pin`: the new `send_reset_code` and `reset_password` actions; it no longer has `request`, `reset` or
+     `setup` and no longer imports `alertRules.ts`. Imports `guard.ts`. Needs `PIN_PEPPER` (live has it).
+   - `pin-sign-in`: `_shared/guard.ts` changed (the setup-code helpers went) and `_shared/password.ts` changed (a
+     comment). Behaviour is the same; redeploy so every function bundles the same shared files.
+   - `send-alerts`: `_shared/alertRules.ts` changed (team managers hear every car moved; `resetPinEmail` went).
+     Not between 03:55 and 06:00 UTC (the reminder runs).
+3. Then apply `20261221000300_remove_reset_links.sql`: 6049 bytes, MD5 `1b2297d5b1daac0062ed38a5e8b9990f`. Only after
+   the new `forgot-pin` is live: the old one calls `pin_reset_request` and `pin_reset_use`, which this drops (nobody can
+   get a link since Phase 27, so an old call would only fail). It re-creates `clear_pin` and `set_staff_active` without
+   their link delete, then drops the three functions and `private.pin_reset_tokens`. It has `lock_timeout` 5s; if it
+   times out, run it again (it is one transaction).
+4. Deploy `main` to production through the Vercel API as usual, then check `/`, `/office`, `/groomer` and that
+   `/reset-pin` goes to `/`.
+5. Regenerate nothing on live: `src/data/database.types.ts` is already from these five migrations.
+
+Rollback notes:
+- `20261221000300`: its header has the steps (re-create the table and the three functions from the migrations it names,
+  with their grants, and put back the link deletes in `clear_pin` and `set_staff_active`). Only needed if an old
+  `forgot-pin` must run again.
+- `20261221000200` and `20261221000100`: their headers have the rollback. Roll back `20261221000300` first: its
+  re-created `clear_pin` and `set_staff_active` are the versions after `20261221000100`.
+- Functions: redeploy the previous versions from `1ba71ff` (Phase 33's `main`). An old `manage-staff` with the new
+  database refuses Reset password for people with a work email; an old `forgot-pin` after step 3 can't do the removed
+  link actions (unused).
+- Enum values (`team_manager`, the teams, `password_reset`, `email_changed`) stay; unused values are harmless.
 
 
 ## Slice 4 built (15 Dec 2026, not pushed to origin, not live): screens
@@ -151,4 +178,61 @@ live-like copy.
 - Demo: Forgot password works with the fixed demo code (the screen says which); `logins.resetPassword` in `demoLogins.ts`. No 3-tries limit in the demo.
 - Left as the mock-up has it: "No work email yet. Ask Tracy or RJ." in the You card, "No work email? Ask your manager." on the reset screen, and the Settings alert note. "Add your work email in Profile" (the handoff ties it to alert rules) is for slice 5.
 - Checks (dev server, commit 2501a1d): typecheck, lint (0 errors, 6 warnings), unit 1723 of 1723, build, end-to-end 282 passed and 32 skipped (picture tests skipped).
-- Pictures: `docs/handoffs/screens/phase-34/` files `*-forgot-*`, `*-email-*`, `*-signin-links` (laptop light and dark, phone light), made with `PHASE34_SHOTS=<folder> npx playwright test onboarding -g pictures`.
+- Pictures: `docs/handoffs/screens/phase-34/` files `*-forgot-*`, `*-email-*`, `*-signin-links` (laptop light and dark, phone light), made with `PHASE34_SHOTS=<folder> npx playwright test onboarding -g pictures --project=desktop` (retaken in slice 5).
+
+## Security review fixes (15 Dec 2026, commit 032c9bf, not live)
+
+Four LOW findings on slice 3, fixed in `20261221000200_reset_and_own_email.sql` in place (it was never applied anywhere):
+1. `email_change_request`, taken address: it now deletes the person's pending change before answering, so both
+   outcomes void an earlier code and a signed-in person can't tell whether an address is taken by trying an old code.
+   pgTAP: ask for an address, then a taken one; the first code no longer confirms.
+2. The old-address notice now counts toward the shop's 50 emails a day: `email_change_confirm` inserts a `send` row
+   (`ip_hash` `email_change:<id>`, `email_hash` `old_email_notice`) when there was an old address. It is in the
+   email-change domain, so it never counts toward anyone's code limits. pgTAP: the row and the shop count.
+3. `password_reset_use` and `remove_password` delete the person's pending own-email change (lock order as in the
+   header: the email change lock and row before the sign-in code rows). pgTAP: Rosie's pending change goes with a
+   reset by code, Hana's with a manager's Reset password.
+4. `email_change_request` takes `p_session`, and both it and `email_change_confirm` answer `wrong` (counting nothing)
+   unless that session is still live for that person. `manage-staff` passes the session id from the caller's token.
+   pgTAP: no session, someone else's and an ended one are all refused and not counted, for both functions.
+   `scripts/check-email-code.mjs` passes the session (two new checks); not run (local stack script).
+
+## Slice 5 built (15 Dec 2026, not pushed to origin, not live): removal, car moved, wording
+
+- **Old Forgot PIN links and setup codes removed** (commit 75c8bb9). Live hasn't offered either since Phase 27 (the
+  link request went in commit 4fed4b9; `manage-staff` already refused `setup_code`; links lasted 30 minutes), so no one
+  can hold a working link. Migration `20261221000300_remove_reset_links.sql` re-creates `clear_pin` (the teams version)
+  and `set_staff_active` (the password sign-in version) without `delete from private.pin_reset_tokens` (checked line
+  by line: the delete is the only change), then drops `pin_reset_request`, `pin_reset_use`, `issue_setup_code` and the
+  table. `20261221000200` no longer touches the table either. `forgot-pin` keeps `send_code`, `code_sign_in`,
+  `send_reset_code` and `reset_password`; `guard.ts` loses the setup-code helpers; `alertRules.ts` loses
+  `resetPinEmail`; `manage-staff` treats `setup_code` as an unknown request; the app loses `ResetPin.tsx`,
+  `auth.resetPin` and the sign-in exemption for `/reset-pin`, which now goes to `/` (like `/setup`).
+  Deliberately left: the `setup_code` and `pin_reset` `log_action` values (old history rows use them), the return-path
+  rule that never sends someone back to `/reset-pin`, and the `pin_reset_requests` budget table (emailed codes use it).
+  pgTAP: `onboarding.test.sql` checks the table and functions are gone and that no function still names the table;
+  the files that used `issue_setup_code` or links now use `clear_pin` and `password_reset_request`.
+- **Team managers hear "car moved"** (commit 85634ab, owner's decision 6): `carMovedDefault` is on for team managers
+  (Email off as for everyone), `alertRows` gives them "A car was moved to a bay" (no flagged row), and `alertFor` sends
+  them every move. Recipients are decided only in `_shared/alertRules.ts` (app and `send-alerts`); the database just
+  posts the log id, so no migration. Unit tests for the default, the grid rows and who hears what.
+- **Wording** (commit 50ecec4): You card "No work email yet. Add it under Your email below."; Settings note "Email
+  needs a work email. Add yours in Profile." (a branch manager too: everyone adds their own now); Forgot password "No
+  work email? Sign in with your PIN and add it in Profile, or ask your manager." (someone who reaches that screen may
+  have no way in yet, so the manager line stays). Unit and end-to-end tests changed with them.
+- Types regenerated on the test stack (commit ecebec1), byte for byte the generator's output.
+- **Laptop Change email pictures** (commit df736c6): the sheet was mostly off the right edge in
+  `laptop-*-email-2-sheet.png` and `-3-code.png`. Not a layout bug: in the page the sheet sits at x 864, 416 wide, at
+  1280px. A full-page screenshot restarts the sheet's slide-in (`drawer-in` was running again right after the capture),
+  so the capture caught it early. The picture test now shoots with `animations: 'disabled'`, and its command takes
+  `--project=desktop` (the phone project ran the laptop variants too and wrote the same files). All 27 onboarding
+  pictures were retaken (14 files changed; the rest are byte-identical). Looked at: both laptop email-2 sheets, email-3,
+  email-4, forgot-1 (laptop dark, phone) and forgot-4; the forgot-1 pictures show the new wording.
+- Checks (dev server, commit ecebec1): typecheck, lint (0 errors, 6 warnings), unit 1693 of 1693 (fewer than slice 4:
+  the reset link and setup code tests went), build, end-to-end 282 passed and 32 skipped. pgTAP on the test stack after
+  a clean `db reset`: 18 files, 2914 checks, 0 failing (`reset_and_own_email` 216, `sign_in_code` 110, `onboarding` 26,
+  `password_sign_in` 435, `admin_role` 160, `feedback` 394, `teams` 161). The commits after ecebec1 change only the
+  picture test's screenshot options (a skipped test), the pictures and the docs.
+  The security fixes alone (032c9bf): pgTAP 18 files, 2982 checks, 0 failing; unit 1723 of 1723.
+- Not run: `scripts/check-email-code.mjs` (local stack with `forgot-pin` served; its calls changed for fix 4). The
+  test copy (`livelike.sh`) was not refreshed, so it still has only `20261221000000` and `20261221000100`.

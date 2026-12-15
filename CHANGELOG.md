@@ -10,6 +10,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Phase 34: Sign-in (in progress)
+- **Old Forgot PIN links and setup codes removed (built 15 Dec 2026, not live):** nobody could get one since Phase 27; the table, the three database functions, `forgot-pin`'s `request`, `reset` and `setup` actions and the `/reset-pin` page are gone (an old link goes to the start). Migration `20261221000300_remove_reset_links.sql`.
+- **Team managers hear "car moved" (built 15 Dec 2026, not live):** like Tracy and RJ, every car moved to a bay, by phone until they choose (email off). No database change; `send-alerts` needs redeploying.
+- **"Add your work email" (built 15 Dec 2026, not live):** with no work email, Profile says to add it under Your email, the Settings alert note says to add it in Profile, and Forgot password says to sign in with a PIN and add it, or ask your manager.
+- **Security review fixes (15 Dec 2026, not live):** asking for a taken address now voids your pending email change too; the old-address notice counts toward the shop's 50 emails a day; a password reset (by code or by a manager) voids a pending email change; email changes check the session is still live.
 - **Password reset by code and own work email (built 15 Dec 2026, not live):** Forgot password emails an 8-number code; with it and a new password you are signed in, your PIN stays and every other session ends. A manager's Reset password now removes the person's password and keeps their PIN; they then use Forgot password. Everyone changes their own work email on Profile with their password and a code sent to the new address (the screens come next). Migrations `20261221000150_reset_and_own_email_enum.sql` and `20261221000200_reset_and_own_email.sql`.
 - **Teams (built 15 Dec 2026, not live):** team managers and a team on every staff row (slices 1 and 2).
 - **Started (15 Dec 2026):** teams and team managers first, then password reset by emailed code and changing your own work email. Karlos's decisions are in `docs/handoffs/phase-34.md`.
