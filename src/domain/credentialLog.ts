@@ -14,7 +14,7 @@ export interface CredentialLine {
   text: string
 }
 
-const ACTIONS: LogEntry['action'][] = ['temp_password', 'password_set', 'pin_reset', 'sign_in_unlocked']
+const ACTIONS: LogEntry['action'][] = ['temp_password', 'password_set', 'pin_reset', 'sign_in_unlocked', 'password_reset', 'email_changed']
 
 /** "Jo's", but "someone's" for a login that is gone. */
 const whose = (name: string) => `${name}'s`
@@ -26,6 +26,9 @@ export function credentialLines(log: LogEntry[], staff: Staff[], viewer?: Staff 
   const text = (e: LogEntry): string => {
     const own = e.staffId === e.targetId
     if (e.action === 'sign_in_unlocked') return `${Name(e.staffId)} unlocked ${whose(name(e.targetId))} sign-in`
+    // Phase 34: a password reset is by a manager (Reset password) or their own (Forgot password, by emailed code).
+    if (e.action === 'password_reset') return own ? `${Name(e.staffId)} reset their own password with an emailed code` : `${Name(e.staffId)} reset ${whose(name(e.targetId))} password`
+    if (e.action === 'email_changed') return `${Name(e.staffId)} changed their own work email`
     if (e.action === 'password_set') return `${Name(e.targetId ?? e.staffId)} chose their own password`
     if (e.action === 'temp_password') {
       // The person's own row is from scripts/issue-passwords.mjs, not a manager.

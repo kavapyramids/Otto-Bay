@@ -10,15 +10,21 @@
 // Phase 24: a manager never sees a PIN. setup_code (the Staff page's "Setup code" or "Reset PIN") clears the person's
 // PIN and gives back a single-use, 30-minute code, once, in this reply only; the person sets their own PIN with it
 // (forgot-pin's setup action). add makes the login with no PIN and gives back its first code the same way.
-// Phase 27 (docs/handoffs/phase-27.md): add takes a work email and makes no code; setup_code is refused. New actions:
+// Phase 27 (docs/handoffs/phase-27.md): add takes a work email and makes no code; setup_code is gone (Phase 34 removed
+// it from the database too). New actions:
 // change_password (their current password, a new one by the password rules), change_pin with { password } (set or
 // change a PIN with the password; the admin keeps { oldPin }), clear_pin (Reset PIN: clears the PIN only) and
 // make_temp_password (a first-time password for a person, shown once to the manager, never stored or logged here;
-// with kind 'reset' it is Reset password, replacing a forgotten password of their own and removing their PIN; 'replace'
+// until Phase 34, kind 'reset' was Reset password (now remove_password); 'replace'
 // replaces a live temporary one after the Staff page asks). remove_my_pin (Profile): the caller's own PIN, with their
 // password. unlock_sign_in (Staff page): the wrong tries on a person's work email and login come off.
 // Whose password and which session always come from the caller's own token, never the request, and that session is
 // confirmed live in the database first. Passwords, temporary passwords and their secrets are never logged.
+// Phase 34 (slice 3): remove_password (Reset password for a person with a work email: their own password goes, their
+// sessions end, the PIN stays; public.remove_password as the manager), and the caller's own work email, confirmed by a
+// code sent to the new address: email_change_send { newEmail, password, captchaToken } (robot check, live session,
+// their current password, public.email_change_request) and email_change_confirm { code } (public.email_change_confirm;
+// the old address gets a short notice). Codes and email addresses are never logged.
 
 import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 // The shared CORS (any origin: the caller proves who they are with a bearer token, not cookies) and reply, which tells
@@ -26,7 +32,9 @@ import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2'
 import { clientIp, CORS, envKey, keyedHash, legacyPin, PIN_TAKEN, pinMark, pinPassword, readPepper, reply, TOO_MANY_TRIES, turnstilePassed, UNKNOWN_IP } from '../_shared/guard.ts'
 import { serverPasswordProblem } from '../_shared/common-passwords.ts'
 import { emailKey, newTempPassword, passwordSecret } from '../_shared/password.ts'
-import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type TempKind } from './logic.ts'
+import { CODE_WRONG, emailChangeAddrKey, emailChangeCodeEmail, emailChangeKey, emailTakenEmail, newSignInCode, oldEmailNotice } from '../_shared/codes.ts'
+import { emailSetUp, sendEmail } from '../_shared/email.ts'
+import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type Team, type TempKind } from './logic.ts'
 
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
 const BAN_FOREVER = '876000h'
@@ -36,6 +44,9 @@ const email = (login: string) => `${login}@groomersbay.test`
 const LOGIN_TRIES = 5
 
 const NOT_FINISHED = "Something went wrong and it didn't finish. Try again."
+
+/** Supabase's hook for finishing work after the reply; not there when the code runs outside Supabase. */
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void }
 
 /**
  * A refusal with words for the manager (the database's own message). Sent back as a 400, with canReplace when the
@@ -79,7 +90,7 @@ function adminOk(error: { message: string } | null, what: string): void {
  * work email, all as the manager. No code: the person is Not set up until someone makes them a temporary password.
  * Replies { added: true }, with a notice if the email was refused after the person was added (taken meanwhile).
  */
-async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: string, name: string, role: Role, workEmail: string) {
+async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: string, name: string, role: Role, workEmail: string, team: Team | null) {
   const { data: staff, error } = await admin.from('staff').select('id, login, role, active')
   adminOk(error, 'read staff')
   const rows = (staff ?? []) as { id: string; login: string; role: string; active: boolean }[]
@@ -103,7 +114,7 @@ async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: s
     adminOk(made.error, 'create login')
     const id = made.data.user!.id
     try {
-      await asManager(user, 'add_staff', { p_id: id, p_login: login, p_name: name, p_role: role })
+      await asManager(user, 'add_staff', { p_id: id, p_login: login, p_name: name, p_role: role, ...(team ? { p_team: team } : {}) })
     } catch (e) {
       // The database said no, so the login it was for goes too.
       const { error: undo } = await admin.auth.admin.deleteUser(id)
@@ -179,6 +190,11 @@ async function robotChecked(req: Request, token: string | null, adminKey: string
   const secret = Deno.env.get('TURNSTILE_SECRET_KEY')
   if (!secret) throw new Error('robot check: not set up')
   if (!(await turnstilePassed(secret, token, fetch, Deno.env.get('TURNSTILE_HOSTNAMES')))) throw new Refused("The robot check didn't work. Try again.")
+  return callerAddress(req, adminKey)
+}
+
+/** The caller's address as the limits key it. */
+async function callerAddress(req: Request, adminKey: string): Promise<{ p_ip_hash: string; p_ip_unknown: boolean }> {
   const ip = clientIp(req.headers)
   return { p_ip_hash: await keyedHash(`ip:${ip}`, adminKey), p_ip_unknown: ip === UNKNOWN_IP }
 }
@@ -240,9 +256,9 @@ async function changePassword(admin: SupabaseClient, req: Request, staffId: stri
  * Make temporary password (Phase 27, decision 13): made here, sent to public.make_temp_password as its peppered
  * secret with the keyed hash of the person's work email (its wrong tries are cleared), as the manager, who gets the
  * plain password once in this reply. The database checks every rule and has the words; a person with no work email
- * gets its refusal (the hash of no email is never used). `kind` is which button: 'reset' (Reset password, for a
- * forgotten password) replaces a password of their own and removes their PIN; 'new' is refused over a live temporary
- * password (with canReplace) and 'replace' replaces it, so a mis-tap changes nothing.
+ * gets its refusal (the hash of no email is never used). `kind` is which button: 'new' is refused over a live
+ * temporary password (with canReplace) and 'replace' replaces it, so a mis-tap changes nothing. (Reset password is
+ * remove_password since Phase 34.)
  */
 async function makeTempPassword(user: SupabaseClient, admin: SupabaseClient, staffId: string, kind: TempKind, adminKey: string, pepper: string): Promise<{ temporaryPassword: string; expiresAt: string }> {
   const { data: row, error } = await admin.from('staff_emails').select('work_email').eq('staff_id', staffId).maybeSingle()
@@ -260,6 +276,71 @@ async function makeTempPassword(user: SupabaseClient, admin: SupabaseClient, sta
     refuseOrFail('make_temp_password', makeError)
   }
   return { temporaryPassword, expiresAt: String(expiresAt) }
+}
+
+/** Lets an email go out after the reply (EdgeRuntime.waitUntil), or waits for it outside Supabase. Never throws. */
+async function sendLater(to: string, email: { subject: string; text: string; html: string }): Promise<void> {
+  const sending = sendEmail(to, email)
+  if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(sending)
+  else await sending
+}
+
+/** Words for email_change_request's refusals. 'taken' is never here: it gets the same reply as 'send'. */
+const EMAIL_CHANGE_REFUSED: Record<string, string> = {
+  wrong: WRONG_PASSWORD,
+  too_many: TOO_MANY_TRIES,
+  busy: "You've asked for too many codes. Try again later.",
+  capped: "Ottobay can't send any more emails today. Try again tomorrow.",
+}
+
+/**
+ * Own work email, step 1 (Phase 34): public.email_change_request checks their current password, the limits and the
+ * address, and that this token's session (`session`) is still live. A code goes to the new address; if it is someone else's work email, that address is told nothing changed
+ * instead, and the caller gets the same reply, so a taken address never shows.
+ */
+async function emailChangeSend(admin: SupabaseClient, req: Request, staffId: string, session: string | null, newEmail: string, password: string, token: string | null, adminKey: string, pepper: string): Promise<{ message: string }> {
+  if (!emailSetUp()) throw new Refused('Emails aren\'t set up yet, so ask Tracy or RJ to change your work email.')
+  const address = await robotChecked(req, token, adminKey)
+  const code = newSignInCode()
+  const { data, error } = await admin.rpc('email_change_request', {
+    p_staff: staffId,
+    p_session: session,
+    p_secret: await passwordSecret(password, pepper),
+    p_new_email: newEmail,
+    // Its own domain, so asking for a colleague's address never uses up their Forgot PIN and code limits.
+    p_email_hash: await keyedHash(emailChangeAddrKey(newEmail), adminKey),
+    p_code_hash: await keyedHash(emailChangeKey(staffId, code), adminKey),
+    ...address,
+  })
+  if (error) refuseOrFail('email_change_request', error)
+  const row = (data as { outcome: string; email: string | null; alarm: boolean }[] | null)?.[0]
+  if (!row) throw new Error('email change (no row)')
+  if (row.alarm) console.warn('manage-staff: 50 emails in the last 24 hours; no more go out until that falls')
+  if (row.outcome === 'send' && row.email) await sendLater(row.email, emailChangeCodeEmail(code))
+  else if (row.outcome === 'taken' && row.email) await sendLater(row.email, emailTakenEmail())
+  else throw new Refused(EMAIL_CHANGE_REFUSED[row.outcome] ?? WRONG_PASSWORD)
+  return { message: `We sent a code to ${newEmail}.` }
+}
+
+/**
+ * Own work email, step 2: public.email_change_confirm checks the code and the limits, changes the work email, and ends
+ * their other sessions (this token's session, `session`, which must still be live, stays). The old address gets a
+ * short notice, which the database counts in the shop's 50 emails a day.
+ */
+async function emailChangeConfirm(admin: SupabaseClient, req: Request, staffId: string, session: string | null, code: string, adminKey: string): Promise<{ email: string }> {
+  const { data, error } = await admin.rpc('email_change_confirm', {
+    p_staff: staffId,
+    p_session: session,
+    p_code_hash: await keyedHash(emailChangeKey(staffId, code), adminKey),
+    ...(await callerAddress(req, adminKey)),
+  })
+  if (error) refuseOrFail('email_change_confirm', error)
+  const row = (data as { outcome: string; old_email: string | null; new_email: string | null }[] | null)?.[0]
+  if (!row) throw new Error('email confirm (no row)')
+  if (row.outcome === 'too_many') throw new Refused(TOO_MANY_TRIES)
+  if (row.outcome !== 'ok' || !row.new_email) throw new Refused(CODE_WRONG)
+  if (row.old_email) await sendLater(row.old_email, oldEmailNotice())
+  return { email: row.new_email }
 }
 
 /**
@@ -344,8 +425,24 @@ Deno.serve(async (req) => {
       return reply(200, {})
     }
 
+    // Reset password (Phase 34): their own password goes and their sessions end (in the database); the PIN stays.
+    if (request.action === 'remove_password') {
+      await refuseAdminTarget(admin, request.staffId)
+      const { data: row, error } = await admin.from('staff_emails').select('work_email').eq('staff_id', request.staffId).maybeSingle()
+      adminOk(error, 'read work email')
+      const emailHash = await keyedHash(emailKey((row as { work_email: string | null } | null)?.work_email ?? ''), adminKey)
+      await asManager(user, 'remove_password', { p_staff: request.staffId, p_email_hash: emailHash })
+      return reply(200, {})
+    }
+
+    if (request.action === 'email_change_confirm') {
+      await liveSession(user)
+      const sessionId = tokenSessionId(authorization.slice('Bearer '.length))
+      return reply(200, await emailChangeConfirm(admin, req, who.user.id, sessionId, request.code, adminKey))
+    }
+
     // Add person makes no PIN or password (Phase 27).
-    if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role, request.email))
+    if (request.action === 'add') return reply(200, await addStaff(user, admin, who.user.id, request.name, request.role, request.email, request.team))
 
     // Every other action sets a PIN or a password: without PIN_PEPPER it's refused here, before any change.
     const pepper = readPepper(Deno.env.get('PIN_PEPPER'), 'manage-staff')
@@ -360,6 +457,12 @@ Deno.serve(async (req) => {
       await liveSession(user)
       const sessionId = tokenSessionId(authorization.slice('Bearer '.length))
       return reply(200, await removeMyPin(admin, req, who.user.id, sessionId, request.password, request.captchaToken, adminKey, pepper))
+    }
+
+    if (request.action === 'email_change_send') {
+      await liveSession(user)
+      const sessionId = tokenSessionId(authorization.slice('Bearer '.length))
+      return reply(200, await emailChangeSend(admin, req, who.user.id, sessionId, request.newEmail, request.password, request.captchaToken, adminKey, pepper))
     }
 
     if (request.action === 'change_password') {

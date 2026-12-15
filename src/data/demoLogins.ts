@@ -1,7 +1,8 @@
 import { PIN_TAKEN } from '../../supabase/functions/_shared/guard.ts'
 import { newTempPassword, passwordProblem } from '../../supabase/functions/_shared/password.ts'
+import { CODE_SHAPE, CODE_WRONG } from '../../supabase/functions/_shared/codes.ts'
 import { WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
-import { canManageStaff, isAdmin, newPinProblem, pinResetProblem, tempPasswordProblem, unlockProblem } from '../domain/permissions.ts'
+import { canManageStaff, isAdmin, manages, newPinProblem, passwordResetProblem, pinResetProblem, tempPasswordProblem, unlockProblem, workEmailProblem } from '../domain/permissions.ts'
 import type { Staff } from '../domain/types.ts'
 import { expiryWords } from '../lib/time.ts'
 import { DEMO_PASSWORD, STAFF } from './seed.ts'
@@ -10,6 +11,11 @@ import { TempPasswordLive, type AppState, type LogEntry, type MyProfile, type Si
 /** A temporary password lasts this long, and is voided after this many wrong tries (the database's numbers). */
 const TEMP_HOURS = 48
 const TEMP_WRONG_LIMIT = 5
+/** The demo sends no email, so an own-email code is always this one, and its reply says so. */
+export const DEMO_EMAIL_CODE = '24681357'
+/** An own-email code lasts this long and dies on its 3rd wrong try (public.email_change_confirm's numbers). */
+const CODE_MS = 10 * 60_000
+const CODE_TRIES = 3
 
 /** A refusal with the code the real pin-sign-in function would send, so demoAuth turns it into the same words (signInError). */
 export class DemoRefusal extends Error {
@@ -34,6 +40,12 @@ export interface DemoLogins {
   setPin(staffId: string, password: string, newPin: string): void
   /** Remove my PIN (Profile): the password proves who they are; same refusals and words as public.remove_my_pin. */
   removePin(staffId: string, password: string): void
+  /** Own work email, step 1 (Phase 34): same refusals as public.email_change_request; returns the reply's words. */
+  emailChangeSend(staffId: string, newEmail: string, password: string): string
+  /** Step 2: the code (always DEMO_EMAIL_CODE here); returns the new work email. */
+  emailChangeConfirm(staffId: string, code: string): string
+  /** Forgot password (Phase 34): the code (always DEMO_EMAIL_CODE here) and a new password; returns their id, signed in by demoAuth. */
+  resetPassword(email: string, code: string, newPassword: string): string
 }
 
 /** One person's demo secrets. A temporary password counts wrong tries, like the real one. */
@@ -55,6 +67,7 @@ interface StoreParts {
   withLog: (state: AppState, staffId: string, action: LogEntry['action'], ids: { note?: string | null; targetId?: string | null }) => AppState
   actor: (state: AppState, staffId: string) => Staff
   readEmails: () => Record<string, Partial<Pick<MyProfile, 'workEmail'>>>
+  setOwnEmail: (staffId: string, email: string) => void
 }
 
 const refuse = (problem: string | null): void => {
@@ -67,8 +80,10 @@ const refuse = (problem: string | null): void => {
  * ponytail: passwords and PINs live in this page's memory only (never in localStorage), so a reload forgets them: the
  * sample people keep DEMO_PASSWORD and have no PIN. Fine for a demo; the real ones are peppered hashes in Supabase.
  */
-export function createDemoLogins({ storage, setupKey, now, read, write, withLog, actor, readEmails }: StoreParts) {
+export function createDemoLogins({ storage, setupKey, now, read, write, withLog, actor, readEmails, setOwnEmail }: StoreParts) {
   const secrets = new Map<string, DemoSecret>()
+  /** Pending own-email changes, in this page's memory only, like the secrets. */
+  const emailChanges = new Map<string, { email: string; expiresAt: number; tries: number }>()
 
   /** Who is Not set up. An unreadable book (or one from before Phase 27) counts as everyone set up, the same as after a reset. */
   function readNotSetUp(): string[] {
@@ -163,6 +178,45 @@ export function createDemoLogins({ storage, setupKey, now, read, write, withLog,
       setSecret(staffId, { pin: undefined })
       write(withLog(state, staffId, 'pin_reset', { note: 'PIN removed', targetId: staffId }))
     },
+    emailChangeSend(staffId, newEmail, password) {
+      const me = actor(read(), staffId)
+      if (isAdmin(me)) throw new Error('This login is managed by KP Enterprise.')
+      if (readNotSetUp().includes(staffId) || secretOf(staffId).password === undefined) throw new Error('Set a password first, or ask your manager.')
+      const clean = newEmail.trim().toLowerCase()
+      if (!clean || workEmailProblem(clean)) throw new Error("That doesn't look like an email address.")
+      if (workEmail(staffId) === clean) throw new Error("That's already your work email.")
+      if (secretOf(staffId).password !== password) throw new Error(WRONG_PASSWORD)
+      // A taken address gets the same reply, and nothing is stored (the real one emails that address instead).
+      const taken = Object.values(readEmails()).some((p) => p.workEmail === clean)
+      if (!taken) emailChanges.set(staffId, { email: clean, expiresAt: now().getTime() + CODE_MS, tries: 0 })
+      return `This is the demo, so no email goes out. Your code for ${clean} is ${DEMO_EMAIL_CODE}.`
+    },
+    emailChangeConfirm(staffId, code) {
+      const state = read()
+      actor(state, staffId)
+      const change = emailChanges.get(staffId)
+      const live = change && change.expiresAt > now().getTime() ? change : null
+      if (!live || !CODE_SHAPE.test(code) || code !== DEMO_EMAIL_CODE) {
+        if (live && live.tries + 1 >= CODE_TRIES) emailChanges.delete(staffId)
+        else if (live) emailChanges.set(staffId, { ...live, tries: live.tries + 1 })
+        throw new Error(CODE_WRONG)
+      }
+      emailChanges.delete(staffId)
+      if (Object.values(readEmails()).some((p) => p.workEmail === live.email)) throw new Error(CODE_WRONG)
+      setOwnEmail(staffId, live.email)
+      write(withLog(withLog(state, staffId, 'staff_changed', { targetId: staffId }), staffId, 'email_changed', { targetId: staffId }))
+      return live.email
+    },
+    // ponytail: no 3-tries limit and no "ask first" in the demo; the fixed code is the whole check. The real one counts both.
+    resetPassword(email, code, newPassword) {
+      const person = byEmail(email)
+      if (!person || !CODE_SHAPE.test(code) || code !== DEMO_EMAIL_CODE) throw new Error(CODE_WRONG)
+      refuse(passwordProblem(newPassword, { email }))
+      setSecret(person.id, { password: newPassword, temp: undefined })
+      writeNotSetUp(readNotSetUp().filter((id) => id !== person.id))
+      write(withLog(read(), person.id, 'password_reset', { targetId: person.id }))
+      return person.id
+    },
   }
 
   return {
@@ -200,6 +254,19 @@ export function createDemoLogins({ storage, setupKey, now, read, write, withLog,
       return secretOf(staffId).pin !== undefined
     },
 
+    /** Reset password (Phase 34), as public.remove_password: their own password goes; the PIN stays. */
+    removePassword(staffId: string, targetId: string): AppState {
+      const state = read()
+      const target = state.staff.find((s) => s.id === targetId)
+      refuse(passwordResetProblem(actor(state, staffId), target))
+      if (!target) throw new Error('Unknown staff member.')
+      if (!workEmail(targetId)) throw new Error(`${target.name} has no work email yet. Add their work email first.`)
+      if (readNotSetUp().includes(targetId) || secretOf(targetId).password === undefined) throw new Error(`${target.name} has no password of their own to reset.`)
+      setSecret(targetId, { password: undefined, temp: undefined })
+      writeNotSetUp([...readNotSetUp(), targetId])
+      return write(withLog(state, staffId, 'password_reset', { targetId }))
+    },
+
     makeTempPassword(staffId: string, targetId: string, kind: TempKind): TempPassword {
       const state = read()
       const target = state.staff.find((s) => s.id === targetId)
@@ -207,28 +274,23 @@ export function createDemoLogins({ storage, setupKey, now, read, write, withLog,
       if (!target) throw new Error('Unknown staff member.')
       // Same words and order as make_temp_password in the database.
       if (!workEmail(targetId)) throw new Error(`${target.name} has no work email yet. Add their work email first.`)
-      const ownPassword = !readNotSetUp().includes(targetId)
-      const reset = kind === 'reset'
-      if (ownPassword && !reset) throw new Error(`${target.name} has set their own password.`)
-      if (reset && !ownPassword) throw new Error(`${target.name} has no password of their own to reset. Use Make temporary password.`)
+      if (!readNotSetUp().includes(targetId)) throw new Error(`${target.name} has set their own password.`)
       const live = liveTemp(secretOf(targetId))
       if (kind === 'new' && live)
         throw new TempPasswordLive(`${target.name} already has a temporary password. It lasts until ${expiryWords(new Date(live.expiresAt).toISOString())}.`)
       const temporaryPassword = newTempPassword()
       const expiresAt = now().getTime() + TEMP_HOURS * 3_600_000
-      const hadPin = secretOf(targetId).pin !== undefined
-      // Reset password removes their own password and their PIN (they choose new ones after this).
-      setSecret(targetId, { temp: { value: temporaryPassword, expiresAt, wrong: 0 }, ...(reset ? { password: undefined, pin: undefined } : {}) })
-      if (reset) writeNotSetUp([...readNotSetUp(), targetId])
-      const logged = withLog(state, staffId, 'temp_password', { note: reset ? 'Password reset' : null, targetId })
-      write(reset && hadPin ? withLog(logged, staffId, 'pin_reset', { targetId }) : logged)
+      setSecret(targetId, { temp: { value: temporaryPassword, expiresAt, wrong: 0 } })
+      write(withLog(state, staffId, 'temp_password', { targetId }))
       return { temporaryPassword, expiresAt: new Date(expiresAt).toISOString() }
     },
 
     notSetUp(staffId: string): string[] {
       const state = read()
-      if (!canManageStaff(actor(state, staffId))) return []
-      return readNotSetUp().filter((id) => state.staff.some((s) => s.id === id && !isAdmin(s)))
+      const me = actor(state, staffId)
+      if (!canManageStaff(me)) return []
+      // A team manager reads only the people they manage (staff_not_set_up).
+      return readNotSetUp().filter((id) => state.staff.some((s) => s.id === id && !isAdmin(s) && (me.role !== 'team_manager' || manages(me, s))))
     },
 
     mySignInWays(staffId: string): SignInWays {

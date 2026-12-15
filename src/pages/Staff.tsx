@@ -6,13 +6,15 @@ import Drawer from '../components/Drawer.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { TempPasswordLive, type TempKind, type TempPassword } from '../data/store.ts'
 import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_MAIN } from '../components/buttons.ts'
-import { canActOn, canManageStaff, isAdmin, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, tempPasswordProblem, unlockProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
-import type { Role, Staff as Person } from '../domain/types.ts'
+import { canActOn, canManageStaff, isAdmin, manages, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, teamAfterRoleChange, teamProblem, tempPasswordProblem, passwordResetProblem, unlockProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import type { Role, Staff as Person, Team } from '../domain/types.ts'
 import StatusDot from '../components/StatusDot.tsx'
 import { staffKind } from '../lib/lanes.ts'
+import { roleLabel, staffGroups, TEAM_TITLE } from '../lib/staffGroups.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
+import AddPerson, { TeamOptions } from './StaffAdd.tsx'
 
 /** A full-width action in the Manage sheet: the label over its one line of help, a chevron on the right. */
 const ACTION = `${BTN} flex w-full items-center justify-between gap-3 text-left`
@@ -82,24 +84,30 @@ export default function Staff() {
     if (refocusAdd) addRef.current?.focus()
   }, [refocusAdd])
   if (!canManageStaff(me)) return <Navigate to="/office" replace />
+  // A team manager sees one heading, "Your team: Used cars", with their own sales people and themselves (the same rule as the database).
+  const lead = me.role === 'team_manager'
+  const people = state.staff.filter((s) => !isAdmin(s) && (!lead || s.id === me.id || manages(me, s))).sort(order)
+  const groups = lead ? [{ key: 'used_cars', title: `Your team${me.team ? `: ${TEAM_TITLE[me.team]}` : ''}`, people }] : staffGroups(people)
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <PageHead quiet title="Staff">
-        <button
-          ref={addRef}
-          type="button"
-          className={`${BTN_MAIN} flex items-center gap-2`}
-          aria-haspopup="dialog"
-          onClick={() => {
-            setAdded(null)
-            clearError()
-            setAdding(true)
-          }}
-        >
-          <Plus aria-hidden className="size-5" />
-          Add a person
-        </button>
+        {!lead && (
+          <button
+            ref={addRef}
+            type="button"
+            className={`${BTN_MAIN} flex items-center gap-2`}
+            aria-haspopup="dialog"
+            onClick={() => {
+              setAdded(null)
+              clearError()
+              setAdding(true)
+            }}
+          >
+            <Plus aria-hidden className="size-5" />
+            Add a person
+          </button>
+        )}
       </PageHead>
       <p role="status" className="font-semibold empty:hidden">
         {added}
@@ -128,109 +136,35 @@ export default function Staff() {
           />
         </Drawer>
       )}
-      <section className="space-y-2">
-        <h2 className="label">Everyone</h2>
-        {[emailsProblem, notSetUpProblem].map(
-          (line) =>
-            line && (
-              <p key={line} role="alert" className="font-semibold text-alert">
-                {line}
-              </p>
-            ),
-        )}
-        <ul className="divide-y divide-line rounded-md border border-line bg-surface">
-          {state.staff.filter((s) => !isAdmin(s)).sort(order).map((person) => (
-            <StaffRow
-              key={person.id}
-              person={person}
-              email={emails?.[person.id] ?? null}
-              emailsReady={emails !== null && !emailsProblem}
-              notSetUp={notSetUp?.includes(person.id) ?? false}
-              setUpKnown={notSetUp !== null && !notSetUpProblem}
-              onPasswordReset={() => setReadAgain((n) => n + 1)}
-            />
-          ))}
-        </ul>
-      </section>
-    </div>
-  )
-}
-
-/**
- * The add form: a first name, a role and a work email (everyone but the admin has one). The new person is Not set up
- * until they use a temporary password, so the form says where to make one.
- */
-export function AddPerson({ onCancel, onAdded }: { onCancel: () => void; onAdded: (notice: string) => void }) {
-  const { state, act, busy, error } = useApp()
-  const me = useMe()
-  const [problem, setProblem] = useState<string | null>(null)
-
-  async function add(e: FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const form = e.currentTarget
-    const data = new FormData(form)
-    const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role, email: String(data.get('email') ?? '').trim().toLowerCase() }
-    const rule = staffNameProblem(draft.name) ?? workEmailProblem(draft.email) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state)
-    setProblem(rule)
-    if (rule) return
-    let notice: string | null = null
-    const next = await act(async (store) => {
-      const result = await store.addStaff(me.id, draft)
-      notice = result.notice
-      return result.state
-    })
-    if (!next) return
-    form.reset()
-    const message = notice ?? `${draft.name} is added. Make them a temporary password on their row below so they can sign in.`
-    onAdded(message)
-  }
-
-  const clear = () => {
-    setProblem(null)
-  }
-
-  const submit = (
-    <button type="submit" className={BTN_MAIN} disabled={busy}>
-      {busy ? 'Saving…' : 'Add'}
-    </button>
-  )
-
-  return (
-    <form onSubmit={add} className="space-y-3">
-      <div className="grid gap-3">
-        <label className="grid flex-1 basis-40 gap-1">
-          <span className="label">First name</span>
-          <input name="name" required maxLength={30} autoComplete="off" onChange={clear} />
-        </label>
-        <label className="grid flex-1 basis-60 gap-1">
-          <span className="label">Work email</span>
-          <input name="email" type="email" inputMode="email" required maxLength={254} autoComplete="off" onChange={clear} />
-        </label>
-        <label className="grid basis-40 gap-1">
-          <span className="label">Role</span>
-          <select name="role" defaultValue="sales" onChange={clear}>
-            {rolesToGive(me).map((r) => (
-              <option key={r} value={r}>
-                {ROLE_NAME[r]}
-              </option>
-            ))}
-          </select>
-        </label>
-      </div>
-      <p className="text-sm text-ink-muted">Once they're added, make them a temporary password from Manage so they can sign in.</p>
-      <div className="flex gap-2">
-        {submit}
-        <button type="button" className={BTN} onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-      {/* The page banner is hidden behind the dialog, so a database refusal shows here. */}
-      {(problem ?? error) && (
-        <p role="alert" className="font-semibold text-alert">
-          {problem ?? error}
-        </p>
+      {[emailsProblem, notSetUpProblem].map(
+        (line) =>
+          line && (
+            <p key={line} role="alert" className="font-semibold text-alert">
+              {line}
+            </p>
+          ),
       )}
-    </form>
+      {groups.map((g) => (
+        <section key={g.key} className="space-y-2">
+          <h2 className="label">{g.title}</h2>
+          {g.key === 'groomers' && <p className="text-sm text-ink-muted">Status words: Free, Busy, On a break, Off shift</p>}
+          <ul className="divide-y divide-line rounded-md border border-line bg-surface">
+            {g.people.map((person) => (
+              <StaffRow
+                key={person.id}
+                person={person}
+                email={emails?.[person.id] ?? null}
+                emailsReady={emails !== null && !emailsProblem}
+                notSetUp={notSetUp?.includes(person.id) ?? false}
+                setUpKnown={notSetUp !== null && !notSetUpProblem}
+                pickTeam={g.key === 'none'}
+                onPasswordReset={() => setReadAgain((n) => n + 1)}
+              />
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   )
 }
 
@@ -247,11 +181,13 @@ interface RowProps {
   notSetUp: boolean
   /** Whether notSetUp can be trusted yet: false while it loads or when it couldn't be read. */
   setUpKnown: boolean
+  /** Under "No team yet": the row offers Pick a team, which opens the Manage sheet on its details. */
+  pickTeam: boolean
   /** After Reset password: they are Not set up now, so the list is read again. */
   onPasswordReset: () => void
 }
 
-function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPasswordReset }: RowProps) {
+function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, onPasswordReset }: RowProps) {
   const { state, store, act, busy, error, clearError } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
@@ -264,6 +200,9 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
   // closes it and shows in the row, as it did before the sheet existed.
   const [open, setOpen] = useState(false)
   const isMe = person.id === me.id
+  // A team manager looks after their own sales people only: no role, team or Turn off (the database refuses them all).
+  const lead = me.role === 'team_manager'
+  const [formRole, setFormRole] = useState<Role>(person.role)
   // A manager can't set their own work email (RJ does); a general manager can, and Forgot PIN then waits 24 hours.
   const ownEmailRule = ownWorkEmailProblem(me, person.id)
   // A groomer is "hidden"; anyone else is "turned off". Both do the same thing.
@@ -320,21 +259,32 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     const data = new FormData(e.currentTarget)
-    const draft = { name: String(data.get('name') ?? '').trim(), role: String(data.get('role')) as Role }
+    const draft = { name: String(data.get('name') ?? '').trim(), role: lead ? person.role : (String(data.get('role')) as Role) }
     // The email box is off until the emails have loaded, and an off box sends nothing: then the email is left alone.
     const nextEmail = String(data.get('email') ?? '').trim().toLowerCase() || null
-    const rule = staffNameProblem(draft.name) ?? (emailsReady && !ownEmailRule ? workEmailProblem(nextEmail ?? '') : null)
+    // The team picker shows for sales people and team managers; a team manager role needs the team saved first (update_staff keeps it).
+    const picker = !lead && (draft.role === 'sales' || draft.role === 'team_manager')
+    const nextTeam = picker ? ((String(data.get('team') ?? '') || null) as Team | null) : teamAfterRoleChange(person, draft.role)
+    const teamChanged = nextTeam !== teamAfterRoleChange(person, draft.role)
+    const rule =
+      staffNameProblem(draft.name) ??
+      (emailsReady && !ownEmailRule ? workEmailProblem(nextEmail ?? '') : null) ??
+      (teamChanged || draft.role !== person.role ? teamProblem(draft.role, nextTeam) : null)
     if (rule) return setProblem(rule)
     if (blocked(draft.role, person.active)) return
     const renamed = draft.name !== person.name || draft.role !== person.role
     const emailChanged = emailsReady && !ownEmailRule && nextEmail !== email
-    if (!renamed && !emailChanged) {
+    if (!renamed && !emailChanged && !teamChanged) {
       go('view')
       return closeSheet(true)
     }
-    // One write, or the rename then the email: the first refusal stops it and its words show in the banner.
+    // Up to three writes: the first refusal stops it and its words show in the banner. The team goes first for a new team manager, last otherwise.
+    const teamFirst = draft.role === 'team_manager'
     const saved = await act(async (store) => {
-      const after = renamed ? await store.updateStaff(me.id, person.id, draft) : null
+      let after: Awaited<ReturnType<typeof store.updateStaff>> | null = null
+      if (teamChanged && teamFirst) after = await store.setStaffTeam(me.id, person.id, nextTeam)
+      if (renamed) after = await store.updateStaff(me.id, person.id, draft)
+      if (teamChanged && !teamFirst) after = await store.setStaffTeam(me.id, person.id, nextTeam)
       return emailChanged || !after ? store.setWorkEmail(me.id, person.id, nextEmail) : after
     })
     if (saved) {
@@ -373,9 +323,8 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     tempPasswordProblem(me, person) ?? (emailsReady && !email ? `${person.name} has no work email yet. Add their work email first.` : null)
 
   /**
-   * Not through act: the password is shown once from this reply, and nothing in the board changes. 'reset': Reset
-   * password (after its question), which replaces their own password and PIN. 'new': Make temporary password; when one
-   * is still usable the row asks first, and 'replace' makes the new one.
+   * Not through act: the password is shown once from this reply, and nothing in the board changes. 'new': Make
+   * temporary password; when one is still usable the row asks first, and 'replace' makes the new one.
    */
   async function makeTempPassword(kind: TempKind) {
     const rule = tempRule()
@@ -388,7 +337,6 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     let next: Mode = 'view'
     try {
       setMade(await store.makeTempPassword(me.id, person.id, kind))
-      if (kind === 'reset') onPasswordReset()
       // The history now has a sign-in change (History shows it to managers): load it, as a write through act would.
       void act((s) => s.load())
     } catch (e) {
@@ -402,8 +350,29 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     }
   }
 
+  /**
+   * Reset password (Phase 34): their own password goes and they are signed out; the PIN stays. Like
+   * makeTempPassword, a refusal shows on the page once the question closes, and the history is loaded again after.
+   */
+  async function removePassword() {
+    setDone(null)
+    setMaking(true)
+    try {
+      await store.removePassword(me.id, person.id)
+      onPasswordReset()
+      setDone(`${person.name}'s password is removed. They choose a new one with Forgot your password.`)
+      void act((s) => s.load())
+    } catch (e) {
+      setProblem(words(e))
+    } finally {
+      setMaking(false)
+      setMode('view')
+      toName()
+    }
+  }
+
   function askResetPassword() {
-    const rule = tempRule()
+    const rule = passwordResetProblem(me, person) ?? (emailsReady && !email ? `${person.name} has no work email yet. Add their work email first.` : null)
     setDone(null)
     setProblem(rule)
     if (rule) return
@@ -464,12 +433,27 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
         {statusChip && <span className={`rounded-full px-2.5 py-0.5 text-xs leading-4 font-semibold ${chipLook}`}>{statusChip}</span>}
       </div>
       <p className="col-start-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-muted sm:col-start-2 sm:row-start-1">
-        {ROLE_NAME[person.role]}
+        {roleLabel(person)}
         {person.active && person.role === 'groomer' && <StatusDot kind={staffKind(person, state.tasks)} />}
       </p>
       <p className="col-start-1 text-sm break-all text-ink-muted sm:col-start-3 sm:row-start-1">{email ?? (emailsReady ? 'No work email' : '')}</p>
       {canActOn(me, person) && (
-        <div className="col-start-2 row-span-3 row-start-1 justify-self-end sm:col-start-4 sm:row-span-1 sm:w-full sm:justify-self-stretch">
+        <div className="col-start-2 row-span-3 row-start-1 flex gap-2 justify-self-end sm:col-start-4 sm:row-span-1 sm:w-full sm:justify-self-stretch">
+          {pickTeam && person.active && !lead && (
+            <button
+              type="button"
+              className={`${BTN} px-4`}
+              aria-label={`Pick a team for ${person.name}`}
+              onClick={() => {
+                clearError()
+                setFormRole(person.role)
+                setMode('edit')
+                setOpen(true)
+              }}
+            >
+              Pick a team
+            </button>
+          )}
           {person.active ? (
             <button
               ref={manageRef}
@@ -485,7 +469,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
             >
               Manage
             </button>
-          ) : (
+          ) : lead ? null : (
             <button ref={manageRef} type="button" className={`${BTN} w-full px-4`} onClick={() => void setActive(true)} aria-label={`Turn ${person.name} back on`}>
               Turn back on
             </button>
@@ -499,7 +483,8 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
             {person.name}
           </h2>
           <p className="mb-4 text-sm text-ink-muted">
-            {ROLE_NAME[person.role]}
+            {roleLabel(person)}
+            {person.team && person.role !== 'groomer' && person.role !== 'team_manager' && ` · ${TEAM_TITLE[person.team]}`}
             {emailsReady && ` · ${email ?? 'No work email'}`}
           </p>
 
@@ -524,16 +509,34 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                 />
                 {ownEmailRule && <span className="text-sm text-ink-muted">{ownEmailRule}</span>}
               </label>
-              <label className="grid gap-1">
-                <span className="label">Role</span>
-                <select name="role" defaultValue={person.role}>
-                  {rolesToGive(me, person.role).map((r) => (
-                    <option key={r} value={r}>
-                      {ROLE_NAME[r]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              {!lead && (
+                <>
+                  <label className="grid gap-1">
+                    <span className="label">Role</span>
+                    <select name="role" value={formRole} onChange={(e) => setFormRole(e.target.value as Role)}>
+                      {/* Team manager only for someone who already has new or used cars (the team is saved first). */}
+                      {rolesToGive(me, person.role)
+                        .filter((r) => r !== 'team_manager' || person.role === 'team_manager' || person.team === 'new_cars' || person.team === 'used_cars')
+                        .map((r) => (
+                          <option key={r} value={r}>
+                            {ROLE_NAME[r]}
+                          </option>
+                        ))}
+                    </select>
+                  </label>
+                  {(person.role === 'sales' || person.role === 'team_manager') && !(person.team === 'new_cars' || person.team === 'used_cars') && (
+                    <p className="text-sm text-ink-muted">A team manager needs New cars or Used cars. Pick one and save, then make them a team manager.</p>
+                  )}
+                  {(formRole === 'sales' || formRole === 'team_manager') && (
+                    <label className="grid gap-1">
+                      <span className="label">Team</span>
+                      <select key={formRole} name="team" defaultValue={person.team && person.team !== 'groomers' ? person.team : ''}>
+                        <TeamOptions role={formRole} />
+                      </select>
+                    </label>
+                  )}
+                </>
+              )}
               <div className="flex gap-2">
                 <button type="submit" className={BTN_MAIN} disabled={busy}>
                   {busy ? 'Saving…' : 'Save'}
@@ -568,8 +571,12 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
 
           {mode === 'view' && (
             <div className="space-y-2">
-              <button type="button" className={ACTION} onClick={() => go('edit')} aria-label={`Change ${person.name}`}>
-                <ActionBody label="Change details" help="Name, work email and role." />
+              <button type="button" className={ACTION} onClick={() => {
+                  setFormRole(person.role)
+                  go('edit')
+                }}
+                aria-label={`Change ${person.name}`}>
+                <ActionBody label="Change details" help={lead ? 'Name and work email.' : person.team && person.role !== 'groomer' ? 'Name, work email, role and team.' : 'Name, work email and role.'} />
               </button>
               {isMe ? (
                 <Link to="/profile#change-pin" className={ACTION} aria-label="Change PIN">
@@ -608,16 +615,21 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                           setUpKnown ? `Reset ${person.name}'s password` : `Reset ${person.name}'s password: can't tell yet whether they are set up`
                         }
                       >
-                        <ActionBody label={making ? 'Making…' : 'Reset password'} help="For a forgotten password. Shown once." />
+                        <ActionBody label="Reset password" help="For a forgotten password. Their PIN stays." />
                       </button>
                     </>
+                  )}
+                  {emailsReady && !email && (
+                    <p className="text-sm text-ink-muted">
+                      {person.name} has no work email, so Forgot your password? can't reach them. A temporary password is shown once and {person.name} chooses their own on first sign-in.
+                    </p>
                   )}
                   <button type="button" className={ACTION} onClick={askUnlock} aria-label={`Unlock ${person.name}'s sign-in`}>
                     <ActionBody label="Unlock sign-in" help="Clears wrong tries. Changes no PIN or password." />
                   </button>
                 </>
               )}
-              {!isMe && (
+              {!isMe && !lead && (
                 <div className="mt-4 space-y-2 border-t border-line pt-4">
                   <button type="button" className={`${BTN_DANGER} w-full`} onClick={askOff} aria-label={`${off} ${person.name}`}>
                     {off}
@@ -673,7 +685,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
 
         {mode === 'confirm-pin' && <RemovePinDialog name={person.name} busy={busy} onConfirm={() => void removePin()} onClose={keep} />}
         {mode === 'confirm-password' && (
-          <ResetPasswordDialog name={person.name} busy={making} onConfirm={() => void makeTempPassword('reset')} onClose={keep} />
+          <ResetPasswordDialog name={person.name} busy={making} onConfirm={() => void removePassword()} onClose={keep} />
         )}
         {made && (
           <TempPasswordDialog

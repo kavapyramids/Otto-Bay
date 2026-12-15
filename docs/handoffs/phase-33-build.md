@@ -175,3 +175,10 @@ floating slot below sm, the row above the board from sm to lg, the right column 
 
 All seven commits are on `phase-33`. Not done here: PR, live steps, and the dev server test copy
 refresh (the advisor arranges it).
+
+## Phase 33 done
+
+Merged as PR #56 at `1ba71ff`. On 15 Dec 2026 the three migrations were applied to live, `send-alerts` (v26) and
+`forgot-pin` (v22) were redeployed, `main` was deployed to production, Karlos set `FEEDBACK_EMAIL_TO`, and a feedback
+email arrived in the owners' inbox (the app's first email). Still unproven on live: the car moved alert, and phone
+alerts on a real iPhone.

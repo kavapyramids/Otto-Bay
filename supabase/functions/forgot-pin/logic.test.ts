@@ -1,37 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { NEW_PIN_SHAPE, PIN_TAKEN, TOO_MANY_TRIES, WEAK_PIN } from '../_shared/guard.ts'
-import { CODE_LENGTH, CODE_MINUTES, CODE_WRONG, LINK_DONE, newResetToken, newSignInCode, readForgot, resetRefusal, SETUP_WRONG, setupRefusal, signInCodeEmail, tokenHash } from './logic.ts'
+import { CODE_LENGTH, CODE_MINUTES, CODE_WRONG, newSignInCode, readForgot, signInCodeEmail } from './logic.ts'
 
-const token = newResetToken()
-
-describe('readForgot: the two actions', () => {
-  it('request: the work email trimmed and lower-case, and the robot-check token', () => {
-    expect(readForgot({ action: 'request', email: ' Rosie@Example.CO.NZ ', captchaToken: 'tok' })).toEqual({
-      action: 'request',
-      email: 'rosie@example.co.nz',
-      captchaToken: 'tok',
-    })
-  })
-
-  it('request: an email that cannot be anyone\'s is null (the same reply as an unknown one), a missing token is null', () => {
-    expect(readForgot({ action: 'request', email: 'rosie' })).toEqual({ action: 'request', email: null, captchaToken: null })
-    expect(readForgot({ action: 'request', email: 42, captchaToken: '' })).toEqual({ action: 'request', email: null, captchaToken: null })
-  })
-
-  it('reset: the link token, an 8-number PIN and the robot-check token (null when missing, so the check refuses it)', () => {
-    expect(readForgot({ action: 'reset', token, newPin: '48213906', captchaToken: 'tok' })).toEqual({ action: 'reset', token, newPin: '48213906', captchaToken: 'tok' })
-    expect(readForgot({ action: 'reset', token, newPin: '48213906' })).toEqual({ action: 'reset', token, newPin: '48213906', captchaToken: null })
-  })
-
-  it('reset: a token that was never made here gets the expired-link words; a wrong-shaped PIN gets the PIN words', () => {
-    for (const bad of ['', 'short', `${token}x`, token.replace(/.$/, '='), 42, undefined])
-      expect(readForgot({ action: 'reset', token: bad, newPin: '12345678' }), String(bad)).toBe(LINK_DONE)
-    for (const bad of ['1234567', '123456789', '1234567a', 12345678]) expect(readForgot({ action: 'reset', token, newPin: bad })).toBe(NEW_PIN_SHAPE)
-  })
-
-  it('anything else is nonsense', () => {
+describe('readForgot: what is gone', () => {
+  it('the old Forgot PIN link and setup code actions (Phase 34), and anything else, are nonsense', () => {
     expect(readForgot(null)).toBe("That request didn't make sense.")
-    expect(readForgot({ action: 'reset_pin' })).toBe("That request didn't make sense.")
+    for (const action of ['request', 'reset', 'setup', 'reset_pin'])
+      expect(readForgot({ action, email: 'rosie@yard.test', token: 'x'.repeat(43), code: 'K7QM-3XWP', newPin: '48213906' }), action).toBe("That request didn't make sense.")
   })
 })
 
@@ -121,72 +95,25 @@ describe('signInCodeEmail', () => {
   })
 })
 
-describe('reset tokens', () => {
-  it('are 32 random bytes, base64url without padding (43 characters), different each time', () => {
-    expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
-    expect(newResetToken()).not.toBe(token)
+describe('readForgot: Forgot password (Phase 34)', () => {
+  it('send_reset_code: as send_code, the work email clean (null when it cannot be anyone\'s)', () => {
+    expect(readForgot({ action: 'send_reset_code', email: ' Rosie@Yard.Test ', captchaToken: 'tok' })).toEqual({ action: 'send_reset_code', email: 'rosie@yard.test', captchaToken: 'tok' })
+    expect(readForgot({ action: 'send_reset_code', email: 'rosie' })).toEqual({ action: 'send_reset_code', email: null, captchaToken: null })
   })
 
-  it('are stored only as their SHA-256, which does not contain the token', async () => {
-    const hash = await tokenHash(token)
-    expect(hash).toMatch(/^[0-9a-f]{64}$/)
-    expect(await tokenHash(token)).toBe(hash)
-    expect(await tokenHash(newResetToken())).not.toBe(hash)
-    expect(hash).not.toContain(token)
-    // A known answer: SHA-256 of "abc".
-    expect(await tokenHash('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
-  })
-})
-
-describe('readForgot: a setup code (Phase 24)', () => {
-  it('reads the code as its 8 symbols, the new PIN and the robot-check token', () => {
-    expect(readForgot({ action: 'setup', code: ' k7qm-3xwp ', newPin: '48213906', captchaToken: 'tok' })).toEqual({
-      action: 'setup',
-      code: 'K7QM3XWP',
-      newPin: '48213906',
-      captchaToken: 'tok',
+  it('reset_password: the email, the code and the new password exactly as typed (its rules are checked in index.ts)', () => {
+    expect(readForgot({ action: 'reset_password', email: 'Rosie@yard.test', code: '01234567', newPassword: ' harbour lights 7', captchaToken: 't' })).toEqual({
+      action: 'reset_password',
+      email: 'rosie@yard.test',
+      code: '01234567',
+      newPassword: ' harbour lights 7',
+      captchaToken: 't',
     })
-    expect(readForgot({ action: 'setup', code: 'K7QM 3XWP', newPin: '48213906' })).toMatchObject({ code: 'K7QM3XWP', captchaToken: null })
   })
 
-  it('a code that cannot be one gets the one wrong-code reply', () => {
-    for (const bad of ['', 'K7QM-3XW', 'K7QM-3XWPP', 'K7QM-3XW0', 'K7QM-3XWI', 42, null, undefined]) {
-      expect(readForgot({ action: 'setup', code: bad, newPin: '48213906' }), String(bad)).toBe(SETUP_WRONG)
-    }
-  })
-
-  it('the new PIN is 8 numbers and not weak', () => {
-    for (const bad of ['1234567', '123456789', '4821390a', 48213906]) expect(readForgot({ action: 'setup', code: 'K7QM-3XWP', newPin: bad })).toBe(NEW_PIN_SHAPE)
-    for (const weak of ['12345678', '25121999', '77777777']) expect(readForgot({ action: 'setup', code: 'K7QM-3XWP', newPin: weak })).toBe(WEAK_PIN)
-  })
-
-  it('a reset link refuses a weak PIN too', () => {
-    expect(readForgot({ action: 'reset', token, newPin: '19991225' })).toBe(WEAK_PIN)
-  })
-})
-
-describe('setupRefusal: words for each refused setup code', () => {
-  it('wrong, expired, used, replaced and used-up codes are one reply, which never says whether a login exists', () => {
-    expect(SETUP_WRONG).toBe("That code didn't work. Check it, or ask Tracy or RJ for a new one.")
-    for (const outcome of ['expired', 'used_up', 'something new']) expect(setupRefusal(outcome)).toBe(SETUP_WRONG)
-  })
-
-  it('a taken PIN and too many tries have their own words', () => {
-    expect(setupRefusal('taken')).toBe(PIN_TAKEN)
-    expect(setupRefusal('too_many')).toBe(TOO_MANY_TRIES)
-  })
-})
-
-describe('resetRefusal: words for each refused reset', () => {
-  it('an expired, used or unknown link is one reply; a taken PIN and too many tries have their own', () => {
-    expect(resetRefusal('expired')).toBe('That link has expired or been used. Ask for a new one.')
-    expect(resetRefusal('taken')).toBe('Choose a different PIN.')
-    expect(resetRefusal('too_many')).toBe('Too many tries. Wait 15 minutes, then try again.')
-    expect(resetRefusal('something new')).toBe(LINK_DONE)
-  })
-
-  it("the link's 3rd taken PIN uses the link up: they're told to ask for a new one", () => {
-    expect(resetRefusal('used_up')).toBe('That PIN is taken too. Ask for a new link, then choose a different PIN.')
-    expect(resetRefusal('used_up')).not.toBe(resetRefusal('taken'))
+  it('reset_password: a wrong-shaped code or email gets the one code reply; a missing password makes no sense', () => {
+    for (const bad of ['1234567', '123456789', 'abcdefgh', 12345678]) expect(readForgot({ action: 'reset_password', email: 'r@yard.test', code: bad, newPassword: 'x' })).toBe(CODE_WRONG)
+    expect(readForgot({ action: 'reset_password', email: 'r', code: '01234567', newPassword: 'x' })).toBe(CODE_WRONG)
+    expect(readForgot({ action: 'reset_password', email: 'r@yard.test', code: '01234567' })).toBe("That request didn't make sense.")
   })
 })

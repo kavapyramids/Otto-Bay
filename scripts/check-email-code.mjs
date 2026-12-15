@@ -1,5 +1,8 @@
 // LOCAL STACK ONLY, never live. Proves the emailed sign-in code end to end: the forgot-pin actions send_code and
-// code_sign_in, and public.sign_in_code_request / public.sign_in_code_use behind them.
+// code_sign_in, and public.sign_in_code_request / public.sign_in_code_use behind them. Since Phase 34 also the reset
+// code (forgot-pin reset_password, public.password_reset_request / password_reset_use) and the own work email change
+// (public.email_change_request / email_change_confirm, called as manage-staff calls them; manage-staff itself refuses
+// while email is off, so it isn't served here).
 // Needs, from the repo root:
 //   supabase start
 //   supabase functions serve forgot-pin --env-file <a scratch file outside the repo>
@@ -20,6 +23,7 @@ import { createClient } from '@supabase/supabase-js';
 // The function's own code, so every hash here is made exactly as forgot-pin makes it.
 import { keyedHash } from '../supabase/functions/_shared/guard.ts';
 import { CODE_LENGTH, CODE_WRONG } from '../supabase/functions/forgot-pin/logic.ts';
+import { codeKey, emailChangeAddrKey, emailChangeKey } from '../supabase/functions/_shared/codes.ts';
 
 const status = spawnSync('supabase', ['status', '-o', 'env'], { encoding: 'utf8' });
 if (status.status !== 0) {
@@ -55,7 +59,8 @@ const FN = `${url}/functions/v1/forgot-pin`;
 const ROBOT = 'XXXX.DUMMY.TOKEN.XXXX';
 const emailHash = (email) => keyedHash(`email:${email}`, service);
 const ipHash = (ip) => keyedHash(`ip:${ip}`, service);
-const codeHash = (email, code) => keyedHash(`code:${email}:${code}`, service);
+const codeHash = (email, code) => keyedHash(codeKey('sign_in', email, code), service);
+const resetHash = (email, code) => keyedHash(codeKey('reset', email, code), service);
 const newCode = () => String(randomInt(0, 10 ** CODE_LENGTH)).padStart(CODE_LENGTH, '0');
 const otherCode = (code) => String((Number(code) + 1) % 10 ** CODE_LENGTH).padStart(CODE_LENGTH, '0');
 
@@ -128,6 +133,15 @@ async function requestCode(email, ip, code) {
     p_code_hash: await codeHash(email, code),
   });
   if (error) throw new Error(`sign_in_code_request (${error.code})`);
+  return data?.[0];
+}
+
+async function requestReset(email, ip, code) {
+  const { data, error } = await admin.rpc('password_reset_request', {
+    p_email: email, p_email_hash: await emailHash(email), p_ip_hash: await ipHash(ip), p_ip_unknown: false,
+    p_code_hash: await resetHash(email, code),
+  });
+  if (error) throw new Error(`password_reset_request (${error.code})`);
   return data?.[0];
 }
 
@@ -249,6 +263,78 @@ try {
   check(codeRows(rosa) === 0, 'the code is dead after them');
   const afterBurst = await call({ action: 'code_sign_in', email: rosa.work, code: code4, captchaToken: ROBOT }, freshIp());
   check(isWrongCode(afterBurst) && codeLogRows(rosa) === 1, 'the right code then gets the wrong-code reply', `HTTP ${afterBurst.status}`);
+
+  // 11. Forgot password (Phase 34): a reset code changes the password, keeps the PIN, ends every session, signs in.
+  // Section 9 left Charlie a live sign-in code asked from another address, which blocks a new one: let it run out.
+  psql(`update private.sign_in_codes set expires_at = now() - interval '1 second' where staff_id = '${charlie.id}';`);
+  const resetCode = newCode();
+  const resetAsked = await requestReset(charlie.work, freshIp(), resetCode);
+  check(resetAsked?.outcome === 'send', 'Charlie is sent a reset code', `outcome ${resetAsked?.outcome}`);
+  const charlieBefore = await sessionFor(charlie);
+  const authBefore = psql(`select encrypted_password from auth.users where id = '${charlie.id}'`);
+  const asSignIn = await call({ action: 'code_sign_in', email: charlie.work, code: resetCode, captchaToken: ROBOT }, freshIp());
+  check(isWrongCode(asSignIn), 'a reset code never signs in', `HTTP ${asSignIn.status}`);
+  const weak = await call({ action: 'reset_password', email: charlie.work, code: resetCode, newPassword: '12345678', captchaToken: ROBOT }, freshIp());
+  check(weak.status === 400 && weak.json?.error !== CODE_WRONG, 'a new password that breaks the rules is refused before the code is tried', `HTTP ${weak.status}`);
+  const done = await call({ action: 'reset_password', email: charlie.work, code: resetCode, newPassword: `harbour-${tag}-lights`, captchaToken: ROBOT }, freshIp());
+  check(done.status === 200 && typeof done.json?.token_hash === 'string', 'reset_password with the right code gives a one-time link', `HTTP ${done.status}`);
+  let afterReset = null;
+  try { afterReset = await signInWith(done.json?.token_hash); } catch (e) { console.log(`  (${e.message})`); }
+  check(Boolean(afterReset) && (await readsBoardAs(afterReset, charlie)), 'that link signs Charlie in');
+  check(!(await readsBoardAs(charlieBefore, charlie)), "Charlie's earlier session ended");
+  check(psql(`select count(*) from private.staff_passwords where staff_id = '${charlie.id}' and not temporary`) === '1', 'he has a password of his own');
+  check(psql(`select encrypted_password from auth.users where id = '${charlie.id}'`) === authBefore, 'his PIN (the Auth password) is unchanged');
+  check(codeRows(charlie) === 0, 'the reset code is used up');
+  check(psql(`select count(*) from public.task_log where action = 'password_reset' and staff_id = '${charlie.id}' and target_staff_id = '${charlie.id}'`) === '1',
+    "the reset is in the history as Charlie's own password_reset row");
+  const signInCode = newCode();
+  check((await requestCode(charlie.work, freshIp(), signInCode))?.outcome === 'send', 'Charlie is sent a sign-in code');
+  const scReset = await call({ action: 'reset_password', email: charlie.work, code: signInCode, newPassword: `other-${tag}-lights`, captchaToken: ROBOT }, freshIp());
+  check(isWrongCode(scReset), 'a sign-in code never resets a password', `HTTP ${scReset.status}`);
+  const kayReset = await requestReset(kay.work, freshIp(), newCode());
+  check(kayReset?.outcome === 'none' && kayReset.email === null, 'the admin is never sent a reset code', `outcome ${kayReset?.outcome}`);
+
+  // 12. Own work email (Phase 34), called as manage-staff calls it.
+  const secret = `proof-secret-${tag}`;
+  psql(`insert into private.staff_passwords (staff_id, hash, temporary) values ('${rosa.id}', extensions.crypt('${secret}', extensions.gen_salt('bf', 4)), false)
+    on conflict (staff_id) do update set hash = excluded.hash, temporary = false;`);
+  const newWork = `rosa.new-${tag}@groomersbay.test`;
+  const changeCode = newCode();
+  // The functions check the session themselves (a session ended since manage-staff looked can't ask or confirm).
+  const rosaClient = await sessionFor(rosa);
+  const rosaToken = (await rosaClient.auth.getSession()).data.session?.access_token ?? '';
+  const rosaSession = JSON.parse(Buffer.from(rosaToken.split('.')[1] ?? '', 'base64url').toString() || '{}').session_id ?? null;
+  const ask = async (email, code, pw = secret, session = rosaSession) => {
+    const { data, error } = await admin.rpc('email_change_request', {
+      p_staff: rosa.id, p_session: session, p_secret: pw, p_new_email: email, p_email_hash: await keyedHash(emailChangeAddrKey(email), service),
+      p_code_hash: await keyedHash(emailChangeKey(rosa.id, code), service), p_ip_hash: await ipHash(freshIp()), p_ip_unknown: false,
+    });
+    if (error) throw new Error(`email_change_request (${error.code})`);
+    return data?.[0];
+  };
+  const confirm = async (code, session = rosaSession) => {
+    const { data, error } = await admin.rpc('email_change_confirm', {
+      p_staff: rosa.id, p_session: session, p_code_hash: await keyedHash(emailChangeKey(rosa.id, code), service),
+      p_ip_hash: await ipHash(freshIp()), p_ip_unknown: false,
+    });
+    if (error) throw new Error(`email_change_confirm (${error.code})`);
+    return data?.[0];
+  };
+  for (const [who, client] of [['anon', anon], ['authenticated', before]]) {
+    const { error } = await client.rpc('email_change_confirm', { p_staff: rosa.id, p_session: null, p_code_hash: 'x', p_ip_hash: 'x', p_ip_unknown: false });
+    check(Boolean(error), `${who} cannot call email_change_confirm`, error ? `refused: ${error.code}` : 'it ran');
+  }
+  check((await ask(newWork, changeCode, secret, null))?.outcome === 'wrong', 'no live session is refused');
+  check((await ask(newWork, changeCode, 'wrong'))?.outcome === 'wrong', 'a wrong current password is refused');
+  check((await ask(charlie.work, newCode()))?.outcome === 'taken', "someone else's address is 'taken' (the function's reply is the same as for a send)");
+  check((await ask(newWork, changeCode))?.outcome === 'send', 'with the right password a code goes to the new address');
+  check((await confirm(otherCode(changeCode)))?.outcome === 'wrong', 'a wrong code is wrong');
+  check((await confirm(changeCode, null))?.outcome === 'wrong', 'the right code with no live session is refused');
+  const changed = await confirm(changeCode);
+  check(changed?.outcome === 'ok' && changed.old_email === rosa.work && changed.new_email === newWork, 'the right code changes her work email');
+  check(psql(`select work_email || ' ' || (self_set_at is not null) from public.staff_emails where staff_id = '${rosa.id}'`) === `${newWork} true`,
+    'the new address is stored and held for 24 hours');
+  check((await requestCode(newWork, freshIp(), newCode()))?.outcome === 'none', 'no sign-in code to the new address for 24 hours');
 } catch (e) {
   failed += 1;
   console.log(`FAIL: stopped early (${e instanceof Error ? e.message : 'error'})`);
@@ -256,10 +342,11 @@ try {
   psql('alter table private.sign_in_codes drop constraint if exists proof_tries_max;');
   const ipHashes = await Promise.all(usedIps.map(ipHash));
   const emailHashes = await Promise.all(
-    [...['jess', 'charlie', 'kay', 'tom', 'rosa'].map((n) => `${n}.work-${tag}@groomersbay.test`), unknownEmail].map(emailHash));
+    [...['jess', 'charlie', 'kay', 'tom', 'rosa'].map((n) => `${n}.work-${tag}@groomersbay.test`), `rosa.new-${tag}@groomersbay.test`, unknownEmail].map(emailHash));
   const list = (xs) => xs.map((x) => `'${x}'`).join(', ') || "''";
   psql(`delete from private.pin_tries where ip_hash in (${list(ipHashes)});
-    delete from private.pin_reset_requests where ip_hash in (${list(ipHashes)}) or email_hash in (${list(emailHashes)});
+    delete from private.pin_reset_requests where ip_hash in (${list(ipHashes)}) or email_hash in (${list(emailHashes)})
+      or ip_hash in (${list(made.map((id) => `email_change:${id}`))});
     delete from public.task_log where staff_id in (${list(made)}) or target_staff_id in (${list(made)});
     delete from auth.users where id in (${list(made)});`);
   const left = psql(`select count(*) from auth.users where id in (${list(made)})`);

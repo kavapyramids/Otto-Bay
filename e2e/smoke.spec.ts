@@ -15,9 +15,9 @@ test('the demo sign-in is still pick a person, with a link to the real sign-in s
   await expect(page.getByLabel('Please enter your staff PIN')).toHaveCount(0)
   await expect(page.getByRole('link', { name: 'First time here?' })).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'Sign in with email and password, or a PIN' })).toBeVisible()
-  // The reset page itself only says it isn't in the demo, and never shows a PIN form.
+  // The old Forgot PIN link's page is gone (Phase 34): an old link goes to the start, with no PIN form.
   await page.goto('/reset-pin#not-a-real-token')
-  await expect(page.getByText("That isn't available in the demo.")).toBeVisible()
+  await expect(page).toHaveURL(/\/$/)
   await expect(page.getByLabel('New PIN', { exact: true })).toHaveCount(0)
 })
 

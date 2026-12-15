@@ -7,13 +7,13 @@ import type { LogEntry } from './store.ts'
 export const STAFF: Staff[] = [
   { id: 'rj', name: 'RJ', role: 'gm', rank: 3, shiftStatus: 'on_shift', active: true },
   { id: 'tracy', name: 'Tracy', role: 'manager', rank: 2, shiftStatus: 'on_shift', active: true },
-  { id: 'rosie', name: 'Rosie', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
-  { id: 'martin', name: 'Martin', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
-  { id: 'tama', name: 'Tama', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
-  { id: 'kiz', name: 'Kiz', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
-  { id: 'jean', name: 'Jean', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true },
-  { id: 'eyad', name: 'Eyad', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true },
-  { id: 'charlie', name: 'Charlie', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true },
+  { id: 'rosie', name: 'Rosie', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'used_cars' },
+  { id: 'martin', name: 'Martin', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'new_cars' },
+  { id: 'tama', name: 'Tama', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'new_cars' },
+  { id: 'kiz', name: 'Kiz', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'service' },
+  { id: 'jean', name: 'Jean', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'used_cars' },
+  { id: 'eyad', name: 'Eyad', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true, team: 'groomers' },
+  { id: 'charlie', name: 'Charlie', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true, team: 'groomers' },
 ]
 
 /**

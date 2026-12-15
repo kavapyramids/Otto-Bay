@@ -7,7 +7,7 @@ import { suggestPin } from '../lib/suggestPin.ts'
  * "New PIN" and "New PIN again", read by the form as `new` and `again`, with a Suggest a PIN button that fills both with a
  * random PIN and shows it once in plain numbers so the person can learn it. The suggestion lives only in this screen's
  * memory: never logged or stored, and gone when the form is reset or either box is changed.
- * Used by the first-time step, Set a PIN / Change PIN on Profile, and the Forgot PIN page.
+ * Used by the first-time step and Set a PIN / Change PIN on Profile.
  */
 export function NewPinFields({ describedBy, autoFocus = false }: { describedBy?: string; autoFocus?: boolean }) {
   const [suggested, setSuggested] = useState<string | null>(null)

@@ -13,7 +13,7 @@ import {
   PIN_LIMIT,
   readRequest,
   refusalWords,
-  SETUP_CODES_GONE,
+  RESET_CHANGED,
   targetRefusal,
   tokenSessionId,
   uniquePin,
@@ -132,6 +132,7 @@ describe('readRequest', () => {
       name: 'Ana',
       role: 'sales',
       email: 'ana@example.com',
+      team: null,
     })
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
     expect(readRequest({ action: 'set_active', staffId: id, active: false })).toEqual({ action: 'set_active', staffId: id, active: false })
@@ -140,15 +141,36 @@ describe('readRequest', () => {
     expect(readRequest({ action: 'make_temp_password', staffId: id })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'new' })
   })
 
-  it('reads Make temporary password: new, replace (over a live one) or reset, said outright, never guessed', () => {
+  it('reads Make temporary password: new or replace (over a live one), said outright, never guessed', () => {
     const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
-    for (const kind of ['new', 'replace', 'reset'] as const)
+    for (const kind of ['new', 'replace'] as const)
       expect(readRequest({ action: 'make_temp_password', staffId: id, kind })).toEqual({ action: 'make_temp_password', staffId: id, kind })
-    // The older body shape still reads the same way.
-    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: true })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'reset' })
+    // An app from before Phase 34 asking for the old Reset password is told to reload.
+    expect(readRequest({ action: 'make_temp_password', staffId: id, kind: 'reset' })).toBe(RESET_CHANGED)
+    expect(readRequest({ action: 'make_temp_password', staffId: id, reset: true })).toBe(RESET_CHANGED)
     expect(readRequest({ action: 'make_temp_password', staffId: id, reset: false })).toEqual({ action: 'make_temp_password', staffId: id, kind: 'new' })
     for (const bad of [{ kind: 'Reset' }, { kind: 'again' }, { kind: 1 }, { reset: 'yes' }, { reset: 1 }])
       expect(readRequest({ action: 'make_temp_password', staffId: id, ...bad })).toBe("That request didn't make sense.")
+  })
+
+  it('reads Reset password (Phase 34): only the person, never a password', () => {
+    const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
+    expect(readRequest({ action: 'remove_password', staffId: id, password: 'x' })).toEqual({ action: 'remove_password', staffId: id })
+    expect(readRequest({ action: 'remove_password', staffId: 'nope' })).toBe('Unknown staff member.')
+  })
+
+  it('reads own work email change (Phase 34): the new address clean, the password as typed, the code its 8 numbers', () => {
+    expect(readRequest({ action: 'email_change_send', newEmail: ' Rosie@Yard.Test ', password: 'harbour lights 7', captchaToken: 't', staffId: 'x' })).toEqual({
+      action: 'email_change_send',
+      newEmail: 'rosie@yard.test',
+      password: 'harbour lights 7',
+      captchaToken: 't',
+    })
+    expect(readRequest({ action: 'email_change_send', newEmail: 'rosie', password: 'p' })).toBe(NOT_AN_EMAIL)
+    expect(readRequest({ action: 'email_change_send', newEmail: 'r@yard.test', password: '' })).toBe(WRONG_PASSWORD)
+    expect(readRequest({ action: 'email_change_confirm', code: '01234567', staffId: 'x' })).toEqual({ action: 'email_change_confirm', code: '01234567' })
+    for (const bad of ['1234567', '123456789', '1234567a', 12345678, undefined])
+      expect(readRequest({ action: 'email_change_confirm', code: bad })).toBe("That code didn't work. Check it, or ask for a new one.")
   })
 
   it('reads Remove my PIN: the password exactly as typed; whose PIN comes from the token, never the body', () => {
@@ -195,6 +217,15 @@ describe('readRequest', () => {
 describe('readRequest (Phase 27: passwords)', () => {
   const id = '6f1c2d3e-4b5a-4c6d-8e7f-0a1b2c3d4e5f'
 
+  it('add takes an optional team and the team manager role (Phase 34)', () => {
+    const add = { action: 'add', name: 'Mia', email: 'mia@example.com' }
+    expect(readRequest({ ...add, role: 'team_manager', team: 'used_cars' })).toEqual({ ...add, role: 'team_manager', team: 'used_cars' })
+    for (const team of ['new_cars', 'used_cars', 'service']) expect(readRequest({ ...add, role: 'sales', team })).toMatchObject({ team })
+    for (const none of [undefined, null]) expect(readRequest({ ...add, role: 'sales', team: none })).toMatchObject({ team: null })
+    // Groomers' team is filled in by the database, and nothing else is a team.
+    for (const bad of ['groomers', 'boss', 7, '']) expect(readRequest({ ...add, role: 'sales', team: bad })).toBe('Pick a team.')
+  })
+
   it('add needs a work email, stored trimmed and in lower case (as readWorkEmail)', () => {
     expect(readRequest({ action: 'add', name: 'Ana', role: 'sales', email: ' Ana.K@Example.COM ' })).toMatchObject({ email: 'ana.k@example.com' })
     for (const missing of [undefined, null, '', '   ']) expect(readRequest({ action: 'add', name: 'Ana', role: 'sales', email: missing })).toBe(ADD_NEEDS_EMAIL)
@@ -202,9 +233,8 @@ describe('readRequest (Phase 27: passwords)', () => {
     expect(NOT_AN_EMAIL).toBe("That doesn't look like an email address.")
   })
 
-  it('setup codes are gone from the app (the database objects stay until the tidy)', () => {
-    expect(readRequest({ action: 'setup_code', staffId: id })).toBe(SETUP_CODES_GONE)
-    expect(SETUP_CODES_GONE).toMatch(/Make temporary password/)
+  it('setup codes are gone (Phase 34 removed them from the database too): the old action makes no sense', () => {
+    expect(readRequest({ action: 'setup_code', staffId: id })).toBe("That request didn't make sense.")
   })
 
   it('reads Change password: the current one exactly as typed, the new one by the password rules', () => {

@@ -1,5 +1,5 @@
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, CarStatus, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Yard } from '../domain/types.ts'
+import type { Car, CarStatus, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard } from '../domain/types.ts'
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
@@ -56,6 +56,9 @@ export interface LogEntry {
     | 'password_set'
     /** Phase 27 fix: a manager unlocked someone's sign-in (their wrong tries came off). Never on the board. */
     | 'sign_in_unlocked'
+    /** Phase 34: a password reset (a manager's Reset password, or their own by emailed code) and an own work email change. Never on the board. */
+    | 'password_reset'
+    | 'email_changed'
     | 'claimed'
     | 'reassigned'
     | 'released'
@@ -96,6 +99,8 @@ export interface StaffDraft {
 /** Add person (Phase 27): a name, a role and a work email. */
 export interface NewStaff extends StaffDraft {
   email: string
+  /** Phase 34: a sales person's team, or a team manager's (new or used cars). Left out for roles with no team to choose. */
+  team?: Team | null
 }
 
 /**
@@ -107,7 +112,7 @@ export interface TempPassword {
   expiresAt: string
 }
 
-/** Which Make temporary password: 'new', 'replace' or 'reset' (manage-staff's readRequest reads the same three). */
+/** Which Make temporary password: 'new' or 'replace' (manage-staff's readRequest reads the same two). */
 export type { TempKind }
 
 /** Make temporary password refused because a usable one is still out: the Staff page offers Make a new temporary password. */
@@ -216,6 +221,8 @@ export interface DataStore {
   addStaff(staffId: string, draft: NewStaff): Promise<{ state: AppState; notice: string | null }>
   /** Tracy or RJ rename someone or change their role. */
   updateStaff(staffId: string, targetId: string, draft: StaffDraft): Promise<AppState>
+  /** Tracy, RJ or the admin put a sales person or team manager in a team, or (null) clear a sales person's (public.set_staff_team). */
+  setStaffTeam(staffId: string, targetId: string, team: Team | null): Promise<AppState>
   /** Tracy or RJ turn a login off (no sign-in, history stays) or back on. Hiding a groomer moves their queued jobs to Any groomer. */
   setStaffActive(staffId: string, targetId: string, active: boolean): Promise<AppState>
   /**
@@ -231,12 +238,16 @@ export interface DataStore {
   /**
    * Make temporary password (Phase 27; tempPasswordProblem decides) for someone with a work email. 'new': only for
    * someone Not set up with no usable temporary password (else TempPasswordLive, with when it lasts until). 'replace':
-   * the same, over a usable one (Make a new temporary password, after a confirm). 'reset' (Reset password): only for
-   * someone with their own password, which it removes along with their PIN, ending their sessions. Said outright, so a
-   * mis-tap never replaces a password. Shown once, never stored. Logged temp_password (note 'Password reset' for a reset,
-   * plus pin_reset if they had a PIN); the caller reloads.
+   * the same, over a usable one (Make a new temporary password, after a confirm). Said outright, so a mis-tap never
+   * replaces a password. Shown once, never stored. Logged temp_password; the caller reloads.
    */
   makeTempPassword(staffId: string, targetId: string, kind: TempKind): Promise<TempPassword>
+  /**
+   * Reset password (Phase 34; passwordResetProblem decides) for someone with a work email and a password of their own:
+   * the password goes and they are signed out everywhere; their PIN stays. They choose a new password with Forgot your
+   * password (an emailed code). Logged password_reset; returns the board after.
+   */
+  removePassword(staffId: string, targetId: string): Promise<AppState>
   /** The ids of people with no password of their own yet (the Staff page's Not set up). Empty for anyone who can't manage staff. */
   notSetUp(staffId: string): Promise<string[]>
   /** Which ways in the signed-in person has, for Profile's password and PIN cards. */

@@ -198,3 +198,10 @@ where the two disagree.
 - **Inbox status:** "Working on it" is renamed "Reviewed" (the label only).
 - **Staff page:** groomers keep their status dot and word. Non-groomer rows (sales, branch managers, general managers) are blank in that spot: no dot, no word (owner's decision, 15 Dec 2026).
 - **Email testing:** done on the dev server with a separate dev-only Resend key that sends only to the owners' inbox.
+
+## Phase 33 done
+
+Merged as PR #56 at `1ba71ff`. On 15 Dec 2026 the three migrations were applied to live, `send-alerts` (v26) and
+`forgot-pin` (v22) were redeployed, `main` was deployed to production, Karlos set `FEEDBACK_EMAIL_TO`, and a feedback
+email arrived in the owners' inbox (the app's first email). Still unproven on live: the car moved alert, and phone
+alerts on a real iPhone.

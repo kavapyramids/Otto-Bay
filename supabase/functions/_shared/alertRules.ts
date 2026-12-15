@@ -211,8 +211,11 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   email_car_moved: false,
 }
 
-/** "Car moved" on the phone until the person picks (Karlos, 15 Dec 2026): on for Tracy, RJ and groomers; off for sales and the admin. */
-export const carMovedDefault = (role: string): boolean => role === 'manager' || role === 'gm' || role === 'groomer'
+/**
+ * "Car moved" on the phone until the person picks (Karlos, 15 Dec 2026): on for Tracy, RJ, team managers (Phase 34,
+ * owner's decision 6) and groomers; off for sales and the admin.
+ */
+export const carMovedDefault = (role: string): boolean => role === 'manager' || role === 'gm' || role === 'team_manager' || role === 'groomer'
 
 /**
  * A stored alert_settings row (or null for none) as switches, for someone with this role. Anything that isn't a true or
@@ -239,15 +242,15 @@ export interface AlertRow {
 
 /**
  * The grid rows for a role (Phase 33). Groomers get new jobs and can't send jobs (can(..., 'createTask')), so they
- * have no "done" or "ready" rows; Tracy, RJ and the admin hear about every car moved and every flag. The admin login
- * has no work email, so its rows are Phone only.
+ * have no "done" or "ready" rows; Tracy, RJ and the admin hear about every car moved and every flag; a team manager
+ * hears about every car moved (Phase 34) but not flags. The admin login has no work email, so its rows are Phone only.
  */
 export function alertRows(role: string): AlertRow[] {
   const boss = role === 'manager' || role === 'gm' || role === 'admin'
   const email = <T extends AlertSetting | 'email_ready'>(k: T): T | null => (role === 'admin' ? null : k)
   const row = (kind: AlertRow['kind'], label: string, help: string | null, e: AlertSetting | 'email_ready'): AlertRow =>
     ({ kind, label, help, push: `push_${kind}`, email: email(e) })
-  const moved = boss
+  const moved = hearsEveryMove({ role })
     ? row('car_moved', 'A car was moved to a bay', 'Any car, moved by anyone', 'email_car_moved')
     : row('car_moved', 'A car I moved', 'Only the cars you moved', 'email_car_moved')
   const reminders = row('reminders', 'Day-before reminder', "The evening before, tomorrow's jobs", 'email_reminders')
@@ -258,7 +261,9 @@ export function alertRows(role: string): AlertRow[] {
 
 const title = (t: AlertTask) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 /** Tracy and RJ, and KP's admin login (Phase 13), which is treated like the office for alerts. */
-const isBoss = (s: AlertStaff) => s.role === 'manager' || s.role === 'gm' || s.role === 'admin'
+const isBoss = (s: Pick<AlertStaff, 'role'>) => s.role === 'manager' || s.role === 'gm' || s.role === 'admin'
+/** Who hears every car moved, whoever moved it: the bosses and, since Phase 34, team managers. */
+const hearsEveryMove = (s: Pick<AlertStaff, 'role'>) => isBoss(s) || s.role === 'team_manager'
 
 /**
  * A name in alert text for `to`, the person hearing it: KP's admin login is "Office" to everyone but an admin, the same
@@ -279,7 +284,8 @@ export const alertLink = (role: string): string => (role === 'groomer' ? '/groom
  *   first in their own Up next;
  * - the person who asked: their job finished ("GBA202 is ready" when that made the car Ready) or flagged. Started,
  *   claimed, moved to Any groomer and put back in the queue tell nobody (Karlos, 15 Dec 2026);
- * - a car moved into a different bay or yard: the person who moved it, and Tracy, RJ and the admin login whoever moved it;
+ * - a car moved into a different bay or yard: the person who moved it, and Tracy, RJ, team managers and the admin login
+ *   whoever moved it;
  * - Tracy and RJ (manager, GM) and the admin login: any job flagged. The admin never gets a groomer's alerts.
  * Nobody hears about their own actions (except their own car move), and turned-off logins hear nothing.
  */
@@ -291,7 +297,7 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
     const rego = e.rego ?? 'A car'
     const where = e.note ?? 'another bay'
     if (e.staffId === me.id) return { text: `${rego} is now in ${where}.`, sound: false, kind: 'car_moved' }
-    return isBoss(me) ? { text: `${actor} moved ${rego} to ${where}.`, sound: false, kind: 'car_moved' } : null
+    return hearsEveryMove(me) ? { text: `${actor} moved ${rego} to ${where}.`, sound: false, kind: 'car_moved' } : null
   }
   if (e.staffId === me.id) return null
   const task = input.tasks.find((t) => t.id === e.taskId)
@@ -560,21 +566,4 @@ export function reminderSends(
     return to ? [{ to, content: alertEmail(subject, ['Booked for tomorrow:', ...r.lines], appUrl, alertLink(r.staff.role)) }] : []
   })
   return { pushes, mails }
-}
-
-/**
- * The Forgot PIN email (forgot-pin Edge Function): the link, how long it lasts, and that it can be ignored. No names.
- * The token goes in the fragment (#), which browsers never send to a server or in a Referer.
- */
-export function resetPinEmail(token: string, appUrl: string): { subject: string; text: string; html: string } {
-  const link = `${appUrl.replace(/\/+$/, '')}/reset-pin#${token}`
-  const ignore = "If you didn't ask for this, you can ignore this email. Your PIN stays the same."
-  return {
-    subject: 'Reset your Ottobay PIN',
-    text: `Someone asked to reset the PIN for your Ottobay login.\n\nChoose a new PIN here: ${link}\n\nThe link lasts 30 minutes and works once.\n\n${ignore}\n`,
-    html:
-      '<p>Someone asked to reset the PIN for your Ottobay login.</p>' +
-      `<p><a href="${escapeHtml(link)}">Choose a new PIN</a></p>` +
-      `<p>The link lasts 30 minutes and works once.</p><p>${escapeHtml(ignore)}</p>`,
-  }
 }

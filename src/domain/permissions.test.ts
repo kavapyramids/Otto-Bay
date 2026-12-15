@@ -204,9 +204,9 @@ describe('staff and PIN rules (Phase 7, same as private.check_staff_change in th
     expect(workEmailProblem(`${'x'.repeat(243)}@example.com`)).toBe("That doesn't look like an email address.")
   })
 
-  it('only a general manager sets their own work email', () => {
-    expect(ownWorkEmailProblem(tracy, tracy.id)).toBe('Ask RJ to change your own work email.')
-    expect(ownWorkEmailProblem(rj, rj.id)).toBeNull()
+  it('nobody sets their own work email on the Staff page (Phase 34)', () => {
+    expect(ownWorkEmailProblem(tracy, tracy.id)).toBe('Change your own work email on your Profile.')
+    expect(ownWorkEmailProblem(rj, rj.id)).toBe('Change your own work email on your Profile.')
     expect(ownWorkEmailProblem(tracy, rj.id)).toBeNull()
   })
 
@@ -298,9 +298,9 @@ describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
     expect([canActOn(tracy, who('rosie')), canActOn(tracy, eyad), canActOn(tracy, tracy)]).toEqual([true, true, true])
     expect([canActOn(tracy, kim), canActOn(tracy, rj), canActOn(who('rosie'), who('tama'))]).toEqual([false, false, false])
     expect(canActOn(rj, sam)).toBe(true)
-    expect(rolesToGive(tracy)).toEqual(['groomer', 'sales'])
-    expect(rolesToGive(tracy, 'manager')).toEqual(['groomer', 'sales', 'manager'])
-    expect(rolesToGive(rj)).toEqual(['groomer', 'sales', 'manager', 'gm'])
+    expect(rolesToGive(tracy)).toEqual(['groomer', 'sales', 'team_manager'])
+    expect(rolesToGive(tracy, 'manager')).toEqual(['groomer', 'sales', 'team_manager', 'manager'])
+    expect(rolesToGive(rj)).toEqual(['groomer', 'sales', 'team_manager', 'manager', 'gm'])
   })
 })
 
@@ -330,7 +330,7 @@ describe('the KP admin login (Phase 13)', () => {
   it('ranks above the general manager and acts on every other login', () => {
     expect(rankForRole('admin')).toBe(4)
     for (const person of everyone) expect(canActOn(ADMIN, person)).toBe(true)
-    expect(rolesToGive(ADMIN)).toEqual(['groomer', 'sales', 'manager', 'gm'])
+    expect(rolesToGive(ADMIN)).toEqual(['groomer', 'sales', 'team_manager', 'manager', 'gm'])
     expect(staffChangeProblem(ADMIN, tracy, change('sales', false), state)).toBeNull()
     expect(staffChangeProblem(ADMIN, null, change('gm'), state)).toBeNull()
     expect(pinResetProblem(ADMIN, rj)).toBeNull()

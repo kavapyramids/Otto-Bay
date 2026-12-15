@@ -11,7 +11,7 @@ import type { Task } from '../domain/types.ts'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { PASSWORD_WORDS } from '../../supabase/functions/_shared/password.ts'
 import { ADD_NEEDS_EMAIL, WRONG_PASSWORD } from '../../supabase/functions/manage-staff/logic.ts'
-import { createDemoStore, DEMO_KEY, DemoRefusal, LAYOUT_HISTORY_KEEP } from './demoStore.ts'
+import { createDemoStore, DEMO_EMAIL_CODE, DEMO_KEY, DemoRefusal, LAYOUT_HISTORY_KEEP } from './demoStore.ts'
 import { CARS, CHARLIE_HISTORY, DEMO_PASSWORD, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import { TempPasswordLive, type AppState, type TaskDraft } from './store.ts'
 
@@ -773,23 +773,48 @@ describe('passwords and PINs in the demo (Phase 27)', () => {
     await expect(store.makeTempPassword('rosie', 'martin', 'new')).rejects.toThrow('You are not allowed to do that.')
   })
 
-  it('Reset password replaces their own password with a temporary one, removes their PIN too, and is logged as a reset', async () => {
+  it('Reset password (Phase 34) removes their own password only: the PIN stays, and it is logged as password_reset', async () => {
     const { jo, temporary } = await newHire()
     store.logins.firstTime('jo@example.com', temporary, OWN, PIN)
-    const { temporaryPassword } = await store.makeTempPassword('rj', jo, 'reset')
-    const log = (await store.load()).log
-    expect(log.at(-2)).toMatchObject({ staffId: 'rj', action: 'temp_password', note: 'Password reset' })
-    expect(log.at(-1)).toMatchObject({ staffId: 'rj', action: 'pin_reset' })
+    await store.removePassword('rj', jo)
+    expect((await store.load()).log.at(-1)).toMatchObject({ staffId: 'rj', action: 'password_reset', targetId: jo })
     expect(await store.notSetUp('rj')).toEqual([jo])
     expect(refusal(() => store.logins.password('jo@example.com', OWN))).toBe('invalid_credentials')
-    expect(store.logins.password('jo@example.com', temporaryPassword)).toBe('first_time')
-    expect(refusal(() => store.logins.pin(PIN))).toBe('invalid_credentials')
-    expect(await store.mySignInWays(jo)).toEqual({ hasPassword: true, hasPin: false })
-    // Asked again, there is no own password left to reset; and a plain Make never replaces one.
-    await expect(store.makeTempPassword('rj', jo, 'reset')).rejects.toThrow('Jo has no password of their own to reset. Use Make temporary password.')
-    store.logins.firstTime('jo@example.com', temporaryPassword, OWN, null)
-    await expect(store.makeTempPassword('rj', jo, 'new')).rejects.toThrow('Jo has set their own password.')
-    await expect(store.makeTempPassword('rj', 'rj', 'reset')).rejects.toThrow('Use Change password on your Profile.')
+    expect(store.logins.pin(PIN)).toBe(jo)
+    expect(await store.mySignInWays(jo)).toEqual({ hasPassword: false, hasPin: true })
+    // Asked again, there is no own password left to reset.
+    await expect(store.removePassword('rj', jo)).rejects.toThrow('Jo has no password of their own to reset.')
+    await expect(store.removePassword('rj', 'rj')).rejects.toThrow('Use Change password on your Profile.')
+    await expect(store.removePassword('rj', 'rosie')).rejects.toThrow('Rosie has no work email yet. Add their work email first.')
+    await expect(store.removePassword('tracy', 'rj')).rejects.toThrow("Only a general manager can reset a manager's password.")
+  })
+
+  it('own work email (Phase 34): the current password, then the demo code; a taken address looks the same', async () => {
+    await store.setWorkEmail('tracy', 'rosie', 'rosie@example.com')
+    expect(() => store.logins.emailChangeSend('rj', 'rj@example.com', 'nope')).toThrow(WRONG_PASSWORD)
+    expect(store.logins.emailChangeSend('rj', 'ROSIE@example.com', DEMO_PASSWORD)).toContain(DEMO_EMAIL_CODE)
+    expect(() => store.logins.emailChangeConfirm('rj', DEMO_EMAIL_CODE)).toThrow("That code didn't work.")
+    expect(store.logins.emailChangeSend('rj', ' RJ@example.com ', DEMO_PASSWORD)).toContain('rj@example.com')
+    expect(() => store.logins.emailChangeConfirm('rj', '11111111')).toThrow("That code didn't work.")
+    expect(store.logins.emailChangeConfirm('rj', DEMO_EMAIL_CODE)).toBe('rj@example.com')
+    expect(await store.workEmails('rj')).toMatchObject({ rj: 'rj@example.com' })
+    expect((await store.load()).log.at(-1)).toMatchObject({ staffId: 'rj', action: 'email_changed', targetId: 'rj' })
+    expect(() => store.logins.emailChangeSend('rj', 'rj@example.com', DEMO_PASSWORD)).toThrow("That's already your work email.")
+    expect(() => store.logins.emailChangeSend('rj', 'rj', DEMO_PASSWORD)).toThrow("That doesn't look like an email address.")
+  })
+
+  it('Forgot password (Phase 34): the demo code and a rule-passing password replace the password, keep the PIN, and are logged', async () => {
+    const { jo, temporary } = await newHire()
+    store.logins.firstTime('jo@example.com', temporary, OWN, PIN)
+    const NEW = 'tui-and-kiwi-77'
+    expect(() => store.logins.resetPassword('jo@example.com', '11111111', NEW)).toThrow("That code didn't work.")
+    expect(() => store.logins.resetPassword('nobody@example.com', DEMO_EMAIL_CODE, NEW)).toThrow("That code didn't work.")
+    expect(() => store.logins.resetPassword('jo@example.com', DEMO_EMAIL_CODE, '12345678')).toThrow("A password can't be only numbers.")
+    expect(store.logins.resetPassword(' JO@example.com ', DEMO_EMAIL_CODE, NEW)).toBe(jo)
+    expect(refusal(() => store.logins.password('jo@example.com', OWN))).toBe('invalid_credentials')
+    expect(store.logins.password('jo@example.com', NEW)).toBe(jo)
+    expect(store.logins.pin(PIN)).toBe(jo)
+    expect((await store.load()).log.at(-1)).toMatchObject({ staffId: jo, action: 'password_reset', targetId: jo })
   })
 
   it("the first-time step checks the password and PIN rules, then signs them in with both, logged password_set", async () => {
@@ -894,16 +919,14 @@ describe('work emails and the ready email switch (Phase 10)', () => {
     await expect(store.setWorkEmail('rosie', 'martin', 'm@example.com')).rejects.toThrow('You are not allowed to do that.')
     await expect(store.setWorkEmail('tracy', 'rj', 'rj@example.com')).rejects.toThrow('Only a general manager can change or appoint managers.')
     await expect(store.setWorkEmail('tracy', 'rosie', 'rosie@example')).rejects.toThrow("That doesn't look like an email address.")
-    await store.setWorkEmail('rj', 'rj', 'rj@example.com')
     await store.setWorkEmail('tracy', 'rosie', 'rosie@example.com')
     await expect(store.setWorkEmail('rj', 'martin', 'ROSIE@example.com')).rejects.toThrow('Someone else already has that email.')
   })
 
-  it('a manager cannot set their own work email, a general manager can', async () => {
-    await expect(store.setWorkEmail('tracy', 'tracy', 'tracy@example.com')).rejects.toThrow('Ask RJ to change your own work email.')
+  it('nobody sets their own work email on the Staff page (Phase 34: Profile, by code)', async () => {
+    await expect(store.setWorkEmail('tracy', 'tracy', 'tracy@example.com')).rejects.toThrow('Change your own work email on your Profile.')
+    await expect(store.setWorkEmail('rj', 'rj', 'rj@example.com')).rejects.toThrow('Change your own work email on your Profile.')
     expect(await store.workEmails('rj')).toEqual({})
-    await store.setWorkEmail('rj', 'rj', 'rj@example.com')
-    expect(await store.workEmails('rj')).toEqual({ rj: 'rj@example.com' })
   })
 
   it('each person switches only their own ready emails, and the email stays', async () => {

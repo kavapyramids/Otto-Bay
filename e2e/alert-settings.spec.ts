@@ -68,5 +68,5 @@ test('a manager sees every car moved and flagged jobs, and the switches are big 
   const box = await flagged.locator('xpath=ancestor::label').boundingBox()
   expect(box!.height).toBeGreaterThanOrEqual(44)
   await expect(grid(page).getByRole('switch', { name: 'Day-before reminder, Email' })).toBeDisabled()
-  await expect(page.getByText('Email needs a work email. Ask RJ to add yours.')).toBeVisible()
+  await expect(page.getByText('Email needs a work email. Add yours in Profile.')).toBeVisible()
 })

@@ -141,7 +141,7 @@ export default function AlertCards() {
         )}
         {profile && hasEmail && !workEmail && (
           <p id="email-alerts-note" className="text-sm text-ink-muted">
-            Email needs a work email. {me.role === 'manager' ? 'Ask RJ to add yours.' : 'Ask Tracy or RJ to add yours.'}
+            Email needs a work email. Add yours in Profile.
           </p>
         )}
         <p className="text-sm text-ink-muted">{PHONE_NOTE}</p>

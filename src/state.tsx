@@ -36,7 +36,10 @@ interface AppContextValue {
   removeMyPin: Auth['removeMyPin']
   askCode: Auth['askCode']
   codeSignIn: Auth['codeSignIn']
-  resetPin: Auth['resetPin']
+  askResetCode: Auth['askResetCode']
+  resetPassword: Auth['resetPassword']
+  emailChangeSend: Auth['emailChangeSend']
+  emailChangeConfirm: Auth['emailChangeConfirm']
   signOut: () => Promise<void>
   now: Date
   /** Runs one store write. Returns the new state, or null (and shows the error) if the store refuses it. */
@@ -177,7 +180,10 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
         removeMyPin: auth.removeMyPin,
         askCode: auth.askCode,
         codeSignIn: auth.codeSignIn,
-        resetPin: auth.resetPin,
+        askResetCode: auth.askResetCode,
+        resetPassword: auth.resetPassword,
+        emailChangeSend: auth.emailChangeSend,
+        emailChangeConfirm: auth.emailChangeConfirm,
         signOut,
         now,
         act,

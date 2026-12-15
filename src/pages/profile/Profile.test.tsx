@@ -76,19 +76,17 @@ describe('Profile for the admin', () => {
 })
 
 describe('Profile work email note', () => {
-  it('a branch manager is told to ask RJ', async () => {
-    show('tracy')
-    expect((await screen.findByText(/No work email yet/)).textContent).toBe('No work email yet. Ask RJ.')
-  })
-
-  it('everyone else can ask Tracy or RJ', async () => {
-    show('rosie')
-    expect((await screen.findByText(/No work email yet/)).textContent).toBe('No work email yet. Ask Tracy or RJ.')
+  it('everyone, a branch manager too, is told to add it themselves (Phase 34)', async () => {
+    for (const who of ['tracy', 'rosie']) {
+      show(who)
+      expect((await screen.findAllByText(/No work email yet/))[0].textContent).toBe('No work email yet. Add it under Your email below.')
+      cleanup()
+    }
   })
 
   it('a demo (pick a person) sign-in keeps the password and PIN cards, for people made in the demo', async () => {
     show('rosie', '/profile', 'wide', 'pick')
-    await screen.findByText(/No work email yet/)
+    await screen.findAllByText(/No work email yet/)
     expect(await screen.findByRole('heading', { name: 'Change password' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Set a PIN' })).toBeTruthy()
   })
@@ -140,7 +138,7 @@ describe('Settings', () => {
     const box = await screen.findByRole('switch', { name: 'Car is ready, Email' })
     expect((box as HTMLInputElement).checked).toBe(false)
     expect(box.hasAttribute('disabled')).toBe(true)
-    expect(screen.getByText('Email needs a work email. Ask Tracy or RJ to add yours.')).toBeTruthy()
+    expect(screen.getByText('Email needs a work email. Add yours in Profile.')).toBeTruthy()
   })
 })
 

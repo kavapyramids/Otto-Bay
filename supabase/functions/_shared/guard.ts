@@ -108,44 +108,6 @@ export function isWeakPin(pin: string): boolean {
   return steps.every((s) => s === 1) || steps.every((s) => s === 9)
 }
 
-/** A setup code (Phase 24) is this many symbols, shown as XXXX-XXXX. */
-export const SETUP_CODE_LENGTH = 8
-
-/** 31 symbols with no 0, O, 1, I or L, so a code read aloud or off a screen can't be misread. 31^8 is about 8.5 x 10^11. */
-export const SETUP_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-
-/** The last whole multiple of 31 below 256: bytes at or past it are thrown away so no symbol comes up more often. */
-export const SETUP_CODE_BYTE_LIMIT = Math.floor(256 / SETUP_CODE_ALPHABET.length) * SETUP_CODE_ALPHABET.length
-
-/** A new random setup code, XXXX-XXXX, from the platform's secure random numbers. */
-export function newSetupCode(random: (buf: Uint8Array<ArrayBuffer>) => Uint8Array<ArrayBuffer> = (buf) => crypto.getRandomValues(buf)): string {
-  const buf = new Uint8Array(SETUP_CODE_LENGTH)
-  let code = ''
-  while (code.length < SETUP_CODE_LENGTH) {
-    for (const byte of random(buf)) {
-      if (byte < SETUP_CODE_BYTE_LIMIT && code.length < SETUP_CODE_LENGTH) code += SETUP_CODE_ALPHABET[byte % SETUP_CODE_ALPHABET.length]
-    }
-  }
-  return `${code.slice(0, 4)}-${code.slice(4)}`
-}
-
-/** A typed setup code as its 8 symbols (upper case, spaces and hyphens dropped), or null when it can't be one. */
-export function readSetupCode(value: unknown): string | null {
-  if (typeof value !== 'string' || value.length > 32) return null
-  const code = value.toUpperCase().replace(/[\s-]/g, '')
-  return code.length === SETUP_CODE_LENGTH && [...code].every((ch) => SETUP_CODE_ALPHABET.includes(ch)) ? code : null
-}
-
-/**
- * How a setup code is stored (private.pin_reset_tokens.token_hash): keyed, unlike the 256-bit link tokens, so a copy of
- * the database can't be searched for a short code. The key is the service-role key. Throws for a value that isn't a code.
- */
-export async function setupCodeHash(code: string, key: string): Promise<string> {
-  const read = readSetupCode(code)
-  if (!read) throw new Error('Not a setup code.')
-  return keyedHash(`setup:${read}`, key)
-}
-
 /** The words for a refused new PIN. TAKEN says nothing about whose PIN it is. */
 export const NEW_PIN_SHAPE = `A PIN is ${PIN_LENGTH} numbers.`
 export const PIN_TAKEN = 'Choose a different PIN.'

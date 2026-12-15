@@ -33,7 +33,7 @@ const EMPTY: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars
 /** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that makes temporary passwords. Everyone is set up unless `extra` says otherwise. */
 function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', extra: Partial<DataStore> = {}): Backend {
   const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
-  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, resetPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, signOut: async () => {} }
+  const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '', signOut: async () => {} }
   const store = {
     load: async () => state,
     subscribe: () => () => {},
@@ -42,7 +42,7 @@ function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', e
     makeTempPassword: async () => ({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T02:00:00Z' }),
     notSetUp: async () => [],
     askCode: async () => 'sent',
-    codeSignIn: async () => {},
+    codeSignIn: async () => {}, askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '',
     workEmails: async () => ({}),
     ...extra,
   } as unknown as DataStore
@@ -84,7 +84,7 @@ describe('the admin on the Staff page', () => {
     renderPage(<Staff />, withAdmin('karlos'))
     await openAdd()
     const role = await screen.findByLabelText('Role')
-    expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales', 'Branch manager', 'General manager'])
+    expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales', 'Team manager', 'Branch manager', 'General manager'])
   })
 })
 
@@ -112,7 +112,7 @@ describe('Add someone (Phase 27)', () => {
     await instant().type(screen.getAllByLabelText('Work email')[0], ' Ana@Example.com ')
     await instant().click(screen.getByRole('button', { name: 'Add' }))
     expect(await screen.findByText('Ana is added. Make them a temporary password on their row below so they can sign in.')).toBeTruthy()
-    expect(addStaff).toHaveBeenCalledWith('rj', { name: 'Ana', role: 'sales', email: 'ana@example.com' })
+    expect(addStaff).toHaveBeenCalledWith('rj', { name: 'Ana', role: 'sales', email: 'ana@example.com', team: null })
   })
 
   it('refuses a bad email before asking the store', async () => {
@@ -196,23 +196,23 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     expect(screen.getByText('guava7310')).toBeTruthy()
   })
 
-  it('a set-up person gets Reset password, behind a question; Yes shows the temporary password once', async () => {
-    const makeTempPassword = vi.fn(async () => ({ temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T02:00:00Z' }))
-    renderPage(<Staff />, notYet([], { makeTempPassword, workEmails: async () => ({ rosie: 'rosie@example.com' }) }))
+  it('a set-up person gets Reset password, behind a question; Yes removes their password and keeps the PIN', async () => {
+    const makeTempPassword = vi.fn()
+    const removePassword = vi.fn(async () => EMPTY)
+    renderPage(<Staff />, notYet([], { makeTempPassword, removePassword, workEmails: async () => ({ rosie: 'rosie@example.com' }) }))
     const own = await manage('RJ')
     expect(within(own).queryByRole('button', { name: "Reset RJ's password" })).toBeNull()
     act(() => own.dispatchEvent(new Event('close')))
     await manage('Rosie')
     await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
     const ask = await screen.findByRole('dialog', { name: "Reset Rosie's password?" })
-    expect(ask.textContent).toContain("This removes Rosie's password and PIN and signs them out everywhere.")
-    expect(ask.textContent).toContain('picks a new PIN there or later in Profile')
-    expect(ask.textContent).toContain('temporary password to pass on')
-    expect(makeTempPassword).not.toHaveBeenCalled()
+    expect(ask.textContent).toContain("Removes Rosie's password and signs Rosie out.")
+    expect(ask.textContent).toContain('Forgot')
+    expect(removePassword).not.toHaveBeenCalled()
     await instant().click(screen.getByRole('button', { name: 'Reset password' }))
-    await screen.findByRole('dialog', { name: 'Temporary password for Rosie' })
-    expect(makeTempPassword).toHaveBeenCalledWith('rj', 'rosie', 'reset')
-    expect(screen.getByText('feijoa4821')).toBeTruthy()
+    expect(await screen.findByText("Rosie's password is removed. They choose a new one with Forgot your password.")).toBeTruthy()
+    expect(removePassword).toHaveBeenCalledWith('rj', 'rosie')
+    expect(makeTempPassword).not.toHaveBeenCalled()
   })
 
   it('Cancel on the Reset password question changes nothing', async () => {
@@ -243,11 +243,11 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
   })
 
   it('a refused Reset password closes the question and puts focus back on the name', async () => {
-    renderPage(<Staff />, notYet([], { makeTempPassword: async () => Promise.reject(new Error('Rosie has no password of their own to reset. Use Make temporary password.')) }))
+    renderPage(<Staff />, notYet([], { removePassword: async () => Promise.reject(new Error('Rosie has no password of their own to reset.')) }))
     await manage('Rosie')
     await instant().click(await screen.findByRole('button', { name: "Reset Rosie's password" }))
     await instant().click(await screen.findByRole('button', { name: 'Reset password' }))
-    expect(await screen.findByText('Rosie has no password of their own to reset. Use Make temporary password.')).toBeTruthy()
+    expect(await screen.findByText('Rosie has no password of their own to reset.')).toBeTruthy()
     expect(screen.queryByRole('dialog')).toBeNull()
     await waitFor(() => expect(document.activeElement?.textContent).toBe('Rosie'))
   })
@@ -451,7 +451,7 @@ describe('only a GM manages managers', () => {
     expect(screen.queryByRole('button', { name: 'Manage RJ' })).toBeNull()
     await openAdd()
     const roles = [...(screen.getByLabelText('Role') as HTMLSelectElement).options].map((o) => o.value)
-    expect(roles).toEqual(['groomer', 'sales'])
+    expect(roles).toEqual(['groomer', 'sales', 'team_manager'])
   })
 })
 
@@ -490,7 +490,7 @@ describe('work emails (Phase 10)', () => {
     await manage('Tracy')
     await instant().click(screen.getByRole('button', { name: 'Change Tracy' }))
     expect((screen.getByLabelText(/Work email/) as HTMLInputElement).disabled).toBe(true)
-    expect(screen.getByText('Ask RJ to change your own work email.')).toBeTruthy()
+    expect(screen.getByText('Change your own work email on your Profile.')).toBeTruthy()
     await instant().type(screen.getByLabelText('First name'), 'y')
     await instant().click(screen.getByRole('button', { name: 'Save' }))
     expect(updateStaff).toHaveBeenCalled()

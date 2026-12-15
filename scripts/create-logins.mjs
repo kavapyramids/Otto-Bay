@@ -65,4 +65,4 @@ for (const person of STAFF) {
   console.log(`${found ? 'Reset' : 'Created'} ${person.name}`)
 }
 
-console.log('Done. Nobody has a PIN: sign in as the admin and give setup codes on the Staff page.')
+console.log('Done. Nobody has a PIN or a password: sign in as the admin, add work emails and make temporary passwords on the Staff page.')

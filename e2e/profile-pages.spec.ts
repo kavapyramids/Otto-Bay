@@ -15,7 +15,7 @@ test('the four pages, each with its own content and no sideways scroll', async (
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await openProfilePage(page, 'Profile')
-  await expect(page.getByRole('heading', { name: 'You', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'You', level: 2, exact: true })).toBeVisible()
   expect(await noSideways(page)).toBe(true)
 
   await openProfilePage(page, 'Settings')
@@ -96,7 +96,7 @@ test('/pin lands on Profile at #change-pin, the Set a PIN card', async ({ page, 
   await page.getByRole('button', { name: /^Rosie/ }).click()
   // A laptop stays on /profile; a phone moves to the Profile page, /profile/you. Both keep the hash.
   await expect(page).toHaveURL(isMobile ? /\/profile\/you#change-pin$/ : /\/profile#change-pin$/)
-  await expect(page.getByRole('heading', { name: 'You', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'You', level: 2, exact: true })).toBeVisible()
   // A sample person has a password and no PIN yet, so the card is Set a PIN.
   await expect(page.getByRole('heading', { name: 'Set a PIN' })).toBeVisible()
 })

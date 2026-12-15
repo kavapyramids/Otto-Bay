@@ -42,6 +42,19 @@ describe('credentialLines (sign-in changes on the History page, for managers)', 
     expect(credentialLines(log, STAFF).map((l) => l.text)).toEqual(['A temporary password was made for Jo', 'Jo reset their own PIN with an emailed link'])
   })
 
+  it('Phase 34: a password reset by a manager or by emailed code, and an own work email change', () => {
+    const log = [
+      entry('password_reset', 'rj', 'jo', '2026-12-04T01:00:00Z'),
+      entry('password_reset', 'jo', 'jo', '2026-12-04T02:00:00Z'),
+      entry('email_changed', 'jo', 'jo', '2026-12-04T03:00:00Z'),
+    ]
+    expect(credentialLines(log, STAFF).map((l) => l.text)).toEqual([
+      'Jo changed their own work email',
+      'Jo reset their own password with an emailed code',
+      "RJ reset Jo's password",
+    ])
+  })
+
   it('leaves out every other kind of entry, and keeps ids apart for two entries at the same time', () => {
     const log = [
       entry('finished', 'jo', null, '2026-12-04T01:00:00Z'),

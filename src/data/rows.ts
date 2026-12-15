@@ -15,7 +15,7 @@ type Args<F extends keyof Database['public']['Functions']> = Database['public'][
 // update_task has two overloads (the 8-argument one stays for tabs on an older app); the app calls the 9-argument one.
 type UpdateTaskArgs = Extract<Args<'update_task'>, { p_scheduled_for: unknown }>
 
-export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank, shiftStatus: r.shift_status, active: r.active })
+export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank, shiftStatus: r.shift_status, active: r.active, team: r.team })
 
 export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.id, name: r.name })
 

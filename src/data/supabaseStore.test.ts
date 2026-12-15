@@ -180,14 +180,10 @@ describe('supabaseStore staff writes (Phase 7)', () => {
     expect(calls).toEqual([['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'new' }]])
   })
 
-  it('Reset password and Make a new temporary password say which outright to manage-staff', async () => {
+  it('Make a new temporary password says so outright to manage-staff', async () => {
     const { store, calls } = staffDb(async () => ({ data: { temporaryPassword: 'feijoa4821', expiresAt: '2026-12-06T10:00:00Z' }, error: null }))
-    await store.makeTempPassword('rj', 'id-1', 'reset')
     await store.makeTempPassword('rj', 'id-1', 'replace')
-    expect(calls).toEqual([
-      ['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'reset' }],
-      ['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'replace' }],
-    ])
+    expect(calls).toEqual([['manage-staff', { action: 'make_temp_password', staffId: 'id-1', kind: 'replace' }]])
   })
 
   it('a refusal over a still-usable temporary password comes back as TempPasswordLive, with the words', async () => {
