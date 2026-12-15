@@ -300,15 +300,19 @@ try {
     on conflict (staff_id) do update set hash = excluded.hash, temporary = false;`);
   const newWork = `rosa.new-${tag}@groomersbay.test`;
   const changeCode = newCode();
-  const ask = async (email, code, pw = secret) => {
+  // The functions check the session themselves (a session ended since manage-staff looked can't ask or confirm).
+  const rosaClient = await sessionFor(rosa);
+  const rosaToken = (await rosaClient.auth.getSession()).data.session?.access_token ?? '';
+  const rosaSession = JSON.parse(Buffer.from(rosaToken.split('.')[1] ?? '', 'base64url').toString() || '{}').session_id ?? null;
+  const ask = async (email, code, pw = secret, session = rosaSession) => {
     const { data, error } = await admin.rpc('email_change_request', {
-      p_staff: rosa.id, p_secret: pw, p_new_email: email, p_email_hash: await keyedHash(emailChangeAddrKey(email), service),
+      p_staff: rosa.id, p_session: session, p_secret: pw, p_new_email: email, p_email_hash: await keyedHash(emailChangeAddrKey(email), service),
       p_code_hash: await keyedHash(emailChangeKey(rosa.id, code), service), p_ip_hash: await ipHash(freshIp()), p_ip_unknown: false,
     });
     if (error) throw new Error(`email_change_request (${error.code})`);
     return data?.[0];
   };
-  const confirm = async (code, session = null) => {
+  const confirm = async (code, session = rosaSession) => {
     const { data, error } = await admin.rpc('email_change_confirm', {
       p_staff: rosa.id, p_session: session, p_code_hash: await keyedHash(emailChangeKey(rosa.id, code), service),
       p_ip_hash: await ipHash(freshIp()), p_ip_unknown: false,
@@ -320,10 +324,12 @@ try {
     const { error } = await client.rpc('email_change_confirm', { p_staff: rosa.id, p_session: null, p_code_hash: 'x', p_ip_hash: 'x', p_ip_unknown: false });
     check(Boolean(error), `${who} cannot call email_change_confirm`, error ? `refused: ${error.code}` : 'it ran');
   }
+  check((await ask(newWork, changeCode, secret, null))?.outcome === 'wrong', 'no live session is refused');
   check((await ask(newWork, changeCode, 'wrong'))?.outcome === 'wrong', 'a wrong current password is refused');
   check((await ask(charlie.work, newCode()))?.outcome === 'taken', "someone else's address is 'taken' (the function's reply is the same as for a send)");
   check((await ask(newWork, changeCode))?.outcome === 'send', 'with the right password a code goes to the new address');
   check((await confirm(otherCode(changeCode)))?.outcome === 'wrong', 'a wrong code is wrong');
+  check((await confirm(changeCode, null))?.outcome === 'wrong', 'the right code with no live session is refused');
   const changed = await confirm(changeCode);
   check(changed?.outcome === 'ok' && changed.old_email === rosa.work && changed.new_email === newWork, 'the right code changes her work email');
   check(psql(`select work_email || ' ' || (self_set_at is not null) from public.staff_emails where staff_id = '${rosa.id}'`) === `${newWork} true`,

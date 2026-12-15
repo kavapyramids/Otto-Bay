@@ -21,6 +21,9 @@ delete from private.email_changes;
 
 create function pg_temp.id(n int) returns uuid language sql as $$
   select ('e5000000-3400-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
+-- Each login's own live session (the own-email functions check it themselves).
+create function pg_temp.sid(n int) returns uuid language sql as $$
+  select ('5e550000-3400-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid $$;
 create function pg_temp.bf(p text) returns text language sql as $$ select extensions.crypt(p, extensions.gen_salt('bf', 4)) $$;
 create function pg_temp.pw_is(n int, p text) returns boolean language sql as $$
   select extensions.crypt(p, hash) = hash from private.staff_passwords where staff_id = pg_temp.id(n) $$;
@@ -44,7 +47,7 @@ declare
   v text;
 begin
   select row(r.outcome, r.email, r.alarm)::text into v
-  from public.email_change_request(pg_temp.id(n), p_secret, p_email, 'ech:' || lower(trim(p_email)), p_code, p_ip, false) r;
+  from public.email_change_request(pg_temp.id(n), pg_temp.sid(n), p_secret, p_email, 'ech:' || lower(trim(p_email)), p_code, p_ip, false) r;
   return v;
 exception when others then
   return sqlstate || ': ' || sqlerrm;
@@ -106,6 +109,7 @@ insert into private.staff_passwords (staff_id, hash, temporary)
 select pg_temp.id(n), pg_temp.bf('own-' || lower(s.name)), n in (5, 20)
 from generate_series(1, 20) n join public.staff s on s.id = pg_temp.id(n)
 where n not in (8, 10);
+insert into auth.sessions (id, user_id, created_at) select pg_temp.sid(n), pg_temp.id(n), now() from generate_series(1, 20) n;
 
 -- 1. Asking for a reset code ----------------------------------------------------------------------------------------
 select is(pg_temp.reqr(' Rosie@Yard.test ', 'ip-r1', 'rc-r1'), '(send,rosie@yard.test,f)', 'a known work email gets a reset code');
@@ -151,6 +155,11 @@ values ('07700000-3400-4000-8000-000000000004', pg_temp.id(4), 'recovery_token',
 insert into private.pin_tries (ip_hash, account_key) values
   ('ip-r9', 'eh:rosie@yard.test'), ('ip-r9', 'staff:' || pg_temp.id(4)), ('ip-r9', 'eh:other@yard.test');
 create temp table rosie_pin as select encrypted_password from auth.users where id = pg_temp.id(4);
+-- And a pending own-email change and an old Forgot PIN link (both made by SQL).
+insert into private.email_changes (staff_id, new_email, code_hash, expires_at)
+values (pg_temp.id(4), 'rosie.new@yard.test', 'ec-rosie', now() + interval '10 minutes');
+insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_at)
+values ('rp-link-rosie', pg_temp.id(4), 'eh:rosie@yard.test', now() + interval '30 minutes');
 select is(pg_temp.reset('rosie@yard.test', 'rc-wrong', 'new-rosie', 'ip-u3'), '(wrong,,)', 'a wrong reset code is wrong');
 select is((select tries from private.sign_in_codes where staff_id = pg_temp.id(4)), 2, 'and costs a try');
 select is(pg_temp.reset(' Rosie@Yard.test ', 'rc-r1', 'new-rosie', 'ip-u4'), pg_temp.ok_row(4),
@@ -161,6 +170,9 @@ select is(pg_temp.pw_is(4, 'new-rosie'), true, 'of the secret sent');
 select is((select count(*)::int from auth.sessions where user_id = pg_temp.id(4)), 0, 'every session ends (decision 7)');
 select is((select count(*)::int from auth.one_time_tokens where user_id = pg_temp.id(4)), 0, 'and her unused one-time link');
 select is((select count(*)::int from private.sign_in_codes where staff_id = pg_temp.id(4)), 0, 'the code is used up');
+select is((select count(*)::int from private.email_changes where staff_id = pg_temp.id(4))
+          + (select count(*)::int from private.pin_reset_tokens where staff_id = pg_temp.id(4)), 0,
+  'her pending own-email change and her Forgot PIN link go too (security review)');
 select is((select string_agg(account_key, ',') from private.pin_tries where ip_hash = 'ip-r9'), 'eh:other@yard.test',
   'the wrong tries on her email and login come off, no one else''s');
 select is((select u.encrypted_password = r.encrypted_password and private.has_pin(u.encrypted_password, u.raw_app_meta_data)
@@ -204,6 +216,15 @@ select is(pg_temp.reset('kp@yard.test', 'rc-kp', 'new-kp', 'ip-u11'), '(wrong,,)
 select is(pg_temp.pw_is(7, 'own-kp'), true, 'and the admin keeps its password');
 
 -- 4. Asking to change your own work email -------------------------------------------------------------------------------
+create temp table ask_counts as
+  select (select count(*) from private.pin_tries) t, (select count(*) from private.pin_reset_requests) r;
+select is(row(r.outcome, r.email, r.alarm)::text, '(wrong,,f)', 'asking with ' || v.label || ' is wrong (security review)')
+from (values (null::uuid, 'no session'), (pg_temp.sid(12), 'someone else''s session'),
+             ('5e550000-3400-4000-8000-0000000001ff'::uuid, 'an ended session')) v (s, label),
+     public.email_change_request(pg_temp.id(11), v.s, 'own-ivy', 'ivy.x@yard.test', 'ech:ivy.x@yard.test', 'ec-x', 'ip-e0', false) r;
+select is((select row(count(*) - a.t)::text from private.pin_tries, ask_counts a group by a.t)
+          || (select row(count(*) - a.r)::text from private.pin_reset_requests, ask_counts a group by a.r), '(0)(0)',
+  'and nothing is counted or stored');
 select is(pg_temp.ecr(11, 'bad', 'ivy.new@yard.test', 'ec-i1', 'ip-e1'), '(wrong,,f)', 'a wrong current password is wrong');
 select is((select account_key from private.pin_tries where ip_hash = 'ip-e1'), 'staff:' || pg_temp.id(11), 'counted against her login');
 select is(pg_temp.ecr(11, 'own-ivy', ' Ivy.New@Yard.test ', 'ec-i1', 'ip-e1'), '(send,ivy.new@yard.test,f)',
@@ -222,7 +243,11 @@ select is(pg_temp.ecr(6, 'own-ned', 'ned.new@yard.test', 'ec-x', 'ip-e1'), '4250
   'and a turned-off login');
 select is(pg_temp.ecr(11, 'own-ivy', 'jo@yard.test', 'ec-i2', 'ip-e1'), '(taken,jo@yard.test,f)',
   'someone else''s address: taken (the caller''s reply is the same as for send; the owner is told nothing changed)');
-select is((select code_hash from private.email_changes where staff_id = pg_temp.id(11)), 'ec-i1', 'nothing is stored, and her pending change stays');
+select is((select count(*)::int from private.email_changes where staff_id = pg_temp.id(11)), 0,
+  'nothing is stored, and her pending change goes too, as a send replaces it (security review)');
+select is(pg_temp.ecc(11, pg_temp.sid(11), 'ec-i1', 'ip-e1'), '(wrong,,)',
+  'so her first code no longer confirms: whether it still works never shows the address is taken');
+select is(pg_temp.ecr(11, 'own-ivy', 'ivy.new@yard.test', 'ec-i1', 'ip-e1'), '(send,ivy.new@yard.test,f)', 'Ivy asks again');
 insert into private.pin_tries (ip_hash, account_key) select 'ip-e2', 'staff:' || pg_temp.id(12) from generate_series(1, 5);
 select is(pg_temp.ecr(12, 'own-jo', 'jo.new@yard.test', 'ec-j1', 'ip-e3'), '(too_many,,f)', '5 wrong tries on her login in 15 minutes: too_many');
 
@@ -252,18 +277,29 @@ insert into private.pin_reset_tokens (token_hash, staff_id, email_hash, expires_
 values ('rp-link-ivy', pg_temp.id(11), 'eh:ivy@yard.test', now() + interval '30 minutes');
 -- Nate's pending change is to the same address (made by SQL).
 update private.email_changes set new_email = 'ivy.new@yard.test' where staff_id = pg_temp.id(3);
-select is(pg_temp.ecc(1, null, 'bad', 'ip-c1'), '(wrong,,)', 'Gina''s wrong code ' || n) from generate_series(1, 2) n;
+select is(pg_temp.ecc(1, pg_temp.sid(1), 'bad', 'ip-c1'), '(wrong,,)', 'Gina''s wrong code ' || n) from generate_series(1, 2) n;
 select is((select tries from private.email_changes where staff_id = pg_temp.id(1)), 2, 'wrong codes are counted on her change');
 select is((select count(*)::int from private.pin_tries where account_key = 'staff:' || pg_temp.id(1)), 2, 'and against her login');
-select is(pg_temp.ecc(1, null, 'bad', 'ip-c1'), '(wrong,,)', 'wrong code 3');
+select is(pg_temp.ecc(1, pg_temp.sid(1), 'bad', 'ip-c1'), '(wrong,,)', 'wrong code 3');
 select is((select count(*)::int from private.email_changes where staff_id = pg_temp.id(1)), 0, 'the 3rd kills the change');
-select is(pg_temp.ecc(1, null, 'ec-sh1', 'ip-c1'), '(wrong,,)', 'so the right code is then wrong');
+select is(pg_temp.ecc(1, pg_temp.sid(1), 'ec-sh1', 'ip-c1'), '(wrong,,)', 'so the right code is then wrong');
 update private.email_changes set expires_at = now() - interval '1 second' where staff_id = pg_temp.id(2);
-select is(pg_temp.ecc(2, null, 'ec-sh2', 'ip-c2'), '(wrong,,)', 'an expired code is wrong');
-select is(pg_temp.ecc(20, null, 'ec-sh2', 'ip-c2'), '(wrong,,)', 'someone with no pending change gets the same wrong');
+select is(pg_temp.ecc(2, pg_temp.sid(2), 'ec-sh2', 'ip-c2'), '(wrong,,)', 'an expired code is wrong');
+select is(pg_temp.ecc(20, pg_temp.sid(20), 'ec-sh2', 'ip-c2'), '(wrong,,)', 'someone with no pending change gets the same wrong');
+select is(pg_temp.ecc(11, v.s, 'ec-i1', 'ip-c3'), '(wrong,,)', 'Ivy''s right code with ' || v.label || ' is wrong (security review)')
+from (values (null::uuid, 'no session'), (pg_temp.sid(12), 'someone else''s session'),
+             ('5e550000-3400-4000-8000-0000000001ff'::uuid, 'an ended session')) v (s, label);
+select is((select row(c.tries, (select count(*) from private.pin_tries t where t.ip_hash = 'ip-c3'))::text
+           from private.email_changes c where c.staff_id = pg_temp.id(11)), '(0,0)', 'not counted, and her change stays');
+create temp table sends as select count(*) n from private.pin_reset_requests where outcome = 'send';
 
 select is(pg_temp.ecc(11, '5e550000-3400-4000-8000-0000000000a1', 'ec-i1', 'ip-c3'), '(ok,ivy@yard.test,ivy.new@yard.test)',
   'Ivy''s right code changes her work email, with the old address for the notice');
+select is((select string_agg(row(r.ip_hash = 'email_change:' || pg_temp.id(11), r.email_hash, r.outcome)::text, ',')
+           from private.pin_reset_requests r where r.email_hash = 'old_email_notice'), '(t,old_email_notice,send)',
+  'the old address''s notice is counted in the shop''s 50 a day, in the email-change domain (security review)');
+select is((select count(*) - s.n from private.pin_reset_requests, sends s where outcome = 'send' group by s.n), 1::bigint,
+  'one send for the notice (the code''s send was counted when it was asked for)');
 select is((select row(work_email, self_set_at = now())::text from public.staff_emails where staff_id = pg_temp.id(11)),
   '(ivy.new@yard.test,t)', 'the new address is stored and held for 24 hours (self_set_at)');
 select is((select string_agg(id::text, ',') from auth.sessions where user_id = pg_temp.id(11)), '5e550000-3400-4000-8000-0000000000a1',
@@ -281,20 +317,26 @@ select is(pg_temp.reqs('ivy.new@yard.test', 'ip-c4', 'sc-i1'), '(none,,f)', 'no 
 select is(pg_temp.reqr('ivy.new@yard.test', 'ip-c5', 'rc-i1'), '(none,,f)', 'nor a reset code');
 select is((select r.outcome from public.password_sign_in('ivy.new@yard.test', 'eh:ivy.new@yard.test', 'own-ivy', 'ip-c6', false) r), 'ok',
   'she signs in with her password at the new address');
-select is(pg_temp.ecc(11, null, 'ec-i1', 'ip-c3'), '(wrong,,)', 'a second use is wrong');
+select is(pg_temp.ecc(11, '5e550000-3400-4000-8000-0000000000a1', 'ec-i1', 'ip-c3'), '(wrong,,)', 'a second use is wrong');
 
 -- Taken between the ask and the confirm: the same wrong, and the code is used up.
 select is(pg_temp.ecr(15, 'own-pat', 'pat.new@yard.test', 'ec-p1', 'ip-e6'), '(send,pat.new@yard.test,f)', 'Pat asks for pat.new');
 select is(pg_temp.as_(1, format('select public.set_work_email(%L, %L)', pg_temp.id(12), 'pat.new@yard.test')), 'ok',
   'meanwhile Gina gives Jo that address');
-select is(pg_temp.ecc(15, null, 'ec-p1', 'ip-c7'), '(wrong,,)', 'Pat''s right code gets the one wrong reply');
+select is(pg_temp.ecc(15, pg_temp.sid(15), 'ec-p1', 'ip-c7'), '(wrong,,)', 'Pat''s right code gets the one wrong reply');
 select is((select work_email from public.staff_emails where staff_id = pg_temp.id(15)), 'pat@yard.test', 'her email is unchanged');
 select is((select count(*)::int from private.email_changes where staff_id = pg_temp.id(15)), 0, 'and the code is used up');
 select is(pg_temp.as_(1, format('select public.set_work_email(%L, %L)', pg_temp.id(13), 'lee.boss@yard.test')), 'ok',
   'a manager sets Lee''s email');
 select is((select count(*)::int from private.email_changes where staff_id = pg_temp.id(13)), 0, 'which voids her pending change');
 insert into private.pin_tries (ip_hash, account_key) select 'ip-c8', 'staff:' || pg_temp.id(2) from generate_series(1, 5);
-select is(pg_temp.ecc(2, null, 'ec-sh2', 'ip-c9'), '(too_many,,)', '5 wrong tries on her login in 15 minutes: too_many');
+select is(pg_temp.ecc(2, pg_temp.sid(2), 'ec-sh2', 'ip-c9'), '(too_many,,)', '5 wrong tries on her login in 15 minutes: too_many');
+-- A manager's Reset password voids a pending own-email change too (security review).
+insert into private.email_changes (staff_id, new_email, code_hash, expires_at)
+values (pg_temp.id(10), 'hana.new@yard.test', 'ec-hana', now() + interval '10 minutes');
+select is(pg_temp.as_(2, format('select public.remove_password(%L, %L)', pg_temp.id(10), md5('hana') || md5('hana'))), 'ok',
+  'Tracy resets Hana''s password');
+select is((select count(*)::int from private.email_changes where staff_id = pg_temp.id(10)), 0, 'which voids Hana''s pending change');
 
 -- 6. Nobody sets their own work email on the Staff page -----------------------------------------------------------------
 select is(pg_temp.as_(v.n, format('select public.set_work_email(%L, %L)', pg_temp.id(v.n), 'me' || v.n || '@yard.test')),
@@ -321,7 +363,7 @@ select ok((select count(*) from public.task_log where action::text in ('password
 -- the colleague's own 'eh:' hash, the worst case: private.code_request leaves email-change rows out of its counts.
 select is(row(r.outcome, r.email, r.alarm)::text, '(taken,pat@yard.test,f)', v.p || ' asks to take Pat''s address')
 from (values (1, 'gina'), (3, 'nate'), (18, 'rua')) v (n, p),
-     public.email_change_request(pg_temp.id(v.n), 'own-' || v.p, 'pat@yard.test', 'eh:pat@yard.test', 'ec-pat' || v.n, 'ip-x' || v.n, false) r;
+     public.email_change_request(pg_temp.id(v.n), pg_temp.sid(v.n), 'own-' || v.p, 'pat@yard.test', 'eh:pat@yard.test', 'ec-pat' || v.n, 'ip-x' || v.n, false) r;
 select is(pg_temp.reqs('pat@yard.test', 'ip-p1', 'sc-p1'), '(send,pat@yard.test,f)', 'Pat still gets a sign-in code');
 select is(pg_temp.reqr('pat@yard.test', 'ip-p1', 'rc-p1'), '(send,pat@yard.test,f)', 'and a reset code');
 select is(pg_temp.reqs('pat@yard.test', 'ip-p1', 'sc-p2'), '(send,pat@yard.test,f)', 'and another sign-in code: her own 3 an hour are hers');
@@ -342,7 +384,7 @@ select is(pg_temp.reqr('una@yard.test', 'ip-e8', 'rc-u1'), '(capped,,f)', 'and r
 select throws_ok($$select * from private.code_request('other', 'a@yard.test', 'e', 'ip', false, 'c')$$, '22023', null, 'a code has a purpose');
 select throws_ok($$select * from public.password_reset_use('a@yard.test', 'e', 'c', null, 'ip', false)$$, '22023', null,
   'a reset needs the new secret');
-select throws_ok($$select * from public.email_change_request('e5000000-3400-4000-8000-000000000011', null, 'x@yard.test', 'e', 'c', 'ip', false)$$,
+select throws_ok($$select * from public.email_change_request('e5000000-3400-4000-8000-000000000011', null, null, 'x@yard.test', 'e', 'c', 'ip', false)$$,
   '22023', null, 'an email change needs the password');
 select throws_ok($$select * from public.email_change_confirm('e5000000-3400-4000-8000-000000000011', null, null, 'ip', false)$$,
   '22023', null, 'a confirm needs the code');
@@ -353,7 +395,7 @@ select is(has_function_privilege(r, f, 'execute'), r = 'service_role',
 from (values ('public'), ('anon'), ('authenticated'), ('service_role')) v (r),
      (values ('public.password_reset_request(text,text,text,boolean,text)'),
              ('public.password_reset_use(text,text,text,text,text,boolean)'),
-             ('public.email_change_request(uuid,text,text,text,text,text,boolean)'),
+             ('public.email_change_request(uuid,uuid,text,text,text,text,text,boolean)'),
              ('public.email_change_confirm(uuid,uuid,text,text,boolean)'),
              ('public.sign_in_code_request(text,text,text,boolean,text)'),
              ('public.sign_in_code_use(text,text,text,text,boolean)')) w (f);
@@ -372,7 +414,7 @@ where p.oid in ('private.code_request(text,text,text,text,boolean,text)'::regpro
                 'public.password_reset_request(text,text,text,boolean,text)'::regprocedure,
                 'public.password_reset_use(text,text,text,text,text,boolean)'::regprocedure,
                 'public.remove_password(uuid,text)'::regprocedure,
-                'public.email_change_request(uuid,text,text,text,text,text,boolean)'::regprocedure,
+                'public.email_change_request(uuid,uuid,text,text,text,text,text,boolean)'::regprocedure,
                 'public.email_change_confirm(uuid,uuid,text,text,boolean)'::regprocedure,
                 'public.sign_in_code_request(text,text,text,boolean,text)'::regprocedure,
                 'public.set_work_email(uuid,text)'::regprocedure);

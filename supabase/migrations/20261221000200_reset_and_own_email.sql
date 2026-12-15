@@ -21,13 +21,13 @@
 -- Lock order, kept by every function here and those they meet: an email change's advisory lock, then the person's
 -- private.email_changes row, reset-link rows, sign-in code rows, private.pin_tries locks, private.staff_passwords rows,
 -- then private.lock_staff(). (email_change_request takes its row last, but under the same advisory lock as
--- email_change_confirm, and set_work_email never waits on what it holds.)
+-- email_change_confirm, password_reset_use and remove_password, and set_work_email never waits on what it holds.)
 --
 -- Rollback (one transaction, after rolling back forgot-pin, manage-staff and the app): drop function
 -- public.password_reset_request(text, text, text, boolean, text), public.password_reset_use(text, text, text, text, text,
--- boolean), public.remove_password(uuid, text), public.email_change_request(uuid, text, text, text, text, text, boolean)
--- and public.email_change_confirm(uuid, uuid, text, text, boolean); re-run, as create or replace, sign_in_code_request
--- and sign_in_code_use from 20261204000000_email_sign_in_code.sql, and make_temp_password and set_work_email from
+-- boolean), public.remove_password(uuid, text), public.email_change_request(uuid, uuid, text, text, text, text, text,
+-- boolean) and public.email_change_confirm(uuid, uuid, text, text, boolean); re-run, as create or replace,
+-- sign_in_code_request and sign_in_code_use from 20261204000000_email_sign_in_code.sql, and make_temp_password and set_work_email from
 -- 20261221000100_teams.sql; drop function private.code_request(text, text, text, text, boolean, text); drop table
 -- private.email_changes; delete from private.pin_reset_requests where ip_hash like 'email_change:%'; delete from
 -- private.sign_in_codes where purpose = 'reset'; alter table private.sign_in_codes drop column purpose; drop and
@@ -179,12 +179,13 @@ end $$;
 --   'too_many': this address is over its limit. Not counted;
 --   'ok': the person's live 'reset' code, sent to the work email typed, for an active login that isn't the admin,
 --     deleted or banned. In this one transaction: the new password is stored as their own (a first-time password is
---     replaced, counts cleared), the code is used up, every session and unused one-time sign-in link of theirs ends,
---     the wrong tries on their work email and login come off, and a password_reset is logged as their own. The PIN
---     and the Auth password are not touched;
+--     replaced, counts cleared), the code is used up, their pending own-email change and Forgot PIN links go, every session and unused
+--     one-time sign-in link of theirs ends, the wrong tries on their work email and login come off, and a
+--     password_reset is logged as their own. The PIN and the Auth password are not touched;
 --   'wrong': anything else. Counted against the address; a code that exists gets a wrong try, and its 3rd deletes it.
 -- The bcrypt hash of the new password is made before any lock, and only when the code looks right (as
--- password_first_use); the code is then checked again under its row lock and the address lock.
+-- password_first_use); the code is then checked again under its row lock and the address lock. The person's email
+-- change lock and row are taken first, in the header's lock order.
 create function public.password_reset_use(p_email text, p_email_hash text, p_code_hash text, p_new_secret text,
   p_ip_hash text, p_ip_unknown boolean)
 returns table (outcome text, email text, staff_id uuid)
@@ -202,6 +203,12 @@ begin
   if private.pin_tries_over(p_ip_hash, v_unknown, null, null) then
     return query select 'too_many'::text, null::text, null::uuid;
     return;
+  end if;
+  select e.staff_id into v_staff from public.staff_emails e where e.work_email = lower(trim(p_email));
+  if v_staff is not null then
+    perform pg_advisory_xact_lock(hashtextextended('email_change:' || v_staff, 0));
+    perform 1 from private.email_changes c where c.staff_id = v_staff for update;
+    perform 1 from private.pin_reset_tokens t where t.staff_id = v_staff for update;
   end if;
   if exists (select 1 from private.sign_in_codes c join public.staff_emails e on e.staff_id = c.staff_id
              where e.work_email = lower(trim(p_email)) and c.purpose = 'reset' and c.email_hash = p_email_hash
@@ -226,6 +233,8 @@ begin
   end if;
   if coalesce(v_ok, false) then
     delete from private.sign_in_codes c where c.staff_id = v_staff;
+    delete from private.email_changes c where c.staff_id = v_staff;
+    delete from private.pin_reset_tokens t where t.staff_id = v_staff;
     insert into private.staff_passwords (staff_id, hash, temporary) values (v_staff, v_new_hash, false)
     on conflict on constraint staff_passwords_pkey do update
       set hash = excluded.hash, temporary = false, wrong_tries = 0, taken_tries = 0, set_at = now();
@@ -250,8 +259,9 @@ end $$;
 
 -- 3. A manager's Reset password (Staff page; manage-staff remove_password, as the signed-in manager). ---------------
 -- For a person with a work email and a password of their own: the password goes, every session and unused one-time
--- sign-in link ends, their open code goes, the wrong tries on their work email (p_email_hash, the keyed hash
--- manage-staff makes) and login come off, and it is logged as the manager's password_reset. The PIN is kept. Same
+-- sign-in link ends, their open code and pending own-email change go, the wrong tries on their work email (p_email_hash,
+-- the keyed hash manage-staff makes) and login come off, and it is logged as the manager's password_reset. The PIN is
+-- kept. Same
 -- people as Make temporary password: someone the caller manages, active, not themselves, not the admin, not a feedback
 -- reader (unless the caller is the admin).
 create function public.remove_password(p_staff uuid, p_email_hash text) returns void
@@ -264,6 +274,9 @@ begin
   if p_email_hash is null or p_email_hash !~ '^[0-9a-f]{64}$' then
     raise exception 'remove_password needs the 64-hex email hash.' using errcode = '22023';
   end if;
+  -- In the header's lock order: the email change lock and row, then the code.
+  perform pg_advisory_xact_lock(hashtextextended('email_change:' || p_staff, 0));
+  delete from private.email_changes where staff_id = p_staff;
   delete from private.sign_in_codes where staff_id = p_staff;
   perform 1 from private.staff_passwords p where p.staff_id = p_staff for update;
   perform private.lock_staff();
@@ -381,11 +394,13 @@ create table private.email_changes (
 alter table private.email_changes enable row level security;
 revoke all on private.email_changes from public, anon, authenticated, service_role;
 
--- Ask for a code to the new address (Profile; manage-staff email_change_send, which has checked the caller's token and
--- that its session is live). p_secret is their current password's peppered secret; p_email_hash and p_code_hash are
--- the keyed hashes of the new address (in the 'email_change_addr:' domain, never the 'email:' one) and of the code. Refused with words: the admin (no email), anyone with no
--- password of their own, a new address that isn't one, or the one they have. Outcome, with the clean new address and
--- the shop alarm:
+-- Ask for a code to the new address (Profile; manage-staff email_change_send, which has checked the caller's token).
+-- p_session is that token's session, checked here as well, so a session ended since manage-staff looked can't ask.
+-- p_secret is their current password's peppered secret; p_email_hash and p_code_hash are the keyed hashes of the new
+-- address (in the 'email_change_addr:' domain, never the 'email:' one) and of the code. Refused with words: the admin
+-- (no email), anyone with no password of their own, a new address that isn't one, or the one they have. Outcome, with
+-- the clean new address and the shop alarm:
+--   'wrong': p_session isn't a live session of theirs. Not counted;
 --   'too_many' / 'wrong': from private.password_check (the 'staff:<id>' limits and their password, as Change
 --     password). Not counted here;
 --   'busy': 3 asked in the last hour or 5 in the last day by this person, or 3 in the last day for this new address.
@@ -393,10 +408,11 @@ revoke all on private.email_changes from public, anon, authenticated, service_ro
 --   'capped': the shop's 50 emails a day are used. Counted; nothing stored or sent. alarm on the first of the day;
 --   'taken': the address is someone else's. Counted as a 'send' (manage-staff really does email that address that
 --     nothing was changed, so it is inside the shop's 50 a day and the 3 a day for that address, in the email-change
---     domain only); nothing stored; manage-staff's reply is the same as for 'send';
+--     domain only); nothing stored, and any pending change of theirs goes, as a 'send' replaces it, so whether an
+--     earlier code still works never tells them the address is taken; manage-staff's reply is the same as for 'send';
 --   'send': counted; the code (10 minutes) replaces any pending change of theirs.
-create function public.email_change_request(p_staff uuid, p_secret text, p_new_email text, p_email_hash text,
-  p_code_hash text, p_ip_hash text, p_ip_unknown boolean)
+create function public.email_change_request(p_staff uuid, p_session uuid, p_secret text, p_new_email text,
+  p_email_hash text, p_code_hash text, p_ip_hash text, p_ip_unknown boolean)
 returns table (outcome text, email text, alarm boolean)
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -408,6 +424,10 @@ begin
     raise exception 'email_change_request needs the login, the secret, both hashes and the address hash.' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtextextended(v_key, 0));
+  if not exists (select 1 from auth.sessions s where s.id = p_session and s.user_id = p_staff) then
+    return query select 'wrong'::text, null::text, false;
+    return;
+  end if;
   if exists (select 1 from public.staff s where s.id = p_staff and s.role = 'admin') then
     raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
   end if;
@@ -443,6 +463,7 @@ begin
   end if;
   insert into private.pin_reset_requests (ip_hash, email_hash, outcome) values (v_key, p_email_hash, 'send');
   if exists (select 1 from public.staff_emails e where e.work_email = v_email) then
+    delete from private.email_changes where staff_id = p_staff;
     return query select 'taken'::text, v_email, false;
     return;
   end if;
@@ -456,11 +477,14 @@ end $$;
 -- Confirm with the code (manage-staff email_change_confirm). p_session is the caller's token's session, which stays.
 -- Limits: the 'staff:<id>' tries in private.pin_tries (5 in 15 minutes, 50 a day) and the address's, and the code's
 -- own 3 tries. Outcome, with the old and new address on 'ok':
+--   'wrong': p_session isn't a live session of theirs (checked here, not only by manage-staff). Not counted;
 --   'too_many': a limit is reached. Not counted;
 --   'ok': their live code, for an active login that isn't the admin, and the new address is still nobody's. The work
 --     email changes and is held for 24 hours (self_set_at); their open sign-in or reset code and reset links go;
 --     other people's pending changes to the same address go; their other sessions and unused one-time sign-in links
---     end; staff_changed and email_changed are logged as their own;
+--     end; staff_changed and email_changed are logged as their own. When there was an old address, manage-staff emails
+--     it a notice: counted here as a 'send' (the shop's 50 a day), in the email-change domain (ip_hash
+--     'email_change:<id>', email_hash 'old_email_notice', never an address hash), so it uses up no address's limits;
 --   'wrong': anything else, an address taken since the code was sent included (the code is used up then; the reply is
 --     the same, so a taken address never shows). Counted on 'staff:<id>'; a wrong code gets a try, and its 3rd deletes
 --     it.
@@ -478,6 +502,10 @@ begin
     raise exception 'email_change_confirm needs the login, the code hash and the address hash.' using errcode = '22023';
   end if;
   perform pg_advisory_xact_lock(hashtextextended('email_change:' || p_staff, 0));
+  if not exists (select 1 from auth.sessions s where s.id = p_session and s.user_id = p_staff) then
+    return query select 'wrong'::text, null::text, null::text;
+    return;
+  end if;
   if private.pin_tries_over(p_ip_hash, v_unknown, null, p_staff) then
     return query select 'too_many'::text, null::text, null::text;
     return;
@@ -523,6 +551,11 @@ begin
   delete from auth.one_time_tokens o where o.user_id = p_staff;
   insert into public.task_log (staff_id, action, target_staff_id) values
     (p_staff, 'staff_changed', p_staff), (p_staff, 'email_changed', p_staff);
+  -- The notice always goes (it is a security notice), so this only counts it, without the shop cap's lock: taking that
+  -- lock here, after the code rows, could deadlock with a code request. It also counts toward their own email-change asks.
+  if v_old is not null then
+    insert into private.pin_reset_requests (ip_hash, email_hash, outcome) values ('email_change:' || p_staff, 'old_email_notice', 'send');
+  end if;
   return query select 'ok'::text, v_old, v_change.new_email;
 end $$;
 
@@ -581,11 +614,11 @@ create policy "sign-in changes for gm and admin" on public.task_log as restricti
 revoke execute on function private.code_request(text, text, text, text, boolean, text) from public, anon, authenticated, service_role;
 revoke execute on function public.password_reset_request(text, text, text, boolean, text) from public, anon, authenticated;
 revoke execute on function public.password_reset_use(text, text, text, text, text, boolean) from public, anon, authenticated;
-revoke execute on function public.email_change_request(uuid, text, text, text, text, text, boolean) from public, anon, authenticated;
+revoke execute on function public.email_change_request(uuid, uuid, text, text, text, text, text, boolean) from public, anon, authenticated;
 revoke execute on function public.email_change_confirm(uuid, uuid, text, text, boolean) from public, anon, authenticated;
 grant execute on function public.password_reset_request(text, text, text, boolean, text) to service_role;
 grant execute on function public.password_reset_use(text, text, text, text, text, boolean) to service_role;
-grant execute on function public.email_change_request(uuid, text, text, text, text, text, boolean) to service_role;
+grant execute on function public.email_change_request(uuid, uuid, text, text, text, text, text, boolean) to service_role;
 grant execute on function public.email_change_confirm(uuid, uuid, text, text, boolean) to service_role;
 revoke execute on function public.remove_password(uuid, text) from public, anon, service_role;
 grant execute on function public.remove_password(uuid, text) to authenticated;

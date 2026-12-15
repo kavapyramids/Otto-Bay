@@ -294,15 +294,16 @@ const EMAIL_CHANGE_REFUSED: Record<string, string> = {
 
 /**
  * Own work email, step 1 (Phase 34): public.email_change_request checks their current password, the limits and the
- * address. A code goes to the new address; if it is someone else's work email, that address is told nothing changed
+ * address, and that this token's session (`session`) is still live. A code goes to the new address; if it is someone else's work email, that address is told nothing changed
  * instead, and the caller gets the same reply, so a taken address never shows.
  */
-async function emailChangeSend(admin: SupabaseClient, req: Request, staffId: string, newEmail: string, password: string, token: string | null, adminKey: string, pepper: string): Promise<{ message: string }> {
+async function emailChangeSend(admin: SupabaseClient, req: Request, staffId: string, session: string | null, newEmail: string, password: string, token: string | null, adminKey: string, pepper: string): Promise<{ message: string }> {
   if (!emailSetUp()) throw new Refused('Emails aren\'t set up yet, so ask Tracy or RJ to change your work email.')
   const address = await robotChecked(req, token, adminKey)
   const code = newSignInCode()
   const { data, error } = await admin.rpc('email_change_request', {
     p_staff: staffId,
+    p_session: session,
     p_secret: await passwordSecret(password, pepper),
     p_new_email: newEmail,
     // Its own domain, so asking for a colleague's address never uses up their Forgot PIN and code limits.
@@ -322,7 +323,8 @@ async function emailChangeSend(admin: SupabaseClient, req: Request, staffId: str
 
 /**
  * Own work email, step 2: public.email_change_confirm checks the code and the limits, changes the work email, and ends
- * their other sessions (this token's session, `session`, stays). The old address gets a short notice.
+ * their other sessions (this token's session, `session`, which must still be live, stays). The old address gets a
+ * short notice, which the database counts in the shop's 50 emails a day.
  */
 async function emailChangeConfirm(admin: SupabaseClient, req: Request, staffId: string, session: string | null, code: string, adminKey: string): Promise<{ email: string }> {
   const { data, error } = await admin.rpc('email_change_confirm', {
@@ -458,7 +460,8 @@ Deno.serve(async (req) => {
 
     if (request.action === 'email_change_send') {
       await liveSession(user)
-      return reply(200, await emailChangeSend(admin, req, who.user.id, request.newEmail, request.password, request.captchaToken, adminKey, pepper))
+      const sessionId = tokenSessionId(authorization.slice('Bearer '.length))
+      return reply(200, await emailChangeSend(admin, req, who.user.id, sessionId, request.newEmail, request.password, request.captchaToken, adminKey, pepper))
     }
 
     if (request.action === 'change_password') {
