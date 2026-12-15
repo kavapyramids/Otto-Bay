@@ -353,6 +353,10 @@ dialog.drawer {
   border-radius: 0;
   animation: drawer-in 0.2s ease-out;
 }
+/* The close button sits in the heading row only: the panel's title steps aside for it, and everything else spans the full width. */
+dialog.drawer :is(h1, h2, h3, h4)[id] {
+  padding-right: 3rem;
+}
 @media (max-width: 639px) {
   dialog.drawer {
     inset: auto 0 0 0;
