@@ -237,6 +237,14 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
       expect(told(moved('karlos'))).toMatchObject({ karlos: 'GBA202 is now in Moorhouse, row 2, bay 4.', rj: 'Office moved GBA202 to Moorhouse, row 2, bay 4.' })
     })
 
+    it('a team manager hears every car moved, like Tracy and RJ (Phase 34), but no flags', () => {
+      const nate = { ...STAFF.find((s) => s.id === 'rosie')!, id: 'nate', name: 'Nate', role: 'team_manager' as const }
+      expect(alertFor(nate, moved('eyad'), input([]))).toEqual({ text: 'Eyad moved GBA202 to Moorhouse, row 2, bay 4.', sound: false, kind: 'car_moved' })
+      expect(alertFor(nate, moved('nate'), input([]))?.text).toBe('GBA202 is now in Moorhouse, row 2, bay 4.')
+      const flagged = makeTask({ id: 'g1', rego: 'GBA202', createdBy: 'rosie', flagged: true })
+      expect(alertFor(nate, entry('eyad', 'finished'), input([flagged]))).toBeNull()
+    })
+
     it('is a car_moved alert with no sound, needs no job, and a turned-off login hears nothing', () => {
       const eyad = STAFF.find((s) => s.id === 'eyad')!
       expect(alertFor(eyad, moved('eyad'), input([]))).toEqual({ text: 'GBA202 is now in Moorhouse, row 2, bay 4.', sound: false, kind: 'car_moved' })
@@ -398,8 +406,9 @@ describe('alert switches: which kind each alert is, and the stored switches', ()
     expect(Object.keys(alertSettings(row, 'gm'))).toEqual([...ALERT_SETTINGS])
   })
 
-  it('"car moved" on the phone until picked: on for Tracy, RJ and groomers, off for sales and the admin; a pick wins', () => {
-    for (const role of ['manager', 'gm', 'groomer']) expect(alertSettings(null, role).push_car_moved).toBe(true)
+  it('"car moved" on the phone until picked: on for Tracy, RJ, team managers and groomers, off for sales and the admin; a pick wins', () => {
+    for (const role of ['manager', 'gm', 'team_manager', 'groomer']) expect(alertSettings(null, role).push_car_moved).toBe(true)
+    expect(alertSettings(null, 'team_manager').email_car_moved).toBe(false)
     for (const role of ['sales', 'admin']) expect(alertSettings({ push_car_moved: null }, role).push_car_moved).toBe(false)
     expect(alertSettings({ push_car_moved: true }, 'sales').push_car_moved).toBe(true)
     expect(alertSettings({ push_car_moved: false }, 'groomer').push_car_moved).toBe(false)
@@ -435,6 +444,13 @@ describe('alert switches: which kind each alert is, and the stored switches', ()
         'Day-before reminder|push_reminders|email_reminders',
         'A job is flagged|push_flagged|email_flagged',
       ])
+    // A team manager hears every car moved but no flags (Phase 34).
+    expect(rows('team_manager')).toEqual([
+      'A job I asked for is done|push_my_requests|email_my_requests',
+      'Car is ready|push_car_ready|email_ready',
+      'A car was moved to a bay|push_car_moved|email_car_moved',
+      'Day-before reminder|push_reminders|email_reminders',
+    ])
     // The admin login has no work email: Phone only.
     expect(rows('admin')).toEqual(rows('manager').map((r) => r.replace(/\|[^|]+$/, '|-')))
     expect(alertRows('groomer').map((r) => r.help)).toEqual(['A job sent to you or to anyone in your team', 'Only the cars you moved', "The evening before, tomorrow's jobs"])
