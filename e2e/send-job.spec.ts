@@ -94,7 +94,8 @@ test('the car pop-up has Send a job and shows the open job, with the new statuse
   await expect(popup.getByRole('group', { name: 'Status of GBB404' })).toContainText('Needs service')
   await expect(popup.getByRole('region', { name: 'Open job' })).toContainText('Replace wiper blades')
   await expect(popup.getByRole('button', { name: 'Needs groom' })).toHaveCount(0)
-  await popup.getByRole('link', { name: 'Send a job' }).first().click()
+  await expect(popup.getByRole('link', { name: 'Send a job' })).toHaveCount(1)
+  await popup.getByRole('link', { name: 'Send a job' }).click()
   await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Car', { exact: true })).toHaveValue('GBB404')
 })
 

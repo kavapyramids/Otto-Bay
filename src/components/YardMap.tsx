@@ -1,7 +1,7 @@
 import { MapPin, Pencil, Send, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { SHOWN_STATUSES, bayCountLine, carLabel, shownStatus } from '../domain/cars.ts'
+import { SHOWN_STATUSES, STATUS_LABEL, bayCountLine, carLabel, shownStatus, yardGlance, type ShownStatus } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
 import { can, canEditYards } from '../domain/permissions.ts'
 import type { Car, Slot } from '../domain/types.ts'
@@ -39,6 +39,8 @@ export default function YardMap() {
   const slots = useMemo(() => state.slots.filter((s) => s.yardId === yardId), [state.slots, yardId])
   const sections = useMemo(() => state.sections.filter((s) => s.yardId === yardId), [state.sections, yardId])
   const yardName = state.yards.find((y) => y.id === yardId)?.name
+  // The Map key's pick: one status, or null for every car. It follows the person to another yard tab.
+  const [only, setOnly] = useState<ShownStatus | null>(null)
 
   // A link from search lands on the car: the top of the section.
   useEffect(() => {
@@ -111,13 +113,13 @@ export default function YardMap() {
       ) : (
         <>
           <p className="text-ink-muted">{bayCountLine(slots, state.cars.filter((c) => c.yardId === yardId))}</p>
-          <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} />
+          <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} only={only} />
         </>
       )}
 
       {!selected && hint}
 
-      <MapKey />
+      <MapKey cars={state.cars.filter((c) => c.yardId === yardId)} only={only} onOnly={setOnly} />
 
       {popup}
     </section>
@@ -139,23 +141,52 @@ function EmptyBay({ slot, onAdded, onMoved }: { slot: Slot; onAdded: (car: Car) 
   )
 }
 
-/** Under the map, a plain row: what each badge means. Which cars are where is in the list beside the map. */
-function MapKey() {
-  const { me } = useApp()
+/**
+ * Under the map: what each badge means, with how many cars in this yard have it (counted by yardGlance, like Yard at a glance). A
+ * status is a button: it shows only those cars on the map (the others fade) and a second press, or Show all cars, brings them back.
+ * Which cars are where is in the list beside the map.
+ */
+function MapKey({ cars, only, onOnly }: { cars: Car[]; only: ShownStatus | null; onOnly: (s: ShownStatus | null) => void }) {
+  const { state, me } = useApp()
+  const counts = new Map(yardGlance(cars, state.tasks, state.yards, state.slots).statuses.map((s) => [s.status, s.count]))
+  const n = (c: number) => `${c} ${c === 1 ? 'car' : 'cars'}`
   return (
-    <ul aria-label="Map key" className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+    <div className="space-y-1.5">
+      <ul aria-label="Map key" className="flex flex-wrap gap-x-1 gap-y-1 text-sm">
         {SHOWN_STATUSES.map((s) => (
           <li key={s}>
-            <StatusTag status={s} />
+            <button
+              type="button"
+              aria-pressed={only === s}
+              aria-label={`${STATUS_LABEL[s]}, ${n(counts.get(s) ?? 0)}`}
+              onClick={() => onOnly(only === s ? null : s)}
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-sm px-2 hover:bg-surface-alt ${only === s ? 'bg-brand-tint ring-2 ring-ink ring-inset' : ''}`}
+            >
+              <StatusTag status={s} />
+              <span className="font-semibold tabular-nums">{counts.get(s) ?? 0}</span>
+            </button>
           </li>
         ))}
         {me && (
-          <li className="inline-flex items-center gap-1 font-semibold text-brand-text">
+          <li className="inline-flex min-h-11 items-center gap-1 px-2 font-semibold text-brand-text">
             <MapPin className="size-4 shrink-0" aria-hidden />
             Your job
           </li>
         )}
-    </ul>
+      </ul>
+      <p className="text-sm text-ink-muted">
+        {only ? (
+          <>
+            Showing {STATUS_LABEL[only]} only.{' '}
+            <button type="button" onClick={() => onOnly(null)} className="font-semibold text-brand-text underline">
+              Show all cars
+            </button>
+          </>
+        ) : (
+          'Tap a status to show only those cars.'
+        )}
+      </p>
+    </div>
   )
 }
 

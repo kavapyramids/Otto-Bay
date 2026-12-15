@@ -1,5 +1,5 @@
 import { memo, type CSSProperties, type KeyboardEvent } from 'react'
-import { STATUS_LABEL, carLabel, shownStatus } from '../domain/cars.ts'
+import { STATUS_LABEL, carLabel, shownStatus, type ShownStatus } from '../domain/cars.ts'
 import type { Car, Task } from '../domain/types.ts'
 import { cleanBayName } from '../domain/yards.ts'
 import { carIconName } from '../lib/carIcon.ts'
@@ -41,6 +41,8 @@ export interface BaysProps {
   onKeyBay: (e: KeyboardEvent<SVGGElement>, index: number) => void
   /** The Bay picker: bays are named "<yard>, <bay>, free" and a bay taken by a car other than `own` is turned off. */
   choose?: Choose
+  /** The Map key's pick: other cars are faded. */
+  only?: ShownStatus | null
 }
 
 /** Choosing a bay for the car `own` in the yard called `yard` (keep one identity: this layer is redrawn only when its inputs change). */
@@ -49,7 +51,7 @@ export interface Choose {
   own: string
 }
 
-function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, onFocusBay, onPickBay, onKeyBay, choose }: BaysProps) {
+function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, onFocusBay, onPickBay, onKeyBay, choose, only }: BaysProps) {
   return (
     <>
       {drawn.bays.map((b, i) => {
@@ -64,6 +66,7 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
           ? `${carLabel(car)}, ${carIconName(car)}, ${bayLabel(slot, true)}, ${STATUS_LABEL[shown!]}${yours ? ', your job' : ''}`
           : `Empty, ${bayLabel(slot, true)}`
         const ink = car ? paint(car.colour) : null
+        const faded = !!only && !!shown && shown !== only
         const named = cleanBayName(slot.name)
         return (
           <g
@@ -78,7 +81,7 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
             aria-pressed={slot.code === picked}
             aria-disabled={has === 'taken' || undefined}
             aria-describedby={i === stop && !hinted ? hintId : undefined}
-            className={`${has === 'taken' ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} outline-none [&:focus-visible>rect]:stroke-(--lot-name) [&:focus-visible>rect]:stroke-[3px]`}
+            className={`${has === 'taken' ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${faded ? 'opacity-25' : ''} outline-none [&:focus-visible>rect]:stroke-(--lot-name) [&:focus-visible>rect]:stroke-[3px]`}
             onClick={() => onPickBay(i)}
             onKeyDown={(e) => onKeyBay(e, i)}
           >

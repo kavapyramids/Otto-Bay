@@ -118,6 +118,25 @@ describe('the yard map on every screen', () => {
     expect(screen.queryByRole('list', { name: 'Cars in each yard' })).toBeNull()
   })
 
+  it('the Map key counts the cars of this yard per status, and a status shows only those cars', async () => {
+    const user = userEvent.setup()
+    open('/yards?yard=moorhouse')
+    const map = await screen.findByRole('group', { name: 'Moorhouse yard map' })
+    const key = screen.getByRole('list', { name: 'Map key' })
+    const inYard = CARS.filter((c) => c.yardId === 'moorhouse')
+    const ready = inYard.filter((c) => c.status === 'ready').length
+    const other = inYard.find((c) => c.status !== 'ready')!
+    expect(within(key).getByRole('button', { name: new RegExp(`^Ready, ${ready} cars?$`) })).toBeTruthy()
+    const bay = (rego: string) => [...map.querySelectorAll('[data-bay]')].find((b) => b.getAttribute('aria-label')?.startsWith(rego))!
+    expect(bay(other.rego).getAttribute('class')).not.toContain('opacity-25')
+    await user.click(within(key).getByRole('button', { name: /^Ready,/ }))
+    expect(within(key).getByRole('button', { name: /^Ready,/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText(/Showing Ready only/)).toBeTruthy()
+    expect(bay(other.rego).getAttribute('class')).toContain('opacity-25')
+    await user.click(screen.getByRole('button', { name: 'Show all cars' }))
+    expect(bay(other.rego).getAttribute('class')).not.toContain('opacity-25')
+  })
+
   it("a car's pop-up runs Status, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })

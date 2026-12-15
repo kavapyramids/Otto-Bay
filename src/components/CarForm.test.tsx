@@ -149,14 +149,10 @@ function edit(rego: string, who: string, store: Record<string, unknown> = {}) {
 }
 
 describe('Edit a car', () => {
-  it('has no status picker: the status is read-only, with Send a job for sales and not for a groomer', async () => {
+  it('has no status picker and no Send a job link: the status and the one Send a job live above, in the pop-up', async () => {
     edit('GBA202', 'rosie')
-    expect(await screen.findByText('Needs groom')).toBeTruthy()
+    await screen.findByLabelText('Make')
     expect(screen.queryByLabelText('Set status')).toBeNull()
-    expect(screen.getByRole('link', { name: 'Send a job' }).getAttribute('href')).toBe('/office?rego=GBA202')
-    cleanup()
-    edit('GBA202', 'eyad')
-    await screen.findByText('Needs groom')
     expect(screen.queryByRole('link', { name: 'Send a job' })).toBeNull()
   })
 
