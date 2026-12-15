@@ -11,6 +11,12 @@ async function signInAs(page: Page, name: string) {
 
 const map = (page: Page) => page.getByRole('group', { name: 'Moorhouse yard map' })
 
+/** Opens a car's bay from the keyboard: on a phone the zoom buttons can sit over a bay, so a tap would miss it. */
+async function openCar(page: Page, rego: RegExp) {
+  await map(page).getByRole('button', { name: rego }).focus()
+  await page.keyboard.press('Enter')
+}
+
 async function openMap(page: Page, who: string) {
   await page.goto('/')
   await signInAs(page, who)
@@ -35,11 +41,11 @@ test('Rosie adds a registered car in a free bay', async ({ page }) => {
   await openMap(page, 'Rosie')
   const popup = await openAdd(page)
   await expect(popup.getByRole('radio', { name: 'New' })).toBeFocused()
+  await popup.getByLabel('Rego').fill('ZZ101')
+  await fillCar(popup, 'Toyota Yaris', 'Blue')
   await popup.getByRole('button', { name: 'Add car' }).click()
   await expect(popup.getByRole('alert')).toHaveText('Pick New or Used.')
   await popup.getByRole('radio', { name: 'Used' }).click()
-  await popup.getByLabel('Rego').fill('ZZ101')
-  await fillCar(popup, 'Toyota Yaris', 'Blue')
   await popup.getByLabel('Set status').selectOption('Ready')
   await popup.getByRole('button', { name: 'Add car' }).click()
   await expect(page.getByRole('dialog', { name: /^ZZ101, / })).toBeVisible()
@@ -90,7 +96,7 @@ test('a colour that is not in the list is added for everyone, with the closest p
 
 test('sales set and clear Sold on a car; a groomer cannot', async ({ page }) => {
   await openMap(page, 'Rosie')
-  await map(page).getByRole('button', { name: /^GBA202, / }).click()
+  await openCar(page, /^GBA202, /)
   const popup = page.getByRole('dialog', { name: /^GBA202, / })
   const sold = popup.getByRole('switch', { name: 'Sold' })
   await sold.check()
@@ -102,7 +108,7 @@ test('sales set and clear Sold on a car; a groomer cannot', async ({ page }) => 
   await switchPerson(page)
   await page.getByRole('button', { name: /^Eyad/ }).click()
   await openTab(page, 'Map')
-  await map(page).getByRole('button', { name: /^GBA202, / }).click()
+  await openCar(page, /^GBA202, /)
   const groomerPopup = page.getByRole('dialog', { name: /^GBA202, / })
   await expect(groomerPopup.getByRole('switch', { name: 'Sold' })).toBeDisabled()
   await expect(groomerPopup.getByText('Only sales and managers can change Sold or Unavailable.')).toBeVisible()
@@ -111,7 +117,7 @@ test('sales set and clear Sold on a car; a groomer cannot', async ({ page }) => 
 
 test('a sold car is marked picked up after a question, and leaves the map', async ({ page }) => {
   await openMap(page, 'Rosie')
-  await map(page).getByRole('button', { name: /^GBA303, / }).click()
+  await openCar(page, /^GBA303, /)
   const popup = page.getByRole('dialog', { name: /^GBA303, / })
   await expect(popup.getByRole('button', { name: 'Remove car' })).toHaveCount(0)
   await popup.getByRole('button', { name: 'Picked up' }).click()
@@ -125,7 +131,7 @@ test('a sold car is marked picked up after a question, and leaves the map', asyn
 
 test('the Needs groom and Ready pair sets the status, for a groomer too', async ({ page }) => {
   await openMap(page, 'Eyad')
-  await map(page).getByRole('button', { name: /^GBA202, / }).click()
+  await openCar(page, /^GBA202, /)
   const pair = page.getByRole('group', { name: 'Status of GBA202' })
   await expect(pair.getByRole('button', { name: 'Needs groom' })).toHaveAttribute('aria-pressed', 'true')
   await pair.getByRole('button', { name: 'Ready' }).click()
@@ -136,8 +142,9 @@ test('the Needs groom and Ready pair sets the status, for a groomer too', async 
 
 test('on a phone the car panel is centred between the header and the tab bar, not a bottom sheet', async ({ page }) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 640, 'phone width only')
+  await page.emulateMedia({ reducedMotion: 'reduce' })
   await openMap(page, 'Rosie')
-  await map(page).getByRole('button', { name: /^GBA202, / }).click()
+  await openCar(page, /^GBA202, /)
   const box = (await page.getByRole('dialog', { name: /^GBA202, / }).boundingBox())!
   const tabs = (await page.getByRole('navigation', { name: 'Dashboards' }).boundingBox())!
   const view = page.viewportSize()!

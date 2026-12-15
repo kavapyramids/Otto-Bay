@@ -11,12 +11,17 @@ async function signInAs(page: Page, name: string) {
   await expect(page.getByRole('heading', { level: 1, name: /^(Office|My jobs|Map|Groomers' jobs)$/ })).toBeVisible()
 }
 const map = (page: Page) => page.getByRole('group', { name: 'Moorhouse yard map' })
+/** Opens a bay from the keyboard: at phone width the zoom buttons can sit over a bay. */
+async function tap(page: Page, bay: RegExp) {
+  await map(page).getByRole('button', { name: bay }).first().focus()
+  await page.keyboard.press('Enter')
+}
 
 async function open(page: Page, who: string, bay: RegExp | 'empty') {
   await page.goto('/')
   await signInAs(page, who)
   await openTab(page, 'Map')
-  await map(page).getByRole('button', { name: bay === 'empty' ? /^Empty, / : bay }).first().click()
+  await tap(page, bay === 'empty' ? /^Empty, / : bay)
 }
 const dialog = (page: Page) => page.locator('dialog[open]').last()
 
@@ -71,28 +76,28 @@ for (const scheme of ['light', 'dark'] as const)
       await closePopup(page)
 
       // Edit a car, as sales, as a groomer and registering a stock car.
-      await map(page).getByRole('button', { name: /^GBA202, / }).click()
+      await tap(page, /^GBA202, /)
       await snap(page, base, 'edit-sales')
       await page.getByRole('switch', { name: 'Sold' }).check()
       await page.getByRole('switch', { name: 'Unavailable' }).check()
       await snap(page, base, 'edit-sold-unavailable')
       await closePopup(page)
-      await map(page).getByRole('button', { name: /^Stock 40217, / }).click()
+      await tap(page, /^Stock 40217, /)
       await dialog(page).getByRole('switch', { name: 'Registered' }).check()
       await dialog(page).getByLabel('Rego').fill('ZZ404')
       await snap(page, base, 'edit-register-stock')
       await closePopup(page)
 
       // The pop-up in each state.
-      await map(page).getByRole('button', { name: /^GBB404, / }).click()
+      await tap(page, /^GBB404, /)
       await snap(page, base, 'pop-unsold')
       await closePopup(page)
-      await map(page).getByRole('button', { name: /^GBA303, / }).click()
+      await tap(page, /^GBA303, /)
       await snap(page, base, 'pop-sold')
       await dialog(page).getByRole('button', { name: 'Picked up' }).click()
       await snap(page, base, 'pop-picked-up-confirm')
       await closePopup(page)
-      await map(page).getByRole('button', { name: /^GBA525, / }).click()
+      await tap(page, /^GBA525, /)
       await snap(page, base, 'pop-ready-unavailable')
       await closePopup(page)
 
@@ -100,6 +105,6 @@ for (const scheme of ['light', 'dark'] as const)
       await switchPerson(page)
       await page.getByRole('button', { name: /^Eyad/ }).click()
       await openTab(page, 'Map')
-      await map(page).getByRole('button', { name: /^GBA303, / }).click()
+      await tap(page, /^GBA303, /)
       await snap(page, base, 'edit-groomer')
     })
