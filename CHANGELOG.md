@@ -12,7 +12,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Phase 34: Sign-in (in progress)
 - **Started (15 Dec 2026):** teams and team managers first, then password reset by emailed code and changing your own work email. Karlos's decisions are in `docs/handoffs/phase-34.md`. Nothing built yet.
 
-### Phase 33: Alerts (in progress)
+### Phase 33: Alerts (live 15 Dec 2026)
+- **Live (15 Dec 2026):** merged as PR #56 (`1ba71ff`). The three migrations were applied to live, `send-alerts` (v26) and `forgot-pin` (v22) redeployed, `main` deployed to production, and `FEEDBACK_EMAIL_TO` set by Karlos. A feedback email reached the owners' inbox: the app's first email. Not yet proven on live: the car moved alert, and phone alerts on a real iPhone.
 - **Office date and Send a job moved (built 15 Dec 2026, owner's request, not live):** the date and time now sit inside the Today so far card, so there is no empty line above it. On a laptop Send a job is at the top of the right column, above Done today; on a tablet and phone it stays where it was.
 - **Started (15 Dec 2026):** the alerts rework, with Karlos's answers recorded in `docs/handoffs/phase-33.md`. Nothing built yet.
 - **Map / List switch removed (15 Dec 2026, Karlos):** the Map always shows the drawn yard map, on a phone too. The bay count line stays; the saved `gb-yard-view` choice is no longer used.
