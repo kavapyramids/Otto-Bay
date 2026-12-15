@@ -1,0 +1,150 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { openTab, pickFor, switchPerson } from './helpers.ts'
+
+// Not a check: `PHASE36_SHOTS=docs/handoffs/screens/phase-36 npx playwright test --project=desktop phase-36-shots` writes the Phase 36
+// pictures (laptop 1280 and phone 375, light; dark for the status chips and one Send a job; animations off).
+const shots = process.env.PHASE36_SHOTS
+
+async function signInAs(page: Page, name: string) {
+  await switchPerson(page)
+  await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
+  await expect(page.getByRole('heading', { level: 1, name: /^(Office|My jobs|Map|Groomers' jobs)$/ })).toBeVisible()
+}
+const dialog = (page: Page) => page.locator('dialog[open]').last()
+
+/** The whole viewport, then the open panel scrolled to its end when it is taller than its box. */
+async function snap(page: Page, base: string, name: string) {
+  await page.screenshot({ path: `${base}-${name}.png` })
+  const d = dialog(page)
+  if (!(await d.count())) return
+  const more = await d.evaluate((el) => {
+    const before = el.scrollTop
+    el.scrollTop = el.scrollHeight
+    return el.scrollTop > before
+  })
+  if (more) await page.screenshot({ path: `${base}-${name}-end.png` })
+  await d.evaluate((el) => (el.scrollTop = 0))
+}
+
+async function openPanel(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Send a job' }).first().click()
+  return page.getByRole('form', { name: 'Send a job' })
+}
+const send = (form: Locator, to: string) => form.getByRole('button', { name: `Send to ${to}` }).click()
+const car = (form: Locator) => form.getByLabel('Car', { exact: true })
+
+for (const scheme of ['light', 'dark'] as const)
+  for (const [size, viewport] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 375, height: 812 }]] as const)
+    test(`pictures: ${scheme} ${size}`, async ({ page }, info) => {
+      test.skip(!shots || info.project.name !== 'desktop')
+      test.setTimeout(240_000)
+      await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' })
+      await page.setViewportSize(viewport)
+      await page.addInitScript(() => {
+        const css = document.createElement('style')
+        css.textContent = '*,*::before,*::after{animation:none!important;transition:none!important}'
+        document.addEventListener('DOMContentLoaded', () => document.head.append(css))
+      })
+      const base = `${shots}/${size}-${scheme}`
+      const light = scheme === 'light'
+
+      await page.goto('/')
+      await signInAs(page, 'Rosie')
+
+      // Send a job, the mock-up's states a to l.
+      let form = await openPanel(page)
+      await car(form).fill('GBA202')
+      await snap(page, base, 'send-a-groom')
+      if (light) {
+        await form.getByLabel('Fill the tank too').check()
+        await form.getByRole('group', { name: 'How much fuel' }).getByRole('button', { name: 'Full' }).click()
+        await snap(page, base, 'send-b-groom-tank')
+        await form.getByRole('button', { name: 'Fill tank' }).click()
+        await form.getByRole('group', { name: 'How much fuel' }).getByRole('button', { name: 'Full' }).click()
+        await snap(page, base, 'send-c-fill-tank')
+        await form.getByRole('button', { name: 'Move car' }).click()
+        await form.getByLabel('To').selectOption('st-david')
+        await snap(page, base, 'send-d-move-car')
+        await form.getByLabel('To').selectOption('other')
+        await form.getByLabel('Where').fill('The panel shop')
+        await snap(page, base, 'send-e-another-place')
+        await form.getByLabel('To').selectOption('st-david')
+        await form.getByRole('button', { name: 'Add a car to bring back' }).click()
+        await form.getByLabel('Car', { exact: true }).nth(1).fill('GBA101')
+        await snap(page, base, 'send-f-bring-back')
+        await form.getByRole('button', { name: 'Service' }).click()
+        await pickFor(form, 'Service team')
+        await form.getByLabel('What needs work').fill('Replace wiper blades')
+        await snap(page, base, 'send-g-service')
+        await form.getByRole('button', { name: 'Other' }).click()
+        await snap(page, base, 'send-h-other')
+        await car(form).fill('GB')
+        await snap(page, base, 'send-i-car-picker')
+        // Refusals: the same job twice, a car that has been picked up, a Move car for a car not on the list.
+        await page.keyboard.press('Escape')
+        await form.getByRole('button', { name: 'Close' }).click().catch(() => {})
+        form = await openPanel(page)
+        await car(form).fill('GBA202')
+        await form.getByRole('button', { name: 'Fill tank' }).click()
+        await form.getByRole('group', { name: 'How much fuel' }).getByRole('button', { name: 'Full' }).click()
+        await send(form, 'Any groomer')
+        await expect(page.getByRole('status')).toContainText('Sent to')
+        form = await openPanel(page)
+        await form.getByRole('button', { name: 'Fill tank' }).click()
+        await car(form).fill('GBA202')
+        await form.getByRole('group', { name: 'How much fuel' }).getByRole('button', { name: 'Full' }).click()
+        await send(form, 'Any groomer')
+        await expect(form.getByRole('alert')).toBeVisible()
+        await snap(page, base, 'send-j-refused-twice')
+        await form.getByRole('button', { name: 'Move car' }).click()
+        await car(form).fill('ZZZ999')
+        await send(form, 'Any groomer')
+        await expect(form.getByRole('alert')).toBeVisible()
+        await snap(page, base, 'send-l-refused-unlisted')
+        await page.keyboard.press('Escape')
+      } else {
+        await page.keyboard.press('Escape')
+      }
+
+      // A Service job and a Move car, so the status chips, key, pop-up and Finish pictures have something to show.
+      form = await openPanel(page)
+      await form.getByRole('button', { name: 'Service' }).click()
+      await car(form).fill('GBB404')
+      await form.getByLabel('What needs work').fill('Replace wiper blades')
+      await pickFor(form, 'Service team')
+      await send(form, 'Service team')
+      await expect(page.getByRole('status')).toContainText('Sent to')
+
+      await openTab(page, 'Map')
+      await snap(page, base, 'map-key')
+      await page.goto('/yards?car=GBB404')
+      await expect(dialog(page)).toBeVisible()
+      await snap(page, base, 'car-popup')
+
+      if (!light) return
+      // Finish: a Move car with a bay still to pick, the picker, picked, two cars, Another place; and a Fill tank.
+      await page.goto('/')
+      await signInAs(page, 'Rosie')
+      form = await openPanel(page)
+      await form.getByRole('button', { name: 'Move car' }).click()
+      await car(form).fill('GBA101')
+      await form.getByLabel('To').selectOption('st-david')
+      await pickFor(form, 'Charlie')
+      await send(form, 'Charlie')
+      await signInAs(page, 'Charlie')
+      await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
+      await snap(page, base, 'my-jobs-groomer')
+      await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish' }).click()
+      const fin = page.getByRole('dialog', { name: /Finish: Move car/ })
+      await snap(page, base, 'finish-a-bay-not-picked')
+      await fin.getByRole('button', { name: 'Pick a bay' }).click()
+      await snap(page, base, 'finish-b-bay-picker')
+      await page.getByLabel('Choose from a list').selectOption({ index: 1 })
+      await snap(page, base, 'finish-c-bay-picked')
+      await fin.getByRole('button', { name: 'Back' }).click()
+
+      // Service person: the Service team queue.
+      await signInAs(page, 'Kiz')
+      await openTab(page, 'My jobs')
+      await snap(page, base, 'my-jobs-service')
+    })
