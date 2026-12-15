@@ -105,3 +105,15 @@ test('the Map key names every status', async ({ page }) => {
   const key = page.getByRole('list', { name: 'Map key' })
   for (const s of ['Needs groom', 'Being groomed', 'Ready', 'Needs service', 'Being serviced', 'Being filled', 'On the move']) await expect(key).toContainText(s)
 })
+
+test('a status in the Map key shows only those cars, and Show all cars brings the rest back', async ({ page }) => {
+  await signInAs(page, 'Rosie')
+  await page.goto('/yards')
+  const key = page.getByRole('list', { name: 'Map key' })
+  const ready = key.getByRole('button', { name: /^Ready,/ })
+  await ready.click()
+  await expect(ready).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByText('Showing Ready only.')).toBeVisible()
+  await page.getByRole('button', { name: 'Show all cars' }).click()
+  await expect(ready).toHaveAttribute('aria-pressed', 'false')
+})
