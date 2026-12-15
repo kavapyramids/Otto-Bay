@@ -41,6 +41,8 @@ export async function readAllPages<T>(page: (from: number, to: number) => Promis
 /** What the write returned besides the state, so a caller can still use it: the new job's id. */
 export interface SavedExtras {
   taskId?: string | null
+  /** The colour name add_colour stored. */
+  name?: string
 }
 
 /** The write worked, but loading the screen afterwards didn't. Not a failed write: don't offer to do it again. */
@@ -253,7 +255,9 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async carColumns(staffId) {
       // No row: the person never chose, so every column.
-      return check(await db.from('staff_prefs').select('car_columns').eq('staff_id', staffId).maybeSingle())?.car_columns ?? null
+      const { data, error } = await db.from('staff_prefs').select('car_columns').eq('staff_id', staffId).maybeSingle()
+      if (error) throw new Error(dbErrorWords(error))
+      return data?.car_columns ?? null
     },
 
     async setCarColumns(_staffId, columns) {
