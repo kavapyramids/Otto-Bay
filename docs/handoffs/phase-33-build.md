@@ -103,30 +103,37 @@ Built 15 Dec 2026 on branch `phase-33` from the approved blueprint and Karlos's 
 
 ## Live steps, in order
 
-Each step needs Karlos's OK. Phase 30's migrations must already be on live.
+Each step needs Karlos's OK. Phase 30's migrations must already be on live. The order keeps the anonymous privacy
+promise: until the new form wording is live, anonymous senders are still shown the old promise, so the feedback email
+stays off until the last step. Between steps 1 and 3, anonymous feedback already shows in the inbox at once, and the
+only inbox reader is the admin.
 
-1. **Karlos sets the new secret himself:** `FEEDBACK_EMAIL_TO` (an Edge Function secret: the
-   owners' inbox, a comma list is fine), with `supabase secrets set FEEDBACK_EMAIL_TO=...
-   --project-ref <live ref>`. Nobody else types or sees the value. Until it is set, no feedback
-   email goes, and nothing else changes.
-2. **Apply the three migrations, in this order, outside 03:55 to 06:00 UTC** (the reminder runs).
+1. **Apply the three migrations, in this order, outside 03:55 to 06:00 UTC** (the reminder runs).
    Use the Supabase CLI or MCP, and check each file first: the byte length and MD5 below are of
    the committed file, LF line endings.
 
    | File | Bytes | MD5 |
    |---|---|---|
-   | `20261220000000_feedback_email.sql` | 5348 | `143fed9a783720d443e96ac56f36c9c9` |
+   | `20261220000000_feedback_email.sql` | 5585 | `caf9c60e5c41d71bda53f9633e7a6e0a` |
    | `20261220000100_car_moved_enum.sql` | 487 | `91ca44eafab1d23ba30c48e54a63c60e` |
-   | `20261220000200_alert_grid.sql` | 11285 | `f4679ce9ea7335fbcc204f7b57beccc0` |
+   | `20261220000200_alert_grid.sql` | 11400 | `c1bd6f5d37bfc55b62cc631566530b7d` |
 
    Apply `..._car_moved_enum.sql` on its own (its own transaction) before `..._alert_grid.sql`.
-   Until step 3, feedback posts reach the old send-alerts, which refuses them, so no email goes,
-   and car moves push nothing. Keep the gap short.
-3. **Redeploy `send-alerts` and `forgot-pin` together**, outside 03:55 to 06:00 UTC. Both import
+   Until step 2, car moves push nothing. Keep the gap short.
+
+   **Post-apply check:** confirm with a read-only query that `car_place`, `save_car`, `push_feedback` and
+   `push_alert` all have the same owner, because `car_place` is callable only by its owner:
+   `select proname, proowner::regrole from pg_proc where proname in ('car_place','save_car','push_feedback','push_alert');`
+2. **Redeploy `send-alerts` and `forgot-pin` together** straight after, outside 03:55 to 06:00 UTC. Both import
    `_shared/alertRules.ts`. Use `supabase functions deploy send-alerts --project-ref <live ref>`,
    then the same for `forgot-pin` (add `--use-api` without Docker).
-4. **Production deploy of the merged `main`** through the Vercel API (see CLAUDE.md). Then check
-   that `/`, `/office` and `/groomer` load, and that Settings shows the Alerts grid.
+3. **Production deploy of the merged `main`** through the Vercel API (see CLAUDE.md), so the send form shows the new
+   wording. Then check that `/`, `/office` and `/groomer` load, and that Settings shows the Alerts grid.
+4. **Ask people with the app open to reload**, so nobody keeps the old send form.
+5. **Only then Karlos sets the new secret himself:** `FEEDBACK_EMAIL_TO` (an Edge Function secret: the
+   owners' inbox, one address), with `supabase secrets set FEEDBACK_EMAIL_TO=...
+   --project-ref <live ref>`. Nobody else types or sees the value. This switches the feedback email on. Until it is
+   set, no feedback email goes, and nothing else changes.
 
 The old app is safe on the new database in between: its activity feed and car history skip
 `car_moved` rows, and its settings use only the old switch names.
@@ -136,8 +143,9 @@ The old app is safe on the new database in between: its activity feed and car hi
 - **App:** roll the production deployment back to the previous one in Vercel.
 - **Functions:** redeploy `send-alerts` and `forgot-pin` from the previous `main` commit.
 - **`20261220000200_alert_grid.sql`:** roll back the app and functions first, then follow the
-  rollback in the file's header (one transaction: the old `save_car`, `push_alert` and
-  `set_alert_setting`, drop `private.car_place` and the five columns, delete its
+  rollback in the file's header (one transaction: the old `save_car`, `push_alert`
+  (`20261205000000_booked_jobs.sql` lines 226 to 250) and `set_alert_setting` (`20261210000000_alert_settings.sql`
+  lines 41 to 63, run as `create or replace`, because the old file says `create function`), drop `private.car_place` and the five columns, delete its
   `schema_migrations` row). `car_moved` rows can stay.
 - **`20261220000100_car_moved_enum.sql`:** nothing to do. An unused enum value is harmless, and
   Postgres can't drop one.
@@ -145,6 +153,7 @@ The old app is safe on the new database in between: its activity feed and car hi
   trigger and `private.push_feedback`, put the three feedback functions back from
   `20261206000000_feedback.sql`, delete its `schema_migrations` row). Anonymous feedback then waits
   for the next yard day again.
+- **Only `alert_grid`:** rolling it back means redeploying the old `send-alerts`, which also stops the feedback email.
 - **Secret:** `supabase secrets unset FEEDBACK_EMAIL_TO` stops feedback email without a deploy.
 
 ## Open risks
