@@ -35,6 +35,8 @@ export interface LogEntry {
     | 'finished'
     | 'cancelled'
     | 'car_saved'
+    /** Phase 33: an existing car put into a different bay or yard; the note is where ("Moorhouse, row 2, bay 4"). */
+    | 'car_moved'
     | 'car_removed'
     | 'edited'
     | 'shift_changed'
@@ -71,7 +73,7 @@ export interface LogEntry {
 }
 
 /** What a car's history lists: status changes, moves and removals. */
-export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_removed']
+export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_moved', 'car_removed']
 
 /** `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor). */
 export interface TaskDraft extends Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'> {
@@ -239,8 +241,11 @@ export interface DataStore {
   notSetUp(staffId: string): Promise<string[]>
   /** Which ways in the signed-in person has, for Profile's password and PIN cards. */
   mySignInWays(staffId: string): Promise<SignInWays>
-  /** The signed-in person's own work email and "car is ready" email switch (Profile page). */
-  myProfile(staffId: string): Promise<MyProfile>
+  /**
+   * The signed-in person's own work email and "car is ready" email switch (Profile page). `role` is theirs, from the app: the
+   * live store uses it for the "car moved" default instead of reading it again; the demo store looks it up itself.
+   */
+  myProfile(staffId: string, role?: string): Promise<MyProfile>
   /**
    * Work emails by staff id, for the Staff page. Tracy and RJ get everyone's; anyone else gets only their own
    * (row-level security). People with no email are left out.
@@ -249,9 +254,9 @@ export interface DataStore {
   /** Tracy or RJ add, change or clear (null or blank) a work email, for themselves or someone they outrank. Logged as staff_changed. */
   setWorkEmail(staffId: string, targetId: string, email: string | null): Promise<AppState>
   /** The signed-in person switches their own "car is ready" emails on or off. Returns their profile after the change. */
-  setEmailReadyAlerts(staffId: string, on: boolean): Promise<MyProfile>
+  setEmailReadyAlerts(staffId: string, on: boolean, role?: string): Promise<MyProfile>
   /** The signed-in person switches one of their own phone or email alerts. Returns their profile after the change. */
-  setAlertSetting(staffId: string, setting: AlertSetting, on: boolean): Promise<MyProfile>
+  setAlertSetting(staffId: string, setting: AlertSetting, on: boolean, role?: string): Promise<MyProfile>
   /** Alerts on this device reach this person when the app is closed (Web Push). No-op in demo mode. */
   savePushDevice(staffId: string, device: PushDevice): Promise<void>
   /** Stop push alerts to this device. No-op in demo mode. */
@@ -266,11 +271,11 @@ export interface DataStore {
   sendFeedback(staffId: string, draft: FeedbackDraft): Promise<void>
   /** The person's own named feedback with its replies, newest first. Anonymous feedback is never listed: nothing ties it to them. */
   myFeedback(staffId: string): Promise<FeedbackItem[]>
-  /** Everything, with its replies, newest first; anonymous feedback from the day after it was sent. Readers only (anyone else would get just their own). */
+  /** Everything, with its replies, newest first; anonymous feedback too, from the moment it is sent. Readers only (anyone else would get just their own). */
   feedbackInbox(staffId: string): Promise<FeedbackItem[]>
   /** A reader replies to named feedback. */
   replyFeedback(staffId: string, feedbackId: string, body: string): Promise<void>
-  /** A reader sets Received, Working on it or Fixed. */
+  /** A reader sets Received, Reviewed (stored as working) or Fixed. */
   setFeedbackStatus(staffId: string, feedbackId: string, status: FeedbackStatus): Promise<void>
   /** The person has looked at My feedback: every reply to their own feedback is now seen (the dot goes). */
   markFeedbackSeen(staffId: string): Promise<void>

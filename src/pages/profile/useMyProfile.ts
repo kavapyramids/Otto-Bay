@@ -10,17 +10,18 @@ export function useMyProfile() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [loadTry, setLoadTry] = useState(0)
   const meId = me?.id
+  const role = me?.role ?? ''
   useEffect(() => {
     if (!meId) return
     let live = true
-    store.myProfile(meId).then(
+    store.myProfile(meId, role).then(
       (p) => live && setProfile(p),
       (e: unknown) => live && setLoadError(`Couldn't load your details. ${words(e)}`),
     )
     return () => {
       live = false
     }
-  }, [store, meId, loadTry])
+  }, [store, meId, role, loadTry])
   const retry = () => {
     setLoadError(null)
     setLoadTry((n) => n + 1)

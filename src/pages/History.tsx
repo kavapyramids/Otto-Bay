@@ -380,7 +380,9 @@ function LayoutChangeList({ open, yards }: { open: boolean; yards: { id: string;
   )
 }
 
-const CAR_CHANGE: Partial<Record<LogEntry['action'], string>> = { car_status: 'Status changed', car_saved: 'Added or moved', car_removed: 'Removed' }
+const CAR_CHANGE: Partial<Record<LogEntry['action'], string>> = { car_status: 'Status changed', car_saved: 'Added or moved', car_moved: 'Moved', car_removed: 'Removed' }
+/** "Moved to Moorhouse, row 1, bay 4" for a Phase 33 move (its note is where), else the plain words. */
+const carChange = (e: LogEntry): string | undefined => (e.action === 'car_moved' && e.note ? `Moved to ${e.note}` : CAR_CHANGE[e.action])
 
 /** A car's history: when it was last groomed, how often this month, and its status changes. */
 function CarHistory({ rego }: { rego: string }) {
@@ -415,7 +417,7 @@ function CarHistory({ rego }: { rego: string }) {
         <ul aria-label="Car changes" className="space-y-0.5 text-sm text-ink-muted">
           {changes.map((e) => (
             <li key={`${e.at}-${e.staffId}-${e.action}`}>
-              {CAR_CHANGE[e.action]} by {name(e.staffId)}, {when(e.at)}
+              {carChange(e)} by {name(e.staffId)}, {when(e.at)}
             </li>
           ))}
         </ul>

@@ -1,4 +1,4 @@
-import { ALERT_SETTINGS, alertSettings, DEFAULT_ALERT_SETTINGS, yardDate } from '../../supabase/functions/_shared/alertRules.ts'
+import { ALERT_SETTINGS, alertSettings, DEFAULT_ALERT_SETTINGS, yardDate, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import { ADD_NEEDS_EMAIL } from '../../supabase/functions/manage-staff/logic.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
@@ -15,6 +15,7 @@ import { LAYOUT_HISTORY_PAGE, layoutSnapshot, sameSnapshot, type LayoutChange } 
 import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS, olderHistory, sampleLog, sampleTasks } from './seed.ts'
 import { CAR_ACTIONS, type AppState, type DataStore, type LogEntry, type MyProfile, type StaffDraft } from './store.ts'
+import { carPlace } from '../lib/slots.ts'
 
 /** The demo's KP admin login (Phase 13), shown only with ?admin. Never in the seed or the sample data. */
 export const ADMIN: Staff = { id: 'karlos', name: 'Karlos', role: 'admin', rank: 4, shiftStatus: 'on_shift', active: true }
@@ -41,11 +42,17 @@ function keepNewestLayouts(state: AppState, yardId: string): AppState {
 
 const NO_PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }
 
-/** One person's stored profile, with the defaults for anything not stored (profiles saved before the alert switches have none). */
-const profileOf = (emails: Record<string, Partial<MyProfile>>, id: string): MyProfile => ({
+/**
+ * One person's stored profile, with the defaults for anything not stored (profiles saved before the alert switches have
+ * none). Stored alerts hold only the switches the person flipped, like an alert_settings row, so "car moved" follows
+ * their role until they pick (Phase 33).
+ */
+type StoredProfile = Partial<Omit<MyProfile, 'alerts'>> & { alerts?: Partial<AlertSettings> }
+
+const profileOf = (emails: Record<string, StoredProfile>, id: string, role: string): MyProfile => ({
   ...NO_PROFILE,
   ...emails[id],
-  alerts: alertSettings(emails[id]?.alerts),
+  alerts: alertSettings(emails[id]?.alerts, role),
 })
 
 /** Same rule and words as create_task and update_task in the database. */
@@ -141,16 +148,16 @@ export function createDemoStore(
     return state
   }
 
-  function readEmails(): Record<string, MyProfile> {
+  function readEmails(): Record<string, StoredProfile> {
     try {
-      return (JSON.parse(storage.getItem(EMAILS_KEY) ?? '{}') as Record<string, MyProfile>) ?? {}
+      return (JSON.parse(storage.getItem(EMAILS_KEY) ?? '{}') as Record<string, StoredProfile>) ?? {}
     } catch {
       // Deliberate: unreadable demo emails count as none, the same as after a reset.
       return {}
     }
   }
 
-  const writeEmails = (emails: Record<string, MyProfile>) => storage.setItem(EMAILS_KEY, JSON.stringify(emails))
+  const writeEmails = (emails: Record<string, StoredProfile>) => storage.setItem(EMAILS_KEY, JSON.stringify(emails))
 
   /** Passwords, PINs and the Not set up book (demoLogins.ts), with the Staff page's credential writes. */
   const creds = createDemoLogins({ storage, setupKey: SETUP_KEY, now, read, write, withLog, actor, readEmails })
@@ -205,9 +212,9 @@ export function createDemoStore(
     state: AppState,
     staffId: string,
     action: LogEntry['action'],
-    ids: { taskId?: string | null; rego?: string | null; note?: string | null; targetId?: string | null; layout?: LogEntry['layout'] },
+    ids: { taskId?: string | null; rego?: string | null; note?: string | null; targetId?: string | null; layout?: LogEntry['layout']; at?: string },
   ): AppState {
-    const entry: LogEntry = { at: now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null, ...(ids.targetId ? { targetId: ids.targetId } : {}), ...(ids.layout ? { layout: ids.layout } : {}) }
+    const entry: LogEntry = { at: ids.at ?? now().toISOString(), staffId, action, taskId: ids.taskId ?? null, rego: ids.rego ?? null, note: ids.note ?? null, ...(ids.targetId ? { targetId: ids.targetId } : {}), ...(ids.layout ? { layout: ids.layout } : {}) }
     return { ...state, log: [...state.log, entry] }
   }
 
@@ -249,15 +256,14 @@ export function createDemoStore(
 
   /**
    * The stored book as the app sees it for `me`: a reader sees all of it, anyone else only their own named feedback.
-   * Anonymous items reach a reader from the yard day after they were sent (advisor default, as in feedback_items).
+   * Anonymous items reach a reader at once (Phase 33, as in feedback_items).
    */
   function feedbackFor(me: Staff, onlyMine: boolean): FeedbackItem[] {
     const state = read()
-    const today = yardDate(now())
     // Feedback keeps "Karlos (KP)" for everyone, as the feedback functions do: staff write to KP there on purpose (Phase 26).
     const name = (id: string) => displayName(state.staff.find((s) => s.id === id) ?? { name: 'Someone', role: 'sales' }, { role: 'admin' })
     const visible = readFeedbackBook().items.filter(
-      (f) => f.staffId === me.id || (readsFeedback(me) && !onlyMine && (f.staffId !== null || f.day < today)),
+      (f) => f.staffId === me.id || (readsFeedback(me) && !onlyMine),
     )
     const items = visible.map((f): FeedbackItem => ({
       id: f.id,
@@ -376,13 +382,15 @@ export function createDemoStore(
       const state = read()
       allow(can(actor(state, staffId), 'finishTask'))
       const tasks = finishTask(state.tasks, staffId, taskId, now(), details)
-      const finished = withLog({ ...state, tasks }, staffId, 'finished', { taskId })
+      // One time for both rows, as finish_task's transaction: that is how a finished job is seen to have made the car Ready.
+      const at = now().toISOString()
+      const finished = withLog({ ...state, tasks }, staffId, 'finished', { taskId, at })
       // A finished Groom job makes the car Ready (same as finish_task in the database).
       const task = findTask(finished, taskId)
       const car = state.cars.find((c) => c.rego === task.rego)
       if (!car || !readyAfterFinish(task, car)) return write(finished)
       const cars = state.cars.map((c) => (c === car ? { ...c, status: 'ready' as const } : c))
-      return write(withLog({ ...finished, cars }, staffId, 'car_status', { rego: car.rego }))
+      return write(withLog({ ...finished, cars }, staffId, 'car_status', { rego: car.rego, at }))
     },
 
     async cancelTask(staffId, taskId) {
@@ -425,7 +433,11 @@ export function createDemoStore(
       const cars = exists
         ? state.cars.map((c) => (c.rego === car.rego ? { ...saved, status: c.status } : c))
         : [...state.cars, { ...saved, status: 'needs_groom' as const }]
-      return write(withLog({ ...state, cars }, staffId, 'car_saved', { rego: car.rego }))
+      // An existing car put into a different bay or yard is a move, with where it went (same rule as save_car, Phase 33).
+      const old = state.cars.find((c) => c.rego === car.rego)
+      const moved = !!old && car.yardId !== null && (old.yardId !== car.yardId || old.slot !== car.slot)
+      const note = moved ? carPlace(car, state.yards, state.slots).slice(0, 200) : null
+      return write(withLog({ ...state, cars }, staffId, moved ? 'car_moved' : 'car_saved', { rego: car.rego, note }))
     },
 
     async setCarStatus(staffId, rego, status) {
@@ -513,7 +525,7 @@ export function createDemoStore(
       const person: Staff = { id: crypto.randomUUID(), ...withRole(draft), shiftStatus: 'on_shift', active: true }
       const state = changeStaff(staffId, null, person, 'staff_added')
       const emails = readEmails()
-      writeEmails({ ...emails, [person.id]: { ...profileOf(emails, person.id), workEmail: email } })
+      writeEmails({ ...emails, [person.id]: { ...emails[person.id], workEmail: email } })
       creds.addNotSetUp(person.id)
       return { state, notice: null }
     },
@@ -580,8 +592,7 @@ export function createDemoStore(
     // Work emails sit under their own key, like the staff_emails table, and are read with the same rule as its
     // row-level security: your own, or everyone's for Tracy and RJ. Sample people have none.
     async myProfile(staffId) {
-      actor(read(), staffId)
-      return profileOf(readEmails(), staffId)
+      return profileOf(readEmails(), staffId, actor(read(), staffId).role)
     },
 
     async workEmails(staffId) {
@@ -602,20 +613,19 @@ export function createDemoStore(
       refuse(ownWorkEmailProblem(me, targetId))
       const emails = readEmails()
       // As set_work_email: without a PIN, their work email is their only way in.
-      if (!clean && profileOf(emails, targetId).workEmail && !isAdmin(target) && !creds.hasPin(targetId))
+      if (!clean && emails[targetId]?.workEmail && !isAdmin(target) && !creds.hasPin(targetId))
         throw new Error(`${target.name} signs in with this email. Give them a new one, don't clear it.`)
       if (clean && Object.entries(emails).some(([id, p]) => id !== targetId && p.workEmail === clean))
         throw new Error('Someone else already has that email.')
-      writeEmails({ ...emails, [targetId]: { ...profileOf(emails, targetId), workEmail: clean } })
+      writeEmails({ ...emails, [targetId]: { ...emails[targetId], workEmail: clean } })
       return write(withLog(state, staffId, 'staff_changed', {}))
     },
 
     async setEmailReadyAlerts(staffId, on) {
-      actor(read(), staffId)
+      const me = actor(read(), staffId)
       const emails = readEmails()
-      const mine = { ...profileOf(emails, staffId), emailReadyAlerts: on }
-      writeEmails({ ...emails, [staffId]: mine })
-      return mine
+      writeEmails({ ...emails, [staffId]: { ...emails[staffId], emailReadyAlerts: on } })
+      return profileOf(readEmails(), staffId, me.role)
     },
 
     // Same rules and words as set_alert_setting in the database.
@@ -624,10 +634,8 @@ export function createDemoStore(
       if (!(ALERT_SETTINGS as readonly string[]).includes(setting)) throw new Error('Unknown alert setting.')
       if (isAdmin(me) && setting.startsWith('email_')) throw new Error('The admin login has no email alerts.')
       const emails = readEmails()
-      const before = profileOf(emails, staffId)
-      const mine = { ...before, alerts: { ...before.alerts, [setting]: on } }
-      writeEmails({ ...emails, [staffId]: mine })
-      return mine
+      writeEmails({ ...emails, [staffId]: { ...emails[staffId], alerts: { ...emails[staffId]?.alerts, [setting]: on } } })
+      return profileOf(readEmails(), staffId, me.role)
     },
 
     // Demo mode has no push service: alerts reach an open app or a background tab only.
@@ -681,7 +689,7 @@ export function createDemoStore(
 
     async setFeedbackStatus(staffId, feedbackId, status) {
       requireReader(actor(read(), staffId))
-      if (!STATUSES.includes(status)) throw new Error('Pick Received, Working on it or Fixed.')
+      if (!STATUSES.includes(status)) throw new Error('Pick Received, Reviewed or Fixed.')
       const book = readFeedbackBook()
       const target = findFeedback(book, feedbackId)
       writeFeedbackBook({ ...book, items: book.items.map((f) => (f === target ? { ...f, status } : f)) })

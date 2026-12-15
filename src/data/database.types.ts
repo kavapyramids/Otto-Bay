@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "alert_settings": {
                   Row: {
-                    "email_new_job": boolean,"email_reminders": boolean,"push_flagged": boolean,"push_my_requests": boolean,"push_new_job": boolean,"push_reminders": boolean,"staff_id": string
+                    "email_car_moved": boolean,"email_flagged": boolean,"email_my_requests": boolean,"email_new_job": boolean,"email_reminders": boolean,"push_car_moved": boolean | null,"push_car_ready": boolean,"push_flagged": boolean,"push_my_requests": boolean,"push_new_job": boolean,"push_reminders": boolean,"staff_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "email_new_job"?: boolean,"email_reminders"?: boolean,"push_flagged"?: boolean,"push_my_requests"?: boolean,"push_new_job"?: boolean,"push_reminders"?: boolean,"staff_id": string
+                    "email_car_moved"?: boolean,"email_flagged"?: boolean,"email_my_requests"?: boolean,"email_new_job"?: boolean,"email_reminders"?: boolean,"push_car_moved"?: boolean | null,"push_car_ready"?: boolean,"push_flagged"?: boolean,"push_my_requests"?: boolean,"push_new_job"?: boolean,"push_reminders"?: boolean,"staff_id": string
                   }
                   Update: {
-                    "email_new_job"?: boolean,"email_reminders"?: boolean,"push_flagged"?: boolean,"push_my_requests"?: boolean,"push_new_job"?: boolean,"push_reminders"?: boolean,"staff_id"?: string
+                    "email_car_moved"?: boolean,"email_flagged"?: boolean,"email_my_requests"?: boolean,"email_new_job"?: boolean,"email_reminders"?: boolean,"push_car_moved"?: boolean | null,"push_car_ready"?: boolean,"push_flagged"?: boolean,"push_my_requests"?: boolean,"push_new_job"?: boolean,"push_reminders"?: boolean,"staff_id"?: string
                   }
                   Relationships: [
                     {
@@ -614,7 +614,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "car_status": "needs_groom"|"ready"|"sold"|"on_hold","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed"|"setup_code"|"temp_password"|"password_set"|"sign_in_unlocked","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"
+            "car_status": "needs_groom"|"ready"|"sold"|"on_hold","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed"|"setup_code"|"temp_password"|"password_set"|"sign_in_unlocked"|"car_moved","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -734,7 +734,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "car_status": ["needs_groom", "ready", "sold", "on_hold"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed", "setup_code", "temp_password", "password_set", "sign_in_unlocked"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other"]
+            "car_status": ["needs_groom", "ready", "sold", "on_hold"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed", "setup_code", "temp_password", "password_set", "sign_in_unlocked", "car_moved"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other"]
           }
         }
 } as const

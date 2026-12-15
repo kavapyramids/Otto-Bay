@@ -50,8 +50,10 @@ export interface AlertEntry {
   staffId: string
   action: string
   taskId: string | null
-  /** Why a job moved to Any groomer ("Eyad is off"), or a car note. */
+  /** Why a job moved to Any groomer ("Eyad is off"), a car note, or where a moved car went ("Moorhouse, row 2, bay 4"). */
   note: string | null
+  /** The car's rego, for car rows (car_moved). */
+  rego: string | null
 }
 
 export const PRIORITY_ORDER = { high: 0, medium: 1, low: 2 } as const
@@ -140,9 +142,9 @@ export const isBooked = (task: Pick<QueueTask, 'scheduledFor'>, now: Date): bool
 
 /**
  * Same for the same change on every device and the server: the in-app banner id and the push tag, so the OS replaces instead
- * of doubling. Never who did it: the tag reaches every phone told, and the admin's id is not theirs to see (Phase 26).
+ * of doubling. A car row has no job, so its rego keeps two moves in the same millisecond apart. Never who did it: the tag reaches every phone told, and the admin's id is not theirs to see (Phase 26).
  */
-export const entryId = (e: AlertEntry): string => `${e.at}|${e.action}|${e.taskId ?? ''}`
+export const entryId = (e: AlertEntry): string => `${e.at}|${e.action}|${e.taskId ?? e.rego ?? ''}`
 
 export interface AlertInput {
   /** The entry's task as it is now, and every queued task (for "top of your queue"). Others are ignored. */
@@ -154,10 +156,18 @@ export interface AlertInput {
    */
   topBefore: boolean
   now: Date
+  /**
+   * finish_task made the car Ready in the same go (it logged car_status at the same time; see readyEmailTo). Then the
+   * person who asked hears "GBA202 is ready" (car_ready) instead of "Eyad finished ..." (Phase 33). Absent means false.
+   */
+  carTurnedReady?: boolean
 }
 
-/** Which phone switch an alert sits under: a new job for a groomer, an update on a job you asked for, a flagged job. */
-export type AlertKind = 'new_job' | 'my_requests' | 'flagged'
+/**
+ * Which switch an alert sits under (Phase 33 grid): a new job for a groomer, a job you asked for is done, a car you
+ * asked to be groomed is ready, a car moved, a flagged job.
+ */
+export type AlertKind = 'new_job' | 'my_requests' | 'flagged' | 'car_ready' | 'car_moved'
 
 export interface AlertText {
   text: string
@@ -167,11 +177,26 @@ export interface AlertText {
 }
 
 /** Each person's alert switches (the alert_settings table, one column each). */
-export const ALERT_SETTINGS = ['push_new_job', 'push_my_requests', 'push_flagged', 'push_reminders', 'email_new_job', 'email_reminders'] as const
+export const ALERT_SETTINGS = [
+  'push_new_job',
+  'push_my_requests',
+  'push_flagged',
+  'push_reminders',
+  'email_new_job',
+  'email_reminders',
+  'push_car_ready',
+  'push_car_moved',
+  'email_my_requests',
+  'email_flagged',
+  'email_car_moved',
+] as const
 export type AlertSetting = (typeof ALERT_SETTINGS)[number]
 export type AlertSettings = Record<AlertSetting, boolean>
 
-/** No row yet: phone alerts on (as before the switches), emails off. Same as the column defaults. */
+/**
+ * No row yet: phone alerts on, emails off. Same as the column defaults, except push_car_moved, which is null in the
+ * database until the person picks: then it is their role's default (carMovedDefault), on here.
+ */
 export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   push_new_job: true,
   push_my_requests: true,
@@ -179,37 +204,59 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
   push_reminders: true,
   email_new_job: false,
   email_reminders: false,
+  push_car_ready: true,
+  push_car_moved: true,
+  email_my_requests: false,
+  email_flagged: false,
+  email_car_moved: false,
 }
 
-/** A stored alert_settings row (or null for none) as switches. Anything that isn't a true or false is the default. */
-export function alertSettings(row: Record<string, unknown> | null | undefined): AlertSettings {
-  const pick = (k: AlertSetting) => (typeof row?.[k] === 'boolean' ? (row[k] as boolean) : DEFAULT_ALERT_SETTINGS[k])
+/** "Car moved" on the phone until the person picks (Karlos, 15 Dec 2026): on for Tracy, RJ and groomers; off for sales and the admin. */
+export const carMovedDefault = (role: string): boolean => role === 'manager' || role === 'gm' || role === 'groomer'
+
+/**
+ * A stored alert_settings row (or null for none) as switches, for someone with this role. Anything that isn't a true or
+ * false is the default; push_car_moved's default depends on the role.
+ */
+export function alertSettings(row: Record<string, unknown> | null | undefined, role: string): AlertSettings {
+  const fallback = { ...DEFAULT_ALERT_SETTINGS, push_car_moved: carMovedDefault(role) }
+  const pick = (k: AlertSetting) => (typeof row?.[k] === 'boolean' ? (row[k] as boolean) : fallback[k])
   return Object.fromEntries(ALERT_SETTINGS.map((k) => [k, pick(k)])) as AlertSettings
 }
 
 /** Whether this person wants a push (or an open app's notification) of this kind. */
 export const pushWanted = (s: AlertSettings, kind: AlertKind | 'reminders'): boolean => s[`push_${kind}`]
 
+/** One row of the alert grid on Profile: its words, its Phone switch and its Email switch (null: Phone only). */
+export interface AlertRow {
+  kind: AlertKind | 'reminders'
+  label: string
+  help: string | null
+  push: AlertSetting
+  /** 'email_ready' is the car-ready email (staff_emails.email_ready_alerts). */
+  email: AlertSetting | 'email_ready' | null
+}
+
 /**
- * The switches that can apply to someone with this role; Settings shows only these. Groomers get new jobs; everyone
- * else asks for jobs; Tracy, RJ and the admin hear about flags. 'email_ready' is the car-ready email
- * (staff_emails.email_ready_alerts). The admin login has no work email, so no email switches.
+ * The grid rows for a role (Phase 33). Groomers get new jobs and can't send jobs (can(..., 'createTask')), so they
+ * have no "done" or "ready" rows; Tracy, RJ and the admin hear about every car moved and every flag. The admin login
+ * has no work email, so its rows are Phone only.
  */
-export function alertSwitches(role: string): { push: AlertSetting[]; email: (AlertSetting | 'email_ready')[] } {
-  const groomer = role === 'groomer'
+export function alertRows(role: string): AlertRow[] {
   const boss = role === 'manager' || role === 'gm' || role === 'admin'
-  const push: AlertSetting[] = groomer
-    ? ['push_new_job', 'push_reminders']
-    : boss
-      ? ['push_my_requests', 'push_flagged', 'push_reminders']
-      : ['push_my_requests', 'push_reminders']
-  const email: (AlertSetting | 'email_ready')[] = role === 'admin' ? [] : groomer ? ['email_new_job', 'email_reminders'] : ['email_ready', 'email_reminders']
-  return { push, email }
+  const email = <T extends AlertSetting | 'email_ready'>(k: T): T | null => (role === 'admin' ? null : k)
+  const row = (kind: AlertRow['kind'], label: string, help: string | null, e: AlertSetting | 'email_ready'): AlertRow =>
+    ({ kind, label, help, push: `push_${kind}`, email: email(e) })
+  const moved = boss
+    ? row('car_moved', 'A car was moved to a bay', 'Any car, moved by anyone', 'email_car_moved')
+    : row('car_moved', 'A car I moved', 'Only the cars you moved', 'email_car_moved')
+  const reminders = row('reminders', 'Day-before reminder', "The evening before, tomorrow's jobs", 'email_reminders')
+  if (role === 'groomer') return [row('new_job', 'New job for me', 'A job sent to you or to anyone in your team', 'email_new_job'), moved, reminders]
+  const asker = [row('my_requests', 'A job I asked for is done', null, 'email_my_requests'), row('car_ready', 'Car is ready', 'A car finished its groom', 'email_ready'), moved, reminders]
+  return boss ? [...asker, row('flagged', 'A job is flagged', null, 'email_flagged')] : asker
 }
 
 const title = (t: AlertTask) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
-/** "GBA202's job", or "Your Groom car job" when the job has no rego (Phase 8 lead's notes). */
-const jobName = (t: AlertTask) => (t.rego ? `${t.rego}'s job` : `Your ${t.type} job`)
 /** Tracy and RJ, and KP's admin login (Phase 13), which is treated like the office for alerts. */
 const isBoss = (s: AlertStaff) => s.role === 'manager' || s.role === 'gm' || s.role === 'admin'
 
@@ -227,24 +274,32 @@ export function alertName(staff: readonly AlertStaff[], id: string | null, to: P
 export const alertLink = (role: string): string => (role === 'groomer' ? '/groomer' : '/office')
 
 /**
- * What `me` hears about one log entry, or null (Phase 5 handoff, task 1; Phase 8 for more than one groomer):
+ * What `me` hears about one log entry, or null (Phase 5 handoff, task 1; Phase 8 for more than one groomer; Phase 33):
  * - a groomer: a new job for them, or for Any groomer while they're On shift; an edited High job that is now
  *   first in their own Up next;
- * - the person who asked: their job started, claimed, moved to Any groomer, put back in the queue, finished or flagged;
+ * - the person who asked: their job finished ("GBA202 is ready" when that made the car Ready) or flagged. Started,
+ *   claimed, moved to Any groomer and put back in the queue tell nobody (Karlos, 15 Dec 2026);
+ * - a car moved into a different bay or yard: the person who moved it, and Tracy, RJ and the admin login whoever moved it;
  * - Tracy and RJ (manager, GM) and the admin login: any job flagged. The admin never gets a groomer's alerts.
- * Nobody hears about their own actions, and turned-off logins hear nothing.
+ * Nobody hears about their own actions (except their own car move), and turned-off logins hear nothing.
  */
 export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): AlertText | null {
-  if (!me.active || e.staffId === me.id) return null
-  const task = input.tasks.find((t) => t.id === e.taskId)
-  if (!task) return null
+  if (!me.active) return null
   const name = (id: string | null) => alertName(input.staff, id, me)
   const actor = name(e.staffId)
+  if (e.action === 'car_moved') {
+    const rego = e.rego ?? 'A car'
+    const where = e.note ?? 'another bay'
+    if (e.staffId === me.id) return { text: `${rego} is now in ${where}.`, sound: false, kind: 'car_moved' }
+    return isBoss(me) ? { text: `${actor} moved ${rego} to ${where}.`, sound: false, kind: 'car_moved' } : null
+  }
+  if (e.staffId === me.id) return null
+  const task = input.tasks.find((t) => t.id === e.taskId)
+  if (!task) return null
   const groomer = me.role === 'groomer'
   const forMe = task.assignedTo === me.id || (task.assignedTo === null && me.shiftStatus === 'on_shift')
   const mine = task.createdBy === me.id
   const say = (kind: AlertKind, text: string): AlertText => ({ text, sound: groomer, kind })
-  const update = (text: string) => say('my_requests', text)
 
   // No pushes for booked jobs for now (Karlos, 28 Nov 2026): nothing at booking, nothing on the day.
   if (e.action === 'created' && groomer && forMe && isLive(task, input.now)) {
@@ -256,18 +311,13 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
     const topNow = upNext(input.tasks, input.staff, me.id, input.now)[0]?.id === task.id
     return topNow && !input.topBefore ? say('new_job', `${actor} moved ${title(task)} to the top of your queue`) : null
   }
-  if (e.action === 'started' && mine) return update(`${actor} started ${title(task)}`)
-  if (e.action === 'claimed' && mine) return update(`${actor}'s on ${task.rego ?? task.type}`)
-  // A booked job moved before its day (Hide, a turned-off login) is no push either.
-  if (e.action === 'reassigned' && mine && isLive(task, input.now)) return update(`${jobName(task)} moved to Any groomer${e.note ? `: ${e.note}` : ''}.`)
-  if (e.action === 'released' && mine) {
-    return update(`${jobName(task)} is back in the queue for ${task.assignedTo === null ? 'Any groomer' : name(task.assignedTo)}.`)
-  }
   // Your own job flagged is an update on a job you asked for; anyone else's is under "A job is flagged".
   if (e.action === 'finished' && task.flagged && (mine || isBoss(me))) {
     return say(mine ? 'my_requests' : 'flagged', `${actor} flagged ${task.rego ?? task.type}${task.finishNote ? `: ${task.finishNote}` : ''}`)
   }
-  if (e.action === 'finished' && mine) return update(`${actor} finished ${title(task)}`)
+  // A groom that made the car Ready is one alert, "GBA202 is ready", never also "Eyad finished ...".
+  if (e.action === 'finished' && mine && task.type === 'Groom car' && task.rego && input.carTurnedReady) return say('car_ready', `${task.rego} is ready`)
+  if (e.action === 'finished' && mine) return say('my_requests', `${actor} finished ${title(task)}`)
   return null
 }
 
@@ -327,6 +377,15 @@ export function nextYardDay(now: Date): string {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
 }
 
+/**
+ * Phase 33: feedback sent on this yard day or the one before is still emailed; an older row is a replayed post and is
+ * not (feedback keeps only its day, created_on, so the day is the only age there is).
+ */
+export function feedbackFresh(createdOn: string, now: Date): boolean {
+  const [y, m, d] = yardDate(now).split('-').map(Number)
+  return createdOn >= new Date(Date.UTC(y, m - 1, d - 1)).toISOString().slice(0, 10)
+}
+
 export interface Reminder {
   staff: AlertStaff
   /** One line a job: "Groom car GBA202, from Rosie" for the groomer, "..., for Eyad" for the person who asked. */
@@ -367,8 +426,13 @@ export const MAX_REMINDER_JOBS = 100
  * What a send-alerts request asks for, or an error to send back: one task_log row (the push trigger) or the day-before
  * reminders for these jobs (private.send_reminders). The shared secret is checked before this.
  */
-export function parseAlertsRequest(body: unknown): { logId: number } | { taskIds: string[] } | { error: string } {
+export function parseAlertsRequest(body: unknown): { logId: number } | { taskIds: string[] } | { feedbackId: string } | { error: string } {
   const b = (typeof body === 'object' && body !== null ? body : {}) as Record<string, unknown>
+  if ('feedback_id' in b) {
+    const id = b.feedback_id
+    if (Object.keys(b).length !== 1) return { error: 'Send feedback_id on its own.' }
+    return typeof id === 'string' && UUID.test(id) ? { feedbackId: id.toLowerCase() } : { error: 'feedback_id must be a feedback id.' }
+  }
   if ('reminder_task_ids' in b && 'log_id' in b) return { error: 'Send log_id or reminder_task_ids, not both.' }
   if ('reminder_task_ids' in b) {
     const ids = b.reminder_task_ids
@@ -377,6 +441,28 @@ export function parseAlertsRequest(body: unknown): { logId: number } | { taskIds
   }
   const logId = Number(b.log_id)
   return Number.isSafeInteger(logId) && logId > 0 ? { logId } : { error: 'log_id must be a task_log id.' }
+}
+
+const FEEDBACK_KINDS: Record<string, string> = { bug: 'Bug', idea: 'Idea', like: 'Like' }
+
+/** Right-to-left and other bidi control characters, which could make an email's words read in a different order. */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g
+
+/**
+ * The feedback email to the owners (Phase 33): the kind in the subject (never the words), then the kind, the words and
+ * who sent it ("Anonymous" when nobody is named), and a link to the inbox. No reply-to.
+ */
+export function feedbackEmail(kind: string | null, body: string, sender: string | null, appUrl: string): { subject: string; text: string; html: string } {
+  const word = kind ? FEEDBACK_KINDS[kind] : undefined
+  body = body.replace(BIDI_CONTROLS, '')
+  sender = sender?.replace(BIDI_CONTROLS, '') ?? null
+  const lines = [...(word ? [`Kind: ${word}`] : []), body, `From: ${sender ?? 'Anonymous'}`]
+  const link = `${appUrl.replace(/\/+$/, '')}/feedback/inbox`
+  return {
+    subject: word ? `Ottobay feedback: ${word}` : 'Ottobay feedback',
+    text: `${lines.join('\n\n')}\n\nOpen Ottobay: ${link}\n`,
+    html: `${lines.map((l) => `<p style="white-space:pre-wrap">${escapeHtml(l)}</p>`).join('')}<p><a href="${escapeHtml(link)}">Open Ottobay</a></p>`,
+  }
 }
 
 /** The new-job and reminder emails: the alert's lines, then a link to the page (`path`, e.g. '/groomer'). */
@@ -414,14 +500,23 @@ export interface Mail {
 export type SettingsLookup = ((staffId: string) => AlertSettings) | null
 
 /** The work email for a switch-governed email, or null: never the admin, never without the switch on or an address. */
-function mailTo(s: AlertStaff, settings: SettingsLookup, key: 'email_new_job' | 'email_reminders', emails: ReadonlyMap<string, string>): string | null {
+function mailTo(s: AlertStaff, settings: SettingsLookup, key: AlertSetting, emails: ReadonlyMap<string, string>): string | null {
   if (!settings || s.role === 'admin' || !settings(s.id)[key]) return null
   return emails.get(s.id) ?? null
 }
 
 /**
+ * The email switch that governs this alert, or null when it is never emailed this way (Phase 33): new_job only for a
+ * created job (not an edit that moved one to the top); car_ready keeps its own email (readyEmailTo, sendReadyEmail).
+ */
+export function emailSwitch(entry: Pick<AlertEntry, 'action'>, kind: AlertKind): AlertSetting | null {
+  if (kind === 'car_ready' || (kind === 'new_job' && entry.action !== 'created')) return null
+  return `email_${kind}`
+}
+
+/**
  * What goes out for one log entry, to the people alertFor picked (`heard`): a push for each whose switch for that kind
- * is on, and the "new job" email for a created job (not an edit that moved one to the top) to groomers who switched it on.
+ * is on, and an email with the alert's words for each who switched that kind's email on (emailSwitch).
  */
 export function eventSends(
   entry: AlertEntry,
@@ -432,10 +527,11 @@ export function eventSends(
 ): { pushes: Push[]; mails: Mail[] } {
   const tag = entryId(entry)
   const pushes = heard
-    .filter((h) => !settings || pushWanted(settings(h.staff.id), h.alert.kind))
+    .filter((h) => pushWanted(settings ? settings(h.staff.id) : alertSettings(null, h.staff.role), h.alert.kind))
     .map((h) => ({ staffId: h.staff.id, text: h.alert.text, urgent: h.alert.sound, url: alertLink(h.staff.role), tag }))
   const mails = heard.flatMap((h) => {
-    const to = entry.action === 'created' && h.alert.kind === 'new_job' ? mailTo(h.staff, settings, 'email_new_job', emails) : null
+    const key = emailSwitch(entry, h.alert.kind)
+    const to = key ? mailTo(h.staff, settings, key, emails) : null
     return to ? [{ to, content: alertEmail(h.alert.text, [h.alert.text], appUrl, alertLink(h.staff.role)) }] : []
   })
   return { pushes, mails }
@@ -456,7 +552,7 @@ export function reminderSends(
   appUrl: string,
 ): { pushes: Push[]; mails: Mail[] } {
   const pushes = reminders
-    .filter((r) => !settings || pushWanted(settings(r.staff.id), 'reminders'))
+    .filter((r) => pushWanted(settings ? settings(r.staff.id) : alertSettings(null, r.staff.role), 'reminders'))
     .map((r) => ({ staffId: r.staff.id, text: r.text, urgent: false, url: alertLink(r.staff.role), tag }))
   const mails = reminders.flatMap((r) => {
     const to = mailTo(r.staff, settings, 'email_reminders', emails)

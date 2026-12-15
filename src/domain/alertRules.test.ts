@@ -6,9 +6,12 @@ import {
   alertEmail,
   alertFor,
   alertSettings,
-  alertSwitches,
+  alertRows,
   entryId,
+  emailSwitch,
   eventSends,
+  feedbackEmail,
+  feedbackFresh,
   isReminderHour,
   nextYardDay,
   reminderSends,
@@ -40,7 +43,10 @@ const entry = (staffId: string, action: string, taskId = 'g1', note: string | nu
   action,
   taskId,
   note,
+  rego: null,
 })
+/** A car_moved row (Phase 33): no job, the rego, and where the car went. */
+const moved = (staffId: string, note = 'Moorhouse, row 2, bay 4'): AlertEntry => ({ ...entry(staffId, 'car_moved', '', note), taskId: null, rego: 'GBA202' })
 const job = makeTask({ id: 'g1', rego: 'GBA202', createdBy: 'rosie' })
 const input = (tasks: Task[], over: Partial<AlertInput> = {}): AlertInput => ({ tasks, staff: STAFF, topBefore: false, now: NOW, ...over })
 
@@ -122,8 +128,8 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
     expect(heard(entry('rosie', 'created'), input([{ ...job, scheduledFor: '2026-11-24' }]))).toEqual({ eyad: 'New job from Rosie: Groom car GBA202' })
   })
 
-  it('started and finished go to the asker only, without a sound', () => {
-    expect(heard(entry('eyad', 'started'), input([{ ...job, status: 'in_progress' }]))).toEqual({ rosie: 'Eyad started Groom car GBA202' })
+  it('finished goes to the asker only, without a sound; started, claimed, reassigned and released tell nobody (Phase 33)', () => {
+    for (const action of ['started', 'claimed', 'reassigned', 'released']) expect(heard(entry('eyad', action), input([{ ...job, status: 'in_progress' }]))).toEqual({})
     const done = input([{ ...job, status: 'done' }])
     expect(heard(entry('eyad', 'finished'), done)).toEqual({ rosie: 'Eyad finished Groom car GBA202' })
     expect(alertFor(STAFF.find((s) => s.id === 'rosie')!, entry('eyad', 'finished'), done)?.sound).toBe(false)
@@ -199,45 +205,64 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
       expect(heard(entry('tracy', 'edited'), crewInput([anyJob, bumped]), crew)).toEqual({})
     })
 
-    it('claimed tells the asker who is on it', () => {
+    it('claimed, reassigned and released tell nobody any more (Phase 33)', () => {
       const claimed = { ...job, status: 'in_progress' as const, assignedTo: 'charlie' }
-      expect(heard(entry('charlie', 'claimed'), crewInput([claimed]), crew)).toEqual({ rosie: "Charlie's on GBA202" })
-      expect(heard(entry('charlie', 'claimed'), crewInput([{ ...claimed, rego: null }]), crew)).toEqual({ rosie: "Charlie's on Groom car" })
+      expect(heard(entry('charlie', 'claimed'), crewInput([claimed]), crew)).toEqual({})
+      expect(heard(entry('eyad', 'reassigned', 'g1', 'Eyad is off'), crewInput([{ ...job, assignedTo: null }]), crew)).toEqual({})
+      expect(heard(entry('tracy', 'released'), crewInput([{ ...job, assignedTo: 'eyad' }]), crew)).toEqual({})
     })
+  })
 
-    it('reassigned tells the asker why, with the note', () => {
-      const moved = { ...job, assignedTo: null }
-      expect(heard(entry('eyad', 'reassigned', 'g1', 'Eyad is off'), crewInput([moved]), crew)).toEqual({
-        rosie: "GBA202's job moved to Any groomer: Eyad is off.",
-      })
-      expect(heard(entry('tracy', 'reassigned', 'g1', 'Eyad is no longer on the board'), crewInput([{ ...moved, rego: null }]), crew)).toEqual({
-        rosie: 'Your Groom car job moved to Any groomer: Eyad is no longer on the board.',
-      })
-    })
+  describe('a car moved into a different bay or yard (Phase 33)', () => {
+    const admin = { ...STAFF.find((s) => s.id === 'rj')!, id: 'karlos', name: 'Karlos', role: 'admin' as const, rank: 4 }
+    const staff = [...STAFF, admin]
+    const told = (e: AlertEntry) => heard(e, input([], { staff }), staff)
 
-    it('no push when a job booked for a later day is moved (Hide or turning a login off, Phase 14)', () => {
-      const later = { ...job, assignedTo: null, scheduledFor: '2026-11-25' } // NOW is 24 Nov at the yard
-      expect(heard(entry('tracy', 'reassigned', 'g1', 'Eyad is no longer on the board'), crewInput([later]), crew)).toEqual({})
-      expect(heard(entry('tracy', 'reassigned', 'g1', 'Eyad is no longer on the board'), crewInput([{ ...later, scheduledFor: '2026-11-24' }]), crew)).toHaveProperty('rosie')
-    })
-
-    it('reassigned with no note just says where it went', () => {
-      expect(heard(entry('eyad', 'reassigned'), crewInput([{ ...job, assignedTo: null }]), crew)).toEqual({
-        rosie: "GBA202's job moved to Any groomer.",
+    it('tells the mover where it is, and Tracy, RJ and the admin who moved it where; nobody else', () => {
+      expect(told(moved('eyad'))).toEqual({
+        eyad: 'GBA202 is now in Moorhouse, row 2, bay 4.',
+        tracy: 'Eyad moved GBA202 to Moorhouse, row 2, bay 4.',
+        rj: 'Eyad moved GBA202 to Moorhouse, row 2, bay 4.',
+        karlos: 'Eyad moved GBA202 to Moorhouse, row 2, bay 4.',
       })
-    })
-
-    it('released tells the asker who it is back with', () => {
-      expect(heard(entry('tracy', 'released'), crewInput([{ ...job, assignedTo: 'eyad' }]), crew)).toEqual({
-        rosie: "GBA202's job is back in the queue for Eyad.",
-      })
-      expect(heard(entry('rj', 'released'), crewInput([{ ...job, assignedTo: null }]), crew)).toEqual({
-        rosie: "GBA202's job is back in the queue for Any groomer.",
+      expect(told(moved('rosie'))).toEqual({
+        rosie: 'GBA202 is now in Moorhouse, row 2, bay 4.',
+        tracy: 'Rosie moved GBA202 to Moorhouse, row 2, bay 4.',
+        rj: 'Rosie moved GBA202 to Moorhouse, row 2, bay 4.',
+        karlos: 'Rosie moved GBA202 to Moorhouse, row 2, bay 4.',
       })
     })
 
-    it('nobody hears their own release', () => {
-      expect(heard(entry('tracy', 'released'), crewInput([{ ...job, createdBy: 'tracy', assignedTo: null }]), crew)).toEqual({})
+    it('a boss who moves a car hears it as the mover; the admin is Office to staff', () => {
+      expect(told(moved('tracy'))).toMatchObject({ tracy: 'GBA202 is now in Moorhouse, row 2, bay 4.', rj: 'Tracy moved GBA202 to Moorhouse, row 2, bay 4.' })
+      expect(told(moved('karlos'))).toMatchObject({ karlos: 'GBA202 is now in Moorhouse, row 2, bay 4.', rj: 'Office moved GBA202 to Moorhouse, row 2, bay 4.' })
+    })
+
+    it('is a car_moved alert with no sound, needs no job, and a turned-off login hears nothing', () => {
+      const eyad = STAFF.find((s) => s.id === 'eyad')!
+      expect(alertFor(eyad, moved('eyad'), input([]))).toEqual({ text: 'GBA202 is now in Moorhouse, row 2, bay 4.', sound: false, kind: 'car_moved' })
+      expect(alertFor({ ...eyad, active: false }, moved('eyad'), input([]))).toBeNull()
+    })
+  })
+
+  describe('a groom that made the car Ready (Phase 33)', () => {
+    const done = { ...job, status: 'done' as const }
+
+    it('gives the asker one alert, "GBA202 is ready", never also "Eyad finished"', () => {
+      expect(heard(entry('eyad', 'finished'), input([done], { carTurnedReady: true }))).toEqual({ rosie: 'GBA202 is ready' })
+      expect(alertFor(STAFF.find((s) => s.id === 'rosie')!, entry('eyad', 'finished'), input([done], { carTurnedReady: true }))?.kind).toBe('car_ready')
+    })
+
+    it('a car that did not turn Ready, a job that is not a groom, or no rego is the usual "finished"', () => {
+      expect(heard(entry('eyad', 'finished'), input([done]))).toEqual({ rosie: 'Eyad finished Groom car GBA202' })
+      const move = { ...done, type: 'Move to storage yard' as const }
+      expect(heard(entry('eyad', 'finished'), input([move], { carTurnedReady: true }))).toEqual({ rosie: 'Eyad finished Move to storage yard GBA202' })
+      expect(heard(entry('eyad', 'finished'), input([{ ...done, rego: null }], { carTurnedReady: true }))).toEqual({ rosie: 'Eyad finished Groom car' })
+    })
+
+    it('a flagged groom is still the flag', () => {
+      const flagged = input([{ ...done, flagged: true }], { carTurnedReady: true })
+      expect(heard(entry('eyad', 'finished'), flagged)).toEqual({ rosie: 'Eyad flagged GBA202', tracy: 'Eyad flagged GBA202', rj: 'Eyad flagged GBA202' })
     })
   })
 
@@ -257,6 +282,9 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
     expect(entryId(entry('rosie', 'created'))).toBe('2026-11-23T20:00:00.123+00:00|created|g1')
     expect(entryId({ ...entry('rosie', 'created'), taskId: null })).toBe('2026-11-23T20:00:00.123+00:00|created|')
     expect(entryId(entry('karlos', 'created'))).toBe(entryId(entry('rosie', 'created')))
+    // A car row has no job: its rego keeps two moves in the same millisecond apart.
+    expect(entryId({ ...moved('eyad'), rego: 'GBA202' })).not.toBe(entryId({ ...moved('eyad'), rego: 'GBB616' }))
+    expect(entryId(moved('eyad'))).toBe('2026-11-23T20:00:00.123+00:00|car_moved|GBA202')
   })
 })
 
@@ -344,15 +372,15 @@ describe('alert switches: which kind each alert is, and the stored switches', ()
     expect(kindHeard(entry('tracy', 'edited'), input([{ ...job, priority: 'high' }]))).toEqual({ eyad: 'new_job' })
   })
 
-  it('updates on a job you asked for are my_requests, including your own job being flagged', () => {
-    expect(kindHeard(entry('eyad', 'started'), input([{ ...job, status: 'in_progress' }]))).toEqual({ rosie: 'my_requests' })
+  it('a job you asked for being done is my_requests, including your own job being flagged; Ready is car_ready', () => {
     expect(kindHeard(entry('eyad', 'finished'), input([{ ...job, status: 'done' }]))).toEqual({ rosie: 'my_requests' })
+    expect(kindHeard(entry('eyad', 'finished'), input([{ ...job, status: 'done' }], { carTurnedReady: true }))).toEqual({ rosie: 'car_ready' })
     const flagged = input([{ ...job, status: 'done', flagged: true }])
     expect(kindHeard(entry('eyad', 'finished'), flagged)).toEqual({ rosie: 'my_requests', tracy: 'flagged', rj: 'flagged' })
   })
 
   it('no row means push on and email off; stored values win, anything else is the default', () => {
-    expect(alertSettings(null)).toEqual(DEFAULT_ALERT_SETTINGS)
+    expect(alertSettings(null, 'manager')).toEqual(DEFAULT_ALERT_SETTINGS)
     expect(DEFAULT_ALERT_SETTINGS).toEqual({
       push_new_job: true,
       push_my_requests: true,
@@ -360,10 +388,22 @@ describe('alert switches: which kind each alert is, and the stored switches', ()
       push_reminders: true,
       email_new_job: false,
       email_reminders: false,
+      push_car_ready: true,
+      push_car_moved: true,
+      email_my_requests: false,
+      email_flagged: false,
+      email_car_moved: false,
     })
     const row = { staff_id: 'x', push_flagged: false, email_reminders: true, email_new_job: 'yes' }
-    expect(alertSettings(row)).toEqual({ ...DEFAULT_ALERT_SETTINGS, push_flagged: false, email_reminders: true })
-    expect(Object.keys(alertSettings(row))).toEqual([...ALERT_SETTINGS])
+    expect(alertSettings(row, 'gm')).toEqual({ ...DEFAULT_ALERT_SETTINGS, push_flagged: false, email_reminders: true })
+    expect(Object.keys(alertSettings(row, 'gm'))).toEqual([...ALERT_SETTINGS])
+  })
+
+  it('"car moved" on the phone until picked: on for Tracy, RJ and groomers, off for sales and the admin; a pick wins', () => {
+    for (const role of ['manager', 'gm', 'groomer']) expect(alertSettings(null, role).push_car_moved).toBe(true)
+    for (const role of ['sales', 'admin']) expect(alertSettings({ push_car_moved: null }, role).push_car_moved).toBe(false)
+    expect(alertSettings({ push_car_moved: true }, 'sales').push_car_moved).toBe(true)
+    expect(alertSettings({ push_car_moved: false }, 'groomer').push_car_moved).toBe(false)
   })
 
   it('pushWanted reads the push switch for that kind', () => {
@@ -374,13 +414,32 @@ describe('alert switches: which kind each alert is, and the stored switches', ()
     expect(pushWanted({ ...off, push_reminders: false }, 'reminders')).toBe(false)
   })
 
-  it('shows only the switches that can apply to each role', () => {
-    expect(alertSwitches('groomer')).toEqual({ push: ['push_new_job', 'push_reminders'], email: ['email_new_job', 'email_reminders'] })
-    expect(alertSwitches('sales')).toEqual({ push: ['push_my_requests', 'push_reminders'], email: ['email_ready', 'email_reminders'] })
+  it('the grid shows only the rows that can apply to each role, each with its Phone and Email switch', () => {
+    const rows = (role: string) => alertRows(role).map((r) => `${r.label}|${r.push}|${r.email ?? '-'}`)
+    // Groomers can't send jobs (can(groomer, 'createTask') is false), so no "done" or "ready" rows.
+    expect(rows('groomer')).toEqual([
+      'New job for me|push_new_job|email_new_job',
+      'A car I moved|push_car_moved|email_car_moved',
+      'Day-before reminder|push_reminders|email_reminders',
+    ])
+    expect(rows('sales')).toEqual([
+      'A job I asked for is done|push_my_requests|email_my_requests',
+      'Car is ready|push_car_ready|email_ready',
+      'A car I moved|push_car_moved|email_car_moved',
+      'Day-before reminder|push_reminders|email_reminders',
+    ])
     for (const role of ['manager', 'gm'])
-      expect(alertSwitches(role)).toEqual({ push: ['push_my_requests', 'push_flagged', 'push_reminders'], email: ['email_ready', 'email_reminders'] })
-    // The admin login has no work email, so no email switches.
-    expect(alertSwitches('admin')).toEqual({ push: ['push_my_requests', 'push_flagged', 'push_reminders'], email: [] })
+      expect(rows(role)).toEqual([
+        'A job I asked for is done|push_my_requests|email_my_requests',
+        'Car is ready|push_car_ready|email_ready',
+        'A car was moved to a bay|push_car_moved|email_car_moved',
+        'Day-before reminder|push_reminders|email_reminders',
+        'A job is flagged|push_flagged|email_flagged',
+      ])
+    // The admin login has no work email: Phone only.
+    expect(rows('admin')).toEqual(rows('manager').map((r) => r.replace(/\|[^|]+$/, '|-')))
+    expect(alertRows('groomer').map((r) => r.help)).toEqual(['A job sent to you or to anyone in your team', 'Only the cars you moved', "The evening before, tomorrow's jobs"])
+    expect(alertRows('gm').map((r) => r.help)).toEqual([null, 'A car finished its groom', 'Any car, moved by anyone', "The evening before, tomorrow's jobs", null])
   })
 })
 
@@ -458,6 +517,17 @@ describe('parseAlertsRequest: what send-alerts is asked to do', () => {
     for (const bad of [[], ['not-a-uuid'], [id, 7], `${id}`, null, Array(101).fill(id)])
       expect(parseAlertsRequest({ reminder_task_ids: bad })).toHaveProperty('error')
   })
+
+  it('a new piece of feedback, by its id only', () => {
+    expect(parseAlertsRequest({ feedback_id: id.toUpperCase() })).toEqual({ feedbackId: id })
+    for (const bad of [{ feedback_id: 'not-a-uuid' }, { feedback_id: 7 }, { feedback_id: null }, { feedback_id: [id] }])
+      expect(parseAlertsRequest(bad)).toHaveProperty('error')
+  })
+
+  it('refuses feedback_id with anything else', () => {
+    for (const other of [{ log_id: 42 }, { reminder_task_ids: [id] }, { body: 'x' }])
+      expect(parseAlertsRequest({ feedback_id: id, ...other })).toHaveProperty('error')
+  })
 })
 
 describe('isReminderHour: send-alerts takes reminders only in the 5 pm hour at the yard', () => {
@@ -498,6 +568,14 @@ describe('eventSends and reminderSends: what goes out, by the switches', () => {
     expect(pushes[0].tag).toBe(entryId(fromAdmin))
   })
 
+  it('with no readable settings, pushes follow the role defaults: car moved goes to a groomer but not to sales or the admin', () => {
+    const carMoved = { text: 'Eyad moved GBA202 to Moorhouse, row 2, bay 4.', sound: false, kind: 'car_moved' as const }
+    const heard = [eyad, rosie, admin].map((staff) => ({ staff, alert: carMoved }))
+    expect(eventSends(moved('eyad'), heard, null, emails, URL).pushes.map((p) => p.staffId)).toEqual(['eyad'])
+    const reminders = [eyad, rosie].map((staff) => ({ staff, text: 't', lines: ['x'] }))
+    expect(reminderSends(reminders as never, 'reminder|d|1', null, emails, URL).pushes.map((p) => p.staffId)).toEqual(['eyad', 'rosie'])
+  })
+
   it('emails a new job only when it was created, the switch is on and there is a work email', () => {
     const heard = [{ staff: eyad, alert: newJob }]
     const on = settingsOf({ eyad: { email_new_job: true } })
@@ -512,6 +590,27 @@ describe('eventSends and reminderSends: what goes out, by the switches', () => {
     expect(eventSends(created, heard, on, new Map(), URL).mails).toEqual([])
     // Only the new-job kind is emailed.
     expect(eventSends(created, [{ staff: rosie, alert: { ...update } }], settingsOf({ rosie: { email_new_job: true } }), emails, URL).mails).toEqual([])
+  })
+
+  it('emails each kind by its own switch (Phase 33); the car-ready alert keeps its own email, and an edit never emails a new job', () => {
+    expect(emailSwitch(created, 'new_job')).toBe('email_new_job')
+    expect(emailSwitch(entry('tracy', 'edited'), 'new_job')).toBeNull()
+    expect(emailSwitch(entry('eyad', 'finished'), 'my_requests')).toBe('email_my_requests')
+    expect(emailSwitch(entry('eyad', 'finished'), 'flagged')).toBe('email_flagged')
+    expect(emailSwitch(moved('eyad'), 'car_moved')).toBe('email_car_moved')
+    expect(emailSwitch(entry('eyad', 'finished'), 'car_ready')).toBeNull()
+    const done = { text: 'Eyad finished Groom car GBA202', sound: false, kind: 'my_requests' as const }
+    const finished = entry('eyad', 'finished')
+    expect(eventSends(finished, [{ staff: rosie, alert: done }], settingsOf({}), emails, URL).mails).toEqual([])
+    const [mail] = eventSends(finished, [{ staff: rosie, alert: done }], settingsOf({ rosie: { email_my_requests: true } }), emails, URL).mails
+    expect(mail).toMatchObject({ to: 'rosie@example.com', content: { subject: done.text } })
+    const carMoved = { text: 'Eyad moved GBA202 to Moorhouse, row 2, bay 4.', sound: false, kind: 'car_moved' as const }
+    const tracy = who('tracy')
+    expect(eventSends(moved('eyad'), [{ staff: tracy, alert: carMoved }], settingsOf({ tracy: { email_car_moved: true } }), new Map([['tracy', 't@example.com']]), URL).mails.map((m) => m.to)).toEqual(['t@example.com'])
+    const ready = { text: 'GBA202 is ready', sound: false, kind: 'car_ready' as const }
+    const allOn = settingsOf({ rosie: { email_my_requests: true, email_car_moved: true, email_flagged: true, email_new_job: true } })
+    expect(eventSends(finished, [{ staff: rosie, alert: ready }], allOn, emails, URL).mails).toEqual([])
+    expect(eventSends(finished, [{ staff: rosie, alert: ready }], settingsOf({ rosie: { push_car_ready: false } }), emails, URL).pushes).toEqual([])
   })
 
   it('a failed settings load: pushes as by default, and no switch-governed emails', () => {
@@ -577,6 +676,52 @@ describe('alertEmail: the new-job and reminder emails', () => {
     expect(html).not.toContain('<script>')
     expect(html).toContain('&lt;script&gt;')
     expect(html).toContain('O&#39;Red')
+  })
+})
+
+describe('feedbackEmail: every piece of feedback, emailed to the owners at once', () => {
+  it('names the kind in the subject, then the kind, the words and the sender', () => {
+    const email = feedbackEmail('bug', 'The map is slow', 'Rosie', 'https://ottobay.vercel.app/')
+    expect(email.subject).toBe('Ottobay feedback: Bug')
+    expect(email.text).toBe('Kind: Bug\n\nThe map is slow\n\nFrom: Rosie\n\nOpen Ottobay: https://ottobay.vercel.app/feedback/inbox\n')
+    expect(email.html).toContain('href="https://ottobay.vercel.app/feedback/inbox"')
+  })
+
+  it('a plain subject and no kind line when none was picked', () => {
+    const email = feedbackEmail(null, 'Nice', 'Rosie', 'https://x.test')
+    expect(email.subject).toBe('Ottobay feedback')
+    expect(email.text).not.toContain('Kind:')
+  })
+
+  it('strips bidi control characters from the words and the sender', () => {
+    const email = feedbackEmail('bug', 'a\u202Eb\u2066c\u2069d', 'Ro\u202Asie\u202E', 'https://x.test')
+    expect(email.text).toContain('\n\nabcd\n\nFrom: Rosie\n')
+    expect(email.html).not.toMatch(/[\u202A-\u202E\u2066-\u2069]/)
+  })
+
+  it('anonymous feedback says Anonymous, never a name', () => {
+    expect(feedbackEmail('idea', 'Hidden', null, 'https://x.test').text).toContain('From: Anonymous')
+  })
+
+  it('never puts the words in the subject, and escapes everything in the HTML', () => {
+    const words = '<script>alert(1)</script> & "quoted"'
+    const email = feedbackEmail('like', words, "O'Red", 'https://x.test')
+    expect(email.subject).not.toContain('script')
+    expect(email.html).not.toContain('<script>')
+    expect(email.html).toContain('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &quot;quoted&quot;')
+    expect(email.html).toContain('O&#39;Red')
+    expect(email.text + email.html).not.toMatch(/\u2014|Groomers Bay/)
+  })
+})
+
+describe('feedbackFresh: a replayed post never emails old feedback', () => {
+  it('today and yesterday at the yard are fresh; the day before is not (yard midnight, not UTC)', () => {
+    const now = new Date('2026-11-24T11:30:00Z') // 12:30 am on the 25th in NZ
+    expect(feedbackFresh('2026-11-25', now)).toBe(true)
+    expect(feedbackFresh('2026-11-24', now)).toBe(true)
+    expect(feedbackFresh('2026-11-23', now)).toBe(false)
+    expect(feedbackFresh('2026-03-01', new Date('2026-03-01T20:00:00Z'))).toBe(true) // 2 Mar NZ: month boundary
+    expect(feedbackFresh('2026-02-28', new Date('2026-03-01T20:00:00Z'))).toBe(false)
   })
 })
 

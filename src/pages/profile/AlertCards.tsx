@@ -1,27 +1,18 @@
 import { useState } from 'react'
-import { alertSwitches, type AlertSetting } from '../../../supabase/functions/_shared/alertRules.ts'
+import { alertRows, type AlertRow, type AlertSetting } from '../../../supabase/functions/_shared/alertRules.ts'
 import { ALERT_SETTINGS_CHANGED, AlertsSetup } from '../../components/Alerts.tsx'
 import { BTN } from '../../components/TaskCard.tsx'
 import type { MyProfile } from '../../data/store.ts'
-import { isAdmin } from '../../domain/permissions.ts'
 import { words } from '../../lib/words.ts'
 import { useApp } from '../../state.tsx'
 import Section from './Section.tsx'
 import { useMyProfile } from './useMyProfile.ts'
 
-/** A switch on the Settings page: one of the alert_settings columns, or the car-ready email (staff_emails). */
+/** A switch in the grid: one of the alert_settings columns, or the car-ready email (staff_emails). */
 type Switch = AlertSetting | 'email_ready'
 
-/** What each switch says, and what the saved message calls it ("New-job emails are on."). */
-const SWITCHES: Record<Switch, { label: string; saved: string }> = {
-  push_new_job: { label: 'New job for me', saved: 'Phone alerts for new jobs' },
-  push_my_requests: { label: 'Car ready and updates on jobs I asked for', saved: 'Phone alerts for jobs you asked for' },
-  push_flagged: { label: 'A job is flagged', saved: 'Phone alerts for flagged jobs' },
-  push_reminders: { label: 'Reminder: jobs booked for tomorrow', saved: 'Phone reminders' },
-  email_ready: { label: 'Car I asked for is ready', saved: 'Car-ready emails' },
-  email_new_job: { label: 'New job for me', saved: 'New-job emails' },
-  email_reminders: { label: 'Reminder: jobs booked for tomorrow', saved: 'Reminder emails' },
-}
+export const PHONE_NOTE =
+  'Phone alerts come from the Ottobay app on your phone, not text messages. On an iPhone, add Ottobay to your Home Screen first (Share, then Add to Home Screen), open it from there, then turn Phone on here.'
 
 const valueOf = (p: MyProfile, s: Switch): boolean => (s === 'email_ready' ? p.emailReadyAlerts : p.alerts[s])
 const withValue = (p: MyProfile, s: Switch, on: boolean): MyProfile =>
@@ -38,11 +29,11 @@ interface ToggleProps {
   onFlip: (on: boolean) => void
 }
 
-/** An on/off switch: a checkbox with the switch role, 44px tall, with the word On or Off beside it. */
+/** An on/off switch in the grid: a checkbox with the switch role, 44px tall, with the word On or Off beside it. Its name ("New job for me, Email") is for screen readers; the row and column say it on screen. */
 function Toggle({ id, label, on, disabled, busy, note, onFlip }: ToggleProps) {
   return (
-    <label htmlFor={id} className={`flex min-h-11 items-center justify-between gap-3 font-semibold ${disabled ? 'text-ink-muted' : ''}`}>
-      <span>{label}</span>
+    <label htmlFor={id} className={`flex min-h-11 items-center justify-end ${disabled ? 'text-ink-muted' : ''}`}>
+      <span className="sr-only">{label}</span>
       <span className="flex shrink-0 items-center gap-2">
         <span aria-hidden className="w-7 text-right text-sm text-ink-muted">
           {on ? 'On' : 'Off'}
@@ -65,9 +56,9 @@ function Toggle({ id, label, on, disabled, busy, note, onFlip }: ToggleProps) {
 }
 
 /**
- * Settings' two alert cards (2 Dec 2026): Phone notifications (this device on or off, then a switch for each kind) and
- * Email notifications. Only the switches that can apply to the person's role show (alertSwitches). Phone switches
- * default on, email ones off. Each switch saves on tap and goes back if saving fails.
+ * The alert grid (Phase 33): one row for each alert that can apply to the person's role (alertRows), each with an Email
+ * and a Phone switch. Phone switches work once this device's alerts are on; Email switches need a work email. The admin
+ * login has no work email, so its rows are Phone only. Each switch saves on tap and goes back if saving fails.
  */
 export default function AlertCards() {
   const { me, store } = useApp()
@@ -78,10 +69,11 @@ export default function AlertCards() {
   const [problem, setProblem] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
   if (!me) return null
-  const switches = alertSwitches(me.role)
+  const rows = alertRows(me.role)
+  const hasEmail = rows.some((r) => r.email !== null)
   const workEmail = profile?.workEmail ?? null
 
-  async function flip(s: Switch, on: boolean) {
+  async function flip(row: AlertRow, s: Switch, on: boolean) {
     if (!me) return
     // Only this switch moves, so two quick taps on different switches don't undo each other.
     setProfile((p) => p && withValue(p, s, on))
@@ -89,9 +81,9 @@ export default function AlertCards() {
     setProblem(null)
     setSaved(null)
     try {
-      const next = s === 'email_ready' ? await store.setEmailReadyAlerts(me.id, on) : await store.setAlertSetting(me.id, s, on)
+      const next = s === 'email_ready' ? await store.setEmailReadyAlerts(me.id, on, me.role) : await store.setAlertSetting(me.id, s, on, me.role)
       setProfile((p) => p && withValue(p, s, valueOf(next, s)))
-      setSaved(`${SWITCHES[s].saved} are ${valueOf(next, s) ? 'on' : 'off'}.`)
+      setSaved(`${row.label}: ${s.startsWith('push_') ? 'Phone' : 'Email'} is ${valueOf(next, s) ? 'on' : 'off'}.`)
       window.dispatchEvent(new Event(ALERT_SETTINGS_CHANGED))
     } catch (e) {
       setProfile((p) => p && withValue(p, s, !on))
@@ -101,25 +93,45 @@ export default function AlertCards() {
     }
   }
 
-  const toggle = (s: Switch, disabled: boolean, note: string) =>
+  const toggle = (row: AlertRow, s: Switch, channel: 'Email' | 'Phone', disabled: boolean, note: string) =>
     profile && (
-      <Toggle key={s} id={`switch-${s}`} label={SWITCHES[s].label} on={valueOf(profile, s)} disabled={disabled} busy={saving.has(s)} note={note} onFlip={(on) => void flip(s, on)} />
+      <Toggle id={`switch-${s}`} label={`${row.label}, ${channel}`} on={valueOf(profile, s)} disabled={disabled} busy={saving.has(s)} note={note} onFlip={(on) => void flip(row, s, on)} />
     )
-  const loading = !profile && !loadError && <p className="text-sm text-ink-muted">Getting your switches.</p>
+  const cols = hasEmail ? 'grid-cols-[1fr_auto_auto]' : 'grid-cols-[1fr_auto]'
 
   return (
     <>
       {/* id "alerts" keeps the old /profile#alerts links working. */}
-      <Section id="alerts" title="Phone notifications">
+      <Section id="alerts" title="Alerts">
         <p className="text-sm text-ink-muted">
-          Set for each phone or computer you use. While the app is open, alerts always show on the board; these switches set the
-          sound and the phone notifications.
+          While the app is open, alerts always show on the board. Phone sets the sound and the notifications on this phone or
+          computer; Email sends them to your work email.
         </p>
         <AlertsSetup onChange={setPhoneOn} />
-        {loading}
+        {!profile && !loadError && <p className="text-sm text-ink-muted">Getting your switches.</p>}
         {profile && (
-          <div className="divide-y divide-line border-t border-line">
-            {switches.push.map((s) => toggle(s, phoneOn !== true, 'phone-off-note'))}
+          <div role="table" aria-label="Alerts" className={`grid ${cols} items-center gap-x-4 border-t border-line`}>
+            <div role="row" className="contents text-sm font-semibold text-ink-muted">
+              <span role="columnheader" className="py-2">Alert</span>
+              {hasEmail && <span role="columnheader" className="py-2 text-right">Email</span>}
+              <span role="columnheader" className="py-2 text-right">Phone</span>
+            </div>
+            {rows.map((row) => (
+              <div role="row" key={row.kind} className="contents">
+                <div role="rowheader" className="border-t border-line py-2">
+                  <span className="font-semibold">{row.label}</span>
+                  {row.help && <span className="block text-sm text-ink-muted">{row.help}</span>}
+                </div>
+                {hasEmail && (
+                  <div role="cell" className="border-t border-line py-2">
+                    {row.email && toggle(row, row.email, 'Email', !workEmail, 'email-alerts-note')}
+                  </div>
+                )}
+                <div role="cell" className="border-t border-line py-2">
+                  {toggle(row, row.push, 'Phone', phoneOn !== true, 'phone-off-note')}
+                </div>
+              </div>
+            ))}
           </div>
         )}
         {profile && phoneOn === false && (
@@ -127,20 +139,13 @@ export default function AlertCards() {
             Turn on alerts for this device to choose which ones you get.
           </p>
         )}
+        {profile && hasEmail && !workEmail && (
+          <p id="email-alerts-note" className="text-sm text-ink-muted">
+            Email needs a work email. {me.role === 'manager' ? 'Ask RJ to add yours.' : 'Ask Tracy or RJ to add yours.'}
+          </p>
+        )}
+        <p className="text-sm text-ink-muted">{PHONE_NOTE}</p>
       </Section>
-      {!isAdmin(me) && (
-        <Section id="email-alerts" title="Email notifications">
-          {loading}
-          {profile && (
-            <div className="divide-y divide-line">{switches.email.map((s) => toggle(s, !workEmail, 'email-alerts-note'))}</div>
-          )}
-          {profile && !workEmail && (
-            <p id="email-alerts-note" className="text-sm text-ink-muted">
-              This needs a work email. {me.role === 'manager' ? 'Ask RJ to add yours.' : 'Ask Tracy or RJ to add yours.'}
-            </p>
-          )}
-        </Section>
-      )}
       {loadError && (
         <div className="space-y-1">
           <p role="alert" className="font-semibold text-alert">

@@ -104,7 +104,7 @@ describe('sending', () => {
     await send('kiz', 'with my name')
     clock = new Date('2026-11-25T10:00:00')
     await send('kiz', 'anonymous tomorrow', true)
-    expect((await store.feedbackInbox('karlos')).filter((i) => i.anonymous)).toHaveLength(50)
+    expect((await store.feedbackInbox('karlos')).filter((i) => i.anonymous)).toHaveLength(51)
   })
 
   it('a turned-off login cannot send', async () => {
@@ -118,8 +118,6 @@ describe('reading', () => {
     await send('rosie', 'from Rosie')
     await send('martin', 'from Martin')
     await send('martin', 'anon', true)
-    expect((await store.feedbackInbox('karlos')).map((i) => i.body).sort()).toEqual(['from Martin', 'from Rosie'])
-    clock = new Date('2026-11-25T10:00:00')
     expect((await store.feedbackInbox('karlos')).map((i) => i.body).sort()).toEqual(['anon', 'from Martin', 'from Rosie'])
     expect((await store.feedbackInbox('rosie')).map((i) => i.body)).toEqual(['from Rosie'])
     expect(await store.myFeedback('karlos')).toEqual([])
@@ -136,13 +134,12 @@ describe('reading', () => {
     expect((await store.feedbackInbox('karlos')).map((i) => i.body)).toEqual(['new late', 'new early', 'anon', 'old'])
   })
 
-  it('readers see anonymous feedback only from the yard day after it was sent (yard midnight, not UTC)', async () => {
-    clock = new Date('2026-11-24T10:59:00Z') // 23:59 on the 24th at the yard
-    await send('rosie', 'late night', true)
-    clock = new Date('2026-11-24T10:59:59Z')
-    expect(await store.feedbackInbox('karlos')).toEqual([])
-    clock = new Date('2026-11-24T11:00:00Z') // yard midnight
-    expect((await store.feedbackInbox('karlos')).map((i) => i.body)).toEqual(['late night'])
+  it('readers see anonymous feedback at once (Phase 33), and can mark it the same day', async () => {
+    await send('rosie', 'right now', true)
+    const [item] = await store.feedbackInbox('karlos')
+    expect(item).toMatchObject({ body: 'right now', anonymous: true, at: null })
+    await store.setFeedbackStatus('karlos', item.id, 'working')
+    expect((await store.feedbackInbox('karlos'))[0].status).toBe('working')
   })
 
   it('the admin shows as Karlos (KP)', async () => {
@@ -197,7 +194,7 @@ describe('replying, status and the unseen mark', () => {
     expect((await store.feedbackInbox('karlos')).every((i) => i.status === 'working')).toBe(true)
     expect((await store.myFeedback('rosie'))[0].status).toBe('working')
     await expect(store.setFeedbackStatus('rosie', items[0].id, 'fixed')).rejects.toThrow('Only feedback readers can do that.')
-    await expect(store.setFeedbackStatus('karlos', items[0].id, 'done' as never)).rejects.toThrow('Pick Received, Working on it or Fixed.')
+    await expect(store.setFeedbackStatus('karlos', items[0].id, 'done' as never)).rejects.toThrow('Pick Received, Reviewed or Fixed.')
     await expect(store.setFeedbackStatus('karlos', 'nope', 'fixed')).rejects.toThrow('Unknown feedback.')
   })
 })

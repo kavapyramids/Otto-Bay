@@ -8,6 +8,8 @@ import { TempPasswordLive, type TempKind, type TempPassword } from '../data/stor
 import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_MAIN } from '../components/buttons.ts'
 import { canActOn, canManageStaff, isAdmin, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, tempPasswordProblem, unlockProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person } from '../domain/types.ts'
+import StatusDot from '../components/StatusDot.tsx'
+import { staffKind } from '../lib/lanes.ts'
 import { ROLE_NAME } from '../lib/status.ts'
 import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -461,7 +463,10 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
         </p>
         {statusChip && <span className={`rounded-full px-2.5 py-0.5 text-xs leading-4 font-semibold ${chipLook}`}>{statusChip}</span>}
       </div>
-      <p className="col-start-1 text-sm text-ink-muted sm:col-start-2 sm:row-start-1">{ROLE_NAME[person.role]}</p>
+      <p className="col-start-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-muted sm:col-start-2 sm:row-start-1">
+        {ROLE_NAME[person.role]}
+        {person.active && person.role === 'groomer' && <StatusDot kind={staffKind(person, state.tasks)} />}
+      </p>
       <p className="col-start-1 text-sm break-all text-ink-muted sm:col-start-3 sm:row-start-1">{email ?? (emailsReady ? 'No work email' : '')}</p>
       {canActOn(me, person) && (
         <div className="col-start-2 row-span-3 row-start-1 justify-self-end sm:col-start-4 sm:row-span-1 sm:w-full sm:justify-self-stretch">

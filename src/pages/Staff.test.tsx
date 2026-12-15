@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
-import { ADMIN } from '../domain/fixtures.ts'
+import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import { TempPasswordLive, type AppState, type DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 import ChangePin from './ChangePin.tsx'
@@ -85,6 +85,21 @@ describe('the admin on the Staff page', () => {
     await openAdd()
     const role = await screen.findByLabelText('Role')
     expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales', 'Branch manager', 'General manager'])
+  })
+})
+
+describe('status dots (Phase 33)', () => {
+  it("a groomer shows their status dot and word, Busy with a job on the go; people who take no jobs have a blank spot", async () => {
+    const job = makeTask({ id: 'j1', status: 'in_progress', assignedTo: 'eyad' })
+    renderPage(<Staff />, pinBackend(undefined, 'rj', { load: async () => ({ ...EMPTY, tasks: [job] }) }))
+    const row = async (name: string) => (await screen.findByRole('button', { name: `Manage ${name}` })).closest('li') as HTMLElement
+    const eyad = await row('Eyad')
+    expect(within(eyad).getByText('Busy')).toBeTruthy()
+    expect(eyad.querySelector('.rounded-full.size-2\\.5')).not.toBeNull()
+    expect(within(await row('Charlie')).getByText('Free')).toBeTruthy()
+    const rosie = await row('Rosie')
+    expect(within(rosie).queryByText("Doesn't take jobs")).toBeNull()
+    expect(rosie.querySelector('.rounded-full.size-2\\.5')).toBeNull()
   })
 })
 

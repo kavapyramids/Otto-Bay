@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, preferDrawnMap, switchPerson } from './helpers.ts'
+import { openTab, switchPerson } from './helpers.ts'
 
 /** Phase 16: a car's Notes (Damage notes until Phase 30) with photos, in demo mode. */
 
@@ -38,7 +38,6 @@ async function addNote(notes: ReturnType<Page['getByRole']>, text: string, photo
 }
 
 test('a groomer and a sales person add notes, a manager deletes one, a groomer cannot', async ({ page }) => {
-  await preferDrawnMap(page)
   await page.goto('/')
 
   // 1. Eyad (groomer) adds a note with a photo to a car on the Map.
@@ -93,7 +92,6 @@ test('a groomer and a sales person add notes, a manager deletes one, a groomer c
 })
 
 test("anyone adds photos to someone else's note later, up to 3 in total, and the note says who added them", async ({ page }) => {
-  await preferDrawnMap(page)
   await page.goto('/')
   const photo = (name: string) => ({ name, mimeType: 'image/png', buffer: Buffer.from(PNG_1PX, 'base64') })
 
@@ -117,7 +115,6 @@ test("anyone adds photos to someone else's note later, up to 3 in total, and the
 })
 
 test("searching one car and then another in History never shows the first car's note under the second", async ({ page }) => {
-  await preferDrawnMap(page)
   await page.goto('/')
   await signInAs(page, 'Eyad')
   const mine = await openCar(page, 'GBA101')

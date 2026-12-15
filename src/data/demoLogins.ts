@@ -54,7 +54,7 @@ interface StoreParts {
   write: (state: AppState) => AppState
   withLog: (state: AppState, staffId: string, action: LogEntry['action'], ids: { note?: string | null; targetId?: string | null }) => AppState
   actor: (state: AppState, staffId: string) => Staff
-  readEmails: () => Record<string, MyProfile>
+  readEmails: () => Record<string, Partial<Pick<MyProfile, 'workEmail'>>>
 }
 
 const refuse = (problem: string | null): void => {

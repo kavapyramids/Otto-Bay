@@ -15,6 +15,9 @@ import { createDemoStore, DEMO_KEY, DemoRefusal, LAYOUT_HISTORY_KEEP } from './d
 import { CARS, CHARLIE_HISTORY, DEMO_PASSWORD, HISTORY, SORTED_MYSELF, STAFF } from './seed.ts'
 import { TempPasswordLive, type AppState, type TaskDraft } from './store.ts'
 
+/** Sales logins hear about car moves only once they turn it on (Phase 33); everything else is the default. */
+const SALES_ALERTS = { ...DEFAULT_ALERT_SETTINGS, push_car_moved: false }
+
 /** In-memory stand-in for window.localStorage. */
 function memoryStorage() {
   const items = new Map<string, string>()
@@ -863,7 +866,7 @@ describe('passwords and PINs in the demo (Phase 27)', () => {
 
 describe('work emails and the ready email switch (Phase 10)', () => {
   it('sample people have no email and the switch off', async () => {
-    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: SALES_ALERTS })
     expect(await store.workEmails('rj')).toEqual({})
   })
 
@@ -871,12 +874,12 @@ describe('work emails and the ready email switch (Phase 10)', () => {
     const state = await store.setWorkEmail('tracy', 'rosie', ' Rosie@Example.com ')
     expect(state.log.at(-1)).toMatchObject({ staffId: 'tracy', action: 'staff_changed', note: null })
     expect(JSON.stringify(state)).not.toContain('example.com')
-    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: false, alerts: SALES_ALERTS })
     // As set_work_email: without a PIN, the work email is her only way in, so it can't be cleared; with one, it can.
     await expect(store.setWorkEmail('tracy', 'rosie', '  ')).rejects.toThrow("Rosie signs in with this email. Give them a new one, don't clear it.")
     store.logins.setPin('rosie', DEMO_PASSWORD, '73920584')
     await store.setWorkEmail('tracy', 'rosie', '  ')
-    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: SALES_ALERTS })
   })
 
   it('Tracy and RJ read everyone; anyone else reads only their own', async () => {
@@ -905,10 +908,10 @@ describe('work emails and the ready email switch (Phase 10)', () => {
 
   it('each person switches only their own ready emails, and the email stays', async () => {
     await store.setWorkEmail('rj', 'rosie', 'rosie@example.com')
-    expect(await store.setEmailReadyAlerts('rosie', true)).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: true, alerts: DEFAULT_ALERT_SETTINGS })
-    expect(await store.myProfile('martin')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS })
+    expect(await store.setEmailReadyAlerts('rosie', true)).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: true, alerts: SALES_ALERTS })
+    expect(await store.myProfile('martin')).toEqual({ workEmail: null, emailReadyAlerts: false, alerts: SALES_ALERTS })
     await store.setWorkEmail('rj', 'rosie', 'rosie2@example.com')
-    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie2@example.com', emailReadyAlerts: true, alerts: DEFAULT_ALERT_SETTINGS })
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie2@example.com', emailReadyAlerts: true, alerts: SALES_ALERTS })
   })
 
   it('a reset clears them', async () => {
@@ -935,7 +938,7 @@ describe('alert switches (2 Dec 2026)', () => {
     expect(await store.myProfile('rosie')).toEqual({
       workEmail: 'rosie2@example.com',
       emailReadyAlerts: true,
-      alerts: { ...DEFAULT_ALERT_SETTINGS, push_my_requests: false },
+      alerts: { ...SALES_ALERTS, push_my_requests: false },
     })
   })
 
@@ -950,7 +953,7 @@ describe('alert switches (2 Dec 2026)', () => {
 
   it('a profile stored before the switches reads as the defaults', async () => {
     storage.setItem(`${DEMO_KEY}-emails`, JSON.stringify({ rosie: { workEmail: 'rosie@example.com', emailReadyAlerts: true } }))
-    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: true, alerts: DEFAULT_ALERT_SETTINGS })
+    expect(await store.myProfile('rosie')).toEqual({ workEmail: 'rosie@example.com', emailReadyAlerts: true, alerts: SALES_ALERTS })
   })
 })
 
@@ -1003,15 +1006,25 @@ describe('more than one groomer (Phase 8)', () => {
     expect(byId(state, 'today-4').assignedTo).toBe('charlie')
   })
 
-  it('car saves and removals are logged with no note (notes are in Notes since Phase 30)', async () => {
+  it('a move into a different bay is car_moved with where it went; other saves and removals have no note (as save_car)', async () => {
     const car = { ...CARS[0], yardId: 'st-david', slot: 'M1-2' }
     let state = await store.saveCar('eyad', car)
+    expect(lastLog(state)).toMatchObject({ action: 'car_moved', rego: 'GBA101', note: 'St David St, middle row 1, bay 2' })
+    state = await store.saveCar('eyad', car)
     expect(lastLog(state)).toMatchObject({ action: 'car_saved', rego: 'GBA101', note: null })
-    await store.saveCar('eyad', car)
+    state = await store.saveCar('eyad', { ...car, yardId: null, slot: null })
+    expect(lastLog(state)).toMatchObject({ action: 'car_saved', note: null })
+    state = await store.saveCar('eyad', car)
+    expect(lastLog(state)).toMatchObject({ action: 'car_moved', note: 'St David St, middle row 1, bay 2' })
     state = await store.removeCar('eyad', 'GBA101')
     expect(lastLog(state)).toMatchObject({ action: 'car_removed', note: null })
     const history = await store.carStatusLog('GBA101')
-    expect(history.map((e) => e.action)).toEqual(['car_removed', 'car_saved', 'car_saved'])
+    expect(history.map((e) => e.action)).toEqual(['car_removed', 'car_moved', 'car_saved', 'car_saved', 'car_moved'])
+  })
+
+  it('a new car is car_saved even when it goes straight into a bay', async () => {
+    const state = await store.saveCar('eyad', { rego: 'TST102', make: 'Toyota Yaris', colour: 'Red', yardId: 'st-david', slot: 'M1-2', status: 'needs_groom' }, true)
+    expect(lastLog(state)).toMatchObject({ action: 'car_saved', rego: 'TST102', note: null })
   })
 })
 

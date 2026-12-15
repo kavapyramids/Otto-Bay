@@ -44,6 +44,7 @@ const SHOWN: Partial<Record<Action, { verb: string; tail?: string; withType?: bo
   photo_added: { verb: 'added a photo to' },
   photo_removed: { verb: 'removed a photo from' },
   car_saved: { verb: 'updated' },
+  car_moved: { verb: 'moved' },
   car_removed: { verb: 'removed', tail: ' from the yard' },
   car_status: { verb: 'changed the status of' },
 }
@@ -79,7 +80,9 @@ export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], me
           : { before: `A job moved to ${target}${e.note ? `: ${e.note}` : ''}`, rego: null, after: '' }
       } else {
         const shown = SHOWN[e.action]!
-        parts = line(`${actor} ${shown.verb} `, (e.action === 'created' ? ` to ${target}` : '') + (shown.tail ?? ''), shown.withType)
+        // A move says where the car went (Phase 33): "Tracy moved GBA101 to Moorhouse, row 1, bay 4".
+        const where = e.action === 'car_moved' && e.note ? ` to ${e.note}` : ''
+        parts = line(`${actor} ${shown.verb} `, (e.action === 'created' ? ` to ${target}` : '') + where + (shown.tail ?? ''), shown.withType)
         if (e.action === 'finished') {
           note = task?.finishNote ?? null
           const mins = lateMinutes(task?.doneBy ?? null, e.at)

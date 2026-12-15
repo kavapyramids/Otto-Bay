@@ -4,7 +4,8 @@ import type { TaskDraft } from '../data/store.ts'
 import { staffName } from '../domain/permissions.ts'
 import type { LockChoice } from '../domain/queue.ts'
 import { TASK_TYPES, type Car, type Priority, type Staff, type Task, type TaskType } from '../domain/types.ts'
-import { boardLanes, MARKER, markerWord, type Lane } from '../lib/lanes.ts'
+import { boardLanes, staffKind } from '../lib/lanes.ts'
+import StatusDot from './StatusDot.tsx'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem, lastBookableDay } from '../domain/calendar.ts'
 import { nextAt, yardAt, yardClock } from '../lib/time.ts'
@@ -92,15 +93,13 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
   // Any groomer first, then each active groomer with their status word and how many are waiting for them.
   const lanes = boardLanes(staff, tasks)
   const options = [
-    { id: null, name: 'Any groomer', dot: null, status: 'First free groomer takes it' },
+    { id: null, name: 'Any groomer', kind: null, waiting: 0, status: 'First free groomer takes it' },
     ...staff
       .filter((s) => s.role === 'groomer' && s.active)
       .map((s) => {
-        // A groomer who is Off and holds nothing has no board column.
-        const lane = lanes.find((l) => l.id === s.id)
-        const kind: Exclude<Lane['kind'], 'any'> = lane && lane.kind !== 'any' ? lane.kind : 'off'
-        const waiting = lane?.queued.length ?? 0
-        return { id: s.id, name: s.name, dot: MARKER[kind].dot, status: `${markerWord(kind)}${waiting ? `, ${waiting} waiting` : ''}` }
+        // A groomer who is Off shift and holds nothing has no board column, so the waiting count is 0.
+        const waiting = lanes.find((l) => l.id === s.id)?.queued.length ?? 0
+        return { id: s.id, name: s.name, kind: staffKind(s, tasks), waiting, status: '' }
       }),
   ]
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
@@ -143,9 +142,11 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
               className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm border border-line bg-surface px-3 has-checked:border-2 has-checked:border-brand has-checked:bg-brand-tint has-checked:px-[11px] has-focus-visible:outline-2 has-focus-visible:outline-brand-text"
             >
               <input type="radio" name="for" value={o.id ?? ''} checked={forId === o.id} onChange={() => setForId(o.id)} className="size-[18px] shrink-0 accent-brand" />
-              {o.dot && <span aria-hidden className={`size-2 shrink-0 rounded-full ${o.dot}`} />}
               <span className="whitespace-nowrap">{o.name}</span>
-              <span className="ml-auto text-right text-[13px] text-ink-muted">{o.status}</span>
+              <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 text-right text-[13px] text-ink-muted">
+                {/* The word and the count are one text run, so a wrapped line never starts with a comma and a screen reader hears "Busy, 2 waiting". */}
+                {o.kind ? <StatusDot kind={o.kind} className="text-[13px]">{o.waiting > 0 ? `, ${o.waiting} waiting` : undefined}</StatusDot> : o.status}
+              </span>
             </label>
           ))}
         </fieldset>

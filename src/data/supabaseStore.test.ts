@@ -133,7 +133,7 @@ describe('functionError: an Edge Function\'s own words pass, everything else fal
 describe('supabaseStore reads use the same rule', () => {
   it('myProfile shows only a deliberate refusal, never raw database text', async () => {
     const select = (error: object) => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error }) }) }) }) })
-    const profile = (error: object) => createSupabaseStore(select(error) as never).myProfile('rj')
+    const profile = (error: object) => createSupabaseStore(select(error) as never).myProfile('rj', 'gm')
     await expect(profile({ code: '42501', message: 'permission denied for table staff_emails' })).rejects.toThrow('Something went wrong. Try again.')
     await expect(profile({ code: 'P0001', message: 'You are not allowed to do that.' })).rejects.toThrow('You are not allowed to do that.')
   })
@@ -143,12 +143,14 @@ describe('supabaseStore reads use the same rule', () => {
     const db = (alerts: object | null) => ({
       from: (table: string) => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: table === 'alert_settings' ? alerts : rows[table], error: null }) }) }) }),
     })
-    expect(await createSupabaseStore(db(rows.alert_settings) as never).myProfile('rj')).toEqual({
+    expect(await createSupabaseStore(db(rows.alert_settings) as never).myProfile('rj', 'gm')).toEqual({
       workEmail: 'rj@example.com',
       emailReadyAlerts: true,
       alerts: { ...DEFAULT_ALERT_SETTINGS, push_flagged: false },
     })
-    expect((await createSupabaseStore(db(null) as never).myProfile('rj')).alerts).toEqual(DEFAULT_ALERT_SETTINGS)
+    expect((await createSupabaseStore(db(null) as never).myProfile('rj', 'gm')).alerts).toEqual(DEFAULT_ALERT_SETTINGS)
+    // Car moved follows the role it is given, with no extra read of the staff table.
+    expect((await createSupabaseStore(db(null) as never).myProfile('rj', 'sales')).alerts.push_car_moved).toBe(false)
   })
 })
 

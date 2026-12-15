@@ -78,11 +78,6 @@ export async function switchPerson(page: Page) {
   await page.locator('#account-menu').getByRole('button', { name: 'Switch person' }).click()
 }
 
-/** Makes this page show the drawn yard map on a phone (which defaults to the bay list). Call before the first goto. */
-export function preferDrawnMap(page: Page) {
-  return page.addInitScript(() => localStorage.setItem('gb-yard-view', 'map'))
-}
-
 const YARD = 'Pacific/Auckland'
 const dayFmt = new Intl.DateTimeFormat('en-CA', { timeZone: YARD, year: 'numeric', month: '2-digit', day: '2-digit' })
 const yardDay = (t: number) => dayFmt.format(new Date(t))

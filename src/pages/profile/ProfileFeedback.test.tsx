@@ -28,7 +28,7 @@ describe('Feedback page: My feedback', () => {
     renderAs('rosie', store, <FeedbackPage />)
     const section = (await screen.findByRole('heading', { name: 'My feedback' })).closest('section')!
     expect(await within(section).findByText('The map is slow')).toBeTruthy()
-    expect(within(section).getByText('Working on it')).toBeTruthy()
+    expect(within(section).getByText('Reviewed')).toBeTruthy()
     expect(within(section).getByText('Idea')).toBeTruthy()
     expect(within(section).getByText('On it')).toBeTruthy()
     expect(within(section).getByText(/^Karlos \(KP\),/)).toBeTruthy()

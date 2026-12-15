@@ -1,10 +1,9 @@
 import { expect, test } from '@playwright/test'
-import { openTab, preferDrawnMap, switchPerson } from './helpers.ts'
+import { openTab, switchPerson } from './helpers.ts'
 
 /** Phase 28: a groomer taps an empty bay, picks "Move a car here", and an existing car lands in that bay. */
 
 test('a groomer moves an existing car into an empty bay from the map', async ({ page }) => {
-  await preferDrawnMap(page)
   await page.goto('/')
   await switchPerson(page)
   await page.getByRole('button', { name: /^Eyad/ }).click()

@@ -142,12 +142,16 @@ describe('TaskForm "For" list', () => {
     render(<TaskForm askFor={() => null} staff={staff} tasks={tasks} cars={CARS} assignedTo={null} onSubmit={async () => true} />)
     expect(radio(/^Eyad/).closest('label')?.textContent).toBe('EyadBusy, 1 waiting')
     expect(radio(/^Charlie/).closest('label')?.textContent).toBe('CharlieOn a break, 2 waiting')
+    // One text run, no negative margin: a wrapped line never starts with a comma, and a screen reader hears "Busy, 1 waiting".
+    const run = radio(/^Eyad/).closest('label')?.querySelector('span.inline-flex')
+    expect(Array.from(run?.childNodes ?? []).filter((n) => n.nodeType === Node.TEXT_NODE).map((n) => n.textContent).join('')).toBe('Busy, 1 waiting')
+    expect(radio(/^Eyad/).closest('label')?.innerHTML).not.toContain('-ml-2')
   })
 
-  it('says Off for a groomer who is off and has nothing waiting', () => {
+  it('says Off shift for a groomer who is off and has nothing waiting', () => {
     const staff = STAFF.map((s) => (s.id === 'charlie' ? { ...s, shiftStatus: 'off' as const } : s))
     render(<TaskForm askFor={() => null} staff={staff} tasks={[]} cars={CARS} assignedTo={null} onSubmit={async () => true} />)
-    expect(radio(/^Charlie/).closest('label')?.textContent).toBe('CharlieOff')
+    expect(radio(/^Charlie/).closest('label')?.textContent).toBe('CharlieOff shift')
   })
 
   it('asks the question for the groomer picked, and never for Any groomer', async () => {
