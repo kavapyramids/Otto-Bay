@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STATUS_ORDER, bayCountLine, carGroups, carLabel, readyAfterFinish, shownStatus, splitCars, yardGlance } from './cars.ts'
+import { STATUS_ORDER, bayCountLine, carsNeedingService, carGroups, carLabel, readyAfterFinish, shownStatus, splitCars, yardGlance } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import type { Car } from './types.ts'
 
@@ -168,5 +168,24 @@ describe('splitCars (Phase 35)', () => {
     const recent = car({ rego: 'NEW', pickedUpAt: '2026-12-01T00:00:00Z' })
     const old = car({ rego: 'OLD', pickedUpAt: '2026-11-01T00:00:00Z' })
     expect(splitCars([board, recent, old], now)).toEqual({ cars: [board], goneCars: [recent] })
+  })
+})
+
+describe('carsNeedingService (the office board, Phase 36)', () => {
+  it('lists cars that show Needs service by rego, each with its open Service job', () => {
+    const a = car({ rego: 'GBB1', status: 'needs_service' })
+    const b = car({ rego: 'GBA1', status: 'needs_service' })
+    const c = car({ rego: 'GBC1', status: 'ready' })
+    const job = makeTask({ id: 'j', type: 'Service', rego: 'GBB1', work: 'Check engine light', team: 'service' })
+    expect(carsNeedingService([a, b, c], [job])).toEqual([{ car: b, job: null }, { car: a, job }])
+  })
+
+  it('leaves out a car being serviced now, a cancelled job and a picked-up car', () => {
+    const a = car({ rego: 'GBB1', status: 'needs_service' })
+    const gone = car({ rego: 'GBD1', status: 'needs_service', pickedUpAt: '2026-12-01T00:00:00Z' })
+    const going = makeTask({ id: 'j', type: 'Service', rego: 'GBB1', status: 'in_progress', team: 'service' })
+    expect(carsNeedingService([a, gone], [going])).toEqual([])
+    const cancelled = { ...going, status: 'cancelled' as const }
+    expect(carsNeedingService([a], [cancelled])).toEqual([{ car: a, job: null }])
   })
 })

@@ -51,6 +51,21 @@ export function shownStatus(car: Car, tasks: Task[]): ShownStatus {
   return car.unavailable ? 'on_hold' : car.status
 }
 
+/** One row of the office board's "Cars that need service": the car and its open Service job, if there is one (null: nobody has sent it yet). */
+export interface ServiceCar {
+  car: Car
+  job: Task | null
+}
+
+/** Every car on the board that shows Needs service, by rego, each with its open Service job (Phase 36). */
+export function carsNeedingService(cars: Car[], tasks: Task[]): ServiceCar[] {
+  const open = (t: Task) => t.type === 'Service' && (t.status === 'queued' || t.status === 'in_progress')
+  return cars
+    .filter((c) => !c.pickedUpAt && shownStatus(c, tasks) === 'needs_service')
+    .sort((a, b) => a.rego.localeCompare(b.rego))
+    .map((car) => ({ car, job: tasks.find((t) => open(t) && t.rego === car.rego) ?? null }))
+}
+
 /** Finishing a Groom job makes the car Ready, sold or not, unless the groomer flagged a problem. A car that was picked up is never on the board. */
 export function readyAfterFinish(task: Task, car: Car | undefined): boolean {
   return isGroom(task) && !task.flagged && car !== undefined && !car.pickedUpAt && car.status !== 'ready'
