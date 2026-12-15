@@ -5,7 +5,7 @@
 --    and Unavailable (cars.unavailable, the old On hold) are flags beside it. Each car that is Sold or On hold today
 --    keeps that as its flag and goes back to the status it had before it was marked (owner's answer 1, 15 Dec 2026),
 --    read from task_log by private.old_status_conversion() (its comment has the rule). No car is deleted and no rego
---    changes; the run prints each converted car. The car_status type keeps its old values (Postgres can't drop one);
+--    changes; each converted car is kept in private.cars_converted_20261222. The car_status type keeps its old values (Postgres can't drop one);
 --    the cars_status_kept check stops them being stored.
 -- 2. New car details: registered (off: no rego yet, the key is the stock number), stock_no, new_or_used (blank on the
 --    cars there are now), picked_up_at (a sold car that left the yard; the row stays for the Cars page) and
@@ -20,23 +20,33 @@
 --    set_car_status (Needs groom and Ready as before; Sold and On hold set the matching flag, for the roles that may).
 --    Every write sets changed_at. private.seed_cars() (local stack only) uses the flags.
 --
--- Rollback (one transaction, after rolling back the app and send-alerts): put the flags back as statuses first,
--- update public.cars set status = 'on_hold' where unavailable; update public.cars set status = 'sold' where sold_at
--- is not null; (a car with both becomes Sold; the status each had before is lost again); delete from public.cars where
--- picked_up_at is not null or not registered; (or keep them by giving each a rego first); then drop function
--- public.add_car(text, boolean, text, text, text, text, text, text, text, text, text), public.edit_car(text, boolean,
--- text, text, text, text, text, text, text, text, text), public.set_car_flag(text, text, boolean),
--- public.mark_picked_up(text), public.add_colour(text, text), public.set_car_columns(text[]),
--- public.car_notes_latest(), private.old_status_conversion(), private.car_key(boolean, text, text),
--- private.car_label(text, boolean), private.board_car(text), private.check_bay(text, text, text),
--- private.check_body_type(text), private.check_colour(text), private.car_note(public.staff, text),
--- private.log_car_save(uuid, text, boolean, text, text, text, text); re-run, as create or replace, save_car and
--- set_car_status from 20261221000100_teams.sql, remove_car from 20261221000100_teams.sql, finish_task from
--- 20261203000100_admin_role.sql and seed_cars from 20261202000000_two_yards.sql (those files hold the latest of each);
--- alter table public.cars drop constraint cars_status_kept, drop constraint cars_key_fits, drop constraint
--- cars_picked_up_fits, drop constraint cars_colour_fkey, drop column registered, drop column stock_no, drop column
--- new_or_used, drop column sold_at, drop column unavailable, drop column picked_up_at, drop column changed_at; drop
--- table public.staff_prefs, public.colours; delete its schema_migrations row. The log rows with the new actions stay.
+-- Rollback (one transaction, after rolling back the app and send-alerts), in this order:
+--   alter table public.cars drop constraint cars_status_kept, drop constraint cars_key_fits,
+--     drop constraint cars_picked_up_fits, drop constraint cars_colour_fkey;
+--   update public.cars set status = 'on_hold' where unavailable;
+--   update public.cars set status = 'sold' where sold_at is not null;
+--     (a car with both becomes Sold; the status each had before is lost again)
+--   delete from public.cars where picked_up_at is not null or not registered;
+--     (or keep them by giving each a rego first; their jobs, history and notes stay, as for any removed car)
+--   drop function public.add_car(text, boolean, text, text, text, text, text, text, text, text, text),
+--     public.edit_car(text, boolean, text, text, text, text, text, text, text, text, text),
+--     public.set_car_flag(text, text, boolean), public.mark_picked_up(text), public.add_colour(text, text),
+--     public.set_car_columns(text[]), public.car_notes_latest(), private.old_status_conversion(),
+--     private.car_key(boolean, text, text), private.car_label(text, boolean), private.board_car(text),
+--     private.check_bay(text, text, text), private.check_body_type(text), private.check_colour(text),
+--     private.car_note(public.staff, text), private.log_car_save(uuid, text, boolean, text, text, text, text),
+--     private.sets_car_flags(public.staff_role);
+--   drop table private.cars_converted_20261222;
+--   then run, unchanged, the create or replace of save_car, set_car_status and remove_car from
+--     20261221000100_teams.sql (there each is the text of an execute $sql$ ... $sql$; inside its do block: run that
+--     text, from create or replace to end $fn$, followed by a semicolon), finish_task from
+--     20261203000100_admin_role.sql and seed_cars from 20261202000000_two_yards.sql (those files hold the latest of
+--     each; create or replace keeps each function's grants, so no grant is needed);
+--   alter table public.cars drop column registered, drop column stock_no, drop column new_or_used,
+--     drop column sold_at, drop column unavailable, drop column picked_up_at, drop column changed_at;
+--   drop table public.staff_prefs, public.colours;
+--   delete from supabase_migrations.schema_migrations where version = '20261222000100';
+-- The log rows with the new actions stay (the enum values from 20261222000000_cars_enum.sql can't be dropped).
 
 -- Applied while people use the board: wait at most 5 seconds for a table lock, then fail (and apply again).
 set local lock_timeout = '5s';
@@ -53,16 +63,30 @@ create table public.colours (
 );
 create unique index colours_name_lower on public.colours (lower(name));
 revoke all on public.colours from public, anon, authenticated, service_role;
-grant select on public.colours to authenticated;
+-- Staff read the name and paint only, not who added a colour or when.
+grant select (name, paint) on public.colours to authenticated;
 alter table public.colours enable row level security;
 create policy "staff can read" on public.colours for select to authenticated using ((select private.is_staff()));
 
 insert into public.colours (name, paint)
 select v, v from unnest(array['White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Black', 'Red', 'Maroon', 'Blue',
   'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple']) v;
--- Any other colour a car has now joins the list with the Grey paint (how the map draws an unknown colour today). A
--- spelling that differs from a listed one only in capitals fails the unique index and stops the migration, so nothing
--- is changed silently; the handoff's read-only check lists such colours first.
+-- Two spellings of one colour that differ only in capitals (among the cars, or a car's and a listed one) stop the
+-- migration, changing nothing: no spelling wins silently. Step 0 of docs/handoffs/phase-35-db-fixes.md lists them
+-- first, so a manager can make them one spelling before the migration is applied.
+do $$
+declare
+  v_clash text;
+begin
+  select string_agg(distinct c.colour, ', ' order by c.colour) into v_clash
+  from public.cars c
+  where exists (select 1 from (select colour as name from public.cars union select name from public.colours) o
+                where lower(o.name) = lower(c.colour) and o.name <> c.colour);
+  if v_clash is not null then
+    raise exception 'Cars have colours that differ only in capitals: %. Make each one spelling first.', v_clash;
+  end if;
+end $$;
+-- Any other colour a car has now joins the list with the Grey paint (how the map draws an unknown colour today).
 insert into public.colours (name, paint)
 select distinct c.colour, 'Grey' from public.cars c where not exists (select 1 from public.colours k where k.name = c.colour);
 
@@ -90,8 +114,12 @@ alter table public.cars
 --   could even have been Sold or On hold, which is never brought back), and Needs groom when there is no such row
 --   (every car is added as Needs groom). Being groomed was never a stored status: a car with a groom in progress was
 --   Needs groom, and finishing that job now makes it Ready.
--- The handoff's read-only preview query is this function's body, run on live before the migration. Kept after the
--- migration for the pgTAP tests (supabase/tests/cars.test.sql); it returns nothing once no car is Sold or On hold.
+-- - But Ready when an unflagged Groom job for the car was done after that (after the marking; with no logged marking,
+--   after the row before it or the life start): the old finish_task left a Sold car Sold and logged no car_status, so
+--   only the job shows the groom.
+-- The read-only preview query in docs/handoffs/phase-35-db-fixes.md is this function's body, run on live before the
+-- migration. Kept after the migration for the pgTAP tests (supabase/tests/cars.test.sql); it returns nothing once no
+-- car is Sold or On hold. Drop it in Phase 36.
 create function private.old_status_conversion()
 returns table (rego text, old_status text, new_status text, sold_at timestamptz, unavailable boolean, source text)
 language sql stable set search_path = '' as $$
@@ -109,45 +137,46 @@ language sql stable set search_path = '' as $$
     join public.task_log l on l.rego = m.rego and l.action = 'car_status'
       and l.at > coalesce(m.life_start, '-infinity'::timestamptz)
   ), picked as (
-    select m.rego, m.old_status,
+    select m.rego, m.old_status, m.life_start,
            case when not last.groom then last.at end as marked_at,
            case when last.groom then last.at else prev.at end as before_at,
            case when last.groom then true else prev.groom end as before_groom
     from marked m
     left join changes last on last.rego = m.rego and last.back = 1
     left join changes prev on prev.rego = m.rego and prev.back = 2
+  ), groomed as (
+    select p.*,
+           (select max(t.finished_at) from public.tasks t
+            where t.rego = p.rego and t.type = 'Groom car' and t.status = 'done' and not t.flagged
+              and t.finished_at > coalesce(p.marked_at, p.before_at, p.life_start, '-infinity'::timestamptz)) as groomed_at
+    from picked p
   )
-  select p.rego, p.old_status,
-         case when p.before_groom then 'ready' else 'needs_groom' end,
-         case when p.old_status = 'sold' then coalesce(p.marked_at, now()) end,
-         p.old_status = 'on_hold',
-         case when p.before_groom
-                then 'Ready: a groom finished ' || to_char(p.before_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
-              when p.before_at is not null
-                then 'Needs groom: changed by hand ' || to_char(p.before_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
+  select g.rego, g.old_status,
+         case when g.groomed_at is not null or g.before_groom then 'ready' else 'needs_groom' end,
+         case when g.old_status = 'sold' then coalesce(g.marked_at, now()) end,
+         g.old_status = 'on_hold',
+         case when g.groomed_at is not null
+                then 'Ready: groomed after it was marked ' || case when g.old_status = 'sold' then 'Sold ' else 'On hold ' end
+                     || to_char(g.groomed_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
+              when g.before_groom
+                then 'Ready: a groom finished ' || to_char(g.before_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
+              when g.before_at is not null
+                then 'Needs groom: changed by hand ' || to_char(g.before_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
                      || ' to a status the log does not keep'
-              when p.marked_at is not null then 'Needs groom: no change before it was marked'
+              when g.marked_at is not null then 'Needs groom: no change before it was marked'
               else 'Needs groom: no history' end
-  from picked p
-  order by p.rego;
+  from groomed g
+  order by g.rego;
 $$;
 revoke all on function private.old_status_conversion() from public, anon, authenticated, service_role;
 
--- Each converted car is printed in the run's output.
-do $$
-declare
-  v record;
-  n int := 0;
-  list text;
-begin
-  for v in select * from private.old_status_conversion() loop
-    update public.cars set status = v.new_status::public.car_status, sold_at = v.sold_at, unavailable = v.unavailable
-    where rego = v.rego;
-    n := n + 1;
-    list := concat_ws('; ', list, v.rego || ' ' || v.old_status || ' -> ' || v.new_status || ' (' || v.source || ')');
-  end loop;
-  raise notice 'Cars that were Sold or On hold: %. %', n, coalesce(list, 'None.');
-end $$;
+-- The record of each converted car, kept after the run (the CLI shows no notices), readable by nobody signed in.
+-- Drop it in Phase 36 with old_status_conversion().
+create table private.cars_converted_20261222 as select * from private.old_status_conversion();
+revoke all on private.cars_converted_20261222 from public, anon, authenticated, service_role;
+update public.cars c set status = v.new_status::public.car_status, sold_at = v.sold_at, unavailable = v.unavailable
+from private.cars_converted_20261222 v
+where c.rego = v.rego;
 
 -- Last change: the newest history row for the car, or now.
 update public.cars c set changed_at = coalesce((select max(l.at) from public.task_log l where l.rego = c.rego), now());
@@ -266,17 +295,27 @@ begin
   end if;
 end $$;
 
+-- Who may set Sold and Unavailable, and so bring a picked-up car back fresh: sales, team managers, branch and general
+-- managers and the admin.
+create function private.sets_car_flags(p_role public.staff_role) returns boolean
+language sql immutable set search_path = '' as $$
+  select p_role in ('sales', 'team_manager', 'manager', 'gm', 'admin');
+$$;
+
 revoke all on function private.car_label(text, boolean), private.car_key(boolean, text, text),
   private.board_car(text), private.check_bay(text, text, text), private.check_body_type(text),
   private.check_colour(text), private.car_note(public.staff, text),
-  private.log_car_save(uuid, text, boolean, text, text, text, text)
+  private.log_car_save(uuid, text, boolean, text, text, text, text), private.sets_car_flags(public.staff_role)
   from public, anon, authenticated, service_role;
 
 -- 6. Adding and editing a car. --------------------------------------------------------------------------------------
 -- Anyone signed in adds a car: New or Used, Needs groom or Ready, and a rego or (Registered off) a stock number as its
 -- key. An empty rego or stock number counts as none. The arguments with defaults may be left out; a car left out of a
--- yard is not parked. A key that belongs to a car picked up before brings that car back (its flags and pickup cleared, its history
--- and notes kept; open question 4).
+-- yard is not parked. A registered car picked up before comes back when it is added again, registered, with the same
+-- rego (open question 4): its history and notes are kept and its pickup cleared. Someone who may set flags brings it
+-- back fresh (not sold, not unavailable); anyone else brings it back still Sold, from the same date, and Unavailable as
+-- it was, so only sales and managers un-sell a car. Any other match with a car's key (a picked-up stock car, a stock
+-- number equal to a picked-up car's rego, or the reverse) is refused like a key in use.
 create function public.add_car(p_rego text, p_registered boolean, p_stock_no text, p_new_or_used text, p_make text,
   p_colour text, p_status text, p_body_type text default null, p_yard text default null, p_slot text default null,
   p_note text default null)
@@ -304,7 +343,7 @@ begin
   v_note := private.car_note(me, p_note);
   perform private.check_bay(v_key, p_yard, p_slot);
   select * into was from public.cars where rego = v_key for update;
-  if was.rego is not null and was.picked_up_at is null then
+  if was.rego is not null and (was.picked_up_at is null or not was.registered or not v_registered) then
     if v_registered then raise exception 'Rego already exists'; end if;
     raise exception 'That stock number is already used.';
   end if;
@@ -314,9 +353,11 @@ begin
       values (v_key, v_registered, v_stock, p_new_or_used, trim(p_make), p_colour, p_body_type, p_yard, p_slot,
               p_status::public.car_status);
     else
-      update public.cars set registered = v_registered, stock_no = v_stock, new_or_used = p_new_or_used,
+      update public.cars set stock_no = v_stock, new_or_used = p_new_or_used,
         make = trim(p_make), colour = p_colour, body_type = p_body_type, yard_id = p_yard, slot = p_slot,
-        status = p_status::public.car_status, sold_at = null, unavailable = false, picked_up_at = null, changed_at = now()
+        status = p_status::public.car_status, picked_up_at = null, changed_at = now(),
+        sold_at = case when private.sets_car_flags(me.role) then null else sold_at end,
+        unavailable = unavailable and not private.sets_car_flags(me.role)
       where rego = v_key;
     end if;
   exception when unique_violation then
@@ -333,10 +374,14 @@ begin
 end $$;
 
 -- Anyone signed in edits a car on the board: its details, its bay (a move logs car_moved as before), and, for a car
--- with no rego yet, its rego (Registered on). Registering renames the key in cars, tasks, task_log and car_notes in
--- this one transaction, under the car's row lock, and logs car_registered with the old stock number as its note
--- (open question 5). A rego is never changed or taken away here. Never touches the status or the flags. New or Used
--- left blank keeps what the car has.
+-- with no rego yet, its rego (Registered on). Registering logs car_registered with the old stock number as its note
+-- (open question 5). When the rego differs from the stock number it renames the key in cars, tasks, task_log and
+-- car_notes in this one transaction, moving only this car's own rows: those since it was last added under that key,
+-- that is after the newest car_removed for the key. That is exact for a stock car: a picked-up stock car never comes
+-- back (add_car), its row is never deleted, so an earlier car with the key can only have ended with remove_car, which
+-- logs car_removed as it deletes. A rego the same as the stock number keeps the key (and then the stock number too).
+-- A rego is never changed or taken away here. Never touches the status or the flags. New or Used left blank keeps
+-- what the car has.
 create function public.edit_car(p_key text, p_registered boolean, p_rego text, p_stock_no text, p_make text,
   p_colour text, p_new_or_used text default null, p_body_type text default null, p_yard text default null,
   p_slot text default null, p_note text default null)
@@ -348,14 +393,20 @@ declare
   v_key text;
   v_note text;
   v_constraint text;
+  v_since timestamptz;
   c public.cars;
 begin
   if me.role not in ('groomer', 'sales', 'team_manager', 'manager', 'gm', 'admin') then perform private.deny(); end if;
-  -- Registering rewrites the car's jobs: lock them before the car, in finish_task's order (job, then car), so a groom
-  -- finishing at the same moment waits instead of deadlocking.
+  -- Registering rewrites the car's jobs and notes. Nothing locks the car to add a job (create_task) or a note
+  -- (add_car_note), so one written under the old key while this runs would be left behind. So job writes, and below
+  -- note writes, wait until this commits, and two registrations queue. Jobs are taken before the car, in
+  -- finish_task's order (job, then car); notes after the car, in remove_car's and carry_note's order (car, then note),
+  -- so neither deadlocks with this. Still possible: a job sent to the old stock number after this commits (from a
+  -- screen not yet refreshed) stays under that number, as a job for any rego that isn't a car does today.
+  -- ponytail: blocks every job and note write for the few milliseconds a registration takes; registering is rare.
   if coalesce(p_registered, false)
      and exists (select 1 from public.cars where rego = upper(trim(p_key)) and not registered) then
-    perform 1 from public.tasks where rego = upper(trim(p_key)) for update;
+    lock table public.tasks in share row exclusive mode;
   end if;
   c := private.board_car(upper(trim(p_key)));
   if c.registered then
@@ -364,6 +415,9 @@ begin
     if v_key <> c.rego then raise exception 'A car''s rego can''t be changed.' using errcode = '22023'; end if;
   elsif coalesce(p_registered, false) then
     v_key := private.car_key(true, p_rego, v_stock);
+    if v_key = c.rego and v_stock is distinct from c.stock_no then
+      raise exception 'The rego is the same as the stock number, so keep the stock number.' using errcode = '22023';
+    end if;
   else
     v_key := private.car_key(false, null, v_stock);
     if v_key <> c.rego then
@@ -379,14 +433,20 @@ begin
   perform private.check_bay(c.rego, p_yard, p_slot);
   begin
     if v_key <> c.rego then
+      lock table public.car_notes in share row exclusive mode;
+      v_since := coalesce((select max(at) from public.task_log where rego = c.rego and action = 'car_removed'),
+                          '-infinity');
       update public.cars set rego = v_key, registered = true where rego = c.rego;
-      update public.tasks set rego = v_key where rego = c.rego;
-      update public.task_log set rego = v_key where rego = c.rego;
-      update public.car_notes set rego = v_key where rego = c.rego;
+      update public.tasks set rego = v_key where rego = c.rego and created_at > v_since;
+      update public.task_log set rego = v_key where rego = c.rego and at > v_since;
+      update public.car_notes set rego = v_key where rego = c.rego and created_at > v_since;
+    end if;
+    if not c.registered and coalesce(p_registered, false) then
       insert into public.task_log (staff_id, action, rego, note) values (me.id, 'car_registered', v_key, c.rego);
     end if;
-    update public.cars set stock_no = v_stock, new_or_used = coalesce(p_new_or_used, new_or_used), make = trim(p_make),
-      colour = p_colour, body_type = p_body_type, yard_id = p_yard, slot = p_slot, changed_at = now()
+    update public.cars set registered = registered or coalesce(p_registered, false), stock_no = v_stock,
+      new_or_used = coalesce(p_new_or_used, new_or_used), make = trim(p_make), colour = p_colour,
+      body_type = p_body_type, yard_id = p_yard, slot = p_slot, changed_at = now()
     where rego = v_key;
   exception when unique_violation then
     get stacked diagnostics v_constraint = constraint_name;
@@ -417,7 +477,7 @@ declare
   c public.cars;
   v_note text;
 begin
-  if me.role not in ('sales', 'team_manager', 'manager', 'gm', 'admin') then
+  if not private.sets_car_flags(me.role) then
     raise exception 'Only sales and managers can change Sold or Unavailable.' using errcode = '42501';
   end if;
   if p_flag is null or p_flag not in ('sold', 'unavailable') or p_on is null then
@@ -437,7 +497,8 @@ begin
 end $$;
 
 -- Owner's answer 3: anyone signed in marks a sold car picked up. It leaves the yard (its bay is freed) and the row
--- stays, so the Cars page can show it for 30 days. Nothing deletes it.
+-- stays, so the Cars page can show it for 30 days. Nothing deletes it. Not while it has a job that isn't done or
+-- cancelled.
 create function public.mark_picked_up(p_rego text) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -447,6 +508,10 @@ begin
   if me.role not in ('groomer', 'sales', 'team_manager', 'manager', 'gm', 'admin') then perform private.deny(); end if;
   c := private.board_car(upper(trim(p_rego)));
   if c.sold_at is null then raise exception 'Only a sold car can be picked up.'; end if;
+  -- A picked-up car is never on the board again, so a job left on it would never be done.
+  if exists (select 1 from public.tasks where rego = c.rego and status not in ('done', 'cancelled')) then
+    raise exception '% still has a job waiting. Finish or remove it first.', private.car_label(c.rego, c.registered);
+  end if;
   update public.cars set picked_up_at = now(), yard_id = null, slot = null, changed_at = now() where rego = c.rego;
   insert into public.task_log (staff_id, action, rego) values (me.id, 'car_picked_up', c.rego);
 end $$;
@@ -500,8 +565,8 @@ begin
 end $$;
 
 -- The latest save_car (20261221000100_teams.sql), same signature and refusals, for an app from before this release:
--- the colour must be in the list, Changed is kept, a picked-up car is only brought back by adding it again (as
--- add_car does), and the bay checks are the shared helper's.
+-- the colour must be in the list, Changed is kept, a picked-up car is only brought back by adding it again, and only
+-- a registered one, with add_car's rule for Sold and Unavailable, and the bay checks are the shared helper's.
 create or replace function public.save_car(p_rego text, p_make text, p_colour text, p_yard text default null,
   p_slot text default null, p_is_new boolean default false, p_note text default null, p_body_type text default 'keep')
 returns void
@@ -522,10 +587,14 @@ begin
   select * into c from public.cars where rego = v_rego for update;
   if c.picked_up_at is not null then
     if not p_is_new then raise exception '% has been picked up.', private.car_label(c.rego, c.registered); end if;
+    -- An old app adds only registered cars, so a picked-up stock car with this key is another car.
+    if not c.registered then raise exception 'Rego already exists'; end if;
     begin
       update public.cars set make = trim(p_make), colour = p_colour, yard_id = p_yard, slot = p_slot,
         body_type = case when p_body_type = 'keep' then body_type else p_body_type end,
-        status = 'needs_groom', sold_at = null, unavailable = false, picked_up_at = null, changed_at = now()
+        status = 'needs_groom', picked_up_at = null, changed_at = now(),
+        sold_at = case when private.sets_car_flags(me.role) then null else sold_at end,
+        unavailable = unavailable and not private.sets_car_flags(me.role)
       where rego = v_rego;
     exception when unique_violation then
       raise exception 'Slot % was just taken. Pick another bay.', p_slot;
@@ -582,7 +651,7 @@ end $$;
 
 -- 10. Colours, columns and the newest notes. ------------------------------------------------------------------------
 -- Anyone signed in adds a colour, with the closest paint. The name is NFKC-normalised, trimmed, its runs of spaces
--- made one and its first letter a capital; letters (macrons too), spaces and hyphens only, 2 to 20 of them, so no
+-- made one and its first letter a capital; A to Z, the macron vowels, spaces and hyphens only, 2 to 20 of them, so no
 -- hidden character gets in. A name already in the list (any capitals) returns that name and adds nothing. At most 5
 -- new colours a person in 24 hours (counted from their colour_added rows) and 80 added colours in all, since there are
 -- no permissions on it. Returns the name stored.
@@ -591,10 +660,15 @@ language plpgsql security definer set search_path = '' as $$
 declare
   me public.staff := private.caller();
   v text := regexp_replace(trim(normalize(coalesce(p_name, ''), NFKC)), ' {2,}', ' ', 'g');
+  v_macrons constant text := chr(256) || chr(274) || chr(298) || chr(332) || chr(362) || chr(257) || chr(275)
+    || chr(299) || chr(333) || chr(363);
   v_found text;
 begin
   if me.role not in ('groomer', 'sales', 'team_manager', 'manager', 'gm', 'admin') then perform private.deny(); end if;
-  if length(v) not between 2 and 20 or v !~ U&'^[[:alpha:]][[:alpha:]\0300-\036F -]+$' then
+  -- The bay names' letters (20261216000000_bay_names.sql): A to Z and the ten macron vowels, nothing else that
+  -- looks like a letter.
+  if length(v) not between 2 and 20
+     or v !~ ('^[A-Za-z' || v_macrons || '][A-Za-z' || v_macrons || ' -]+$') then
     raise exception 'Colour names use letters, spaces and hyphens, 2 to 20 of them.' using errcode = '22023';
   end if;
   v := upper(left(v, 1)) || substr(v, 2);
