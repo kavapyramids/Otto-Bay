@@ -259,7 +259,8 @@ select is(pg_temp.car('P36S01'), 'p36-yard/A1-3 needs_groom', 'after Service the
 
 select is(pg_temp.keep('s2', pg_temp.send(6, 'Service', 'P36S02', 'service', p_work => 'Oil')), 'ok', 'another Service job');
 select is(pg_temp.keep('s2-groom', pg_temp.send(6, 'Groom car', 'P36S02')), 'ok', 'with a Groom');
-select is((select status_before::text from public.tasks where id = pg_temp.j('s2-groom')), 'needs_service', 'the Groom remembers Needs service');
+select is((select status_before::text from public.tasks where id = pg_temp.j('s2-groom')), 'ready',
+  'the Groom puts back what the Service does (Ready), not the Needs service the Service made');
 select is(pg_temp.cancel(6, 's2'), 'ok', 'the Service job is cancelled');
 select is(pg_temp.car('P36S02'), 'p36-yard/A1-4 needs_groom', 'an open Groom job leaves the car Needs groom');
 select is(pg_temp.keep('s3', pg_temp.send(6, 'Service', 'P36S02', 'service', p_work => 'Oil')), 'ok', 'Service again');
