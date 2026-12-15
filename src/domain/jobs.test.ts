@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { YARDS } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend } from './jobs.ts'
+import { checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend, sendEffect } from './jobs.ts'
 import type { Car, Task } from './types.ts'
 
 const car = (over: Partial<Car> = {}): Car => ({ rego: 'KPZ482', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'ready', ...over })
@@ -145,5 +145,22 @@ describe('moveTargets: where a finished Move car job puts each car', () => {
     ])
     expect(moveTargets({ ...move, flagged: true }, cars, YARDS, null, null)).toEqual([])
     expect(moveTargets({ ...move, type: 'Move to storage yard' }, cars, YARDS, null, null)).toEqual([])
+  })
+})
+
+describe('sendEffect: the line under the Car box', () => {
+  const withStatus = (status: Car['status']): Car => ({ rego: 'KPZ482', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status })
+  it('says a Ready car becomes Needs groom, and a Needs groom car stays', () => {
+    expect(sendEffect('Groom car', withStatus('ready'))).toContain('becomes Needs groom when this is sent')
+    expect(sendEffect('Groom car', withStatus('needs_groom'))).toContain('is Needs groom already')
+  })
+  it('says Service changes the status and Fill tank, Move car and Other do not', () => {
+    expect(sendEffect('Service', withStatus('ready'))).toContain('becomes Needs service')
+    expect(sendEffect('Fill tank', withStatus('ready'))).toContain('does not change the status')
+    expect(sendEffect('Move car', withStatus('ready'))).toContain('On the move')
+    expect(sendEffect('Other', undefined)).toContain('do not change')
+  })
+  it('promises nothing for a car that is not on the list', () => {
+    expect(sendEffect('Groom car', undefined)).toBe('No status will change.')
   })
 })

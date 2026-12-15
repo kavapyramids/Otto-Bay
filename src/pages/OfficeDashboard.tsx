@@ -146,7 +146,7 @@ export default function OfficeDashboard() {
         const first = place === 0 ? (busy ? `It's next in ${name}'s queue.` : "It's up now.") : `It's number ${place + 1} in ${name}'s queue.`
         return `Sent to ${name}. ${first}`
       })
-      say(booked ?? msg ?? 'Sent to Any groomer. Any groomer can take it.')
+      say(booked ?? msg ?? (draft.team === 'service' ? 'Sent to the Service team. Anyone on the team can take it.' : 'Sent to Any groomer. Any groomer can take it.'))
     }
     setPanel(null)
     return true
@@ -432,10 +432,10 @@ export default function OfficeDashboard() {
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>
           {editing ? (
             // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
-            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} busy={busy} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
+            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} yards={state.yards} editing={editing} busy={busy} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
           ) : (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} askFor={(id, day) => lockQuestion(state.staff, state.tasks, id, day, now)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
+            <TaskForm key={prefill ?? ''} askFor={(id, day) => lockQuestion(state.staff, state.tasks, id, day, now)} staff={state.staff} tasks={state.tasks} cars={state.cars} yards={state.yards} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
           )}
         </Drawer>
       ) : null}

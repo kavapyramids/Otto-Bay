@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
-import { CARS, STAFF } from '../data/seed.ts'
+import { CARS, STAFF, YARDS } from '../data/seed.ts'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { addDays } from '../domain/calendar.ts'
 import { yardAt } from '../lib/time.ts'
@@ -25,7 +25,7 @@ function setup(isBusy: boolean) {
 describe('TaskForm one-job lock prompt', () => {
   it('sends straight away when Eyad is free', async () => {
     const { onSubmit, user } = setup(false)
-    await user.type(screen.getByLabelText('Rego'), 'gba101')
+    await user.type(screen.getByLabelText('Car'), 'gba101')
     await user.click(screen.getByRole('button', { name: 'Send to Eyad' }))
     expect(screen.queryByText(LOCK)).toBeNull()
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'Groom car', rego: 'GBA101', priority: null, assignedTo: 'eyad' }), undefined)
@@ -56,10 +56,10 @@ describe('TaskForm edit mode', () => {
     render(<TaskForm askFor={() => LOCK} {...common} onSubmit={onSubmit} editing={task} onCancel={() => {}} />)
     const user = userEvent.setup()
     expect(screen.getByRole('heading', { name: 'Change this job' })).toBeTruthy()
-    expect((screen.getByLabelText('Job') as HTMLSelectElement).disabled).toBe(true)
-    expect((screen.getByLabelText('Rego') as HTMLInputElement).value).toBe('GBA202')
+    expect((screen.getByRole('button', { name: 'Airport pickup' }) as HTMLButtonElement).disabled).toBe(true)
+    expect((screen.getByLabelText('Car') as HTMLInputElement).value).toBe('GBA202')
     expect((screen.getByLabelText('Time') as HTMLInputElement).value).toBe('15:30')
-    await user.selectOptions(screen.getByLabelText('Priority'), 'high')
+    await user.click(within(screen.getByRole('group', { name: 'Priority' })).getByRole('button', { name: 'High' }))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(screen.queryByText(LOCK)).toBeNull()
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'Airport pickup', details: 'Flight at 4', rego: 'GBA202', priority: 'high' }), undefined)
@@ -113,6 +113,7 @@ describe('TaskForm "For" list', () => {
       'Any groomerFirst free groomer takes it',
       'EyadFree',
       'CharlieFree',
+      'Service teamFirst free person on the team takes it',
     ])
     expect((radio(/^Any groomer/) as HTMLInputElement).checked).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
@@ -318,5 +319,79 @@ describe('TaskForm booked day (Phase 14)', () => {
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '23:59' } })
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ scheduledFor: today, startBy: yardAt(today, '23:59'), doneBy: null }), undefined)
+  })
+})
+
+describe('TaskForm job types (Phase 36)', () => {
+  const sendable = () => {
+    const onSubmit = vi.fn(async () => true)
+    render(<TaskForm askFor={() => null} {...common} yards={YARDS} assignedTo={null} onSubmit={onSubmit} />)
+    return { onSubmit, user: userEvent.setup() }
+  }
+  const job = (name: string) => screen.getByRole('button', { name })
+
+  it('has the five job buttons with Groom pressed to begin with', () => {
+    sendable()
+    const names = within(screen.getByRole('group', { name: 'Job' })).getAllByRole('button').map((b) => b.textContent)
+    expect(names).toEqual(['Groom', 'Fill tank', 'Move car', 'Service', 'Other'])
+    expect(job('Groom').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('Groom with "Fill the tank too" sends the fuel; without it sends none', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Groom car', fuel: null, team: 'groomers' }), undefined)
+    await user.click(screen.getByLabelText('Fill the tank too'))
+    await user.click(within(screen.getByRole('group', { name: 'How much fuel' })).getByRole('button', { name: 'Full' }))
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ fuel: 'full' }), undefined)
+  })
+
+  it('Fill tank sends Half or Full', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Fill tank'))
+    await user.click(within(screen.getByRole('group', { name: 'How much fuel' })).getByRole('button', { name: 'Half' }))
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Fill tank', fuel: 'half' }), undefined)
+  })
+
+  it('Service asks what needs work and goes to the Service team with no named person', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Service'))
+    expect(screen.getByText('Service jobs usually go to the Service team.')).toBeTruthy()
+    await user.click(screen.getByRole('radio', { name: /^Service team/ }))
+    await user.type(screen.getByLabelText('What needs work'), 'Replace wiper blades')
+    await user.click(screen.getByRole('button', { name: 'Send to Service team' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Service', team: 'service', assignedTo: null, work: 'Replace wiper blades' }), undefined)
+  })
+
+  it('Move car sends the yard, or Another place with its words, and an optional car to bring back', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Move car'))
+    await user.type(screen.getByLabelText('Car'), 'GBA101')
+    await user.selectOptions(screen.getByLabelText('To'), YARDS[0].id)
+    await user.click(screen.getByRole('button', { name: 'Add a car to bring back' }))
+    await user.type(screen.getAllByLabelText('Car')[1], 'gba202')
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Move car', rego: 'GBA101', moveToYard: YARDS[0].id, moveToPlace: null, backRego: 'GBA202' }), undefined)
+    await user.click(screen.getByRole('button', { name: 'Remove' }))
+    await user.selectOptions(screen.getByLabelText('To'), 'other')
+    await user.type(screen.getByLabelText('Where'), 'the panel shop')
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ moveToYard: null, moveToPlace: 'the panel shop', backRego: null }), undefined)
+  })
+
+  it('shows the found car and what sending does to its status; Now saves no time', async () => {
+    const { onSubmit, user } = sendable()
+    await user.type(screen.getByLabelText('Car'), CARS[0].rego)
+    expect(screen.getByText(/when this is sent|already, so its status stays/)).toBeTruthy()
+    expect(job('Now').getAttribute('aria-pressed')).toBe('true')
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ startBy: null, doneBy: null }), undefined)
+  })
+
+  it('shows the form error the store gave, as it is', () => {
+    render(<TaskForm askFor={() => null} {...common} onSubmit={async () => false} error="GBA101 already has a Groom job waiting." />)
+    expect(screen.getByRole('alert').textContent).toBe('GBA101 already has a Groom job waiting.')
   })
 })

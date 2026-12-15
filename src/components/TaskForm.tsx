@@ -1,19 +1,26 @@
 import { format } from 'date-fns'
-import { useRef, useState, type FormEvent } from 'react'
+import { useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
 import { staffName } from '../domain/permissions.ts'
 import type { LockChoice } from '../domain/queue.ts'
-import { TASK_TYPES, type Car, type Priority, type Staff, type Task, type TaskType } from '../domain/types.ts'
+import { sendEffect } from '../domain/jobs.ts'
+import type { Car, Fuel, Priority, Staff, Task, TaskType, Yard } from '../domain/types.ts'
 import { boardLanes, staffKind } from '../lib/lanes.ts'
 import StatusDot from './StatusDot.tsx'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem, lastBookableDay } from '../domain/calendar.ts'
 import { nextAt, yardAt, yardClock } from '../lib/time.ts'
 import { BTN, BTN_MAIN, BTN_QUIET } from './buttons.ts'
-import PriorityChip from './PriorityChip.tsx'
+import { Wrench } from 'lucide-react'
+import CarField, { EffectLine } from './CarField.tsx'
+import JobTypeButtons from './JobTypeButtons.tsx'
+import MoveCarFields, { OTHER, type MoveFieldsState } from './MoveCarFields.tsx'
+import PriorityButtons from './PriorityButtons.tsx'
+import { segment } from './buttons.ts'
+import { tidyRego } from '../lib/search.ts'
 
-/** Phase 36: the job types this form can fill in (the new Send a job screen takes the others). Changing a job shows its own type. */
-const FORM_TYPES = TASK_TYPES.filter((t) => t === 'Groom car' || t === 'Other')
+/** The For choice that is the whole Service team (a Service team job has no named person). */
+const SERVICE = 'service-team'
 
 interface TaskFormProps {
   /** The question to ask before sending to the picked groomer (see lockQuestion), or null to send straight away. */
@@ -23,6 +30,8 @@ interface TaskFormProps {
   /** The jobs on the board, for each groomer's status and how many are waiting for them. */
   tasks: Task[]
   cars: Car[]
+  /** The yards, for where a car is now and where a Move car job goes. */
+  yards?: Yard[]
   /** Resolves true when the store took it, so the form can clear. */
   onSubmit: (draft: TaskDraft, choice?: LockChoice) => Promise<boolean>
   /** Edit mode: the queued task being changed. Its type stays, and saving never asks the question. */
@@ -45,43 +54,122 @@ const timeOf = (iso: string | null, booked = false) => (iso ? (booked ? yardCloc
 const dayProblem = (day: string, today: string, editing?: Task): string | null =>
   !day || day === editing?.scheduledFor ? null : bookedDayProblem(day, today)
 
-function readDraft(form: HTMLFormElement, day: string, assignedTo: string | null, editing?: Task): TaskDraft {
-  const f = new FormData(form)
-  const rego = String(f.get('rego') ?? '').trim().toUpperCase()
-  const time = String(f.get('time') ?? '')
-  const byDone = f.get('timeKind') === 'doneBy'
+/** What the form holds that is not a plain text box: the job's own fields. */
+interface JobState {
+  type: TaskType
+  fuel: Fuel | ''
+  /** Groom only: "Fill the tank too". */
+  tick: boolean
+  work: string
+  move: MoveFieldsState
+}
+
+const whereOf = (yard: string | null | undefined, place: string | null | undefined) => (yard ? { to: yard, place: '' } : place ? { to: OTHER, place } : { to: '', place: '' })
+
+const jobOf = (t?: Task): JobState => ({
+  type: t?.type ?? 'Groom car',
+  fuel: t?.fuel ?? '',
+  tick: t?.type === 'Groom car' && !!t.fuel,
+  work: t?.work ?? '',
+  move: { to: whereOf(t?.moveToYard, t?.moveToPlace), back: !!t?.backRego, backRego: t?.backRego ?? '', backTo: whereOf(t?.backToYard, t?.backToPlace) },
+})
+
+/** The job's own fields for the store: only the ones this type uses (the store cleans and checks them again). */
+function jobFields(j: JobState): Pick<TaskDraft, 'fuel' | 'work' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'> {
+  const yard = (w: { to: string }) => (w.to && w.to !== OTHER ? w.to : null)
+  const place = (w: { to: string; place: string }) => (w.to === OTHER ? w.place.trim() || null : null)
+  const move = j.type === 'Move car'
+  const back = move && j.move.back && tidyRego(j.move.backRego)
+  return {
+    fuel: j.type === 'Fill tank' || (j.type === 'Groom car' && j.tick) ? j.fuel || null : null,
+    work: j.type === 'Service' ? j.work.trim() || null : null,
+    moveToYard: move ? yard(j.move.to) : null,
+    moveToPlace: move ? place(j.move.to) : null,
+    backRego: back || null,
+    backToYard: back ? yard(j.move.backTo) : null,
+    backToPlace: back ? place(j.move.backTo) : null,
+  }
+}
+
+interface Entered {
+  job: JobState
+  rego: string
+  details: string
+  priority: Priority | ''
+  day: string
+  kind: 'startBy' | 'doneBy'
+  time: string
+  forId: string | null
+}
+
+function readDraft(e: Entered, editing?: Task): TaskDraft {
+  const rego = tidyRego(e.rego)
+  const byDone = e.kind === 'doneBy'
   // A picked day is sent as picked (today is simply live); the database and the demo decide what has passed.
-  const scheduledFor = day || null
+  const scheduledFor = e.day || null
   const oldDay = editing?.scheduledFor ?? null
   // Edit mode shows one time: Start by if there is one, else Done by. Left untouched, it keeps its exact stored
   // value (an overdue job stays overdue), and a Done by the form doesn't show is kept as it was.
   const shownKind = editing?.startBy ? 'startBy' : 'doneBy'
   const shown = editing?.startBy ?? editing?.doneBy ?? null
-  const untouched = editing !== undefined && scheduledFor === oldDay && (byDone ? 'doneBy' : 'startBy') === shownKind && time === timeOf(shown, oldDay !== null)
+  const untouched = editing !== undefined && scheduledFor === oldDay && e.kind === shownKind && e.time === timeOf(shown, oldDay !== null)
   // A booked day puts the time on that day at the yard. With no day, a time already gone today means tomorrow (00:30 typed at 11pm).
   const at = (hhmm: string) => (scheduledFor ? yardAt(scheduledFor, hhmm) : nextAt(hhmm, new Date()))
-  const when = untouched ? shown : time ? at(time) : null
+  // "Now" (no time) saves no time at all.
+  const when = untouched ? shown : e.time ? at(e.time) : null
   // A Done by the form doesn't show moves with the job when its day changes, at the same clock time.
   const hiddenDoneBy = editing?.startBy && editing.doneBy ? (scheduledFor === oldDay ? editing.doneBy : at(timeOf(editing.doneBy, oldDay !== null))) : null
+  const service = e.forId === SERVICE
   return {
-    type: editing?.type ?? (String(f.get('type')) as TaskType),
-    details: String(f.get('details') ?? '').trim(),
+    type: editing?.type ?? e.job.type,
+    details: e.details.trim(),
     rego: rego || null,
-    priority: (String(f.get('priority')) || null) as Priority | null,
+    priority: e.priority || null,
     startBy: byDone ? null : when,
     doneBy: byDone ? when : hiddenDoneBy,
-    assignedTo,
+    assignedTo: service ? null : e.forId,
+    team: service ? 'service' : 'groomers',
     scheduledFor,
+    ...jobFields(editing ? { ...e.job, type: editing.type } : e.job),
   }
 }
 
-/** The office's task form: a new task (asking `ask` first when there is one), or edit mode for a queued task. */
-export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing, onCancel, defaultRego, assignedTo = null, error, busy = false }: TaskFormProps) {
-  const formRef = useRef<HTMLFormElement>(null)
+/** Half or Full, one pressed. */
+function FuelButtons({ label, value, onPick }: { label: string; value: Fuel | ''; onPick: (f: Fuel) => void }) {
+  return (
+    <div role="group" aria-label={label} className="flex max-w-60 overflow-hidden rounded-sm border border-line">
+      {(['half', 'full'] as const).map((f) => (
+        <button key={f} type="button" aria-pressed={value === f} onClick={() => onPick(f)} className={`${segment(value === f)} flex-1 px-3`}>
+          {f === 'half' ? 'Half' : 'Full'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The office's Send a job form: a new job (asking `ask` first when there is one), or edit mode for a queued job. */
+export default function TaskForm(props: TaskFormProps) {
+  // A sent job starts the form again from empty: a fresh mount is the whole reset.
+  const [round, setRound] = useState(0)
+  const { onSubmit, editing } = props
+  const submit = async (draft: TaskDraft, choice?: LockChoice) => {
+    const ok = await onSubmit(draft, choice)
+    if (ok && !editing) setRound((n) => n + 1)
+    return ok
+  }
+  return <TaskFormBody key={round} {...props} onSubmit={submit} />
+}
+
+function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editing, onCancel, defaultRego, assignedTo = null, error, busy = false }: TaskFormProps) {
   const [asking, setAsking] = useState(false)
-  const [forId, setForId] = useState<string | null>(editing ? editing.assignedTo : assignedTo)
+  const [forId, setForId] = useState<string | null>(editing ? (editing.team === 'service' ? SERVICE : editing.assignedTo) : assignedTo)
+  const [job, setJob] = useState<JobState>(() => jobOf(editing))
+  const [rego, setRego] = useState(editing?.rego ?? defaultRego ?? '')
+  const [details, setDetails] = useState(editing?.details ?? '')
   const [day, setDay] = useState(editing?.scheduledFor ?? '')
   const [priority, setPriority] = useState<Priority | ''>(editing?.priority ?? '')
+  const [kind, setKind] = useState<'startBy' | 'doneBy'>(editing ? (editing.startBy ? 'startBy' : 'doneBy') : 'startBy')
+  const [time, setTime] = useState(timeOf(editing?.startBy ?? editing?.doneBy ?? null, editing?.scheduledFor != null))
   // The limits are read when the form opens (ponytail: a form left open past yard midnight keeps yesterday's limit).
   const [{ today, last }] = useState(() => {
     const today = yardDate(new Date())
@@ -90,29 +178,31 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
   const problem = dayProblem(day, today, editing)
   const future = day > today && !problem
   const dayWords = future ? format(new Date(`${day}T00:00:00`), 'EEEE d MMMM') : ''
-  const ask = askFor(forId, future ? day : null)
+  const service = forId === SERVICE
+  const ask = service ? null : askFor(forId, future ? day : null)
   // The picker only offers groomers, so no viewer is needed: an admin here would be Office.
-  const forName = staffName(staff, forId, 'Any groomer', null)
-  // Any groomer first, then each active groomer with their status word and how many are waiting for them.
+  const forName = service ? 'Service team' : staffName(staff, forId, 'Any groomer', null)
+  // Any groomer first, then each active groomer with their status word and how many are waiting for them, then the Service team.
   const lanes = boardLanes(staff, tasks)
   const options = [
-    { id: null, name: 'Any groomer', kind: null, waiting: 0, status: 'First free groomer takes it' },
+    { id: null as string | null, name: 'Any groomer', kind: null, waiting: 0, status: 'First free groomer takes it' },
     ...staff
       .filter((s) => s.role === 'groomer' && s.active)
       .map((s) => {
         // A groomer who is Off shift and holds nothing has no board column, so the waiting count is 0.
         const waiting = lanes.find((l) => l.id === s.id)?.queued.length ?? 0
-        return { id: s.id, name: s.name, kind: staffKind(s, tasks), waiting, status: '' }
+        return { id: s.id as string | null, name: s.name, kind: staffKind(s, tasks), waiting, status: '' }
       }),
+    { id: SERVICE as string | null, name: 'Service team', kind: null, waiting: 0, status: 'First free person on the team takes it' },
   ]
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
+  const type = editing?.type ?? job.type
+  const car = cars.find((c) => c.rego === tidyRego(rego))
+  const setJobPart = (part: Partial<JobState>) => setJob((j) => ({ ...j, ...part }))
+  const entered = (): Entered => ({ job, rego, details, priority, day, kind, time, forId })
 
   async function send(choice?: LockChoice) {
-    const form = formRef.current!
-    if ((await onSubmit(readDraft(form, day, forId, editing), choice)) && !editing) {
-      form.reset()
-      setDay('')
-    }
+    await onSubmit(readDraft(entered(), editing), choice)
     setAsking(false)
   }
 
@@ -124,19 +214,11 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
   }
 
   return (
-    <form ref={formRef} onSubmit={submit} aria-labelledby={headingId} className="space-y-4">
+    <form onSubmit={submit} aria-labelledby={headingId} className="space-y-4">
       <h2 id={headingId} className="font-display text-2xl font-bold">
         {editing ? 'Change this job' : 'Send a job'}
       </h2>
-      <div className="grid gap-3">
-        <label className="grid gap-1">
-          <span className="label">Job</span>
-          <select name="type" required defaultValue={editing?.type} disabled={editing !== undefined}>
-            {(editing ? [editing.type] : FORM_TYPES).map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-        </label>
+      <div className="grid gap-4">
         <fieldset role="radiogroup" className="grid gap-1.5">
           <legend className="label mb-1">For</legend>
           {options.map((o) => (
@@ -149,31 +231,43 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
               <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 text-right text-[13px] text-ink-muted">
                 {/* The word and the count are one text run, so a wrapped line never starts with a comma and a screen reader hears "Busy, 2 waiting". */}
                 {o.kind ? <StatusDot kind={o.kind} className="text-[13px]">{o.waiting > 0 ? `, ${o.waiting} waiting` : undefined}</StatusDot> : o.status}
+                {o.id === SERVICE && <Wrench className="size-4" aria-hidden />}
               </span>
             </label>
           ))}
         </fieldset>
-        <label className="grid gap-1">
-          <span className="label">Rego</span>
-          <input name="rego" defaultValue={editing?.rego ?? defaultRego ?? ''} autoFocus={editing !== undefined} list={`${headingId}-cars`} placeholder="Pick or type" pattern="[A-Za-z0-9]{1,8}" className="font-mono uppercase placeholder:font-sans placeholder:normal-case" />
-        </label>
-        <label className="grid gap-1">
-          <span className="label">Details</span>
-          <input name="details" defaultValue={editing?.details} placeholder="e.g. customer picking up at 3pm" maxLength={200} />
-        </label>
+        {type === 'Service' && !service && <p className="-mt-2 text-sm text-ink-muted">Service jobs usually go to the Service team.</p>}
         <div className="grid gap-1">
-          <div className="flex items-center gap-2">
-            <label htmlFor={`${headingId}-priority`} className="label">
-              Priority
+          <span className="label">Job</span>
+          <JobTypeButtons value={type} onPick={(t) => setJobPart({ type: t })} only={editing !== undefined} />
+        </div>
+        <CarField id="car" label="Car" value={rego} onChange={setRego} cars={cars} yards={yards} autoFocus={editing !== undefined} readOnly={editing !== undefined && (type === 'Groom car' || type === 'Service')} unlisted={type === 'Move car' ? '' : 'It can still be sent, and no status will change.'} />
+        {(car || type !== 'Move car') && <EffectLine text={sendEffect(type, car)} />}
+        {type === 'Groom car' && (
+          <div className="grid gap-2">
+            <label className="flex min-h-11 w-fit cursor-pointer items-center gap-2.5">
+              <input type="checkbox" checked={job.tick} onChange={(e) => setJobPart({ tick: e.target.checked, fuel: e.target.checked ? job.fuel || 'half' : job.fuel })} className="size-[18px] accent-brand" />
+              Fill the tank too
             </label>
-            <PriorityChip priority={priority || null} />
+            {job.tick && <FuelButtons label="How much fuel" value={job.fuel} onPick={(fuel) => setJobPart({ fuel })} />}
           </div>
-          <select id={`${headingId}-priority`} name="priority" value={priority} onChange={(e) => setPriority(e.target.value as Priority | '')}>
-            <option value="">Not set (Medium)</option>
-            <option value="high">High</option>
-            <option value="medium">Medium</option>
-            <option value="low">Low</option>
-          </select>
+        )}
+        {type === 'Fill tank' && (
+          <div className="grid gap-1">
+            <span className="label">How much</span>
+            <FuelButtons label="How much fuel" value={job.fuel} onPick={(fuel) => setJobPart({ fuel })} />
+          </div>
+        )}
+        {type === 'Service' && (
+          <label className="grid gap-1">
+            <span className="label">What needs work</span>
+            <textarea value={job.work} maxLength={200} rows={3} placeholder="e.g. check engine light is on" onChange={(e) => setJobPart({ work: e.target.value })} />
+          </label>
+        )}
+        {type === 'Move car' && <MoveCarFields id="move" state={job.move} onChange={(move) => setJobPart({ move })} car={car} cars={cars} yards={yards} />}
+        <div className="grid gap-1">
+          <span className="label">Priority</span>
+          <PriorityButtons label="Priority" value={priority || 'medium'} onPick={setPriority} />
         </div>
         <div className="grid gap-1">
           <label className="grid gap-1">
@@ -197,21 +291,22 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
         <fieldset className="grid gap-1">
           <legend className="label mb-1">{future ? `Time on ${dayWords}` : 'Time today'}</legend>
           <div className="flex gap-2">
-            <select name="timeKind" aria-label="Time kind" defaultValue={editing?.startBy ? 'startBy' : 'doneBy'}>
-              <option value="doneBy">Done by</option>
+            <select aria-label="Time kind" value={kind} onChange={(e) => setKind(e.target.value as 'startBy' | 'doneBy')}>
               <option value="startBy">Start by</option>
+              <option value="doneBy">Done by</option>
             </select>
-            <input type="time" name="time" aria-label="Time" defaultValue={timeOf(editing?.startBy ?? editing?.doneBy ?? null, editing?.scheduledFor != null)} className="min-w-0 flex-1 font-mono" />
+            <input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} className="min-w-0 flex-1 font-mono" />
+            {/* Now is no time at all: nothing is saved, and the job is up as soon as it is sent. */}
+            <button type="button" aria-pressed={time === ''} onClick={() => setTime('')} className={`${segment(time === '', true)} px-3`}>
+              Now
+            </button>
           </div>
         </fieldset>
+        <label className="grid gap-1">
+          <span className="label">Details</span>
+          <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder="e.g. customer picking up at 3pm" maxLength={200} />
+        </label>
       </div>
-      <datalist id={`${headingId}-cars`}>
-        {cars.map((c) => (
-          <option key={c.rego} value={c.rego}>
-            {c.colour} {c.make}
-          </option>
-        ))}
-      </datalist>
 
       {error && (
         <p role="alert" className="text-sm text-alert">

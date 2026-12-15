@@ -1,4 +1,4 @@
-import { carLabel } from './cars.ts'
+import { carLabel, STATUS_LABEL } from './cars.ts'
 import type { Car, CarStatus, Fuel, JobTeam, Task, TaskType, Yard } from './types.ts'
 
 /**
@@ -135,4 +135,19 @@ export function moveTargets(task: Task, cars: Car[], yards: Yard[], slot: string
   }
   const first = one(task.rego, task.moveToYard, task.moveToPlace, slot)
   return task.backRego ? [first, one(task.backRego, task.backToYard, task.backToPlace, backSlot)] : [first]
+}
+
+/**
+ * The line under the Car box on Send a job: what sending, doing and finishing this job does to the car's status. The
+ * words say the same as statusOnSend, statusOnFinish and the shown statuses, and never promise a change that isn't made.
+ */
+export function sendEffect(type: TaskType, car: Car | undefined): string {
+  const name = car ? carLabel(car) : 'The car'
+  if (type === 'Fill tank') return 'Fill tank does not change the status. The car shows Being filled while the job is under way.'
+  if (type === 'Other') return "Other jobs do not change the car's status."
+  if (!car) return 'No status will change.'
+  if (type === 'Move car') return 'The car shows On the move while the job is under way. Its status does not change.'
+  if (type === 'Service') return `${name} becomes Needs service when this is sent, Being serviced while it is under way, and Needs groom when it is finished.`
+  if (car.status === 'ready') return `${name} becomes Needs groom when this is sent, and Ready when the job is finished.`
+  return `${name} is ${STATUS_LABEL[car.status]} already, so its status stays. It becomes Ready when the groom is finished.`
 }
