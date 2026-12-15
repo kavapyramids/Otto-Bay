@@ -23,7 +23,7 @@ function open(url: string, resetPin: Auth['resetPin'], kind: Auth['kind'] = 'pin
     signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {},
     resetPin,
     askCode: async () => 'sent',
-    codeSignIn: async () => {},
+    codeSignIn: async () => {}, askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '',
     signOut: async () => {},
   }
   const backend: Backend = { source: kind === 'pin' ? 'supabase' : 'demo', store: {} as DataStore, auth }

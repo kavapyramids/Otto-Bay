@@ -34,6 +34,7 @@ function signedOut(
     changePin: async () => {},
     resetPin: async () => {},
     ...(over.code ?? { askCode: async () => 'sent', codeSignIn: async () => {} }),
+    askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '',
     signOut: async () => {},
   }
   return { source: 'supabase', store: {} as DataStore, auth }
