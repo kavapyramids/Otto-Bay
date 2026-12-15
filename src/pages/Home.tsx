@@ -9,7 +9,7 @@ import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
 import { readSignInWay, saveSignInWay, type SignInWay } from '../lib/signInWay.ts'
-import { roleLabel } from '../lib/staffGroups.ts'
+import { ROLE_NAME } from '../lib/status.ts'
 import { safeReturnPath } from '../lib/returnPath.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
@@ -465,7 +465,7 @@ function PickPerson({ onSignIn }: { onSignIn: () => void }) {
                   className="w-full rounded-md border border-line bg-surface p-4 text-left hover:border-ink"
                 >
                   <span className="block font-display text-xl font-semibold">{p.name}</span>
-                  <span className="text-sm text-ink-muted">{roleLabel(p)}</span>
+                  <span className="text-sm text-ink-muted">{ROLE_NAME[p.role]}</span>
                 </button>
               </li>
             ))}
