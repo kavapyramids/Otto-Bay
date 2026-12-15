@@ -343,7 +343,7 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     const sheet = await manage('Rosie')
     const buttons = within(sheet).getAllByRole('button').filter((b) => b.getAttribute('aria-label') !== 'Close')
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Change Rosie', "Reset Rosie's PIN", "Reset Rosie's password", "Unlock Rosie's sign-in", 'Turn off Rosie'])
-    expect(within(sheet).getByText('Clears their PIN so they can choose a new one.')).toBeTruthy()
+    expect(within(sheet).getByText('They choose a new PIN.')).toBeTruthy()
     expect(within(sheet).getByText("They can't sign in until they're turned back on.")).toBeTruthy()
     expect(buttons.at(-1)!.classList).toContain('text-alert')
   })

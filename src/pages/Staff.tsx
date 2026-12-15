@@ -586,7 +586,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                         onClick={askResetPin}
                         aria-label={setUpKnown ? `Reset ${person.name}'s PIN` : `Reset ${person.name}'s PIN: can't tell yet whether they are set up`}
                       >
-                        <ActionBody label="Reset PIN" help="Clears their PIN so they can choose a new one." />
+                        <ActionBody label="Reset PIN" help="They choose a new PIN." />
                       </button>
                       <button
                         type="button"
@@ -603,11 +603,11 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                   )}
                   {emailsReady && !email && (
                     <p className="text-sm text-ink-muted">
-                      No work email, so Forgot your password? can't reach them.
+                      No work email, so no Forgot your password?
                     </p>
                   )}
                   <button type="button" className={ACTION} onClick={askUnlock} aria-label={`Unlock ${person.name}'s sign-in`}>
-                    <ActionBody label="Unlock sign-in" help="Clears wrong tries. Changes no PIN or password." />
+                    <ActionBody label="Unlock sign-in" help="Clears wrong tries only." />
                   </button>
                 </>
               )}
