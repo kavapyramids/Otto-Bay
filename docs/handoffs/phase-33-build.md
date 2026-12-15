@@ -97,7 +97,7 @@ Built 15 Dec 2026 on branch `phase-33` from the approved blueprint and Karlos's 
   - The alert grid, demo store moves, the activity line and the admin's alerts.
 - End-to-end: the alert grid (groomer, sales on a phone, manager), the one "GBB616 is ready" alert,
   and the car history's "Moved to ...".
-- Dev server `check.sh all` at `40bb1dd` (the code as committed; later commits are docs only): typecheck pass, lint 0 errors and 6 warnings, unit 1648 of 1648, build pass, end-to-end 270 passed and 16 skipped.
+- Dev server `check.sh all` at `f8536fe` (after the review fixes and with the status-dots work merged in): typecheck pass, lint 0 errors and 6 warnings, unit 1654 of 1654, build pass, end-to-end 274 passed and 16 skipped. pgTAP was not re-run for the review fixes: only comments changed in the migrations (the 2605-check run above stands).
 - Email: no real email was sent. send-alerts sends nothing while `RESEND_API_KEY`, `EMAIL_FROM` or
   `FEEDBACK_EMAIL_TO` is unset.
 
