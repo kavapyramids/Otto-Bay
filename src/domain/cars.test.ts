@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { STAFF } from '../data/seed.ts'
 import { STATUS_ORDER, bayCountLine, carGroups, carLabel, readyAfterFinish, shownStatus, splitCars, yardGlance } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import type { Car } from './types.ts'
 
-const who = (id: string) => STAFF.find((s) => s.id === id)!
 const car = (over: Partial<Car> = {}): Car => ({ rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yardId: 'st-david', slot: 'M1-2', status: 'needs_groom', ...over })
 
 describe('car status (handoff Phase 5, task 2)', () => {

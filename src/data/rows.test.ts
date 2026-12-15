@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCarArgs, createTaskArgs, editCarArgs, saveYardLayoutArgs, toCar, toColour, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, saveYardLayoutArgs, toCar, toColour, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
 
 describe('update_task arguments', () => {
   it('sends every field, so a cleared time or rego is cleared in the database', () => {
@@ -43,6 +43,15 @@ describe('database rows to app shapes', () => {
         edited_at: '2026-11-24T01:30:00+00:00',
         assigned_to: 'u-eyad',
         scheduled_for: null,
+        team: 'groomers' as const,
+        fuel: null,
+        work: null,
+        move_to_yard: null,
+        move_to_place: null,
+        back_rego: null,
+        back_to_yard: null,
+        back_to_place: null,
+        status_before: null,
       }),
     ).toEqual({
       id: 'a1',
@@ -62,6 +71,15 @@ describe('database rows to app shapes', () => {
       editedAt: '2026-11-24T01:30:00+00:00',
       assignedTo: 'u-eyad',
       scheduledFor: null,
+      team: 'groomers',
+      fuel: null,
+      work: null,
+      moveToYard: null,
+      moveToPlace: null,
+      backRego: null,
+      backToYard: null,
+      backToPlace: null,
+      statusBefore: null,
     })
   })
 
@@ -80,7 +98,7 @@ describe('database rows to app shapes', () => {
       active: false,
       team: 'groomers',
     })
-    const p35 = { registered: true, stock_no: null, new_or_used: null, sold_at: null, unavailable: false, picked_up_at: null, changed_at: '2026-12-22T00:00:00Z' }
+    const p35 = { away_note: null, registered: true, stock_no: null, new_or_used: null, sold_at: null, unavailable: false, picked_up_at: null, changed_at: '2026-12-22T00:00:00Z' }
     expect(toCar({ ...p35, rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'ready', body_type: 'van' })).toEqual({
       rego: 'GBA101',
       make: 'Toyota RAV4',
@@ -96,6 +114,7 @@ describe('database rows to app shapes', () => {
       unavailable: false,
       pickedUpAt: null,
       changedAt: '2026-12-22T00:00:00Z',
+      awayNote: null,
     })
     // The flags, a stock car and New or Used come through as they are stored; an old status the enum still lists reads as Needs groom.
     const stock = toCar({ ...p35, registered: false, stock_no: '40217', new_or_used: 'new', sold_at: '2026-12-20T01:00:00Z', unavailable: true, picked_up_at: '2026-12-21T01:00:00Z', rego: '40217', make: 'Toyota Yaris', colour: 'Red', yard_id: null, slot: null, status: 'sold', body_type: null })
@@ -128,19 +147,33 @@ describe('database rows to app shapes', () => {
 })
 
 describe('app shapes to function arguments', () => {
-  it('leaves out blank fields so the database defaults apply', () => {
+  const none = { p_rego: null, p_priority: null, p_start_by: null, p_done_by: null, p_choice: null, p_assigned_to: null, p_scheduled_for: null, ...{ p_team: 'groomers', p_fuel: null, p_work: null, p_move_to_yard: null, p_move_to_place: null, p_back_rego: null, p_back_to_yard: null, p_back_to_place: null } }
+
+  it('sends every argument of Phase 36 create_task, null for none (so it never reaches an old signature)', () => {
     expect(createTaskArgs({ type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null, scheduledFor: null })).toEqual({
+      ...none,
       p_type: 'Other',
       p_details: '',
     })
   })
 
-  it('passes every field that is set, plus the lock choice', () => {
+  it('passes every field that is set, plus the lock choice and the job fields', () => {
     const args = createTaskArgs(
-      { type: 'Groom car', details: 'x', rego: 'GBA101', priority: 'high', startBy: null, doneBy: '2026-11-24T02:00:00.000Z', assignedTo: null, scheduledFor: null },
+      { type: 'Move car', details: 'x', rego: 'GBA101', priority: 'high', startBy: null, doneBy: '2026-11-24T02:00:00.000Z', assignedTo: null, scheduledFor: null, moveToPlace: 'Panel shop', backRego: 'GBC606', backToYard: 'moorhouse' },
       'queue',
     )
-    expect(args).toEqual({ p_type: 'Groom car', p_details: 'x', p_rego: 'GBA101', p_priority: 'high', p_done_by: '2026-11-24T02:00:00.000Z', p_choice: 'queue' })
+    expect(args).toEqual({ ...none, p_type: 'Move car', p_details: 'x', p_rego: 'GBA101', p_priority: 'high', p_done_by: '2026-11-24T02:00:00.000Z', p_choice: 'queue', p_move_to_place: 'Panel shop', p_back_rego: 'GBC606', p_back_to_yard: 'moorhouse' })
+  })
+
+  it('finish sends every argument of Phase 36 finish_task, null for none', () => {
+    expect(finishTaskArgs('t1', {})).toEqual({ p_task: 't1', p_note: null, p_flagged: false, p_fuel: null, p_slot: null, p_back_slot: null })
+    expect(finishTaskArgs('t1', { note: 'ok', flagged: true, fuel: 'full', slot: 'L-1', backSlot: 'R1-2' })).toEqual({ p_task: 't1', p_note: 'ok', p_flagged: true, p_fuel: 'full', p_slot: 'L-1', p_back_slot: 'R1-2' })
+  })
+
+  it('update keeps the old 9 arguments unless a job field is set, then sends all 17', () => {
+    const changes = { details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null, scheduledFor: null }
+    expect(updateTaskArgs('t1', changes, null)).not.toHaveProperty('p_team')
+    expect(updateTaskArgs('t1', { ...changes, team: 'service' }, null)).toMatchObject({ p_team: 'service', p_fuel: null, p_back_rego: null })
   })
 
   it('sends who the job is for only when set', () => {
@@ -212,7 +245,8 @@ describe('booked day (Phase 14)', () => {
   const row = {
     id: 'a1', type: 'Other' as const, details: '', rego: null, priority: null, start_by: null, done_by: null, created_by: 'u1',
     created_at: '2026-11-24T01:00:00+00:00', status: 'queued' as const, started_at: null, finished_at: null, finish_note: null,
-    flagged: false, edited_at: null, assigned_to: null,
+    flagged: false, edited_at: null, assigned_to: null, team: 'groomers' as const, fuel: null, work: null, move_to_yard: null,
+    move_to_place: null, back_rego: null, back_to_yard: null, back_to_place: null, status_before: null,
   }
 
   it('reads scheduled_for as scheduledFor', () => {
@@ -220,9 +254,9 @@ describe('booked day (Phase 14)', () => {
     expect(toTask({ ...row, scheduled_for: null }).scheduledFor).toBeNull()
   })
 
-  it('create sends the day only when booked', () => {
+  it('create sends the day, or null for ready now', () => {
     expect(createTaskArgs({ ...base, scheduledFor: '2026-12-01' }).p_scheduled_for).toBe('2026-12-01')
-    expect(createTaskArgs({ ...base, scheduledFor: null })).not.toHaveProperty('p_scheduled_for')
+    expect(createTaskArgs({ ...base, scheduledFor: null }).p_scheduled_for).toBeNull()
   })
 
   it('update sends the full value: the day, or null to clear it', () => {
