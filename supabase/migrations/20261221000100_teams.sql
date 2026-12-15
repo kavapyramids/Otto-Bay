@@ -22,16 +22,18 @@
 -- rank) and the Staff page list; who may act on whom is private.manages. Existing grants are kept (create or replace);
 -- the new functions get theirs below. Every own-email rule is unchanged in this slice.
 --
--- Rollback (one transaction, after rolling back any app or Edge Function that uses team or team_manager): re-run the
--- staff_emails alter policy from 20261203000100_admin_role.sql; re-run, as create or
+-- Rollback (one transaction, after rolling back any app or Edge Function that uses team or team_manager): first
+-- update public.staff set role = 'sales' where role = 'team_manager'; (direct SQL: the rank stays 1 and the team is
+-- kept until the column goes); then re-run the staff_emails alter policy from 20261203000100_admin_role.sql; re-run, as
+-- create or
 -- replace, the latest definitions of save_car (20261220000200_alert_grid.sql), remove_car
 -- (20261219000100_car_note_cap_on_save.sql), set_car_status (20261217000000_everyone_moves_cars.sql), save_yard_layout
 -- (20261216000000_bay_names.sql), clear_pin, make_temp_password, unlock_sign_in, set_work_email and staff_not_set_up
 -- (20261214000000_password_sign_in.sql), rank_for, check_staff_change and update_staff
 -- (20261203000100_admin_role.sql); drop function public.set_staff_team(uuid, public.staff_team) and
 -- public.add_staff(uuid, text, text, public.staff_role, public.staff_team), then re-create add_staff from
--- 20261203000100_admin_role.sql with its grants (revoke from public, anon; grant to authenticated); move any
--- team_manager to sales first (update_staff); drop function private.manages_id(uuid), private.manages(public.staff,
+-- 20261203000100_admin_role.sql with its grants (revoke from public, anon; grant to authenticated); drop function
+-- private.manages_id(uuid), private.manages(public.staff,
 -- public.staff), private.check_team(public.staff_role, public.staff_team); drop trigger staff_fill_team on
 -- public.staff, drop function private.fill_team(), drop constraint staff_team_fits_role, drop column team; delete
 -- its schema_migrations row.
