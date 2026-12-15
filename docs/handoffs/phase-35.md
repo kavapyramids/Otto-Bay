@@ -240,6 +240,10 @@ the test stack's containers at the same time; the clean rerun above passed.
 - History lines for the new actions: `car_flag` (note says what), `car_picked_up`, `car_registered` (note is the old
   stock number), `colour_added` (no rego; note is the colour). Admin rows stay hidden from everyone but an admin.
 
+## Final review (16 Dec 2026)
+
+A last read-only security review found nothing Critical, High or Medium. Six Lows were fixed in the migration: `cars` locked before the colours step, picking up takes the job lock, columns must be one list, a rego is never another car's stock number and the reverse, colour names tidied, and a blank make refused (details in `phase-35-db-fixes.md`). The demo store gives the same words. pgTAP after a clean `supabase db reset`: 19 files, 3291 checks, 0 failing (`cars.test.sql` 370).
+
 ## Live steps, in order (the whole phase; Karlos's OK for each)
 
 Nothing is on live. Phase 34 is live already (15 Dec 2026). The two migrations are reviewed and frozen: take the byte
@@ -249,11 +253,11 @@ the committed files are pure ASCII with LF) and compare before applying.
 | File | Bytes | MD5 |
 |---|---|---|
 | `supabase/migrations/20261222000000_cars_enum.sql` | 821 | `5d911204ef9eaf04cb65e0c02cfaa1bf` |
-| `supabase/migrations/20261222000100_cars.sql` | 46172 | `6e4c32f96373764a9e76fb4cb39f2740` |
+| `supabase/migrations/20261222000100_cars.sql` | 49936 | `40816d5fff444af85cf9c346cd7a6170` |
 
 0. **Read-only checks on live, before approving the migration.** Counts and any unexpected source go in the chat only;
-   regos stay out of git. Karlos looks over the list before step 2. If the second colours query returns rows, make each
-   colour one spelling on the Map first, or the migration stops.
+   regos stay out of git. Karlos looks over the list before step 2. If the second colours query shows `true` in
+   `stops_the_migration` on any row, make each colour one spelling on the Map first, or the migration stops.
 
 The conversion preview (the body of `private.old_status_conversion()`; `now()` stands in for "no logged marking"):
 
@@ -306,9 +310,18 @@ The conversion preview (the body of `private.old_status_conversion()`; `now()` s
    rollback;
    ```
 
-   The colours checks. The first lists colours that aren't starting colours (they join the list with the Grey paint). The
-   second must return no rows, or the migration stops: each row is a colour spelt more than one way in capitals, among the
-   cars or against a starting colour. Make each one spelling (on the Map) before applying.
+   The colours checks The migration first tidies each car's colour (spaces
+   trimmed, runs of spaces made one; a name that is only spaces is left as it is), then checks and lists them.
+
+   The first lists colours that aren't starting colours (they join the list with the Grey paint, under their tidied name).
+
+   The second lists near-duplicates after the tidy and ignoring capitals: each row is one colour with the spellings the
+   cars have (in quotes, so spaces show). `stops_the_migration` must be false on every row: true means two spellings
+   still differ in capitals after the tidy, and the migration stops. Make each one spelling (on the Map) before applying.
+   Rows with false differ only in spaces, and the migration makes them one colour.
+
+   The third lists colours that break `add_colour`'s rules (after NFKC, the tidy: A to Z, the macron vowels, spaces and
+   hyphens, 2 to 20, starting with a letter). They are kept as they are; this is only so they are known.
 
    ```sql
    select colour, count(*) from public.cars
@@ -316,11 +329,31 @@ The conversion preview (the body of `private.old_status_conversion()`; `now()` s
      'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple')
    group by colour order by colour;
 
-   select lower(v) as colour, string_agg(distinct v, ', ') as spellings
-   from (select colour as v, true as on_car from public.cars
-         union all select unnest(array['White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Black', 'Red', 'Maroon',
-           'Blue', 'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple']), false) s
-   group by lower(v) having count(distinct v) > 1 and bool_or(on_car);
+   with s as (
+     select colour as v, true as on_car from public.cars
+     union all
+     select unnest(array['White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Black', 'Red', 'Maroon', 'Blue',
+       'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple']), false
+   ), t as (
+     select v, on_car, regexp_replace(trim(v), ' {2,}', ' ', 'g') as tidied from s
+   )
+   select lower(tidied) as colour, string_agg(distinct '"' || v || '"', ', ') as spellings,
+          count(distinct tidied) > 1 as stops_the_migration
+   from t
+   group by lower(tidied)
+   having bool_or(on_car) and (count(distinct v) > 1 or bool_or(v <> tidied))
+   order by 1;
+
+   with m as (
+     select chr(256) || chr(274) || chr(298) || chr(332) || chr(362) || chr(257) || chr(275) || chr(299) || chr(333)
+            || chr(363) as macrons
+   ), t as (
+     select colour, regexp_replace(trim(normalize(colour, NFKC)), ' {2,}', ' ', 'g') as v from public.cars
+   )
+   select t.colour, count(*) from t, m
+   where length(t.v) not between 2 and 20
+      or t.v !~ ('^[A-Za-z' || m.macrons || '][A-Za-z' || m.macrons || ' -]+$')
+   group by t.colour order by t.colour;
    ```
 
    Regos stay in the chat, never in git.
@@ -330,7 +363,7 @@ The conversion preview (the body of `private.old_status_conversion()`; `now()` s
 2. **Apply `20261222000100_cars.sql`** at a quiet time, the same way. One transaction with `lock_timeout` 5s; if it
    times out, apply it again. Keep its output: it lists each car that was Sold or On hold and the status it got. From
    here until step 4 an open old app behaves as described above. The migration stops with a message, changing
-   nothing, if two cars' colours differ only in capitals.
+   nothing, if two cars' colours still differ in capitals after the spaces are tidied.
 3. **Redeploy `send-alerts` only.** `_shared/alertRules.ts` and `send-alerts/index.ts` changed, and `send-alerts` is the
    only function that imports `alertRules.ts`; `manage-staff`, `forgot-pin` and `pin-sign-in` are unchanged. Not
    between 03:55 and 06:00 UTC (the reminder runs). An old `send-alerts` keeps working with the new database meanwhile.

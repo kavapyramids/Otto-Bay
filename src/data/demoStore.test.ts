@@ -445,6 +445,32 @@ describe('cars through the store', () => {
   })
 })
 
+describe('final review refusals (same words as the database)', () => {
+  const REGO_IS_STOCK = "That rego is another car's stock number."
+  const STOCK_IS_REGO = "That stock number is another car's rego."
+
+  it('refuses a blank make on add and edit', async () => {
+    await expect(store.addCar('eyad', carDraft({ rego: 'TST201', make: '   ' }))).rejects.toThrow('Type the make and model.')
+    await store.addCar('eyad', stockDraft('40970'))
+    await expect(store.editCar('eyad', '40970', carDraft({ rego: 'GBA101', make: ' ' }))).rejects.toThrow('Type the make and model.')
+  })
+
+  it('refuses a rego that is another car\'s stock number, and the reverse, ignoring case', async () => {
+    await store.addCar('eyad', carDraft({ rego: 'TST202', stockNo: 'st40951' }))
+    await expect(store.addCar('eyad', carDraft({ rego: 'ST40951' }))).rejects.toThrow(REGO_IS_STOCK)
+    await expect(store.addCar('eyad', carDraft({ rego: 'TST203', stockNo: 'tst202' }))).rejects.toThrow(STOCK_IS_REGO)
+    await store.addCar('eyad', stockDraft('40960'))
+    await expect(store.editCar('eyad', '40960', carDraft({ rego: 'st40951', stockNo: '40960' }))).rejects.toThrow(REGO_IS_STOCK)
+    await expect(store.editCar('eyad', '40960', carDraft({ rego: 'TST204', stockNo: 'TST202' }))).rejects.toThrow(STOCK_IS_REGO)
+  })
+
+  it("a car's own rego and stock number don't count: stock car 40400 registers with rego 40400", async () => {
+    await store.addCar('eyad', stockDraft('40400'))
+    const state = await store.editCar('eyad', '40400', carDraft({ rego: '40400', stockNo: '40400' }))
+    expect(carOf(state, '40400')).toMatchObject({ registered: true, stockNo: '40400' })
+  })
+})
+
 describe('Sold, Unavailable and Picked up (Phase 35)', () => {
   it('only sales and managers set the flags; a groomer is refused in the database words', async () => {
     await expect(store.setCarFlag('eyad', 'GBA202', 'sold', true)).rejects.toThrow('Only sales and managers can change Sold or Unavailable.')
