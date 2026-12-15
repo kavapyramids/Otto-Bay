@@ -173,3 +173,21 @@ export function moveStops(task: Task, cars: Car[], yards: Yard[]): MoveStop[] {
   }
   return task.backRego ? [stop(task.rego, task.moveToYard, task.moveToPlace), stop(task.backRego, task.backToYard, task.backToPlace)] : [stop(task.rego, task.moveToYard, task.moveToPlace)]
 }
+
+/**
+ * The lines a job card adds under the car: the tank (Fill tank, or a Groom with Fill the tank too), where a Move car goes,
+ * and the car to bring back. "What needs work" is not here: a Service card shows it as its own block.
+ */
+export function jobLines(task: Task, yards: Yard[]): string[] {
+  const where = (yardId: string | null | undefined, place: string | null | undefined) =>
+    yardId ? (yards.find((y) => y.id === yardId)?.name ?? yardId) : place ? `Another place: ${place}` : null
+  const lines: string[] = []
+  if (task.type === 'Fill tank' && task.fuel) lines.push(`Fill to ${task.fuel === 'half' ? 'Half' : 'Full'}`)
+  if (task.type === 'Groom car' && task.fuel) lines.push(`Fill the tank too: ${task.fuel === 'half' ? 'Half' : 'Full'}`)
+  if (task.type !== 'Move car') return lines
+  const to = where(task.moveToYard, task.moveToPlace)
+  if (to) lines.push(`To ${to}`)
+  const back = where(task.backToYard, task.backToPlace)
+  if (task.backRego) lines.push(back ? `Bring back ${task.backRego} to ${back}` : `Bring back ${task.backRego}`)
+  return lines
+}

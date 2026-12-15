@@ -1,7 +1,7 @@
 import { format, parseISO } from 'date-fns'
 import { yardMidnight } from '../lib/time.ts'
 import { dueTime, forGroomers, isBooked, isLive, queueOrder, upNext } from '../../supabase/functions/_shared/alertRules.ts'
-import { nameIs, staffName, worksTeam } from './permissions.ts'
+import { isAdmin, nameIs, staffName, worksTeam } from './permissions.ts'
 import type { Fuel, Staff, Task } from './types.ts'
 
 /**
@@ -39,9 +39,20 @@ export function isBusy(tasks: Task[], groomerId: string): boolean {
   return tasks.some((t) => t.status === 'in_progress' && t.assignedTo === groomerId)
 }
 
-/** A groomer's "Now" card: their job in progress, or else the top of their Up next (Any-groomer jobs first). */
+/**
+ * The queue a person works from (My jobs, Up next): a groomer the groomers' jobs (Any groomer first, then their own), a
+ * person in the Service department the Service team's (nobody is named on those), the admin both. Same rule as worksTeam.
+ */
+export function workQueue(tasks: Task[], staff: Staff[], personId: string, now: Date = new Date()): Task[] {
+  const me = staff.find((s) => s.id === personId)
+  const groomers = !me || me.role === 'groomer' || isAdmin(me) ? upNext(tasks, staff, personId, now) : []
+  const service = me && worksTeam(me, 'service') ? queueOrder(tasks.filter((t) => t.team === 'service' && t.assignedTo === null), staff, now) : []
+  return [...groomers, ...service]
+}
+
+/** A person's "Now" card: their job in progress, or else the top of their Up next (Any-groomer jobs first). */
 export function nowTask(tasks: Task[], staff: Staff[], groomerId: string, now: Date = new Date()): Task | undefined {
-  return tasks.find((t) => t.status === 'in_progress' && t.assignedTo === groomerId) ?? upNext(tasks, staff, groomerId, now)[0]
+  return tasks.find((t) => t.status === 'in_progress' && t.assignedTo === groomerId) ?? workQueue(tasks, staff, groomerId, now)[0]
 }
 
 /** The "For" picker's default: that groomer when exactly one active groomer isn't Off, else Any groomer (null). */

@@ -2,6 +2,7 @@ import { differenceInMinutes } from 'date-fns'
 import { Clock, MapPin, Timer } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { jobLines } from '../domain/jobs.ts'
 import { dueTime } from '../domain/queue.ts'
 import type { Task } from '../domain/types.ts'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
@@ -10,6 +11,7 @@ import { carPlace } from '../lib/slots.ts'
 import { timedLabel } from '../lib/time.ts'
 import { useApp } from '../state.tsx'
 import CarIcon from './CarIcon.tsx'
+import { JobIcon } from './JobTypeButtons.tsx'
 import PriorityChip from './PriorityChip.tsx'
 import { EditedChip } from './TaskCard.tsx'
 
@@ -52,7 +54,10 @@ export default function NowCard({ task, headingId, children }: { task: Task; hea
           <PriorityChip priority={task.priority} />
         </span>
       </div>
-      <h3 className="font-display text-[28px] leading-8 font-bold">{task.type}</h3>
+      <h3 className="flex items-center gap-2 font-display text-[28px] leading-8 font-bold">
+        <JobIcon type={task.type} className="size-6" />
+        {task.type}
+      </h3>
       {(task.rego || car) && (
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {task.rego && <span className="rounded-sm border-2 border-panel-inverse-ink px-2 font-mono text-xl font-semibold tracking-[0.04em] uppercase">{task.rego}</span>}
@@ -64,7 +69,15 @@ export default function NowCard({ task, headingId, children }: { task: Task; hea
           )}
         </p>
       )}
+      {task.work && (
+        <p>
+          <span className="font-semibold">What needs work:</span> {task.work}
+        </p>
+      )}
       <ul className="grid gap-1">
+        {jobLines(task, state.yards).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
         {car && (
           <li className="flex flex-wrap items-center gap-x-3">
             <span className="inline-flex items-center gap-1.5">

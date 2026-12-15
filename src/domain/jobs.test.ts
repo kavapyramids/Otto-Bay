@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { YARDS } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend, sendEffect, moveStops } from './jobs.ts'
+import { checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend, sendEffect, moveStops, jobLines } from './jobs.ts'
 import type { Car, Task } from './types.ts'
 
 const car = (over: Partial<Car> = {}): Car => ({ rego: 'KPZ482', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'ready', ...over })
@@ -175,5 +175,20 @@ describe('moveStops: the cars Finish asks bays for', () => {
   })
   it('lists nothing for any other job', () => {
     expect(moveStops(makeTask({ type: 'Groom car', rego: 'KPZ482' }), cars, YARDS)).toEqual([])
+  })
+})
+
+describe('jobLines: what a card says under the car', () => {
+  it('says the tank for Fill tank and for a Groom that fills it too', () => {
+    expect(jobLines(makeTask({ type: 'Fill tank', fuel: 'full' }), YARDS)).toEqual(['Fill to Full'])
+    expect(jobLines(makeTask({ type: 'Groom car', fuel: 'half' }), YARDS)).toEqual(['Fill the tank too: Half'])
+    expect(jobLines(makeTask({ type: 'Groom car' }), YARDS)).toEqual([])
+  })
+  it('says where a Move car goes and the car to bring back', () => {
+    expect(jobLines(makeTask({ type: 'Move car', moveToYard: YARDS[0].id }), YARDS)).toEqual([`To ${YARDS[0].name}`])
+    expect(jobLines(makeTask({ type: 'Move car', moveToPlace: 'the panel shop', backRego: 'GHT219', backToYard: YARDS[1].id }), YARDS)).toEqual([
+      'To Another place: the panel shop',
+      `Bring back GHT219 to ${YARDS[1].name}`,
+    ])
   })
 })
