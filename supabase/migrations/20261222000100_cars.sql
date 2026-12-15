@@ -11,7 +11,7 @@
 --    cars there are now), picked_up_at (a sold car that left the yard; the row stays for the Cars page) and
 --    changed_at (the Cars page's Last change).
 -- 3. Colours are a shared list (public.colours) that anyone signed in can add to (add_colour, with caps); a car's
---    colour must be in it.
+--    colour must be in it. The cars' colours are tidied first (spaces trimmed, runs of spaces made one).
 -- 4. Each person's Cars page columns (public.staff_prefs, set_car_columns).
 -- 5. New functions: add_car, edit_car (registering a stock car renames its key in cars, tasks, task_log and
 --    car_notes), set_car_flag (sales, team managers, branch and general managers and the admin), mark_picked_up,
@@ -46,7 +46,8 @@
 --     drop column sold_at, drop column unavailable, drop column picked_up_at, drop column changed_at;
 --   drop table public.staff_prefs, public.colours;
 --   delete from supabase_migrations.schema_migrations where version = '20261222000100';
--- The log rows with the new actions stay (the enum values from 20261222000000_cars_enum.sql can't be dropped).
+-- The log rows with the new actions stay (the enum values from 20261222000000_cars_enum.sql can't be dropped), and so
+-- do the tidied colour names (the old columns take them as they are).
 
 -- Applied while people use the board: wait at most 5 seconds for a table lock, then fail (and apply again).
 set local lock_timeout = '5s';
@@ -71,6 +72,18 @@ create policy "staff can read" on public.colours for select to authenticated usi
 insert into public.colours (name, paint)
 select v, v from unnest(array['White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Black', 'Red', 'Maroon', 'Blue',
   'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple']) v;
+-- From the first read of cars to the end, no car is written: otherwise an old app's save_car could commit a car with a
+-- colour that isn't in the list yet, and cars_colour_fkey below would fail and roll everything back. Access exclusive,
+-- the lock the first alter table below takes anyway, so this never has to be raised later (raising a weaker lock
+-- could deadlock with a save that read the car before and writes it after). Taken here, after colours is made, so
+-- staff (locked by the colours foreign key) then cars is the same order as before. In a do block because the
+-- Supabase CLI refuses a plain lock table outside one (20261219000000_one_notes.sql); it is held to the end all the
+-- same. Reads of cars wait too, a moment longer than the alter table alone would make them.
+do $$ begin lock table public.cars in access exclusive mode; end $$;
+-- Each car's colour is tidied first, as add_colour tidies a name: spaces trimmed and runs of spaces made one, so
+-- "White " and "White" are one colour. A name that is only spaces is left as it is.
+update public.cars set colour = regexp_replace(trim(colour), ' {2,}', ' ', 'g')
+where colour <> regexp_replace(trim(colour), ' {2,}', ' ', 'g') and trim(colour) <> '';
 -- Two spellings of one colour that differ only in capitals (among the cars, or a car's and a listed one) stop the
 -- migration, changing nothing: no spelling wins silently. Step 0 of docs/handoffs/phase-35-db-fixes.md lists them
 -- first, so a manager can make them one spelling before the migration is applied.
@@ -315,7 +328,8 @@ revoke all on function private.car_label(text, boolean), private.car_key(boolean
 -- rego (open question 4): its history and notes are kept and its pickup cleared. Someone who may set flags brings it
 -- back fresh (not sold, not unavailable); anyone else brings it back still Sold, from the same date, and Unavailable as
 -- it was, so only sales and managers un-sell a car. Any other match with a car's key (a picked-up stock car, a stock
--- number equal to a picked-up car's rego, or the reverse) is refused like a key in use.
+-- number equal to a picked-up car's rego, or the reverse) is refused like a key in use. A rego is never another car's
+-- stock number, nor a stock number another registered car's rego (both are kept in capitals, so case never matters).
 create function public.add_car(p_rego text, p_registered boolean, p_stock_no text, p_new_or_used text, p_make text,
   p_colour text, p_status text, p_body_type text default null, p_yard text default null, p_slot text default null,
   p_note text default null)
@@ -331,7 +345,11 @@ declare
   was public.cars;
 begin
   if me.role not in ('groomer', 'sales', 'team_manager', 'manager', 'gm', 'admin') then perform private.deny(); end if;
+  -- Taken before any other lock (as in edit_car and save_car), so the rego and stock number checks below can't race.
+  -- ponytail: one lock for every car add and edit; each takes milliseconds. Per-key locks if it ever waits.
+  perform pg_advisory_xact_lock(hashtextextended('public.cars keys', 0));
   v_key := private.car_key(v_registered, p_rego, v_stock);
+  if coalesce(trim(p_make), '') = '' then raise exception 'Type the make and model.' using errcode = '22023'; end if;
   if p_new_or_used is null or p_new_or_used not in ('new', 'used') then
     raise exception 'Pick New or Used.' using errcode = '22023';
   end if;
@@ -346,6 +364,12 @@ begin
   if was.rego is not null and (was.picked_up_at is null or not was.registered or not v_registered) then
     if v_registered then raise exception 'Rego already exists'; end if;
     raise exception 'That stock number is already used.';
+  end if;
+  if v_registered and exists (select 1 from public.cars where stock_no = v_key and rego <> v_key) then
+    raise exception 'That rego is another car''s stock number.';
+  end if;
+  if exists (select 1 from public.cars where rego = v_stock and registered and rego <> v_key) then
+    raise exception 'That stock number is another car''s rego.';
   end if;
   begin
     if was.rego is null then
@@ -397,6 +421,9 @@ declare
   c public.cars;
 begin
   if me.role not in ('groomer', 'sales', 'team_manager', 'manager', 'gm', 'admin') then perform private.deny(); end if;
+  if coalesce(trim(p_make), '') = '' then raise exception 'Type the make and model.' using errcode = '22023'; end if;
+  -- add_car's lock, first, for the rego and stock number checks below.
+  perform pg_advisory_xact_lock(hashtextextended('public.cars keys', 0));
   -- Registering rewrites the car's jobs and notes. Nothing locks the car to add a job (create_task) or a note
   -- (add_car_note), so one written under the old key while this runs would be left behind. So job writes, and below
   -- note writes, wait until this commits, and two registrations queue. Jobs are taken before the car, in
@@ -423,6 +450,13 @@ begin
     if v_key <> c.rego then
       raise exception 'Register the car before changing its stock number.' using errcode = '22023';
     end if;
+  end if;
+  -- As in add_car; the car's own stock number and rego don't count (a rego the same as its stock number is fine).
+  if exists (select 1 from public.cars where stock_no = v_key and rego <> c.rego) then
+    raise exception 'That rego is another car''s stock number.';
+  end if;
+  if exists (select 1 from public.cars where rego = v_stock and registered and rego <> c.rego) then
+    raise exception 'That stock number is another car''s rego.';
   end if;
   if p_new_or_used is not null and p_new_or_used not in ('new', 'used') then
     raise exception 'Pick New or Used.' using errcode = '22023';
@@ -506,6 +540,9 @@ declare
   c public.cars;
 begin
   if me.role not in ('groomer', 'sales', 'team_manager', 'manager', 'gm', 'admin') then perform private.deny(); end if;
+  -- No job is written while this runs, so none can be added to the car between the check below and the pickup. The
+  -- same lock as edit_car, in the same order (jobs, then the car); see edit_car. Picking up is rare.
+  lock table public.tasks in share row exclusive mode;
   c := private.board_car(upper(trim(p_rego)));
   if c.sold_at is null then raise exception 'Only a sold car can be picked up.'; end if;
   -- A picked-up car is never on the board again, so a job left on it would never be done.
@@ -566,7 +603,8 @@ end $$;
 
 -- The latest save_car (20261221000100_teams.sql), same signature and refusals, for an app from before this release:
 -- the colour must be in the list, Changed is kept, a picked-up car is only brought back by adding it again, and only
--- a registered one, with add_car's rule for Sold and Unavailable, and the bay checks are the shared helper's.
+-- a registered one, with add_car's rule for Sold and Unavailable, the bay checks are the shared helper's, and a new
+-- car's rego can't be another car's stock number.
 create or replace function public.save_car(p_rego text, p_make text, p_colour text, p_yard text default null,
   p_slot text default null, p_is_new boolean default false, p_note text default null, p_body_type text default 'keep')
 returns void
@@ -579,12 +617,17 @@ declare
   c public.cars;
 begin
   if me.role not in ('groomer', 'sales', 'team_manager', 'manager', 'gm', 'admin') then perform private.deny(); end if;
+  -- add_car's lock, first, for the stock number check below.
+  perform pg_advisory_xact_lock(hashtextextended('public.cars keys', 0));
   v_note := private.car_note(me, p_note);
   if p_body_type is distinct from 'keep' then perform private.check_body_type(p_body_type); end if;
   perform private.check_colour(p_colour);
   perform private.check_bay(v_rego, p_yard, p_slot);
   -- Where the car was, read under a lock, so two saves of one car can't both count as the move.
   select * into c from public.cars where rego = v_rego for update;
+  if c.rego is null and exists (select 1 from public.cars where stock_no = v_rego) then
+    raise exception 'That rego is another car''s stock number.';
+  end if;
   if c.picked_up_at is not null then
     if not p_is_new then raise exception '% has been picked up.', private.car_label(c.rego, c.registered); end if;
     -- An old app adds only registered cars, so a picked-up stock car with this key is another car.
@@ -700,6 +743,7 @@ declare
 begin
   if me.role not in ('groomer', 'sales', 'team_manager', 'manager', 'gm', 'admin') then perform private.deny(); end if;
   if coalesce(cardinality(p_columns), 0) = 0 then raise exception 'Pick at least one column.' using errcode = '22023'; end if;
+  if array_ndims(p_columns) <> 1 then raise exception 'Send the columns as one list.' using errcode = '22023'; end if;
   if exists (select 1 from unnest(p_columns) c
              where c is null or c not in ('rego', 'stock', 'colour', 'model', 'body', 'status', 'notes', 'where', 'changed')) then
     raise exception 'That column isn''t on the Cars page.' using errcode = '22023';

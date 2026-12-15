@@ -129,9 +129,18 @@ with marked as (
 rollback;
 ```
 
-The colours checks. The first lists colours that aren't starting colours (they join the list with the Grey paint). The
-second must return no rows, or the migration stops: each row is a colour spelt more than one way in capitals, among the
-cars or against a starting colour. Make each one spelling (on the Map) before applying.
+The colours checks (updated by the final review fixes below). The migration first tidies each car's colour (spaces
+trimmed, runs of spaces made one; a name that is only spaces is left as it is), then checks and lists them.
+
+The first lists colours that aren't starting colours (they join the list with the Grey paint, under their tidied name).
+
+The second lists near-duplicates after the tidy and ignoring capitals: each row is one colour with the spellings the
+cars have (in quotes, so spaces show). `stops_the_migration` must be false on every row: true means two spellings
+still differ in capitals after the tidy, and the migration stops. Make each one spelling (on the Map) before applying.
+Rows with false differ only in spaces, and the migration makes them one colour.
+
+The third lists colours that break `add_colour`'s rules (after NFKC, the tidy: A to Z, the macron vowels, spaces and
+hyphens, 2 to 20, starting with a letter). They are kept as they are; this is only so they are known.
 
 ```sql
 select colour, count(*) from public.cars
@@ -139,11 +148,31 @@ where colour not in ('White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Blac
   'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple')
 group by colour order by colour;
 
-select lower(v) as colour, string_agg(distinct v, ', ') as spellings
-from (select colour as v, true as on_car from public.cars
-      union all select unnest(array['White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Black', 'Red', 'Maroon',
-        'Blue', 'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple']), false) s
-group by lower(v) having count(distinct v) > 1 and bool_or(on_car);
+with s as (
+  select colour as v, true as on_car from public.cars
+  union all
+  select unnest(array['White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Black', 'Red', 'Maroon', 'Blue',
+    'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple']), false
+), t as (
+  select v, on_car, regexp_replace(trim(v), ' {2,}', ' ', 'g') as tidied from s
+)
+select lower(tidied) as colour, string_agg(distinct '"' || v || '"', ', ') as spellings,
+       count(distinct tidied) > 1 as stops_the_migration
+from t
+group by lower(tidied)
+having bool_or(on_car) and (count(distinct v) > 1 or bool_or(v <> tidied))
+order by 1;
+
+with m as (
+  select chr(256) || chr(274) || chr(298) || chr(332) || chr(362) || chr(257) || chr(275) || chr(299) || chr(333)
+         || chr(363) as macrons
+), t as (
+  select colour, regexp_replace(trim(normalize(colour, NFKC)), ' {2,}', ' ', 'g') as v from public.cars
+)
+select t.colour, count(*) from t, m
+where length(t.v) not between 2 and 20
+   or t.v !~ ('^[A-Za-z' || m.macrons || '][A-Za-z' || m.macrons || ' -]+$')
+group by t.colour order by t.colour;
 ```
 
 Regos stay in the chat, never in git.
@@ -157,3 +186,58 @@ Regos stay in the chat, never in git.
   fail, covering every fix above but L9 and the rollback, which were checked by hand as described.
 - Regenerated database types: identical to `src/data/database.types.ts` (the new helper and table are private, and
   column grants don't show in the types).
+
+## Final review fixes
+
+A last read-only security review of Phase 35 found nothing Critical, High or Medium, and six Lows in
+`20261222000100_cars.sql`. The migration had not been applied anywhere, so it was changed in place. Tests first in
+`9569b55`, the fixes in `0a3575e`.
+
+1. **Lock before the colours step.** The other car colours went into `public.colours` before the first
+   `alter table public.cars` locked the table, so an old app's `save_car` could commit a car with a colour not yet in
+   the list, and `cars_colour_fkey` would then fail and roll the whole migration back. The migration now takes
+   `access exclusive` on `public.cars` just before it first reads cars (after `colours` is made). Why access
+   exclusive and not share row exclusive: the first `alter table` takes access exclusive anyway, and raising a
+   weaker lock to it later could deadlock with a save that read a car (access share, or row share from
+   `select ... for update`) and then writes it (row exclusive, blocked by share row exclusive). Taking the strongest
+   lock once means nothing is ever raised. The order is the one the reviewed migration already had: `staff` (locked
+   by the `colours` foreign key) first, then `cars`; `tasks` and `car_notes` are only touched after that, as before,
+   and no app function locks `cars` and then `staff`. Board reads wait for the few seconds the migration runs, as
+   they already did behind the `alter table`. It is in a `do` block because the Supabase CLI refuses a plain
+   `lock table` outside one (as in `20261219000000_one_notes.sql`); the lock is held to the end all the same. Not
+   testable in pgTAP (one session); proved by the by-hand runs below finishing, and by reasoning.
+2. **Picking up takes the job lock.** `mark_picked_up` now takes `lock table public.tasks in share row exclusive
+   mode` first, the lock `edit_car` takes to register, so no job can be added to the car between the open-job check
+   and the pickup. Order: jobs, then the car (no `car_notes`). Every function that locks a job row and a car does
+   jobs first, so this can't deadlock. `create_task` is unchanged (Phase 36 adds the picked-up refusal there).
+3. **Columns are one list.** `set_car_columns` refuses a list of lists with 22023 `Send the columns as one list.`
+   An empty or missing list still gets `Pick at least one column.` first.
+4. **A rego is never another car's stock number, and the reverse.** `add_car` and `edit_car` refuse with P0001
+   `That rego is another car's stock number.` and `That stock number is another car's rego.` (the second only
+   against a registered car's rego; a stock car's key is its stock number, which already gets
+   `That stock number is already used.`). The car's own stock number and rego don't count, so registering stock car
+   40400 with rego 40400 still works. The old app's `save_car` can only set a rego, so it refuses a new car whose rego
+   is another car's stock number with the first words. Regos and stock numbers are kept in capitals by their checks,
+   so the comparison is case-insensitive. To keep two saves from racing past each check, `add_car`, `edit_car` and
+   `save_car` take one transaction advisory lock first (`ponytail:` comment in `add_car`: one lock for every car
+   save, milliseconds each; per-key locks if it ever waits). No migration-time clash check was added: `stock_no` is
+   created empty by this same migration, so no existing row can clash.
+5. **Colour names tidied.** Before the capitals check, the migration trims each car's colour and makes runs of
+   spaces one (as `add_colour` does), so "White " joins "White". The cars are updated in the same step, so the
+   foreign key holds. A name that is only spaces is left as it is. Names that break `add_colour`'s rules are kept,
+   and step 0 lists them. The rollback steps are unchanged; the tidied names stay (noted in the header).
+6. **Blank make.** `add_car` and `edit_car` refuse a make that is blank after trimming with 22023
+   `Type the make and model.` instead of the raw constraint error.
+
+The demo store should say the same words for 3, 4 and 6 (not changed here; app code was out of scope).
+
+### Checks (dev server `dev-1`, at `0a3575e`; the commit after it changes only this note)
+
+- `cars.test.sql` at `9569b55` (new tests, old migration): 14 of 370 checks fail, covering fixes 2, 3, 4 and 6.
+- Fix 5 by hand: reset to `20261222000000`, cars with "teal blue" and "Teal  blue " stop the migration with the
+  capitals message and change nothing; cars with "Teal  blue", "Teal blue ", "White ", "   " and "Navy2" apply,
+  ending as "Teal blue", "Teal blue", "White", "   " and "Navy2", with every car colour in the list. The step 0
+  queries listed each case as expected.
+- After a clean `supabase db reset`: 19 files, 3291 checks, 0 failing (`cars.test.sql` 370).
+- Regenerated database types: identical to `src/data/database.types.ts`.
+- Typecheck PASS; unit tests 1794 of 1794 pass.

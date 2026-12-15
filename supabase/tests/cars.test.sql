@@ -284,7 +284,17 @@ select is(pg_temp.sal($$select public.add_car('P35B02', true, null, 'new', 'Test
   'P0001: Slot A1-10 is taken by Stock 40217.', 'a taken bay names the car in it');
 select is(pg_temp.sal($$select public.add_car('P35B02', true, null, 'new', 'Test car', 'Red', 'needs_groom', null, 'p35-yard', null, null)$$),
   'P0001: A parked car needs both a yard and a slot.', 'a bay needs both parts');
+select is(pg_temp.sal(format($$select public.add_car('P35B02', true, null, 'new', %s, 'Red', 'needs_groom', null, null, null, null)$$, v)),
+  '22023: Type the make and model.', 'a blank make is refused (' || v || ')') from unnest(array['''   ''', 'null']) v;
 select is(pg_temp.car('P35B02'), 'gone', 'none of the refusals added a car');
+-- Picking up takes the job lock first, so no job can be sent to the car between the check and the pickup.
+select is(pg_temp.sal($$select public.add_car('P35L01', true, null, 'used', 'Test car', 'Red', 'ready')$$), 'ok', 'Sal adds P35L01');
+select is(pg_temp.sal($$select public.set_car_flag('P35L01', 'sold', true)$$), 'ok', 'and marks it Sold');
+select ok(not exists (select 1 from pg_locks where pid = pg_backend_pid() and relation = 'public.tasks'::regclass
+                      and mode = 'ShareRowExclusiveLock'), 'no job lock is held before the pickup');
+select is(pg_temp.sal($$select public.mark_picked_up('P35L01')$$), 'ok', 'Sal marks it picked up');
+select ok(exists (select 1 from pg_locks where pid = pg_backend_pid() and relation = 'public.tasks'::regclass
+                  and mode = 'ShareRowExclusiveLock'), 'picking up took the job lock');
 
 -- 4. Editing a car (edit_car) and registering a stock car. ---------------------------------------------------------
 select is(pg_temp.gus($$select public.edit_car('P35A01', true, 'P35A01', 'S1', 'Test van', 'White', 'new', 'van', 'p35-yard', 'A1-1', null)$$),
@@ -307,6 +317,8 @@ select is(pg_temp.gus($$select public.edit_car('P35A02', true, 'P35A02', 'S1', '
   'P0001: That stock number is already used.', 'a stock number another car has is refused');
 select is(pg_temp.gus($$select public.edit_car('P35Q99', true, 'P35Q99', null, 'Test car', 'Blue', null, null, null, null, null)$$),
   'P0001: Unknown car: P35Q99', 'an unknown car is refused');
+select is(pg_temp.gus($$select public.edit_car('P35A01', true, 'P35A01', 'S1', ' ', 'White', null, 'van', 'p35-yard', 'A1-11', null)$$),
+  '22023: Type the make and model.', 'a blank make is refused');
 
 -- Registering: the stock car has a job in progress, a note and history; all follow the new rego.
 insert into public.tasks (id, type, rego, created_by, assigned_to, status, started_at) values
@@ -350,6 +362,26 @@ select is(pg_temp.gus($$select public.edit_car('40400', true, '40400', '40400', 
 select is((select rego || ' ' || registered || ' ' || stock_no from public.cars where rego = '40400'), '40400 true 40400',
   'it is registered and keeps its key');
 select is(pg_temp.logged('40400'), 'car_saved | car_registered:40400 | car_saved', 'registering is logged, then the save');
+-- A rego is never another car's stock number, nor a stock number another car's rego (capitals don't matter).
+select is(pg_temp.sal($$select public.add_car('s123', true, null, 'used', 'Test car', 'Red', 'ready')$$),
+  'P0001: That rego is another car''s stock number.', 'a new car''s rego can''t be another car''s stock number');
+select is(pg_temp.sal($$select public.add_car('P35K01', true, 'p35a02', 'used', 'Test car', 'Red', 'ready')$$),
+  'P0001: That stock number is another car''s rego.', 'nor its stock number another car''s rego');
+select is(pg_temp.sal($$select public.add_car('P35K01', true, '40299', 'used', 'Test car', 'Red', 'ready')$$),
+  'P0001: That stock number is already used.', 'a stock car''s number is a stock number already used');
+select is(pg_temp.gus($$select public.edit_car('40299', true, 'S123', '40299', 'Test car', 'Red', null, null, null, null, null)$$),
+  'P0001: That rego is another car''s stock number.', 'registering under another car''s stock number is refused');
+select is(pg_temp.gus($$select public.edit_car('P35B01', true, 'P35B01', 'P35A02', 'Test car', 'Red', null, null, null, null, null)$$),
+  'P0001: That stock number is another car''s rego.', 'as is changing a stock number to another car''s rego');
+select is(pg_temp.gus($$select public.edit_car('40400', true, '40400', '40400', 'Test car', 'White', null, null, null, null, null)$$),
+  'ok', 'a car whose rego is its own stock number still saves');
+select is(pg_temp.gus($$select public.edit_car('P35R01', true, 'P35R01', '40217', 'Test car', 'White', null, null, 'p35-yard', 'A1-10', null)$$),
+  'ok', 'and a car keeps its own stock number');
+select is(pg_temp.gus(format($$select public.save_car('S123', 'Test car', 'Red', null, null, %s)$$, v)),
+  'P0001: That rego is another car''s stock number.', 'an old app can''t add a car under another car''s stock number (new: ' || v || ')')
+from unnest(array['true', 'false']) v;
+select is(pg_temp.car(k), 'gone', 'none of these added ' || k) from unnest(array['S123', 'P35K01']) k;
+select is((select stock_no from public.cars where rego = '40299'), '40299', 'and 40299 is still a stock car');
 
 -- 5. Sold and Unavailable (set_car_flag). --------------------------------------------------------------------------
 select is(pg_temp.gus($$select public.set_car_flag('P35A02', 'sold', true)$$),
@@ -530,6 +562,8 @@ from unnest(array['array[]::text[]', 'null']) v;
 select is(pg_temp.sal(format($$select public.set_car_columns(%s)$$, v)), '22023: That column isn''t on the Cars page.', 'unknown: ' || v)
 from unnest(array['array[''rego'', ''price'']', 'array[''rego'', null]']) v;
 select is(pg_temp.sal($$select public.set_car_columns(array['rego', 'rego'])$$), '22023: Each column can be picked once.', 'no column twice');
+select is(pg_temp.sal($$select public.set_car_columns(array[['rego', 'colour'], ['status', 'notes']])$$),
+  '22023: Send the columns as one list.', 'a list of lists is refused');
 
 -- 10. The newest note per car (car_notes_latest). ------------------------------------------------------------------
 insert into public.car_notes (rego, body, created_by, created_at) values
