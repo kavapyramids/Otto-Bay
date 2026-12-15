@@ -1,6 +1,9 @@
 -- Phase 34, slice 4b (docs/handoffs/phase-34.md): the old Forgot PIN links and setup codes go. Since Phase 27 the app
 -- asks for neither (Forgot your PIN? signs in with email and password or an emailed code; setup codes were refused by
--- manage-staff), and a link or code lasted 30 minutes, so none can be live. Needs 20261221000200_reset_and_own_email.sql
+-- manage-staff, so none can be live). The old forgot-pin still answers 'request' and 'reset' to a direct call that
+-- passes the robot check, so a link (30 minutes) could be live when this runs; it then stops working: the new
+-- forgot-pin answers the old /reset-pin page "That request didn't make sense." and the person uses Forgot your
+-- password. No security impact. Needs 20261221000200_reset_and_own_email.sql
 -- applied first: its functions no longer touch private.pin_reset_tokens. Pure ASCII. Not written to run twice.
 -- 1. clear_pin (Reset PIN) and set_staff_active (turn on or off) are re-created exactly as before, without the line that
 --    deleted the person's reset links. They are the last functions that touch the table, so they go first.
