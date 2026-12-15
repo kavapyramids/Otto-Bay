@@ -548,6 +548,8 @@ export function createDemoStore(
         if (!('problem' in k) && k.key !== car.rego) throw new Error('Register the car before changing its stock number.')
       }
       if ('problem' in k) throw new Error(k.problem)
+      // Registering with the stock number as the rego keeps the key, so the stock number can't change with it.
+      if (registering && k.key === car.rego && k.stock !== car.stockNo) throw new Error('The rego is the same as the stock number, so keep the stock number.')
       checkCarFields(state, draft)
       checkParking(state, { rego: car.rego, yardId: draft.yardId, slot: draft.slot } as Car)
       const renamed = k.key !== car.rego
@@ -596,6 +598,7 @@ export function createDemoStore(
       allow(can(actor(state, staffId), 'editCars'))
       const car = boardCar(state, rego)
       if (!car.soldAt) throw new Error('Only a sold car can be picked up.')
+      if (state.tasks.some((t) => t.rego === car.rego && t.status !== 'done' && t.status !== 'cancelled')) throw new Error(`${carLabel(car)} still has a job waiting. Finish or remove it first.`)
       const at = now().toISOString()
       const gone: Car = { ...car, pickedUpAt: at, yardId: null, slot: null, changedAt: at }
       const next = { ...state, cars: state.cars.filter((c) => c !== car), goneCars: [...state.goneCars, gone] }

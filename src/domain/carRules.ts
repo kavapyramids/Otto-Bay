@@ -31,10 +31,10 @@ export const keyTaken = (registered: boolean): string => (registered ? 'Rego alr
 export const COLOURS_PER_DAY = 5
 export const ADDED_COLOURS_MAX = 80
 
-/** A colour name as add_colour stores it: NFKC, trimmed, runs of spaces made one, first letter a capital. Null if it is refused. */
+/** A colour name as add_colour stores it: NFKC, trimmed, runs of spaces made one, first letter a capital. Null if it is refused. Letters are A to Z and the ten macron vowels (the bay names' letters), as in the database. */
 export function cleanColourName(name: string): string | null {
   const v = name.normalize('NFKC').trim().replace(/ {2,}/g, ' ')
-  if (v.length < 2 || v.length > 20 || !/^\p{L}[\p{L}\u0300-\u036F -]+$/u.test(v)) return null
+  if (v.length < 2 || v.length > 20 || !/^[A-Za-z\u0100\u0112\u012A\u014C\u016A\u0101\u0113\u012B\u014D\u016B][A-Za-z\u0100\u0112\u012A\u014C\u016A\u0101\u0113\u012B\u014D\u016B -]+$/.test(v)) return null
   return v.charAt(0).toUpperCase() + v.slice(1)
 }
 

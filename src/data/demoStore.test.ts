@@ -430,6 +430,13 @@ describe('cars through the store', () => {
     expect(state.log.filter((e) => e.action === 'car_registered').at(-1)?.note).toBe('40800')
   })
 
+  it('registering with the stock number as the rego refuses a changed or cleared stock number', async () => {
+    await store.addCar('eyad', stockDraft('41200'))
+    const words = 'The rego is the same as the stock number, so keep the stock number.'
+    await expect(store.editCar('eyad', '41200', carDraft({ rego: '41200', stockNo: '41201' }))).rejects.toThrow(words)
+    await expect(store.editCar('eyad', '41200', carDraft({ rego: '41200', stockNo: '' }))).rejects.toThrow(words)
+  })
+
   it('registering refuses a rego another car has, and a stock number another car holds', async () => {
     await store.addCar('eyad', stockDraft('40900'))
     await expect(store.editCar('eyad', '40900', carDraft({ rego: 'GBA101', stockNo: '40900' }))).rejects.toThrow('Rego already exists')
@@ -464,6 +471,15 @@ describe('Sold, Unavailable and Picked up (Phase 35)', () => {
     expect(state.log.at(-1)).toMatchObject({ action: 'car_picked_up', rego: 'GBA303', staffId: 'eyad' })
     await expect(store.editCar('eyad', 'GBA303', carDraft({ rego: 'GBA303' }))).rejects.toThrow('GBA303 has been picked up.')
     await expect(store.setCarFlag('rosie', 'GBA303', 'sold', false)).rejects.toThrow('GBA303 has been picked up.')
+  })
+
+  it('a sold car with a job still waiting is not picked up until the job is done or cancelled', async () => {
+    await store.createTask('rosie', { ...draft, rego: 'GBA303' })
+    await expect(store.markPickedUp('eyad', 'GBA303')).rejects.toThrow('GBA303 still has a job waiting. Finish or remove it first.')
+    await store.addCar('eyad', stockDraft('41300'))
+    await store.setCarFlag('rosie', '41300', 'sold', true)
+    await store.createTask('rosie', { ...draft, rego: '41300' })
+    await expect(store.markPickedUp('eyad', '41300')).rejects.toThrow('Stock 41300 still has a job waiting. Finish or remove it first.')
   })
 
   it('a picked-up car stays in the picked-up list for 30 days and then drops out', async () => {

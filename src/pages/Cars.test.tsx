@@ -157,9 +157,16 @@ describe('the Cars table', () => {
     expect(screen.getByTestId('where').textContent).toBe('/history?rego=GBA115')
   })
 
-  it('has an Add a car link', async () => {
+  it('opens the Add a car form in a panel from the Add a car button, and Cancel closes it', async () => {
+    const user = userEvent.setup()
     open()
-    expect((await screen.findByRole('link', { name: 'Add a car' })).getAttribute('href')).toBe('/yards?add=1')
+    const button = await screen.findByRole('button', { name: 'Add a car' })
+    await user.click(button)
+    const panel = await screen.findByRole('dialog', { name: 'Add a car' })
+    expect(within(panel).getByRole('form', { name: 'Add a car' })).toBeTruthy()
+    await user.click(within(panel).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add a car' })).toBeNull())
+    expect(document.activeElement).toBe(button)
   })
 })
 
