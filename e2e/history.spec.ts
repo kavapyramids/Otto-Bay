@@ -51,7 +51,7 @@ test("car history opens from search: the rego's jobs, when it was last groomed a
   await page.goto('/')
   // A status change to show (Phase 36: only jobs change a status): Rosie sends a Groom job, Eyad does it, GBA202 is Ready.
   await signInAs(page, 'Rosie')
-  await sendJob(page, 'GBA202', 'Any groomer')
+  await sendJob(page, 'GBA202', 'Any groomer', 'high') // urgent, so it is Eyad's Now job
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
   await page.getByRole('article', { name: 'Groom car GBA202' }).getByRole('button', { name: "I'm on it" }).click()
