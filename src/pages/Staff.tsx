@@ -350,14 +350,24 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
     }
   }
 
-  /** Reset password (Phase 34): their own password goes and they are signed out; the PIN stays. */
+  /**
+   * Reset password (Phase 34): their own password goes and they are signed out; the PIN stays. Like
+   * makeTempPassword, a refusal shows on the page once the question closes, and the history is loaded again after.
+   */
   async function removePassword() {
-    const next = await act((store) => store.removePassword(me.id, person.id))
-    setMode('view')
-    toName()
-    if (next) {
+    setDone(null)
+    setMaking(true)
+    try {
+      await store.removePassword(me.id, person.id)
       onPasswordReset()
       setDone(`${person.name}'s password is removed. They choose a new one with Forgot your password.`)
+      void act((s) => s.load())
+    } catch (e) {
+      setProblem(words(e))
+    } finally {
+      setMaking(false)
+      setMode('view')
+      toName()
     }
   }
 
@@ -670,7 +680,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
 
         {mode === 'confirm-pin' && <RemovePinDialog name={person.name} busy={busy} onConfirm={() => void removePin()} onClose={keep} />}
         {mode === 'confirm-password' && (
-          <ResetPasswordDialog name={person.name} busy={busy} onConfirm={() => void removePassword()} onClose={keep} />
+          <ResetPasswordDialog name={person.name} busy={making} onConfirm={() => void removePassword()} onClose={keep} />
         )}
         {made && (
           <TempPasswordDialog
