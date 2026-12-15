@@ -9,11 +9,11 @@ import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
-import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
+import { carSummary, doerWord, groupByDay, historyCsv, historyLines, isOldType, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
 import { credentialLines } from '../domain/credentialLog.ts'
 import { layoutChangeLines, type LayoutChange } from '../domain/layoutHistory.ts'
 import { canExportHistory, canSeeSignInChanges, staffName, visibleStaff } from '../domain/permissions.ts'
-import { ALL_TASK_TYPES, type TaskType } from '../domain/types.ts'
+import { OLD_TASK_TYPES, TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -134,9 +134,15 @@ export default function History() {
           <span className="label">Job type</span>
           <select value={draft.type ?? ''} onChange={(e) => set({ type: (e.target.value || null) as TaskType | null })}>
             <option value="">Any job</option>
-            {ALL_TASK_TYPES.map((t) => (
+            {TASK_TYPES.map((t) => (
               <option key={t}>{t}</option>
             ))}
+            {/* Retired types stay findable, under their own heading. */}
+            <optgroup label="Old job types">
+              {OLD_TASK_TYPES.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </optgroup>
           </select>
         </label>
         <label className="grid gap-1">
@@ -213,6 +219,7 @@ export default function History() {
                         <p className="flex flex-wrap items-center gap-2 text-sm">
                           <span className="font-mono text-ink-muted">{when(r.at)}</span>
                           <span className={`rounded-full border px-2 text-xs font-semibold ${r.kind === 'done' ? 'border-free text-free' : 'border-line text-ink-muted'}`}>{KIND_LABEL[r.kind]}</span>
+                          {isOldType(r.type) && <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">Old job type</span>}
                           {r.flagged && (
                             <span className="flex items-center gap-1 rounded-full border border-alert px-2 text-xs font-semibold text-alert">
                               <Flag className="size-3" aria-hidden />
@@ -226,9 +233,14 @@ export default function History() {
                         </p>
                         <p className="mt-1 text-sm text-ink-muted">
                           {r.kind === 'sorted_myself' ? `${name(r.askedBy)} sorted it themselves` : `Asked by ${name(r.askedBy)}`}
-                          {r.groomer && ` · Groomer ${name(r.groomer)}`}
+                          {r.groomer && ` · ${doerWord(r.type)} ${name(r.groomer)}`}
                           {r.details && ` · ${r.details}`}
                         </p>
+                        {historyLines(r, state.yards).map((line) => (
+                          <p key={line} className="mt-1 text-sm">
+                            {line}
+                          </p>
+                        ))}
                         {r.note && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{r.note}”</p>}
                         {r.kind === 'done' && r.type && <PhotoThumbs task={{ id: r.id, type: r.type, rego: r.rego }} />}
                       </article>

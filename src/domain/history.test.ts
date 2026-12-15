@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { STAFF } from '../data/seed.ts'
+import { STAFF, YARDS } from '../data/seed.ts'
 import type { LogEntry } from '../data/store.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
 import { seenBy } from './permissions.ts'
 import type { Staff } from './types.ts'
-import { carSummary, groupByDay, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from './history.ts'
+import { carSummary, doerWord, groupByDay, historyLines, isOldType, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from './history.ts'
 
 const NONE: HistoryFilters = { from: null, to: null, type: null, askedBy: null, groomer: null, rego: null, flagged: false }
 
@@ -169,5 +169,38 @@ describe('the KP admin in history (Phase 13, Phase 26)', () => {
     expect(line(STAFF.find((s) => s.id === 'rj'))).toBe('2026-11-24 10:00,Done,Groom car,GBA202,Office,Office,No,,All good')
     expect(line()).toBe('2026-11-24 10:00,Done,Groom car,GBA202,Office,Office,No,,All good')
     expect(line(ADMIN)).toBe('2026-11-24 10:00,Done,Groom car,GBA202,Karlos (KP),Karlos (KP),No,,All good')
+  })
+})
+
+describe('lines for the new job types (Phase 36)', () => {
+  const finishedAt = '2026-12-15T11:42:00+13:00'
+  const rowOf = (t: Parameters<typeof makeTask>[0], moves: LogEntry[] = []) => historyRows([makeTask({ status: 'done', finishedAt, assignedTo: 'eyad', ...t })], moves)[0]
+  const moved = (rego: string, note: string): LogEntry => ({ at: finishedAt, staffId: 'eyad', action: 'car_moved', taskId: null, rego, note })
+
+  it('a finished Fill tank says how full, and a Groom with the tank too says it as well', () => {
+    expect(historyLines(rowOf({ type: 'Fill tank', fuel: 'full' }), YARDS)).toEqual(['Tank filled, full.'])
+    expect(historyLines(rowOf({ type: 'Groom car', fuel: 'half' }), YARDS)).toEqual(['Tank filled, half.'])
+    expect(historyLines(rowOf({ type: 'Groom car', fuel: null }), YARDS)).toEqual([])
+  })
+
+  it('a Service row says what needed work', () => {
+    expect(historyLines(rowOf({ type: 'Service', rego: 'GBA202', work: 'Replace wiper blades' }), YARDS)).toEqual(['Replace wiper blades'])
+  })
+
+  it('a finished Move car says where each car went (the bay the driver picked), and a cancelled one says what was asked', () => {
+    const t = { type: 'Move car' as const, rego: 'GBA202', moveToYard: 'moorhouse', backRego: 'GBA101', backToYard: 'st-david' }
+    const row = rowOf(t, [moved('GBA202', 'Moorhouse, row 2, bay 4'), moved('GBA101', 'St David St, row 1, bay 5')])
+    expect(historyLines(row, YARDS)).toEqual(['To Moorhouse, row 2, bay 4. Brought GBA101 back to St David St, row 1, bay 5.'])
+    const other = rowOf({ type: 'Move car', rego: 'GBA202', moveToPlace: 'the panel shop' }, [moved('GBA202', 'the panel shop')])
+    expect(historyLines(other, YARDS)).toEqual(['To the panel shop.'])
+    const cancelled = historyRows([makeTask({ ...t, status: 'cancelled' })], [])[0]
+    expect(historyLines(cancelled, YARDS)).toEqual(['To Moorhouse.', 'Bring back GBA101 to St David St.'])
+  })
+
+  it('names who did it by the job, and marks the retired types', () => {
+    expect([doerWord('Move car'), doerWord('Fill tank'), doerWord('Service'), doerWord('Airport pickup'), doerWord('Groom car')]).toEqual(['Driver', 'Done by', 'Done by', 'Groomer', 'Groomer'])
+    expect(isOldType('Airport pickup')).toBe(true)
+    expect(isOldType('Move car')).toBe(false)
+    expect(isOldType(null)).toBe(false)
   })
 })

@@ -224,7 +224,7 @@ export function moveStops(task: Task, cars: Car[], yards: Yard[]): MoveStop[] {
  * The lines a job card adds under the car: the tank (Fill tank, or a Groom with Fill the tank too), where a Move car goes,
  * and the car to bring back. "What needs work" is not here: a Service card shows it as its own block.
  */
-export function jobLines(task: Task, yards: Yard[]): string[] {
+export function jobLines(task: Pick<Task, 'type' | 'fuel' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>, yards: Yard[]): string[] {
   const where = (yardId: string | null | undefined, place: string | null | undefined) =>
     yardId ? (yards.find((y) => y.id === yardId)?.name ?? yardId) : place ? `Another place: ${place}` : null
   const lines: string[] = []
