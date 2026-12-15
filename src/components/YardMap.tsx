@@ -211,9 +211,9 @@ function CarPanel({ car, onMoved }: CarPanelProps) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3 pr-0">
+      <div className="flex items-center justify-between gap-3 pr-12">
         {/* An existing car's pop-up opens on this heading, so no keyboard pops up. */}
-        <h3 id={POPUP_TITLE} data-autofocus tabIndex={-1} className="font-display text-lg font-semibold outline-none">
+        <h3 id={POPUP_TITLE} data-autofocus tabIndex={-1} className="pr-0! font-display text-lg font-semibold outline-none">
           {popupTitle(car, state.slots.find((b) => b.yardId === car.yardId && b.code === car.slot) ?? { code: car.slot ?? '' })}
         </h3>
         <CarIcon car={car} size={24} />
