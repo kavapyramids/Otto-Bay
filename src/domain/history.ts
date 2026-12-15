@@ -187,7 +187,7 @@ export function historyLines(r: HistoryRow, yards: Yard[]): string[] {
   const j = r.job
   if (!r.type || !j) return []
   const done = r.kind === 'done'
-  const tank = (fuel: Fuel | null) => (done && fuel ? [`Tank filled, ${fuel}.`] : [])
+  const tank = (fuel: Fuel | null | undefined) => (done && fuel ? [`Tank filled, ${fuel}.`] : [])
   if (r.type === 'Fill tank' || r.type === 'Groom car') return tank(j.fuel)
   if (r.type === 'Service') return j.work ? [j.work] : []
   if (r.type !== 'Move car') return []
