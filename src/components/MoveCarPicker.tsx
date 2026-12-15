@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { carLabel } from '../domain/cars.ts'
 import { draftOf } from '../data/store.ts'
 import type { Car, Slot } from '../domain/types.ts'
 import { findCars, tidyRego } from '../lib/search.ts'
@@ -85,7 +86,7 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
     return (
       <form onSubmit={move} className="space-y-3">
         {heading}
-        <p>{picked.yardId ? `Move ${picked.rego} from ${carPlace(picked, state.yards, state.slots)} to ${here}?` : `Move ${picked.rego} into ${here}?`}</p>
+        <p>{picked.yardId ? `Move ${carLabel(picked)} from ${carPlace(picked, state.yards, state.slots)} to ${here}?` : `Move ${carLabel(picked)} into ${here}?`}</p>
         <div className="flex flex-wrap gap-2">
           <button type="submit" className={BTN_MAIN} disabled={busy}>
             {busy ? 'Saving…' : 'Move car'}
@@ -115,7 +116,7 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
           {cars.map((car) => (
             <li key={car.rego}>
               <button type="button" onClick={() => (setGone(false), setPicked(car))} className="flex min-h-11 w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm border border-line px-2 py-1 text-left hover:bg-surface-alt">
-                <RegoPlate rego={car.rego} />
+                <RegoPlate rego={carLabel(car)} />
                 <span className="inline-flex items-center gap-1.5 text-sm">
                   <CarIcon car={car} size={20} decorative />
                   {car.colour} {car.make}
