@@ -391,9 +391,20 @@ describe('TaskForm job types (Phase 36)', () => {
     const { onSubmit, user } = sendable()
     await user.type(screen.getByLabelText('Car'), CARS[0].rego)
     expect(screen.getByText(/when this is sent|already, so its status stays/)).toBeTruthy()
-    expect(job('Now').getAttribute('aria-pressed')).toBe('true')
+    expect((screen.getByLabelText('Time') as HTMLInputElement).value).toBe('')
+    expect(screen.getByText('Now')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Now' })).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ startBy: null, doneBy: null }), undefined)
+  })
+
+  it('shows Pick Half or Full beside the Half and Full buttons, and nowhere else', async () => {
+    const user = userEvent.setup()
+    render(<TaskForm askFor={() => null} {...common} onSubmit={async () => false} error="Pick Half or Full." />)
+    await user.click(job('Fill tank'))
+    const group = screen.getByRole('group', { name: 'How much fuel' })
+    expect(group.parentElement?.textContent).toContain('Pick Half or Full.')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
   })
 
   it('shows the form error the store gave, as it is', () => {

@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
 import { staffName } from '../domain/permissions.ts'
 import type { LockChoice } from '../domain/queue.ts'
-import { sendEffect } from '../domain/jobs.ts'
+import { PICK_FUEL, sendEffect } from '../domain/jobs.ts'
 import type { Car, Fuel, Priority, Staff, Task, TaskType, Yard } from '../domain/types.ts'
 import { boardLanes, staffKind } from '../lib/lanes.ts'
 import StatusDot from './StatusDot.tsx'
@@ -11,7 +11,7 @@ import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem, lastBookableDay } from '../domain/calendar.ts'
 import { nextAt, yardAt, yardClock } from '../lib/time.ts'
 import { BTN, BTN_MAIN, BTN_QUIET } from './buttons.ts'
-import { Wrench } from 'lucide-react'
+import { Clock, Wrench } from 'lucide-react'
 import CarField, { EffectLine } from './CarField.tsx'
 import JobTypeButtons from './JobTypeButtons.tsx'
 import MoveCarFields, { OTHER, type MoveFieldsState } from './MoveCarFields.tsx'
@@ -135,14 +135,21 @@ function readDraft(e: Entered, editing?: Task): TaskDraft {
 }
 
 /** Half or Full, one pressed. */
-function FuelButtons({ label, value, onPick }: { label: string; value: Fuel | ''; onPick: (f: Fuel) => void }) {
+function FuelButtons({ label, value, onPick, problem }: { label: string; value: Fuel | ''; onPick: (f: Fuel) => void; problem?: string | null }) {
   return (
-    <div role="group" aria-label={label} className="flex max-w-60 overflow-hidden rounded-sm border border-line">
-      {(['half', 'full'] as const).map((f) => (
-        <button key={f} type="button" aria-pressed={value === f} onClick={() => onPick(f)} className={`${segment(value === f)} flex-1 px-3`}>
-          {f === 'half' ? 'Half' : 'Full'}
-        </button>
-      ))}
+    <div className="grid gap-1">
+      <div role="group" aria-label={label} aria-invalid={problem ? true : undefined} className="flex max-w-60 overflow-hidden rounded-sm border border-line">
+        {(['half', 'full'] as const).map((f) => (
+          <button key={f} type="button" aria-pressed={value === f} onClick={() => onPick(f)} className={`${segment(value === f)} flex-1 px-3`}>
+            {f === 'half' ? 'Half' : 'Full'}
+          </button>
+        ))}
+      </div>
+      {problem && (
+        <p role="alert" className="text-sm text-alert">
+          {problem}
+        </p>
+      )}
     </div>
   )
 }
@@ -195,6 +202,8 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
       }),
     { id: SERVICE as string | null, name: 'Service team', kind: null, waiting: 0, status: 'First free person on the team takes it' },
   ]
+  // Pick Half or Full is shown beside the Half and Full buttons, not down by Send.
+  const fuelProblem = error === PICK_FUEL && !job.fuel ? error : null
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
   const type = editing?.type ?? job.type
   const car = cars.find((c) => c.rego === tidyRego(rego))
@@ -249,13 +258,13 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
               <input type="checkbox" checked={job.tick} onChange={(e) => setJobPart({ tick: e.target.checked, fuel: e.target.checked ? job.fuel || 'half' : job.fuel })} className="size-[18px] accent-brand" />
               Fill the tank too
             </label>
-            {job.tick && <FuelButtons label="How much fuel" value={job.fuel} onPick={(fuel) => setJobPart({ fuel })} />}
+            {job.tick && <FuelButtons label="How much fuel" value={job.fuel} onPick={(fuel) => setJobPart({ fuel })} problem={fuelProblem} />}
           </div>
         )}
         {type === 'Fill tank' && (
           <div className="grid gap-1">
             <span className="label">How much</span>
-            <FuelButtons label="How much fuel" value={job.fuel} onPick={(fuel) => setJobPart({ fuel })} />
+            <FuelButtons label="How much fuel" value={job.fuel} onPick={(fuel) => setJobPart({ fuel })} problem={fuelProblem} />
           </div>
         )}
         {type === 'Service' && (
@@ -295,11 +304,22 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
               <option value="startBy">Start by</option>
               <option value="doneBy">Done by</option>
             </select>
-            <input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} className="min-w-0 flex-1 font-mono" />
-            {/* Now is no time at all: nothing is saved, and the job is up as soon as it is sent. */}
-            <button type="button" aria-pressed={time === ''} onClick={() => setTime('')} className={`${segment(time === '', true)} px-3`}>
-              Now
-            </button>
+            {/* The box itself reads "Now" while it is empty (and not being typed in): Now is no time at all, so nothing is saved
+                and the job is up as soon as it is sent. A picked time shows a Now button to go back. */}
+            <div className="relative min-w-0 flex-1">
+              <input type="time" aria-label="Time" value={time} onChange={(e) => setTime(e.target.value)} className={`peer w-full font-mono ${time === '' ? 'text-transparent focus:text-ink' : ''}`} />
+              {time === '' && (
+                <span aria-hidden className="pointer-events-none absolute inset-y-0 left-3 flex items-center gap-2 peer-focus:hidden">
+                  <Clock className="size-4 text-ink-muted" />
+                  Now
+                </span>
+              )}
+            </div>
+            {time !== '' && (
+              <button type="button" onClick={() => setTime('')} className={`${BTN} min-h-11 px-3`}>
+                Now
+              </button>
+            )}
           </div>
         </fieldset>
         <label className="grid gap-1">
@@ -308,7 +328,7 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
         </label>
       </div>
 
-      {error && (
+      {error && error !== PICK_FUEL && (
         <p role="alert" className="text-sm text-alert">
           {error}
         </p>

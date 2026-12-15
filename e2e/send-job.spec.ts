@@ -21,7 +21,8 @@ test('the panel has five job buttons, the Service team and a status line for the
   await expect(form.getByRole('radio', { name: /^Service team/ })).toBeVisible()
   await form.getByLabel('Car', { exact: true }).fill('GBA101')
   await expect(form.getByText('GBA101 becomes Needs groom when this is sent')).toBeVisible()
-  await expect(form.getByRole('button', { name: 'Now' })).toHaveAttribute('aria-pressed', 'true')
+  await expect(form.getByLabel('Time', { exact: true })).toHaveValue('')
+  await expect(form.getByText('Now', { exact: true })).toBeVisible()
 })
 
 test('a Fill tank job asks how much, and a second open Fill tank on the same car is refused in the panel', async ({ page }) => {

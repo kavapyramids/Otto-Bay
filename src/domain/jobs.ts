@@ -7,6 +7,9 @@ import type { Car, CarStatus, Fuel, JobTeam, Task, TaskType, Yard } from './type
  */
 
 /** A job's own fields, cleaned (private.job_fields). Fields a type doesn't use are null. */
+/** The refusal for a missing or odd fuel level; the form shows it beside Half and Full. */
+export const PICK_FUEL = 'Pick Half or Full.'
+
 export interface JobFields {
   team: JobTeam
   fuel: Fuel | null
@@ -39,7 +42,7 @@ export function cleanJobFields(type: TaskType, rego: string | null, f: JobFields
   const out: JobFields = { team, fuel: null, work: null, moveToYard: null, moveToPlace: null, backRego: null, backToYard: null, backToPlace: null }
   if (type === 'Groom car' || type === 'Fill tank') {
     const fuel = blank(f.fuel)?.toLowerCase() ?? null
-    if ((fuel === null && type === 'Fill tank') || (fuel !== null && fuel !== 'half' && fuel !== 'full')) fail('Pick Half or Full.')
+    if ((fuel === null && type === 'Fill tank') || (fuel !== null && fuel !== 'half' && fuel !== 'full')) fail(PICK_FUEL)
     out.fuel = fuel as Fuel | null
   }
   if (type === 'Service') {

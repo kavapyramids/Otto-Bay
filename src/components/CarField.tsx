@@ -1,5 +1,5 @@
 import { Info, MapPin } from 'lucide-react'
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 import { carLabel } from '../domain/cars.ts'
 import { STATUS_LABEL } from '../domain/cars.ts'
 import type { Car, Yard } from '../domain/types.ts'
@@ -55,9 +55,26 @@ interface CarFieldProps {
  */
 export default function CarField({ id, label, value, onChange, cars, yards, required, placeholder = 'Rego or stock number', autoFocus, readOnly, unlisted }: CarFieldProps) {
   const [open, setOpen] = useState(false)
+  const [active, setActive] = useState(0)
   const key = tidyRego(value)
   const car = cars.find((c) => c.rego === key || c.stockNo === key)
   const matches = open && key && !car ? findCars(cars, value, 5) : []
+  const optionId = (i: number) => `${id}-opt-${i}`
+  const pick = (rego: string) => (onChange(rego), setOpen(false))
+  // Like the colour box: Up and Down move through the matches, Enter picks, Escape closes the list (the panel only on the next press).
+  const keys = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!matches.length) return
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      setActive((a) => (a + (e.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length)
+    } else if (e.key === 'Enter' && matches[active]) {
+      e.preventDefault()
+      pick(matches[active].rego)
+    } else if (e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
+    }
+  }
   return (
     <div className="grid gap-2">
       <div className="relative grid gap-1">
@@ -77,15 +94,18 @@ export default function CarField({ id, label, value, onChange, cars, yards, requ
           role="combobox"
           aria-expanded={matches.length > 0}
           aria-controls={`${id}-list`}
-          onChange={(e) => (setOpen(true), onChange(e.target.value.toUpperCase()))}
+          aria-autocomplete="list"
+          aria-activedescendant={matches[active] ? optionId(active) : undefined}
+          onChange={(e) => (setOpen(true), setActive(0), onChange(e.target.value.toUpperCase()))}
+          onKeyDown={keys}
           onBlur={() => setOpen(false)}
           className="font-mono uppercase placeholder:font-sans placeholder:normal-case"
         />
         {matches.length > 0 && (
           <ul id={`${id}-list`} role="listbox" aria-label="Cars" className="absolute top-full z-10 mt-1 grid w-full overflow-hidden rounded-sm border border-line bg-surface shadow-md">
-            {matches.map((c) => (
+            {matches.map((c, i) => (
               // The press (not the click) picks, so the box's blur does not close the list first.
-              <li key={c.rego} role="option" aria-selected={false} onMouseDown={(e) => (e.preventDefault(), onChange(c.rego), setOpen(false))} className="flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 px-3 py-1.5 text-sm hover:bg-surface-alt">
+              <li key={c.rego} id={optionId(i)} role="option" aria-selected={i === active} onMouseDown={(e) => (e.preventDefault(), pick(c.rego))} className={`flex min-h-11 cursor-pointer flex-wrap items-center gap-x-3 px-3 py-1.5 text-sm hover:bg-surface-alt ${i === active ? 'bg-brand-tint' : ''}`}>
                 <PlateText car={c} />
                 <span>
                   {c.colour} {c.make}
