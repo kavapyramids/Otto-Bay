@@ -1,0 +1,183 @@
+import { Columns3, Plus, Search } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router'
+import { CarsCards, CarsTable } from '../components/CarsList.tsx'
+import ColumnChooser from '../components/ColumnChooser.tsx'
+import PageHead from '../components/PageHead.tsx'
+import { BTN, BTN_MAIN } from '../components/buttons.ts'
+import { carLink, countLine, defaultOrder, matchesSearch } from '../domain/carsPage.ts'
+import { columnsProblem, nextSort, shownColumns, sortCars, toggleColumn, type CarColumn, type CarSort, type SortContext } from '../domain/carsTable.ts'
+import type { Car } from '../domain/types.ts'
+import { useMedia } from '../lib/useMedia.ts'
+import { words } from '../lib/words.ts'
+import { useApp, useMe } from '../state.tsx'
+
+/** Where "Add a car" goes until the car form is wired in: the Map, where a bay is tapped to add (see docs/handoffs/phase-35-cars-page.md). */
+export const ADD_CAR_LINK = '/yards?add=1'
+
+/**
+ * The Cars page (Phase 35): every car on a yard or not in one, and the cars picked up in the last 30 days (greyed), in one
+ * list with a search box. Headings sort it; each person picks their columns, kept on their account. A row opens the car on
+ * the Map, or in History once it has been picked up.
+ */
+export default function Cars() {
+  const { state, store } = useApp()
+  const me = useMe()
+  const navigate = useNavigate()
+  const wide = useMedia('(min-width: 640px)')
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<CarSort | null>(null)
+  // undefined: not loaded yet. null: no saved choice, so every column.
+  const [saved, setSaved] = useState<string[] | null | undefined>(undefined)
+  const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map())
+  const [loadProblem, setLoadProblem] = useState<string | null>(null)
+  const [chooserOpen, setChooserOpen] = useState(false)
+  const [problem, setProblem] = useState<string | null>(null)
+  const opener = useRef<HTMLElement | null>(null)
+  const saving = useRef(false)
+
+  useEffect(() => {
+    let live = true
+    store.carColumns(me.id).then(
+      (cols) => live && setSaved(cols),
+      (e: unknown) => {
+        if (!live) return
+        setSaved(null)
+        setLoadProblem(`Your saved columns didn't load, so every column is showing. ${words(e)}`)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [store, me.id])
+
+  // The newest note for each car; fetched again when the cars change (a note added on the Map).
+  useEffect(() => {
+    let live = true
+    store.carNotesLatest(me.id).then(
+      (rows) => live && setNotes(new Map(rows.map((n) => [n.rego, n.body]))),
+      () => undefined,
+    )
+    return () => {
+      live = false
+    }
+  }, [store, me.id, state.cars, state.goneCars])
+
+  const shown: CarColumn[] = shownColumns(saved)
+  // A sort on a column that has been hidden goes away with it.
+  const activeSort = sort && shown.includes(sort.column) ? sort : null
+  const ctx: SortContext = { yards: state.yards, tasks: state.tasks, notes }
+  const board = state.cars.filter((c) => matchesSearch(c, query))
+  const picked = state.goneCars.filter((c) => matchesSearch(c, query))
+  const rows = activeSort ? sortCars([...board, ...picked], activeSort, ctx) : defaultOrder(board, picked, ctx)
+  const dataFor = (car: Car) => ({ tasks: state.tasks, yards: state.yards, slots: state.slots, note: notes.get(car.rego) })
+  const open = (car: Car) => void navigate(carLink(car))
+
+  const openChooser = (from: HTMLElement | null) => {
+    opener.current = from
+    setChooserOpen(true)
+  }
+  const closeChooser = useCallback(() => {
+    setChooserOpen(false)
+    setProblem(null)
+    opener.current?.focus()
+  }, [])
+
+  const toggle = async (column: CarColumn) => {
+    if (saving.current) return
+    const next = toggleColumn(shown, column)
+    if (next.length === shown.length && next.every((c, i) => c === shown[i])) {
+      setProblem(columnsProblem([]))
+      return
+    }
+    saving.current = true
+    setProblem(null)
+    try {
+      await store.setCarColumns(me.id, next)
+      setSaved(next)
+    } catch (e) {
+      // The choice stays as it was.
+      setProblem(words(e))
+    } finally {
+      saving.current = false
+    }
+  }
+
+  const search = (
+    <div className="relative min-w-[200px] max-w-[420px] flex-1">
+      <label htmlFor="cars-search" className="sr-only">
+        Search cars
+      </label>
+      <Search className="pointer-events-none absolute top-3 left-3 size-4 text-ink-muted" aria-hidden />
+      <input id="cars-search" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Rego or stock number" autoComplete="off" className="w-full pl-10" />
+    </div>
+  )
+  const columnsButton = (
+    <div className="relative">
+      <button
+        type="button"
+        data-columns-button
+        aria-haspopup="dialog"
+        aria-expanded={chooserOpen}
+        className={`${BTN} flex items-center gap-2`}
+        onClick={(e) => (chooserOpen ? closeChooser() : openChooser(e.currentTarget))}
+      >
+        <Columns3 className="size-4" aria-hidden />
+        Columns
+      </button>
+      {chooserOpen && wide && <ColumnChooser shown={shown} onToggle={(c) => void toggle(c)} problem={problem} sheet={false} onClose={closeChooser} />}
+    </div>
+  )
+  const addCar = (
+    <Link to={ADD_CAR_LINK} className={`${BTN_MAIN} flex items-center gap-2`}>
+      <Plus className="size-4" aria-hidden />
+      Add a car
+    </Link>
+  )
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-3">
+      <PageHead title="Cars" quiet />
+      {wide ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {search}
+          {columnsButton}
+          <span className="flex-1" />
+          {addCar}
+        </div>
+      ) : (
+        <>
+          <div className="flex gap-2">
+            {search}
+            {columnsButton}
+          </div>
+          <div className="flex items-center justify-between gap-2">{addCar}</div>
+        </>
+      )}
+      {loadProblem && (
+        <p role="alert" className="text-sm font-semibold text-alert">
+          {loadProblem}
+        </p>
+      )}
+      {saved === undefined ? (
+        <p role="status" className="text-ink-muted">
+          Loading the cars.
+        </p>
+      ) : (
+        <>
+          <p aria-live="polite" className="font-semibold">
+            {countLine(rows.length, rows.filter((c) => c.pickedUpAt).length)}
+          </p>
+          {rows.length === 0 ? (
+            <p className="text-ink-muted">{query.trim() ? `No car matches "${query.trim()}".` : 'No cars yet.'}</p>
+          ) : wide ? (
+            <CarsTable cars={rows} columns={shown} dataFor={dataFor} onOpen={open} sort={activeSort} onSort={(c) => setSort(nextSort(activeSort, c))} onHeadingMenu={openChooser} />
+          ) : (
+            <CarsCards cars={rows} columns={shown} dataFor={dataFor} onOpen={open} />
+          )}
+        </>
+      )}
+      {chooserOpen && !wide && <ColumnChooser shown={shown} onToggle={(c) => void toggle(c)} problem={problem} sheet onClose={closeChooser} />}
+    </div>
+  )
+}

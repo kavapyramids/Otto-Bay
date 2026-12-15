@@ -122,7 +122,7 @@ describe('the admin on the Office page', () => {
     open({ reset: async () => ({}) as AppState }, 'karlos', withAdmin)
     await screen.findByRole('button', { name: 'Reset demo data' })
     const tabs = within(screen.getByRole('navigation', { name: 'Dashboards' })).getAllByRole('link')
-    expect(tabs.map((t) => t.textContent)).toEqual(['Office', 'My jobs', 'Map', 'Calendar', 'Reports', 'Staff'])
+    expect(tabs.map((t) => t.textContent)).toEqual(['Office', 'My jobs', 'Map', 'Cars', 'Calendar', 'Reports', 'Staff'])
     expect(screen.queryByRole('region', { name: /Karlos/ })).toBeNull()
   })
 
