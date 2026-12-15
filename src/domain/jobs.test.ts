@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { YARDS } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend, sendEffect } from './jobs.ts'
+import { checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend, sendEffect, moveStops } from './jobs.ts'
 import type { Car, Task } from './types.ts'
 
 const car = (over: Partial<Car> = {}): Car => ({ rego: 'KPZ482', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'ready', ...over })
@@ -162,5 +162,18 @@ describe('sendEffect: the line under the Car box', () => {
   })
   it('promises nothing for a car that is not on the list', () => {
     expect(sendEffect('Groom car', undefined)).toBe('No status will change.')
+  })
+})
+
+describe('moveStops: the cars Finish asks bays for', () => {
+  const cars = [car(), car({ rego: 'GHT219', colour: 'Blue', slot: 'M1-3' })]
+  it('lists one car, or two with the car to bring back, with where each goes', () => {
+    const one = moveStops(makeTask({ type: 'Move car', rego: 'KPZ482', moveToYard: YARDS[1].id }), cars, YARDS)
+    expect(one).toEqual([{ rego: 'KPZ482', label: 'KPZ482', yardId: YARDS[1].id, yardName: YARDS[1].name, place: null }])
+    const two = moveStops(makeTask({ type: 'Move car', rego: 'KPZ482', moveToPlace: 'the panel shop', backRego: 'GHT219', backToYard: YARDS[0].id }), cars, YARDS)
+    expect(two.map((s) => [s.rego, s.yardId, s.place])).toEqual([['KPZ482', null, 'the panel shop'], ['GHT219', YARDS[0].id, null]])
+  })
+  it('lists nothing for any other job', () => {
+    expect(moveStops(makeTask({ type: 'Groom car', rego: 'KPZ482' }), cars, YARDS)).toEqual([])
   })
 })

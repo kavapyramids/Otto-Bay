@@ -151,3 +151,25 @@ export function sendEffect(type: TaskType, car: Car | undefined): string {
   if (car.status === 'ready') return `${name} becomes Needs groom when this is sent, and Ready when the job is finished.`
   return `${name} is ${STATUS_LABEL[car.status]} already, so its status stays. It becomes Ready when the groom is finished.`
 }
+
+/** One car a Move car job moves, as Finish shows it: where the sender said it goes (a yard, or another place with no bay). */
+export interface MoveStop {
+  rego: string
+  /** How the car reads ("GBA101", "Stock 40217"). */
+  label: string
+  yardId: string | null
+  /** The yard's name, for the heading and the picker. */
+  yardName: string | null
+  /** Another place's words. */
+  place: string | null
+}
+
+/** The cars a Move car job moves (the first car, then the car to bring back), for the Finish dialog. Other jobs move nothing. */
+export function moveStops(task: Task, cars: Car[], yards: Yard[]): MoveStop[] {
+  if (task.type !== 'Move car' || !task.rego) return []
+  const stop = (rego: string, yardId: string | null | undefined, place: string | null | undefined): MoveStop => {
+    const car = cars.find((c) => c.rego === rego)
+    return { rego, label: car ? carLabel(car) : rego, yardId: yardId ?? null, yardName: yards.find((y) => y.id === yardId)?.name ?? null, place: place ?? null }
+  }
+  return task.backRego ? [stop(task.rego, task.moveToYard, task.moveToPlace), stop(task.backRego, task.backToYard, task.backToPlace)] : [stop(task.rego, task.moveToYard, task.moveToPlace)]
+}

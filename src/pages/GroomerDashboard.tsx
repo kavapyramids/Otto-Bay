@@ -11,6 +11,7 @@ import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import YourDay from '../components/YourDay.tsx'
 import type { AppState, DataStore } from '../data/store.ts'
 import { activityLinesFor } from '../domain/activity.ts'
+import { moveStops } from '../domain/jobs.ts'
 import { can } from '../domain/permissions.ts'
 import { doneToday, nowTask, upNext as queue, type FinishDetails } from '../domain/queue.ts'
 import { jobStats } from '../domain/reports.ts'
@@ -215,6 +216,8 @@ export default function GroomerDashboard() {
       {(pending || (current?.id === finishingId && current.status === 'in_progress')) && (
         <FinishDialog
           title={pending?.name ?? title(current!)}
+          fill={current && (current.type === 'Fill tank' || (current.type === 'Groom car' && current.fuel)) ? { asked: current.fuel ?? null } : undefined}
+          moves={current && !pending ? moveStops(current, state.cars, state.yards) : undefined}
           error={error}
           demo={authKind === 'pick'}
           busy={busy}
