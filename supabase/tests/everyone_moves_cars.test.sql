@@ -146,12 +146,12 @@ select is((select count(*)::int from public.task_log where staff_id = w.id and r
 select is((select body from public.car_notes where created_by = w.id and rego = 'EMC00' || w.n and body = 'Gone to auction'),
   'Gone to auction', w.label || '''s removal note is in the removed car''s Notes') from who w order by w.n;
 
--- The admin's car rows stay hidden from everyone but an admin, as every admin row is (20261215000000).
+-- The admin's car rows stay hidden (4 each since Phase 36: the refused Ready and Needs groom log nothing) from everyone but an admin, as every admin row is (20261215000000).
 select is(pg_temp.count_as('28170000-0000-4000-8000-000000000002', $$select 1 from public.task_log where rego = 'EMC005'$$), 0,
   'sales can''t read the admin''s car rows');
-select is(pg_temp.count_as('28170000-0000-4000-8000-000000000005', $$select 1 from public.task_log where rego = 'EMC005'$$), 6,
+select is(pg_temp.count_as('28170000-0000-4000-8000-000000000005', $$select 1 from public.task_log where rego = 'EMC005'$$), 4,
   'the admin reads them');
-select is(pg_temp.count_as('28170000-0000-4000-8000-000000000005', $$select 1 from public.task_log where rego = 'EMC002'$$), 6,
+select is(pg_temp.count_as('28170000-0000-4000-8000-000000000005', $$select 1 from public.task_log where rego = 'EMC002'$$), 4,
   'everyone''s car rows are readable to the admin');
 
 -- 3. The bay and rego refusals are as they were. -------------------------------------------------------------------------

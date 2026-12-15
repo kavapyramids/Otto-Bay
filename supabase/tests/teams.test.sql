@@ -110,8 +110,9 @@ update public.staff set team = 'groomers' where id = pg_temp.id(8);
 select is(pg_temp.team(8), 'none sales 1', 'a sales person given the groomers team gets none');
 select throws_ok($$insert into public.staff (id, login, name, role, rank) values (gen_random_uuid(), 'tmbad', 'Bad', 'team_manager', 1)$$,
   '23514', null, 'a team manager with no team can''t be saved');
-select throws_ok($$update public.staff set team = 'service' where login = 'tm03'$$,
-  '23514', null, 'a team manager can''t be in the service team');
+-- Phase 36: a team manager may lead the service department too.
+select lives_ok($$update public.staff set team = 'service' where login = 'tm03'$$, 'a team manager can be in the service team (Phase 36)');
+update public.staff set team = 'new_cars' where login = 'tm03';
 
 -- 3. Who manages whom. -----------------------------------------------------------------------------------------------
 create temp table want (me int, t int);

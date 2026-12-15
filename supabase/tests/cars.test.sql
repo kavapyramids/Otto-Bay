@@ -446,7 +446,7 @@ select is(pg_temp.gus($$select public.add_car('P35A03', true, null, 'new', 'Test
   'ok', 'Gus brings the car back with the same rego (open question 4)');
 select is(pg_temp.car('P35A03') || ' ' || (select sold_at = '2026-12-10 10:00+13' from public.cars where rego = 'P35A03'),
   'p35-yard/A1-3 ready sold unavailable true', 'a groomer brings it back still Sold, from the same date, and Unavailable');
-select is((select count(*)::int from public.task_log where rego = 'P35A03'), 7, 'and its history is kept');
+select is((select count(*)::int from public.task_log where rego = 'P35A03'), 5, 'and its history is kept');
 select is(pg_temp.sal($$select public.add_car('P35E01', true, 'S900', 'new', 'Test car', 'Blue', 'needs_groom', null, null, null, null)$$),
   'ok', 'Sal brings P35E01 back');
 select is(pg_temp.car('P35E01'), 'unparked needs_groom', 'sales bring it back fresh: not sold, not unavailable');
