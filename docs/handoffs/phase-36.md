@@ -19,6 +19,16 @@ Made-up regos: KPZ482, GHT219. Plain English, NZ spelling, no em dashes, staff f
 12. A rego not on the Cars list: Groom, Fill tank, Service and Other can still be sent (no status change). Move car needs a car on the list.
 13. Reports for the Service team: not in this phase (advisor's default; owner not asked).
 
+### 0b. Owner's answers, 16 Dec 2026: departments (binding)
+
+14. "Team" becomes "department" in everything people read. Database names stay (`staff_team`, `staff.team`, `team_manager`, function names).
+15. The departments are New cars, Used cars and Service. There is no Groomers department any more. A department is separate from role: each department can have every role we have.
+16. Each groomer is in one department (or none until a manager picks it). "Any groomer" stays one shared queue for every groomer.
+17. The team manager is now the department manager (the role is still `team_manager`). They add, rename, set the work email of, reset and turn off or on the people in their own department, groomers included, never themselves. A department manager may be in Service too.
+18. Branch managers and the general manager sit above departments and have none. Only they (and the admin) make someone a department manager or move a person between departments.
+19. Every department can send jobs to every other. Each job records the sender's department when it was sent (null for a sender with none). Reports can then show a table of sending by receiving department: the receiver is the department of the person who does or takes the job; for a queued job, the queue (Any groomer has none; the Service team queue is Service). Built as a read function with the Reports access rules; no screen in this phase.
+20. Decided by advisor: the "Service team" queue in the For picker is taken by people in the Service department who are not groomers; groomers in Service still take from Any groomer. "Service team" stays in the For picker until the owner confirms the word.
+
 Earlier binding decisions: Send a job is For, Job, Car, then fields by job type; an icon per job type; Priority buttons coloured as today; a "Start by / Done by" dropdown defaulting to Start by; Details at the bottom of every job type, heading without "(optional)"; Fill tank has Half or Full; Move car replaces the three old move types, From fills in from the car, To is a yard or "Another place", a plus adds a car to bring back; nobody edits a car's status by hand; new status Needs service (spanner, light brown); stock cars are sendable and labelled "Stock <number>"; Sold and Unavailable stay flags.
 
 ## 1. How jobs work today
@@ -112,3 +122,107 @@ Stock cars: `tasks.rego` already takes the stock key; only labels change (`carLa
 8. Staff page Service team group with its manager and status dots.
 9. History rows for new and old types; the Cars page Status column.
 10. Push and alert wording for service-queue jobs and a finished Move car (a list of words).
+
+## 6. Database as built (slices 1 and 2, and departments)
+
+Migrations, in order (pure ASCII, none written to run twice):
+- `20261223000000_jobs_enum.sql`: task types Fill tank, Move car, Service; car status `needs_service`. Its own transaction, before anything uses them.
+- `20261223000100_jobs.sql`: the jobs (its header lists everything it does and its rollback).
+- `20261223000200_departments.sql`: departments (its header lists everything it does, step 0 and its rollback).
+
+### What a job does to its car's status
+
+Only Groom car and Service store a status change; Being groomed, Being serviced, Being filled and On the move are worked out from the job in progress (`doingNow` in `src/domain/cars.ts`: Service, then Groom, then Move car on either car, then Fill tank) and never stored. An unlisted rego changes nothing.
+
+| Job | Sent | Started | Finished | Finished with a flag | Cancelled |
+|---|---|---|---|---|---|
+| Groom car | Ready becomes Needs groom; any other status stays. The status when sent is kept (`status_before`) | Shown Being groomed | Ready, unless a Service job is still open on the car (then no change) | No change | Back: Needs service if a Service job is open on the car, else Needs groom if another Groom job is open, else the status when sent |
+| Service | Needs service (status when sent kept) | Shown Being serviced | Needs groom (a person then sends the Groom job) | No change | As Groom |
+| Fill tank | No change | Shown Being filled | No change; the job keeps what it was filled to (Half or Full) | No change | No change |
+| Move car | No change | Shown On the move (both cars) | Both cars move: to the bay the driver picked in the yard, or to Another place (out of any bay, `away_note` set). No status change | Nothing moves, no change | No change |
+| Other | No change | Nothing shown | No change | No change | No change |
+| Old types (Move to storage yard, Drop off for work, Airport pickup, Customer pickup prep) | Can't be sent | As before | As before (no car move) | As before | As before |
+
+Jobs sent before this release saved no `status_before`, so cancelling them changes no status. A picked-up car takes no job; a car with an open job can't be marked picked up or removed.
+
+### Refusals people can read (new or changed)
+
+Sending and editing jobs (22023 unless noted):
+- "KPZ482 already has a Groom job waiting." (any kind: "... a Fill tank job waiting.", "... a Move car job waiting."; the car to bring back counts too)
+- "KPZ482 has been picked up, so it cannot take a job." (a stock car says "Stock 40217")
+- "Move car needs a car that is on the Cars list. KPZ482 is not on it."
+- "Pick Half or Full." / "Say what needs work." / "What needs work can be up to 200 characters."
+- "Pick a yard or Another place." / "Pick a yard or Another place for the car to bring back." / "A place can be up to 60 characters." / "Pick a different car to bring back." / "Pick a car on the Cars list."
+- "Pick the groomers or the Service team." / "Service team jobs are for the whole department." (a name on a Service team job)
+- "A Groom or Service job keeps its car. Cancel it and send a new one."
+- "Regos are letters and numbers, up to 8."
+- "Customer pickup prep is now a Groom job. Reload the app." / "Move jobs are now Move car. Reload the app." (P0001, from an old app)
+- "Send a job instead." (an old app setting Needs groom or Ready by hand)
+
+Working jobs (P0001):
+- "That job is for the Service team." / "That job is for the groomers." (taking a job from the other queue)
+- "Pick a bay in Main yard for KPZ482." / "Slot R1-2 was just taken. Pick another bay." (Move car Finish)
+- "Reload the app to finish this job." (an old app finishing a Move car job)
+- "KPZ482 still has a job waiting. Finish or remove it first." (pick-up or remove with a job open)
+
+Departments:
+- "There is no Groomers department any more. Pick New cars, Used cars or Service." (22023)
+- "A department manager needs a department: New cars, Used cars or Service."
+- "That department doesn't fit their role." / "Only groomers, sales people and department managers have a department."
+- "You can only change people in your own department." (replaces "... own team.") / "You can only add people to your own department."
+- "Kiz has a job in progress. Try again once it's finished." (now for the service department too)
+- Reports table: "Pick a first day on or before the last day." / "Pick a year or less." (22023)
+
+### What happens to live rows
+
+- Jobs: every existing job gets team Groomers and none of the new fields, and `sender_team` null (Reports count them as "no department"). Open jobs of the old types stay open and finish as before; no new open one can be made.
+- Cars: no status changes. `away_note` is null.
+- Staff: everyone whose team is Groomers (every groomer) gets no department; a manager puts each in one on the Staff page. Sales people and team managers keep theirs.
+
+### Step 0 (read-only, run on live before applying)
+
+```sql
+-- Jobs: what the new rules will meet.
+select type, status, count(*) from public.tasks where status in ('queued', 'in_progress') group by 1, 2 order by 1, 2;
+select rego, count(*) from public.tasks where status in ('queued', 'in_progress') and rego is not null
+  group by rego having count(*) > 1;                               -- cars with two open jobs (allowed to stay)
+select status, count(*) from public.cars group by 1;                -- only needs_groom and ready expected
+select count(*) from public.tasks where type = 'Move to main yard';  -- 0 expected
+-- Departments: who changes.
+select id, name, role, team from public.staff where team = 'groomers' order by name;  -- each becomes no department
+select count(*) from public.staff where team = 'groomers' and role <> 'groomer';     -- must be 0
+```
+
+### Rollback (proved on the dev stack, 16 Dec 2026)
+
+Departments first, then jobs, each as written in its migration's header (one transaction for both is fine). Proved on the dev test stack with a groomer in a department, a department manager in Service, a Needs service car, open Fill tank and Service-queue jobs and a finished Fill tank job: the open new-type jobs were cancelled, the finished one kept, the groomer went back to Groomers, the manager to New cars, the car to Needs groom, and a schema dump of `public` and `private` (grants included) then matched a stack reset to `20261222000100` exactly, except the four enum values, which Postgres can't drop. Roll the app, `send-alerts` and `forgot-pin` back first.
+
+### Phase 35 functions re-created here
+
+`finish_task` (the 3-argument one is now a wrapper that refuses a Move car job; the new one takes fuel and the bays) and `set_car_status` (Sold and On hold go to the flags as in Phase 35; Needs groom and Ready are refused). `save_car`, `add_car`, `edit_car` and `mark_picked_up` are not re-created: triggers on `cars` do the Phase 36 work (clear `away_note` when parked, refuse pick-up or removal with a job open, follow a rego rename on a car to bring back). Lock order kept: tasks, then car, then car notes.
+
+### Decided by worker
+
+- A Service team job carries no name while queued; whoever takes it is named.
+- The admin works both queues.
+- The same-kind rule covers Other too (one open Other job per car).
+- On a finished Fill tank job, `fuel` is what it was filled to.
+- The Move car history line (`car_moved`) notes the bare place.
+- `cars.away_note` holds Another place; cleared when the car gets a bay.
+- A Groom or Service job can't change its car once sent ("... keeps its car").
+- The car row is locked `for no key update`, not `for share`, because the status is written straight after.
+- Triggers instead of re-creating Phase 35 car functions.
+- 'Move to main yard' is in the old-types trigger too.
+- `sender_team` is null on jobs from before the release.
+- Sample groomers (Eyad, Charlie) have no department, as the migration leaves live groomers.
+- The demo store's Send a job form still offers only Groom car and Other until the new screen is built; the Map's status buttons and `setCarStatus` are gone from the app.
+
+## 7. Live steps, in order (each with Karlos's OK; never the SQL editor)
+
+1. Run step 0 above on live; check every groomer listed and that the second count is 0.
+2. Apply `20261223000000_jobs_enum.sql`, then `20261223000100_jobs.sql`, then `20261223000200_departments.sql` (CLI or MCP).
+3. Redeploy `send-alerts` (it selects `tasks.team`, so only after step 2) and `forgot-pin` (both import `_shared/alertRules.ts`, which changed). `pin-sign-in` is unchanged.
+4. `manage-staff`: for a department manager to add people, `canManageStaff` in `supabase/functions/manage-staff/logic.ts` must also allow `team_manager` (the Add path checks it at `index.ts` `addStaff`); the database already keeps them to their own department and to groomers and sales people. Not changed in this branch; change, test and redeploy it with the Staff screen.
+5. Deploy the app (production deployment of `main` through the Vercel API, as CLAUDE.md says).
+6. On the Staff page, put each groomer in a department.
+
