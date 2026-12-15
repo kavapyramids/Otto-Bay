@@ -1,6 +1,6 @@
 import { isBodyType } from '../domain/bodyType.ts'
-import type { LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, Colour, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
+import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
+import type { Car, CarStatus, Colour, Fuel, JobTeam, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
 import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
@@ -12,8 +12,14 @@ import type { CarDraft, LogEntry, TaskDraft } from './store.ts'
 type Tables = Database['public']['Tables']
 type Row<T extends keyof Tables> = Tables[T]['Row']
 type Args<F extends keyof Database['public']['Functions']> = Database['public']['Functions'][F]['Args']
-// update_task has two overloads (the 8-argument one stays for tabs on an older app); the app calls the 9-argument one.
+// update_task has three overloads (8 and 9 arguments for tabs on an older app, and Phase 36's 17). The app calls the
+// 9-argument one when a change leaves the job's own fields alone (it keeps them), and the 17-argument one when it sets them.
 type UpdateTaskArgs = Extract<Args<'update_task'>, { p_scheduled_for: unknown }>
+// Phase 36's create_task, update_task and finish_task take every argument, with null for none, and have no defaults (so an
+// older app's shorter calls still reach the old signatures). The type generator marks them all non-null, hence the casts.
+type NewCreateArgs = Extract<Args<'create_task'>, { p_team: unknown }>
+type NewUpdateArgs = Extract<Args<'update_task'>, { p_team: unknown }>
+type NewFinishArgs = Extract<Args<'finish_task'>, { p_slot: unknown }>
 
 export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank, shiftStatus: r.shift_status, active: r.active, team: r.team })
 
@@ -75,7 +81,7 @@ export const toCar = (r: Row<'cars'>): Car => ({
   yardId: r.yard_id,
   slot: r.slot,
   // The enum still lists sold and on_hold (a database enum can't lose values), but a check keeps stored rows to these two.
-  status: r.status === 'ready' ? 'ready' : 'needs_groom',
+  status: r.status === 'ready' || r.status === 'needs_service' ? r.status : 'needs_groom',
   bodyType: isBodyType(r.body_type) ? r.body_type : null,
   registered: r.registered,
   stockNo: r.stock_no,
@@ -84,6 +90,7 @@ export const toCar = (r: Row<'cars'>): Car => ({
   unavailable: r.unavailable,
   pickedUpAt: r.picked_up_at,
   changedAt: r.changed_at,
+  awayNote: r.away_note ?? null,
 })
 
 export const toColour = (r: Pick<Row<'colours'>, 'name' | 'paint'>): Colour => ({ name: r.name, paint: r.paint })
@@ -108,6 +115,16 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   assignedTo: r.assigned_to,
   // A row from a database without the column (before Phase 14) is ready now, never booked.
   scheduledFor: r.scheduled_for ?? null,
+  // Phase 36. A database from before it has none of these: a groomers job with none of the new fields.
+  team: (r.team ?? 'groomers') as JobTeam,
+  fuel: (r.fuel ?? null) as Fuel | null,
+  work: r.work ?? null,
+  moveToYard: r.move_to_yard ?? null,
+  moveToPlace: r.move_to_place ?? null,
+  backRego: r.back_rego ?? null,
+  backToYard: r.back_to_yard ?? null,
+  backToPlace: r.back_to_place ?? null,
+  statusBefore: (r.status_before ?? null) as CarStatus | null,
 })
 
 /** One layout history entry. The snapshots are made by the database (private.yard_snapshot) in LayoutSnapshot's shape. */
@@ -131,26 +148,56 @@ export const toLog = (r: Row<'task_log'>): LogEntry => ({
 })
 
 /** Blank fields are left out, so the function's defaults (null) apply. */
-export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): Args<'create_task'> {
+/** Phase 36's create_task: every argument, null for none (Start by "Now" is a null start time). */
+export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): NewCreateArgs {
   return {
     p_type: draft.type,
     p_details: draft.details,
-    ...(draft.rego && { p_rego: draft.rego }),
-    ...(draft.priority && { p_priority: draft.priority }),
-    ...(draft.startBy && { p_start_by: draft.startBy }),
-    ...(draft.doneBy && { p_done_by: draft.doneBy }),
-    ...(choice && { p_choice: choice }),
-    ...(draft.assignedTo && { p_assigned_to: draft.assignedTo }),
-    ...(draft.scheduledFor && { p_scheduled_for: draft.scheduledFor }),
-  }
+    p_rego: draft.rego || null,
+    p_priority: draft.priority,
+    p_start_by: draft.startBy,
+    p_done_by: draft.doneBy,
+    p_choice: choice ?? null,
+    p_assigned_to: draft.assignedTo,
+    p_scheduled_for: draft.scheduledFor,
+    ...jobArgs(draft),
+  } as NewCreateArgs
+}
+
+/** The Phase 36 job fields as arguments, null for none. */
+const jobArgs = (j: TaskChanges | TaskDraft) => ({
+  p_team: j.team ?? 'groomers',
+  p_fuel: j.fuel ?? null,
+  p_work: j.work ?? null,
+  p_move_to_yard: j.moveToYard ?? null,
+  p_move_to_place: j.moveToPlace ?? null,
+  p_back_rego: j.backRego ?? null,
+  p_back_to_yard: j.backToYard ?? null,
+  p_back_to_place: j.backToPlace ?? null,
+})
+
+/** True when a change sets any Phase 36 field; the old screens set none, so the job keeps its own. */
+const JOB_KEYS = ['team', 'fuel', 'work', 'moveToYard', 'moveToPlace', 'backRego', 'backToYard', 'backToPlace'] as const
+export const changesJobFields = (c: TaskChanges): boolean => JOB_KEYS.some((k) => c[k] !== undefined)
+
+/** finish_task with every argument (Phase 36): the fuel level and the bays picked for a Move car job, null for none. */
+export function finishTaskArgs(taskId: string, details: FinishDetails): NewFinishArgs {
+  return {
+    p_task: taskId,
+    p_note: details.note ?? null,
+    p_flagged: details.flagged ?? false,
+    p_fuel: details.fuel ?? null,
+    p_slot: details.slot ?? null,
+    p_back_slot: details.backSlot ?? null,
+  } as NewFinishArgs
 }
 
 /**
  * Every field is sent, so clearing a time or a rego clears it in the database too. The type generator marks every
  * function argument non-null, but update_task takes null to clear a field (and null as "never edited"), hence the one cast.
  */
-export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEditedAt: string | null): UpdateTaskArgs {
-  return {
+export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEditedAt: string | null): UpdateTaskArgs | NewUpdateArgs {
+  const args = {
     p_task: taskId,
     p_details: changes.details,
     p_rego: changes.rego,
@@ -161,7 +208,9 @@ export function updateTaskArgs(taskId: string, changes: TaskChanges, expectedEdi
     p_assigned_to: changes.assignedTo,
     // update_task takes the full value: null clears the booked day.
     p_scheduled_for: changes.scheduledFor,
-  } as UpdateTaskArgs
+  }
+  // Setting a Phase 36 field sends them all: a field left out is cleared (and refused where the type needs it).
+  return changesJobFields(changes) ? ({ ...args, ...jobArgs(changes) } as NewUpdateArgs) : (args as UpdateTaskArgs)
 }
 
 /**

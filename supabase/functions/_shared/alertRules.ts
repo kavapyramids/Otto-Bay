@@ -22,6 +22,8 @@ export interface QueueTask {
   assignedTo: string | null
   /** The booked day at the yard, 'YYYY-MM-DD', or null for ready now (Phase 14). See isLive. */
   scheduledFor: string | null
+  /** Phase 36: the groomers' queue or the Service team's; missing is the groomers'. A Service team job is no groomer's. */
+  team?: string
 }
 
 /** What the alert text reads from a task. */
@@ -88,13 +90,16 @@ export function queueOrder<T extends QueueTask>(tasks: readonly T[], staff: read
 }
 
 /** One groomer's "Up next" (Phase 8): the Any-groomer jobs (the shared list) first, then their own, each in queueOrder. */
+/** A job in the groomers' queue (Phase 36): not one for the Service team. */
+export const forGroomers = (t: Pick<QueueTask, 'team'>): boolean => (t.team ?? 'groomers') === 'groomers'
+
 export function upNext<T extends QueueTask>(
   tasks: readonly T[],
   staff: readonly Pick<AlertStaff, 'id' | 'rank'>[],
   groomerId: string,
   now: Date = new Date(),
 ): T[] {
-  const queueFor = (id: string | null) => queueOrder(tasks.filter((t) => t.assignedTo === id), staff, now)
+  const queueFor = (id: string | null) => queueOrder(tasks.filter((t) => t.assignedTo === id && forGroomers(t)), staff, now)
   return [...queueFor(null), ...queueFor(groomerId)]
 }
 
@@ -313,7 +318,7 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   const task = input.tasks.find((t) => t.id === e.taskId)
   if (!task) return null
   const groomer = me.role === 'groomer'
-  const forMe = task.assignedTo === me.id || (task.assignedTo === null && me.shiftStatus === 'on_shift')
+  const forMe = task.assignedTo === me.id || (task.assignedTo === null && forGroomers(task) && me.shiftStatus === 'on_shift')
   const mine = task.createdBy === me.id
   const say = (kind: AlertKind, text: string): AlertText => ({ text, sound: groomer, kind })
 

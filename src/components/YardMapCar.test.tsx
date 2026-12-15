@@ -19,13 +19,10 @@ const pop = (rego: string, who: string, store: Record<string, unknown> = {}, nam
 }
 
 describe("a car's Map pop-up", () => {
-  it('has the Needs groom and Ready pair, and Ready sets the status', async () => {
-    const setCarStatus = vi.fn(async () => STATE)
-    const popup = await pop('GBA202', 'eyad', { setCarStatus })
-    const pair = within(popup).getByRole('group', { name: 'Status of GBA202' })
-    expect(within(pair).getByRole('button', { name: 'Needs groom' }).getAttribute('aria-pressed')).toBe('true')
-    await user().click(within(pair).getByRole('button', { name: 'Ready' }))
-    expect(setCarStatus).toHaveBeenCalledWith('eyad', 'GBA202', 'ready')
+  it('shows the status with no Needs groom and Ready pair: jobs change it (Phase 36)', async () => {
+    const popup = await pop('GBA202', 'eyad')
+    expect(within(popup).getByText('Needs groom')).toBeTruthy()
+    expect(within(popup).queryByRole('group', { name: 'Status of GBA202' })).toBeNull()
   })
 
   it('shows Sold and Unavailable tags beside the status, with words', async () => {

@@ -1,4 +1,4 @@
-import { queueOrder } from '../domain/queue.ts'
+import { forGroomers, queueOrder } from '../domain/queue.ts'
 import type { Staff, Task } from '../domain/types.ts'
 
 /** One column of the office board: a groomer, or the shared Any groomer list. */
@@ -65,7 +65,7 @@ export function boardLanes(staff: Staff[], tasks: Task[], now: Date = new Date()
       const kind = personKind(s, going.length > 0)
       return [{ id: s.id, name: s.name, kind, current: going, queued: mine }]
     })
-  return [...people, { id: null, name: 'Any groomer', kind: 'any', current: current(null), queued: queued.filter((t) => t.assignedTo === null) }]
+  return [...people, { id: null, name: 'Any groomer', kind: 'any', current: current(null), queued: queued.filter((t) => t.assignedTo === null && forGroomers(t)) }]
 }
 
 /** The dot colour and word colour for each status. Busy is red by the owner's decision, always with its word (brand guide). */

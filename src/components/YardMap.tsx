@@ -1,10 +1,10 @@
 import { MapPin, Pencil, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { SHOWN_STATUSES, bayCountLine, STATUS_LABEL, carLabel, shownStatus } from '../domain/cars.ts'
+import { SHOWN_STATUSES, bayCountLine, carLabel, shownStatus } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
 import { canEditYards } from '../domain/permissions.ts'
-import type { Car, CarStatus, Slot } from '../domain/types.ts'
+import type { Car, Slot } from '../domain/types.ts'
 import { bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import BayMap from './BayMap.tsx'
@@ -14,8 +14,8 @@ import CarNotes from './CarNotes.tsx'
 import Drawer from './Drawer.tsx'
 import Fold from './Fold.tsx'
 import MoveCarPicker, { BayChoice } from './MoveCarPicker.tsx'
-import { StatusIcon, StatusTag } from './CarStatus.tsx'
-import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER, segment, tab } from './buttons.ts'
+import { StatusTag } from './CarStatus.tsx'
+import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER, tab } from './buttons.ts'
 
 /** Scrolls glide unless the person asked their device for reduced motion. */
 const glide = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
@@ -138,9 +138,6 @@ function EmptyBay({ slot, onAdded, onMoved }: { slot: Slot; onAdded: (car: Car) 
   )
 }
 
-/** The statuses anyone sets by hand ("Being groomed" comes from the job in progress). */
-const SETTABLE: CarStatus[] = ['needs_groom', 'ready']
-
 /** Under the map, a plain row: what each badge means. Which cars are where is in the list beside the map. */
 function MapKey() {
   const { me } = useApp()
@@ -185,14 +182,13 @@ function NewCarPanel({ slot, onAdded }: { slot: Slot; onAdded: (car: Car) => voi
   )
 }
 
-/** The tapped car's pop-up, for every role: status (Needs groom or Ready), its flags, Edit details, notes, History, and Picked up or Remove car. (Signed out, nobody reaches the Map.) */
+/** The tapped car's pop-up, for every role: its status and flags, Edit details, notes, History, and Picked up or Remove car. (Signed out, nobody reaches the Map.) */
 function CarPanel({ car, onMoved }: CarPanelProps) {
   const { state, me, act, busy, now } = useApp()
   const [params, setParams] = useSearchParams()
   const [confirming, setConfirming] = useState(false)
   const shown = shownStatus(car, state.tasks)
   const label = carLabel(car)
-  const setStatus = (status: CarStatus) => act((store) => store.setCarStatus(me!.id, car.rego, status))
   const sold = !!car.soldAt
 
   async function leave(go: () => Promise<unknown>) {
@@ -220,24 +216,10 @@ function CarPanel({ car, onMoved }: CarPanelProps) {
       </div>
       <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards, state.slots)}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <StatusTag status={shown === 'being_groomed' ? shown : car.status} />
+        {/* Phase 36: jobs change the status, nobody sets it by hand, so the Needs groom and Ready pair is gone. */}
+        <StatusTag status={shown === 'sold' || shown === 'on_hold' ? car.status : shown} />
         {sold && <StatusTag status="sold" />}
         {car.unavailable && <StatusTag status="on_hold" label="Unavailable" />}
-      </div>
-      <div role="group" aria-label={`Status of ${label}`} className="grid grid-cols-2 gap-2">
-        {SETTABLE.map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={car.status === s}
-            disabled={busy}
-            onClick={() => car.status !== s && void setStatus(s)}
-            className={`${segment(car.status === s, true)} flex items-center justify-center gap-1 px-3 text-sm`}
-          >
-            <StatusIcon status={s} />
-            {STATUS_LABEL[s]}
-          </button>
-        ))}
       </div>
       <Fold id="car-details" person={me?.id} title="Edit details" level="h3" defaultOpen>
         {/* Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change. */}

@@ -123,7 +123,8 @@ begin
   raise exception 'Move jobs are now Move car. Reload the app.';
 end $$;
 create trigger tasks_no_old_job_types before insert or update of type on public.tasks
-  for each row when (new.type in ('Move to storage yard', 'Drop off for work', 'Airport pickup', 'Customer pickup prep')
+  for each row when (new.type in ('Move to main yard', 'Move to storage yard', 'Drop off for work', 'Airport pickup',
+                                 'Customer pickup prep')
                      and new.status in ('queued', 'in_progress'))
   execute function private.refuse_old_job_type();
 

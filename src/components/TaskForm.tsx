@@ -12,6 +12,9 @@ import { nextAt, yardAt, yardClock } from '../lib/time.ts'
 import { BTN, BTN_MAIN, BTN_QUIET } from './buttons.ts'
 import PriorityChip from './PriorityChip.tsx'
 
+/** Phase 36: the job types this form can fill in (the new Send a job screen takes the others). Changing a job shows its own type. */
+const FORM_TYPES = TASK_TYPES.filter((t) => t === 'Groom car' || t === 'Other')
+
 interface TaskFormProps {
   /** The question to ask before sending to the picked groomer (see lockQuestion), or null to send straight away. */
   askFor: (assignedTo: string | null, scheduledFor: string | null) => string | null
@@ -129,7 +132,7 @@ export default function TaskForm({ askFor, staff, tasks, cars, onSubmit, editing
         <label className="grid gap-1">
           <span className="label">Job</span>
           <select name="type" required defaultValue={editing?.type} disabled={editing !== undefined}>
-            {TASK_TYPES.map((t) => (
+            {(editing ? [editing.type] : FORM_TYPES).map((t) => (
               <option key={t}>{t}</option>
             ))}
           </select>

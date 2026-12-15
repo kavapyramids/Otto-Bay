@@ -1,4 +1,4 @@
-import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
+import type { FinishDetails, JobChanges, LockChoice, TaskChanges } from '../domain/queue.ts'
 import type { BodyType, Car, CarStatus, Colour, NewOrUsed, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard } from '../domain/types.ts'
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
@@ -120,8 +120,11 @@ export interface LogEntry {
 /** What a car's history lists: status changes, moves and removals. */
 export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_moved', 'car_removed', 'car_flag', 'car_picked_up', 'car_registered']
 
-/** `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor). */
-export interface TaskDraft extends Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'> {
+/**
+ * `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor); a Service team job (team
+ * 'service') has none. The Phase 36 fields (JobChanges) are checked and cleaned by the database and cleanJobFields.
+ */
+export interface TaskDraft extends Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'>, JobChanges {
   /** The booked yard day, 'YYYY-MM-DD' (Phase 14), or null for ready now. */
   scheduledFor: string | null
 }
@@ -234,8 +237,6 @@ export interface DataStore {
   markPickedUp(staffId: string, rego: string): Promise<AppState>
   /** Removes a car that was never sold (a sold one is picked up instead). */
   removeCar(staffId: string, rego: string): Promise<AppState>
-  /** The Map pop-up's Needs groom / Ready pair (Phase 36 replaces it). Logged as car_status. */
-  setCarStatus(staffId: string, rego: string, status: CarStatus): Promise<AppState>
   /** Adds a colour with the closest of the 17 paints and returns the name stored (a name already in the list returns that one and adds nothing). */
   addColour(staffId: string, name: string, paint: string): Promise<{ state: AppState; name: string }>
   /** The person's Cars page columns, in the order saved; null when they never chose (every column). */

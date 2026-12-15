@@ -1,4 +1,4 @@
-import { CircleCheck, CirclePause, Droplets, Sparkles, Tag, type LucideIcon } from 'lucide-react'
+import { CircleCheck, CirclePause, Droplets, Fuel, Sparkles, Tag, Truck, Wrench, type LucideIcon } from 'lucide-react'
 import { STATUS_LABEL, type ShownStatus } from '../domain/cars.ts'
 
 /**
@@ -9,6 +9,11 @@ const STATUS_LOOK: Record<ShownStatus, { Icon: LucideIcon; text: string; stroke:
   needs_groom: { Icon: Droplets, text: 'text-alert', stroke: 'var(--color-alert)', fill: 'bg-alert' },
   being_groomed: { Icon: Sparkles, text: 'text-soon', stroke: 'var(--color-soon)', fill: 'bg-soon' },
   ready: { Icon: CircleCheck, text: 'text-free', stroke: 'var(--color-free)', fill: 'bg-free' },
+  // Phase 36 (the screens may restyle them): Needs service is work to do; the jobs under way are amber, On the move too.
+  needs_service: { Icon: Wrench, text: 'text-alert', stroke: 'var(--color-alert)', fill: 'bg-alert' },
+  being_serviced: { Icon: Wrench, text: 'text-soon', stroke: 'var(--color-soon)', fill: 'bg-soon' },
+  being_filled: { Icon: Fuel, text: 'text-soon', stroke: 'var(--color-soon)', fill: 'bg-soon' },
+  on_the_move: { Icon: Truck, text: 'text-soon', stroke: 'var(--color-soon)', fill: 'bg-soon' },
   sold: { Icon: Tag, text: 'text-ink', stroke: 'var(--color-ink)', fill: 'bg-ink' },
   on_hold: { Icon: CirclePause, text: 'text-ink-muted', stroke: 'var(--color-ink-muted)', fill: 'bg-ink-muted' },
 }

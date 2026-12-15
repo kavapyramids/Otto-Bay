@@ -3,7 +3,7 @@ import { format, startOfMonth, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
 import { inYard, YARD_TZ } from '../lib/time.ts'
 import { staffName } from './permissions.ts'
-import { TASK_TYPES, type Staff, type Task, type TaskType } from './types.ts'
+import { ALL_TASK_TYPES, type Staff, type Task, type TaskType } from './types.ts'
 
 /**
  * Job history (Phase 6): every finished, cancelled and "sorted it myself" job, newest first. The filtering rules
@@ -68,7 +68,7 @@ export function readFilters(params: URLSearchParams): HistoryFilters {
   return {
     from: day('from'),
     to: day('to'),
-    type: TASK_TYPES.includes(type as TaskType) ? (type as TaskType) : null,
+    type: ALL_TASK_TYPES.includes(type as TaskType) ? (type as TaskType) : null,
     askedBy: askedBy && ID.test(askedBy) ? askedBy : null,
     groomer: groomer && ID.test(groomer) ? groomer : null,
     rego: /^[A-Z0-9]{1,8}$/.test(rego) ? rego : null,

@@ -9,7 +9,7 @@ import { rangeStart } from '../domain/reports.ts'
 import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
-import { addCarArgs, createTaskArgs, editCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toColour, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toColour, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
@@ -209,7 +209,7 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async finishTask(_staffId, taskId, details = {}) {
       cleanFinishNote(details.note) // only checks the cap (throws when over); the database trims the note itself
-      check(await db.rpc('finish_task', { p_task: taskId, p_flagged: details.flagged ?? false, ...(details.note && { p_note: details.note }) }))
+      check(await db.rpc('finish_task', finishTaskArgs(taskId, details)))
       return refreshed()
     },
 
@@ -270,11 +270,6 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async removeCar(_staffId, rego) {
       check(await db.rpc('remove_car', { p_rego: rego }))
-      return refreshed()
-    },
-
-    async setCarStatus(_staffId, rego, status) {
-      check(await db.rpc('set_car_status', { p_rego: rego, p_status: status }))
       return refreshed()
     },
 

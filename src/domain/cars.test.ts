@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { STATUS_ORDER, bayCountLine, canMarkCleaned, carGroups, carLabel, readyAfterFinish, shownStatus, splitCars, yardGlance } from './cars.ts'
+import { STATUS_ORDER, bayCountLine, carGroups, carLabel, readyAfterFinish, shownStatus, splitCars, yardGlance } from './cars.ts'
 import { makeTask } from './fixtures.ts'
-import { canSetCarStatus } from './permissions.ts'
 import type { Car } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
@@ -37,18 +36,15 @@ describe('car status (handoff Phase 5, task 2)', () => {
     expect(readyAfterFinish(done, undefined)).toBe(false)
   })
 
-  it('every role sets Needs groom or Ready, as a groomer does (Karlos, 8 Dec 2026)', () => {
-    for (const id of ['eyad', 'rj', 'tracy', 'rosie'])
-      for (const status of ['needs_groom', 'ready'] as const) expect(canSetCarStatus(who(id), status)).toBe(true)
-  })
-
-  it('"Cleaned" shows for a car needing a groom, never for one that is ready; the flags no longer decide it', () => {
-    expect(canMarkCleaned(car({ status: 'needs_groom' }))).toBe(true)
-    expect(canMarkCleaned(car({ status: 'needs_groom', unavailable: true }))).toBe(true)
-    expect(canMarkCleaned(car({ status: 'ready' }))).toBe(false)
-    // Anyone may clear a car now, office staff too.
-    expect(canSetCarStatus(who('eyad'), 'ready')).toBe(true)
-    expect(canSetCarStatus(who('rosie'), 'ready')).toBe(true)
+  it('shows what a job in progress is doing: Service, then Groom, then Move car (either car), then Fill tank (Phase 36)', () => {
+    let n = 0
+    const doing = (over: Parameters<typeof makeTask>[0]) => makeTask({ id: `j${n++}`, status: 'in_progress', rego: 'GBA202', ...over })
+    expect(shownStatus(car(), [doing({ type: 'Fill tank', fuel: 'full' })])).toBe('being_filled')
+    expect(shownStatus(car(), [doing({ type: 'Fill tank', fuel: 'full' }), doing({ type: 'Move car' })])).toBe('on_the_move')
+    expect(shownStatus(car(), [doing({ type: 'Move car', rego: 'GHT219', backRego: 'GBA202' })])).toBe('on_the_move')
+    expect(shownStatus(car(), [doing({ type: 'Move car' }), doing({ type: 'Groom car' })])).toBe('being_groomed')
+    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z' }), [doing({ type: 'Groom car' }), doing({ type: 'Service', work: 'Oil' })])).toBe('being_serviced')
+    expect(shownStatus(car({ status: 'needs_service' }), [doing({ type: 'Fill tank', status: 'queued' })])).toBe('needs_service')
   })
 })
 

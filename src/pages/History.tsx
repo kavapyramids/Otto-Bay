@@ -13,7 +13,7 @@ import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, w
 import { credentialLines } from '../domain/credentialLog.ts'
 import { layoutChangeLines, type LayoutChange } from '../domain/layoutHistory.ts'
 import { canExportHistory, canSeeSignInChanges, staffName, visibleStaff } from '../domain/permissions.ts'
-import { TASK_TYPES, type TaskType } from '../domain/types.ts'
+import { ALL_TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -134,7 +134,7 @@ export default function History() {
           <span className="label">Job type</span>
           <select value={draft.type ?? ''} onChange={(e) => set({ type: (e.target.value || null) as TaskType | null })}>
             <option value="">Any job</option>
-            {TASK_TYPES.map((t) => (
+            {ALL_TASK_TYPES.map((t) => (
               <option key={t}>{t}</option>
             ))}
           </select>

@@ -3,16 +3,17 @@ import { ADD_NEEDS_EMAIL } from '../../supabase/functions/manage-staff/logic.ts'
 import { bookedDayProblem } from '../domain/calendar.ts'
 import { isBodyType } from '../domain/bodyType.ts'
 import { ADDED_COLOURS_MAX, canBringBack, carKey, cleanColourName, COLOUR_LIST_FULL_WORDS, COLOUR_NAME_WORDS, COLOURS_PER_DAY, COLOURS_TODAY_WORDS, keyTaken, PICK_PAINT_WORDS } from '../domain/carRules.ts'
-import { PICKED_UP_KEEP_DAYS, carLabel, readyAfterFinish } from '../domain/cars.ts'
+import { PICKED_UP_KEEP_DAYS, carLabel } from '../domain/cars.ts'
 import { columnsProblem } from '../domain/carsTable.ts'
 import { PAINT } from '../lib/paint.ts'
-import { displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, manages, setTeamProblem, teamAfterRoleChange, teamProblem, canEditYards, canSetCarFlag, canSetCarStatus, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, manages, setTeamProblem, teamAfterRoleChange, teamProblem, canEditYards, canSetCarFlag, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
 import { canDeleteCarNote, CAR_NOTE_PHOTOS_PER_DAY, PHOTOS_LIMIT_WORDS, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOTES_LIMIT_WORDS, CAR_NOTES_PER_DAY, type CarNote } from '../domain/carNotes.ts'
 import { cancelTask, claimTask, editTask, finishTask, moveQueuedToAny, placeRequest, releaseTask, startTask } from '../domain/queue.ts'
-import { TASK_TYPES, type Car, type Colour, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
+import { TASK_TYPES, type Car, type CarStatus, type Colour, type Staff, type Task, type TaskPhoto } from '../domain/types.ts'
+import { checkJobCar, cleanJobFields, moveTargets, statusOnCancel, statusOnFinish, statusOnSend } from '../domain/jobs.ts'
 import { cleanBayName, layoutOf, layoutProblem } from '../domain/yards.ts'
 import { LAYOUT_HISTORY_PAGE, layoutSnapshot, sameSnapshot, type LayoutChange } from '../domain/layoutHistory.ts'
 import { createDemoLogins, type DemoLogins } from './demoLogins.ts'
@@ -146,7 +147,7 @@ export function createDemoStore(
       const old = c.status as string
       return {
         ...c,
-        status: old === 'ready' ? 'ready' : 'needs_groom',
+        status: old === 'ready' || old === 'needs_service' ? old : 'needs_groom',
         registered: c.registered ?? true,
         stockNo: c.stockNo ?? null,
         newOrUsed: c.newOrUsed ?? null,
@@ -376,6 +377,19 @@ export function createDemoStore(
     throw new Error(gone ? `${carLabel(gone)} has been picked up.` : `Unknown car: ${k}`)
   }
 
+  /** A job's new car status, written and logged (private.set_job_status): only for a car on the board whose status changes. */
+  function withStatus(state: AppState, staffId: string, rego: string | null, status: CarStatus | null, at: string): AppState {
+    if (!rego || !status) return state
+    const cars = state.cars.map((c) => (c.rego === rego ? { ...c, status, changedAt: at } : c))
+    return withLog({ ...state, cars }, staffId, 'car_status', { rego, at })
+  }
+
+  /** A car with a job waiting can't be picked up or removed (private.keep_job_cars): any open job for a pick-up, a Move car job for a removal. */
+  function checkNoJobs(state: AppState, car: Car, pickUp: boolean): void {
+    const open = state.tasks.some((t) => (t.status === 'queued' || t.status === 'in_progress') && (t.backRego === car.rego || (t.rego === car.rego && (pickUp || t.type === 'Move car'))))
+    if (open) throw new Error(`${carLabel(car)} still has a job waiting. Finish or remove it first.`)
+  }
+
   /** The checks add_car and edit_car share, in the database's order after the key: body type and colour. */
   function checkCarFields(state: AppState, d: CarDraft): void {
     if (d.bodyType != null && !isBodyType(d.bodyType)) throw new Error('Pick a body type from the list.')
@@ -413,12 +427,16 @@ export function createDemoStore(
     async createTask(staffId, draft, choice) {
       const state = read()
       allow(can(actor(state, staffId), 'createTask'))
-      if (!TASK_TYPES.includes(draft.type)) throw new Error(`Unknown task type: ${draft.type}`)
+      if (draft.type === 'Customer pickup prep') throw new Error('Customer pickup prep is now a Groom job. Reload the app.')
+      if (!(TASK_TYPES as readonly string[]).includes(draft.type)) throw new Error('Move jobs are now Move car. Reload the app.')
+      if (draft.scheduledFor) checkBookedDay(draft.scheduledFor, now())
+      const rego = draft.rego?.trim().toUpperCase() || null
+      const fields = cleanJobFields(draft.type, rego, draft, draft.assignedTo, state.yards)
       const task: Task = {
         id: `t-${now().getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
         type: draft.type,
         details: draft.details,
-        rego: draft.rego,
+        rego,
         priority: draft.priority,
         startBy: draft.startBy,
         doneBy: draft.doneBy,
@@ -432,14 +450,19 @@ export function createDemoStore(
         editedAt: null,
         assignedTo: draft.assignedTo,
         scheduledFor: draft.scheduledFor ?? null,
+        ...fields,
+        statusBefore: null,
       }
-      if (task.scheduledFor !== null) checkBookedDay(task.scheduledFor, now())
       const placed = placeRequest(state.tasks, state.staff, task, choice, now())
-      const taskId = placed.outcome === 'self' ? null : task.id
-      const next = write(
-        withLog({ ...state, tasks: placed.tasks }, staffId, taskId ? 'created' : 'sorted_myself', { taskId, rego: draft.rego }),
-      )
-      return { state: next, taskId }
+      if (placed.outcome === 'self') return { state: write(withLog(state, staffId, 'sorted_myself', { taskId: null, rego })), taskId: null }
+      // The same checks as create_task: the car (and the car to bring back), then what sending does to its status.
+      const car = checkJobCar(state.tasks, state.cars, state.goneCars, task.type, rego, null)
+      checkJobCar(state.tasks, state.cars, state.goneCars, 'Move car', fields.backRego, null)
+      const statusBefore = car && (task.type === 'Groom car' || task.type === 'Service') ? car.status : null
+      const tasks = placed.tasks.map((t) => (t.id === task.id ? { ...t, statusBefore } : t))
+      const at = now().toISOString()
+      const created = withLog({ ...state, tasks }, staffId, 'created', { taskId: task.id, rego, at })
+      return { state: write(withStatus(created, staffId, car?.rego ?? null, statusOnSend(task.type, car), at)), taskId: task.id }
     },
 
     async startTask(staffId, taskId) {
@@ -465,22 +488,41 @@ export function createDemoStore(
     async finishTask(staffId, taskId, details) {
       const state = read()
       allow(can(actor(state, staffId), 'finishTask'))
-      const tasks = finishTask(state.tasks, staffId, taskId, now(), details)
-      // One time for both rows, as finish_task's transaction: that is how a finished job is seen to have made the car Ready.
+      if (details?.fuel != null && details.fuel !== 'half' && details.fuel !== 'full') throw new Error('Pick Half or Full.')
+      const done = finishTask(state.tasks, staffId, taskId, now(), details)
+      // Fill tank (or Groom with Fill the tank too): the job says what the tank was filled to.
+      const tasks = done.map((t) => (t.id === taskId && t.fuel ? { ...t, fuel: details?.fuel ?? t.fuel } : t))
+      // One time for every row, as finish_task's transaction: that is how a finished job is seen to have made the car Ready.
       const at = now().toISOString()
       const finished = withLog({ ...state, tasks }, staffId, 'finished', { taskId, at })
-      // A finished Groom job makes the car Ready (same as finish_task in the database).
       const task = findTask(finished, taskId)
+      // Move car (same as private.move_on_finish): both cars unparked first, so two cars can swap bays, then each one placed.
+      const moves = moveTargets(task, state.cars, state.yards, details?.slot ?? null, details?.backSlot ?? null)
+      if (moves.length) {
+        const moving = new Set(moves.map((m) => m.rego))
+        let next: AppState = { ...finished, cars: finished.cars.map((c) => (moving.has(c.rego) ? { ...c, yardId: null, slot: null } : c)) }
+        for (const m of moves) {
+          const car = boardCar(next, m.rego)
+          const placed: Car = { ...car, yardId: m.yardId, slot: m.slot, awayNote: m.awayNote, changedAt: at }
+          checkParking(next, placed)
+          next = { ...next, cars: next.cars.map((c) => (c.rego === m.rego ? placed : c)) }
+          next = withLog(next, staffId, 'car_moved', { rego: m.rego, note: (m.awayNote ?? carPlace(placed, state.yards, state.slots)).slice(0, 200), at })
+        }
+        return write(next)
+      }
       const car = state.cars.find((c) => c.rego === task.rego)
-      if (!car || !readyAfterFinish(task, car)) return write(finished)
-      const cars = state.cars.map((c) => (c === car ? { ...c, status: 'ready' as const } : c))
-      return write(withLog({ ...finished, cars }, staffId, 'car_status', { rego: car.rego, at }))
+      return write(withStatus(finished, staffId, task.rego, statusOnFinish(task, car, finished.tasks), at))
     },
 
     async cancelTask(staffId, taskId) {
       const state = read()
       allow(canCancel(actor(state, staffId), findTask(state, taskId)))
-      return write(withLog({ ...state, tasks: cancelTask(state.tasks, taskId) }, staffId, 'cancelled', { taskId }))
+      const at = now().toISOString()
+      const cancelled = withLog({ ...state, tasks: cancelTask(state.tasks, taskId) }, staffId, 'cancelled', { taskId, at })
+      // A Groom or Service job puts the car's status back (cancel_task): an open Service job wins, then an open Groom job.
+      const task = findTask(cancelled, taskId)
+      const car = state.cars.find((c) => c.rego === task.rego)
+      return write(withStatus(cancelled, staffId, task.rego, statusOnCancel(task, car, cancelled.tasks), at))
     },
 
     async updateTask(staffId, taskId, changes, expectedEditedAt) {
@@ -489,7 +531,15 @@ export function createDemoStore(
       // Tidied the same way as update_task in the database.
       const day = changes.scheduledFor
       if (day !== null && day !== findTask(state, taskId).scheduledFor) checkBookedDay(day, now())
-      const tidy = { ...changes, details: changes.details.trim(), rego: changes.rego?.trim().toUpperCase() || null }
+      const old = findTask(state, taskId)
+      const rego = changes.rego?.trim().toUpperCase() || null
+      // Phase 36's fields: left out (the old screens), the job keeps its own, as the 9-argument update_task does.
+      const setsJob = (['team', 'fuel', 'work', 'moveToYard', 'moveToPlace', 'backRego', 'backToYard', 'backToPlace'] as const).some((k) => changes[k] !== undefined)
+      const fields = cleanJobFields(old.type, rego, setsJob ? changes : old, changes.assignedTo, state.yards)
+      if ((old.type === 'Groom car' || old.type === 'Service') && rego !== old.rego) throw new Error('A Groom or Service job keeps its car. Cancel it and send a new one.')
+      checkJobCar(state.tasks, state.cars, state.goneCars, old.type, rego, taskId)
+      if (fields.backRego !== (old.backRego ?? null)) checkJobCar(state.tasks, state.cars, state.goneCars, 'Move car', fields.backRego, taskId)
+      const tidy = { ...changes, ...fields, details: changes.details.trim(), rego }
       const tasks = editTask(state.tasks, state.staff, taskId, tidy, now(), expectedEditedAt)
       return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))
     },
@@ -520,7 +570,7 @@ export function createDemoStore(
       if (gone && !canBringBack(gone, draft)) throw new Error(keyTaken(draft.registered))
       checkStockFree(state, [k.key], k.stock)
       const at = now().toISOString()
-      const fields = { make: draft.make.trim(), colour: draft.colour, bodyType: draft.bodyType ?? null, yardId: draft.yardId, slot: draft.slot, status, newOrUsed: draft.newOrUsed, stockNo: k.stock, registered: draft.registered, pickedUpAt: null, changedAt: at }
+      const fields = { make: draft.make.trim(), colour: draft.colour, bodyType: draft.bodyType ?? null, yardId: draft.yardId, slot: draft.slot, status, newOrUsed: draft.newOrUsed, stockNo: k.stock, registered: draft.registered, pickedUpAt: null, changedAt: at, ...(draft.yardId ? { awayNote: null } : {}) }
       // A car brought back keeps its history and notes. Someone who may set flags brings it back fresh; anyone else (a groomer) can
       // undo a mistaken Picked up but never un-sell it, so it comes back still Sold with its date.
       const back: Car | null = gone ? { ...gone, ...fields, ...(canSetCarFlag(me) ? { soldAt: null, unavailable: false } : {}) } : null
@@ -555,7 +605,7 @@ export function createDemoStore(
       checkStockFree(state, [k.key, car.rego], k.stock)
       const at = now().toISOString()
       const moved = draft.yardId !== null && (car.yardId !== draft.yardId || car.slot !== draft.slot)
-      const edited: Car = { ...car, rego: k.key, registered: car.registered !== false || draft.registered, stockNo: k.stock, newOrUsed: draft.newOrUsed ?? car.newOrUsed ?? null, make: draft.make.trim(), colour: draft.colour, bodyType: draft.bodyType ?? null, yardId: draft.yardId, slot: draft.slot, changedAt: at }
+      const edited: Car = { ...car, rego: k.key, registered: car.registered !== false || draft.registered, stockNo: k.stock, newOrUsed: draft.newOrUsed ?? car.newOrUsed ?? null, make: draft.make.trim(), colour: draft.colour, bodyType: draft.bodyType ?? null, yardId: draft.yardId, slot: draft.slot, changedAt: at, awayNote: draft.yardId ? null : (car.awayNote ?? null) }
       let next: AppState = { ...state, cars: state.cars.map((c) => (c === car ? edited : c)) }
       if (renamed) {
         // Only this car's own rows move: those since it was last added under the old key, not an earlier car's that used it.
@@ -566,7 +616,7 @@ export function createDemoStore(
         const rest = { ...added, [k.key]: since }
         delete rest[car.rego]
         writeAdded(rest)
-        next = { ...next, tasks: next.tasks.map((t) => (t.rego === car.rego && t.createdAt >= since ? { ...t, rego: k.key } : t)), log: next.log.map((e) => (e.rego === car.rego && e.at >= since ? { ...e, rego: k.key } : e)) }
+        next = { ...next, tasks: next.tasks.map((t) => (t.createdAt < since ? t : { ...t, rego: t.rego === car.rego ? k.key : t.rego, backRego: t.backRego === car.rego ? k.key : t.backRego })), log: next.log.map((e) => (e.rego === car.rego && e.at >= since ? { ...e, rego: k.key } : e)) }
       }
       // Registering is logged with the old stock number; a registration that keeps the key is also a save, as the database logs it.
       if (registering) next = withLog(next, staffId, 'car_registered', { rego: k.key, note: car.rego, at })
@@ -596,20 +646,11 @@ export function createDemoStore(
       allow(can(actor(state, staffId), 'editCars'))
       const car = boardCar(state, rego)
       if (!car.soldAt) throw new Error('Only a sold car can be picked up.')
+      checkNoJobs(state, car, true)
       const at = now().toISOString()
       const gone: Car = { ...car, pickedUpAt: at, yardId: null, slot: null, changedAt: at }
       const next = { ...state, cars: state.cars.filter((c) => c !== car), goneCars: [...state.goneCars, gone] }
       return write(withLog(next, staffId, 'car_picked_up', { rego: car.rego, at }))
-    },
-
-    async setCarStatus(staffId, rego, status) {
-      const state = read()
-      allow(canSetCarStatus(actor(state, staffId), status))
-      const car = boardCar(state, rego)
-      if (car.status === status) return state
-      const at = now().toISOString()
-      const cars = state.cars.map((c) => (c === car ? { ...c, status, changedAt: at } : c))
-      return write(withLog({ ...state, cars }, staffId, 'car_status', { rego: car.rego, at }))
     },
 
     async removeCar(staffId, rego) {
@@ -617,6 +658,7 @@ export function createDemoStore(
       allow(can(actor(state, staffId), 'editCars'))
       const car = boardCar(state, rego)
       if (car.soldAt) throw new Error(`${carLabel(car)} is sold. Mark it picked up instead.`)
+      checkNoJobs(state, car, false)
       const cars = state.cars.filter((c) => c !== car)
       return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego: car.rego }))
     },

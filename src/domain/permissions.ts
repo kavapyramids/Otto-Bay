@@ -1,6 +1,6 @@
 import { isNewPin, isWeakPin, PIN_LENGTH, WEAK_PIN, WORK_EMAIL } from '../../supabase/functions/_shared/guard.ts'
 import { passwordProblem } from '../../supabase/functions/_shared/password.ts'
-import type { CarStatus, Role, Staff, Task, Team } from './types.ts'
+import type { JobTeam, Role, Staff, Task, Team } from './types.ts'
 
 /**
  * Who can do what (plan section 4). The demo store checks these; the Supabase version (Phase 3)
@@ -54,8 +54,18 @@ export function seenBy<T extends { staffId: string }>(entries: T[], staff: Staff
 
 const isBoss = (staff: Staff) => staff.role === 'manager' || staff.role === 'gm' || isAdmin(staff)
 
-/** Groomers work jobs; so does the admin (start, claim, finish, its own one-job lock and photos). */
-export const worksJobs = (staff: Pick<Staff, 'role'>): boolean => staff.role === 'groomer' || isAdmin(staff)
+/** The service department's sales people and team manager (Phase 36): they work the Service team's jobs. */
+const inService = (staff: Pick<Staff, 'role' | 'team'>): boolean => (staff.role === 'sales' || staff.role === 'team_manager') && staff.team === 'service'
+
+/**
+ * Who works jobs (start, claim, finish, their own one-job lock, shift status and photos): groomers, the admin and, from
+ * Phase 36, the service department. Same rule as private.works_any.
+ */
+export const worksJobs = (staff: Pick<Staff, 'role' | 'team'>): boolean => staff.role === 'groomer' || isAdmin(staff) || inService(staff)
+
+/** Who takes a job in that queue: groomers the groomers' jobs, the service department the Service team's, the admin both. Same as private.works_team. */
+export const worksTeam = (staff: Pick<Staff, 'role' | 'team'>, team: JobTeam): boolean =>
+  isAdmin(staff) || (team === 'service' ? inService(staff) : staff.role === 'groomer')
 
 export function can(staff: Staff, action: Action): boolean {
   if (isAdmin(staff)) return true
@@ -63,7 +73,7 @@ export function can(staff: Staff, action: Action): boolean {
   if (action === 'viewReports' || action === 'reprioritise') return isBoss(staff)
   // Every role adds, moves and removes cars: "a salesperson should be able to add or move a car, just like the groomers" (Karlos, 8 Dec 2026).
   if (action === 'editCars') return true
-  return action === 'createTask' ? !isGroomer : isGroomer
+  return action === 'createTask' ? !isGroomer : worksJobs(staff)
 }
 
 /** RJ's "Reset demo data", and the admin's. The demo build only: a Supabase board has no reset (Phase 24). */
@@ -90,14 +100,6 @@ export const canExportHistory = (staff: Staff): boolean => isBoss(staff)
 /** The person who asked, Tracy or RJ can change a task while it's still queued. Same rule as update_task in the database. */
 export function canEdit(staff: Staff, task: Task): boolean {
   return task.status === 'queued' && (task.createdBy === staff.id || isBoss(staff))
-}
-
-/**
- * Every role sets any car status, as a groomer does (Karlos, 8 Dec 2026; it was the groomer, with office staff only
- * marking Sold). Same rule as set_car_status in the database. Kept as a rule so the callers stay as they are.
- */
-export function canSetCarStatus(_staff: Staff, _status: CarStatus): boolean {
-  return true
 }
 
 /**

@@ -1,8 +1,8 @@
 import { format, parseISO } from 'date-fns'
 import { yardMidnight } from '../lib/time.ts'
-import { dueTime, isBooked, isLive, queueOrder, upNext } from '../../supabase/functions/_shared/alertRules.ts'
-import { nameIs, staffName } from './permissions.ts'
-import type { Staff, Task } from './types.ts'
+import { dueTime, forGroomers, isBooked, isLive, queueOrder, upNext } from '../../supabase/functions/_shared/alertRules.ts'
+import { nameIs, staffName, worksTeam } from './permissions.ts'
+import type { Fuel, Staff, Task } from './types.ts'
 
 /**
  * The queues, the one-job lock, start, claim, release and finish (plan section 2, Phase 8 lead's notes).
@@ -12,9 +12,11 @@ import type { Staff, Task } from './types.ts'
 
 // The queue order and Up next live with the alert rules so the send-alerts Edge Function uses the same ones.
 // Re-exported here so every existing import keeps working.
-export { dueTime, isBooked, isLive, queueOrder, upNext }
+export { dueTime, forGroomers, isBooked, isLive, queueOrder, upNext }
 
 const BUSY = 'You already have a job in progress. Finish it first.'
+/** A Service team job waits with no name on it (Phase 36). */
+export const SERVICE_FOR_ALL = 'Service team jobs are for the whole department.'
 const NOT_ON_BOARD = "Pick a groomer who's on the board, or Any groomer."
 
 /** Start and claim refuse a booked job before its day (the database says the same). "Sunday 29 November". */
@@ -104,6 +106,8 @@ export function claimTask(tasks: Task[], staff: Staff[], groomerId: string, id: 
       if (t.status === 'in_progress') throw new Error(`${nameIs(nameOf(staff, t.assignedTo, groomerId))} already on it.`)
       if (t.status !== 'queued') throw new Error('This task is already over.')
       if (t.assignedTo !== null) throw new Error(`That job is for ${nameOf(staff, t.assignedTo, groomerId)}.`)
+      const me = staff.find((s) => s.id === groomerId)
+      if (me && !worksTeam(me, t.team ?? 'groomers')) throw new Error(t.team === 'service' ? 'That job is for the Service team.' : 'That job is for the groomers.')
       checkLive(t, now)
     },
     { status: 'in_progress', assignedTo: groomerId, startedAt: now.toISOString() },
@@ -115,6 +119,7 @@ export function claimTask(tasks: Task[], staff: Staff[], groomerId: string, id: 
  * `to` (the same groomer, another active groomer) or null for Any groomer. Frees that groomer's one-job lock.
  */
 export function releaseTask(tasks: Task[], staff: Staff[], id: string, to: string | null): Task[] {
+  if (to !== null && tasks.find((t) => t.id === id)?.team === 'service') throw new Error(SERVICE_FOR_ALL)
   checkFor(staff, to)
   return update(
     tasks,
@@ -142,6 +147,11 @@ export function moveQueuedToAny(tasks: Task[], groomerId: string, liveAt: Date |
 export interface FinishDetails {
   note?: string
   flagged?: boolean
+  /** Fill tank (or a Groom with Fill the tank too): what it was filled to. Missing keeps what was asked. */
+  fuel?: Fuel | null
+  /** Move car: the bay picked for the car, and for the car to bring back, when they go to a yard. */
+  slot?: string | null
+  backSlot?: string | null
 }
 
 /** The finish note's cap: the tasks.finish_note check in the database, the textarea, and the demo all use it. */
@@ -172,7 +182,9 @@ export function finishTask(tasks: Task[], groomerId: string, id: string, now: Da
 }
 
 /** What the office can change on a queued task, "For" and the booked day included (the full value: null makes it ready now). The type stays: a different job is a new task. */
-export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo' | 'scheduledFor'>
+/** Phase 36's fields, all optional: leave them all out and the job keeps its own (the old screens do). */
+export type JobChanges = Partial<Pick<Task, 'team' | 'fuel' | 'work' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>>
+export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo' | 'scheduledFor'> & JobChanges
 
 const STALE_EDIT = 'Someone just changed this job. Check it and try again.'
 
