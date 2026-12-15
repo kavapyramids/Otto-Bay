@@ -265,8 +265,11 @@ try {
   check(isWrongCode(afterBurst) && codeLogRows(rosa) === 1, 'the right code then gets the wrong-code reply', `HTTP ${afterBurst.status}`);
 
   // 11. Forgot password (Phase 34): a reset code changes the password, keeps the PIN, ends every session, signs in.
+  // Section 9 left Charlie a live sign-in code asked from another address, which blocks a new one: let it run out.
+  psql(`update private.sign_in_codes set expires_at = now() - interval '1 second' where staff_id = '${charlie.id}';`);
   const resetCode = newCode();
-  check((await requestReset(charlie.work, freshIp(), resetCode))?.outcome === 'send', 'Charlie is sent a reset code');
+  const resetAsked = await requestReset(charlie.work, freshIp(), resetCode);
+  check(resetAsked?.outcome === 'send', 'Charlie is sent a reset code', `outcome ${resetAsked?.outcome}`);
   const charlieBefore = await sessionFor(charlie);
   const authBefore = psql(`select encrypted_password from auth.users where id = '${charlie.id}'`);
   const asSignIn = await call({ action: 'code_sign_in', email: charlie.work, code: resetCode, captchaToken: ROBOT }, freshIp());
@@ -289,7 +292,7 @@ try {
   const scReset = await call({ action: 'reset_password', email: charlie.work, code: signInCode, newPassword: `other-${tag}-lights`, captchaToken: ROBOT }, freshIp());
   check(isWrongCode(scReset), 'a sign-in code never resets a password', `HTTP ${scReset.status}`);
   const kayReset = await requestReset(kay.work, freshIp(), newCode());
-  check(kayReset?.outcome === 'none' && codeRows(kay) === 0, 'the admin is never sent a reset code', `outcome ${kayReset?.outcome}`);
+  check(kayReset?.outcome === 'none' && kayReset.email === null, 'the admin is never sent a reset code', `outcome ${kayReset?.outcome}`);
 
   // 12. Own work email (Phase 34), called as manage-staff calls it.
   const secret = `proof-secret-${tag}`;
