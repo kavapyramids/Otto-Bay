@@ -54,3 +54,18 @@ Branch `phase-34`, cut from `phase-33`. Read this with `CLAUDE.md` and the Phase
   `carMovedDefault` leaves team managers out (slice 5); the app shows no teams (slice 2).
 - Checks (dev server): pgTAP 17 files, 2717 checks, 0 failing after a clean `db reset` (`teams.test.sql` 112);
   typecheck, lint (0 errors, 6 warnings), unit 1654 of 1654, build, end-to-end 274 passed and 16 skipped.
+
+## Slice 2 built (15 Dec 2026, not pushed, not live)
+
+- `manages()` in `permissions.ts` (full matrix in `src/domain/manages.test.ts`); `canActOn`, `rolesToGive` (now includes
+  `team_manager`), `staffChangeProblem`, the three credential checks and `ownWorkEmailProblem` go through it. New:
+  `teamProblem`, `teamAfterRoleChange`, `setTeamProblem`, `OWN_TEAM_PROBLEM`. `canManageStaff` now includes team
+  managers (page and nav only); `isBoss` does not, so reports, release and the history export stay with managers.
+- Data: `team` on `Staff` (optional), `rows.ts`, `setStaffTeam` (Supabase: `set_staff_team`; demo: same rules), add with a
+  team. The sample sales people have teams in `seed.ts` (Rosie and Jean used cars, Martin and Tama new cars, Kiz service);
+  the seed test only checks tasks and history, so nothing broke. `?mia` adds the demo's used-car manager.
+- `manage-staff`: `add` takes an optional `team` and the `team_manager` role; passes `p_team`. Not deployed.
+- Staff page: grouped by team for managers; team manager view; Team picker and role hint in Manage; Pick a team;
+  `StaffAdd.tsx` split out. Reset password wording unchanged (the code flow is slice 3).
+- Saving a new team manager writes the team first, then the role (the database needs the team before the role).
+- Demo store: a team manager reads only the work emails and Not set up list of the people they manage.
