@@ -56,7 +56,7 @@ describe('Send a job when the board could not reload (Phase 11)', () => {
   it('closes the form as for a success, so a second tap cannot make a duplicate job', async () => {
     const createTask = vi.fn(async () => Promise.reject(new SavedNotRefreshed({ taskId: 'new-1' })))
     open({ createTask })
-    await userEvent.click(await screen.findByRole('button', { name: /Send a job/ }))
+    await userEvent.click((await screen.findAllByRole('button', { name: /Send a job/ }))[0]!)
     await userEvent.click(await screen.findByRole('button', { name: /^Send to / }))
     await waitFor(() => expect(createTask).toHaveBeenCalledOnce())
     await waitFor(() => expect(screen.queryByRole('button', { name: /^Send to / })).toBeNull())

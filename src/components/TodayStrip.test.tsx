@@ -22,6 +22,12 @@ const tasks = [
 ]
 
 describe('TodayStrip', () => {
+  it('shows the date and time inside the card, under its heading', () => {
+    render(<TodayStrip summary={todaySummary(tasks, STAFF, NOW)} jobs={[]} now={NOW} yesterday={buildReport(tasks, STAFF, 'today', NOW)} />)
+    const card = screen.getByRole('region', { name: 'Today so far' })
+    expect(card.textContent).toContain('Wednesday 25 Nov, 2:00 pm')
+  })
+
   it('shows a ring of jobs done out of the day, three tiles against yesterday, and drops the job chart down from its button (Phase 32)', async () => {
     const user = userEvent.setup()
     // Yesterday by this time: one job, on time, 5 min wait and 25 min job.

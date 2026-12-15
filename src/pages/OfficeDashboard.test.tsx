@@ -128,7 +128,7 @@ describe('the admin on the Office page', () => {
 
   it('a manager sees no admin in the For picker', async () => {
     open({}, 'tracy', withAdmin)
-    await userEvent.click(await screen.findByRole('button', { name: 'Send a job' }))
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Send a job' }))[0]!)
     expect(screen.queryByRole('radio', { name: /Karlos/ })).toBeNull()
     expect(screen.getByRole('radio', { name: /^Eyad/ })).toBeTruthy()
   })
