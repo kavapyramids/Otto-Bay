@@ -4,6 +4,9 @@ Branch `phase-35`, cut from `phase-34` at `90974dd` (Phase 34 is an open pull re
 request for the whole phase. Built in slices: 1 database and alert rules, 2 data layer and demo store, 3 car form and
 Map pop-up, 4 Cars page, 5 nav and docs.
 
+Piece notes (kept as they were written; folded into the sections below): [database fixes](phase-35-db-fixes.md),
+[the car form and Map pop-up](phase-35-form.md), [the Cars page](phase-35-cars-page.md).
+
 ## Owner's decisions (Karlos, from `phase-33.md`, 15 Dec 2026)
 
 1. **New / Used:** two buttons at the top of the car form. A label only; everyone sees every car.
@@ -163,61 +166,7 @@ Needs groom / Ready pair.
 The migration prints each converted car in its output (`Cars that were Sold or On hold: N. REGO sold -> ready (...)`).
 No car is deleted and no rego changes.
 
-**Read-only preview on live, before approving the migration** (the body of `private.old_status_conversion()`; runs on
-today's schema; `now()` stands in for "no logged marking"):
-
-```sql
-begin read only;
-with marked as (
-    select c.rego, c.status::text as old_status,
-           (select max(r.at) from public.task_log r where r.rego = c.rego and r.action = 'car_removed') as life_start
-    from public.cars c
-    where c.status::text in ('sold', 'on_hold')
-  ), changes as (
-    select l.rego, l.at,
-           exists (select 1 from public.task_log f where f.action = 'finished' and f.at = l.at and f.staff_id = l.staff_id)
-             as groom,
-           row_number() over (partition by l.rego order by l.at desc, l.id desc) as back
-    from marked m
-    join public.task_log l on l.rego = m.rego and l.action = 'car_status'
-      and l.at > coalesce(m.life_start, '-infinity'::timestamptz)
-  ), picked as (
-    select m.rego, m.old_status,
-           case when not last.groom then last.at end as marked_at,
-           case when last.groom then last.at else prev.at end as before_at,
-           case when last.groom then true else prev.groom end as before_groom
-    from marked m
-    left join changes last on last.rego = m.rego and last.back = 1
-    left join changes prev on prev.rego = m.rego and prev.back = 2
-  )
-  select p.rego, p.old_status,
-         case when p.before_groom then 'ready' else 'needs_groom' end,
-         case when p.old_status = 'sold' then coalesce(p.marked_at, now()) end,
-         p.old_status = 'on_hold',
-         case when p.before_groom
-                then 'Ready: a groom finished ' || to_char(p.before_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
-              when p.before_at is not null
-                then 'Needs groom: changed by hand ' || to_char(p.before_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
-                     || ' to a status the log does not keep'
-              when p.marked_at is not null then 'Needs groom: no change before it was marked'
-              else 'Needs groom: no history' end
-  from picked p
-  order by p.rego;
-rollback;
-```
-
-Columns: rego, status now, status it will get, `sold_at` it will get, Unavailable, and where that came from. Regos
-stay in the chat, never in git.
-
-And the colours check (the migration stops, changing nothing, if a car's colour differs from a listed one only in
-capitals):
-
-```sql
-select colour, count(*) from public.cars
-where colour not in ('White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Black', 'Red', 'Maroon', 'Blue',
-  'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple')
-group by colour order by colour;
-```
+**Read-only preview on live, before approving the migration:** the query is in "Live steps, in order", step 0 (it shows each car's source, including a groom finished after the marking, and the colours checks).
 
 ### An app from before this release, after the migration (until the new app is live)
 
@@ -294,33 +243,135 @@ the test stack's containers at the same time; the clean rerun above passed.
 
 ## Live steps, in order (the whole phase; Karlos's OK for each)
 
-Nothing is on live. Phase 34 goes live first. The sizes below are from
-slice 1 (commit `9a7981e`); later slices may change the files, so take them again from the merged `main` before
-applying.
+Nothing is on live. Phase 34 is live already (15 Dec 2026). The two migrations are reviewed and frozen: take the byte
+length and MD5 again from `git show HEAD:<path>` on the merged `main` (the working copy on Windows has CRLF line ends;
+the committed files are pure ASCII with LF) and compare before applying.
 
-0. Read-only on live: the preview query and the colours check above. Counts and any unexpected source in the chat
-   only; regos stay out of git. Karlos looks over the list before step 2.
-1. Apply `20261222000000_cars_enum.sql` through the Supabase CLI or MCP, checked against the repo copy first (byte
-   length and MD5 of `git show HEAD:<path>`; both files are pure ASCII with LF line ends): 821 bytes, MD5
-   `5d911204ef9eaf04cb65e0c02cfaa1bf`. It must be applied (and committed) on its own before step 2.
-2. Apply `20261222000100_cars.sql` at a quiet time: 40290 bytes, MD5 `210ea5485241b291032d245cbeb477f6`. One
-   transaction with `lock_timeout` 5s; if it times out, apply it again. Keep its output: it lists each car that was
-   Sold or On hold and the status it got. From here until step 4 an open old app behaves as described above.
-3. Redeploy `send-alerts` (`_shared/alertRules.ts` and `send-alerts/index.ts` changed; no other function imports
-   `alertRules.ts`). Not between 03:55 and 06:00 UTC (the reminder runs). An old `send-alerts` keeps working with the
-   new database meanwhile.
-4. Deploy `main` to production through the Vercel API as usual; check `/`, `/office`, `/groomer` and `/cars` load.
-5. A manager looks over the cars that were Sold or On hold (now flagged) and puts any status right with the Needs
-   groom / Ready pair.
+| File | Bytes | MD5 |
+|---|---|---|
+| `supabase/migrations/20261222000000_cars_enum.sql` | 821 | `5d911204ef9eaf04cb65e0c02cfaa1bf` |
+| `supabase/migrations/20261222000100_cars.sql` | 46172 | `6e4c32f96373764a9e76fb4cb39f2740` |
+
+0. **Read-only checks on live, before approving the migration.** Counts and any unexpected source go in the chat only;
+   regos stay out of git. Karlos looks over the list before step 2. If the second colours query returns rows, make each
+   colour one spelling on the Map first, or the migration stops.
+
+The conversion preview (the body of `private.old_status_conversion()`; `now()` stands in for "no logged marking"):
+
+   ```sql
+   begin read only;
+   with marked as (
+       select c.rego, c.status::text as old_status,
+              (select max(r.at) from public.task_log r where r.rego = c.rego and r.action = 'car_removed') as life_start
+       from public.cars c
+       where c.status::text in ('sold', 'on_hold')
+     ), changes as (
+       select l.rego, l.at,
+              exists (select 1 from public.task_log f where f.action = 'finished' and f.at = l.at and f.staff_id = l.staff_id)
+                as groom,
+              row_number() over (partition by l.rego order by l.at desc, l.id desc) as back
+       from marked m
+       join public.task_log l on l.rego = m.rego and l.action = 'car_status'
+         and l.at > coalesce(m.life_start, '-infinity'::timestamptz)
+     ), picked as (
+       select m.rego, m.old_status, m.life_start,
+              case when not last.groom then last.at end as marked_at,
+              case when last.groom then last.at else prev.at end as before_at,
+              case when last.groom then true else prev.groom end as before_groom
+       from marked m
+       left join changes last on last.rego = m.rego and last.back = 1
+       left join changes prev on prev.rego = m.rego and prev.back = 2
+     ), groomed as (
+       select p.*,
+              (select max(t.finished_at) from public.tasks t
+               where t.rego = p.rego and t.type = 'Groom car' and t.status = 'done' and not t.flagged
+                 and t.finished_at > coalesce(p.marked_at, p.before_at, p.life_start, '-infinity'::timestamptz)) as groomed_at
+       from picked p
+     )
+     select g.rego, g.old_status,
+            case when g.groomed_at is not null or g.before_groom then 'ready' else 'needs_groom' end,
+            case when g.old_status = 'sold' then coalesce(g.marked_at, now()) end,
+            g.old_status = 'on_hold',
+            case when g.groomed_at is not null
+                   then 'Ready: groomed after it was marked ' || case when g.old_status = 'sold' then 'Sold ' else 'On hold ' end
+                        || to_char(g.groomed_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
+                 when g.before_groom
+                   then 'Ready: a groom finished ' || to_char(g.before_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
+                 when g.before_at is not null
+                   then 'Needs groom: changed by hand ' || to_char(g.before_at at time zone 'Pacific/Auckland', 'YYYY-MM-DD HH24:MI')
+                        || ' to a status the log does not keep'
+                 when g.marked_at is not null then 'Needs groom: no change before it was marked'
+                 else 'Needs groom: no history' end
+     from groomed g
+     order by g.rego;
+   rollback;
+   ```
+
+   The colours checks. The first lists colours that aren't starting colours (they join the list with the Grey paint). The
+   second must return no rows, or the migration stops: each row is a colour spelt more than one way in capitals, among the
+   cars or against a starting colour. Make each one spelling (on the Map) before applying.
+
+   ```sql
+   select colour, count(*) from public.cars
+   where colour not in ('White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Black', 'Red', 'Maroon', 'Blue',
+     'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple')
+   group by colour order by colour;
+
+   select lower(v) as colour, string_agg(distinct v, ', ') as spellings
+   from (select colour as v, true as on_car from public.cars
+         union all select unnest(array['White', 'Pearl white', 'Silver', 'Grey', 'Gunmetal', 'Black', 'Red', 'Maroon',
+           'Blue', 'Dark blue', 'Green', 'Yellow', 'Orange', 'Brown', 'Beige', 'Gold', 'Purple']), false) s
+   group by lower(v) having count(distinct v) > 1 and bool_or(on_car);
+   ```
+
+   Regos stay in the chat, never in git.
+
+1. **Apply `20261222000000_cars_enum.sql`** through the Supabase CLI or MCP (`apply_migration`), after checking the
+   text against the table above. It must be applied (and committed) on its own before step 2.
+2. **Apply `20261222000100_cars.sql`** at a quiet time, the same way. One transaction with `lock_timeout` 5s; if it
+   times out, apply it again. Keep its output: it lists each car that was Sold or On hold and the status it got. From
+   here until step 4 an open old app behaves as described above. The migration stops with a message, changing
+   nothing, if two cars' colours differ only in capitals.
+3. **Redeploy `send-alerts` only.** `_shared/alertRules.ts` and `send-alerts/index.ts` changed, and `send-alerts` is the
+   only function that imports `alertRules.ts`; `manage-staff`, `forgot-pin` and `pin-sign-in` are unchanged. Not
+   between 03:55 and 06:00 UTC (the reminder runs). An old `send-alerts` keeps working with the new database meanwhile.
+4. **Deploy `main` to production** through the Vercel API as usual (see CLAUDE.md), then check `/`, `/office`,
+   `/groomer` and `/cars` load.
+5. **Post-checks (read-only):** the migration is in the history with the right version; `select count(*) from
+   public.cars where status::text not in ('needs_groom','ready')` is 0; a manager signs in, opens Cars and the Map and
+   looks over the cars that were Sold or On hold (now flagged), putting any status right with the Needs groom / Ready
+   pair; add and edit a car only with Karlos's OK (the live data is real: no test cars).
 6. Regenerate nothing on live: `src/data/database.types.ts` is from these migrations.
 
-Rollback notes:
-- App first (the previous production deployment), then `send-alerts` from Phase 34's `main`.
-- `20261222000100`: its header has the steps. The flags go back to statuses (a car with both becomes Sold; the status
-  each had before is lost again), cars with no rego or picked up must be given a rego or deleted first, then the
-  functions and columns go and the old functions are re-created from the files it names. Log rows with the new actions
-  stay.
+**Rollback.**
+- App first: redeploy the previous production deployment, then `send-alerts` from Phase 34's `main` (v29's source).
+- `20261222000100`: its header holds the runnable steps, in order: drop `cars_status_kept` and the other three
+  constraints, put the flags back as statuses (a car with both becomes Sold; the status each had before is lost
+  again), give a rego to or delete cars with no rego or picked up, drop the new functions and tables and
+  `private.sets_car_flags` helper, re-run the old function files (the old `save_car`, `set_car_status` and `remove_car`
+  sit inside a `do` block in `20261221000100_teams.sql`: run just that text), drop the columns, then delete the
+  `schema_migrations` row. Proved on a test stack (all earlier pgTAP files passing on the rolled-back database). Log
+  rows with the new actions stay.
 - `20261222000000`: nothing to do. Unused enum values are harmless and can't be dropped.
+
+## Database fixes from the security review, folded in (detail: `phase-35-db-fixes.md`; these override the tables above)
+
+- **Bringing a car back (M1a, M2):** only a registered car added with the same rego brings a picked-up car back; any other
+  match is refused ("That stock number is already used." or "Rego already exists"). Someone who may set flags brings it
+  back fresh (not sold, not unavailable); anyone else brings it back still Sold from its date.
+- **Registering (M1b, L1, L6):** only this car's own rows move (those after its newest `car_removed`); the rename locks
+  `tasks` and `car_notes`. A rego equal to the stock number just marks it registered; changing or clearing the stock
+  number then is refused ("The rego is the same as the stock number, so keep the stock number.", 22023).
+- **Conversion (M4, L8, L9):** a car becomes Ready when a groom finished after it was marked; the converted cars are
+  kept in `private.cars_converted_20261222` (drop it with `old_status_conversion()` in Phase 36); the migration stops
+  if two colours differ only in capitals.
+- **Colours (L2, L4):** names use A to Z and the ten macron vowels, spaces and hyphens, 2 to 20, starting with a letter;
+  staff read only `colours.name` and `colours.paint`.
+- **Picking up (L10):** refused while the car has a job that isn't done or cancelled ("<label> still has a job waiting.
+  Finish or remove it first.").
+- **Rollback (M3):** the migration header lists runnable steps (proved on a test stack).
+- Accepted, not fixed: L3 (no way to delete a colour in the app), L5 (a stock number held by a kept picked-up row can't
+  be reused), L7 (an old app between the migration and the new deploy).
 
 ## Slice 2 done: data layer, demo store, sample data, domain rules
 
@@ -352,3 +403,44 @@ of 1743 (111 files), build pass, e2e 282 passed and 32 skipped.
   `MoveCarPicker.tsx` (uses `editCar`), `History.tsx` car change lines, `activity.ts` feed lines, `state.tsx`.
   The Map still shows Sold and On hold sections through `shownStatus` reading the flags.
 - **Not done or not verified:** no database change (none found wrong); no visual check in a browser; pgTAP not run.
+
+## Slice 3 folded in: the car form and the car's Map pop-up (detail: `phase-35-form.md`)
+
+- `components/CarForm.tsx` and `CarFormBits.tsx` are the one car form (Add a car, Edit details). Props: `mode`, `car`,
+  `start`, `onDone`, `onCancel`, `showError`. Add needs New or Used and a colour from the list, then calls `addCar`, then
+  `addCarNote` for a first note. Edit never changes the status; Sold and Unavailable save the moment they are flipped
+  (`setCarFlag`), everything else with Save (`editCar`). Send a job in the edit form links to `/office?rego=<key>` and is
+  hidden for anyone who can't create jobs.
+- The Map pop-up: Sold and Unavailable tags beside the status, the Needs groom / Ready pair, an Edit details fold, Notes,
+  History, and Picked up (sold car, with a confirm) or Remove car. The stop-gap Sold and On hold buttons and Cleaned are
+  gone.
+- `Drawer look="car"`: a laptop keeps the right-hand panel; a phone gets a centred panel over the dimmed map between the
+  header and the tab bar (0.75rem each side). `--car-panel-top` is now worked out from the real header (see below).
+- A car with no rego reads "Stock 40217" in the bay picker and move words; the plate drawn on a bay shows the bare number.
+
+## Slice 4 folded in: the Cars page (detail: `phase-35-cars-page.md`)
+
+- `/cars` for everyone: `pages/Cars.tsx`, `CarsList.tsx` (table on a laptop, cards on a phone), `CarsCells.tsx`,
+  `CarPlate.tsx`, `ColumnChooser.tsx`; text rules in `domain/carsPage.ts`. Tabs: Office, My jobs (admin only), Map, Cars,
+  Calendar, Reports, Staff; a groomer sees My jobs, Map, Cars, Calendar and `/office` sends a groomer to `/groomer`.
+- Columns are saved with `setCarColumns` and loaded with `carColumns` (none saved: every column); a failed save keeps the
+  previous choice; a sort on a hidden column is dropped. The Status column shows the stored status or Being groomed.
+- Default order: cars on a yard first, newest change first, then cars picked up, newest first. Body type shows the stored
+  value only (the Map icon's guess is not shown), so older cars can show a dash.
+
+## Slice 5: integration (this branch, 16 Dec 2026)
+
+- **Add a car on the Cars page** is a button that opens `CarForm mode="add"` in a `Drawer look="car"` headed "Add a car"
+  (`ADD_CAR_LINK` is gone). Cancel or a saved car closes it and puts focus back on the button.
+- **Screens and demo store now match the database fixes:** `cleanColourName` uses the allow-list (A to Z, the ten macron
+  vowels, space and hyphen, after NFKC); the demo `editCar` refuses a changed or cleared stock number when registering
+  with a rego equal to it ("The rego is the same as the stock number, so keep the stock number."); the demo
+  `markPickedUp` refuses while the car has a job that isn't done or cancelled ("<label> still has a job waiting. Finish
+  or remove it first."). The Supabase data layer needed no change: it sends the typed values to the functions and shows
+  their refusals; nothing there reads these rules.
+- **Sort arrow:** down means A to Z, up means Z to A (the mock-up's note says so; its code drew them the other way
+  round). The table's code, its comment and `aria-sort` agree.
+- **`--car-panel-top`** is measured, not guessed: the phone header is 65px tall at 375px wide (0.75rem top padding or the
+  notch, a 44px row, 0.5rem, the border). The panel's top is that plus a small gap, `max(0.75rem, env(safe-area-inset-top))
+  + 3.8rem`, so it follows a notch.
+- `CLAUDE.md` Layout lists `/cars`, the groomer redirect and the new files.
