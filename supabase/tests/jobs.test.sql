@@ -434,5 +434,123 @@ select is(pg_temp.as_(n, format('select public.set_car_status(%L, %L)', 'P36G01'
   'nobody sets ' || s || ' by hand (staff ' || n || ')')
 from generate_series(1, 8) n, unnest(array['needs_groom', 'ready', 'needs_service']) s;
 
+-- 11. The order jobs are cancelled in doesn't change the result (review M1). -----------------------------------------
+-- Every car here starts Ready. Sal sends, Manny cancels, Gus does the Groom jobs and Kiz the Service jobs.
+insert into public.cars (rego, make, colour, status)
+select 'P36C' || lpad(n::text, 2, '0'), 'Test car', 'Red', 'ready' from generate_series(1, 10) n;
+create function pg_temp.st(p_rego text) returns text language sql as $$
+  select status::text from public.cars where rego = p_rego;
+$$;
+create function pg_temp.g(p_name text, p_rego text) returns text language sql as $$
+  select pg_temp.keep(p_name, pg_temp.send(3, 'Groom car', p_rego));
+$$;
+create function pg_temp.s(p_name text, p_rego text) returns text language sql as $$
+  select pg_temp.keep(p_name, pg_temp.send(3, 'Service', p_rego, 'service', p_work => 'Brakes'));
+$$;
+create function pg_temp.puts_back(p_rego text) returns text language sql as $$
+  select string_agg(type::text || ':' || coalesce(status_before::text, 'none'), ',' order by type) from public.tasks
+  where rego = p_rego and status in ('queued', 'in_progress');
+$$;
+
+select is(pg_temp.g('c1g', 'P36C01') || pg_temp.s('c1s', 'P36C01'), 'okok', 'M1: Groom, then Service');
+select is(pg_temp.puts_back('P36C01'), 'Groom car:ready,Service:ready', 'both jobs put back Ready');
+select is(pg_temp.cancel(6, 'c1g'), 'ok', 'the Groom is cancelled first');
+select is(pg_temp.st('P36C01'), 'needs_service', 'the open Service job wins');
+select is(pg_temp.cancel(6, 'c1s'), 'ok', 'then the Service');
+select is(pg_temp.st('P36C01'), 'ready', 'Groom then Service, cancelled in that order: Ready again');
+
+select is(pg_temp.g('c2g', 'P36C02') || pg_temp.s('c2s', 'P36C02'), 'okok', 'Groom, then Service');
+select is(pg_temp.cancel(6, 'c2s'), 'ok', 'the Service is cancelled first');
+select is(pg_temp.st('P36C02'), 'needs_groom', 'the open Groom job leaves it Needs groom');
+select is(pg_temp.cancel(6, 'c2g'), 'ok', 'then the Groom');
+select is(pg_temp.st('P36C02'), 'ready', 'cancelled the other way round: Ready again');
+
+select is(pg_temp.s('c3s', 'P36C03') || pg_temp.g('c3g', 'P36C03'), 'okok', 'Service, then Groom');
+select is(pg_temp.puts_back('P36C03'), 'Groom car:ready,Service:ready', 'the Groom puts back what the Service does');
+select is(pg_temp.cancel(6, 'c3s'), 'ok', 'the Service is cancelled first');
+select is(pg_temp.st('P36C03'), 'needs_groom', 'Needs groom while the Groom is open');
+select is(pg_temp.cancel(6, 'c3g'), 'ok', 'then the Groom');
+select is(pg_temp.st('P36C03'), 'ready', 'Service then Groom, cancelled in that order: Ready again');
+
+select is(pg_temp.s('c4s', 'P36C04') || pg_temp.g('c4g', 'P36C04'), 'okok', 'Service, then Groom');
+select is(pg_temp.cancel(6, 'c4g'), 'ok', 'the Groom is cancelled first');
+select is(pg_temp.st('P36C04'), 'needs_service', 'Needs service while the Service is open');
+select is(pg_temp.cancel(6, 'c4s'), 'ok', 'then the Service');
+select is(pg_temp.st('P36C04'), 'ready', 'cancelled the other way round: Ready again');
+
+select is(pg_temp.g('c5g', 'P36C05') || pg_temp.s('c5s', 'P36C05'), 'okok', 'Groom, then Service');
+select is(pg_temp.claim(1, 'c5g') || pg_temp.finish(1, 'c5g'), 'okok', 'the Groom is done');
+select is(pg_temp.st('P36C05'), 'needs_service', 'Needs service while the Service is open');
+select is(pg_temp.puts_back('P36C05'), 'Service:ready', 'the car was groomed, so the Service now puts back Ready');
+select is(pg_temp.cancel(6, 'c5s'), 'ok', 'the Service is cancelled');
+select is(pg_temp.st('P36C05'), 'ready', 'Groom finished, Service cancelled: Ready');
+
+select is(pg_temp.s('c6s', 'P36C06'), 'ok', 'a Service job');
+select is(pg_temp.claim(4, 'c6s') || pg_temp.finish(4, 'c6s'), 'okok', 'done');
+select is(pg_temp.st('P36C06'), 'needs_groom', 'the car Needs groom');
+select is(pg_temp.g('c6g', 'P36C06') || pg_temp.cancel(6, 'c6g'), 'okok', 'a later Groom job is sent and cancelled');
+select is(pg_temp.st('P36C06'), 'needs_groom', 'it stays Needs groom (nothing reaches back past the finished Service)');
+
+select is(pg_temp.s('c7s', 'P36C07') || pg_temp.g('c7g', 'P36C07'), 'okok', 'Service, then Groom');
+select is(pg_temp.claim(4, 'c7s') || pg_temp.finish(4, 'c7s'), 'okok', 'the Service is done');
+select is(pg_temp.st('P36C07'), 'needs_groom', 'the car Needs groom');
+select is(pg_temp.cancel(6, 'c7g'), 'ok', 'the Groom is cancelled');
+select is(pg_temp.st('P36C07'), 'needs_groom', 'Service finished, Groom cancelled: Needs groom, not Ready');
+
+select is(pg_temp.g('c8g', 'P36C08') || pg_temp.s('c8s', 'P36C08'), 'okok', 'three jobs: Groom, then Service');
+select is(pg_temp.claim(1, 'c8g') || pg_temp.finish(1, 'c8g'), 'okok', 'the Groom is done');
+select is(pg_temp.g('c8g2', 'P36C08'), 'ok', 'a second Groom while the Service is open');
+select is(pg_temp.puts_back('P36C08'), 'Groom car:ready,Service:ready', 'it puts back what the Service does');
+select is(pg_temp.cancel(6, 'c8s'), 'ok', 'the Service is cancelled');
+select is(pg_temp.st('P36C08'), 'needs_groom', 'Needs groom while the second Groom is open');
+select is(pg_temp.cancel(6, 'c8g2'), 'ok', 'the second Groom is cancelled');
+select is(pg_temp.st('P36C08'), 'ready', 'Ready, as after the first Groom');
+
+select is(pg_temp.s('c9s', 'P36C09') || pg_temp.g('c9g', 'P36C09'), 'okok', 'Service, then Groom');
+select is(pg_temp.claim(1, 'c9g') || pg_temp.finish(1, 'c9g', true), 'okok', 'the Groom is finished with a flag');
+select is(pg_temp.st('P36C09'), 'needs_service', 'which changes nothing');
+select is(pg_temp.cancel(6, 'c9s'), 'ok', 'the Service is cancelled');
+select is(pg_temp.st('P36C09'), 'needs_groom', 'the flagged Groom left it needing a groom, as it does on its own');
+
+select is(pg_temp.g('c10g', 'P36C10') || pg_temp.s('c10s', 'P36C10'), 'okok', 'Groom, then Service');
+select is(pg_temp.claim(4, 'c10s') || pg_temp.finish(4, 'c10s', true), 'okok', 'the Service is finished with a flag');
+select is(pg_temp.cancel(6, 'c10g'), 'ok', 'the Groom is cancelled');
+select is(pg_temp.st('P36C10'), 'needs_service', 'a flagged Service leaves the car Needs service, as it does on its own');
+
+-- 12. No car with an open job is removed (review M2). ----------------------------------------------------------------
+insert into public.cars (rego, make, colour, status) values ('P36D01', 'Test car', 'Red', 'ready');
+select is(pg_temp.g('d1', 'P36D01'), 'ok', 'M2: a Groom job waits on a car');
+select is(pg_temp.as_(3, $$select public.remove_car('P36D01')$$),
+  'P0001: P36D01 still has a job waiting. Finish or remove it first.', 'the car can''t be removed');
+select is(pg_temp.cancel(3, 'd1'), 'ok', 'the job is cancelled');
+select is(pg_temp.keep('d2', pg_temp.send(3, 'Fill tank', 'P36D01', p_fuel => 'full')) || pg_temp.claim(1, 'd2'), 'okok',
+  'a Fill tank job is in progress');
+select is(pg_temp.as_(3, $$select public.remove_car('P36D01')$$),
+  'P0001: P36D01 still has a job waiting. Finish or remove it first.', 'nor while a job is in progress');
+select is(pg_temp.finish(1, 'd2'), 'ok', 'it is finished');
+alter table public.tasks disable trigger tasks_no_old_job_types;
+insert into public.tasks (id, type, rego, created_by, status) values
+  ('36000000-0000-4000-8000-0000000000d3', 'Airport pickup', 'P36D01', pg_temp.id(3), 'queued');
+alter table public.tasks enable trigger tasks_no_old_job_types;
+select is(pg_temp.as_(3, $$select public.remove_car('P36D01')$$),
+  'P0001: P36D01 still has a job waiting. Finish or remove it first.', 'an old-type job waiting counts too');
+update public.tasks set status = 'cancelled' where id = '36000000-0000-4000-8000-0000000000d3';
+select is(pg_temp.as_(3, $$select public.remove_car('P36D01')$$), 'ok', 'with no job waiting, the car is removed');
+select is(pg_temp.car('P36D01'), 'gone', 'gone');
+
+-- 13. Registering a stock car can't leave two open jobs of one kind under one rego (review L4). ------------------------
+insert into public.cars (rego, registered, stock_no, make, colour, status) values ('36002', false, '36002', 'Test car', 'Red', 'ready');
+select is(pg_temp.g('r1', 'P36R02'), 'ok', 'L4: a Groom job for a rego that isn''t on the Cars list');
+select is(pg_temp.g('r2', '36002'), 'ok', 'and one for a stock car');
+select is(pg_temp.as_(3, $$select public.edit_car('36002', true, 'P36R02', '36002', 'Test car', 'Red')$$),
+  '22023: P36R02 already has a Groom job waiting.', 'giving the stock car that rego is refused');
+select is(pg_temp.car('36002') || ' ' || pg_temp.car('P36R02'), 'unparked needs_groom gone', 'and changes nothing');
+select is(pg_temp.cancel(3, 'r2'), 'ok', 'the stock car''s Groom job is cancelled');
+select is(pg_temp.keep('r3', pg_temp.send(3, 'Fill tank', '36002', p_fuel => 'half')), 'ok', 'a job of another kind');
+select is(pg_temp.as_(3, $$select public.edit_car('36002', true, 'P36R02', '36002', 'Test car', 'Red')$$), 'ok',
+  'and now the stock car gets the rego');
+select is((select string_agg(type::text, ',' order by type) from public.tasks where rego = 'P36R02' and status = 'queued'),
+  'Groom car,Fill tank', 'both jobs are under it');
+
 select * from finish();
 rollback;
