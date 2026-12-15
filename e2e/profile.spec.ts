@@ -15,12 +15,12 @@ async function openProfile(page: Page) {
 
 async function openSettings(page: Page) {
   await openProfilePage(page, 'Settings')
-  await expect(page.getByRole('heading', { name: 'Phone notifications', level: 2 })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Alerts', level: 2 })).toBeVisible()
 }
 
 const background = (page: Page) => page.evaluate(() => getComputedStyle(document.body).backgroundColor)
 
-test('Profile opens from the name menu and shows who you are; Settings has phone and email notifications and appearance', async ({ page }) => {
+test('Profile opens from the name menu and shows who you are; Settings has the alerts grid and appearance', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Tracy')
   await openProfile(page)
@@ -37,9 +37,9 @@ test('Tracy adds a work email; that person sees it on Profile and switches the c
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await openSettings(page)
-  const emails = page.getByRole('region', { name: 'Email notifications' }).getByRole('switch', { name: 'Car I asked for is ready' })
+  const emails = page.getByRole('switch', { name: 'Car is ready, Email' })
   await expect(emails).toBeDisabled()
-  await expect(page.getByText('This needs a work email. Ask Tracy or RJ to add yours.')).toBeVisible()
+  await expect(page.getByText('Email needs a work email. Ask Tracy or RJ to add yours.')).toBeVisible()
 
   // Off the Profile page first: it has its own Switch person button as well as the name menu's.
   await page.goto('/office')
@@ -58,7 +58,7 @@ test('Tracy adds a work email; that person sees it on Profile and switches the c
   await openSettings(page)
   await expect(emails).not.toBeChecked()
   await emails.check()
-  await expect(page.getByRole('status').filter({ hasText: 'Car-ready emails are on.' })).toBeVisible()
+  await expect(page.getByRole('status').filter({ hasText: 'Car is ready: Email is on.' })).toBeVisible()
   await page.reload()
   await expect(emails).toBeChecked()
 })
