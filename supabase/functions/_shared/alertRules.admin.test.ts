@@ -9,7 +9,7 @@ const job: AlertTask = {
   id: 'g1', status: 'queued', priority: 'high', createdBy: 'rosie', createdAt: '2026-11-23T19:00:00Z', startBy: null, doneBy: null,
   assignedTo: null, type: 'Groom car', rego: 'GBA202', flagged: false, finishNote: null, scheduledFor: null,
 }
-const entry = (staffId: string, action: string): AlertEntry => ({ at: '2026-11-23T20:00:00Z', staffId, action, taskId: 'g1', note: null })
+const entry = (staffId: string, action: string): AlertEntry => ({ at: '2026-11-23T20:00:00Z', staffId, action, taskId: 'g1', rego: 'GBA202', note: null })
 const input = (task: AlertTask): AlertInput => ({ tasks: [task], staff: [admin, groomer, staff('rosie', 'sales')], topBefore: false, now: new Date('2026-11-23T20:00:00Z') })
 
 describe('alerts for the admin login', () => {
@@ -23,15 +23,14 @@ describe('alerts for the admin login', () => {
     expect(alertFor(admin, entry('eyad', 'finished'), input({ ...job, status: 'done', flagged: true }))).toEqual({ text: 'eyad flagged GBA202', sound: false, kind: 'flagged' })
   })
 
-  it('is Office in what staff hear (Phase 26): a job it sends, starts, claims or finishes never names it', () => {
+  it('is Office in what staff hear (Phase 26): a job it sends or finishes never names it', () => {
     const fromAdmin = { ...job, createdBy: 'karlos' }
     expect(alertFor(groomer, entry('karlos', 'created'), input(fromAdmin))?.text).toBe('Urgent job from Office: Groom car GBA202')
     const rosie = staff('rosie', 'sales')
     const forRosie = { ...job, status: 'in_progress', assignedTo: 'karlos' }
-    expect(alertFor(rosie, entry('karlos', 'started'), input(forRosie))?.text).toBe('Office started Groom car GBA202')
-    expect(alertFor(rosie, entry('karlos', 'claimed'), input(forRosie))?.text).toBe("Office's on GBA202")
     expect(alertFor(rosie, entry('karlos', 'finished'), input({ ...forRosie, status: 'done' }))?.text).toBe('Office finished Groom car GBA202')
-    expect(alertFor(rosie, entry('rj', 'released'), input({ ...job, assignedTo: 'karlos' }))?.text).toBe("GBA202's job is back in the queue for Office.")
+    // Started, claimed and released no longer alert anyone (Phase 33).
+    for (const action of ['started', 'claimed', 'released']) expect(alertFor(rosie, entry('karlos', action), input(forRosie))).toBeNull()
   })
 
   it('alertName: the admin is Office to everyone but an admin', () => {

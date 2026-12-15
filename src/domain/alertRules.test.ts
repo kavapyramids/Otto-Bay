@@ -255,8 +255,8 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
 
     it('a car that did not turn Ready, a job that is not a groom, or no rego is the usual "finished"', () => {
       expect(heard(entry('eyad', 'finished'), input([done]))).toEqual({ rosie: 'Eyad finished Groom car GBA202' })
-      const move = { ...done, type: 'Move to main yard' }
-      expect(heard(entry('eyad', 'finished'), input([move], { carTurnedReady: true }))).toEqual({ rosie: 'Eyad finished Move to main yard GBA202' })
+      const move = { ...done, type: 'Move to storage yard' as const }
+      expect(heard(entry('eyad', 'finished'), input([move], { carTurnedReady: true }))).toEqual({ rosie: 'Eyad finished Move to storage yard GBA202' })
       expect(heard(entry('eyad', 'finished'), input([{ ...done, rego: null }], { carTurnedReady: true }))).toEqual({ rosie: 'Eyad finished Groom car' })
     })
 
