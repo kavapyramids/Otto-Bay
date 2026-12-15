@@ -33,6 +33,17 @@ async function openPanel(page: Page): Promise<Locator> {
 const send = (form: Locator, to: string) => form.getByRole('button', { name: `Send to ${to}` }).click()
 const car = (form: Locator) => form.getByLabel('Car', { exact: true })
 
+/** Charlie's sample jobs come first in his queue: work through them until the Now card is the one sent. */
+async function workUntil(page: Page, text: string) {
+  const now = page.getByRole('region', { name: 'Now' })
+  for (let i = 0; i < 6 && !(await now.getByText(text).count()); i++) {
+    await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
+    await now.getByRole('button', { name: 'Finish' }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+    await expect(page.getByRole('status')).toContainText('Finished')
+  }
+}
+
 for (const scheme of ['light', 'dark'] as const)
   for (const [size, viewport] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 375, height: 812 }]] as const)
     test(`pictures: ${scheme} ${size}`, async ({ page }, info) => {
@@ -131,7 +142,9 @@ for (const scheme of ['light', 'dark'] as const)
       await form.getByLabel('To').selectOption('st-david')
       await pickFor(form, 'Charlie')
       await send(form, 'Charlie')
+      await expect(page.getByRole('status')).toContainText('Sent to')
       await signInAs(page, 'Charlie')
+      await workUntil(page, 'GBA101')
       await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
       await snap(page, base, 'my-jobs-groomer')
       await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish' }).click()
