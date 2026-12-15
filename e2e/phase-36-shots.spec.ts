@@ -139,6 +139,8 @@ for (const scheme of ['light', 'dark'] as const)
         await car(form).fill('GB')
         await snap(page, base, 'send-i-car-picker')
         // Refusals: the same job twice, a car that has been picked up, a Move car for a car not on the list.
+        // The first Escape closes the car list, the second the panel.
+        await page.keyboard.press('Escape')
         await page.keyboard.press('Escape')
         form = await openPanel(page)
         await car(form).fill('GBA202')
