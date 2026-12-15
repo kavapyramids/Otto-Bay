@@ -336,7 +336,9 @@ test('Your email (Phase 34): the current password, then the code, then the new a
   await expect(card.getByText('jo.new@example.com')).toBeVisible()
 })
 
-// Not a check: `PHASE34_SHOTS=docs/handoffs/screens/phase-34 npx playwright test onboarding -g pictures` writes the pictures.
+// Not a check: `PHASE34_SHOTS=docs/handoffs/screens/phase-34 npx playwright test onboarding -g pictures --project=desktop`
+// writes the pictures. Animations are off for each shot: a full-page capture restarts the sheet's slide-in, which
+// otherwise catches the Change email sheet mostly off the right edge.
 const shots = process.env.PHASE34_SHOTS
 for (const scheme of ['light', 'dark'] as const)
   for (const [size, viewport] of [['laptop', { width: 1280, height: 900 }], ['phone', { width: 390, height: 844 }]] as const)
@@ -344,7 +346,7 @@ for (const scheme of ['light', 'dark'] as const)
       test.skip(!shots || (scheme === 'dark' && size === 'phone'))
       await page.emulateMedia({ colorScheme: scheme })
       await page.setViewportSize(viewport)
-      const snap = (name: string) => page.screenshot({ path: `${shots}/${size}-${scheme}-${name}.png`, fullPage: true })
+      const snap = (name: string) => page.screenshot({ path: `${shots}/${size}-${scheme}-${name}.png`, fullPage: true, animations: 'disabled' })
       await newHire(page, null)
       await openSignIn(page)
       await snap('signin-links')
