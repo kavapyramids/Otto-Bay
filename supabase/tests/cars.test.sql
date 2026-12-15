@@ -110,6 +110,18 @@ select ok(not has_table_privilege(r, t, 'select'), r || ' can''t read ' || t)
 from unnest(array['anon', 'service_role']) r, unnest(array['public.colours', 'public.staff_prefs']) t;
 select ok(not has_table_privilege('authenticated', t, p), 'signed-in staff can''t ' || p || ' ' || t)
 from unnest(array['public.colours', 'public.staff_prefs']) t, unnest(array['insert', 'update', 'delete']) p;
+select is(has_column_privilege('authenticated', 'public.colours', c, 'select'), c in ('name', 'paint'),
+  'signed-in staff ' || case when c in ('name', 'paint') then 'read' else 'can''t read' end || ' colours.' || c)
+from unnest(array['name', 'paint', 'added_by', 'added_at']) c;
+select is(pg_temp.try_as('35000000-0000-4000-8000-000000000001', $$select added_by from public.colours limit 1$$),
+  '42501: permission denied for table colours', 'nobody reads who added a colour');
+-- The migration's record of the cars it converted is kept, readable by nobody signed in.
+select has_table('private', 'cars_converted_20261222', 'the converted cars are recorded');
+select is(array(select column_name::text from information_schema.columns
+                where table_schema = 'private' and table_name = 'cars_converted_20261222' order by ordinal_position),
+  array['rego', 'old_status', 'new_status', 'sold_at', 'unavailable', 'source'], 'with each car''s key, old and new status, flags and source');
+select ok(not has_table_privilege(r, 'private.cars_converted_20261222', 'select'), r || ' can''t read the record')
+from unnest(array['anon', 'authenticated', 'service_role']) r;
 
 -- 2. Today's Sold and On hold cars (private.old_status_conversion, owner's answer 1). ------------------------------
 -- The check is taken off inside this rolled-back transaction, so the old statuses can be set up again.
@@ -117,10 +129,19 @@ alter table public.cars drop constraint cars_status_kept;
 insert into public.cars (rego, make, colour, status) values
   ('CVREADY', 'Test car', 'Red', 'sold'), ('CVNEED', 'Test car', 'Red', 'sold'), ('CVPROG', 'Test car', 'Red', 'on_hold'),
   ('CVNONE', 'Test car', 'Red', 'sold'), ('CVSEQ', 'Test car', 'Red', 'on_hold'), ('CVBACK', 'Test car', 'Red', 'sold'),
-  ('CVUNLOG', 'Test car', 'Red', 'sold'), ('CVPLAIN', 'Test car', 'Red', 'ready');
+  ('CVUNLOG', 'Test car', 'Red', 'sold'), ('CVPLAIN', 'Test car', 'Red', 'ready'), ('CVGROOM', 'Test car', 'Red', 'sold'),
+  ('CVFLAG', 'Test car', 'Red', 'sold'), ('CVHAND', 'Test car', 'Red', 'sold'), ('CVNOLOG', 'Test car', 'Red', 'sold'),
+  ('CVLIFE', 'Test car', 'Red', 'sold');
 insert into public.tasks (id, type, rego, created_by, assigned_to, status, started_at) values
   ('35000000-0000-4000-8000-0000000000b1', 'Groom car', 'CVPROG', '35000000-0000-4000-8000-000000000002',
    '35000000-0000-4000-8000-000000000001', 'in_progress', now());
+-- Done grooms. The old finish_task left a Sold car as it was and logged no car_status, so only the job shows it.
+insert into public.tasks (id, type, rego, created_by, assigned_to, status, started_at, finished_at, flagged)
+select ('35000000-0000-4000-8000-0000000000c' || n)::uuid, 'Groom car', r, '35000000-0000-4000-8000-000000000002',
+       '35000000-0000-4000-8000-000000000001', 'done', f::timestamptz - interval '30 minutes', f::timestamptz, fl
+from (values (1, 'CVGROOM', '2026-12-03 09:00+13', false), (2, 'CVFLAG', '2026-12-03 09:05+13', true),
+             (3, 'CVNOLOG', '2026-12-03 09:10+13', false), (4, 'CVLIFE', '2026-12-01 09:30+13', false),
+             (5, 'CVUNLOG', '2026-12-01 09:20+13', false)) v (n, r, f, fl);
 -- Gus finishing a groom logs finished and car_status at the same moment; Sal's changes by hand are car_status alone.
 insert into public.task_log (at, staff_id, action, rego) values
   -- Ready by a groom, then marked Sold.
@@ -148,10 +169,26 @@ insert into public.task_log (at, staff_id, action, rego) values
   ('2026-12-02 10:25+13', '35000000-0000-4000-8000-000000000002', 'car_status', 'CVBACK'),
   -- Ready by a groom; Sold set without a log row.
   ('2026-12-01 09:20+13', '35000000-0000-4000-8000-000000000001', 'finished', null),
-  ('2026-12-01 09:20+13', '35000000-0000-4000-8000-000000000001', 'car_status', 'CVUNLOG');
+  ('2026-12-01 09:20+13', '35000000-0000-4000-8000-000000000001', 'car_status', 'CVUNLOG'),
+  -- Ready by hand, marked Sold, then groomed (the groom logged no car_status).
+  ('2026-12-01 11:10+13', '35000000-0000-4000-8000-000000000002', 'car_status', 'CVGROOM'),
+  ('2026-12-02 10:30+13', '35000000-0000-4000-8000-000000000002', 'car_status', 'CVGROOM'),
+  ('2026-12-03 09:00+13', '35000000-0000-4000-8000-000000000001', 'finished', null),
+  -- The same, but the groom was flagged.
+  ('2026-12-01 11:15+13', '35000000-0000-4000-8000-000000000002', 'car_status', 'CVFLAG'),
+  ('2026-12-02 10:35+13', '35000000-0000-4000-8000-000000000002', 'car_status', 'CVFLAG'),
+  -- Ready by hand, then marked Sold: the log can't tell that Ready from any other change by hand.
+  ('2026-12-01 11:20+13', '35000000-0000-4000-8000-000000000002', 'car_status', 'CVHAND'),
+  ('2026-12-02 10:40+13', '35000000-0000-4000-8000-000000000002', 'car_status', 'CVHAND'),
+  -- Sold with no car_status row at all, then groomed.
+  ('2026-12-03 09:10+13', '35000000-0000-4000-8000-000000000001', 'finished', null),
+  -- Groomed, removed, added again and Sold with no row: the groom was the earlier car's.
+  ('2026-12-01 09:30+13', '35000000-0000-4000-8000-000000000001', 'finished', null),
+  ('2026-12-01 12:00+13', '35000000-0000-4000-8000-000000000002', 'car_removed', 'CVLIFE');
 
 create temp table conv as select * from private.old_status_conversion() where rego like 'CV%';
-select is((select string_agg(rego, ',' order by rego) from conv), 'CVBACK,CVNEED,CVNONE,CVPROG,CVREADY,CVSEQ,CVUNLOG',
+select is((select string_agg(rego, ',' order by rego) from conv),
+  'CVBACK,CVFLAG,CVGROOM,CVHAND,CVLIFE,CVNEED,CVNOLOG,CVNONE,CVPROG,CVREADY,CVSEQ,CVUNLOG',
   'every Sold or On hold car is listed, and no other');
 select is((select new_status || ' ' || coalesce(sold_at::text, '-') || ' ' || unavailable || ' ' || source from conv where rego = 'CVREADY'),
   'ready ' || '2026-12-02 10:00+13'::timestamptz::text || ' false Ready: a groom finished 2026-12-01 09:00',
@@ -171,6 +208,19 @@ select is((select new_status || ' ' || source from conv where rego = 'CVBACK'), 
   'a car removed and added again ignores the history before');
 select is((select new_status || ' ' || (sold_at = now()) || ' ' || source from conv where rego = 'CVUNLOG'),
   'ready true Ready: a groom finished 2026-12-01 09:20', 'a marking that wasn''t logged: the groom before it, sold from now');
+select is((select new_status || ' ' || coalesce(sold_at::text, '-') || ' ' || source from conv where rego = 'CVGROOM'),
+  'ready ' || '2026-12-02 10:30+13'::timestamptz::text || ' Ready: groomed after it was marked Sold 2026-12-03 09:00',
+  'groomed after it was marked Sold: Ready, sold when it was marked');
+select is((select new_status || ' ' || source from conv where rego = 'CVFLAG'),
+  'needs_groom Needs groom: changed by hand 2026-12-01 11:15 to a status the log does not keep',
+  'a flagged groom after the marking doesn''t count');
+select is((select new_status || ' ' || source from conv where rego = 'CVHAND'),
+  'needs_groom Needs groom: changed by hand 2026-12-01 11:20 to a status the log does not keep',
+  'Ready by hand before the marking comes back as Needs groom (the log keeps no value)');
+select is((select new_status || ' ' || (sold_at = now()) || ' ' || source from conv where rego = 'CVNOLOG'),
+  'ready true Ready: groomed after it was marked Sold 2026-12-03 09:10', 'no status rows but a groom: Ready, sold from now');
+select is((select new_status || ' ' || source from conv where rego = 'CVLIFE'), 'needs_groom Needs groom: no history',
+  'a groom before the car was removed and added again doesn''t count');
 select is((select count(*)::int from conv where new_status not in ('needs_groom', 'ready')), 0, 'only ever Needs groom or Ready');
 select is((select count(*)::int from conv where (old_status = 'sold') <> (sold_at is not null) or (old_status = 'on_hold') <> unavailable), 0,
   'Sold keeps Sold, On hold becomes Unavailable');
@@ -179,7 +229,7 @@ select is((select count(*)::int from conv where (old_status = 'sold') <> (sold_a
 update public.cars c set status = v.new_status::public.car_status, sold_at = v.sold_at, unavailable = v.unavailable
 from conv v where c.rego = v.rego;
 alter table public.cars add constraint cars_status_kept check (status in ('needs_groom', 'ready'));
-select is((select count(*)::int from public.cars where rego like 'CV%'), 8, 'all eight cars are still there');
+select is((select count(*)::int from public.cars where rego like 'CV%'), 13, 'all 13 cars are still there');
 select is(pg_temp.car('CVREADY'), 'unparked ready sold', 'CVREADY is Ready and Sold');
 select is(pg_temp.car('CVPROG'), 'unparked needs_groom unavailable', 'CVPROG is Needs groom and Unavailable');
 select is(pg_temp.car('CVPLAIN'), 'unparked ready', 'a car that was neither is untouched');
@@ -263,6 +313,15 @@ insert into public.tasks (id, type, rego, created_by, assigned_to, status, start
   ('35000000-0000-4000-8000-0000000000b2', 'Groom car', '40217', '35000000-0000-4000-8000-000000000002',
    '35000000-0000-4000-8000-000000000001', 'in_progress', now());
 insert into public.car_notes (rego, body, created_by) values ('40217', 'Waiting on plates', '35000000-0000-4000-8000-000000000002');
+-- An earlier car with the same key, removed before this one was added: its rows stay where they are.
+insert into public.task_log (at, staff_id, action, rego) values
+  ('2026-12-01 09:00+13', '35000000-0000-4000-8000-000000000002', 'car_saved', '40217'),
+  ('2026-12-01 12:00+13', '35000000-0000-4000-8000-000000000002', 'car_removed', '40217');
+insert into public.tasks (id, type, rego, created_by, created_at, status) values
+  ('35000000-0000-4000-8000-0000000000b9', 'Groom car', '40217', '35000000-0000-4000-8000-000000000002',
+   '2026-12-01 10:00+13', 'cancelled');
+insert into public.car_notes (rego, body, created_by, created_at)
+values ('40217', 'The earlier car', '35000000-0000-4000-8000-000000000002', '2026-12-01 11:00+13');
 select is(pg_temp.gus($$select public.edit_car('40217', true, 'P35A03', '40217', 'Test car', 'White', 'used', null, 'p35-yard', 'A1-10', null)$$),
   'P0001: Rego already exists', 'registering with a rego another car has is refused');
 select is(pg_temp.gus($$select public.edit_car('40217', true, ' p35r01 ', '40217', 'Test car', 'White', 'used', null, 'p35-yard', 'A1-10', null)$$),
@@ -273,8 +332,24 @@ select is(pg_temp.car('40217'), 'gone', 'the stock number is no longer a key');
 select is((select rego from public.tasks where id = '35000000-0000-4000-8000-0000000000b2'), 'P35R01', 'its job in progress follows');
 select is((select rego from public.car_notes where body = 'Waiting on plates'), 'P35R01', 'its note follows');
 select is(pg_temp.logged('P35R01'), 'car_saved | car_registered:40217', 'its history follows, and registering is logged once');
+select is(pg_temp.logged('40217'), 'car_saved | car_removed', 'the earlier car''s history stays under the stock number');
+select is((select rego from public.tasks where id = '35000000-0000-4000-8000-0000000000b9'), '40217', 'as does its job');
+select is((select rego from public.car_notes where body = 'The earlier car'), '40217', 'and its note');
 select is(pg_temp.gus($$select public.finish_task('35000000-0000-4000-8000-0000000000b2')$$), 'ok', 'its groom finishes');
 select is(pg_temp.car('P35R01'), 'p35-yard/A1-10 ready', 'and makes the registered car Ready');
+-- A rego that is the same as the stock number: registered, the key kept.
+select is(pg_temp.sal($$select public.add_car(null, false, '40400', 'used', 'Test car', 'White', 'needs_groom', null, null, null, null)$$),
+  'ok', 'Sal adds stock car 40400');
+select is(pg_temp.gus($$select public.edit_car('40400', true, '40400', '40401', 'Test car', 'White', null, null, null, null, null)$$),
+  '22023: The rego is the same as the stock number, so keep the stock number.',
+  'registering with the stock number as the rego can''t change the stock number too');
+select is(pg_temp.gus($$select public.edit_car('40400', true, '40400', null, 'Test car', 'White', null, null, null, null, null)$$),
+  '22023: The rego is the same as the stock number, so keep the stock number.', 'or clear it');
+select is(pg_temp.gus($$select public.edit_car('40400', true, '40400', '40400', 'Test car', 'White', null, null, null, null, null)$$),
+  'ok', 'Gus registers it with the same number as its rego');
+select is((select rego || ' ' || registered || ' ' || stock_no from public.cars where rego = '40400'), '40400 true 40400',
+  'it is registered and keeps its key');
+select is(pg_temp.logged('40400'), 'car_saved | car_registered:40400 | car_saved', 'registering is logged, then the save');
 
 -- 5. Sold and Unavailable (set_car_flag). --------------------------------------------------------------------------
 select is(pg_temp.gus($$select public.set_car_flag('P35A02', 'sold', true)$$),
@@ -325,6 +400,12 @@ select is(pg_temp.gus($$select public.save_car('P35C01', 'Test car', 'Blue', 'p3
 select is(pg_temp.gus($$select public.mark_picked_up('P35A01')$$), 'P0001: Only a sold car can be picked up.', 'an unsold car isn''t picked up');
 select is(pg_temp.gus($$select public.remove_car('P35A02')$$), 'P0001: P35A02 is sold. Mark it picked up instead.',
   'a sold car can''t be removed');
+-- A car with a job still to do isn't picked up (L10).
+insert into public.tasks (id, type, rego, created_by, status) values
+  ('35000000-0000-4000-8000-0000000000b5', 'Groom car', 'P35A06', '35000000-0000-4000-8000-000000000002', 'queued');
+select is(pg_temp.sal($$select public.mark_picked_up('P35A06')$$),
+  'P0001: P35A06 still has a job waiting. Finish or remove it first.', 'a sold car with a job waiting isn''t picked up');
+update public.tasks set status = 'cancelled' where id = '35000000-0000-4000-8000-0000000000b5';
 select is(pg_temp.try_as(w.id, format($$select public.mark_picked_up(%L)$$, 'P35A0' || w.n)), 'ok',
   w.label || ' marks a sold car picked up') from who w where w.flags order by w.n;
 select is(pg_temp.car('P35A0' || w.n), 'unparked needs_groom sold unavailable picked-up', w.label || '''s car left its bay and is kept')
@@ -335,13 +416,45 @@ select is(pg_temp.sal(format($$select public.%s$$, f)), 'P0001: P35A03 has been 
 from unnest(array['mark_picked_up(''P35A03'')', 'remove_car(''P35A03'')', 'set_car_flag(''P35A03'', ''sold'', false)',
   'set_car_status(''P35A03'', ''ready'')', 'edit_car(''P35A03'', true, ''P35A03'', null, ''Test car'', ''Blue'', null, null, null, null, null)',
   'save_car(''P35A03'', ''Test car'', ''Blue'')']) f;
+-- Coming back (M1a): only a registered car, added again with the same rego. Any other match is refused.
+select is(pg_temp.sal($$select public.add_car(null, false, 'P35A03', 'new', 'Test car', 'Red', 'ready', null, null, null, null)$$),
+  'P0001: That stock number is already used.', 'a stock number equal to a picked-up car''s rego is refused');
+select is(pg_temp.sal($$select public.add_car(null, false, '40300', 'used', 'Test car', 'Red', 'ready', null, null, null, null)$$),
+  'ok', 'Sal adds stock car 40300');
+select is(pg_temp.sal($$select public.add_car('P35E01', true, 'S900', 'used', 'Test car', 'Red', 'ready', null, null, null, null)$$),
+  'ok', 'and P35E01 with stock number S900');
+select is(pg_temp.sal(format($$select public.%s$$, f)), 'ok', 'Sal: ' || f)
+from unnest(array['set_car_flag(''40300'', ''sold'', true)', 'mark_picked_up(''40300'')',
+                  'set_car_flag(''P35E01'', ''sold'', true)', 'set_car_flag(''P35E01'', ''unavailable'', true)',
+                  'mark_picked_up(''P35E01'')']) f;
+select is(pg_temp.sal($$select public.add_car('40300', true, null, 'used', 'Test car', 'Red', 'ready', null, null, null, null)$$),
+  'P0001: Rego already exists', 'a rego equal to a picked-up stock car''s number is refused');
+select is(pg_temp.sal($$select public.add_car(null, false, '40300', 'used', 'Test car', 'Red', 'ready', null, null, null, null)$$),
+  'P0001: That stock number is already used.', 'a picked-up stock car never comes back');
+select is(pg_temp.gus($$select public.save_car('40300', 'Test car', 'Red', null, null, true)$$),
+  'P0001: Rego already exists', 'not even from an old app');
+select is(pg_temp.sal($$select public.add_car(null, false, 'S900', 'used', 'Test car', 'Red', 'ready', null, null, null, null)$$),
+  'P0001: That stock number is already used.', 'a picked-up car''s stock number can''t be another car''s key');
+select is(pg_temp.sal($$select public.add_car('P35E02', true, 'S900', 'used', 'Test car', 'Red', 'ready', null, null, null, null)$$),
+  'P0001: That stock number is already used.', 'or another car''s stock number');
+select is(pg_temp.car(k), 'unparked ready sold' || case when k = 'P35E01' then ' unavailable' else '' end || ' picked-up', k || ' is still picked up')
+from unnest(array['40300', 'P35E01']) k;
+-- M2: a groomer brings a car back still Sold, with its date and Unavailable as they were; sales bring it back fresh.
+update public.cars set sold_at = '2026-12-10 10:00+13' where rego = 'P35A03';
 select is(pg_temp.gus($$select public.add_car('P35A03', true, null, 'new', 'Test car', 'Red', 'ready', 'hatch', 'p35-yard', 'A1-3', null)$$),
-  'ok', 'the car comes back with the same rego (open question 4)');
-select is(pg_temp.car('P35A03'), 'p35-yard/A1-3 ready', 'its flags and pickup are cleared');
+  'ok', 'Gus brings the car back with the same rego (open question 4)');
+select is(pg_temp.car('P35A03') || ' ' || (select sold_at = '2026-12-10 10:00+13' from public.cars where rego = 'P35A03'),
+  'p35-yard/A1-3 ready sold unavailable true', 'a groomer brings it back still Sold, from the same date, and Unavailable');
 select is((select count(*)::int from public.task_log where rego = 'P35A03'), 7, 'and its history is kept');
+select is(pg_temp.sal($$select public.add_car('P35E01', true, 'S900', 'new', 'Test car', 'Blue', 'needs_groom', null, null, null, null)$$),
+  'ok', 'Sal brings P35E01 back');
+select is(pg_temp.car('P35E01'), 'unparked needs_groom', 'sales bring it back fresh: not sold, not unavailable');
 select is(pg_temp.gus($$select public.save_car('P35A04', 'Test car', 'Blue', null, null, true)$$), 'ok',
   'an old app adds a picked-up car again');
-select is(pg_temp.car('P35A04'), 'unparked needs_groom', 'it is back, Needs groom, with no flags');
+select is(pg_temp.car('P35A04'), 'unparked needs_groom sold unavailable', 'from a groomer it is back, Needs groom, still Sold and Unavailable');
+select is(pg_temp.sal($$select public.mark_picked_up('P35A04')$$), 'ok', 'Sal marks it picked up again');
+select is(pg_temp.sal($$select public.save_car('P35A04', 'Test car', 'Blue', null, null, true)$$), 'ok', 'and adds it from an old app');
+select is(pg_temp.car('P35A04'), 'unparked needs_groom', 'from sales it is back with no flags');
 select is(pg_temp.gus($$select public.remove_car('P35A01', 'Off to auction')$$), 'ok', 'an unsold car is still removed');
 select is(pg_temp.car('P35A01'), 'gone', 'and is gone');
 select is(pg_temp.sal($$select public.mark_picked_up('P35Q99')$$), 'P0001: Unknown car: P35Q99', 'an unknown car is refused');
@@ -376,7 +489,13 @@ select is(pg_temp.gus(format($$select public.add_colour(%L, 'Red')$$, v)),
 from (values ('R', 'of one letter'), ('Very very very long red', 'of 23 letters'), ('Red2', 'with a number'), ('Red!', 'with a mark'),
              ('-Red', 'starting with a hyphen'), ('Red' || chr(8203) || 'dish', 'with a zero-width space'),
              ('Red' || chr(8238) || 'dish', 'with a direction mark'), ('Red' || chr(9) || 'dish', 'with a tab'),
-             (null, 'empty')) v (v, l);
+             ('Red' || chr(12644) || 'dish', 'with a Hangul filler'), ('R' || chr(1077) || 'd', 'with a Cyrillic look-alike'),
+             ('Ro' || chr(773) || 'se', 'with a combining mark'), (chr(1056) || 'ed', 'starting with a Cyrillic letter'),
+             ('R' || chr(233) || 'd', 'with an accent that isn''t a macron'), (null, 'empty')) v (v, l);
+select is(pg_temp.read_as('35000000-0000-4000-8000-000000000002', format($$select public.add_colour(%L, 'Yellow')$$, 'ko' || chr(772) || 'whai')),
+  'K' || chr(333) || 'whai', 'a macron typed as a combining mark is the same colour');
+select is(pg_temp.read_as('35000000-0000-4000-8000-000000000002', format($$select public.add_colour(%L, 'Blue')$$, chr(332) || 'cean')),
+  chr(332) || 'cean', 'a capital macron vowel starts a name');
 select is(pg_temp.gus(format($$select public.add_colour('Rosy', %s)$$, v)), '22023: Pick the closest paint for this colour.',
   'paint ' || v || ' is refused') from unnest(array['''Pink''', 'null']) v;
 select is(pg_temp.gus(format($$select public.add_colour(%L, 'Red')$$, 'Test colour ' || c)), 'ok', 'Gus adds colour ' || c)
@@ -439,7 +558,8 @@ from unnest(array['anon', 'authenticated', 'service_role']) r,
      unnest(array['private.old_status_conversion()', 'private.car_label(text, boolean)', 'private.car_key(boolean, text, text)',
                   'private.board_car(text)', 'private.check_bay(text, text, text)', 'private.check_body_type(text)',
                   'private.check_colour(text)', 'private.car_note(public.staff, text)',
-                  'private.log_car_save(uuid, text, boolean, text, text, text, text)']) f;
+                  'private.log_car_save(uuid, text, boolean, text, text, text, text)',
+                  'private.sets_car_flags(public.staff_role)']) f;
 select ok((select bool_and(prosecdef and proconfig = array['search_path=""']) from pg_proc
            where oid in ('public.add_car(text, boolean, text, text, text, text, text, text, text, text, text)'::regprocedure,
                          'public.edit_car(text, boolean, text, text, text, text, text, text, text, text, text)'::regprocedure,
