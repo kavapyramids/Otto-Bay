@@ -106,11 +106,11 @@ begin
   if p_role = 'team_manager' and (p_team is null or p_team not in ('new_cars', 'used_cars')) then
     raise exception 'A team manager needs the new cars or used cars team.';
   end if;
-  if p_team is not null and not case p_role
+  if p_team is not null and not (case p_role
        when 'groomer' then p_team = 'groomers'
        when 'sales' then p_team <> 'groomers'
        when 'team_manager' then true
-       else false end then
+       else false end) then
     raise exception 'That team doesn''t fit their role.';
   end if;
 end $fn$
