@@ -444,3 +444,9 @@ of 1743 (111 files), build pass, e2e 282 passed and 32 skipped.
   + 3.8rem`, so it follows a notch.
 - **Cars load:** `supabaseStore.load()` asks only for cars not picked up or picked up in the last 30 days (`carsLoadFilter`), with `splitCars` kept as the client-side safety net.
 - `CLAUDE.md` Layout lists `/cars`, the groomer redirect and the new files.
+
+## Checks (16 Dec 2026, dev server, commit 5253054)
+
+typecheck pass; lint 0 errors, 7 warnings; unit 1798 of 1798; build pass; end-to-end 303 passed, 51 skipped, 0 failed.
+pgTAP was last run at b374cdd (migrations byte-identical): 19 files, 3270 checks, 0 not ok. It was not re-run after that,
+because the database worker re-runs it after its own migration fixes.
