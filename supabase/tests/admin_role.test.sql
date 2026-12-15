@@ -198,10 +198,10 @@ select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000003', $$select public
   'ok', 'sales saves a car too (20261217000000_everyone_moves_cars.sql)');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000002',
   $$select public.set_work_email('bbbbbbbb-0000-4000-8000-000000000002', 'tmanager@example.com')$$),
-  'P0001: Ask RJ to change your own work email.', 'a branch manager still can''t set their own work email');
+  'P0001: Change your own work email on your Profile.', 'a branch manager can''t set their own work email here (Phase 34: Profile, by code)');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
-  $$select public.set_work_email('bbbbbbbb-0000-4000-8000-000000000001', 'tgm@example.com')$$), 'ok',
-  'a general manager still sets their own work email');
+  $$select public.set_work_email('bbbbbbbb-0000-4000-8000-000000000001', 'tgm@example.com')$$),
+  'P0001: Change your own work email on your Profile.', 'nor can a general manager (Phase 34)');
 
 -- 3. Nobody can act on an admin from the app: a general manager, another admin, or the admin itself -----------------
 select is(pg_temp.try_as(who, format('select public.update_staff(%L, %L, %L)', 'aaaaaaaa-0000-4000-8000-000000000001', 'Renamed', 'admin')),

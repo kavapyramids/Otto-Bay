@@ -512,9 +512,10 @@ select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.
 insert into auth.users (id, email, created_at) values ('cccccccc-1500-4000-8000-00000000000a', 'fgmreader@groomersbay.test', now());
 insert into public.staff (id, login, name, role, rank) values ('cccccccc-1500-4000-8000-00000000000a', 'fgmreader', 'Gil', 'gm', 3);
 insert into private.feedback_readers (staff_id) values ('cccccccc-1500-4000-8000-00000000000a');
-select is(pg_temp.try_as('cccccccc-1500-4000-8000-00000000000a', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''gil@example.test'')'), 'ok',
-  'a general manager who is a reader sets their own work email');
-select is((select work_email from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-00000000000a'), 'gil@example.test', 'and it is stored');
+select is(pg_temp.try_as('cccccccc-1500-4000-8000-00000000000a', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''gil@example.test'')'),
+  'P0001: Change your own work email on your Profile.', 'a general manager who is a reader gets the ordinary own-email refusal (Phase 34: Profile, by code)');
+select is((select work_email from public.staff_emails where staff_id = 'cccccccc-1500-4000-8000-00000000000a'), null, 'and nothing is stored');
+insert into public.staff_emails (staff_id, work_email) values ('cccccccc-1500-4000-8000-00000000000a', 'gil@example.test');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.issue_setup_code(''cccccccc-1500-4000-8000-00000000000a'', repeat(''a'', 64))'),
   'P0001: Only a general manager can give a manager a setup code.', 'a manager resetting a reader who is a general manager gets the ordinary rank refusal');
 select is(pg_temp.try_as('cccccccc-1500-4000-8000-000000000002', 'select public.set_work_email(''cccccccc-1500-4000-8000-00000000000a'', ''boss@example.test'')'),

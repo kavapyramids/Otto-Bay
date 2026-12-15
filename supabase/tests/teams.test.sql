@@ -157,14 +157,13 @@ select is(pg_temp.as_(3, format('select public.unlock_sign_in(%L, %L)', pg_temp.
           'a team manager unlocks the sign-in of a sales person in their own team');
 select is(pg_temp.as_(3, format('select public.clear_pin(%L)', pg_temp.id(5))), 'ok',
           'a team manager resets the PIN of a sales person in their own team');
-select is(pg_temp.as_(3, format('select public.make_temp_password(%L, %L, %L, %L)', pg_temp.id(15), pg_temp.sec('a'),
-          pg_temp.hx('tm15@example.com'), 'reset')), 'ok',
+select is(pg_temp.as_(3, format('select public.remove_password(%L, %L)', pg_temp.id(15), pg_temp.hx('tm15@example.com'))), 'ok',
           'a team manager resets the password of a sales person in their own team');
 select is(pg_temp.as_(3, format('select public.make_temp_password(%L, %L, %L, %L)', pg_temp.id(16), pg_temp.sec('b'),
           pg_temp.hx('tm16@example.com'), 'new')), 'ok',
           'a team manager makes a temporary password for a new hire in their own team');
 select is((select count(*)::int from public.task_log where staff_id = pg_temp.id(3)
-           and action in ('staff_changed', 'sign_in_unlocked', 'pin_reset', 'temp_password')), 7,
+           and action::text in ('staff_changed', 'sign_in_unlocked', 'pin_reset', 'temp_password', 'password_reset')), 6,
           'each of those is in the staff history under the team manager');
 
 -- Other teams, other roles, and themselves: the new words.
@@ -180,8 +179,7 @@ from other_team o;
 select is(pg_temp.as_(3, format('select public.clear_pin(%L)', pg_temp.id(o.n))),
           'P0001: You can only change people in your own team.', 'a team manager can''t reset the PIN of ' || o.label)
 from other_team o;
-select is(pg_temp.as_(3, format('select public.make_temp_password(%L, %L, %L, %L)', pg_temp.id(o.n), pg_temp.sec('c' || o.n),
-          pg_temp.hx('tm' || o.n || '@example.com'), 'reset')),
+select is(pg_temp.as_(3, format('select public.remove_password(%L, %L)', pg_temp.id(o.n), pg_temp.hx('tm' || o.n || '@example.com'))),
           'P0001: You can only change people in your own team.', 'a team manager can''t reset the password of ' || o.label)
 from other_team o;
 select is(pg_temp.as_(3, format('select public.unlock_sign_in(%L, %L)', pg_temp.id(o.n), pg_temp.hx('x'))),
@@ -190,7 +188,7 @@ from other_team o;
 select is(pg_temp.as_(3, format('select public.update_staff(%L, %L, %L)', pg_temp.id(3), 'Nathan', 'team_manager')),
           'P0001: You can only change people in your own team.', 'a team manager can''t rename themselves');
 select is(pg_temp.as_(3, format('select public.set_work_email(%L, %L)', pg_temp.id(3), 'nate@example.com')),
-          'P0001: You can only change people in your own team.', 'a team manager can''t set their own work email');
+          'P0001: Change your own work email on your Profile.', 'a team manager can''t set their own work email here (Profile does it, by code)');
 select is(pg_temp.as_(3, format('select public.update_staff(%L, %L, %L)', pg_temp.id(10), 'Kp', 'admin')),
           '42501: This login is managed by KP Enterprise.', 'a team manager can''t touch the admin');
 select is(pg_temp.as_(3, format('select public.set_work_email(%L, %L)', pg_temp.id(14), 'rhea@example.com')),
@@ -331,7 +329,7 @@ insert into peer_acts values
   ('rename', 'select public.update_staff(%1$L, ''Someone'', ''team_manager'')'),
   ('set the work email of', 'select public.set_work_email(%1$L, ''peer'' || left(%1$L, 8) || ''@example.com'')'),
   ('reset the PIN of', 'select public.clear_pin(%1$L)'),
-  ('reset the password of', 'select public.make_temp_password(%1$L, ''' || pg_temp.sec('p') || ''', ''' || pg_temp.hx('peer') || ''', ''reset'')'),
+  ('reset the password of', 'select public.remove_password(%1$L, ''' || pg_temp.hx('peer') || ''')'),
   ('unlock', 'select public.unlock_sign_in(%1$L, ''' || pg_temp.hx('peer') || ''')');
 select is(pg_temp.as_(m.me, format(a.stmt, pg_temp.id(m.t))), 'P0001: You can only change people in your own team.',
           'a team manager can''t ' || a.label || ' another team manager in their team (' || m.me || ' on ' || m.t || ')')
@@ -342,7 +340,7 @@ select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_tem
 select is(pg_temp.as_(1, format('select public.set_staff_active(%L, false)', pg_temp.id(1))),
           'P0001: You can''t turn off your own login.', 'nobody turns their own login off');
 select is(pg_temp.as_(2, format('select public.set_work_email(%L, %L)', pg_temp.id(2), 'tracy@example.com')),
-          'P0001: Ask RJ to change your own work email.', 'a branch manager still can''t set their own work email');
+          'P0001: Change your own work email on your Profile.', 'a branch manager can''t set their own work email here');
 
 select * from finish();
 rollback;
