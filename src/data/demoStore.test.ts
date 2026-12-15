@@ -522,6 +522,15 @@ describe('Sold, Unavailable and Picked up (Phase 35)', () => {
     await store.setCarFlag('rosie', '41000', 'sold', true)
     await expect(store.removeCar('eyad', '41000')).rejects.toThrow('Stock 41000 is sold. Mark it picked up instead.')
   })
+
+  it('only those who may clear Unavailable remove an Unavailable car (review fix)', async () => {
+    await expect(store.removeCar('eyad', 'GBA525')).rejects.toThrow('GBA525 is unavailable. Ask sales or a manager to remove it.')
+    expect((await store.load()).cars.find((c) => c.rego === 'GBA525')?.unavailable).toBe(true)
+    await store.removeCar('rosie', 'GBA525')
+    expect((await store.load()).cars.some((c) => c.rego === 'GBA525')).toBe(false)
+    await store.removeCar('eyad', 'GBA202')
+    expect((await store.load()).cars.some((c) => c.rego === 'GBA202')).toBe(false)
+  })
 })
 
 describe('bringing a picked-up car back (database review, 15 Dec 2026)', () => {
