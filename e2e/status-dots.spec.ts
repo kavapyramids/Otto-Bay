@@ -16,5 +16,14 @@ for (const width of [390, 320]) {
     const logo = (await page.locator('header a[href="/"]').first().boundingBox())!
     expect(box.y).toBeLessThan(logo.y + logo.height)
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    // The longest word, On a break, still fits on the row.
+    await account.click()
+    await page.getByRole('group', { name: 'Your status' }).getByRole('button', { name: 'On a break' }).click()
+    await page.keyboard.press('Escape')
+    await expect(account.getByText('On a break', { exact: true })).toBeVisible()
+    const after = (await account.boundingBox())!
+    expect(after.x + after.width).toBeLessThanOrEqual(width)
+    expect(after.y).toBeLessThan(logo.y + logo.height)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
   })
 }

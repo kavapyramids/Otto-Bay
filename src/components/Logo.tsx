@@ -2,13 +2,14 @@
  * The Ottobay wordmark, drawn inline so the theme (a hand-set data-theme attribute) colours it with CSS and the browser
  * downloads no logo file. Same paths as public/brand/ottobay-logo.svg; the colours are --logo-ink and --logo-accent in index.css.
  */
-export default function Logo({ width }: { width: number }) {
+export default function Logo({ width, className }: { width: number; className?: string }) {
   const line = { fill: 'none', strokeWidth: 14, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
   return (
     <svg
       role="img"
       aria-label="Ottobay"
       viewBox="10 13 503 151"
+      className={className}
       width={width}
       height={Math.round((width * 151) / 503)}
       xmlns="http://www.w3.org/2000/svg"

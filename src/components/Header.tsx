@@ -61,7 +61,8 @@ export default function Header() {
     <header className="border-b border-line bg-surface px-4 md:px-8">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:pb-0">
         <Link to="/" className="flex items-center gap-3 pointer-coarse:min-h-11">
-          <Logo width={110} />
+          {/* Smaller on the narrowest phones so the name button and its status word stay on this row. */}
+          <Logo width={110} className="h-auto w-[84px] min-[400px]:w-[110px]" />
         </Link>
         {me && (
           <>
@@ -148,7 +149,7 @@ function AccountMenu({ me }: { me: Staff }) {
         onClick={() => setOpen((o) => !o)}
         className="relative flex h-11 items-center gap-2 rounded-sm border border-line bg-surface pr-2 pl-1.5 font-semibold hover:border-ink"
       >
-        <span aria-hidden className="grid size-8 place-items-center rounded-full bg-ink font-display text-surface">
+        <span aria-hidden className="hidden size-8 place-items-center rounded-full bg-ink font-display text-surface min-[360px]:grid">
           {me.name.charAt(0).toUpperCase()}
         </span>
         <span className="sr-only sm:not-sr-only">{me.name}</span>
