@@ -7,6 +7,7 @@ import {
   alertFor,
   alertSettings,
   alertRows,
+  carLabel,
   entryId,
   emailSwitch,
   eventSends,
@@ -250,6 +251,17 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
       expect(alertFor(eyad, moved('eyad'), input([]))).toEqual({ text: 'GBA202 is now in Moorhouse, row 2, bay 4.', sound: false, kind: 'car_moved' })
       expect(alertFor({ ...eyad, active: false }, moved('eyad'), input([]))).toBeNull()
     })
+
+    it('names a car with no rego by its stock number (Phase 35); another car or none leaves the bare key', () => {
+      const stock = { ...moved('eyad'), rego: '40217' }
+      expect(heard(stock, input([], { staff, car: { rego: '40217', registered: false } }), staff)).toMatchObject({
+        eyad: 'Stock 40217 is now in Moorhouse, row 2, bay 4.',
+        rj: 'Eyad moved Stock 40217 to Moorhouse, row 2, bay 4.',
+      })
+      const eyad = STAFF.find((s) => s.id === 'eyad')!
+      expect(alertFor(eyad, stock, input([], { car: { rego: 'GBA202', registered: false } }))?.text).toBe('40217 is now in Moorhouse, row 2, bay 4.')
+      expect(alertFor(eyad, moved('eyad'), input([], { car: { rego: 'GBA202', registered: true } }))?.text).toBe('GBA202 is now in Moorhouse, row 2, bay 4.')
+    })
   })
 
   describe('a groom that made the car Ready (Phase 33)', () => {
@@ -265,6 +277,13 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
       const move = { ...done, type: 'Move to storage yard' as const }
       expect(heard(entry('eyad', 'finished'), input([move], { carTurnedReady: true }))).toEqual({ rosie: 'Eyad finished Move to storage yard GBA202' })
       expect(heard(entry('eyad', 'finished'), input([{ ...done, rego: null }], { carTurnedReady: true }))).toEqual({ rosie: 'Eyad finished Groom car' })
+    })
+
+    it('names a car with no rego by its stock number (Phase 35)', () => {
+      const stock = { ...done, rego: '40217' }
+      expect(heard(entry('eyad', 'finished'), input([stock], { carTurnedReady: true, car: { rego: '40217', registered: false } }))).toEqual({
+        rosie: 'Stock 40217 is ready',
+      })
     })
 
     it('a flagged groom is still the flag', () => {
@@ -322,7 +341,7 @@ describe('readyEmailTo: who gets the "car is ready" email (Phase 10, task 4)', (
     expect(readyEmailTo(finished, ready({ task: { ...done, rego: null } }))).toBeNull()
   })
 
-  it('nobody when the car was already ready or sold (finish_task logged no car_status)', () => {
+  it('nobody when the car was already ready (finish_task logged no car_status)', () => {
     expect(readyEmailTo(finished, ready({ carTurnedReady: false }))).toBeNull()
   })
 
@@ -339,6 +358,14 @@ describe('readyEmailTo: who gets the "car is ready" email (Phase 10, task 4)', (
   })
 })
 
+describe('carLabel: a car as people see it (Phase 35)', () => {
+  it('is the rego, or "Stock" and the stock number for a car with no rego yet', () => {
+    expect(carLabel({ rego: 'GBA101', registered: true })).toBe('GBA101')
+    expect(carLabel({ rego: 'GBA101' })).toBe('GBA101')
+    expect(carLabel({ rego: '40217', registered: false })).toBe('Stock 40217')
+  })
+})
+
 describe('readyEmail: the email itself', () => {
   const car = { rego: 'GBA202', make: 'Toyota Corolla', colour: 'Red', yard: 'Moorhouse', bay: 'M1-2' }
 
@@ -350,6 +377,13 @@ describe('readyEmail: the email itself', () => {
     )
     expect(email.html).toContain('href="https://groomers-bay.vercel.app/yards?car=GBA202"')
     expect(email.text + email.html).not.toMatch(/—/)
+  })
+
+  it('names a car with no rego by its stock number and links to it by that (Phase 35)', () => {
+    const email = readyEmail({ ...car, rego: '40217', registered: false }, 'https://x.test')
+    expect(email.subject).toBe('Stock 40217 is ready')
+    expect(email.text).toMatch(/^Stock 40217 is ready\./)
+    expect(email.text).toContain('See it on the map: https://x.test/yards?car=40217')
   })
 
   it('says so when the car is not parked in a yard', () => {

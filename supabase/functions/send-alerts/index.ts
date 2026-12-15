@@ -213,7 +213,8 @@ async function sendAlerts(logId: number): Promise<{ sent: number; emailed: boole
   const tasks = (check(taskRows) as Row[]).map(toTask)
   // ponytail: topBefore false. The function only sees the state after the change, so an edited High job that is
   // now on top of a groomer's Up next always alerts them (Karlos's call). Passing the old queue top in the log row would fix it.
-  const input: AlertInput = { tasks, staff, topBefore: false, now: new Date(), carTurnedReady: await carTurnedReady(db, entry, tasks) }
+  const ready = await carTurnedReady(db, entry, tasks)
+  const input: AlertInput = { tasks, staff, topBefore: false, now: new Date(), carTurnedReady: ready, car: await alertCar(db, entry, tasks, ready) }
 
   const [sent, emailed] = await Promise.allSettled([sendHeard(db, entry, input), sendReadyEmail(db, entry, input)])
   const failed = [sent, emailed].find((r) => r.status === 'rejected')
@@ -276,6 +277,14 @@ async function carTurnedReady(db: SupabaseClient, entry: AlertEntry, tasks: read
   return readied.length > 0
 }
 
+/** The car a car-moved or car-ready alert names, for its label ("Stock 40217"; Phase 35). Null for any other alert. */
+async function alertCar(db: SupabaseClient, entry: AlertEntry, tasks: readonly AlertTask[], ready: boolean): Promise<AlertInput['car']> {
+  const key = entry.action === 'car_moved' ? entry.rego : ready ? tasks.find((t) => t.id === entry.taskId)?.rego : null
+  if (!key) return null
+  const car = check(await db.from('cars').select('rego, registered').eq('rego', key).maybeSingle()) as Row | null
+  return car ? { rego: String(car.rego), registered: car.registered !== false } : null
+}
+
 /** Phase 10, task 4: "GBA202 is ready" to the person who asked, when this finished job made the car Ready (rule in ../_shared/alertRules.ts). */
 async function sendReadyEmail(db: SupabaseClient, entry: AlertEntry, input: AlertInput): Promise<boolean> {
   const task = input.tasks.find((t) => t.id === entry.taskId)
@@ -289,11 +298,11 @@ async function sendReadyEmail(db: SupabaseClient, entry: AlertEntry, input: Aler
   })
   if (!to) return false
 
-  const car = check(await db.from('cars').select('rego, make, colour, yard_id, slot').eq('rego', task.rego).maybeSingle()) as Row | null
+  const car = check(await db.from('cars').select('rego, registered, make, colour, yard_id, slot').eq('rego', task.rego).maybeSingle()) as Row | null
   if (!car) return false
   const yard = car.yard_id ? (check(await db.from('yards').select('name').eq('id', car.yard_id).maybeSingle()) as Row | null) : null
   const content = readyEmail(
-    { rego: String(car.rego), make: String(car.make), colour: String(car.colour), yard: yard ? String(yard.name) : null, bay: (car.slot as string | null) ?? null },
+    { rego: String(car.rego), registered: car.registered !== false, make: String(car.make), colour: String(car.colour), yard: yard ? String(yard.name) : null, bay: (car.slot as string | null) ?? null },
     appUrl(),
   )
   return sendEmail(to, content)

@@ -161,7 +161,16 @@ export interface AlertInput {
    * person who asked hears "GBA202 is ready" (car_ready) instead of "Eyad finished ..." (Phase 33). Absent means false.
    */
   carTurnedReady?: boolean
+  /**
+   * The entry's car as it is now (the car moved, or the finished job's car), for its label: "Stock 40217" for a car with
+   * no rego yet (Phase 35). Absent, or another car: the bare key.
+   */
+  car?: { rego: string; registered: boolean } | null
 }
+
+/** A car as people see it: the rego, or "Stock 40217" while it has no rego and its key is the stock number (Phase 35). */
+export const carLabel = (car: { rego: string; registered?: boolean | null }): string =>
+  car.registered === false ? `Stock ${car.rego}` : car.rego
 
 /**
  * Which switch an alert sits under (Phase 33 grid): a new job for a groomer, a job you asked for is done, a car you
@@ -293,8 +302,9 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   if (!me.active) return null
   const name = (id: string | null) => alertName(input.staff, id, me)
   const actor = name(e.staffId)
+  const label = (key: string) => (input.car && input.car.rego === key ? carLabel(input.car) : key)
   if (e.action === 'car_moved') {
-    const rego = e.rego ?? 'A car'
+    const rego = e.rego ? label(e.rego) : 'A car'
     const where = e.note ?? 'another bay'
     if (e.staffId === me.id) return { text: `${rego} is now in ${where}.`, sound: false, kind: 'car_moved' }
     return hearsEveryMove(me) ? { text: `${actor} moved ${rego} to ${where}.`, sound: false, kind: 'car_moved' } : null
@@ -322,7 +332,7 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
     return say(mine ? 'my_requests' : 'flagged', `${actor} flagged ${task.rego ?? task.type}${task.finishNote ? `: ${task.finishNote}` : ''}`)
   }
   // A groom that made the car Ready is one alert, "GBA202 is ready", never also "Eyad finished ...".
-  if (e.action === 'finished' && mine && task.type === 'Groom car' && task.rego && input.carTurnedReady) return say('car_ready', `${task.rego} is ready`)
+  if (e.action === 'finished' && mine && task.type === 'Groom car' && task.rego && input.carTurnedReady) return say('car_ready', `${label(task.rego)} is ready`)
   if (e.action === 'finished' && mine) return say('my_requests', `${actor} finished ${title(task)}`)
   return null
 }
@@ -335,7 +345,8 @@ export interface ReadyEmailInput {
   email: { workEmail: string | null; on: boolean } | null
   /**
    * finish_task logged car_status for this car in the same go. It only does that when it made the car Ready: an
-   * unflagged Groom job on a car that wasn't ready or sold (the same rule as readyAfterFinish in src/domain/cars.ts).
+   * unflagged Groom job on a car that wasn't ready, sold or not since Phase 35 (finish_task's rule; readyAfterFinish in
+   * src/domain/cars.ts is the app's copy).
    * The Cleaned button logs no finished entry, so it never emails.
    */
   carTurnedReady: boolean
@@ -356,6 +367,8 @@ export function readyEmailTo(e: AlertEntry, { task, staff, email, carTurnedReady
 /** What the ready email says about the car. Yard (its name) and bay are null when it isn't parked. */
 export interface ReadyCar {
   rego: string
+  /** False while the car has no rego and its key is the stock number (Phase 35). Absent means registered. */
+  registered?: boolean
   make: string
   colour: string
   yard: string | null
@@ -365,13 +378,13 @@ export interface ReadyCar {
 const escapeHtml = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 
-/** "GBA202 is ready": the car, where it is and a link to it on the map. Plain text and a minimal HTML version. */
+/** "GBA202 is ready" (or "Stock 40217 is ready"): the car, where it is and a link to it on the map. Plain text and a minimal HTML version. */
 export function readyEmail(car: ReadyCar, appUrl: string): { subject: string; text: string; html: string } {
   const where = car.yard && car.bay ? `In ${car.yard}, bay ${car.bay}.` : 'Not parked in a yard.'
   const link = `${appUrl.replace(/\/+$/, '')}/yards?car=${encodeURIComponent(car.rego)}`
-  const lines = [`${car.rego} is ready.`, `${car.make}, ${car.colour}\n${where}`]
+  const lines = [`${carLabel(car)} is ready.`, `${car.make}, ${car.colour}\n${where}`]
   return {
-    subject: `${car.rego} is ready`,
+    subject: `${carLabel(car)} is ready`,
     text: `${lines.join('\n\n')}\n\nSee it on the map: ${link}\n`,
     html: `${lines.map((l) => `<p>${escapeHtml(l).replace('\n', '<br>')}</p>`).join('')}<p><a href="${escapeHtml(link)}">See it on the map</a></p>`,
   }
