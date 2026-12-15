@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, pickFor, switchPerson } from './helpers.ts'
+import { openTab, pickFor, pickPriority, switchPerson } from './helpers.ts'
 
 /** Phase 36: Finish for Move car and Fill tank, and the Service team's queue on My jobs (demo mode). */
 
@@ -13,6 +13,8 @@ async function send(page: Page, fill: (form: ReturnType<Page['getByRole']>) => P
   const form = page.getByRole('form', { name: 'Send a job' })
   await pickFor(form, to)
   await fill(form)
+  // High, so it is first in the queue, ahead of the sample jobs.
+  await pickPriority(form, 'high')
   await form.getByRole('button', { name: `Send to ${to}` }).click()
   await expect(page.getByRole('status')).toContainText('Sent to')
 }
@@ -23,7 +25,7 @@ test('a Move car asks the driver for the bay on Finish, and puts the car there',
   await send(
     page,
     async (form) => {
-      await form.getByRole('button', { name: 'Move car' }).click()
+      await form.getByRole('button', { name: 'Move car', exact: true }).click()
       await form.getByLabel('Car', { exact: true }).fill('GBA101')
       await form.getByLabel('To').selectOption('st-david')
     },
@@ -55,7 +57,7 @@ test('Fill tank asks Filled to, starting on what was asked', async ({ page }) =>
   await send(
     page,
     async (form) => {
-      await form.getByRole('button', { name: 'Fill tank' }).click()
+      await form.getByRole('button', { name: 'Fill tank', exact: true }).click()
       await form.getByLabel('Car', { exact: true }).fill('GBB505')
       await form.getByRole('group', { name: 'How much fuel' }).getByRole('button', { name: 'Half' }).click()
     },
@@ -78,7 +80,7 @@ test('a person in the Service department sees the Service team queue on My jobs 
   await send(
     page,
     async (form) => {
-      await form.getByRole('button', { name: 'Service' }).click()
+      await form.getByRole('button', { name: 'Service', exact: true }).click()
       await form.getByLabel('Car', { exact: true }).fill('GBB616')
       await form.getByLabel('What needs work').fill('Replace wiper blades')
     },

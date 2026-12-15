@@ -56,7 +56,7 @@ export function pickFor(form: Locator, who: string) {
 
 /** Taps a priority button in the panel (low, medium or high). */
 export function pickPriority(form: Locator, priority: string) {
-  return form.getByRole('group', { name: 'Priority' }).getByRole('button', { name: new RegExp(`^${priority}`, 'i') }).click()
+  return form.getByRole('group', { name: 'Priority' }).getByRole('button', { name: priority === 'medium' ? 'Med' : new RegExp(`^${priority}$`, 'i') }).click()
 }
 
 /** Opens the Send a job panel, fills it in and sends. Rego and the For picker are the parts that vary. */
