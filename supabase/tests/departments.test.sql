@@ -63,7 +63,7 @@ select throws_ok($$update public.staff set team = 'groomers' where login = 'p36d
   'There is no Groomers department any more. Pick New cars, Used cars or Service.', 'the Groomers team can''t be written');
 select throws_ok($$insert into public.staff (id, login, name, role, rank, team) values (gen_random_uuid(), 'p36dx', 'Bad', 'groomer', 0, 'groomers')$$,
   '22023', 'There is no Groomers department any more. Pick New cars, Used cars or Service.', 'nor added');
-select lives_ok($$update public.staff set team = d::public.staff_team where login = 'p36d11'$$, 'a groomer can be in ' || d)
+select lives_ok(format('update public.staff set team = %L where login = %L', d, 'p36d11'), 'a groomer can be in ' || d)
 from unnest(array['new_cars', 'used_cars', 'service']) d;
 update public.staff set team = null where login = 'p36d11';
 select is(pg_temp.who(11), 'Gary groomer none true', 'or in none yet');
@@ -94,8 +94,8 @@ select is(pg_temp.as_(6, format('select public.update_staff(%L, %L, %L)', pg_tem
 select is(private.manages(m, t), want, m.name || ' manages ' || t.name || ': ' || want::text)
 from (values (3, 1, true), (3, 4, true), (3, 2, false), (3, 5, false), (3, 3, false), (3, 9, false), (9, 10, true),
              (9, 1, false), (12, 2, true), (12, 5, true), (6, 1, true), (4, 1, false), (1, 4, false)) v (mi, ti, want),
-     lateral (select s from public.staff s where s.id = pg_temp.id(mi)) a (m),
-     lateral (select s from public.staff s where s.id = pg_temp.id(ti)) b (t);
+     public.staff m, public.staff t
+where m.id = pg_temp.id(mi) and t.id = pg_temp.id(ti);
 select is(pg_temp.as_(3, format('select public.update_staff(%L, %L, %L)', pg_temp.id(1), 'Gussie', 'groomer')), 'ok',
   'Una renames a groomer in her department');
 select is(pg_temp.who(1), 'Gussie groomer used_cars true', 'saved');
