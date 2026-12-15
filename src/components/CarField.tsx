@@ -25,7 +25,7 @@ export function CarLine({ car, yards, status = true }: { car: Car; yards: Yard[]
       </span>
       <span className="inline-flex items-center gap-1 text-ink-muted">
         <MapPin className="size-4" aria-hidden />
-        {car.awayNote ? `Away: ${car.awayNote}` : carPlace(car, yards)}
+        {carPlace(car, yards)}
       </span>
       {status && <StatusTag status={car.status} label={STATUS_LABEL[car.status]} />}
     </div>

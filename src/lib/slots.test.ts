@@ -39,4 +39,9 @@ describe('bayLabel and bayTitle (Phase 28)', () => {
     expect(carPlace({ yardId: 'moorhouse', slot: 'R2-4' }, YARDS, slots)).toBe('Moorhouse, Wash (R2-4)')
     expect(carPlace({ yardId: 'moorhouse', slot: 'R2-4' }, YARDS)).toBe('Moorhouse, row 2, bay 4')
   })
+
+  it('says where a car is that left the yard for another place', () => {
+    expect(carPlace({ yardId: null, slot: null, awayNote: 'the panel shop' }, YARDS)).toBe('Away: the panel shop')
+    expect(carPlace({ yardId: null, slot: null, awayNote: null }, YARDS)).toBe('Not in a yard')
+  })
 })

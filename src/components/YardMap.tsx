@@ -1,9 +1,9 @@
-import { MapPin, Pencil, Trash2 } from 'lucide-react'
+import { MapPin, Pencil, Send, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { SHOWN_STATUSES, bayCountLine, carLabel, shownStatus } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
-import { canEditYards } from '../domain/permissions.ts'
+import { can, canEditYards } from '../domain/permissions.ts'
 import type { Car, Slot } from '../domain/types.ts'
 import { bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
@@ -15,6 +15,7 @@ import Drawer from './Drawer.tsx'
 import Fold from './Fold.tsx'
 import MoveCarPicker, { BayChoice } from './MoveCarPicker.tsx'
 import { StatusTag } from './CarStatus.tsx'
+import TaskCard from './TaskCard.tsx'
 import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER, tab } from './buttons.ts'
 
 /** Scrolls glide unless the person asked their device for reduced motion. */
@@ -190,6 +191,8 @@ function CarPanel({ car, onMoved }: CarPanelProps) {
   const shown = shownStatus(car, state.tasks)
   const label = carLabel(car)
   const sold = !!car.soldAt
+  // The car's open jobs (the car to bring back on a Move car counts too): what is under way, and what is waiting.
+  const openJobs = state.tasks.filter((t) => (t.status === 'queued' || t.status === 'in_progress') && (t.rego === car.rego || t.backRego === car.rego))
 
   async function leave(go: () => Promise<unknown>) {
     if (await go()) {
@@ -221,6 +224,20 @@ function CarPanel({ car, onMoved }: CarPanelProps) {
         {sold && <StatusTag status="sold" />}
         {car.unavailable && <StatusTag status="on_hold" label="Unavailable" />}
       </div>
+      {openJobs.length > 0 && (
+        <section aria-label={openJobs.length === 1 ? 'Open job' : 'Open jobs'} className="space-y-2">
+          <h4 className="label">{openJobs.length === 1 ? 'Open job' : 'Open jobs'}</h4>
+          {openJobs.map((t) => (
+            <TaskCard key={t.id} task={t} heading="h4" />
+          ))}
+        </section>
+      )}
+      {me && can(me, 'createTask') && (
+        <Link to={`/office?rego=${encodeURIComponent(car.rego)}`} className={`${BTN_MAIN} flex items-center justify-center gap-2`}>
+          <Send className="size-4" aria-hidden />
+          Send a job
+        </Link>
+      )}
       <Fold id="car-details" person={me?.id} title="Edit details" level="h3" defaultOpen>
         {/* Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change. */}
         <CarForm key={[car.rego, car.yardId, car.slot, car.colour, car.make, car.bodyType, car.newOrUsed, car.registered].join('|')} mode="edit" car={car} onDone={onMoved} onCancel={() => setParams({ yard: car.yardId ?? '' }, { replace: true, preventScrollReset: true })} showError={false} />

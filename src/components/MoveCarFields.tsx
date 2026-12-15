@@ -63,7 +63,7 @@ export default function MoveCarFields({ id, state, onChange, car, cars, yards }:
         <span className="label">From</span>
         <div className="flex flex-wrap items-center gap-2 rounded-sm border border-line bg-surface-alt px-3 py-2 text-sm">
           <MapPin className="size-4" aria-hidden />
-          <span>{car ? (car.awayNote ? `Away: ${car.awayNote}` : carPlace(car, yards)) : 'Pick a car on the Cars list'}</span>
+          <span>{car ? carPlace(car, yards) : 'Pick a car on the Cars list'}</span>
           <span className="ml-auto text-[13px] text-ink-muted">Filled in from the car</span>
         </div>
       </div>

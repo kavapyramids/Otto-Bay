@@ -75,3 +75,29 @@ test('a Service job goes to the Service team and says what needs work', async ({
   await form.getByRole('button', { name: 'Send to Service team' }).click()
   await expect(page.getByRole('status')).toContainText('Sent to the Service team')
 })
+
+test('the car pop-up has Send a job and shows the open job, with the new statuses in the Map key', async ({ page }) => {
+  await signInAs(page, 'Rosie')
+  const form = await openPanel(page)
+  await form.getByRole('button', { name: 'Service' }).click()
+  await form.getByLabel('Car', { exact: true }).fill('GBB404')
+  await form.getByLabel('What needs work').fill('Replace wiper blades')
+  await pickFor(form, 'Service team')
+  await form.getByRole('button', { name: 'Send to Service team' }).click()
+  await expect(page.getByRole('status')).toContainText('Sent to the Service team')
+
+  await page.goto('/yards?car=GBB404')
+  const popup = page.getByRole('dialog', { name: /GBB404/ })
+  await expect(popup.getByRole('group', { name: 'Status of GBB404' })).toContainText('Needs service')
+  await expect(popup.getByRole('region', { name: 'Open job' })).toContainText('Replace wiper blades')
+  await expect(popup.getByRole('button', { name: 'Needs groom' })).toHaveCount(0)
+  await popup.getByRole('link', { name: 'Send a job' }).click()
+  await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Car', { exact: true })).toHaveValue('GBB404')
+})
+
+test('the Map key names every status', async ({ page }) => {
+  await signInAs(page, 'Rosie')
+  await page.goto('/yards')
+  const key = page.getByRole('list', { name: 'Map key' })
+  for (const s of ['Needs groom', 'Being groomed', 'Ready', 'Needs service', 'Being serviced', 'Being filled', 'On the move']) await expect(key).toContainText(s)
+})

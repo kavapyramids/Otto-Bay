@@ -23,8 +23,8 @@ export function bayLabel(slot: Named, withCode = false): string {
 export const bayTitle = (slot: Named): string => (cleanBayName(slot.name) ? bayLabel(slot, true) : `bay ${slot.code}`)
 
 /** Where a car is parked, e.g. "Moorhouse, row 2, bay 4". Give the slots to use a bay's name: "Moorhouse, Wash (M1-3)". */
-export function carPlace(car: Pick<Car, 'yardId' | 'slot'>, yards: Yard[], slots: Slot[] = []): string {
-  if (!car.yardId || !car.slot) return 'Not in a yard'
+export function carPlace(car: Pick<Car, 'yardId' | 'slot'> & { awayNote?: string | null }, yards: Yard[], slots: Slot[] = []): string {
+  if (!car.yardId || !car.slot) return car.awayNote ? `Away: ${car.awayNote}` : 'Not in a yard'
   const yard = yards.find((y) => y.id === car.yardId)?.name ?? car.yardId
   const slot = slots.find((s) => s.yardId === car.yardId && s.code === car.slot)
   return `${yard}, ${slot ? bayLabel(slot, true) : slotLabel(car.slot)}`

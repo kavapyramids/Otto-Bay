@@ -19,7 +19,7 @@ export type ShownStatus = CarStatus | Doing | 'sold' | 'on_hold'
 type Doing = 'being_groomed' | 'being_serviced' | 'being_filled' | 'on_the_move'
 
 /** In the order the map key and the counts use. */
-export const SHOWN_STATUSES: ShownStatus[] = ['needs_groom', 'being_groomed', 'ready', 'sold', 'on_hold']
+export const SHOWN_STATUSES: ShownStatus[] = ['needs_groom', 'being_groomed', 'ready', 'needs_service', 'being_serviced', 'being_filled', 'on_the_move', 'sold', 'on_hold']
 
 export const STATUS_LABEL: Record<ShownStatus, string> = {
   needs_groom: 'Needs groom',
