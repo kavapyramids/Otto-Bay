@@ -112,7 +112,7 @@ The owner's paper sketch; whether the car-drawing touch-up was ever done; phone 
 
 Built on branch `phase-37`. **Not merged and not live.** Nothing has been applied to live. Pictures are in `docs/handoffs/screens/phase-37/` (Map at 1280, 820 and 375; light and dark; status, search, moving a car, and the blocks in the editor and on the Map). Mock-ups: `docs/handoffs/mockups/phase-37.html` (approved) and `phase-37-panels.html` (the panels as Karlos's item 11 asked).
 
-**TEST RESULTS: to be filled in**
+**Test results** (dev server, `6ebff8a`, the last code change; docs only after it): typecheck and build pass; lint 0 errors, 7 warnings; unit 1988 of 1988; end-to-end 366 passed, 82 skipped, 0 failed. Database tests (pgTAP) 4131 checks in 25 files, 0 failing, at `3dd6c6a` (no migration changed after it). Map drag tests also passed 330 of 330 with the CPU slowed 6 times.
 
 ### What was built
 
