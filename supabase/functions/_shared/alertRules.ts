@@ -375,7 +375,7 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   // Your own job flagged is an update on a job you asked for; anyone else's is under "A job is flagged".
   if (e.action === 'finished' && task.flagged && (mine || isBoss(me))) {
     // A flagged Move car leaves the car where it was, and the line says so.
-    return say(mine ? 'my_requests' : 'flagged', `${actor} flagged ${task.rego ? `${task.stock ? 'Stock ' : ''}${task.rego}` : task.type}${task.finishNote ? `: ${task.finishNote}` : ''}${task.type === 'Move car' ? `. The car has not moved.` : ''}`)
+    return say(mine ? 'my_requests' : 'flagged', `${actor} flagged ${task.rego ? `${task.stock ? 'Stock ' : ''}${task.rego}` : task.type}${task.finishNote ? `: ${task.finishNote.replace(BIDI_CONTROLS, '')}` : ''}${task.type === 'Move car' ? `. The car has not moved.` : ''}`)
   }
   // A groom that made the car Ready is one alert, "GBA202 is ready", never also "Eyad finished ...".
   if (e.action === 'finished' && mine && task.type === 'Groom car' && task.rego && input.carTurnedReady) return say('car_ready', `${label(task.rego)} is ready`)

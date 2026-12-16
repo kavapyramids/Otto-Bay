@@ -231,7 +231,14 @@ select id, name, role from public.staff where team = 'service' and role in ('gro
   -- groomers or sales people in Service now: the sales people become mechanics; a groomer there would be a 0 (the old check)
 select t.id, t.rego, s.name from public.tasks t join public.staff s on s.id = t.assigned_to
   where t.status = 'queued' and s.team = 'service' and s.role <> 'team_manager';  -- each goes to Any groomer
+-- Feedback readers who become mechanics: their active flag and whether they read the feedback inbox.
+select s.id, s.name, s.role, s.active, (fr.staff_id is not null) as is_feedback_reader
+  from public.staff s left join private.feedback_readers fr on fr.staff_id = s.id
+  where s.team = 'service' and s.role <> 'team_manager' order by s.name;
 ```
+
+A person who becomes a mechanic and is in `private.feedback_readers` keeps the feedback inbox: the conversion changes
+their role, not that table.
 
 ### Rollback (proved on the dev stack, 16 Dec 2026)
 
@@ -415,8 +422,19 @@ is read-only checks and approved migrations and deploys, nothing that adds, chan
      every groomer on shift.
    - `manage-staff`: lets department managers use Add, and knows the Mechanic role. After step 3, because its check
      reads the caller's department.
-   - `pin-sign-in` and `forgot-pin` are unchanged (neither imports `_shared/alertRules.ts` nor lists roles), so they
-     are not redeployed.
+   - `pin-sign-in` and `forgot-pin` are unchanged and not redeployed. Read from their imports (16 Dec 2026), the
+     functions pull in these `_shared/` files, transitively:
+
+     | Function | `_shared/` files it uses |
+     | --- | --- |
+     | `forgot-pin` | `guard.ts`, `email.ts`, `codes.ts`, `password.ts`, `common-passwords.ts` |
+     | `pin-sign-in` | `guard.ts`, `password.ts`, `common-passwords.ts` |
+     | `manage-staff` | `guard.ts`, `password.ts`, `common-passwords.ts`, `codes.ts`, `email.ts` |
+     | `send-alerts` | `alertRules.ts`, `email.ts` |
+
+     Only `send-alerts` imports `alertRules.ts` (`forgot-pin` does not). Phase 36 changes one `_shared/` file,
+     `alertRules.ts`, so the redeploy list is `send-alerts` (shared file changed) and `manage-staff` (its own
+     `logic.ts` changed).
    Old app with the new functions: alerts gain the car and destination words; who hears what is unchanged; Add from
    the old Staff page works as before for Tracy and RJ.
 6. **Deploy the app**: a production deployment of `main` through the Vercel API, as CLAUDE.md says.
@@ -471,3 +489,12 @@ Finish pictures for two cars, Another place and Fill tank.
 - Left for the screens worker: board lane styling for mechanics, For list grouping headings, Staff page polish for the
   Mechanic role and departments, the sign-in list's Mechanic group, the Office "give to" list, and re-taking the
   pictures in `docs/handoffs/screens/phase-36/`.
+
+## Review additions (16 Dec 2026)
+
+- Alerts strip text-direction controls from a flagged job's finish note (`alertFor`, unit test). **Known gap:** the
+  database stores finish notes without that stripping (the note is shown as stored); a later migration can wrap it in
+  `private.clean_job_text`.
+- **Known behaviour:** a sales person converted to a mechanic can still cancel queued jobs they sent before the
+  conversion (`cancel_task` allows the creator). Accepted, no change.
+- `src/domain/reports.ts` "by groomer" is left as it is until the owner says whether mechanics appear there.
