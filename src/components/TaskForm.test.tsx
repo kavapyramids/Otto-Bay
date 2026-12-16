@@ -363,7 +363,10 @@ describe('TaskForm job types (Phase 36)', () => {
     await user.type(screen.getByLabelText('Job details'), 'Replace wiper blades')
     await user.click(screen.getByRole('button', { name: 'Send to Any mechanic' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Service', team: 'service', assignedTo: null, details: 'Replace wiper blades' }), undefined)
+    // A sent job starts the form again, so pick Service again.
+    await user.click(job('Service'))
     await user.click(screen.getByRole('radio', { name: /^Hemi/ }))
+    await user.type(screen.getByLabelText('Job details'), 'Oil')
     await user.click(screen.getByRole('button', { name: 'Send to Hemi' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Service', team: 'service', assignedTo: 'hemi' }), undefined)
   })
@@ -376,7 +379,9 @@ describe('TaskForm job types (Phase 36)', () => {
     await user.click(screen.getByRole('radio', { name: /^Kiz/ }))
     await user.click(screen.getByRole('button', { name: 'Send to Kiz' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Other', team: 'service', assignedTo: 'kiz' }), undefined)
-    // Back to Groom: Kiz can't take it, so the pick falls back to Any groomer.
+    // Kiz picked, then Groom: Kiz can't take a Groom job, so the pick falls back to Any groomer.
+    await user.click(job('Other'))
+    await user.click(screen.getByRole('radio', { name: /^Kiz/ }))
     await user.click(job('Groom'))
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Groom car', team: 'groomers', assignedTo: null }), undefined)
