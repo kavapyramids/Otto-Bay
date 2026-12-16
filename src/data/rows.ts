@@ -55,7 +55,6 @@ export const toHistoryRow = (r: Database['public']['Views']['job_history']['Row'
           team: (r.team ?? 'groomers') as JobTeam,
           senderTeam: r.sender_team ?? null,
           fuel: r.fuel as Fuel | null,
-          work: r.work,
           moveToYard: r.move_to_yard,
           moveToPlace: r.move_to_place,
           backRego: r.back_rego,
@@ -134,7 +133,6 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   // Phase 36. A database from before it has none of these: a groomers job with none of the new fields.
   team: (r.team ?? 'groomers') as JobTeam,
   fuel: (r.fuel ?? null) as Fuel | null,
-  work: r.work ?? null,
   moveToYard: r.move_to_yard ?? null,
   moveToPlace: r.move_to_place ?? null,
   backRego: r.back_rego ?? null,
@@ -183,9 +181,8 @@ export function createTaskArgs(draft: TaskDraft, choice?: LockChoice): NewCreate
 
 /** The Phase 36 job fields as arguments, null for none. */
 const jobArgs = (j: TaskChanges | TaskDraft) => ({
-  p_team: j.team ?? 'groomers',
+  p_team: j.team ?? ('type' in j && j.type === 'Service' ? 'service' : 'groomers'),
   p_fuel: j.fuel ?? null,
-  p_work: j.work ?? null,
   p_move_to_yard: j.moveToYard ?? null,
   p_move_to_place: j.moveToPlace ?? null,
   p_back_rego: j.backRego ?? null,
@@ -194,7 +191,7 @@ const jobArgs = (j: TaskChanges | TaskDraft) => ({
 })
 
 /** True when a change sets any Phase 36 field; the old screens set none, so the job keeps its own. */
-const JOB_KEYS = ['team', 'fuel', 'work', 'moveToYard', 'moveToPlace', 'backRego', 'backToYard', 'backToPlace'] as const
+const JOB_KEYS = ['team', 'fuel', 'moveToYard', 'moveToPlace', 'backRego', 'backToYard', 'backToPlace'] as const
 export const changesJobFields = (c: TaskChanges): boolean => JOB_KEYS.some((k) => c[k] !== undefined)
 
 /** finish_task with every argument (Phase 36): the fuel level and the bays picked for a Move car job, null for none. */

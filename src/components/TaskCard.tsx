@@ -3,7 +3,7 @@ import { Clock, Flag, MapPin } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
 import { jobLines } from '../domain/jobs.ts'
-import { nameIs, staffName } from '../domain/permissions.ts'
+import { isWorker, nameIs, staffName } from '../domain/permissions.ts'
 import { isBooked } from '../domain/queue.ts'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
 import type { Task } from '../domain/types.ts'
@@ -114,7 +114,7 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
             <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">{bookedLabel(task.scheduledFor)}</span>
           )}
           {task.status === 'queued' && task.assignedTo === null && (
-            <span className="rounded-full border border-ink px-2 text-xs font-semibold">{task.team === 'service' ? 'Service team' : 'Any groomer'}</span>
+            <span className="rounded-full border border-ink px-2 text-xs font-semibold">{task.team === 'service' ? 'Any mechanic' : 'Any groomer'}</span>
           )}
           {!finished && <PriorityChip priority={task.priority} />}
         </span>
@@ -136,11 +136,6 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
         </p>
       )}
       {task.details && <p className="mt-1">{task.details}</p>}
-      {task.work && (
-        <p className="mt-1">
-          <span className="font-semibold">What needs work:</span> {task.work}
-        </p>
-      )}
 
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted">
         {jobLines(task, state.yards).map((line) => (
@@ -154,7 +149,7 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
             {carPlace(car, state.yards, state.slots)}
           </li>
         )}
-        {task.status === 'queued' && forName && !hideFor && me.role !== 'groomer' && <li>For {forName}</li>}
+        {task.status === 'queued' && forName && !hideFor && !isWorker(me) && <li>For {forName}</li>}
         {task.status === 'in_progress' && forName && task.assignedTo !== me.id && <li>{nameIs(forName)} on it</li>}
         {!finished && timed && <li>{timed}</li>}
         {!finished && (

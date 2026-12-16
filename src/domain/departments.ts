@@ -16,7 +16,7 @@ const MAX_DAYS = 366
 
 /**
  * Who received a job: the department of the person it is for or who took it, as they are now; for a job still in a
- * queue, Service for the Service team's and none for Any groomer. Same as public.department_report.
+ * queue, Service for Any mechanic's and none for Any groomer. A mechanic is always in Service. Same as public.department_report.
  */
 export function receiverTeam(task: Task, staff: Staff[]): Team | null {
   if (task.assignedTo) return staff.find((s) => s.id === task.assignedTo)?.team ?? null

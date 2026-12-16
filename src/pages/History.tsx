@@ -12,7 +12,7 @@ import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
 import { carSummary, doerWord, groupByDay, historyCsv, historyLines, isOldType, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
 import { credentialLines } from '../domain/credentialLog.ts'
 import { layoutChangeLines, type LayoutChange } from '../domain/layoutHistory.ts'
-import { canExportHistory, canSeeSignInChanges, staffName, visibleStaff } from '../domain/permissions.ts'
+import { canExportHistory, canSeeSignInChanges, isWorker, staffName, visibleStaff } from '../domain/permissions.ts'
 import { OLD_TASK_TYPES, TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { words } from '../lib/words.ts'
@@ -82,8 +82,8 @@ export default function History() {
   }
   const name = (id: string) => staffName(state.staff, id, 'Someone', me)
   const visible = visibleStaff(state.staff, me)
-  const askers = visible.filter((s) => s.role !== 'groomer')
-  const groomers = visible.filter((s) => s.role === 'groomer')
+  const askers = visible.filter((s) => !isWorker(s))
+  const groomers = visible.filter(isWorker)
 
   async function exportCsv() {
     // Every page of the filtered list, not just the ones on screen.
@@ -104,9 +104,9 @@ export default function History() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHead title="History" note="Every job, newest first.">
         <div className="flex flex-wrap gap-2">
-          <Link to={me.role === 'groomer' ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
+          <Link to={isWorker(me) ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
             <ArrowLeft className="size-4" aria-hidden />
-            {me.role === 'groomer' ? 'Back to My jobs' : 'Back to Office'}
+            {isWorker(me) ? 'Back to My jobs' : 'Back to Office'}
           </Link>
           {canExportHistory(me) && (
             <button

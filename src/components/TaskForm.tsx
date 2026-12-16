@@ -1,7 +1,6 @@
 import { format } from 'date-fns'
 import { useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
-import { staffName } from '../domain/permissions.ts'
 import type { LockChoice } from '../domain/queue.ts'
 import { PICK_FUEL, sendEffect } from '../domain/jobs.ts'
 import type { Car, Fuel, Priority, Staff, Task, TaskType, Yard } from '../domain/types.ts'
@@ -19,8 +18,8 @@ import PriorityButtons from './PriorityButtons.tsx'
 import { segment } from './buttons.ts'
 import { tidyRego } from '../lib/search.ts'
 
-/** The For choice that is the whole Service team (a Service team job has no named person). */
-const SERVICE = 'service-team'
+/** The For choice Any mechanic: the mechanics' shared queue (team 'service', no name on the job). */
+const ANY_MECHANIC = 'any-mechanic'
 
 interface TaskFormProps {
   /** The question to ask before sending to the picked groomer (see lockQuestion), or null to send straight away. */
@@ -60,7 +59,6 @@ interface JobState {
   fuel: Fuel | ''
   /** Groom only: "Fill the tank too". */
   tick: boolean
-  work: string
   move: MoveFieldsState
 }
 
@@ -70,19 +68,17 @@ const jobOf = (t?: Task): JobState => ({
   type: t?.type ?? 'Groom car',
   fuel: t?.fuel ?? '',
   tick: t?.type === 'Groom car' && !!t.fuel,
-  work: t?.work ?? '',
   move: { to: whereOf(t?.moveToYard, t?.moveToPlace), back: !!t?.backRego, backRego: t?.backRego ?? '', backTo: whereOf(t?.backToYard, t?.backToPlace) },
 })
 
 /** The job's own fields for the store: only the ones this type uses (the store cleans and checks them again). */
-function jobFields(j: JobState): Pick<TaskDraft, 'fuel' | 'work' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'> {
+function jobFields(j: JobState): Pick<TaskDraft, 'fuel' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'> {
   const yard = (w: { to: string }) => (w.to && w.to !== OTHER ? w.to : null)
   const place = (w: { to: string; place: string }) => (w.to === OTHER ? w.place.trim() || null : null)
   const move = j.type === 'Move car'
   const back = move && j.move.back && tidyRego(j.move.backRego)
   return {
     fuel: j.type === 'Fill tank' || (j.type === 'Groom car' && j.tick) ? j.fuel || null : null,
-    work: j.type === 'Service' ? j.work.trim() || null : null,
     moveToYard: move ? yard(j.move.to) : null,
     moveToPlace: move ? place(j.move.to) : null,
     backRego: back || null,
@@ -100,6 +96,8 @@ interface Entered {
   kind: 'startBy' | 'doneBy'
   time: string
   forId: string | null
+  /** The For pick is on the mechanics' side (Any mechanic or a named mechanic). */
+  mechanics: boolean
 }
 
 function readDraft(e: Entered, editing?: Task): TaskDraft {
@@ -119,7 +117,6 @@ function readDraft(e: Entered, editing?: Task): TaskDraft {
   const when = untouched ? shown : e.time ? at(e.time) : null
   // A Done by the form doesn't show moves with the job when its day changes, at the same clock time.
   const hiddenDoneBy = editing?.startBy && editing.doneBy ? (scheduledFor === oldDay ? editing.doneBy : at(timeOf(editing.doneBy, oldDay !== null))) : null
-  const service = e.forId === SERVICE
   return {
     type: editing?.type ?? e.job.type,
     details: e.details.trim(),
@@ -127,8 +124,8 @@ function readDraft(e: Entered, editing?: Task): TaskDraft {
     priority: e.priority || null,
     startBy: byDone ? null : when,
     doneBy: byDone ? when : hiddenDoneBy,
-    assignedTo: service ? null : e.forId,
-    team: service ? 'service' : 'groomers',
+    assignedTo: e.forId === ANY_MECHANIC ? null : e.forId,
+    team: e.mechanics ? 'service' : 'groomers',
     scheduledFor,
     ...jobFields(editing ? { ...e.job, type: editing.type } : e.job),
   }
@@ -169,7 +166,7 @@ export default function TaskForm(props: TaskFormProps) {
 
 function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editing, onCancel, defaultRego, assignedTo = null, error, busy = false }: TaskFormProps) {
   const [asking, setAsking] = useState(false)
-  const [forId, setForId] = useState<string | null>(editing ? (editing.team === 'service' ? SERVICE : editing.assignedTo) : assignedTo)
+  const [forId, setForId] = useState<string | null>(editing ? (editing.team === 'service' ? (editing.assignedTo ?? ANY_MECHANIC) : editing.assignedTo) : assignedTo)
   const [job, setJob] = useState<JobState>(() => jobOf(editing))
   const [rego, setRego] = useState(editing?.rego ?? defaultRego ?? '')
   const [details, setDetails] = useState(editing?.details ?? '')
@@ -185,30 +182,33 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
   const problem = dayProblem(day, today, editing)
   const future = day > today && !problem
   const dayWords = future ? format(new Date(`${day}T00:00:00`), 'EEEE d MMMM') : ''
-  const service = forId === SERVICE
-  const ask = service ? null : askFor(forId, future ? day : null)
-  // The picker only offers groomers, so no viewer is needed: an admin here would be Office.
-  const forName = service ? 'Service team' : staffName(staff, forId, 'Any groomer', null)
-  // Any groomer first, then each active groomer with their status word and how many are waiting for them, then the Service team.
+  const type = editing?.type ?? job.type
+  // Any groomer and each active groomer (status word and how many wait for them), then Any mechanic and each mechanic.
+  // Groom jobs go only to groomers and Service jobs only to mechanics (owner, 16 Dec 2026); the rest to either side.
   const lanes = boardLanes(staff, tasks)
-  const options = [
-    { id: null as string | null, name: 'Any groomer', kind: null, waiting: 0, status: 'First free groomer takes it' },
+  const side = (role: 'groomer' | 'mechanic', any: string | null, anyName: string, status: string) => [
+    { id: any, name: anyName, kind: null, waiting: 0, status, mechanics: role === 'mechanic' },
     ...staff
-      .filter((s) => s.role === 'groomer' && s.active)
+      .filter((s) => s.role === role && s.active)
       .map((s) => {
-        // A groomer who is Off shift and holds nothing has no board column, so the waiting count is 0.
+        // Someone Off shift who holds nothing has no board column, so the waiting count is 0.
         const waiting = lanes.find((l) => l.id === s.id)?.queued.length ?? 0
-        return { id: s.id as string | null, name: s.name, kind: staffKind(s, tasks), waiting, status: '' }
+        return { id: s.id as string | null, name: s.name, kind: staffKind(s, tasks), waiting, status: '', mechanics: role === 'mechanic' }
       }),
-    { id: SERVICE as string | null, name: 'Service team', kind: null, waiting: 0, status: 'First free person on the team takes it' },
   ]
+  const options = [
+    ...(type === 'Service' ? [] : side('groomer', null, 'Any groomer', 'First free groomer takes it')),
+    ...(type === 'Groom car' ? [] : side('mechanic', ANY_MECHANIC, 'Any mechanic', 'First free mechanic takes it')),
+  ]
+  // A pick the job type no longer allows falls back to the first choice (Any groomer, or Any mechanic for Service).
+  const picked = options.find((o) => o.id === forId) ?? options[0]
+  const ask = askFor(picked.id, future ? day : null)
   // Pick Half or Full is shown beside the Half and Full buttons, not down by Send.
   const fuelProblem = error === PICK_FUEL && !job.fuel ? error : null
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
-  const type = editing?.type ?? job.type
   const car = cars.find((c) => c.rego === tidyRego(rego))
   const setJobPart = (part: Partial<JobState>) => setJob((j) => ({ ...j, ...part }))
-  const entered = (): Entered => ({ job, rego, details, priority, day, kind, time, forId })
+  const entered = (): Entered => ({ job, rego, details, priority, day, kind, time, forId: picked.id, mechanics: picked.mechanics })
 
   async function send(choice?: LockChoice) {
     await onSubmit(readDraft(entered(), editing), choice)
@@ -235,17 +235,16 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
               key={o.id ?? 'any'}
               className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm border border-line bg-surface px-3 has-checked:border-2 has-checked:border-brand has-checked:bg-brand-tint has-checked:px-[11px] has-focus-visible:outline-2 has-focus-visible:outline-brand-text"
             >
-              <input type="radio" name="for" value={o.id ?? ''} checked={forId === o.id} onChange={() => setForId(o.id)} className="size-[18px] shrink-0 accent-brand" />
+              <input type="radio" name="for" value={o.id ?? ''} checked={picked.id === o.id} onChange={() => setForId(o.id)} className="size-[18px] shrink-0 accent-brand" />
               <span className="whitespace-nowrap">{o.name}</span>
               <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 text-right text-[13px] text-ink-muted">
                 {/* The word and the count are one text run, so a wrapped line never starts with a comma and a screen reader hears "Busy, 2 waiting". */}
                 {o.kind ? <StatusDot kind={o.kind} className="text-[13px]">{o.waiting > 0 ? `, ${o.waiting} waiting` : undefined}</StatusDot> : o.status}
-                {o.id === SERVICE && <Wrench className="size-4" aria-hidden />}
+                {o.id === ANY_MECHANIC && <Wrench className="size-4" aria-hidden />}
               </span>
             </label>
           ))}
         </fieldset>
-        {type === 'Service' && !service && <p className="-mt-2 text-sm text-ink-muted">Service jobs usually go to the Service team.</p>}
         <div className="grid gap-1">
           <span className="label">Job</span>
           <JobTypeButtons value={type} onPick={(t) => setJobPart({ type: t })} only={editing !== undefined} />
@@ -269,8 +268,8 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
         )}
         {type === 'Service' && (
           <label className="grid gap-1">
-            <span className="label">What needs work</span>
-            <textarea value={job.work} maxLength={200} rows={3} placeholder="e.g. check engine light is on" onChange={(e) => setJobPart({ work: e.target.value })} />
+            <span className="label">Job details</span>
+            <textarea value={details} maxLength={200} rows={3} required placeholder="e.g. check engine light is on" onChange={(e) => setDetails(e.target.value)} />
           </label>
         )}
         {type === 'Move car' && <MoveCarFields id="move" state={job.move} onChange={(move) => setJobPart({ move })} car={car} cars={cars} yards={yards} />}
@@ -322,10 +321,12 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
             )}
           </div>
         </fieldset>
-        <label className="grid gap-1">
-          <span className="label">Details</span>
-          <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder="e.g. customer picking up at 3pm" maxLength={200} />
-        </label>
+        {type !== 'Service' && (
+          <label className="grid gap-1">
+            <span className="label">Details</span>
+            <input value={details} onChange={(e) => setDetails(e.target.value)} placeholder="e.g. customer picking up at 3pm" maxLength={200} />
+          </label>
+        )}
       </div>
 
       {error && error !== PICK_FUEL && (
@@ -361,7 +362,7 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
         </div>
       ) : (
         <button type="submit" className={`${BTN_MAIN} min-h-11 w-full`} disabled={busy}>
-          {busy ? 'Sending…' : `Send to ${forName}`}
+          {busy ? 'Sending…' : `Send to ${picked.name}`}
         </button>
       )}
     </form>

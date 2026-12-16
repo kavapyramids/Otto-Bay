@@ -22,7 +22,7 @@ export interface QueueTask {
   assignedTo: string | null
   /** The booked day at the yard, 'YYYY-MM-DD', or null for ready now (Phase 14). See isLive. */
   scheduledFor: string | null
-  /** Phase 36: the groomers' queue or the Service team's; missing is the groomers'. A Service team job is no groomer's. */
+  /** Phase 36: the groomers' queue or 'service', the mechanics'; missing is the groomers'. */
   team?: string
 }
 
@@ -93,17 +93,24 @@ export function queueOrder<T extends QueueTask>(tasks: readonly T[], staff: read
     )
 }
 
-/** One groomer's "Up next" (Phase 8): the Any-groomer jobs (the shared list) first, then their own, each in queueOrder. */
-/** A job in the groomers' queue (Phase 36): not one for the Service team. */
+/** A job in the groomers' queue (Phase 36): not one for the mechanics. */
 export const forGroomers = (t: Pick<QueueTask, 'team'>): boolean => (t.team ?? 'groomers') === 'groomers'
 
+/** The queue a groomer or mechanic works (owner, 16 Dec 2026): the mechanics' is 'service', everyone else's the groomers'. */
+export const teamOfWorker = (role: string): string => (role === 'mechanic' ? 'service' : 'groomers')
+
+/**
+ * One person's "Up next" (Phase 8): the shared list of their queue (Any groomer, or Any mechanic for `team` 'service')
+ * first, then their own jobs in it, each in queueOrder.
+ */
 export function upNext<T extends QueueTask>(
   tasks: readonly T[],
   staff: readonly Pick<AlertStaff, 'id' | 'rank'>[],
   groomerId: string,
   now: Date = new Date(),
+  team = 'groomers',
 ): T[] {
-  const queueFor = (id: string | null) => queueOrder(tasks.filter((t) => t.assignedTo === id && forGroomers(t)), staff, now)
+  const queueFor = (id: string | null) => queueOrder(tasks.filter((t) => t.assignedTo === id && (t.team ?? 'groomers') === team), staff, now)
   return [...queueFor(null), ...queueFor(groomerId)]
 }
 
@@ -252,9 +259,10 @@ export const DEFAULT_ALERT_SETTINGS: AlertSettings = {
 
 /**
  * "Car moved" on the phone until the person picks (Karlos, 15 Dec 2026): on for Tracy, RJ, team managers (Phase 34,
- * owner's decision 6) and groomers; off for sales and the admin.
+ * owner's decision 6), groomers and mechanics; off for sales and the admin.
  */
-export const carMovedDefault = (role: string): boolean => role === 'manager' || role === 'gm' || role === 'team_manager' || role === 'groomer'
+export const carMovedDefault = (role: string): boolean =>
+  role === 'manager' || role === 'gm' || role === 'team_manager' || role === 'groomer' || role === 'mechanic'
 
 /**
  * A stored alert_settings row (or null for none) as switches, for someone with this role. Anything that isn't a true or
@@ -294,12 +302,17 @@ export function alertRows(role: string): AlertRow[] {
     : row('car_moved', 'A car I moved', 'Only the cars you moved', 'email_car_moved')
   const reminders = row('reminders', 'Day-before reminder', "The evening before, tomorrow's jobs", 'email_reminders')
   if (role === 'groomer') return [row('new_job', 'New job for me', 'A job sent to you or to any groomer', 'email_new_job'), moved, reminders]
+  if (role === 'mechanic') return [row('new_job', 'New job for me', 'A job sent to you or to any mechanic', 'email_new_job'), moved, reminders]
   const asker = [row('my_requests', 'A job I asked for is done', null, 'email_my_requests'), row('car_ready', 'Car is ready', 'A car finished its groom', 'email_ready'), moved, reminders]
   return boss ? [...asker, row('flagged', 'A job is flagged', null, 'email_flagged')] : asker
 }
 
-/** "Service KPZ516", "Move car KPZ482 to Moorhouse", "Move car Stock 40217 to the panel shop" (Phase 36: the title carries the car and where it is going). */
-const title = (t: AlertTask) => `${t.type}${t.rego ? ` ${t.stock ? 'Stock ' : ''}${t.rego}` : ''}${t.type === 'Move car' && t.moveTo ? ` to ${t.moveTo}` : ''}`
+/**
+ * "Service KPZ516", "Move car KPZ482 to Moorhouse", "Move car Stock 40217 to the panel shop" (Phase 36: the title carries
+ * the car and where it is going). Text-direction controls come out of the place people typed (review L-C).
+ */
+export const title = (t: AlertTask): string =>
+  `${t.type}${t.rego ? ` ${t.stock ? 'Stock ' : ''}${t.rego}` : ''}${t.type === 'Move car' && t.moveTo ? ` to ${t.moveTo}` : ''}`.replace(BIDI_CONTROLS, '')
 /** Tracy and RJ, and KP's admin login (Phase 13), which is treated like the office for alerts. */
 const isBoss = (s: Pick<AlertStaff, 'role'>) => s.role === 'manager' || s.role === 'gm' || s.role === 'admin'
 /** Who hears every car moved, whoever moved it: the bosses and, since Phase 34, team managers. */
@@ -315,13 +328,13 @@ export function alertName(staff: readonly AlertStaff[], id: string | null, to: P
   return s.role === 'admin' && to?.role !== 'admin' ? 'Office' : s.name
 }
 
-/** The page a push opens: My jobs for a groomer, the office for everyone else (the admin login included). */
-export const alertLink = (role: string): string => (role === 'groomer' ? '/groomer' : '/office')
+/** The page a push opens: My jobs for a groomer or mechanic, the office for everyone else (the admin login included). */
+export const alertLink = (role: string): string => (role === 'groomer' || role === 'mechanic' ? '/groomer' : '/office')
 
 /**
  * What `me` hears about one log entry, or null (Phase 5 handoff, task 1; Phase 8 for more than one groomer; Phase 33):
- * - a groomer: a new job for them, or for Any groomer while they're On shift; an edited High job that is now
- *   first in their own Up next;
+ * - a groomer or mechanic: a new job for them, or for Any groomer (a mechanic: Any mechanic) while they're On shift; an
+ *   edited High job that is now first in their own Up next;
  * - the person who asked: their job finished ("GBA202 is ready" when that made the car Ready) or flagged. Started,
  *   claimed, moved to Any groomer and put back in the queue tell nobody (Karlos, 15 Dec 2026);
  * - a car moved into a different bay or yard: the person who moved it, and Tracy, RJ, team managers and the admin login
@@ -343,8 +356,9 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   if (e.staffId === me.id) return null
   const task = input.tasks.find((t) => t.id === e.taskId)
   if (!task) return null
-  const groomer = me.role === 'groomer'
-  const forMe = task.assignedTo === me.id || (task.assignedTo === null && forGroomers(task) && me.shiftStatus === 'on_shift')
+  const groomer = me.role === 'groomer' || me.role === 'mechanic'
+  const myTeam = teamOfWorker(me.role)
+  const forMe = task.assignedTo === me.id || (task.assignedTo === null && (task.team ?? 'groomers') === myTeam && me.shiftStatus === 'on_shift')
   const mine = task.createdBy === me.id
   const say = (kind: AlertKind, text: string): AlertText => ({ text, sound: groomer, kind })
 
@@ -355,7 +369,7 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
     return say('new_job', `${task.priority === 'high' ? 'Urgent job' : 'New job'} from ${actor}: ${title(task)}${timed}`)
   }
   if (e.action === 'edited' && groomer && task.priority === 'high') {
-    const topNow = upNext(input.tasks, input.staff, me.id, input.now)[0]?.id === task.id
+    const topNow = upNext(input.tasks, input.staff, me.id, input.now, myTeam)[0]?.id === task.id
     return topNow && !input.topBefore ? say('new_job', `${actor} moved ${title(task)} to the top of your queue`) : null
   }
   // Your own job flagged is an update on a job you asked for; anyone else's is under "A job is flagged".
@@ -446,19 +460,20 @@ export interface Reminder {
 
 /**
  * The day-before reminders (sent at 5 pm at the yard): every job booked for tomorrow that is still to do, to the groomer
- * it is for (not for an Any-groomer job) and to the person who asked. One reminder a person, listing all their jobs.
+ * it is for (not for an Any-groomer or Any-mechanic job) and to the person who asked. One reminder a person, listing all their jobs.
  * Turned-off logins get none. There is no actor, so nobody is left out for having acted.
  */
 export function remindersFor(tasks: readonly AlertTask[], staff: readonly AlertStaff[], now: Date): Reminder[] {
   const day = nextYardDay(now)
   // Each line is for one person, so names are as they would see them (alertName).
-  const name = (id: string | null, to: string) => (id === null ? 'Any groomer' : alertName(staff, id, staff.find((s) => s.id === to)))
+  const name = (id: string | null, to: string, team = 'groomers') =>
+    id === null ? (team === 'service' ? 'Any mechanic' : 'Any groomer') : alertName(staff, id, staff.find((s) => s.id === to))
   const lines = new Map<string, string[]>()
   const add = (id: string, line: string) => lines.set(id, [...(lines.get(id) ?? []), line])
   for (const t of tasks) {
     if (t.scheduledFor !== day || t.status === 'done' || t.status === 'cancelled') continue
     if (t.assignedTo !== null) add(t.assignedTo, `${title(t)}, from ${name(t.createdBy, t.assignedTo)}`)
-    if (t.createdBy !== t.assignedTo) add(t.createdBy, `${title(t)}, for ${name(t.assignedTo, t.createdBy)}`)
+    if (t.createdBy !== t.assignedTo) add(t.createdBy, `${title(t)}, for ${name(t.assignedTo, t.createdBy, t.team)}`)
   }
   return staff
     .filter((s) => s.active && lines.has(s.id))

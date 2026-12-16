@@ -1,12 +1,13 @@
 import { format, parseISO } from 'date-fns'
 import { yardMidnight } from '../lib/time.ts'
 import { dueTime, forGroomers, isBooked, isLive, queueOrder, upNext } from '../../supabase/functions/_shared/alertRules.ts'
-import { isAdmin, nameIs, staffName, worksTeam } from './permissions.ts'
-import type { Fuel, Staff, Task } from './types.ts'
+import { nameIs, staffName, workerRole, worksTeam } from './permissions.ts'
+import type { Fuel, JobTeam, Staff, Task } from './types.ts'
 
 /**
  * The queues, the one-job lock, start, claim, release and finish (plan section 2, Phase 8 lead's notes).
- * Each groomer has their own queue and lock; a job for Any groomer (assignedTo null) waits on the shared list.
+ * Each groomer and mechanic has their own queue and lock; a job for Any groomer or Any mechanic (assignedTo null) waits
+ * on its queue's shared list (owner, 16 Dec 2026: the mechanics' queue is team 'service').
  * All functions are pure: they return new arrays and never change their input.
  */
 
@@ -15,9 +16,8 @@ import type { Fuel, Staff, Task } from './types.ts'
 export { dueTime, forGroomers, isBooked, isLive, queueOrder, upNext }
 
 const BUSY = 'You already have a job in progress. Finish it first.'
-/** A Service team job waits with no name on it (Phase 36). */
-export const SERVICE_FOR_ALL = 'Service team jobs are for the whole department.'
 const NOT_ON_BOARD = "Pick a groomer who's on the board, or Any groomer."
+const MECHANIC_NOT_ON_BOARD = "Pick a mechanic who's on the board, or Any mechanic."
 
 /** Start and claim refuse a booked job before its day (the database says the same). "Sunday 29 November". */
 function checkLive(t: Task, now: Date): void {
@@ -28,11 +28,10 @@ function checkLive(t: Task, now: Date): void {
 /** A name in a refusal, as `viewerId` sees it (the admin is Office to staff). */
 const nameOf = (staff: Staff[], id: string | null, viewerId?: string) =>
   staffName(staff, id, 'Someone', staff.find((s) => s.id === viewerId))
-const isActiveGroomer = (staff: Staff[], id: string) => staff.some((s) => s.id === id && s.role === 'groomer' && s.active)
-
-/** "For" must be an active groomer, or null for Any groomer. */
-function checkFor(staff: Staff[], assignedTo: string | null): void {
-  if (assignedTo !== null && !isActiveGroomer(staff, assignedTo)) throw new Error(NOT_ON_BOARD)
+/** "For" must be an active groomer (an active mechanic for the mechanics' queue), or null for Any. Same as private.lock_worker. */
+function checkFor(staff: Staff[], assignedTo: string | null, team: JobTeam = 'groomers'): void {
+  if (assignedTo === null || staff.some((s) => s.id === assignedTo && s.role === workerRole(team) && s.active)) return
+  throw new Error(team === 'service' ? MECHANIC_NOT_ON_BOARD : NOT_ON_BOARD)
 }
 
 export function isBusy(tasks: Task[], groomerId: string): boolean {
@@ -41,12 +40,12 @@ export function isBusy(tasks: Task[], groomerId: string): boolean {
 
 /**
  * The queue a person works from (My jobs, Up next): a groomer the groomers' jobs (Any groomer first, then their own), a
- * person in the Service department the Service team's (nobody is named on those), the admin both. Same rule as worksTeam.
+ * mechanic the mechanics' (Any mechanic first, then their own), the admin both. Same rule as worksTeam.
  */
 export function workQueue(tasks: Task[], staff: Staff[], personId: string, now: Date = new Date()): Task[] {
   const me = staff.find((s) => s.id === personId)
-  const groomers = !me || me.role === 'groomer' || isAdmin(me) ? upNext(tasks, staff, personId, now) : []
-  const service = me && worksTeam(me, 'service') ? queueOrder(tasks.filter((t) => t.team === 'service' && t.assignedTo === null), staff, now) : []
+  const groomers = !me || worksTeam(me, 'groomers') ? upNext(tasks, staff, personId, now) : []
+  const service = me && worksTeam(me, 'service') ? upNext(tasks, staff, personId, now, 'service') : []
   return [...groomers, ...service]
 }
 
@@ -55,9 +54,9 @@ export function nowTask(tasks: Task[], staff: Staff[], groomerId: string, now: D
   return tasks.find((t) => t.status === 'in_progress' && t.assignedTo === groomerId) ?? workQueue(tasks, staff, groomerId, now)[0]
 }
 
-/** The "For" picker's default: that groomer when exactly one active groomer isn't Off, else Any groomer (null). */
-export function defaultFor(staff: Staff[]): string | null {
-  const around = staff.filter((s) => s.role === 'groomer' && s.active && s.shiftStatus !== 'off')
+/** The "For" picker's default: that groomer (mechanic, for `team` service) when exactly one active one isn't Off, else Any (null). */
+export function defaultFor(staff: Staff[], team: JobTeam = 'groomers'): string | null {
+  const around = staff.filter((s) => s.role === workerRole(team) && s.active && s.shiftStatus !== 'off')
   return around.length === 1 ? around[0].id : null
 }
 
@@ -75,7 +74,7 @@ export function placeRequest(
   choice?: LockChoice,
   now: Date = new Date(),
 ): { tasks: Task[]; outcome: LockChoice | 'queued' } {
-  checkFor(staff, task.assignedTo)
+  checkFor(staff, task.assignedTo, task.team)
   if (task.assignedTo !== null && isLive(task, now) && isBusy(tasks, task.assignedTo) && !choice)
     throw new Error(`${nameOf(staff, task.assignedTo)} is busy: choose "Add to queue" or "I'll sort it myself".`)
   if (choice === 'self') return { tasks, outcome: 'self' }
@@ -118,7 +117,7 @@ export function claimTask(tasks: Task[], staff: Staff[], groomerId: string, id: 
       if (t.status !== 'queued') throw new Error('This task is already over.')
       if (t.assignedTo !== null) throw new Error(`That job is for ${nameOf(staff, t.assignedTo, groomerId)}.`)
       const me = staff.find((s) => s.id === groomerId)
-      if (me && !worksTeam(me, t.team ?? 'groomers')) throw new Error(t.team === 'service' ? 'That job is for the Service team.' : 'That job is for the groomers.')
+      if (me && !worksTeam(me, t.team ?? 'groomers')) throw new Error(t.team === 'service' ? 'That job is for the mechanics.' : 'That job is for the groomers.')
       checkLive(t, now)
     },
     { status: 'in_progress', assignedTo: groomerId, startedAt: now.toISOString() },
@@ -127,11 +126,11 @@ export function claimTask(tasks: Task[], staff: Staff[], groomerId: string, id: 
 
 /**
  * Put an In progress job back in the queue (who may is canRelease's call): queued again, start time cleared, for
- * `to` (the same groomer, another active groomer) or null for Any groomer. Frees that groomer's one-job lock.
+ * `to` (the same person, another active groomer, or mechanic for the mechanics' queue) or null for Any. Frees that
+ * person's one-job lock.
  */
 export function releaseTask(tasks: Task[], staff: Staff[], id: string, to: string | null): Task[] {
-  if (to !== null && tasks.find((t) => t.id === id)?.team === 'service') throw new Error(SERVICE_FOR_ALL)
-  checkFor(staff, to)
+  checkFor(staff, to, tasks.find((t) => t.id === id)?.team)
   return update(
     tasks,
     id,
@@ -194,7 +193,7 @@ export function finishTask(tasks: Task[], groomerId: string, id: string, now: Da
 
 /** What the office can change on a queued task, "For" and the booked day included (the full value: null makes it ready now). The type stays: a different job is a new task. */
 /** Phase 36's fields, all optional: leave them all out and the job keeps its own (the old screens do). */
-export type JobChanges = Partial<Pick<Task, 'team' | 'fuel' | 'work' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>>
+export type JobChanges = Partial<Pick<Task, 'team' | 'fuel' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>>
 export type TaskChanges = Pick<Task, 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo' | 'scheduledFor'> & JobChanges
 
 const STALE_EDIT = 'Someone just changed this job. Check it and try again.'
@@ -205,7 +204,7 @@ const STALE_EDIT = 'Someone just changed this job. Check it and try again.'
  * The queues re-sort themselves; editing "For" never asks the lock question.
  */
 export function editTask(tasks: Task[], staff: Staff[], id: string, changes: TaskChanges, now: Date, expectedEditedAt: string | null): Task[] {
-  checkFor(staff, changes.assignedTo)
+  checkFor(staff, changes.assignedTo, changes.team ?? tasks.find((t) => t.id === id)?.team)
   return update(
     tasks,
     id,

@@ -116,7 +116,7 @@ const toTask = (r: Row): StoredJob => ({
   finishNote: (r.finish_note as string | null) ?? null,
   // Phase 14: the booked day ('YYYY-MM-DD'), or null for ready now.
   scheduledFor: (r.scheduled_for as string | null) ?? null,
-  // Phase 36: the groomers' queue or the Service team's, and where a Move car goes (a yard id or a place).
+  // Phase 36: the groomers' queue or the mechanics' (service), and where a Move car goes (a yard id or a place).
   team: (r.team as string | null) ?? 'groomers',
   moveToYard: (r.move_to_yard as string | null) ?? null,
   moveToPlace: (r.move_to_place as string | null) ?? null,

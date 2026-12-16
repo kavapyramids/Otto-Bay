@@ -1,3 +1,4 @@
+import { departmentsFor } from '../domain/permissions.ts'
 import { DEPARTMENT_NAME } from '../domain/departments.ts'
 import type { Role, Staff, Team } from '../domain/types.ts'
 import { ROLE_NAME } from './status.ts'
@@ -5,7 +6,8 @@ import { ROLE_NAME } from './status.ts'
 /** The Staff page's headings (Phase 36: a department is New cars, Used cars or Service). */
 export const TEAM_TITLE: Record<Team, string> = DEPARTMENT_NAME
 /** The departments anyone with one can be in; groomers and sales people may also have none yet. A department manager needs one. */
-export const teamChoices = (_role: Role): Team[] => ['new_cars', 'used_cars', 'service']
+/** The departments a role can be picked into (owner, 16 Dec 2026): a mechanic only Service, groomers and sales people New cars or Used cars. */
+export const teamChoices = (role: Role): Team[] => departmentsFor(role)
 export type GroupKey = 'used_cars' | 'new_cars' | 'service' | 'none' | 'managers'
 const GROUPS: { key: GroupKey; title: string }[] = [
   { key: 'used_cars', title: TEAM_TITLE.used_cars },

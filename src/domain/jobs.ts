@@ -12,8 +12,9 @@ export const PICK_FUEL = 'Pick Half or Full.'
 
 export interface JobFields {
   team: JobTeam
+  /** What the sender typed ("Job details"), cleaned; required for Service (owner, 16 Dec 2026). */
+  details: string
   fuel: Fuel | null
-  work: string | null
   moveToYard: string | null
   moveToPlace: string | null
   backRego: string | null
@@ -28,26 +29,35 @@ export type JobFieldsDraft = Partial<{ [K in keyof JobFields]: string | null }>
 export const jobKind = (type: TaskType): string => (type === 'Groom car' ? 'Groom' : type)
 
 const isOpen = (t: Task) => t.status === 'queued' || t.status === 'in_progress'
+/** Text-direction controls (U+202A to U+202E, U+2066 to U+2069), taken out of what people type (review L-C). */
+const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g
+const text = (s: string | null | undefined): string => s?.replace(BIDI_CONTROLS, '').trim() ?? ''
 // eslint-disable-next-line no-control-regex -- matching control characters is the point (as yards.ts)
-const blank = (s: string | null | undefined): string | null => s?.replace(/[\u0000-\u001f\u007f]/g, ' ').trim() || null
+const blank = (s: string | null | undefined): string | null => text(s?.replace(/[\u0000-\u001f\u007f]/g, ' ')) || null
 const fail = (words: string): never => {
   throw new Error(words)
 }
 
-/** Checks and cleans a job's fields for its type, with the database's words; `rego` is already tidied. */
-export function cleanJobFields(type: TaskType, rego: string | null, f: JobFieldsDraft, assignedTo: string | null, yards: Yard[]): JobFields {
-  const team = (f.team ?? 'groomers') as JobTeam
-  if (team !== 'groomers' && team !== 'service') fail('Pick the groomers or the Service team.')
-  if (team === 'service' && assignedTo !== null) fail('Service team jobs are for the whole department.')
-  const out: JobFields = { team, fuel: null, work: null, moveToYard: null, moveToPlace: null, backRego: null, backToYard: null, backToPlace: null }
+/** The words when a Service job has no Job details. */
+export const SAY_JOB_DETAILS = 'Say what needs doing in Job details.'
+
+/**
+ * Checks and cleans a job's fields for its type, with the database's words; `rego` is already tidied. Service jobs are
+ * the mechanics' (team service), Groom jobs the groomers'; the rest go to either. No team: Service's or the groomers'.
+ */
+export function cleanJobFields(type: TaskType, rego: string | null, f: JobFieldsDraft, yards: Yard[]): JobFields {
+  const team = (f.team ?? (type === 'Service' ? 'service' : 'groomers')) as JobTeam
+  if (team !== 'groomers' && team !== 'service') fail('Pick the groomers or the mechanics.')
+  if (type === 'Service' && team !== 'service') fail('Service jobs are for the mechanics.')
+  if (type === 'Groom car' && team !== 'groomers') fail('Groom jobs are for the groomers.')
+  const details = text(f.details)
+  if (details.length > 200) fail('Job details can be up to 200 characters.')
+  if (type === 'Service' && !details) fail(SAY_JOB_DETAILS)
+  const out: JobFields = { team, details, fuel: null, moveToYard: null, moveToPlace: null, backRego: null, backToYard: null, backToPlace: null }
   if (type === 'Groom car' || type === 'Fill tank') {
     const fuel = blank(f.fuel)?.toLowerCase() ?? null
     if ((fuel === null && type === 'Fill tank') || (fuel !== null && fuel !== 'half' && fuel !== 'full')) fail(PICK_FUEL)
     out.fuel = fuel as Fuel | null
-  }
-  if (type === 'Service') {
-    out.work = blank(f.work) ?? fail('Say what needs work.')
-    if (out.work.length > 200) fail('What needs work can be up to 200 characters.')
   }
   if (type !== 'Move car') return out
   if (!rego) fail('Pick a car on the Cars list.')
@@ -88,29 +98,30 @@ const keepsStatus = (type: TaskType) => type === 'Groom car' || type === 'Servic
 
 /**
  * Sending a Groom or Service job: the status to bring back on cancel. Every open Groom or Service job on a car holds the
- * same one, so a new job copies the car's other open job's, else the car's status now (database review, M1).
+ * same one, so a new job copies the car's other open job's, else the car's status now (database review, M1). A job sent
+ * before Phase 36 saved none, so only a saved one is copied (review L-A).
  */
 export function statusBeforeOnSend(type: TaskType, car: Car | undefined, tasks: Task[]): CarStatus | null {
   if (!car || !keepsStatus(type)) return null
-  return tasks.find((t) => isOpen(t) && keepsStatus(t.type) && t.rego === car.rego)?.statusBefore ?? car.status
+  return tasks.find((t) => isOpen(t) && keepsStatus(t.type) && t.rego === car.rego && t.statusBefore)?.statusBefore ?? car.status
 }
 
 /**
  * After a Groom or Service job finishes (flagged or not), what the car's other open Groom or Service jobs hold as the
- * status to bring back: what the finished job alone leaves. Returns `tasks` with those rows updated (M1).
+ * status to bring back: what the finished job alone leaves. Returns `tasks` with those rows updated (M1). Every one of
+ * them, a job from before Phase 36 with none saved included; only a flagged Groom job that saved none can't say, so the
+ * other job keeps its own (review L-B, as finish_task).
  */
 export function afterFinishStatusBefore(tasks: Task[], task: Task): Task[] {
-  if (!task.statusBefore || !keepsStatus(task.type)) return tasks
-  const left: CarStatus = task.flagged
-    ? task.type === 'Service'
-      ? 'needs_service'
-      : task.statusBefore === 'ready'
-        ? 'needs_groom'
-        : task.statusBefore
-    : task.type === 'Service'
-      ? 'needs_groom'
-      : 'ready'
-  return tasks.map((t) => (t.id !== task.id && isOpen(t) && keepsStatus(t.type) && t.rego === task.rego && t.statusBefore ? { ...t, statusBefore: left } : t))
+  if (!keepsStatus(task.type)) return tasks
+  const before = task.statusBefore ?? null
+  const left = (own: CarStatus | null): CarStatus | null => {
+    if (!task.flagged) return task.type === 'Service' ? 'needs_groom' : 'ready'
+    if (task.type === 'Service') return 'needs_service'
+    if (before === null) return own
+    return before === 'ready' ? 'needs_groom' : before
+  }
+  return tasks.map((t) => (t.id !== task.id && isOpen(t) && keepsStatus(t.type) && t.rego === task.rego ? { ...t, statusBefore: left(t.statusBefore ?? null) } : t))
 }
 
 /**
@@ -222,7 +233,7 @@ export function moveStops(task: Task, cars: Car[], yards: Yard[]): MoveStop[] {
 
 /**
  * The lines a job card adds under the car: the tank (Fill tank, or a Groom with Fill the tank too), where a Move car goes,
- * and the car to bring back. "What needs work" is not here: a Service card shows it as its own block.
+ * and the car to bring back. A Service job's "Job details" are the job's details, shown as every job's are.
  */
 export function jobLines(task: Pick<Task, 'type' | 'fuel' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>, yards: Yard[]): string[] {
   const where = (yardId: string | null | undefined, place: string | null | undefined) =>

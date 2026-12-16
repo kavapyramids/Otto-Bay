@@ -7,7 +7,7 @@ import { PICKED_UP_KEEP_DAYS, carLabel } from '../domain/cars.ts'
 import { columnsProblem } from '../domain/carsTable.ts'
 import { PAINT } from '../lib/paint.ts'
 import { departmentRangeProblem, departmentReport } from '../domain/departments.ts'
-import { addDepartmentProblem, displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, manages, setTeamProblem, teamAfterRoleChange, teamProblem, canEditYards, canSetCarFlag, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { addDepartmentProblem, addedTeam, isWorker, displayName, can, seenBy, staffName, canCancel, canResetDemo, isAdmin, canEdit, canManageStaff, canRelease, manages, setTeamProblem, teamAfterRoleChange, teamProblem, canEditYards, canSetCarFlag, rankForRole, staffChangeProblem, staffNameProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import { ANONYMOUS_PER_DAY, cleanFeedbackText, DAILY_LIMIT_WORDS, FEEDBACK_PER_DAY, feedbackProblem, KINDS, SHOP_LIMIT_WORDS, STATUSES, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '../domain/feedback.ts'
 import { HISTORY_PAGE, historyRows, matchesHistory } from '../domain/history.ts'
 import { canDeleteTaskPhoto, photoProblem } from '../domain/photos.ts'
@@ -246,14 +246,16 @@ export function createDemoStore(
     refuse(staffChangeProblem(actor(state, staffId), target, next, state))
     const staff = target ? state.staff.map((s) => (s.id === target.id ? next : s)) : [...state.staff, next]
     const changed = withLog({ ...state, staff }, staffId, action, {})
-    // Hiding a groomer, or changing their role, sends their queued jobs to Any groomer (same as the database).
-    const leaves = target?.role === 'groomer' && target.active && (next.role !== 'groomer' || !next.active)
+    // Hiding a groomer or mechanic, or changing their role, sends their queued jobs to Any groomer or Any mechanic
+    // (same as the database: the job keeps its queue).
+    const leaves = !!target && isWorker(target) && target.active && (next.role !== target.role || !next.active)
     return write(leaves ? sendToAny(changed, staffId, target.id, `${target.name} is no longer on the board`, null) : changed)
   }
 
   const withRole = (draft: StaffDraft) => ({ name: draft.name.trim(), role: draft.role, rank: rankForRole(draft.role) })
-  /** Groomers, sales people and department managers keep the department they're given; the other roles have none (the database's trigger). */
-  const teamFor = (role: Staff['role'], team: Staff['team']): Staff['team'] => (role === 'groomer' || role === 'sales' || role === 'team_manager' ? (team ?? null) : null)
+  /** The department someone is added with (add_staff): a mechanic's is Service; managers, the GM and the admin have none. */
+  const teamFor = (role: Staff['role'], team: Staff['team']): Staff['team'] =>
+    role === 'groomer' || role === 'sales' || role === 'team_manager' || role === 'mechanic' ? addedTeam(role, team) : null
 
   function allow(ok: boolean): void {
     if (!ok) throw new Error('You are not allowed to do that.')
@@ -445,7 +447,7 @@ export function createDemoStore(
       if (!(TASK_TYPES as readonly string[]).includes(draft.type)) throw new Error('Move jobs are now Move car. Reload the app.')
       if (draft.scheduledFor) checkBookedDay(draft.scheduledFor, now())
       const rego = draft.rego?.trim().toUpperCase() || null
-      const fields = cleanJobFields(draft.type, rego, draft, draft.assignedTo, state.yards)
+      const fields = cleanJobFields(draft.type, rego, draft, state.yards)
       const task: Task = {
         id: `t-${now().getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
         type: draft.type,
@@ -552,12 +554,12 @@ export function createDemoStore(
       const old = findTask(state, taskId)
       const rego = changes.rego?.trim().toUpperCase() || null
       // Phase 36's fields: left out (the old screens), the job keeps its own, as the 9-argument update_task does.
-      const setsJob = (['team', 'fuel', 'work', 'moveToYard', 'moveToPlace', 'backRego', 'backToYard', 'backToPlace'] as const).some((k) => changes[k] !== undefined)
-      const fields = cleanJobFields(old.type, rego, setsJob ? changes : old, changes.assignedTo, state.yards)
+      const setsJob = (['team', 'fuel', 'moveToYard', 'moveToPlace', 'backRego', 'backToYard', 'backToPlace'] as const).some((k) => changes[k] !== undefined)
+      const fields = cleanJobFields(old.type, rego, { ...(setsJob ? changes : old), details: changes.details }, state.yards)
       if ((old.type === 'Groom car' || old.type === 'Service') && rego !== old.rego) throw new Error('A Groom or Service job keeps its car. Cancel it and send a new one.')
       checkJobCar(state.tasks, state.cars, state.goneCars, old.type, rego, taskId)
       if (fields.backRego !== (old.backRego ?? null)) checkJobCar(state.tasks, state.cars, state.goneCars, 'Move car', fields.backRego, taskId)
-      const tidy = { ...changes, ...fields, details: changes.details.trim(), rego }
+      const tidy = { ...changes, ...fields, rego }
       const tasks = editTask(state.tasks, state.staff, taskId, tidy, now(), expectedEditedAt)
       return write(withLog({ ...state, tasks }, staffId, 'edited', { taskId, rego: tidy.rego }))
     },
@@ -799,8 +801,8 @@ export function createDemoStore(
       // As add_staff: the staff rules first, then a department manager adds into their own department only.
       const me = actor(read(), staffId)
       refuse(staffChangeProblem(me, null, { role: draft.role, active: true }, read()))
-      refuse(addDepartmentProblem(me, draft.team))
-      refuse(teamProblem(draft.role, draft.team))
+      refuse(addDepartmentProblem(me, draft.team, draft.role))
+      refuse(teamProblem(draft.role, addedTeam(draft.role, draft.team)))
       const person: Staff = { id: crypto.randomUUID(), ...withRole(draft), shiftStatus: 'on_shift', active: true, team: teamFor(draft.role, draft.team) }
       const state = changeStaff(staffId, null, person, 'staff_added')
       const emails = readEmails()

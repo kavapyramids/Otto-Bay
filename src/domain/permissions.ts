@@ -1,5 +1,6 @@
 import { isNewPin, isWeakPin, PIN_LENGTH, WEAK_PIN, WORK_EMAIL } from '../../supabase/functions/_shared/guard.ts'
 import { passwordProblem } from '../../supabase/functions/_shared/password.ts'
+import { MECHANIC_IN_SERVICE, SERVICE_IS_MECHANICS } from '../../supabase/functions/manage-staff/logic.ts'
 import type { JobTeam, Role, Staff, Task, Team } from './types.ts'
 
 /**
@@ -54,26 +55,28 @@ export function seenBy<T extends { staffId: string }>(entries: T[], staff: Staff
 
 const isBoss = (staff: Staff) => staff.role === 'manager' || staff.role === 'gm' || isAdmin(staff)
 
-/** The service department's sales people and team manager (Phase 36): they work the Service team's jobs. */
-const inService = (staff: Pick<Staff, 'role' | 'team'>): boolean => (staff.role === 'sales' || staff.role === 'team_manager') && staff.team === 'service'
+/** Groomers and mechanics (owner, 16 Dec 2026): the people who do jobs, at the same permission level. */
+export const isWorker = (staff: Pick<Staff, 'role'>): boolean => staff.role === 'groomer' || staff.role === 'mechanic'
 
 /**
- * Who works jobs (start, claim, finish, their own one-job lock, shift status and photos): groomers, the admin and, from
- * Phase 36, the service department. Same rule as private.works_any.
+ * Who works jobs (start, claim, finish, their own one-job lock, shift status and photos): groomers, mechanics and the
+ * admin. Same rule as private.works_any.
  */
-export const worksJobs = (staff: Pick<Staff, 'role' | 'team'>): boolean => staff.role === 'groomer' || isAdmin(staff) || inService(staff)
+export const worksJobs = (staff: Pick<Staff, 'role'>): boolean => isWorker(staff) || isAdmin(staff)
 
-/** Who takes a job in that queue: groomers the groomers' jobs, the service department the Service team's, the admin both. Same as private.works_team. */
-export const worksTeam = (staff: Pick<Staff, 'role' | 'team'>, team: JobTeam): boolean =>
-  isAdmin(staff) || (team === 'service' ? inService(staff) : staff.role === 'groomer')
+/** The role that works a queue: groomers the groomers', mechanics the mechanics' (team service). */
+export const workerRole = (team: JobTeam): Role => (team === 'service' ? 'mechanic' : 'groomer')
+
+/** Who takes a job in that queue: its workers, and the admin both. Same as private.works_team. */
+export const worksTeam = (staff: Pick<Staff, 'role'>, team: JobTeam): boolean => isAdmin(staff) || staff.role === workerRole(team)
 
 export function can(staff: Staff, action: Action): boolean {
   if (isAdmin(staff)) return true
-  const isGroomer = staff.role === 'groomer'
   if (action === 'viewReports' || action === 'reprioritise') return isBoss(staff)
   // Every role adds, moves and removes cars: "a salesperson should be able to add or move a car, just like the groomers" (Karlos, 8 Dec 2026).
   if (action === 'editCars') return true
-  return action === 'createTask' ? !isGroomer : worksJobs(staff)
+  // Groomers and mechanics don't send jobs (create_task refuses them).
+  return action === 'createTask' ? !isWorker(staff) : worksJobs(staff)
 }
 
 /** RJ's "Reset demo data", and the admin's. The demo build only: a Supabase board has no reset (Phase 24). */
@@ -106,7 +109,7 @@ export function canEdit(staff: Staff, task: Task): boolean {
  * Sold and Unavailable are set by sales and the manager roles only, never a groomer (Phase 35). Same rule as set_car_flag in the
  * database. Marking a sold car picked up is open to everyone (mark_picked_up), so it has no rule here.
  */
-export const canSetCarFlag = (staff: Pick<Staff, 'role'>): boolean => staff.role !== 'groomer'
+export const canSetCarFlag = (staff: Pick<Staff, 'role'>): boolean => !isWorker(staff)
 
 /** Anyone can cancel their own queued task; Tracy (manager) and RJ (GM) can cancel any unfinished task. */
 export function canCancel(staff: Staff, task: Task): boolean {
@@ -122,21 +125,21 @@ export const OWN_TEAM_PROBLEM = 'You can only change people in your own departme
 
 /**
  * Who may act on whom (Phase 34): the same answer as private.manages in the database. Nobody manages the admin; the GM and
- * the admin manage everyone else; a branch manager manages groomers, sales people and team managers; a department manager
- * (role team_manager) manages the groomers and sales people in their own department (Phase 36), never themselves. Anyone
- * else manages nobody.
+ * the admin manage everyone else; a branch manager manages groomers, mechanics, sales people and team managers; a
+ * department manager (role team_manager) manages the people in their own department (Phase 36: groomers and sales people
+ * in New cars and Used cars, mechanics in Service), never themselves. Anyone else manages nobody.
  */
 export function manages(me: Staff, target: Staff): boolean {
   if (target.role === 'admin') return false
   if (me.role === 'gm' || me.role === 'admin') return true
-  if (me.role === 'manager') return target.role === 'groomer' || target.role === 'sales' || target.role === 'team_manager'
-  if (me.role === 'team_manager') return (target.role === 'sales' || target.role === 'groomer') && me.team != null && target.team === me.team && target.id !== me.id
+  if (me.role === 'manager') return isWorker(target) || target.role === 'sales' || target.role === 'team_manager'
+  if (me.role === 'team_manager') return (target.role === 'sales' || isWorker(target)) && me.team != null && target.team === me.team && target.id !== me.id
   return false
 }
 
-const RANK: Record<Role, number> = { admin: 4, gm: 3, manager: 2, team_manager: 1, sales: 1, groomer: 0 }
+const RANK: Record<Role, number> = { admin: 4, gm: 3, manager: 2, team_manager: 1, sales: 1, groomer: 0, mechanic: 0 }
 
-/** 4 admin, 3 GM, 2 manager, 1 team manager and sales, 0 groomer. Same as private.rank_for in the database. */
+/** 4 admin, 3 GM, 2 manager, 1 team manager and sales, 0 groomer and mechanic. Same as private.rank_for in the database. */
 export const rankForRole = (role: Role): number => RANK[role]
 
 /**
@@ -155,36 +158,59 @@ export const canActOn = (me: Staff, target: Staff): boolean =>
 
 /**
  * The roles `me` can give, lowest first, plus the role the person already has (keeping it is no change). Never admin. A
- * department manager gives no role change, but adds a groomer or a sales person (Phase 36).
+ * department manager gives no role change, but adds the roles their department holds (Phase 36): mechanics into Service,
+ * groomers and sales people into New cars and Used cars.
  */
 export function rolesToGive(me: Staff, current?: Role): Role[] {
   const adds = me.role === 'team_manager' && current === undefined
-  return (['groomer', 'sales', 'team_manager', 'manager', 'gm'] as const).filter(
-    (r) => (isBoss(me) && outranks(me, r)) || r === current || (adds && (r === 'groomer' || r === 'sales')),
+  const held = (r: Role) => (me.team === 'service' ? r === 'mechanic' : r === 'groomer' || r === 'sales')
+  return (['groomer', 'mechanic', 'sales', 'team_manager', 'manager', 'gm'] as const).filter(
+    (r) => (isBoss(me) && outranks(me, r)) || r === current || (adds && held(r)),
   )
 }
 
-/** The roles that have a department (Phase 36): groomers, sales people and department managers. */
-const hasDepartment = (role: Role): boolean => role === 'groomer' || role === 'sales' || role === 'team_manager'
+/** The roles that have a department (Phase 36): groomers, mechanics, sales people and department managers. */
+const hasDepartment = (role: Role): boolean => isWorker({ role }) || role === 'sales' || role === 'team_manager'
+
+/** The departments a role can be in (Phase 36): a mechanic only Service; groomers and sales people New cars or Used cars. */
+export function departmentsFor(role: Role): Team[] {
+  if (role === 'mechanic') return ['service']
+  if (role === 'groomer' || role === 'sales') return ['new_cars', 'used_cars']
+  return role === 'team_manager' ? ['new_cars', 'used_cars', 'service'] : []
+}
+
 
 /**
  * Same words as private.check_team in the database (Phase 36): there is no Groomers department; a department manager needs
- * one of the three; groomers and sales people have one or none; nobody else has one.
+ * one of the three; a mechanic is always in Service, which no groomer or sales person is; groomers and sales people have
+ * one or none; nobody else has one.
  */
 export function teamProblem(role: Role, team: Team | null | undefined): string | null {
   const t = team ?? null
   if (t === 'groomers') return 'There is no Groomers department any more. Pick New cars, Used cars or Service.'
   if (role === 'team_manager' && t === null) return 'A department manager needs a department: New cars, Used cars or Service.'
+  if (role === 'mechanic' && t !== 'service') return MECHANIC_IN_SERVICE
+  if (t === 'service' && (role === 'groomer' || role === 'sales')) return SERVICE_IS_MECHANICS
   return t !== null && !hasDepartment(role) ? "That department doesn't fit their role." : null
 }
 
-/** The department a person has after a role change, as public.update_staff keeps it: groomers, sales people and department managers keep theirs. */
-export const teamAfterRoleChange = (person: Pick<Staff, 'team'>, role: Role): Team | null =>
-  hasDepartment(role) && person.team !== 'groomers' ? (person.team ?? null) : null
+/**
+ * The department a person has after a role change, as public.update_staff sets it: a mechanic goes into Service, a groomer
+ * or sales person keeps theirs unless it was Service, a department manager keeps theirs.
+ */
+export function teamAfterRoleChange(person: Pick<Staff, 'team'>, role: Role): Team | null {
+  const team = person.team === 'groomers' ? null : (person.team ?? null)
+  if (role === 'mechanic') return 'service'
+  if (role === 'team_manager') return team
+  return (role === 'groomer' || role === 'sales') && team !== 'service' ? team : null
+}
+
+/** The department someone is added into (public.add_staff): a mechanic into Service when none is picked. */
+export const addedTeam = (role: Role, team: Team | null | undefined): Team | null => (role === 'mechanic' ? (team ?? 'service') : (team ?? null))
 
 /** A department manager adds people into their own department only (public.add_staff, Phase 36). */
-export const addDepartmentProblem = (me: Staff, team: Team | null | undefined): string | null =>
-  me.role === 'team_manager' && (team ?? null) !== me.team ? 'You can only add people to your own department.' : null
+export const addDepartmentProblem = (me: Staff, team: Team | null | undefined, role?: Role): string | null =>
+  me.role === 'team_manager' && (role ? addedTeam(role, team) : (team ?? null)) !== me.team ? 'You can only add people to your own department.' : null
 
 /**
  * Putting someone in a team (public.set_staff_team): the branch manager, GM or admin only, with the Staff page's usual checks,
@@ -194,13 +220,9 @@ export function setTeamProblem(me: Staff, target: Staff, team: Team | null, stat
   if (me.role !== 'manager' && me.role !== 'gm' && me.role !== 'admin') return 'You are not allowed to do that.'
   const rule = staffChangeProblem(me, target, target, state)
   if (rule) return rule
-  if (!hasDepartment(target.role)) return 'Only groomers, sales people and department managers have a department.'
-  const fit = teamProblem(target.role, team)
-  if (fit) return fit
-  // Moving into or out of Service changes whether they work the Service queue (database review, L2).
-  const busy = state.tasks.some((t) => t.status === 'in_progress' && t.assignedTo === target.id)
-  if (busy && worksJobs(target) !== worksJobs({ ...target, team })) return `${target.name} has a job in progress. Try again once it's finished.`
-  return null
+  if (!hasDepartment(target.role)) return 'Only groomers, sales people, mechanics and department managers have a department.'
+  // Which queue someone works comes from their role alone, so a move never waits for a job in progress.
+  return teamProblem(target.role, team)
 }
 
 /**
@@ -219,9 +241,9 @@ export function staffChangeProblem(
   if (!canManageStaff(me)) return 'You are not allowed to do that.'
   if ((target && isAdmin(target)) || isAdmin(change)) return ADMIN_PROBLEM
   if (me.role === 'team_manager') {
-    // Phase 36: adds a groomer or sales person (into their own department, which addStaff checks) and looks after their
-    // own department's groomers and sales people, turning off and on included; never a role change.
-    if (target ? change.role !== target.role : change.role !== 'groomer' && change.role !== 'sales') return 'You are not allowed to do that.'
+    // Phase 36: adds a groomer, sales person or mechanic (into their own department and only the roles it holds, which
+    // addStaff checks) and looks after their own department's people, turning off and on included; never a role change.
+    if (target ? change.role !== target.role : !isWorker(change) && change.role !== 'sales') return 'You are not allowed to do that.'
     if (target && !manages(me, target)) return OWN_TEAM_PROBLEM
   }
   if ((target && target.id !== me.id && !manages(me, target)) || (me.role !== 'team_manager' && change.role !== target?.role && !outranks(me, change.role)))

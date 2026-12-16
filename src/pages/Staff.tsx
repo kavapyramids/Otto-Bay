@@ -6,7 +6,7 @@ import Drawer from '../components/Drawer.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { TempPasswordLive, type TempKind, type TempPassword } from '../data/store.ts'
 import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_MAIN } from '../components/buttons.ts'
-import { canActOn, canManageStaff, isAdmin, manages, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, teamAfterRoleChange, teamProblem, tempPasswordProblem, passwordResetProblem, unlockProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
+import { canActOn, canManageStaff, isAdmin, isWorker, manages, pinResetProblem, rolesToGive, staffChangeProblem, staffNameProblem, teamAfterRoleChange, teamProblem, tempPasswordProblem, passwordResetProblem, unlockProblem, workEmailProblem, ownWorkEmailProblem } from '../domain/permissions.ts'
 import type { Role, Staff as Person, Team } from '../domain/types.ts'
 import StatusDot from '../components/StatusDot.tsx'
 import { staffKind } from '../lib/lanes.ts'
@@ -201,8 +201,8 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
   const hasNoDepartment = person.team == null || person.team === 'groomers'
   // A manager can't set their own work email (RJ does); a general manager can, and Forgot PIN then waits 24 hours.
   const ownEmailRule = ownWorkEmailProblem(me, person.id)
-  // A groomer is "hidden"; anyone else is "turned off". Both do the same thing.
-  const off = person.role === 'groomer' ? 'Hide' : 'Turn off'
+  // A groomer or mechanic is "hidden"; anyone else is "turned off". Both do the same thing.
+  const off = isWorker(person) ? 'Hide' : 'Turn off'
   const sheetOpen = open && person.active && canActOn(me, person)
   // Turned off from another device while the sheet was open: forget it, or it would pop open when they are turned back on.
   if (open && !sheetOpen) setOpen(false)
@@ -415,7 +415,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
     </>
   )
 
-  const statusChip = !person.active ? (person.role === 'groomer' ? 'Hidden' : 'Turned off') : notSetUp ? 'Not set up' : null
+  const statusChip = !person.active ? (isWorker(person) ? 'Hidden' : 'Turned off') : notSetUp ? 'Not set up' : null
   const chipLook = notSetUp && person.active ? 'bg-soon-tint text-soon' : 'border border-line bg-surface-alt text-ink-muted'
   const tone = sheetOpen ? 'bg-brand-tint' : person.active ? '' : 'bg-surface-alt'
 
@@ -430,7 +430,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
       </div>
       <p className="col-start-1 flex flex-wrap items-center gap-x-3 text-sm text-ink-muted sm:col-start-2 sm:row-start-1">
         {roleLabel(person)}
-        {person.active && person.role === 'groomer' && <StatusDot kind={staffKind(person, state.tasks)} />}
+        {person.active && isWorker(person) && <StatusDot kind={staffKind(person, state.tasks)} />}
       </p>
       <p className="col-start-1 text-sm break-all text-ink-muted sm:col-start-3 sm:row-start-1">{email ?? (emailsReady ? 'No work email' : '')}</p>
       {canActOn(me, person) && (
@@ -533,13 +533,13 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                 {off} {person.name}?
               </p>
               <p>
-                {person.role === 'groomer'
-                  ? "They can't sign in until they're turned back on. Their history stays, and their queued jobs move to Any groomer."
+                {isWorker(person)
+                  ? `They can't sign in until they're turned back on. Their history stays, and their queued jobs move to Any ${person.role}.`
                   : "They can't sign in until they're turned back on. Their history stays."}
               </p>
               <div className="flex flex-wrap justify-end gap-2">
                 <button type="button" className={BTN} onClick={keepOn}>
-                  {person.role === 'groomer' ? 'Keep on the board' : 'Keep it on'}
+                  {isWorker(person) ? 'Keep on the board' : 'Keep it on'}
                 </button>
                 <button type="button" className={BTN_DANGER_FINAL} onClick={() => void setActive(false)} disabled={busy} autoFocus>
                   {busy ? 'Saving…' : off}
@@ -614,8 +614,8 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                     {off}
                   </button>
                   <p className="text-sm text-ink-muted">
-                    {person.role === 'groomer'
-                      ? 'Their queued jobs move to Any groomer.'
+                    {isWorker(person)
+                      ? `Their queued jobs move to Any ${person.role}.`
                       : "They can't sign in until they're turned back on."}
                   </p>
                 </div>

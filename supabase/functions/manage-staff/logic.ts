@@ -9,7 +9,7 @@ import { serverPasswordProblem } from '../_shared/common-passwords.ts'
 import { readPassword } from '../_shared/password.ts'
 import { CODE_SHAPE, CODE_WRONG } from '../_shared/codes.ts'
 
-export type Role = 'groomer' | 'sales' | 'team_manager' | 'manager' | 'gm'
+export type Role = 'groomer' | 'mechanic' | 'sales' | 'team_manager' | 'manager' | 'gm'
 
 /** The teams a person can be added to: groomers are filled in by the database, so the request never carries that one. */
 export type Team = 'new_cars' | 'used_cars' | 'service'
@@ -26,7 +26,7 @@ export const RESET_CHANGED = 'Reset password has changed. Reload the page, then 
  * then carries canReplace, so the Staff page can offer Make a new temporary password.
  */
 export const TEMP_LIVE_HINT = 'temp_password_live'
-const ROLES: readonly string[] = ['groomer', 'sales', 'team_manager', 'manager', 'gm']
+const ROLES: readonly string[] = ['groomer', 'mechanic', 'sales', 'team_manager', 'manager', 'gm']
 
 /**
  * A request as read. Whose password or PIN and which session are never in it: those come from the caller's own token
@@ -60,17 +60,26 @@ export const canManageStaff = (role: string | undefined): boolean => role === 'm
 /** The database's own words (private.deny, public.add_staff), so the reply reads the same whichever refuses first. */
 export const NOT_ALLOWED = 'You are not allowed to do that.'
 export const OWN_DEPARTMENT_ONLY = 'You can only add people to your own department.'
+/** private.check_team's words (owner, 16 Dec 2026): Service holds only mechanics and its department manager. */
+export const MECHANIC_IN_SERVICE = 'A mechanic is always in the Service department.'
+export const SERVICE_IS_MECHANICS = 'The Service department is for mechanics and its department manager.'
 
 /**
  * Add's check before any Auth login is made (Phase 36), with the caller's row as the database holds it: an active
- * manager of some kind, and a department manager adds only a groomer or sales person into their own department
- * (public.add_staff and private.check_staff_change refuse the same, and run again after). Null when it may go ahead.
+ * manager of some kind; a department manager adds only a groomer, sales person or mechanic into their own department;
+ * a mechanic goes into Service (the department when none is picked) and no groomer or sales person does. Same order and
+ * words as public.add_staff, private.check_staff_change and private.check_team, which run again after. Null when it may
+ * go ahead.
  */
 export function addRefusal(me: { role: string; active: boolean; team: string | null } | undefined, role: Role, team: Team | null): string | null {
   if (!me?.active || !canManageStaff(me.role)) return NOT_ALLOWED
-  if (me.role !== 'team_manager') return null
-  if (role !== 'groomer' && role !== 'sales') return NOT_ALLOWED
-  return team === me.team ? null : OWN_DEPARTMENT_ONLY
+  const into = role === 'mechanic' ? (team ?? 'service') : team
+  if (me.role === 'team_manager') {
+    if (role !== 'groomer' && role !== 'sales' && role !== 'mechanic') return NOT_ALLOWED
+    if (into !== me.team) return OWN_DEPARTMENT_ONLY
+  }
+  if (role === 'mechanic' && into !== 'service') return MECHANIC_IN_SERVICE
+  return into === 'service' && (role === 'groomer' || role === 'sales') ? SERVICE_IS_MECHANICS : null
 }
 
 /** An admin login is never added, reset or turned off from the app: only by KP, with scripts/create-admin.mjs. */

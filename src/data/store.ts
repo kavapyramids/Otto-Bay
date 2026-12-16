@@ -122,8 +122,8 @@ export interface LogEntry {
 export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_moved', 'car_removed', 'car_flag', 'car_picked_up', 'car_registered']
 
 /**
- * `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor); a Service team job (team
- * 'service') has none. The Phase 36 fields (JobChanges) are checked and cleaned by the database and cleanJobFields.
+ * `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor); for the mechanics' queue (team
+ * 'service'), a mechanic's id or null for Any mechanic. The Phase 36 fields (JobChanges) are checked and cleaned by the database and cleanJobFields.
  */
 export interface TaskDraft extends Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'>, JobChanges {
   /** The booked yard day, 'YYYY-MM-DD' (Phase 14), or null for ready now. */

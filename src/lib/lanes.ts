@@ -1,15 +1,12 @@
-import { worksTeam } from '../domain/permissions.ts'
 import { forGroomers, queueOrder } from '../domain/queue.ts'
 import type { Staff, Task } from '../domain/types.ts'
 
-/** One column of the office board: a groomer, the shared Any groomer list, or the Service team's one queue. */
+/** One column of the office board: a groomer or mechanic, or a shared list (Any groomer, Any mechanic). */
 export interface Lane {
-  /** The groomer's staff id, or null for Any groomer and for the Service team. */
+  /** The person's staff id, or null for Any groomer and Any mechanic. */
   id: string | null
-  /** 'service' for the Service team's lane (Phase 36); missing for the groomers' lanes. */
+  /** 'service' for the Any mechanic lane (owner, 16 Dec 2026); missing for every other lane. */
   team?: 'service'
-  /** The Service team's lane: the first names of the people on a job now. */
-  onJobs?: string[]
   name: string
   kind: 'busy' | 'free' | 'break' | 'off' | 'any'
   /** Jobs in progress. */
@@ -48,47 +45,36 @@ export const daySegments = ({ done, onTheGo, waiting }: LaneDay): ('done' | 'on_
 
 /** One line under the name, the day bar in words: "3 done, 1 on the go, 1 waiting", leaving out what is zero. */
 export function laneLine(lane: Lane, day: LaneDay): string {
-  if (lane.team) {
-    const on = lane.onJobs ?? []
-    const who = on.length ? `${on.length === 1 ? on[0] : `${on.slice(0, -1).join(', ')} and ${on[on.length - 1]}`} ${on.length === 1 ? 'is' : 'are'} on ${on.length === 1 ? 'a job' : 'jobs'}.` : ''
-    const waiting = day.waiting ? `${day.waiting} waiting.` : ''
-    return [who, waiting].filter(Boolean).join(' ') || 'Nothing waiting for the Service team.'
-  }
-  if (lane.kind === 'any') return day.waiting ? `${day.waiting} waiting. The first free groomer takes it.` : 'Nothing waiting for any groomer.'
+  const who = lane.team ? 'mechanic' : 'groomer'
+  if (lane.kind === 'any') return day.waiting ? `${day.waiting} waiting. The first free ${who} takes it.` : `Nothing waiting for any ${who}.`
   const parts = [day.done && `${day.done} done`, day.onTheGo && `${day.onTheGo} on the go`, day.waiting && `${day.waiting} waiting`].filter(Boolean)
   return parts.length ? parts.join(', ') : 'Nothing yet today'
 }
 
 /**
- * The office board's columns (queued jobs booked for a later day are left out until their day): every active groomer who isn't Off, a groomer who is Off (or hidden) only while they
- * still hold a job, then Any groomer last. A job in progress for someone Off therefore never disappears.
+ * The office board's columns (queued jobs booked for a later day are left out until their day): every active groomer who
+ * isn't Off, then Any groomer; then the same for mechanics and Any mechanic (left out while there is no mechanic and no
+ * job for one). Someone Off (or hidden) shows only while they still hold a job, so a job in progress never disappears.
  */
 export function boardLanes(staff: Staff[], tasks: Task[], now: Date = new Date()): Lane[] {
   const queued = queueOrder(tasks, staff, now)
   const current = (id: string | null) => tasks.filter((t) => t.status === 'in_progress' && t.assignedTo === id)
-  const people = staff
-    .filter((s) => s.role === 'groomer')
-    .flatMap((s): Lane[] => {
-      const going = current(s.id)
-      const mine = queued.filter((t) => t.assignedTo === s.id)
-      const here = s.active && s.shiftStatus !== 'off'
-      if (!here && !going.length && !mine.length) return []
-      const kind = personKind(s, going.length > 0)
-      return [{ id: s.id, name: s.name, kind, current: going, queued: mine }]
-    })
-  const any: Lane = { id: null, name: 'Any groomer', kind: 'any', current: current(null), queued: queued.filter((t) => t.assignedTo === null && forGroomers(t)) }
-  return [...people, any, ...serviceLane(staff, tasks, queued)]
-}
-
-/** The Service team's lane (Phase 36): one queue for the whole department, Now for each person on one of its jobs. Left out while the department has nobody and no job. */
-function serviceLane(staff: Staff[], tasks: Task[], queued: Task[]): Lane[] {
-  const current = tasks.filter((t) => t.status === 'in_progress' && t.team === 'service')
-  const waiting = queued.filter((t) => t.team === 'service' && t.assignedTo === null)
-  const crew = staff.filter((s) => s.active && worksTeam(s, 'service') && s.role !== 'admin')
-  if (!crew.length && !current.length && !waiting.length) return []
-  const kind = current.length ? 'busy' : crew.some((s) => s.shiftStatus === 'on_shift') ? 'free' : 'off'
-  const onJobs = current.map((t) => staff.find((s) => s.id === t.assignedTo)?.name ?? '').filter(Boolean)
-  return [{ id: null, team: 'service', name: 'Service team', kind, current, queued: waiting, onJobs }]
+  const people = (role: Staff['role']) =>
+    staff
+      .filter((s) => s.role === role)
+      .flatMap((s): Lane[] => {
+        const going = current(s.id)
+        const mine = queued.filter((t) => t.assignedTo === s.id)
+        const here = s.active && s.shiftStatus !== 'off'
+        if (!here && !going.length && !mine.length) return []
+        return [{ id: s.id, name: s.name, kind: personKind(s, going.length > 0), current: going, queued: mine }]
+      })
+  const shared = (service: boolean) => queued.filter((t) => t.assignedTo === null && forGroomers(t) !== service)
+  const any: Lane = { id: null, name: 'Any groomer', kind: 'any', current: [], queued: shared(false) }
+  const mechanics = people('mechanic')
+  const anyMechanic: Lane = { id: null, team: 'service', name: 'Any mechanic', kind: 'any', current: [], queued: shared(true) }
+  const service = mechanics.length || anyMechanic.queued.length ? [...mechanics, anyMechanic] : []
+  return [...people('groomer'), any, ...service]
 }
 
 /** The dot colour and word colour for each status. Busy is red by the owner's decision, always with its word (brand guide). */

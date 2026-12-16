@@ -1,7 +1,7 @@
 import { CalendarDays, Car, ChartColumn, ChevronDown, LayoutDashboard, ListChecks, LogOut, Map, Search, SlidersHorizontal, User, Users, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { can, canManageStaff, isAdmin, worksJobs } from '../domain/permissions.ts'
+import { can, canManageStaff, isAdmin, isWorker, worksJobs } from '../domain/permissions.ts'
 import type { ShiftStatus, Staff } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
 import { NewReplyDot } from './FeedbackMenuBits.tsx'
@@ -30,10 +30,10 @@ function tabsFor(me: Staff): Tab[] {
   const reports: Tab = ['/reports', 'Reports', ChartColumn]
   const staff: Tab = ['/staff', 'Staff', Users]
   // Always this order: Office, My jobs, Map, Cars, Calendar, Reports, Staff. The admin sees all; a groomer has My jobs
-  // instead of Office and no Reports or Staff.
+  // instead of Office and no Reports or Staff, and so does a mechanic (owner, 16 Dec 2026).
   if (isAdmin(me)) return [office, jobs, map, cars, calendar, reports, staff]
-  if (me.role === 'groomer') return [jobs, map, cars, calendar]
-  // The Service department works jobs too (the Service team's queue), so it has My jobs after Office.
+  if (isWorker(me)) return [jobs, map, cars, calendar]
+  // Anyone else who works jobs (none today but the admin) has My jobs after Office.
   const tabs: Tab[] = worksJobs(me) ? [office, jobs, map, cars, calendar] : [office, map, cars, calendar]
   if (can(me, 'viewReports')) tabs.push(reports)
   if (canManageStaff(me)) tabs.push(staff)
@@ -110,7 +110,7 @@ function AccountMenu({ me }: { me: Staff }) {
   const { authKind, signOut, act, state } = useApp()
   const [open, setOpen] = useState(false)
   const button = useRef<HTMLButtonElement>(null)
-  const isGroomer = me.role === 'groomer'
+  const isGroomer = isWorker(me)
   const { unseen } = useFeedbackSignals(me)
   const close = () => setOpen(false)
   const wrapper = useRef<HTMLDivElement>(null)

@@ -32,8 +32,8 @@ export interface HistoryRow {
   flagged: boolean
   details: string
   note: string | null
-  /** What the job carried (Phase 36), for the lines under the title: its queue, the sender's department, the tank, the work and the move. */
-  job?: Pick<Task, 'team' | 'senderTeam' | 'fuel' | 'work' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>
+  /** What the job carried (Phase 36), for the lines under the title: its queue, the sender's department, the tank and the move. */
+  job?: Pick<Task, 'team' | 'senderTeam' | 'fuel' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>
   /** A finished Move car: where each car went, as the car_moved log says it ("Moorhouse, row 2, bay 4"), the car and then the one brought back. */
   moved?: string[]
 }
@@ -146,7 +146,7 @@ export function historyRows(tasks: Task[], log: LogEntry[], fullLog: LogEntry[] 
       flagged: t.flagged,
       details: t.details,
       note: t.finishNote,
-      job: { team: t.team ?? 'groomers', senderTeam: t.senderTeam ?? null, fuel: t.fuel, work: t.work, moveToYard: t.moveToYard, moveToPlace: t.moveToPlace, backRego: t.backRego, backToYard: t.backToYard, backToPlace: t.backToPlace },
+      job: { team: t.team ?? 'groomers', senderTeam: t.senderTeam ?? null, fuel: t.fuel, moveToYard: t.moveToYard, moveToPlace: t.moveToPlace, backRego: t.backRego, backToYard: t.backToYard, backToPlace: t.backToPlace },
       moved: t.type === 'Move car' && t.status === 'done' ? movedWords(t, log) : undefined,
     }))
   const selfSorted = log
@@ -179,14 +179,13 @@ export const doerWord = (type: TaskType | null): string => (type === 'Move car' 
 /** A retired job type: its rows keep their old name and a small "Old job type" chip. */
 export const isOldType = (type: TaskType | null): boolean => (OLD_TASK_TYPES as readonly string[]).includes(type ?? '')
 
-/** The sentence lines under a history row's title: the tank, what needed work, where a Move car went and what was brought back. */
+/** The sentence lines under a history row's title: the tank, where a Move car went and what was brought back (a Service job's Job details are its details). */
 export function historyLines(r: HistoryRow, yards: Yard[]): string[] {
   const j = r.job
   if (!r.type || !j) return []
   const done = r.kind === 'done'
   const tank = (fuel: Fuel | null | undefined) => (done && fuel ? [`Tank filled, ${fuel}.`] : [])
   if (r.type === 'Fill tank' || r.type === 'Groom car') return tank(j.fuel)
-  if (r.type === 'Service') return j.work ? [j.work] : []
   if (r.type !== 'Move car') return []
   const [first, second] = r.moved ?? []
   if (done && first) return [`To ${first}.${r.job?.backRego && second ? ` Brought ${j.backRego} back to ${second}.` : ''}`]

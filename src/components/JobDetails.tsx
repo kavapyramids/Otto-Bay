@@ -34,7 +34,7 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
   const when = (iso: string) => format(new TZDate(iso, YARD_TZ), isSameDay(new Date(iso), now) ? 'h:mm aaa' : 'EEE d MMM, h:mm aaa')
   const finished = task.status === 'done' || task.status === 'cancelled'
   const timed = timedLabel(task, now)
-  const forName = name(task.assignedTo, task.team === 'service' ? 'Service team' : 'Any groomer')
+  const forName = name(task.assignedTo, task.team === 'service' ? 'Any mechanic' : 'Any groomer')
   // A job booked for a later day (opened from the Calendar) isn't waiting yet: its chip says the day, and there is no clock.
   const booked = task.status === 'queued' && task.scheduledFor !== null && isBooked(task, now)
 
@@ -97,11 +97,6 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
       )}
 
       {task.details && <p>{task.details}</p>}
-      {task.work && (
-        <p>
-          <span className="font-semibold">What needs work:</span> {task.work}
-        </p>
-      )}
 
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
         {rows.map(([label, value]) => (

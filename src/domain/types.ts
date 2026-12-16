@@ -1,7 +1,7 @@
 /** Shared shapes for the task rules and the data layer (plan section 4, "Data"). Times are ISO strings so they survive localStorage and Postgres. */
 
 /** 'admin' is KP Enterprise's own login (Phase 13): made only from the database, never from the Staff page. */
-export type Role = 'groomer' | 'sales' | 'team_manager' | 'manager' | 'gm' | 'admin'
+export type Role = 'groomer' | 'mechanic' | 'sales' | 'team_manager' | 'manager' | 'gm' | 'admin'
 
 /** The four teams (Phase 34). Only the groomers' team is automatic; a sales person may have none yet. */
 export type Team = 'new_cars' | 'used_cars' | 'service' | 'groomers'
@@ -13,9 +13,9 @@ export interface Staff {
   id: string
   name: string
   role: Role
-  /** 4 admin, 3 GM, 2 manager, 1 sales, 0 groomer. Used to break priority ties. */
+  /** 4 admin, 3 GM, 2 manager, 1 sales and department manager, 0 groomer and mechanic. Used to break priority ties. */
   rank: number
-  /** Each groomer sets their own; everyone else stays 'on_shift'. */
+  /** Each groomer and mechanic sets their own; everyone else stays 'on_shift'. */
   shiftStatus: ShiftStatus
   /** Off: they can't sign in, and their history stays (Phase 7). */
   active: boolean
@@ -35,7 +35,10 @@ export const ALL_TASK_TYPES = [...TASK_TYPES, ...OLD_TASK_TYPES] as const
 export type TaskType = (typeof ALL_TASK_TYPES)[number]
 export type SendableType = (typeof TASK_TYPES)[number]
 
-/** The queue a job is in (Phase 36): the groomers', or the Service team's (one queue, no name on a job while it waits). */
+/**
+ * The queue a job is in (Phase 36): the groomers', or 'service', the mechanics' (owner, 16 Dec 2026). Each has its Any
+ * (Any groomer, Any mechanic) and its named people. Service jobs are the mechanics', Groom jobs the groomers'.
+ */
 export type JobTeam = 'groomers' | 'service'
 /** A tank level: what a Fill tank job (or a Groom job's "Fill the tank too") asks for, and on a finished job what it got. */
 export type Fuel = 'half' | 'full'
@@ -72,8 +75,6 @@ export interface Task {
   team?: JobTeam
   /** Fill tank (required) or Groom ("Fill the tank too"); once done, what the tank was filled to. */
   fuel?: Fuel | null
-  /** Service: what needs work (up to 200). */
-  work?: string | null
   /** Move car: a yard's id, or another place as typed (one of the two). */
   moveToYard?: string | null
   moveToPlace?: string | null

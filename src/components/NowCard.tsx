@@ -69,11 +69,6 @@ export default function NowCard({ task, headingId, children }: { task: Task; hea
           )}
         </p>
       )}
-      {task.work && (
-        <p>
-          <span className="font-semibold">What needs work:</span> {task.work}
-        </p>
-      )}
       <ul className="grid gap-1">
         {jobLines(task, state.yards).map((line) => (
           <li key={line}>{line}</li>

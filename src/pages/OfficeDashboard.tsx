@@ -113,7 +113,7 @@ export default function OfficeDashboard() {
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
   const flaggedToday = flagged.some((t) => Date.parse(t.finishedAt!) >= yardMidnight(now).getTime())
-  const groomers = state.staff.filter((s) => s.role === 'groomer' && s.active)
+  const workerOf = (t: Task) => (t.team === 'service' ? 'mechanic' : 'groomer')
   const nameOf = (id: string | null) => staffName(state.staff, id, 'Any groomer', me)
   const clock = (iso: string) => format(new TZDate(iso, YARD_TZ), 'h:mm aaa')
 
@@ -150,7 +150,7 @@ export default function OfficeDashboard() {
         const first = place === 0 ? (busy ? `It's next in ${name}'s queue.` : "It's up now.") : `It's number ${place + 1} in ${name}'s queue.`
         return `Sent to ${name}. ${first}`
       })
-      say(booked ?? msg ?? (draft.team === 'service' ? 'Sent to the Service team. Anyone on the team can take it.' : 'Sent to Any groomer. Any groomer can take it.'))
+      say(booked ?? msg ?? (draft.team === 'service' ? 'Sent to Any mechanic. Any mechanic can take it.' : 'Sent to Any groomer. Any groomer can take it.'))
     }
     setPanel(null)
     return true
@@ -240,31 +240,33 @@ export default function OfficeDashboard() {
             <button
               type="button"
               className={BTN_44}
-              onClick={() => setAsking({ id: t.id, text: `Put ${jobName(t)} back in ${t.team === 'service' ? "the Service team's" : `${nameOf(t.assignedTo)}'s`} queue?`, yes: 'Put back in queue', go: () => release(t, t.team === 'service' ? null : t.assignedTo, `Put ${jobName(t)} back in the queue.`) })}
+              onClick={() => setAsking({ id: t.id, text: `Put ${jobName(t)} back in ${nameOf(t.assignedTo)}'s queue?`, yes: 'Put back in queue', go: () => release(t, t.assignedTo, `Put ${jobName(t)} back in the queue.`) })}
             >
               Put back in queue
             </button>
-            {t.team !== 'service' && <select
-              aria-label={`Give ${jobName(t)} to another groomer`}
+            {/* The job stays in its queue: a mechanics' job goes to another mechanic or Any mechanic (owner, 16 Dec 2026). */}
+            <select
+              aria-label={`Give ${jobName(t)} to another ${workerOf(t)}`}
               value=""
               onChange={(e) => {
                 const to = e.target.value === 'any' ? null : e.target.value
-                setAsking({ id: t.id, text: `Give ${jobName(t)} to ${nameOf(to)}?`, yes: `Give to ${nameOf(to)}`, go: () => release(t, to, `Gave ${jobName(t)} to ${nameOf(to)}.`) })
+                const toName = to ? nameOf(to) : `Any ${workerOf(t)}`
+                setAsking({ id: t.id, text: `Give ${jobName(t)} to ${toName}?`, yes: `Give to ${toName}`, go: () => release(t, to, `Gave ${jobName(t)} to ${toName}.`) })
               }}
               className="min-h-11 w-auto max-w-full"
             >
               <option value="" disabled>
-                Give to another groomer
+                Give to another {workerOf(t)}
               </option>
-              {groomers
-                .filter((g) => g.id !== t.assignedTo)
+              {state.staff
+                .filter((g) => g.role === workerOf(t) && g.active && g.id !== t.assignedTo)
                 .map((g) => (
                   <option key={g.id} value={g.id}>
                     {g.name}
                   </option>
                 ))}
-              <option value="any">Any groomer</option>
-            </select>}
+              <option value="any">Any {workerOf(t)}</option>
+            </select>
           </>
         )}
       </>
@@ -466,7 +468,7 @@ function CardGrid({ tasks, onOpen }: { tasks: Task[]; onOpen: (t: Task) => (e: M
   )
 }
 
-/** "Cars that need service" under the board: every car on Needs service, what needs work, where it is and whether a Service job is waiting for it. */
+/** "Cars that need service" under the board: every car on Needs service, its Service job's details, where it is and whether a Service job is waiting for it. */
 function ServiceCars({ rows, columns, person, onSend }: { rows: ReturnType<typeof carsNeedingService>; columns: boolean; person: string; onSend?: (rego: string) => void }) {
   const { state } = useApp()
   if (!rows.length) return null
@@ -477,9 +479,9 @@ function ServiceCars({ rows, columns, person, onSend }: { rows: ReturnType<typeo
           <li key={car.rego} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-line bg-surface px-3 py-2">
             <PlateText car={car} />
             <span className="grid min-w-0 flex-1 text-sm">
-              <span className="font-semibold">{job?.work ?? `${car.colour} ${car.make}`}</span>
+              <span className="font-semibold">{job?.details || `${car.colour} ${car.make}`}</span>
               <span className="text-ink-muted">
-                {carPlace(car, state.yards, state.slots)}. {job ? 'Service job waiting for the Service team.' : 'No open job yet.'}
+                {carPlace(car, state.yards, state.slots)}. {job ? 'Service job waiting for the mechanics.' : 'No open job yet.'}
               </span>
             </span>
             {!job && onSend && (
