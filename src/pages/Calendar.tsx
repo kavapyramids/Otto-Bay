@@ -24,7 +24,7 @@ import { useApp } from '../state.tsx'
 /**
  * A booked job as a small card: rego, what, the time (a Start by or Done by label over the time when it sits on the hours), who it's for. Pickup times only, no customer names.
  * The whole card is one button (Phase 32, as the Office cards) that opens the job's pop-up, where Edit and Cancel job are for whoever may use them.
- * The rego plate sits above the button and still opens the car on the Map.
+ * The rego plate sits above the button and opens the car's panel over the page.
  */
 function CalendarJob({ task, when, onOpen }: { task: Task; when: TimedJob | null; onOpen: (e: MouseEvent<HTMLButtonElement>) => void }) {
   const { state, me } = useApp()
