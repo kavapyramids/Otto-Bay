@@ -2,24 +2,22 @@ import { format } from 'date-fns'
 import { useState, type FormEvent } from 'react'
 import type { TaskDraft } from '../data/store.ts'
 import type { LockChoice } from '../domain/queue.ts'
-import { PICK_FUEL, sendEffect } from '../domain/jobs.ts'
+import { PICK_FUEL, SAY_JOB_DETAILS, sendEffect } from '../domain/jobs.ts'
 import type { Car, Fuel, Priority, Staff, Task, TaskType, Yard } from '../domain/types.ts'
+import { ANY_MECHANIC, forGroups, movedWords, settleFor, type ForChoice } from '../domain/forList.ts'
 import { boardLanes, staffKind } from '../lib/lanes.ts'
 import StatusDot from './StatusDot.tsx'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { bookedDayProblem, lastBookableDay } from '../domain/calendar.ts'
 import { nextAt, yardAt, yardClock } from '../lib/time.ts'
 import { BTN, BTN_MAIN, BTN_QUIET } from './buttons.ts'
-import { Clock, Wrench } from 'lucide-react'
+import { Clock } from 'lucide-react'
 import CarField, { EffectLine } from './CarField.tsx'
 import JobTypeButtons from './JobTypeButtons.tsx'
 import MoveCarFields, { OTHER, type MoveFieldsState } from './MoveCarFields.tsx'
 import PriorityButtons from './PriorityButtons.tsx'
 import { segment } from './buttons.ts'
 import { tidyRego } from '../lib/search.ts'
-
-/** The For choice Any mechanic: the mechanics' shared queue (team 'service', no name on the job). */
-const ANY_MECHANIC = 'any-mechanic'
 
 interface TaskFormProps {
   /** The question to ask before sending to the picked groomer (see lockQuestion), or null to send straight away. */
@@ -151,6 +149,20 @@ function FuelButtons({ label, value, onPick, problem }: { label: string; value: 
   )
 }
 
+/** One row of the For list: the name, and a person's status word and waiting count (a shared queue says who takes it). */
+function ForRadio({ option: o, checked, onPick, tasks, waiting }: { option: ForChoice; checked: boolean; onPick: (id: string | null) => void; tasks: Task[]; waiting: number }) {
+  return (
+    <label className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm border border-line bg-surface px-3 has-checked:border-2 has-checked:border-brand has-checked:bg-brand-tint has-checked:px-[11px] has-focus-visible:outline-2 has-focus-visible:outline-brand-text">
+      <input type="radio" name="for" value={o.id ?? ''} checked={checked} onChange={() => onPick(o.id)} className="size-[18px] shrink-0 accent-brand" />
+      <span className="whitespace-nowrap">{o.name}</span>
+      <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 text-right text-[13px] text-ink-muted">
+        {/* The word and the count are one text run, so a wrapped line never starts with a comma and a screen reader hears "Busy, 2 waiting". */}
+        {o.person ? <StatusDot kind={staffKind(o.person, tasks)} className="text-[13px]">{waiting > 0 ? `, ${waiting} waiting` : undefined}</StatusDot> : `First free ${o.side === 'groomers' ? 'groomer' : 'mechanic'} takes it`}
+      </span>
+    </label>
+  )
+}
+
 /** The office's Send a job form: a new job (asking `ask` first when there is one), or edit mode for a queued job. */
 export default function TaskForm(props: TaskFormProps) {
   // A sent job starts the form again from empty: a fresh mount is the whole reset.
@@ -183,32 +195,19 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
   const future = day > today && !problem
   const dayWords = future ? format(new Date(`${day}T00:00:00`), 'EEEE d MMMM') : ''
   const type = editing?.type ?? job.type
-  // Any groomer and each active groomer (status word and how many wait for them), then Any mechanic and each mechanic.
-  // Groom jobs go only to groomers and Service jobs only to mechanics (owner, 16 Dec 2026); the rest to either side.
+  // Groomers and Mechanics, each with its shared queue first (owner, 16 Dec 2026), only the sides this job type allows.
   const lanes = boardLanes(staff, tasks)
-  const side = (role: 'groomer' | 'mechanic', any: string | null, anyName: string, status: string) => [
-    { id: any, name: anyName, kind: null, waiting: 0, status, mechanics: role === 'mechanic' },
-    ...staff
-      .filter((s) => s.role === role && s.active)
-      .map((s) => {
-        // Someone Off shift who holds nothing has no board column, so the waiting count is 0.
-        const waiting = lanes.find((l) => l.id === s.id)?.queued.length ?? 0
-        return { id: s.id as string | null, name: s.name, kind: staffKind(s, tasks), waiting, status: '', mechanics: role === 'mechanic' }
-      }),
-  ]
-  const options = [
-    ...(type === 'Service' ? [] : side('groomer', null, 'Any groomer', 'First free groomer takes it')),
-    ...(type === 'Groom car' ? [] : side('mechanic', ANY_MECHANIC, 'Any mechanic', 'First free mechanic takes it')),
-  ]
-  // A pick the job type no longer allows falls back to the first choice (Any groomer, or Any mechanic for Service).
-  const picked = options.find((o) => o.id === forId) ?? options[0]
+  const groups = forGroups(type, staff)
+  const { pick: picked, moved } = settleFor(groups, forId)
   const ask = askFor(picked.id, future ? day : null)
   // Pick Half or Full is shown beside the Half and Full buttons, not down by Send.
   const fuelProblem = error === PICK_FUEL && !job.fuel ? error : null
+  // Say what needs doing is shown beside the Job details box too.
+  const detailsProblem = error === SAY_JOB_DETAILS && !details.trim() ? error : null
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
   const car = cars.find((c) => c.rego === tidyRego(rego))
   const setJobPart = (part: Partial<JobState>) => setJob((j) => ({ ...j, ...part }))
-  const entered = (): Entered => ({ job, rego, details, priority, day, kind, time, forId: picked.id, mechanics: picked.mechanics })
+  const entered = (): Entered => ({ job, rego, details, priority, day, kind, time, forId: picked.id, mechanics: picked.side === 'mechanics' })
 
   async function send(choice?: LockChoice) {
     await onSubmit(readDraft(entered(), editing), choice)
@@ -228,22 +227,20 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
         {editing ? 'Change this job' : 'Send a job'}
       </h2>
       <div className="grid gap-4">
-        <fieldset role="radiogroup" className="grid gap-1.5">
+        <fieldset role="radiogroup" className="grid gap-3">
           <legend className="label mb-1">For</legend>
-          {options.map((o) => (
-            <label
-              key={o.id ?? 'any'}
-              className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-sm border border-line bg-surface px-3 has-checked:border-2 has-checked:border-brand has-checked:bg-brand-tint has-checked:px-[11px] has-focus-visible:outline-2 has-focus-visible:outline-brand-text"
-            >
-              <input type="radio" name="for" value={o.id ?? ''} checked={picked.id === o.id} onChange={() => setForId(o.id)} className="size-[18px] shrink-0 accent-brand" />
-              <span className="whitespace-nowrap">{o.name}</span>
-              <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 text-right text-[13px] text-ink-muted">
-                {/* The word and the count are one text run, so a wrapped line never starts with a comma and a screen reader hears "Busy, 2 waiting". */}
-                {o.kind ? <StatusDot kind={o.kind} className="text-[13px]">{o.waiting > 0 ? `, ${o.waiting} waiting` : undefined}</StatusDot> : o.status}
-                {o.id === ANY_MECHANIC && <Wrench className="size-4" aria-hidden />}
-              </span>
-            </label>
+          {groups.map((g) => (
+            <div key={g.side} className="grid gap-1.5">
+              <h3 className="font-display text-base font-semibold">{g.title}</h3>
+              {g.choices.map((o) => (
+                <ForRadio key={o.id ?? 'any'} option={o} checked={picked.id === o.id} onPick={setForId} tasks={tasks} waiting={lanes.find((l) => l.id === o.id && o.person)?.queued.length ?? 0} />
+              ))}
+            </div>
           ))}
+          {/* Always on the page, so a screen reader hears the line when it appears. */}
+          <p aria-live="polite" className="text-sm text-ink-muted empty:hidden">
+            {moved && !editing ? movedWords(type, picked) : null}
+          </p>
         </fieldset>
         <div className="grid gap-1">
           <span className="label">Job</span>
@@ -269,7 +266,12 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
         {type === 'Service' && (
           <label className="grid gap-1">
             <span className="label">Job details</span>
-            <textarea value={details} maxLength={200} rows={3} required placeholder="e.g. check engine light is on" onChange={(e) => setDetails(e.target.value)} />
+            <textarea value={details} maxLength={200} rows={3} required placeholder="e.g. check engine light is on" aria-invalid={detailsProblem ? true : undefined} onChange={(e) => setDetails(e.target.value)} />
+            {detailsProblem && (
+              <span role="alert" className="text-sm text-alert">
+                {detailsProblem}
+              </span>
+            )}
           </label>
         )}
         {type === 'Move car' && <MoveCarFields id="move" state={job.move} onChange={(move) => setJobPart({ move })} car={car} cars={cars} yards={yards} />}
@@ -329,7 +331,7 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
         )}
       </div>
 
-      {error && error !== PICK_FUEL && (
+      {error && error !== PICK_FUEL && !detailsProblem && (
         <p role="alert" className="text-sm text-alert">
           {error}
         </p>

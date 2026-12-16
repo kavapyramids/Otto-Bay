@@ -387,6 +387,29 @@ describe('TaskForm job types (Phase 36)', () => {
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Groom car', team: 'groomers', assignedTo: null }), undefined)
   })
 
+  it('groups the For list under Groomers and Mechanics headings, and says so when a job type moves the choice', async () => {
+    const { user } = sendable()
+    await user.click(job('Other'))
+    const list = screen.getByRole('radiogroup', { name: 'For' })
+    expect(within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Groomers', 'Mechanics'])
+    await user.click(screen.getByRole('radio', { name: /^Kiz/ }))
+    expect(list.textContent).not.toContain('so this is now')
+    await user.click(job('Groom'))
+    expect(within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Groomers'])
+    expect(list.textContent).toContain('Groom jobs are for groomers, so this is now Any groomer.')
+    await user.click(job('Service'))
+    expect(within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Mechanics'])
+    expect((screen.getByRole('radio', { name: /^Any mechanic/ }) as HTMLInputElement).checked).toBe(true)
+  })
+
+  it('shows the refusal for empty Job details beside the box', async () => {
+    render(<TaskForm askFor={() => null} {...common} yards={YARDS} assignedTo={null} onSubmit={async () => true} error="Say what needs doing in Job details." />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Service' }))
+    const box = screen.getByLabelText('Job details')
+    expect(box.closest('label')?.textContent).toContain('Say what needs doing in Job details.')
+    expect(screen.getAllByText('Say what needs doing in Job details.')).toHaveLength(1)
+  })
+
   it('Move car sends the yard, or Another place with its words, and an optional car to bring back', async () => {
     const { onSubmit, user } = sendable()
     await user.click(job('Move car'))
