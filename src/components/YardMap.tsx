@@ -92,6 +92,7 @@ export default function YardMap({ only = null, marked, children }: YardMapProps)
       <span className="max-sm:hidden">Edit layout</span>
     </Link>
   )
+  // Always there, so opening a pop-up never changes the map's height (the map's fit is measured from its box).
   const hint = <p className="text-sm text-ink-muted">Tap a bay to add, move or remove a car.</p>
 
   return (
@@ -127,7 +128,7 @@ export default function YardMap({ only = null, marked, children }: YardMapProps)
               <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} only={only} marked={marked} />
             </div>
           )}
-          {!selected && hint}
+          {hint}
         </div>
         {children}
       </div>

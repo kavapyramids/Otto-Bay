@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { switchPerson } from './helpers.ts'
+import { closePopup, switchPerson } from './helpers.ts'
 
 /** Phase 37: the Map page's glance, status buttons, search and location panels (demo mode). */
 
@@ -58,7 +58,7 @@ test('phone: map, then the status strip with All cars first, then search, then f
   // Edit layout is a pencil alone, still named.
   const edit = page.getByRole('link', { name: 'Edit layout' })
   await expect(edit).toBeVisible()
-  await expect(edit).toHaveText('')
+  await expect(edit.getByText('Edit layout')).toBeHidden()
 })
 
 test('iPad portrait: panels are open, the strip wraps with All cars last, and nothing scrolls sideways', async ({ page, isMobile }) => {
@@ -100,7 +100,8 @@ test('search by rego or stock number filters the panels and rings the match; a m
   await hit.click()
   await expect(page).toHaveURL(/\/yards\?yard=moorhouse&car=GBB505$/)
   await expect(box).toHaveValue('')
-  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await closePopup(page)
   await box.fill('40217')
   await expect(page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: /40217/ })).toBeVisible()
   await box.fill('zz 9')
