@@ -682,9 +682,12 @@ export function createDemoStore(
 
     async removeCar(staffId, rego) {
       const state = read()
-      allow(can(actor(state, staffId), 'editCars'))
+      const me = actor(state, staffId)
+      allow(can(me, 'editCars'))
       const car = boardCar(state, rego)
       if (car.soldAt) throw new Error(`${carLabel(car)} is sold. Mark it picked up instead.`)
+      // Adding it again would clear the flag, so only those who may clear it remove the car.
+      if (car.unavailable && !canSetCarFlag(me)) throw new Error(`${carLabel(car)} is unavailable. Ask sales or a manager to remove it.`)
       checkNoJobs(state, car)
       const cars = state.cars.filter((c) => c !== car)
       return write(withLog({ ...state, cars }, staffId, 'car_removed', { rego: car.rego }))

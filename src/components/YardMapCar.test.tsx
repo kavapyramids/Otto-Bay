@@ -73,6 +73,13 @@ describe("a car's Map pop-up", () => {
     expect(await within(popup).findByText('GBA303 still has a job waiting. Finish or remove it first.')).toBeTruthy()
   })
 
+  it('shows the refusal when a groomer removes an Unavailable car', async () => {
+    const words = 'GBA525 is unavailable. Ask sales or a manager to remove it.'
+    const popup = await pop('GBA525', 'eyad', { removeCar: async () => Promise.reject(new Error(words)) })
+    await user().click(within(popup).getByRole('button', { name: 'Remove car' }))
+    expect(await screen.findByText(words)).toBeTruthy()
+  })
+
   it('a stock car is named "Stock 40217" in its heading and the picked-up question', async () => {
     const popup = await pop('40217', 'rosie', {}, /^Stock 40217, /)
     expect(within(popup).getByRole('heading', { name: /^Stock 40217, / })).toBeTruthy()

@@ -10,12 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ## [Unreleased]
 
 ### Phase 35: Cars (built 16 Dec 2026, not live)
-- **Not live yet.** Two migrations (`20261222000000_cars_enum.sql`, `20261222000100_cars.sql`), a `send-alerts` redeploy and a production deploy are still to do, in the order in `docs/handoffs/phase-35.md`.
+- **Not live yet.** Three migrations (`20261222000000_cars_enum.sql`, `20261222000100_cars.sql`, `20261222000200_remove_car_flags.sql`), a `send-alerts` redeploy and a production deploy are still to do, in the order in `docs/handoffs/phase-35.md`.
 - **Cars page:** a new Cars tab for everyone (Office, My jobs, Map, Cars, Calendar, Reports, Staff; a groomer has My jobs, Map, Cars, Calendar, and `/office` sends a groomer to My jobs). Every car on a yard or not in one, plus cars picked up in the last 30 days, with a search box, sortable headings, and columns each person chooses (kept on their account). A row opens the car on the Map, or its History once picked up. Add a car opens the car form in a panel.
 - **Car form:** one form for Add a car and Edit details: New or Used, Registered (off for a stock number), colour (type to filter, add a new one), make and model, body type, where, first note, and Set status (when adding). Sold and Unavailable are switches, set only by sales and the manager roles. A stock car is registered later by typing its rego.
 - **Car pop-up on the Map:** Sold and Unavailable tags beside the status, a Needs groom / Ready pair, Edit details, Notes, History, and Picked up on a sold car (Remove car on an unsold one). On a phone the pop-up and the form sit centred between the header and the tab bar.
 - **Sold and On hold become flags:** a car can be Sold and Needs groom. Today's Sold and On hold cars go back to the status they had before they were marked, read from their history, or Needs groom.
 - **Database fixes from the security review:** a picked-up car is brought back only by a registered car with the same rego; registering moves only that car's own rows; picking up is refused while a job is waiting; colour names use A to Z and macron vowels only.
+- **Review fix:** a groomer can't remove an Unavailable car ("<car> is unavailable. Ask sales or a manager to remove it."), so the flag can't be cleared by removing the car and adding it again (`20261222000200_remove_car_flags.sql`).
 
 ### Phase 34: Sign-in (live 15 Dec 2026)
 - **Live (15 Dec 2026):** merged as PR #57 (`09a07b1`). The migrations were applied to live, `manage-staff` (v25), `forgot-pin` (v25), `pin-sign-in` (v18) and `send-alerts` (v29) redeployed, and `main` deployed to production (`dpl_7a5JXLrey85ESh4UUqbEv2RdYrsz`). Not verified on live: a real Forgot password, Change email or Reset password with a real code.
