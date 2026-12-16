@@ -40,8 +40,11 @@ const job = (over: Partial<Task>): Task => ({
 
 const tasks = [job({ id: 'q1', rego: 'GBA202' }), job({ id: 'p1', rego: 'GBX999', status: 'in_progress', startedAt: new Date().toISOString(), assignedTo: 'charlie' })]
 
+/** A whole board: a store's write hands this back, so the page has every list it reads (an empty `{}` crashed its `.find` calls and logged errors). */
+const fullState = (staff = STAFF): AppState => ({ staff, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] })
+
 function open(extra: Partial<DataStore> = {}, who = 'rj', staff = STAFF) {
-  const state: AppState = { staff, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
+  const state = fullState(staff)
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '', signOut: async () => {} }
   const store = { load: async () => state, subscribe: () => () => {}, ...extra } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
@@ -60,7 +63,7 @@ function open(extra: Partial<DataStore> = {}, who = 'rj', staff = STAFF) {
 
 describe('Office confirmations', () => {
   it('Cancel job asks first', async () => {
-    const cancelTask = vi.fn(async () => ({}) as AppState)
+    const cancelTask = vi.fn(async () => fullState())
     open({ cancelTask })
     await userEvent.click(await screen.findByRole('button', { name: 'Groom car GBA202, show details' }))
     const popup = screen.getByRole('dialog', { name: 'Groom car' })
@@ -74,8 +77,8 @@ describe('Office confirmations', () => {
     expect(cancelTask).toHaveBeenCalledWith('rj', 'q1')
   })
 
-  it('Put back in queue asks first, then puts the job back in the same queue', async () => {
-    const releaseTask = vi.fn(async () => ({}) as AppState)
+  it('Put back in queue asks first, then puts the job back in the same queue, and there is no Give to another', async () => {
+    const releaseTask = vi.fn(async () => fullState())
     open({ releaseTask })
     await userEvent.click(await screen.findByRole('button', { name: 'Put back in queue' }))
     expect(releaseTask).not.toHaveBeenCalled()
@@ -109,7 +112,7 @@ describe('the admin on the Office page', () => {
   const withAdmin = [...STAFF, ADMIN]
 
   it('gets Reset demo data like RJ in the demo build, and a branch manager does not', async () => {
-    const reset = vi.fn(async () => ({}) as AppState)
+    const reset = vi.fn(async () => fullState())
     open({ reset }, 'karlos', withAdmin)
     expect(await screen.findByRole('button', { name: 'Reset demo data' })).toBeTruthy()
     cleanup()
@@ -119,7 +122,7 @@ describe('the admin on the Office page', () => {
   })
 
   it('has the six tabs, in order, and no board column of its own', async () => {
-    open({ reset: async () => ({}) as AppState }, 'karlos', withAdmin)
+    open({ reset: async () => fullState() }, 'karlos', withAdmin)
     await screen.findByRole('button', { name: 'Reset demo data' })
     const tabs = within(screen.getByRole('navigation', { name: 'Dashboards' })).getAllByRole('link')
     expect(tabs.map((t) => t.textContent)).toEqual(['Office', 'My jobs', 'Map', 'Cars', 'Calendar', 'Reports', 'Staff'])
@@ -200,11 +203,7 @@ describe('the job pop-up (Phase 31)', () => {
     const popup = screen.getByRole('dialog', { name: 'Groom car' })
     expect(within(popup).queryByRole('group', { name: /Set priority/ })).toBeNull()
     expect(within(popup).queryByRole('button', { name: 'Cancel job' })).toBeNull()
-    await userEvent.click(within(popup).getByRole('button', { name: 'Edit' }))
-    const form = screen.getByRole('form', { name: 'Change this job' })
-    expect(form.textContent).toContain('This job is paused')
-    expect(within(form).getByRole('radio', { name: /Charlie/ }).closest('fieldset')!.disabled).toBe(true)
-    expect((form.querySelector('input[name="day"]') as HTMLInputElement).disabled).toBe(true)
+    expect(within(popup).queryByRole('button', { name: 'Edit' })).toBeNull()
   })
 })
 
@@ -226,8 +225,7 @@ describe('the Phase 32 look', () => {
 
 describe('Office hand over and paused jobs (Phase 38)', () => {
   it('a manager hands over a job in progress and a paused one, and a paused job has Edit with who and day fixed', async () => {
-    const board: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
-    const handOverTask = vi.fn(async () => board)
+    const handOverTask = vi.fn(async () => fullState())
     const t = [
       job({ id: 'go', rego: 'GBX999', status: 'in_progress', startedAt: new Date().toISOString(), assignedTo: 'charlie' }),
       job({ id: 'held', rego: 'GBA202', status: 'queued', startedAt: new Date().toISOString(), pausedAt: new Date().toISOString(), assignedTo: 'eyad' }),
@@ -243,7 +241,10 @@ describe('Office hand over and paused jobs (Phase 38)', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Groom car GBA202, show details' }))
     const popup = screen.getAllByRole('dialog').find((d) => d.getAttribute('aria-labelledby') === 'job-popup-title')!
-    expect(within(popup).queryByRole('button', { name: 'Edit' })).toBeNull()
-    expect(popup.textContent).toContain('This job is paused')
+    await userEvent.click(within(popup).getByRole('button', { name: 'Edit' }))
+    const form = screen.getByRole('form', { name: 'Change this job' })
+    expect(form.textContent).toContain('This job is paused')
+    expect(within(form).getByRole('radio', { name: /Charlie/ }).closest('fieldset')!.disabled).toBe(true)
+    expect((form.querySelector('input[name="day"]') as HTMLInputElement).disabled).toBe(true)
   })
 })
