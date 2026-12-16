@@ -3,6 +3,8 @@ import { dragOnMap, openTab, switchPerson } from './helpers.ts'
 
 // The map is the app's heaviest drawing: on a busy machine one tap or drag can take longer than the usual 5 s to show.
 const expect = baseExpect.configure({ timeout: 20_000 })
+// A drag is dozens of pointer moves, each answered by the page before the next: three times the usual time.
+test.beforeEach(() => test.slow())
 
 /** Phase 12, slice B and Phase 25 (gestures, pop-up): the Map tab is the map. It zooms, never scrolls the page sideways, and a tap on any bay opens one pop-up. */
 
@@ -86,7 +88,6 @@ test('+ zooms in, - zooms out and Whole yard goes back to the whole yard, and bo
 })
 
 test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans the map and never opens a bay; a tap opens the pop-up', async ({ page, isMobile }) => {
-  test.slow()
   test.skip(isMobile, 'mouse only')
   await page.goto('/')
   await signInAs(page, 'Eyad')
@@ -133,7 +134,6 @@ test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans
 
 test('zoomed in, a mouse drag goes past the right and bottom edges of the yard but never loses every bay, and zooming out gives the whole yard back (Phase 29)', async ({ page, isMobile }) => {
   test.skip(isMobile, 'mouse only')
-  test.slow()
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
@@ -187,7 +187,6 @@ for (const [name, width, height] of [
 
 test.describe('touch', () => {
   test.skip(({ isMobile }) => !isMobile, 'touch (phone project) only')
-  test.beforeEach(() => test.slow())
 
   /** Real touches through Chromium (they become real pointer events). Each finger is {id, x, y}. */
   async function touches(page: Page) {
