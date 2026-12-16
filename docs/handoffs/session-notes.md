@@ -619,3 +619,12 @@ Karlos runs `/compact` (Phase 17 is done and its note is merged). Then Phase 18 
 
 ## Vercel deploy labels
 Vercel shows a deployment's description from the merge commit message, so the PR title is the label. Extra `meta` tags sent through the API (phase, pr, description) did not come back in the deployment record on 22 Nov, so don't rely on them.
+
+## 16 Dec 2026: Phases 35 and 36 closed out, Phase 37 handed over
+
+- **Phase 35 is live** (PR #58, `d233fd3`); details in `phase-35.md`, "Phase 35 done".
+- **Phase 36** (jobs, mechanics, departments) is PR #59. It is NOT live: its live steps are in `phase-36.md` and need the owner's OK step by step (read-only step 0 first: who becomes a mechanic, which groomers lose the old Groomers team; then four migrations, redeploy `send-alerts` and `manage-staff`, the production deploy, then each groomer is put in a department on the Staff page).
+- **Phase 37 (Map)** is planned, the mock-up is approved with one change, and nothing is built. Everything is in `docs/handoffs/phase-37.md`; the mock-up is `docs/handoffs/mockups/phase-37.html`.
+- **The owner's decisions this session:** teams are departments (New cars, Used cars, Service); department managers add, edit, reset and turn off people in their own department only; Mechanic is a role at a groomer's level and the Service department holds only mechanics and its manager; Service jobs go only to mechanics and Groom jobs only to groomers, other jobs to either; Reports lists groomers and mechanics together "By person"; the Staff page has no button in a row other than Manage, full-width side panels and one short help line at most (he calls the look SIMPLICITY).
+- **Usage.** The owner asked for the same quality for less usage. From Phase 37: a new session per phase on a cheaper advisor model, fewer and better-briefed workers, Sonnet for screens and docs, Opus only for migrations, functions and security, one final security review, questions settled before the build. The dev server checks stay (they cost little).
+- **Not done:** the project overview artifact has not been updated since Phase 33. Giving a Move car, Fill tank or Other job from a groomer to a mechanic (or back) needs a new migration (`release_task` keeps the job's queue) and was left out. On a laptop the first-time tour's ring crosses the Mechanics heading.

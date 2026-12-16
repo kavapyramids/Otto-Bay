@@ -18,7 +18,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **History and alerts on live:** History shows the new job lines (fuel, where a Move car went), and alerts name the car (Stock 40217 for a stock car) and where a Move car goes.
 - **Database review fixes:** cancelling jobs in any order gives the same status, jobs from before the release included; no car with an open job can be removed; one lock order for jobs and cars; text-direction marks are stripped from job text and alert titles.
 
-### Phase 35: Cars (built 16 Dec 2026, not live)
+### Phase 35: Cars (live 16 Dec 2026)
 - **Not live yet.** Three migrations (`20261222000000_cars_enum.sql`, `20261222000100_cars.sql`, `20261222000200_remove_car_flags.sql`), a `send-alerts` redeploy and a production deploy are still to do, in the order in `docs/handoffs/phase-35.md`.
 - **Cars page:** a new Cars tab for everyone (Office, My jobs, Map, Cars, Calendar, Reports, Staff; a groomer has My jobs, Map, Cars, Calendar, and `/office` sends a groomer to My jobs). Every car on a yard or not in one, plus cars picked up in the last 30 days, with a search box, sortable headings, and columns each person chooses (kept on their account). A row opens the car on the Map, or its History once picked up. Add a car opens the car form in a panel.
 - **Car form:** one form for Add a car and Edit details: New or Used, Registered (off for a stock number), colour (type to filter, add a new one), make and model, body type, where, first note, and Set status (when adding). Sold and Unavailable are switches, set only by sales and the manager roles. A stock car is registered later by typing its rego.
