@@ -77,7 +77,10 @@ const share = (part: number, of: number) => (of ? Math.round((part / of) * 100) 
 export const hourWords = (hour: number): string => format(new Date(2026, 0, 1, hour), 'h aaa')
 
 /** Active people who finish jobs, groomers and mechanics together, in board order: the filter's choices and the colour order. Never the admin (owner, 16 Dec 2026). */
-export const reportPeople = (staff: Staff[]): Staff[] => staff.filter((s) => isWorker(s) && s.active)
+export const reportPeople = (staff: Staff[]): Staff[] => {
+  const active = staff.filter((s) => isWorker(s) && s.active)
+  return [...active.filter((s) => s.role === 'groomer'), ...active.filter((s) => s.role === 'mechanic')]
+}
 
 /** One colour in the charts: a groomer, or Other. `slot` 0 to 2 is a named colour, 3 is Other. */
 export interface Series {
