@@ -157,9 +157,9 @@ export default function History() {
           </select>
         </label>
         <label className="grid gap-1">
-          <span className="label">Groomer</span>
+          <span className="label">Person</span>
           <select value={draft.groomer ?? ''} onChange={(e) => set({ groomer: e.target.value || null })}>
-            <option value="">All groomers</option>
+            <option value="">Everyone</option>
             {groomers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}

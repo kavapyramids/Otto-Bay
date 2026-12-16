@@ -353,7 +353,7 @@ export default function OfficeDashboard() {
           <h2 className="font-display text-2xl font-bold">{g.title}</h2>
           {columns ? (
             // Focusable so a keyboard can scroll it.
-            <div role="region" aria-label={`${g.title} lanes`} tabIndex={0} className="grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
+            <div role="region" aria-label={`${g.title} lanes`} tabIndex={0} className="grid auto-cols-[minmax(15rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
               {g.lanes.map(lane)}
             </div>
           ) : (
