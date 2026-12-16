@@ -33,7 +33,7 @@ export function JobMarks({ task, tone }: { task: Task; tone?: { paused?: string;
   return (
     <>
       {task.status === 'queued' && task.pausedAt && <PausedChip tone={tone?.paused} />}
-      {open && partDone(state.handovers, task) && <PartDoneChip tone={tone?.partDone} />}
+      {open && partDone(state.handovers ?? [], task) && <PartDoneChip tone={tone?.partDone} />}
     </>
   )
 }
@@ -42,7 +42,7 @@ export function JobMarks({ task, tone }: { task: Task; tone?: { paused?: string;
 export function HandoverNote({ task, className = 'text-sm' }: { task: Task; className?: string }) {
   const { state } = useApp()
   const me = useMe()
-  const h = task.status === 'queued' || task.status === 'in_progress' ? partDone(state.handovers, task) : undefined
+  const h = task.status === 'queued' || task.status === 'in_progress' ? partDone(state.handovers ?? [], task) : undefined
   if (!h) return null
   const from = staffName(state.staff, h.fromId, 'Someone', me)
   const waiting = task.status === 'queued' && !task.pausedAt

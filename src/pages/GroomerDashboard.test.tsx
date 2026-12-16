@@ -181,10 +181,9 @@ describe('choosing which job to start (Phase 37)', () => {
     expect(now.className).toContain('bg-brand ')
   })
 
-  it('shows no Up next buttons while they have a job in progress', async () => {
+  it('keeps the Up next buttons while they have a job in progress: starting one pauses the job on the go (Phase 38)', async () => {
     renderAs([working, own1, own2])
     await screen.findByRole('button', { name: 'Finish' })
-    expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^I'm on it/ })).toBeNull()
+    expect(screen.getAllByRole('button', { name: /^Start/ }).length).toBe(2)
   })
 })
