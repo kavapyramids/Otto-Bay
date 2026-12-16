@@ -39,6 +39,26 @@ describe('the Forgot PIN page address', () => {
   })
 })
 
+describe('the Office address', () => {
+  it('sends a groomer to My jobs, and leaves it open for the office roles', async () => {
+    const groomer = renderApp('/office', 'eyad')
+    await waitFor(() => expect(groomer.where()).toBe('/groomer'))
+    cleanup()
+    const office = renderApp('/office', 'rosie')
+    await waitFor(() => expect(office.where()).toBe('/office'))
+  })
+
+  it('/cars is open to a groomer and to the office', async () => {
+    const groomer = renderApp('/cars', 'eyad')
+    await screen.findByRole('searchbox', { name: 'Search cars' })
+    expect(groomer.where()).toBe('/cars')
+    cleanup()
+    const office = renderApp('/cars', 'rosie')
+    await screen.findByRole('searchbox', { name: 'Search cars' })
+    expect(office.where()).toBe('/cars')
+  })
+})
+
 describe('after a sign-in', () => {
   const pick = async (name: string) => userEvent.setup().click(await screen.findByRole('button', { name: new RegExp(`^${name}`) }))
 

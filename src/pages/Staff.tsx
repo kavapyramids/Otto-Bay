@@ -157,7 +157,6 @@ export default function Staff() {
                 emailsReady={emails !== null && !emailsProblem}
                 notSetUp={notSetUp?.includes(person.id) ?? false}
                 setUpKnown={notSetUp !== null && !notSetUpProblem}
-                pickTeam={g.key === 'none'}
                 onPasswordReset={() => setReadAgain((n) => n + 1)}
               />
             ))}
@@ -181,13 +180,11 @@ interface RowProps {
   notSetUp: boolean
   /** Whether notSetUp can be trusted yet: false while it loads or when it couldn't be read. */
   setUpKnown: boolean
-  /** Under "No team yet": the row offers Pick a team, which opens the Manage sheet on its details. */
-  pickTeam: boolean
   /** After Reset password: they are Not set up now, so the list is read again. */
   onPasswordReset: () => void
 }
 
-function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, onPasswordReset }: RowProps) {
+function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPasswordReset }: RowProps) {
   const { state, store, act, busy, error, clearError } = useApp()
   const me = useMe()
   const [mode, setMode] = useState<Mode>('view')
@@ -439,21 +436,6 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
       <p className="col-start-1 text-sm break-all text-ink-muted sm:col-start-3 sm:row-start-1">{email ?? (emailsReady ? 'No work email' : '')}</p>
       {canActOn(me, person) && (
         <div className="col-start-2 row-span-3 row-start-1 flex gap-2 justify-self-end sm:col-start-4 sm:row-span-1 sm:w-full sm:justify-self-stretch">
-          {pickTeam && person.active && !lead && (
-            <button
-              type="button"
-              className={`${BTN} px-4`}
-              aria-label={`Pick a team for ${person.name}`}
-              onClick={() => {
-                clearError()
-                setFormRole(person.role)
-                setMode('edit')
-                setOpen(true)
-              }}
-            >
-              Pick a team
-            </button>
-          )}
           {person.active ? (
             <button
               ref={manageRef}
@@ -525,7 +507,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
                     </select>
                   </label>
                   {(person.role === 'sales' || person.role === 'team_manager') && !(person.team === 'new_cars' || person.team === 'used_cars') && (
-                    <p className="text-sm text-ink-muted">A team manager needs New cars or Used cars. Pick one and save, then make them a team manager.</p>
+                    <p className="text-sm text-ink-muted">Pick New cars or Used cars first to make a team manager.</p>
                   )}
                   {(formRole === 'sales' || formRole === 'team_manager') && (
                     <label className="grid gap-1">
@@ -576,7 +558,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
                   go('edit')
                 }}
                 aria-label={`Change ${person.name}`}>
-                <ActionBody label="Change details" help={lead ? 'Name and work email.' : person.team && person.role !== 'groomer' ? 'Name, work email, role and team.' : 'Name, work email and role.'} />
+                <ActionBody label="Change details" help={lead ? 'Name and work email.' : person.role === 'sales' || person.role === 'team_manager' ? 'Name, work email, role and team.' : 'Name, work email and role.'} />
               </button>
               {isMe ? (
                 <Link to="/profile#change-pin" className={ACTION} aria-label="Change PIN">
@@ -604,7 +586,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
                         onClick={askResetPin}
                         aria-label={setUpKnown ? `Reset ${person.name}'s PIN` : `Reset ${person.name}'s PIN: can't tell yet whether they are set up`}
                       >
-                        <ActionBody label="Reset PIN" help="Clears their PIN so they can choose a new one." />
+                        <ActionBody label="Reset PIN" help="They choose a new PIN." />
                       </button>
                       <button
                         type="button"
@@ -621,11 +603,11 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
                   )}
                   {emailsReady && !email && (
                     <p className="text-sm text-ink-muted">
-                      {person.name} has no work email, so Forgot your password? can't reach them. A temporary password is shown once and {person.name} chooses their own on first sign-in.
+                      No work email, so no Forgot your password?
                     </p>
                   )}
                   <button type="button" className={ACTION} onClick={askUnlock} aria-label={`Unlock ${person.name}'s sign-in`}>
-                    <ActionBody label="Unlock sign-in" help="Clears wrong tries. Changes no PIN or password." />
+                    <ActionBody label="Unlock sign-in" help="Clears wrong tries only." />
                   </button>
                 </>
               )}
@@ -636,7 +618,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, pickTeam, 
                   </button>
                   <p className="text-sm text-ink-muted">
                     {person.role === 'groomer'
-                      ? 'Takes them off the board. Their queued jobs move to Any groomer.'
+                      ? 'Their queued jobs move to Any groomer.'
                       : "They can't sign in until they're turned back on."}
                   </p>
                 </div>

@@ -16,7 +16,7 @@ afterEach(() => {
 const photo = (path: string) => ({ taskId: 'job', path, uploadedBy: 'eyad', uploadedAt: '2026-11-22T01:00:00Z' })
 
 function setup(who: string, opts: { notRemoved?: string[]; fail?: boolean; paths?: string[]; reloadFails?: boolean } = {}) {
-  let state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: (opts.paths ?? ['job/a.jpg', 'job/b.jpg']).map(photo) }
+  let state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], goneCars: [], colours: [], tasks: [], log: [], photos: (opts.paths ?? ['job/a.jpg', 'job/b.jpg']).map(photo) }
   let deleted = false
   const deleteTaskPhoto = vi.fn(async (_id: string, path: string) => {
     if (opts.fail) throw new Error('Unknown photo.')

@@ -1,5 +1,6 @@
 import App from './App.tsx'
 import Calendar from './pages/Calendar.tsx'
+import Cars from './pages/Cars.tsx'
 import ErrorScreen from './components/ErrorScreen.tsx'
 import FeedbackInbox from './pages/FeedbackInbox.tsx'
 import GroomerDashboard from './pages/GroomerDashboard.tsx'
@@ -11,7 +12,14 @@ import Staff from './pages/Staff.tsx'
 import YardEditor from './pages/YardEditor.tsx'
 import Yards from './pages/Yards.tsx'
 import { Navigate, type RouteObject } from 'react-router'
+import { useApp } from './state.tsx'
 import { profileRoute } from './pages/profile/routes.tsx'
+
+/** Office is for the office roles; a groomer's page is My jobs, so a groomer who opens /office is sent there (Phase 35). */
+function OfficeOrJobs() {
+  const { me } = useApp()
+  return me?.role === 'groomer' ? <Navigate to="/groomer" replace /> : <OfficeDashboard />
+}
 
 /** Every address in the app (the router in main.tsx, and the tests, use this one table). */
 export const routes: RouteObject[] = [
@@ -21,9 +29,10 @@ export const routes: RouteObject[] = [
     ErrorBoundary: ErrorScreen,
     children: [
       { index: true, Component: Home },
-      { path: 'office', Component: OfficeDashboard },
+      { path: 'office', Component: OfficeOrJobs },
       { path: 'groomer', Component: GroomerDashboard },
       { path: 'calendar', Component: Calendar },
+      { path: 'cars', Component: Cars },
       { path: 'reports', Component: Reports },
       { path: 'yards', Component: Yards },
       { path: 'yards/edit', Component: YardEditor },

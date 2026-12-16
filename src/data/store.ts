@@ -1,5 +1,5 @@
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, CarStatus, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard } from '../domain/types.ts'
+import type { BodyType, Car, CarStatus, Colour, NewOrUsed, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard } from '../domain/types.ts'
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
@@ -18,12 +18,49 @@ export interface AppState {
   yards: Yard[]
   sections: Section[]
   slots: Slot[]
+  /** The cars on the board: not picked up (Phase 35). */
   cars: Car[]
+  /** Sold cars picked up in the last 30 days, for the Cars page. Older ones stay in the database and are left out. */
+  goneCars: Car[]
+  /** Every colour a car can have, with its paint: the 17 starting ones and any anyone added. */
+  colours: Colour[]
   tasks: Task[]
   log: LogEntry[]
   /** Photos on finished jobs (Phase 6). In demo mode they live in memory for the session only. */
   photos: TaskPhoto[]
 }
+
+export type CarFlag = 'sold' | 'unavailable'
+
+/** What the car form holds (Phase 35). `rego` is blank and `registered` false for a stock car; `stockNo` blank means none. */
+export interface CarDraft {
+  registered: boolean
+  rego: string
+  stockNo: string
+  /** Required to add; on an edit, null keeps what the car has. */
+  newOrUsed: NewOrUsed | null
+  make: string
+  colour: string
+  /** Null: the icon uses the guess from the make. */
+  bodyType: BodyType | null
+  yardId: string | null
+  slot: string | null
+  /** Add only: Needs groom or Ready (default Needs groom). An edit never changes the status. */
+  status?: CarStatus
+}
+
+/** What the car form holds for a car as it is now: the starting point of an edit, so only the fields that change differ. A stock car sends no rego (its key is its stock number). */
+export const draftOf = (car: Car): CarDraft => ({
+  registered: car.registered !== false,
+  rego: car.registered !== false ? car.rego : '',
+  stockNo: car.stockNo ?? '',
+  newOrUsed: car.newOrUsed ?? null,
+  make: car.make,
+  colour: car.colour,
+  bodyType: car.bodyType ?? null,
+  yardId: car.yardId,
+  slot: car.slot,
+})
 
 export interface LogEntry {
   at: string
@@ -62,6 +99,11 @@ export interface LogEntry {
     | 'claimed'
     | 'reassigned'
     | 'released'
+    /** Phase 35 (20261222000000_cars_enum.sql): Sold or Unavailable on or off, a sold car picked up, a stock car registered (note: the old stock number), a colour added (note: its name). */
+    | 'car_flag'
+    | 'car_picked_up'
+    | 'car_registered'
+    | 'colour_added'
   taskId: string | null
   rego: string | null
   /**
@@ -76,7 +118,7 @@ export interface LogEntry {
 }
 
 /** What a car's history lists: status changes, moves and removals. */
-export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_moved', 'car_removed']
+export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_moved', 'car_removed', 'car_flag', 'car_picked_up', 'car_registered']
 
 /** `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor). */
 export interface TaskDraft extends Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'> {
@@ -176,13 +218,32 @@ export interface DataStore {
   /** A groomer sets On shift, On break or Off. Off moves their queued jobs to Any groomer (logged reassigned). */
   setShiftStatus(staffId: string, status: ShiftStatus): Promise<AppState>
   /**
-   * Add a car (isNew: refuses a rego that already exists), or edit or move one. Null yard and slot means not parked.
-   * Every role can (editCars). Notes about a car go in its Notes (addCarNote), never on the change.
+   * Add a car (Phase 35). Every role can. Refuses a rego or stock number that is on the board; a key that belongs to a car
+   * picked up before brings that car back. Notes about a car go in its Notes (addCarNote), never on the change.
    */
-  saveCar(staffId: string, car: Car, isNew?: boolean): Promise<AppState>
+  addCar(staffId: string, draft: CarDraft): Promise<AppState>
+  /**
+   * Edit a car on the board by its key (its rego, or its stock number while it has none): details, bay, and registering a
+   * stock car (Registered on and a rego), which renames its key everywhere. Always sends the bay and the body type, so a car
+   * is never unparked or put back to the guessed icon by accident. Never changes the status or the flags.
+   */
+  editCar(staffId: string, key: string, draft: CarDraft): Promise<AppState>
+  /** Sold or Unavailable on or off (canSetCarFlag; the database refuses a groomer). Logged as car_flag when it changes. */
+  setCarFlag(staffId: string, rego: string, flag: CarFlag, on: boolean): Promise<AppState>
+  /** A sold car leaves the yard (anyone can). Its bay is freed; it stays on the Cars page for 30 days. Logged as car_picked_up. */
+  markPickedUp(staffId: string, rego: string): Promise<AppState>
+  /** Removes a car that was never sold (a sold one is picked up instead). */
   removeCar(staffId: string, rego: string): Promise<AppState>
-  /** Any role sets any status (canSetCarStatus). Logged as car_status. */
+  /** The Map pop-up's Needs groom / Ready pair (Phase 36 replaces it). Logged as car_status. */
   setCarStatus(staffId: string, rego: string, status: CarStatus): Promise<AppState>
+  /** Adds a colour with the closest of the 17 paints and returns the name stored (a name already in the list returns that one and adds nothing). */
+  addColour(staffId: string, name: string, paint: string): Promise<{ state: AppState; name: string }>
+  /** The person's Cars page columns, in the order saved; null when they never chose (every column). */
+  carColumns(staffId: string): Promise<string[] | null>
+  /** Saves the person's Cars page columns (columnsProblem says what the database refuses). */
+  setCarColumns(staffId: string, columns: string[]): Promise<void>
+  /** Each car's newest note, for the Cars page's Notes column: the cars on the board and those picked up in the last 30 days. */
+  carNotesLatest(staffId: string): Promise<{ rego: string; body: string; at: string }[]>
   /**
    * Any staff member saves one yard's name, sections and bays (with their names) as one batch (canEditYards, layoutProblem).
    * Refuses to remove a bay with a car in it. Logged as yard_edited.

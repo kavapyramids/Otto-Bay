@@ -13,6 +13,7 @@ const TITLES: Record<string, string> = {
   '/groomer': 'My jobs',
   '/reports': 'Reports',
   '/yards': 'Map',
+  '/cars': 'Cars',
   '/yards/edit': 'Edit yards',
   '/history': 'History',
   '/staff': 'Staff',

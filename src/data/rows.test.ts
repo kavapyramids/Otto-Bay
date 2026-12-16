@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createTaskArgs, saveCarArgs, saveYardLayoutArgs, toCar, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, saveYardLayoutArgs, toCar, toColour, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
 
 describe('update_task arguments', () => {
   it('sends every field, so a cleared time or rego is cleared in the database', () => {
@@ -80,16 +80,29 @@ describe('database rows to app shapes', () => {
       active: false,
       team: 'groomers',
     })
-    expect(toCar({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'sold', body_type: 'van' })).toEqual({
+    const p35 = { registered: true, stock_no: null, new_or_used: null, sold_at: null, unavailable: false, picked_up_at: null, changed_at: '2026-12-22T00:00:00Z' }
+    expect(toCar({ ...p35, rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'ready', body_type: 'van' })).toEqual({
       rego: 'GBA101',
       make: 'Toyota RAV4',
       colour: 'White',
       yardId: 'moorhouse',
       slot: 'L-1',
-      status: 'sold',
+      status: 'ready',
       bodyType: 'van',
+      registered: true,
+      stockNo: null,
+      newOrUsed: null,
+      soldAt: null,
+      unavailable: false,
+      pickedUpAt: null,
+      changedAt: '2026-12-22T00:00:00Z',
     })
-    const row = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: null, slot: null, status: 'sold' as const }
+    // The flags, a stock car and New or Used come through as they are stored; an old status the enum still lists reads as Needs groom.
+    const stock = toCar({ ...p35, registered: false, stock_no: '40217', new_or_used: 'new', sold_at: '2026-12-20T01:00:00Z', unavailable: true, picked_up_at: '2026-12-21T01:00:00Z', rego: '40217', make: 'Toyota Yaris', colour: 'Red', yard_id: null, slot: null, status: 'sold', body_type: null })
+    expect(stock).toMatchObject({ rego: '40217', registered: false, stockNo: '40217', newOrUsed: 'new', soldAt: '2026-12-20T01:00:00Z', unavailable: true, pickedUpAt: '2026-12-21T01:00:00Z', status: 'needs_groom' })
+    expect(toCar({ ...p35, new_or_used: 'maybe', rego: 'A', make: 'x', colour: 'Red', yard_id: null, slot: null, status: 'ready', body_type: null }).newOrUsed).toBeNull()
+    expect(toColour({ name: 'Teal', paint: 'Blue' })).toEqual({ name: 'Teal', paint: 'Blue' })
+    const row = { ...p35, rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: null, slot: null, status: 'ready' as const }
     // No correction stored (or a database from before Phase 18, or a value this app doesn't know): the icon uses the guess.
     expect(toCar({ ...row, body_type: null }).bodyType).toBeNull()
     expect(toCar(row as Parameters<typeof toCar>[0]).bodyType).toBeNull()
@@ -130,37 +143,42 @@ describe('app shapes to function arguments', () => {
     expect(args).toEqual({ p_type: 'Groom car', p_details: 'x', p_rego: 'GBA101', p_priority: 'high', p_done_by: '2026-11-24T02:00:00.000Z', p_choice: 'queue' })
   })
 
-  it('sends who the job is for only when set, and never a car note (notes are in Notes since Phase 30)', () => {
+  it('sends who the job is for only when set', () => {
     const draft = { type: 'Other' as const, details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'u-eyad', scheduledFor: null }
     expect(createTaskArgs(draft).p_assigned_to).toBe('u-eyad')
-    const car = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' as const }
-    expect(saveCarArgs(car, false)).not.toHaveProperty('p_note')
   })
 
-  it('saves a parked car with its bay, and an unparked one without', () => {
-    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: 'moorhouse', slot: 'L-1', status: 'ready' }, true)).toEqual({
+  const draft = { registered: true, rego: 'GBA101', stockNo: '', newOrUsed: 'used' as const, make: 'Toyota RAV4', colour: 'White', bodyType: null, yardId: 'moorhouse', slot: 'L-1' }
+
+  it('adds a parked car with its bay and status, and an unparked one without', () => {
+    expect(addCarArgs({ ...draft, status: 'ready' })).toEqual({
       p_rego: 'GBA101',
+      p_registered: true,
+      p_stock_no: '',
+      p_new_or_used: 'used',
       p_make: 'Toyota RAV4',
       p_colour: 'White',
+      p_status: 'ready',
+      p_body_type: null,
       p_yard: 'moorhouse',
       p_slot: 'L-1',
-      p_is_new: true,
-      p_body_type: null,
     })
-    expect(saveCarArgs({ rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' }, false)).toEqual({
-      p_rego: 'GBA101',
-      p_make: 'Toyota RAV4',
-      p_colour: 'White',
-      p_is_new: false,
-      p_body_type: null,
-    })
+    const away = addCarArgs({ ...draft, yardId: null, slot: null })
+    expect(away).not.toHaveProperty('p_yard')
+    expect(away).not.toHaveProperty('p_slot')
+    expect(away.p_status).toBe('needs_groom')
   })
 
-  it('always sends the body type, so going back to the guess (null) is saved too', () => {
-    const car = { rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'ready' as const }
-    expect(saveCarArgs({ ...car, bodyType: 'ute' }, false).p_body_type).toBe('ute')
-    expect(saveCarArgs({ ...car, bodyType: null }, false)).toHaveProperty('p_body_type', null)
-    expect(saveCarArgs(car, false)).toHaveProperty('p_body_type', null)
+  it('adds a stock car with a blank rego, and sends Pick New or Used as blank so the database refuses it', () => {
+    expect(addCarArgs({ ...draft, registered: false, rego: 'ignored', stockNo: '40217', newOrUsed: null })).toMatchObject({ p_rego: '', p_registered: false, p_stock_no: '40217', p_new_or_used: '' })
+  })
+
+  it('edits by key, always sends the bay and the body type, and leaves New or Used out when blank so the car keeps its own', () => {
+    const args = editCarArgs('40217', { ...draft, newOrUsed: null, bodyType: 'ute' })
+    expect(args).toMatchObject({ p_key: '40217', p_registered: true, p_rego: 'GBA101', p_yard: 'moorhouse', p_slot: 'L-1', p_body_type: 'ute' })
+    expect(args).not.toHaveProperty('p_new_or_used')
+    expect(editCarArgs('GBA101', draft).p_new_or_used).toBe('used')
+    expect(editCarArgs('GBA101', draft)).toHaveProperty('p_body_type', null)
   })
 })
 

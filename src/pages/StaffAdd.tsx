@@ -92,7 +92,7 @@ export default function AddPerson({ onCancel, onAdded }: { onCancel: () => void;
           </label>
         )}
       </div>
-      <p className="text-sm text-ink-muted">Once they're added, make them a temporary password from Manage so they can sign in.</p>
+      <p className="text-sm text-ink-muted">Then make them a temporary password from Manage.</p>
       <div className="flex gap-2">
         <button type="submit" className={BTN_MAIN} disabled={busy}>
           {busy ? 'Saving…' : 'Add'}

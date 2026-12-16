@@ -28,11 +28,11 @@ beforeEach(() => {
   }
 })
 
-const EMPTY: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+const EMPTY: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }
 
 /** Real logins (authKind 'pin'), signed in as RJ (or `who`), with a store that makes temporary passwords. Everyone is set up unless `extra` says otherwise. */
 function pinBackend(changePin: Auth['changePin'] = async () => {}, who = 'rj', extra: Partial<DataStore> = {}): Backend {
-  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '', signOut: async () => {} }
   const store = {
     load: async () => state,
@@ -343,7 +343,7 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     const sheet = await manage('Rosie')
     const buttons = within(sheet).getAllByRole('button').filter((b) => b.getAttribute('aria-label') !== 'Close')
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Change Rosie', "Reset Rosie's PIN", "Reset Rosie's password", "Unlock Rosie's sign-in", 'Turn off Rosie'])
-    expect(within(sheet).getByText('Clears their PIN so they can choose a new one.')).toBeTruthy()
+    expect(within(sheet).getByText('They choose a new PIN.')).toBeTruthy()
     expect(within(sheet).getByText("They can't sign in until they're turned back on.")).toBeTruthy()
     expect(buttons.at(-1)!.classList).toContain('text-alert')
   })
@@ -352,7 +352,7 @@ describe('Make temporary password for Not set up, Reset PIN for everyone else (P
     renderPage(<Staff />, notYet([]))
     const sheet = await manage('Charlie')
     expect(within(sheet).getByRole('button', { name: 'Hide Charlie' })).toBeTruthy()
-    expect(within(sheet).getByText('Takes them off the board. Their queued jobs move to Any groomer.')).toBeTruthy()
+    expect(within(sheet).getByText('Their queued jobs move to Any groomer.')).toBeTruthy()
   })
 
   it('your own sheet has only Change details and Change PIN, and no danger button', async () => {
@@ -436,7 +436,7 @@ describe('Add a person', () => {
     await instant().click(add)
     const sheet = screen.getByRole('dialog', { name: 'Add a person' })
     expect(within(sheet).getByLabelText('First name')).toBeTruthy()
-    expect(within(sheet).getByText("Once they're added, make them a temporary password from Manage so they can sign in.")).toBeTruthy()
+    expect(within(sheet).getByText('Then make them a temporary password from Manage.')).toBeTruthy()
     await instant().click(within(sheet).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
@@ -460,7 +460,7 @@ describe('work emails (Phase 10)', () => {
     let emails: Record<string, string> = { rosie: 'rosie@example.com' }
     const setWorkEmail = vi.fn(async (_me: string, id: string, email: string | null) => {
       emails = { ...emails, [id]: email! }
-      return { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+      return { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }
     })
     renderPage(<Staff />, pinBackend(undefined, 'tracy', { workEmails: async () => emails, setWorkEmail }))
     expect(await screen.findByText('rosie@example.com')).toBeTruthy()
@@ -534,7 +534,7 @@ describe('work emails (Phase 10)', () => {
   })
 
   it('clearing the box clears the email', async () => {
-    const setWorkEmail = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }))
+    const setWorkEmail = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }))
     renderPage(<Staff />, pinBackend(undefined, 'rj', { workEmails: async () => ({ eyad: 'eyad@example.com' }), setWorkEmail }))
     await screen.findByText('eyad@example.com')
     await manage('Eyad')

@@ -110,13 +110,14 @@ select is((select body_type from public.cars where rego = 'EMC00' || w.n), 'ute'
 from who w order by w.n;
 select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'ready')$$, 'EMC00' || w.n)),
   'ok', w.label || ' marks a car Ready') from who w order by w.n;
-select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'on_hold')$$, 'EMC00' || w.n)),
-  'ok', w.label || ' puts a car on hold') from who w order by w.n;
-select is(pg_temp.where_is('EMC00' || w.n), 'emc-yard/A1-' || (w.n + 5) || ' on_hold', w.label || '''s status is saved')
+-- Since 20261222000100_cars.sql On hold is the Unavailable flag (cars.test.sql); the status goes back to Needs groom.
+select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'needs_groom')$$, 'EMC00' || w.n)),
+  'ok', w.label || ' marks a car Needs groom') from who w order by w.n;
+select is(pg_temp.where_is('EMC00' || w.n), 'emc-yard/A1-' || (w.n + 5) || ' needs_groom', w.label || '''s status is saved')
 from who w order by w.n;
 select is(pg_temp.try_as(w.id, format($$select public.save_car(%L, 'Test car', 'Blue')$$, 'EMC00' || w.n)),
   'ok', w.label || ' takes a car out of its bay') from who w order by w.n;
-select is(pg_temp.where_is('EMC00' || w.n), 'unparked on_hold', w.label || '''s car is unparked, status kept')
+select is(pg_temp.where_is('EMC00' || w.n), 'unparked needs_groom', w.label || '''s car is unparked, status kept')
 from who w order by w.n;
 
 -- Logged under the person who did it, as before.
@@ -131,7 +132,7 @@ select is((select count(*)::int from public.task_log where staff_id = w.id and r
 select is((select body from public.car_notes where created_by = w.id and rego = 'EMC00' || w.n),
   'Moved along', w.label || '''s move note is in the car''s Notes') from who w order by w.n;
 -- Tapping the status a car already has still adds nothing.
-select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.set_car_status('EMC002', 'on_hold')$$), 'ok',
+select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.set_car_status('EMC002', 'needs_groom')$$), 'ok',
   'setting the same status again works');
 select is((select count(*)::int from public.task_log where rego = 'EMC002' and action = 'car_status'), 2,
   'and logs nothing');

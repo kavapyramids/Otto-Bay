@@ -1,7 +1,8 @@
 /// <reference types="node" />
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { CAR_PAINT_MIX, PAINT, softIconPaint, softPaint } from './paint.ts'
+import sql from '../../supabase/migrations/20261222000100_cars.sql?raw'
+import { CAR_PAINT_MIX, PAINT, paint, setColourPaints, softIconPaint, softPaint } from './paint.ts'
 
 // The lot colours as index.css sets them, the same way tokens.test.ts reads them (dark = blocks naming data-theme='dark').
 const css = readFileSync(new URL('../index.css', import.meta.url), 'utf8')
@@ -75,5 +76,21 @@ describe('soft car paint on the small icons', () => {
     }
     // Red is a soft tint, not the raw colour: it stands out from the card less than raw red does.
     expect(contrast(mix(PAINT.Red.fill, line), card)).toBeLessThan(contrast(PAINT.Red.fill, card))
+  })
+})
+
+describe('the 17 paints', () => {
+  it("are the starting colours in the cars migration, in its order, so the app and the database list the same", () => {
+    const listed = /insert into public\.colours \(name, paint\)\s+select v, v from unnest\(array\[([^\]]+)\]\) v;/.exec(sql)![1]
+    expect([...listed.matchAll(/'([^']+)'/g)].map((m) => m[1])).toEqual(Object.keys(PAINT))
+  })
+
+  it('draw a starting colour with its own paint, a colour someone added with the paint it took, and anything else grey', () => {
+    expect(paint('Pearl white')).toBe(PAINT['Pearl white'])
+    expect(paint('Teal')).toEqual({ fill: '#9a9a96', light: false })
+    setColourPaints([{ name: 'Teal', paint: 'Blue' }])
+    expect(paint('Teal')).toBe(PAINT.Blue)
+    setColourPaints([])
+    expect(paint('Teal').fill).toBe('#9a9a96')
   })
 })

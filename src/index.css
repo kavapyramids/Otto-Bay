@@ -353,6 +353,10 @@ dialog.drawer {
   border-radius: 0;
   animation: drawer-in 0.2s ease-out;
 }
+/* The close button sits in the heading row only: the panel's title steps aside for it, and everything else spans the full width. */
+dialog.drawer :is(h1, h2, h3, h4)[id] {
+  padding-right: 3rem;
+}
 @media (max-width: 639px) {
   dialog.drawer {
     inset: auto 0 0 0;
@@ -362,6 +366,26 @@ dialog.drawer {
     border-width: 1px 0 0;
     border-radius: 12px 12px 0 0;
     animation-name: drawer-up;
+  }
+}
+/* The car pop-up and the car form (look="car"): on a phone a centred panel over the dimmed map, between the header and the tab bar.
+   Short content sits in the middle; tall content fills the space and scrolls inside itself. */
+dialog.drawer.car::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+@media (max-width: 639px) {
+  dialog.drawer.car {
+    /* The header's measured height on a 375px phone is 65px: the top padding (0.75rem, or the notch), a 44px row, 0.5rem and the border; plus a small gap. */
+    --car-panel-top: calc(max(0.75rem, env(safe-area-inset-top)) + 3.8rem);
+    inset: var(--car-panel-top) 0.75rem calc(3.75rem + env(safe-area-inset-bottom)) 0.75rem;
+    margin: auto;
+    width: auto;
+    height: fit-content;
+    max-height: calc(100dvh - var(--car-panel-top) - 3.75rem - env(safe-area-inset-bottom));
+    border-width: 1px;
+    border-radius: 12px;
+    overscroll-behavior: contain;
+    animation-name: popup-in;
   }
 }
 @keyframes drawer-in {

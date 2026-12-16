@@ -1,5 +1,5 @@
 import { memo, type CSSProperties, type KeyboardEvent } from 'react'
-import { STATUS_LABEL, shownStatus } from '../domain/cars.ts'
+import { STATUS_LABEL, carLabel, shownStatus } from '../domain/cars.ts'
 import type { Car, Task } from '../domain/types.ts'
 import { cleanBayName } from '../domain/yards.ts'
 import { carIconName } from '../lib/carIcon.ts'
@@ -59,9 +59,9 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
         const shown = car ? shownStatus(car, tasks) : null
         const has = choose ? bayState(car, choose.own) : null
         const name = choose
-          ? `${choose.yard}, ${bayLabel(slot, true)}, ${has === 'free' ? 'free' : has === 'own' ? "this car's bay" : `taken by ${car!.rego}`}`
+          ? `${choose.yard}, ${bayLabel(slot, true)}, ${has === 'free' ? 'free' : has === 'own' ? "this car's bay" : `taken by ${carLabel(car!)}`}`
           : car
-          ? `${car.rego}, ${carIconName(car)}, ${bayLabel(slot, true)}, ${STATUS_LABEL[shown!]}${yours ? ', your job' : ''}`
+          ? `${carLabel(car)}, ${carIconName(car)}, ${bayLabel(slot, true)}, ${STATUS_LABEL[shown!]}${yours ? ', your job' : ''}`
           : `Empty, ${bayLabel(slot, true)}`
         const ink = car ? paint(car.colour) : null
         const named = cleanBayName(slot.name)

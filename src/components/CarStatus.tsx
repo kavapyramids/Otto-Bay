@@ -20,12 +20,12 @@ export function StatusIcon({ status }: { status: ShownStatus }) {
 }
 
 /** "✓ Ready" as a small chip: the status icon in its colour, then the word. */
-export function StatusTag({ status }: { status: ShownStatus }) {
+export function StatusTag({ status, label }: { status: ShownStatus; label?: string }) {
   const { Icon, text } = STATUS_LOOK[status]
   return (
     <span className={`inline-flex items-center gap-1 text-sm font-semibold ${text}`}>
       <Icon className="size-4 shrink-0" aria-hidden />
-      {STATUS_LABEL[status]}
+      {label ?? STATUS_LABEL[status]}
     </span>
   )
 }

@@ -12,7 +12,7 @@ import Header from './Header.tsx'
 afterEach(cleanup)
 
 function renderHeader(who: string, tasks: AppState['tasks'] = []) {
-  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [] }
+  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [], goneCars: [], colours: [] }
   const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store, auth }
@@ -32,20 +32,28 @@ async function tabsFor(who: string): Promise<string[]> {
 }
 
 describe('the Calendar tab', () => {
-  it('is there for a groomer, after Map', async () => {
-    expect(await tabsFor('eyad')).toEqual(['Office', 'My jobs', 'Map', 'Calendar'])
+  it('is there for a groomer, after Cars', async () => {
+    expect(await tabsFor('eyad')).toEqual(['My jobs', 'Map', 'Cars', 'Calendar'])
   })
 
   it('is there for office staff and sales', async () => {
     expect(await tabsFor('tracy')).toContain('Calendar')
     cleanup()
-    expect(await tabsFor('rosie')).toEqual(['Office', 'Map', 'Calendar'])
+    expect(await tabsFor('rosie')).toEqual(['Office', 'Map', 'Cars', 'Calendar'])
   })
 })
 
 describe('the tab order', () => {
-  it('is Office, Map, Calendar, Reports, Staff for a general manager', async () => {
-    expect(await tabsFor('rj')).toEqual(['Office', 'Map', 'Calendar', 'Reports', 'Staff'])
+  it('is Office, Map, Cars, Calendar, Reports, Staff for a general manager', async () => {
+    expect(await tabsFor('rj')).toEqual(['Office', 'Map', 'Cars', 'Calendar', 'Reports', 'Staff'])
+  })
+
+  it('has Cars for everyone and no Office tab for a groomer', async () => {
+    for (const who of ['eyad', 'tracy', 'rosie', 'rj']) {
+      expect(await tabsFor(who)).toContain('Cars')
+      cleanup()
+    }
+    expect(await tabsFor('eyad')).not.toContain('Office')
   })
 })
 

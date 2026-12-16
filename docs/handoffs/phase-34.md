@@ -288,3 +288,16 @@ the dev server's test copy, so behaviour changes went in a new migration and onl
   migrations): 18 files, 2918 checks, 0 failing (`reset_and_own_email` 220). `scripts/check-email-code.mjs` against
   that stack with `forgot-pin` served (scratch env file with Cloudflare's always-pass Turnstile test secret and a random
   pepper, deleted afterwards): 60 passed, 0 failed. The commits after 458c40c change only migration comments and docs.
+
+## Phase 34 done
+
+Merged as PR #57 into `main` at `09a07b1`. On 15 Dec 2026 (UTC) the migrations were applied to live as versions
+`20261215104830 team_manager_enum`, `20261215105129 teams`, `20261215105200 reset_and_own_email_enum`,
+`20261215105401 reset_and_own_email` and `20261215105457 email_change_hardening`, then, after the functions were
+deployed, `remove_reset_links`. Live now has 52 migrations. Functions: `manage-staff` v25, `forgot-pin` v25,
+`pin-sign-in` v18, `send-alerts` v29. Production deployment `dpl_7a5JXLrey85ESh4UUqbEv2RdYrsz`.
+
+The larger migrations were applied in one self-verifying step: the file text is checked against its byte length and MD5
+before it runs, then it is recorded in the migration history.
+
+Not verified on live: a real Forgot password, Change email or Reset password with a real code.

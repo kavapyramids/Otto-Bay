@@ -5,6 +5,7 @@ import type { AppState, DataStore } from './data/store.ts'
 import { seenBy } from './domain/permissions.ts'
 import type { Staff } from './domain/types.ts'
 import { turnOffPush } from './lib/notify.ts'
+import { setColourPaints } from './lib/paint.ts'
 import { words } from './lib/words.ts'
 import { BTN } from './components/buttons.ts'
 
@@ -19,7 +20,7 @@ const TICK_MS = 30_000
 const PUSH_OFF_WAIT_MS = 3000
 /** Shown when a second change is tapped before the first one has finished. */
 export const BUSY_WORDS = 'Still saving the last change.'
-const EMPTY: AppState = { staff: [], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [] }
+const EMPTY: AppState = { staff: [], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }
 
 interface AppContextValue {
   state: AppState
@@ -61,6 +62,8 @@ export function AppProvider({ children, backend = defaultBackend() }: { children
   // The state remembers whose sign-in it was loaded for, so a new person never sees the last person's data.
   const [loaded, setLoaded] = useState<{ forId: string; state: AppState } | null>(null)
   const state = meId && loaded?.forId === meId ? loaded.state : null
+  // The map and icons draw a colour someone added with the paint it took (lib/paint.ts). Set during render, before they draw; the same input always gives the same result.
+  setColourPaints(state?.colours ?? [])
   const [now, setNow] = useState(() => new Date())
   /** A write the store refused (shown as a banner). */
   const [error, setError] = useState<string | null>(null)

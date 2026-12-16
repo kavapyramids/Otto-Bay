@@ -19,7 +19,7 @@ const encode = (p: Place | null) => (p ? `${p.yardId}|${p.slot}` : '')
  * the yard to choose on (BayPicker). The form reads the choice from a hidden `place` field, so nothing is saved until its own Save.
  * `own` is the car's rego: its own bay stays choosable, every other taken bay does not (the rule the old drop-down had).
  */
-export default function BayField({ value, own }: { value: Place | null; own: string }) {
+export default function BayField({ value, own, label = 'Bay' }: { value: Place | null; own: string; label?: string }) {
   const { state } = useApp()
   const [place, setPlace] = useState(value)
   const [open, setOpen] = useState(false)
@@ -32,7 +32,7 @@ export default function BayField({ value, own }: { value: Place | null; own: str
   return (
     <div role="group" aria-labelledby={labelId} className="grid gap-1 sm:col-span-2">
       <span id={labelId} className="label">
-        Bay
+        {label}
       </span>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span data-bay-words className="min-w-0 flex-1">

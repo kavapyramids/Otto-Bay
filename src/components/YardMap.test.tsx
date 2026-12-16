@@ -5,8 +5,7 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
-import type { AppState, DataStore } from '../data/store.ts'
-import type { Car } from '../domain/types.ts'
+import { draftOf, type AppState, type CarDraft, type DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 import YardMap from './YardMap.tsx'
 
@@ -26,14 +25,14 @@ beforeEach(() => {
 /** `named` names bays by code, `who` is the signed-in person. */
 function open(entry: string, named: Record<string, string> = {}, who = 'eyad', extra: Partial<DataStore> = {}) {
   const slots = SLOTS.map((b) => (named[b.code] ? { ...b, name: named[b.code] } : b))
-  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots, cars: CARS, tasks: [], log: [], photos: [] }
+  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots, cars: CARS, tasks: [], log: [], photos: [], goneCars: [], colours: [] }
   let changed: () => void = () => {}
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '', signOut: async () => {} }
-  const saved: Car[] = []
+  const saved: { key: string; draft: CarDraft }[] = []
   const store = {
     load: async () => state,
     subscribe: (cb: () => void) => ((changed = cb), () => {}),
-    saveCar: async (_staffId: string, car: Car) => (saved.push(car), state),
+    editCar: async (_staffId: string, key: string, draft: CarDraft) => (saved.push({ key, draft }), state),
     ...extra,
   } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
@@ -119,26 +118,23 @@ describe('the yard map on every screen', () => {
     expect(screen.queryByRole('list', { name: 'Cars in each yard' })).toBeNull()
   })
 
-  it("a car's pop-up runs Status and Cleaned, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
+  it("a car's pop-up runs Status, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
     const details = within(popup).getByRole('heading', { name: 'Edit details' }).closest('details')!
     expect(details.open).toBe(true)
     for (const field of ['Make and model', 'Colour', 'Body type']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
-    expect(details.contains(within(popup).getByRole('group', { name: 'Bay' }))).toBe(true)
+    expect(details.contains(within(popup).getByRole('group', { name: 'Where' }))).toBe(true)
     expect(details.contains(within(popup).getByRole('button', { name: 'Save' }))).toBe(true)
     // The Bay control (its choice in words and Choose on a map) spans both columns.
-    expect(within(popup).getByRole('group', { name: 'Bay' }).className).toContain('sm:col-span-2')
+    expect(within(popup).getByRole('group', { name: 'Where' }).className).toContain('sm:col-span-2')
     const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     const status = within(popup).getByRole('group', { name: 'Status of GBA202' })
-    const cleaned = within(popup).getByRole('button', { name: 'Cleaned' })
     const notes = await within(popup).findByRole('heading', { name: 'Notes' })
     const history = within(popup).getByRole('link', { name: 'History' })
     const remove = within(popup).getByRole('button', { name: 'Remove car' })
-    for (const first of [status, cleaned]) {
-      expect(details.contains(first)).toBe(false)
-      expect(follows(first, details)).toBe(true)
-    }
+    expect(details.contains(status)).toBe(false)
+    expect(follows(status, details)).toBe(true)
     expect(follows(details, notes)).toBe(true)
     expect(details.contains(notes)).toBe(false)
     expect(follows(notes, history)).toBe(true)
@@ -152,7 +148,9 @@ describe('the yard map on every screen', () => {
     for (const who of ['rosie', 'tracy', 'eyad']) {
       open('/yards?yard=moorhouse&car=GBA202', {}, who)
       const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
-      expect(within(popup).getByRole('button', { name: 'Sold' })).toBeTruthy()
+      // Sold and Unavailable are switches on the car form (Phase 35): sales and managers can flip them, a groomer sees them greyed.
+      expect((within(popup).getByRole('switch', { name: 'Sold' }) as HTMLInputElement).disabled).toBe(who === 'eyad')
+      expect(within(popup).getByRole('button', { name: 'Needs groom' })).toBeTruthy()
       expect(within(popup).getByRole('button', { name: 'Remove car' })).toBeTruthy()
       expect(screen.queryByText(/Only groomers/)).toBeNull()
       cleanup()
@@ -183,16 +181,16 @@ describe('the yard map on every screen', () => {
     expect(box()).toEqual(before)
   })
 
-  it('an empty bay opens "Add a car, bay <code>" with focus on Rego', async () => {
+  it('an empty bay opens "Add a car, bay <code>" with focus on New or used', async () => {
     open('/yards?yard=moorhouse')
     const empty = (await screen.findAllByRole('button', { name: /^Empty, / }))[0]
     await userEvent.click(empty)
     const popup = await screen.findByRole('dialog', { name: /^Add a car, bay [A-Z]+\d*-\d+$/ })
-    await waitFor(() => expect(document.activeElement).toBe(within(popup).getByLabelText('Rego')))
+    await waitFor(() => expect(document.activeElement).toBe(within(popup).getByRole('radio', { name: 'New' })))
   })
 
   // Phase 30: a car has one place for notes, its Notes list. No car form may grow a note box again.
-  it('has no note box on Edit details, Add a car or Move a car here (notes go in Notes)', async () => {
+  it('has no note box on Edit details or Move a car here (notes go in Notes); Add a car has Notes for the first one', async () => {
     const noNoteBox = (popup: HTMLElement) => {
       expect(popup.querySelector('[name="note"]')).toBeNull()
       expect(within(popup).queryByLabelText(/^Note \(optional\)$/)).toBeNull()
@@ -203,7 +201,8 @@ describe('the yard map on every screen', () => {
     open('/yards?yard=moorhouse')
     await userEvent.click((await screen.findAllByRole('button', { name: /^Empty, / }))[0])
     const add = await screen.findByRole('dialog', { name: /^Add a car, / })
-    noNoteBox(add)
+    expect(within(add).getByLabelText('Notes')).toBeTruthy()
+    expect(within(add).queryByLabelText(/optional/)).toBeNull()
     await userEvent.click(within(add).getByRole('button', { name: 'Move a car here' }))
     await userEvent.click(within(within(add).getByRole('list', { name: 'Cars on the board' })).getAllByRole('button')[0])
     await within(add).findByRole('button', { name: 'Move car' })
@@ -242,16 +241,16 @@ describe('the yard map on every screen', () => {
 describe('the car pop-up on the yard map', () => {
   it('resets its form when someone else changes the car', async () => {
     const other = open('/yards?yard=moorhouse&car=GBA202')
-    const colour = (await screen.findByLabelText('Colour')) as HTMLSelectElement
+    const colour = (await screen.findByLabelText('Colour')) as HTMLInputElement
     expect(colour.value).toBe('Red')
     act(() => other.someoneElseSets('GBA202', { colour: 'Blue' }))
-    await waitFor(() => expect((screen.getByLabelText('Colour') as HTMLSelectElement).value).toBe('Blue'))
+    await waitFor(() => expect((screen.getByLabelText('Colour') as HTMLInputElement).value).toBe('Blue'))
   })
 
   it("shows a refused write inside the pop-up, where the page's banner is hidden", async () => {
-    open('/yards?yard=moorhouse&car=GBA202', {}, 'eyad', { setCarStatus: async () => Promise.reject(new Error('That car is on hold.')) })
+    open('/yards?yard=moorhouse&car=GBA202', {}, 'rosie', { setCarFlag: async () => Promise.reject(new Error('That car is on hold.')) })
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
-    await userEvent.setup({ delay: null }).click(within(popup).getByRole('button', { name: 'Sold' }))
+    await userEvent.setup({ delay: null }).click(within(popup).getByRole('switch', { name: 'Sold' }))
     expect((await within(popup).findByText('That car is on hold.')).getAttribute('role')).toBe('alert')
   })
 })
@@ -279,11 +278,11 @@ describe('the body type on the car form (Phase 18)', () => {
     const yard = open('/yards?yard=moorhouse&car=GBA202')
     await userEvent.selectOptions(await bodyType(), 'SUV')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(yard.saved.at(-1)?.bodyType).toBe('suv'))
+    await waitFor(() => expect(yard.saved.at(-1)?.draft.bodyType).toBe('suv'))
     await userEvent.selectOptions(await bodyType(), 'Auto')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(yard.saved).toHaveLength(2))
-    expect(yard.saved[1].bodyType).toBeNull()
+    expect(yard.saved[1].draft.bodyType).toBeNull()
   })
 
   it('shows a stored correction, and resets when someone else changes it', async () => {
@@ -389,7 +388,7 @@ describe('Move a car here (Phase 28)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
     await waitFor(() => expect(yard.saved).toHaveLength(1))
     const before = CARS.find((c) => c.rego === 'GBA202')!
-    expect(yard.saved[0]).toEqual({ ...before, yardId: 'moorhouse', slot: 'M1-3' })
+    expect(yard.saved[0]).toEqual({ key: 'GBA202', draft: { ...draftOf(before), yardId: 'moorhouse', slot: 'M1-3' } })
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
@@ -412,8 +411,8 @@ describe('Move a car here (Phase 28)', () => {
     act(() => yard.someoneElseSets('GBA202', { colour: 'Blue', status: 'ready' }))
     await userEvent.click(screen.getByRole('button', { name: 'Move car' }))
     await waitFor(() => expect(yard.saved).toHaveLength(1))
-    const now = { ...CARS.find((c) => c.rego === 'GBA202')!, colour: 'Blue', status: 'ready' }
-    expect(yard.saved[0]).toEqual({ ...now, yardId: 'moorhouse', slot: 'M1-3' })
+    const now = { ...CARS.find((c) => c.rego === 'GBA202')!, colour: 'Blue', status: 'ready' as const }
+    expect(yard.saved[0]).toEqual({ key: 'GBA202', draft: { ...draftOf(now), yardId: 'moorhouse', slot: 'M1-3' } })
   })
 
   it('a car that has gone since it was picked is not saved: a plain message, back to the list', async () => {

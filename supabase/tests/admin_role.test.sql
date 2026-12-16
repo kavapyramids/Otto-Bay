@@ -105,6 +105,8 @@ select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.save_car('TADM01', 'Test car', 'White')$$), 'ok', 'admin saves a car');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.set_car_status('TADM01', 'on_hold')$$), 'ok', 'admin sets a car status');
+-- Since 20261222000100_cars.sql On hold is the Unavailable flag, which the admin may set.
+select is((select status || ' ' || unavailable from public.cars where rego = 'TADM01'), 'needs_groom true', 'the car is Unavailable');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.remove_car('TADM01')$$), 'ok', 'admin removes a car');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001', $$select public.save_yard_layout('st-david',

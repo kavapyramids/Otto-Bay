@@ -1,4 +1,4 @@
-import { CalendarDays, ChartColumn, ChevronDown, LayoutDashboard, ListChecks, LogOut, Map, Search, SlidersHorizontal, User, Users, type LucideIcon } from 'lucide-react'
+import { CalendarDays, Car, ChartColumn, ChevronDown, LayoutDashboard, ListChecks, LogOut, Map, Search, SlidersHorizontal, User, Users, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState, type FocusEvent } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { can, canManageStaff, isAdmin } from '../domain/permissions.ts'
@@ -25,13 +25,15 @@ function tabsFor(me: Staff): Tab[] {
   const office: Tab = ['/office', 'Office', LayoutDashboard]
   const jobs: Tab = ['/groomer', 'My jobs', ListChecks]
   const map: Tab = ['/yards', 'Map', Map]
+  const cars: Tab = ['/cars', 'Cars', Car]
   const calendar: Tab = ['/calendar', 'Calendar', CalendarDays]
   const reports: Tab = ['/reports', 'Reports', ChartColumn]
   const staff: Tab = ['/staff', 'Staff', Users]
-  // Always this order: Office, My jobs, Map, Calendar, Reports, Staff. The admin sees all; a groomer has no Reports or Staff.
-  if (isAdmin(me)) return [office, jobs, map, calendar, reports, staff]
-  if (me.role === 'groomer') return [office, jobs, map, calendar]
-  const tabs: Tab[] = [office, map, calendar]
+  // Always this order: Office, My jobs, Map, Cars, Calendar, Reports, Staff. The admin sees all; a groomer has My jobs
+  // instead of Office and no Reports or Staff.
+  if (isAdmin(me)) return [office, jobs, map, cars, calendar, reports, staff]
+  if (me.role === 'groomer') return [jobs, map, cars, calendar]
+  const tabs: Tab[] = [office, map, cars, calendar]
   if (can(me, 'viewReports')) tabs.push(reports)
   if (canManageStaff(me)) tabs.push(staff)
   return tabs
