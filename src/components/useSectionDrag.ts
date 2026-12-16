@@ -279,6 +279,7 @@ export function useSectionDrag(
   return {
     drag,
     wrap,
-    handlers: { onPointerDownCapture, onPointerMoveCapture, onPointerUpCapture, onPointerCancelCapture, onClickCapture, onContextMenu },
+    // `data-held` is on the wrapper from the lift to the drop, so a test (or a style) can tell when something is held.
+    handlers: { 'data-held': drag ? '' : undefined, onPointerDownCapture, onPointerMoveCapture, onPointerUpCapture, onPointerCancelCapture, onClickCapture, onContextMenu },
   }
 }

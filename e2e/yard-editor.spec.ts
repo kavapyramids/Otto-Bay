@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, switchPerson } from './helpers.ts'
+import { dragOnMap, mapSettled, openTab, switchPerson, type Point } from './helpers.ts'
 
 /** Phase 6, task 1: Tracy and RJ change a yard's layout. Phase 12: the groomers can too. Phase 28: sales too and cars too (every role adds and moves cars). */
 
@@ -18,7 +18,8 @@ async function openEditor(page: Page, who: string) {
   await signInAs(page, who)
   await openTab(page, 'Map')
   await page.getByRole('link', { name: 'Edit layout' }).click()
-  await expect(page.getByRole('heading', { name: 'Edit layout' })).toBeAttached()
+  // As long as the test has, not expect's 5 s: opening the editor is the heaviest draw in the app.
+  await page.getByRole('heading', { name: 'Edit layout' }).waitFor({ state: 'attached' })
 }
 
 /** Picks a section on the lot; its controls open by themselves on a phone. */
@@ -32,20 +33,21 @@ const lot = (page: Page) => page.getByRole('group', { name: /^Preview of / })
 const bays = (page: Page) => lot(page).locator('[data-bay]')
 const undo = (page: Page) => page.getByRole('button', { name: 'Undo' })
 
-type Point = { x: number; y: number }
-
 /** The middle of an element on screen. */
 async function middleOf(page: Page, selector: string): Promise<Point> {
+  await mapSettled(page)
   const box = (await page.locator(selector).first().boundingBox())!
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
 /** Screen pixels per map unit right now (the lot's viewBox to its size on screen). */
-const pxPerUnit = (page: Page) =>
-  page.evaluate(() => {
+async function pxPerUnit(page: Page) {
+  await mapSettled(page)
+  return page.evaluate(() => {
     const svg = document.querySelector('svg[aria-label^="Preview of"]')!
     return svg.getBoundingClientRect().width / Number(svg.getAttribute('viewBox')!.split(' ')[2])
   })
+}
 
 /** Where a section's outline is, in map units. */
 const outlineAt = (page: Page, id: string) =>
@@ -54,43 +56,22 @@ const outlineAt = (page: Page, id: string) =>
     return { x: Number(r.getAttribute('x')), y: Number(r.getAttribute('y')) }
   }, id)
 
-/**
- * Drags from one point to another: a mouse on a desktop; on a phone a finger (touch events through the DevTools protocol), which first
- * rests `holdMs` (the editor lifts a section after 400 ms) and then moves in small steps. `mid` runs before the drop.
- */
-async function drag(page: Page, touch: boolean, from: Point, to: Point, { holdMs = 600, steps = 12, mid }: { holdMs?: number; steps?: number; mid?: () => Promise<void> } = {}) {
-  const at = (i: number) => ({ x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps })
-  if (!touch) {
-    await page.mouse.move(from.x, from.y)
-    await page.mouse.down()
-    for (let i = 1; i <= steps; i++) await page.mouse.move(at(i).x, at(i).y)
-    await mid?.()
-    await page.mouse.up()
-    return
-  }
-  const cdp = await page.context().newCDPSession(page)
-  const touchAt = (p: Point) => [{ x: p.x, y: p.y, id: 1 }]
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: touchAt(from) })
-  if (holdMs) await page.waitForTimeout(holdMs)
-  for (let i = 1; i <= steps; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: touchAt(at(i)) })
-  await mid?.()
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await cdp.detach()
-}
-
 const M = 'moorhouse-M'
 const R = 'moorhouse-R'
 
 /** The lot's viewBox, in map units. */
-const viewBox = (page: Page) =>
-  page.evaluate(() => {
+async function viewBox(page: Page) {
+  await mapSettled(page)
+  return page.evaluate(() => {
     const [x, y, w, h] = document.querySelector('svg[aria-label^="Preview of"]')!.getAttribute('viewBox')!.split(' ').map(Number)
     return { x, y, w, h }
   })
+}
 
 /** A point on the empty lot (no section, bay, handle or button under it), low down and near the middle first. */
-const emptySpot = (page: Page) =>
-  page.evaluate(() => {
+async function emptySpot(page: Page): Promise<Point> {
+  await mapSettled(page)
+  return page.evaluate(() => {
     const box = document.querySelector('[data-map]')!.getBoundingClientRect()
     for (let fy = 0.8; fy > 0.1; fy -= 0.05)
       for (const fx of [0.5, 0.6, 0.4, 0.7, 0.3, 0.8, 0.2]) {
@@ -101,6 +82,7 @@ const emptySpot = (page: Page) =>
       }
     throw new Error('no empty spot on the lot')
   })
+}
 
 /** A tap (a phone) or a click (a mouse). */
 const tap = (page: Page, touch: boolean, p: Point) => (touch ? page.touchscreen.tap(p.x, p.y) : page.mouse.click(p.x, p.y))
@@ -170,6 +152,9 @@ test('a change that would strand a car is refused and links to the car', async (
 })
 
 test.describe('dragging sections (Phase 28)', () => {
+  // Dozens of pointer moves, each answered by the page before the next: three times the usual time on a busy machine.
+  test.beforeEach(() => test.slow())
+
   test('a mouse drag (or a finger held, then dragged) moves a section by whole bays, even zoomed in; one drag is one Undo', async ({ page, isMobile }) => {
     await openEditor(page, 'Tracy')
     // Zoomed in, so the pointer has to go through the zoomed view to land on whole bays.
@@ -177,7 +162,7 @@ test.describe('dragging sections (Phase 28)', () => {
     const start = await outlineAt(page, M)
     const k = await pxPerUnit(page)
     const from = await middleOf(page, '[data-bay="M1-1"]')
-    await drag(page, isMobile, from, { x: from.x, y: from.y + (2 * 28 + 4) * k })
+    await dragOnMap(page, isMobile, from, { x: from.x, y: from.y + (2 * 28 + 4) * k })
     await expect.poll(() => outlineAt(page, M)).toEqual({ x: start.x, y: start.y + 56 })
     await expect(page.getByRole('button', { name: 'Save' })).toBeEnabled()
     await undo(page).click()
@@ -190,7 +175,7 @@ test.describe('dragging sections (Phase 28)', () => {
     const start = await outlineAt(page, M)
     const k = await pxPerUnit(page)
     const from = await middleOf(page, '[data-bay="M1-1"]')
-    await drag(page, isMobile, from, { x: from.x - 2 * 28 * k, y: from.y }, {
+    await dragOnMap(page, isMobile, from, { x: from.x - 2 * 28 * k, y: from.y }, {
       mid: async () => {
         await expect(page.locator('[data-readout]')).toHaveText('Left fence is in the way.')
         await expect(page.locator(`[data-section="${M}"] [data-refused]`)).toHaveCount(1)
@@ -206,8 +191,17 @@ test.describe('dragging sections (Phase 28)', () => {
     await openEditor(page, 'Tracy')
     const start = await outlineAt(page, M)
     const from = await middleOf(page, '[data-bay="M1-1"]')
-    await drag(page, true, from, { x: from.x + 90, y: from.y + 40 }, { holdMs: 0, steps: 6 })
-    await page.waitForTimeout(500)
+    const view = await viewBox(page)
+    await dragOnMap(page, true, from, { x: from.x + 90, y: from.y + 40 }, {
+      grab: 'pan',
+      steps: 6,
+      mid: async () => {
+        await expect.poll(async () => (await viewBox(page)).x).not.toBe(view.x)
+        // The finger stays down past the hold time, by the page's own clock (the one the hold runs on), and still nothing lifts.
+        await page.evaluate(() => new Promise((done) => setTimeout(done, 450)))
+        await expect(page.locator('[data-held]')).toHaveCount(0)
+      },
+    })
     expect(await outlineAt(page, M)).toEqual(start)
     await expect(undo(page)).toBeDisabled()
   })
@@ -218,7 +212,7 @@ test.describe('dragging sections (Phase 28)', () => {
     const whole = page.getByRole('button', { name: 'Show the whole yard' })
     await expect(whole).toBeDisabled()
     const from = await emptySpot(page)
-    await drag(page, isMobile, from, { x: from.x - 100, y: from.y - 60 }, { holdMs: 0, steps: 8 })
+    await dragOnMap(page, isMobile, from, { x: from.x - 100, y: from.y - 60 }, { grab: 'pan', steps: 8 })
     await expect.poll(async () => (await viewBox(page)).x).toBeGreaterThan(fit.x)
     expect((await viewBox(page)).y).toBeGreaterThan(fit.y)
     expect((await viewBox(page)).w).toBeCloseTo(fit.w)
@@ -236,10 +230,10 @@ test.describe('dragging sections (Phase 28)', () => {
     await pickSection(page, /^Middle rows section/)
     await expect(section).toHaveAttribute('aria-pressed', 'true')
     const from = await emptySpot(page)
-    await drag(page, isMobile, from, { x: from.x - 80, y: from.y }, { holdMs: 0, steps: 8 })
+    await dragOnMap(page, isMobile, from, { x: from.x - 80, y: from.y }, { grab: 'pan', steps: 8 })
     await expect(section).toHaveAttribute('aria-pressed', 'true')
-    // Chromium swallows a tap while a touch drag's momentum is still running (map-zoom.spec.ts says the same), so let it stop.
-    if (isMobile) await page.waitForTimeout(500)
+    // Chromium swallows the first tap after a touch drag (it ends the drag's momentum), so this one lands off the map (map-zoom.spec.ts too).
+    if (isMobile) await page.getByRole('heading', { name: 'Middle rows' }).tap()
     await tap(page, isMobile, await emptySpot(page))
     await expect(section).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByText(/Tap a section on the map to edit it/)).toBeVisible()
@@ -252,12 +246,12 @@ test.describe('dragging sections (Phase 28)', () => {
     )
     // Pan left first, so there is room on screen to the right of the yard.
     const spot = await emptySpot(page)
-    await drag(page, isMobile, spot, { x: spot.x - 120, y: spot.y }, { holdMs: 0, steps: 8 })
+    await dragOnMap(page, isMobile, spot, { x: spot.x - 120, y: spot.y }, { grab: 'pan', steps: 8 })
     const start = await outlineAt(page, R)
     const k = await pxPerUnit(page)
     const from = await middleOf(page, '[data-bay="R1-1"]')
     let during = { x: 0, y: 0, w: 0, h: 0 }
-    await drag(page, isMobile, from, { x: from.x + (3 * 28 + 4) * k, y: from.y }, { mid: async () => void (during = await viewBox(page)) })
+    await dragOnMap(page, isMobile, from, { x: from.x + (3 * 28 + 4) * k, y: from.y }, { mid: async () => void (during = await viewBox(page)) })
     await expect.poll(() => outlineAt(page, R)).toEqual({ x: start.x + 84, y: start.y })
     expect(await page.evaluate((id) => {
       const r = document.querySelector(`[data-section="${id}"] .section-hit`)!
@@ -274,7 +268,7 @@ test.describe('dragging sections (Phase 28)', () => {
     const first = await viewBox(page)
     const box = (await page.locator('[data-map]').boundingBox())!
     const from = await middleOf(page, '[data-bay="R1-1"]')
-    await drag(page, isMobile, from, { x: box.x + box.width - 4, y: from.y }, {
+    await dragOnMap(page, isMobile, from, { x: box.x + box.width - 4, y: from.y }, {
       mid: () => expect.poll(async () => (await viewBox(page)).x, { timeout: 5000 }).toBeGreaterThan(first.x + first.w * 0.9),
     })
     await expect.poll(async () => (await outlineAt(page, R)).x).toBeGreaterThan(first.x + first.w)
@@ -289,8 +283,8 @@ test.describe('dragging sections (Phase 28)', () => {
     const from = await middleOf(page, `[data-handle="x"][data-for="${M}"]`)
     // Nothing else (a zoom button, a notice) sits on the handle.
     expect(await page.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.closest('[data-handle]')?.getAttribute('data-handle'), from)).toBe('x')
-    await drag(page, isMobile, from, { x: from.x + 32 * k, y: from.y }, {
-      holdMs: 0,
+    await dragOnMap(page, isMobile, from, { x: from.x + 32 * k, y: from.y }, {
+      grab: 'handle',
       mid: async () => {
         await expect(page.locator('[data-readout]')).toHaveText('2 rows of 5 bays')
       },
@@ -303,11 +297,12 @@ test.describe('dragging sections (Phase 28)', () => {
 })
 
 test('the bottom handle adds a whole row (mouse or finger)', async ({ page, isMobile }) => {
+  test.slow()
   await openEditor(page, 'Tracy')
   await pickSection(page, /^Middle rows section/)
   const k = await pxPerUnit(page)
   const from = await middleOf(page, `[data-handle="y"][data-for="${M}"]`)
-  await drag(page, isMobile, from, { x: from.x, y: from.y + 75 * k }, { holdMs: 0, mid: () => expect(page.locator('[data-readout]')).toHaveText('3 rows of 4 bays') })
+  await dragOnMap(page, isMobile, from, { x: from.x, y: from.y + 75 * k }, { grab: 'handle', mid: () => expect(page.locator('[data-readout]')).toHaveText('3 rows of 4 bays') })
   await expect(page.getByText('3 rows of 4 bays', { exact: true })).toBeVisible()
 })
 

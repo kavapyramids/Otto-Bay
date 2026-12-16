@@ -34,6 +34,19 @@ describe('a mouse press that never heard its pointerup (Phase 28)', () => {
     fireEvent.pointerMove(grab, { ...at, clientX: 60, clientY: 10 })
     expect(screen.getByRole('status').textContent).toBe('dragging')
   })
+
+  it('marks the wrapper with data-held from the lift to the drop (the end-to-end drags wait on it)', () => {
+    const { container } = render(<Harness onDrop={vi.fn()} />)
+    const grab = screen.getByText('grab')
+    const at = { pointerId: 1, pointerType: 'mouse', button: 0, clientY: 10 }
+    const held = () => container.querySelector('[data-held]')
+    fireEvent.pointerDown(grab, { ...at, clientX: 10 })
+    expect(held()).toBeNull()
+    fireEvent.pointerMove(grab, { ...at, clientX: 60 })
+    expect(held()).not.toBeNull()
+    fireEvent.pointerUp(grab, { ...at, clientX: 60 })
+    expect(held()).toBeNull()
+  })
 })
 
 describe('a second finger and the map underneath (Phase 28)', () => {
