@@ -1,6 +1,7 @@
 import { BAY_LONG, BAY_PITCH, BAY_SHORT, NAME_ABOVE_GATE, NAME_ABOVE_SIDE, NAME_CHAR, NAME_HEIGHT, ROW_PITCH, sectionLabel, TAG_CHAR, TAG_LEFT, type Rect } from '../lib/mapDraw.ts'
 import { FENCE, place } from './bayCode.ts'
-import type { Car, Section, Slot, Yard } from './types.ts'
+import { BLOCK_KINDS, MAX_BLOCK_NAME, MAX_BLOCKS, MIN_BLOCK, TOO_MANY_BLOCKS } from './blocks.ts'
+import type { Car, Section, Slot, Yard, YardBlock } from './types.ts'
 
 export { FENCE, place }
 
@@ -23,6 +24,8 @@ export interface YardLayout {
   name: string
   sections: Section[]
   slots: Slot[]
+  /** Required: a save replaces the yard's blocks with these, so a layout that never read them must not pass for one with none. */
+  blocks: YardBlock[]
 }
 
 const code = (s: Section, row: number, bay: number) => (s.prefix === FENCE ? `${FENCE}-${bay + 1}` : `${s.prefix}${row + 1}-${bay + 1}`)
@@ -44,12 +47,13 @@ export function sectionBays(s: Section): Slot[] {
   return Array.from({ length: s.rows * s.bays }, (_, i) => bayAt(s, Math.floor(i / s.bays), i % s.bays))
 }
 
-export function layoutOf(state: { yards: Yard[]; sections: Section[]; slots: Slot[] }, yardId: string): YardLayout {
+export function layoutOf(state: { yards: Yard[]; sections: Section[]; slots: Slot[]; blocks: YardBlock[] }, yardId: string): YardLayout {
   return {
     yardId,
     name: state.yards.find((y) => y.id === yardId)?.name ?? '',
     sections: state.sections.filter((s) => s.yardId === yardId),
     slots: state.slots.filter((s) => s.yardId === yardId),
+    blocks: state.blocks.filter((b) => b.yardId === yardId),
   }
 }
 
@@ -112,6 +116,26 @@ export function bayNameProblem(slots: Slot[]): string | null {
     if (other) return `Another bay in this yard has the code ${other.code}. Pick another name.`
   }
   if (named.some((b) => b.name.toLowerCase() !== b.code.toLowerCase() && looksLikeCode(b.name))) return 'That name looks like a bay code. Pick another name.'
+  return null
+}
+
+/** The database keeps every place on the map within this far of 0. */
+export const LIMIT = 10000
+const BAD_LAYOUT = 'That layout is not valid.'
+
+/** The first problem in a yard's blocks, in the words and order save_yard_layout uses, or null. Blocks may overlap anything. */
+export function blocksProblem(blocks: YardBlock[]): string | null {
+  const seen = new Set<string>()
+  for (const b of blocks) {
+    if (!BLOCK_KINDS.includes(b.kind) || ![b.x, b.y, b.w, b.h].every(Number.isInteger)) return BAD_LAYOUT
+    if (b.w < MIN_BLOCK || b.h < MIN_BLOCK) return 'A block is too small.'
+    if (b.x < -LIMIT || b.y < -LIMIT || b.x + b.w > LIMIT || b.y + b.h > LIMIT) return 'A block is too far out.'
+    const name = cleanBayName(b.name)
+    if (name && name.length > MAX_BLOCK_NAME) return `A block name can be at most ${MAX_BLOCK_NAME} characters.`
+    if (name && !NAME_CHARS.test(name)) return 'Block names can only have letters, numbers, spaces and hyphens.'
+    if (seen.has(b.id)) return BAD_LAYOUT
+    seen.add(b.id)
+  }
   return null
 }
 
@@ -196,6 +220,7 @@ export const moveFirst = (car: Car): string => `Move ${car.rego} out of bay ${ca
 
 /** The first thing stopping a save, in the editor's words, or null when the layout is good to save. */
 export function layoutProblem(layout: YardLayout, cars: Car[]): string | null {
+  if (layout.blocks.length > MAX_BLOCKS) return TOO_MANY_BLOCKS
   if (!layout.name.trim()) return 'Give the yard a name.'
   if (hasHidden(layout.name)) return HIDDEN_WORDS
   for (const s of layout.sections) {
@@ -216,16 +241,17 @@ export function layoutProblem(layout: YardLayout, cars: Car[]): string | null {
   if (nameProblem) return nameProblem
   const stranded = strandedCar(layout, cars)
   if (stranded) return moveFirst(stranded)
-  return null
+  return blocksProblem(layout.blocks)
 }
 
 const byKey = <T>(items: T[], key: (t: T) => string): T[] => [...items].sort((a, b) => key(a).localeCompare(key(b)))
 
-/** A layout as the editor compares it for unsaved changes: names cleaned, sections and bays in a fixed order (a reload may return them in any order). */
+/** A layout as the editor compares it for unsaved changes: names cleaned, sections, bays and blocks in a fixed order (a reload may return them in any order). */
 function normalised(l: YardLayout): string {
   const slots = l.slots.map((b) => ({ ...b, name: cleanBayName(b.name) }))
-  return JSON.stringify({ ...l, name: l.name.trim(), sections: byKey(l.sections, (s) => s.id), slots: byKey(slots, (b) => b.code) })
+  const blocks = byKey(l.blocks, (b) => b.id).map((b) => [b.id, b.kind, cleanBayName(b.name), b.x, b.y, b.w, b.h])
+  return JSON.stringify({ ...l, name: l.name.trim(), sections: byKey(l.sections, (s) => s.id), slots: byKey(slots, (b) => b.code), blocks })
 }
 
-/** Whether two layouts are the same yard, ignoring the order of sections and bays and spaces round the name. */
+/** Whether two layouts are the same yard, ignoring the order of sections, bays and blocks and spaces round the name. */
 export const sameLayout = (a: YardLayout, b: YardLayout): boolean => normalised(a) === normalised(b)

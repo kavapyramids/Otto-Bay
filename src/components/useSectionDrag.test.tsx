@@ -11,7 +11,7 @@ import { useSectionDrag } from './useSectionDrag.ts'
 
 afterEach(cleanup)
 
-const draft = layoutOf({ yards: [], sections: SECTIONS, slots: SLOTS }, 'moorhouse')
+const draft = layoutOf({ yards: [], sections: SECTIONS, slots: SLOTS, blocks: [] }, 'moorhouse')
 const section = draft.sections[0].id
 
 function Harness({ onDrop }: { onDrop: () => void }) {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { SECTIONS, SLOTS } from '../data/seed.ts'
 import { sectionBays } from '../domain/yards.ts'
-import type { Section, Slot } from '../domain/types.ts'
+import type { Section, Slot, YardBlock } from '../domain/types.ts'
 import { BAY_PITCH, ROW_PITCH, SECTION_GAP, drawLayout, type DrawnBay } from './mapDraw.ts'
 
 const yardOf = (yardId: string) => ({ sections: SECTIONS.filter((s) => s.yardId === yardId), slots: SLOTS.filter((s) => s.yardId === yardId) })
@@ -232,5 +232,37 @@ describe('drawLayout bays and bounds', () => {
     drawLayout(slots, sections)
     const ms = performance.now() - t
     expect(ms).toBeLessThan(25)
+  })
+})
+
+describe('blocks (Phase 37)', () => {
+  const { sections, slots } = yardOf('moorhouse')
+  const at = (id: string, kind: YardBlock['kind'], over: Partial<YardBlock> = {}): YardBlock => ({ id, yardId: 'moorhouse', kind, x: 14, y: 900, w: 160, h: 32, ...over })
+
+  it('are drawn in one fixed order by kind, whatever order they come in', () => {
+    const blocks = [at('d', 'fence'), at('c', 'building'), at('b', 'footpath'), at('z', 'road'), at('a', 'road')]
+    const order = (list: YardBlock[]) => drawLayout(slots, sections, true, list).yardBlocks.map((b) => b.id)
+    expect(order(blocks)).toEqual(['a', 'z', 'b', 'c', 'd'])
+    expect(order([...blocks].reverse())).toEqual(['a', 'z', 'b', 'c', 'd'])
+  })
+
+  it('a yard without any draws exactly as before', () => {
+    expect(drawLayout(slots, sections, true, [])).toEqual(drawLayout(slots, sections))
+  })
+
+  it('a far one is pulled in like a section, and the map makes room for it', () => {
+    const plain = drawLayout(slots, sections)
+    const d = drawLayout(slots, sections, true, [at('a', 'road')])
+    const bottom = Math.max(...plain.bays.map((b) => b.y + b.h))
+    expect(d.bays).toEqual(plain.bays)
+    expect(d.yardBlocks[0].y).toBe(bottom + SECTION_GAP)
+    expect(d.bounds.y + d.bounds.h).toBeGreaterThan(bottom + SECTION_GAP + 32)
+    expect(drawLayout(slots, sections, false, [at('a', 'road')]).yardBlocks[0]).toEqual(at('a', 'road'))
+  })
+
+  it('show in a yard with no bays yet', () => {
+    const d = drawLayout([], [], true, [at('a', 'road')])
+    expect(d.yardBlocks).toHaveLength(1)
+    expect(d.bounds.w).toBeGreaterThan(160)
   })
 })

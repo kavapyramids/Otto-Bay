@@ -363,3 +363,29 @@ describe('the cars load (Phase 35)', () => {
     expect(ors[0][1]).toMatch(/^picked_up_at\.is\.null,picked_up_at\.gt\.\d{4}-\d{2}-\d{2}T/)
   })
 })
+
+describe('supabaseStore.load and the yard blocks (Phase 37)', () => {
+  type Reply = { data: unknown[] | null; error: { code?: string; message: string } | null }
+  /** Every table is empty except yard_blocks, whose pages come from `blocks`. */
+  const load = (blocks: (from: number, to: number) => Reply) => {
+    const none: Reply = { data: [], error: null }
+    const query = (table: string) => {
+      const q: Record<string, unknown> = { then: (done: (r: Reply) => unknown) => Promise.resolve(none).then(done) }
+      for (const m of ['select', 'order', 'or', 'gte']) q[m] = () => q
+      q.range = async (from: number, to: number) => (table === 'yard_blocks' ? blocks(from, to) : none)
+      return q
+    }
+    return createSupabaseStore({ from: query } as never).load()
+  }
+  const row = (id: number) => ({ id: `b${id}`, yard_id: 'moorhouse', kind: 'road', name: null, x: 0, y: 0, w: 160, h: 32 })
+
+  it('reads every page of them', async () => {
+    const rows = Array.from({ length: 1001 }, (_, i) => row(i))
+    expect((await load((from, to) => ({ data: rows.slice(from, to + 1), error: null }))).blocks).toHaveLength(1001)
+  })
+
+  it('fails when they cannot be read, so an empty list never stands in for them and the next save cannot clear the yard', async () => {
+    await expect(load(() => ({ data: null, error: { code: '42P01', message: 'relation does not exist' } }))).rejects.toThrow(SOMETHING_WENT_WRONG)
+    await expect(load((from) => (from ? { data: null, error: { message: 'timeout' } } : { data: Array.from({ length: 1000 }, (_, i) => row(i)), error: null }))).rejects.toThrow()
+  })
+})

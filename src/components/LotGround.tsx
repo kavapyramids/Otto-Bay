@@ -1,6 +1,7 @@
 import { memo, useMemo } from 'react'
 import type { Drawn, DrawnBay } from '../lib/mapDraw.ts'
 import type { View } from '../lib/mapZoom.ts'
+import BlockArt, { BlockPatterns } from './BlockArt.tsx'
 
 /**
  * The ground of the yard map (Phase 25): the lot's slab with its texture, the worn painted bay lines, wheel stops, aisle arrows,
@@ -42,6 +43,7 @@ export function LotDefs() {
       <pattern id="lotTaken" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
         <path d="M0 0V6" stroke="var(--lot-name)" strokeWidth="2" />
       </pattern>
+      <BlockPatterns />
       <radialGradient id="lotOil">
         <stop offset="0" stopColor="#05090c" stopOpacity="0.4" />
         <stop offset="0.6" stopColor="#05090c" stopOpacity="0.16" />
@@ -145,6 +147,9 @@ function LotGround({ drawn, fit }: LotGroundProps) {
         />
         <rect x={x + 6} y={y + 6} width={w - 12} height={h - 12} rx="8" fill="none" strokeWidth="0.9" stroke="var(--lot-kerb)" />
       </g>
+      {drawn.yardBlocks.map((b) => (
+        <BlockArt key={b.id} block={b} />
+      ))}
       <mask id="lotWear" maskUnits="userSpaceOnUse" x={x - 20} y={y - 20} width={w + 40} height={h + 40}>
         <rect x={x - 20} y={y - 20} width={w + 40} height={h + 40} fill="url(#lotWearTile)" />
       </mask>

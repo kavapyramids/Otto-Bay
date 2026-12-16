@@ -9,7 +9,7 @@ import { rangeStart } from '../domain/reports.ts'
 import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
-import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, moveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toColour, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, moveCarArgs, saveYardLayoutArgs, updateTaskArgs, toBlock, toCar, toColour, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
 import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile, type Place } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
@@ -104,11 +104,13 @@ export function createSupabaseStore(db: Db): DataStore {
     // The log from the start of the longest report range (last 7 days, NZ time), every row of it, oldest first.
     // Older entries are read by the history page, a page at a time.
     const since = rangeStart('last7', new Date()).toISOString()
-    const [staff, yards, sections, slots, cars, colours, tasks, photos, log] = await Promise.all([
+    const [staff, yards, sections, slots, blocks, cars, colours, tasks, photos, log] = await Promise.all([
       db.from('staff').select('*'),
       db.from('yards').select('id, name').order('sort'),
       db.from('sections').select('*').order('prefix'),
       db.from('slots').select('*'),
+      // Every page, and a failed read fails the load: a save replaces a yard's blocks, so a short list here would delete the rest.
+      readAllPages(async (from, to) => check(await db.from('yard_blocks').select('*').order('id').range(from, to))),
       // Cars on the board, and those picked up in the last 30 days; older picked-up rows stay in the table (splitCars is the safety net).
       db.from('cars').select('*').or(carsLoadFilter(new Date())),
       db.from('colours').select('name, paint').order('name'),
@@ -122,6 +124,7 @@ export function createSupabaseStore(db: Db): DataStore {
       yards: check(yards).map(toYard),
       sections: check(sections).map(toSection),
       slots: check(slots).map(toSlot),
+      blocks: blocks.map(toBlock),
       ...splitCars(check(cars).map(toCar), new Date()),
       colours: check(colours).map(toColour),
       tasks: check(tasks).map(toTask),

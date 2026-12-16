@@ -1,5 +1,6 @@
 import { FENCE, place } from '../domain/bayCode.ts'
-import type { Section, Slot } from '../domain/types.ts'
+import { BLOCK_KINDS } from '../domain/blocks.ts'
+import type { Section, Slot, YardBlock } from '../domain/types.ts'
 
 /**
  * How a yard is drawn (Phase 25). Only the drawing changes: stored layouts, bay codes and the save are untouched.
@@ -88,6 +89,8 @@ export interface Drawn {
   bays: DrawnBay[]
   blocks: DrawnBlock[]
   arrows: Arrow[]
+  /** Roads, footpaths, buildings and fences (Phase 37) where they are drawn, in drawing order: by kind, then id. */
+  yardBlocks: YardBlock[]
   /** The whole drawn yard with its labels and a small margin: the box the map fits. */
   bounds: Rect
 }
@@ -153,9 +156,10 @@ const union = (rects: Rect[]): Rect => {
 /**
  * Turns stored slots and sections into drawn rectangles. Bays come back in the same order as `slots`.
  * `squeeze` false (the layout editor) draws every section exactly where it is stored, with no pulling in.
+ * `yardBlocks` are pulled in with the sections, so the two keep their places beside each other, and a gap a road fills is not empty.
  */
-export function drawLayout(slots: Slot[], sections: Section[], squeeze = true): Drawn {
-  if (!slots.length) return { bays: [], blocks: [], arrows: [], bounds: NO_BOUNDS }
+export function drawLayout(slots: Slot[], sections: Section[], squeeze = true, yardBlocks: YardBlock[] = []): Drawn {
+  if (!slots.length && !yardBlocks.length) return { bays: [], blocks: [], arrows: [], yardBlocks: [], bounds: NO_BOUNDS }
   const byId = new Map(sections.map((s) => [s.id, s]))
   const placed = slots.map((s, i) => placeOne(s, i, s.sectionId ? byId.get(s.sectionId) : undefined))
 
@@ -169,8 +173,12 @@ export function drawLayout(slots: Slot[], sections: Section[], squeeze = true): 
   const rawBlocks = [...groups].map(([key, members]) => ({ key, members, rect: union(members) }))
 
   const none = () => 0
-  const shiftX = squeeze ? pullIn(rawBlocks.map((b) => ({ a: b.rect.x, b: b.rect.x + b.rect.w })), SECTION_GAP) : none
-  const shiftY = squeeze ? pullIn(rawBlocks.map((b) => ({ a: b.rect.y, b: b.rect.y + b.rect.h })), SECTION_GAP) : none
+  const solid: Rect[] = [...rawBlocks.map((b) => b.rect), ...yardBlocks]
+  const shiftX = squeeze ? pullIn(solid.map((r) => ({ a: r.x, b: r.x + r.w })), SECTION_GAP) : none
+  const shiftY = squeeze ? pullIn(solid.map((r) => ({ a: r.y, b: r.y + r.h })), SECTION_GAP) : none
+  const drawnYardBlocks = yardBlocks
+    .map((b) => ({ ...b, x: b.x - shiftX(b.x), y: b.y - shiftY(b.y) }))
+    .sort((a, b) => BLOCK_KINDS.indexOf(a.kind) - BLOCK_KINDS.indexOf(b.kind) || (a.id < b.id ? -1 : 1))
 
   const bays: DrawnBay[] = new Array(placed.length)
   const blocks: DrawnBlock[] = rawBlocks.map(({ key, members, rect }) => {
@@ -183,12 +191,13 @@ export function drawLayout(slots: Slot[], sections: Section[], squeeze = true): 
   })
 
   const labelled = blocks.filter((b) => b.section)
-  const extents: Rect[] = [...bays, ...blocks.flatMap((b) => (b.section ? [labelRect(b)] : [])), ...labelled.flatMap((b) => b.tags.map(tagRect))]
+  const extents: Rect[] = [...bays, ...blocks.flatMap((b) => (b.section ? [labelRect(b)] : [])), ...labelled.flatMap((b) => b.tags.map(tagRect)), ...drawnYardBlocks]
   const all = union(extents)
   return {
     bays,
     blocks,
     arrows: blocks.flatMap((b) => b.arrows),
+    yardBlocks: drawnYardBlocks,
     bounds: { x: all.x - MARGIN_SIDE, y: all.y - MARGIN_TOP, w: all.w + 2 * MARGIN_SIDE, h: all.h + MARGIN_TOP + MARGIN_BOTTOM },
   }
 }

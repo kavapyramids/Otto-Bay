@@ -1,6 +1,6 @@
 import { isBodyType } from '../domain/bodyType.ts'
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, CarStatus, Colour, Fuel, JobTeam, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
+import type { BlockKind, Car, CarStatus, Colour, Fuel, JobTeam, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard, YardBlock } from '../domain/types.ts'
 import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
@@ -78,13 +78,28 @@ export const toSection = (r: Row<'sections'>): Section => ({
   y: r.y,
 })
 
+export const toBlock = (r: Row<'yard_blocks'>): YardBlock => ({
+  id: r.id,
+  yardId: r.yard_id,
+  kind: r.kind as BlockKind,
+  x: r.x,
+  y: r.y,
+  w: r.w,
+  h: r.h,
+  ...(r.name ? { name: r.name } : {}),
+})
+
+// save_yard_layout has two overloads: 4 arguments for tabs on an older app (they leave the blocks alone), and Phase 37's 5.
+type SaveLayoutArgs = Extract<Args<'save_yard_layout'>, { p_blocks: unknown }>
+
 /** The yard id comes from the layout, never from a row, so a save can only touch that yard (the function checks too). */
-export function saveYardLayoutArgs(layout: YardLayout): Args<'save_yard_layout'> {
+export function saveYardLayoutArgs(layout: YardLayout): SaveLayoutArgs {
   return {
     p_yard: layout.yardId,
     p_name: layout.name,
     p_sections: layout.sections.map((s) => ({ id: s.id, name: s.name, prefix: s.prefix, row_count: s.rows, bays_per_row: s.bays, facing: s.facing, x: s.x, y: s.y })),
     p_slots: layout.slots.map((s) => ({ code: s.code, x: s.x, y: s.y, vertical: s.vertical, section_id: s.sectionId, name: s.name ?? null })),
+    p_blocks: layout.blocks.map((b) => ({ id: b.id, kind: b.kind, name: b.name ?? null, x: b.x, y: b.y, w: b.w, h: b.h })),
   }
 }
 

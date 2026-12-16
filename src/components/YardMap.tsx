@@ -66,6 +66,7 @@ export default function YardMap({ only = null, marked, children }: YardMapProps)
   const focusSlot = focusCar?.yardId === yardId ? focusCar.slot : params.get('slot')
   const slots = useMemo(() => state.slots.filter((s) => s.yardId === yardId), [state.slots, yardId])
   const sections = useMemo(() => state.sections.filter((s) => s.yardId === yardId), [state.sections, yardId])
+  const blocks = useMemo(() => state.blocks.filter((b) => b.yardId === yardId), [state.blocks, yardId])
   const yardName = state.yards.find((y) => y.id === yardId)?.name
 
   // A link from search lands on the car: the top of the section.
@@ -141,7 +142,7 @@ export default function YardMap({ only = null, marked, children }: YardMapProps)
   }
 
   // Press, hold and drag. The same drawing as the map's own, so what the car snaps to is what is on screen.
-  const drawn = useMemo(() => drawLayout(slots, sections, true), [slots, sections])
+  const drawn = useMemo(() => drawLayout(slots, sections, true, blocks), [slots, sections, blocks])
   const panRef = useRef<((dfx: number, dfy: number) => void) | null>(null)
   const parkedAt = (code: string | null | undefined) => state.cars.find((c) => c.yardId === yardId && c.slot === code)
   const { drag, wrap, handlers } = useHoldDrag<Car, Carried>(
@@ -245,6 +246,7 @@ export default function YardMap({ only = null, marked, children }: YardMapProps)
                 key={yardId}
                 slots={slots}
                 sections={sections}
+                blocks={blocks}
                 mine={me?.id}
                 cars={state.cars}
                 tasks={state.tasks}

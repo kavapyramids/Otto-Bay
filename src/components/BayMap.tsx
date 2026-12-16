@@ -1,7 +1,7 @@
 import { Maximize2, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { ShownStatus } from '../domain/cars.ts'
-import type { Car, Section, Slot, Task } from '../domain/types.ts'
+import type { Car, Section, Slot, Task, YardBlock } from '../domain/types.ts'
 import { carryPan, centerOn, clampView, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, stepZoom, type Fit, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { bayState } from '../lib/slots.ts'
@@ -16,9 +16,10 @@ const PAD = 10
 /** What the + and - buttons multiply the zoom by. */
 const BUTTON_STEP = 1.5
 const NO_SECTIONS: Section[] = []
+const NO_BLOCKS: YardBlock[] = []
 const NO_REGOS: ReadonlySet<string> = new Set()
 /**
- * The editor's lot keeps this many px clear along the bottom at Fit: the zoom buttons and Add section sit over it (12 px up, 44 px
+ * The editor's lot keeps this many px clear along the bottom at Fit: the zoom buttons sit over it (12 px up, 44 px
  * tall), so the lowest section's size handle (44 px box, a little above the bottom of the drawing) is never under one.
  */
 const FILL_ROOM = 84
@@ -31,6 +32,8 @@ interface BayMapProps {
   tasks: Task[]
   /** The yard's sections: they set how the bays are drawn (closer together, with names and row tags). Without them each bay is drawn where it is stored. */
   sections?: Section[]
+  /** The yard's roads, footpaths, buildings and fences (Phase 37): drawn under the bays, never tapped. */
+  blocks?: YardBlock[]
   /** The signed-in person's id: a car with an open job for them is marked "your job". */
   mine?: string | null
   label: string
@@ -38,14 +41,14 @@ interface BayMapProps {
   onPick: (slot: Slot, car: Car | undefined) => void
   /** The layout editor's full-screen lot: the map fills the space its parent gives it (no border; the zoom buttons sit over a corner). */
   fill?: boolean
-  /** Extra drawing between the ground and the bays (the editor's section outlines), given the drawn layout and the fitted view. */
-  underlay?: (drawn: Drawn, fit: Fit) => ReactNode
+  /** Extra drawing between the ground and the bays (the editor's section outlines), given the drawn layout, the fitted view and how many screen px a map unit is now. */
+  underlay?: (drawn: Drawn, fit: Fit, px: number) => ReactNode
   /** Screen controls over the map (the editor's size handles), given the drawn layout and the view; placed in % of the map's box. */
   overlay?: (drawn: Drawn, view: View) => ReactNode
   /** The layout editor: every section is drawn exactly where it is stored, with no pulling in (Phase 28). */
   exact?: boolean
   /** While a drag previews a changed layout, the view still fits this one, so the map does not rescale under the finger. */
-  frame?: { slots: Slot[]; sections: Section[] }
+  frame?: { slots: Slot[]; sections: Section[]; blocks: YardBlock[] }
   /** The layout editor (Phase 28): the view can go past the yard's edges into spare room (ROOM), to drag sections clear of the others. */
   roam?: boolean
   /** Filled with a way to pan the view by a share of its size, for the edge auto-pan while a section or a car is carried (on the Map it stops at the yard's edges). */
@@ -71,9 +74,9 @@ interface BayMapProps {
  * One finger (or a mouse drag) pans the map at every zoom, a little past each edge (Phase 29); a plain wheel scrolls the page, and so
  * does a finger anywhere off the map (the Map page's box is kept well short of the screen's height).
  */
-export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false, only = null, marked, lifted = null }: BayMapProps) {
-  const drawn = useMemo(() => drawLayout(slots, sections, !exact), [slots, sections, exact])
-  const framed = useMemo(() => (frame ? drawLayout(frame.slots, frame.sections, !exact).bounds : null), [frame, exact])
+export default function BayMap({ slots, sections = NO_SECTIONS, blocks = NO_BLOCKS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false, only = null, marked, lifted = null }: BayMapProps) {
+  const drawn = useMemo(() => drawLayout(slots, sections, !exact, blocks), [slots, sections, blocks, exact])
+  const framed = useMemo(() => (frame ? drawLayout(frame.slots, frame.sections, !exact, frame.blocks).bounds : null), [frame, exact])
   const bounds = framed ?? drawn.bounds
   const box = useRef<HTMLDivElement>(null)
   const parked = useMemo(() => new Map([...cars].reverse().map((c) => [`${c.yardId}:${c.slot}`, c])), [cars])
@@ -241,7 +244,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
           <LotDefs />
           <LotGround drawn={drawn} fit={fit} />
-          {underlay?.(drawn, fit)}
+          {underlay?.(drawn, fit, size ? size.w / current.w : 1)}
           <LotBays
             drawn={drawn}
             parked={parked}

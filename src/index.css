@@ -257,6 +257,24 @@
   .lot-text {
     fill: CanvasText;
   }
+  /* Blocks: the road, the building and a name's plate go plain, the fence solid; the footpath keeps its paving. */
+  .lot-block {
+    fill: Canvas !important;
+    stroke: CanvasText;
+  }
+  .lot-block-plate {
+    fill: Canvas !important;
+  }
+  .lot-block-line {
+    stroke: CanvasText;
+  }
+  .lot-block-bar {
+    fill: CanvasText;
+    stroke: Canvas;
+  }
+  .lot-block-name {
+    stroke: Canvas;
+  }
   /* The editor's section outlines: the picked one stays solid and thick, the others dashed, in system colours. */
   .section-hit {
     fill: none;
