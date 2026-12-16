@@ -74,7 +74,7 @@ describe('the location panels (Phase 37)', () => {
     const icon = within(line).getByRole('img', { name: 'Ready' })
     expect(icon.getAttribute('title')).toBe('Ready')
     expect(line.textContent).not.toContain('Ready')
-    expect(within(within(moor).getByRole('link', { name: /GBA303/ })).getByRole('img', { name: 'Sold, needs groom' })).toBeTruthy()
+    expect(within(within(moor).getByRole('link', { name: /GBA303/ })).getByRole('img', { name: 'Sold, ready for pickup' })).toBeTruthy()
     const away = within(panel(/^Not in a yard, /)).getByRole('link', { name: /GBZ900/ })
     expect(away.lastElementChild?.textContent).toBe('None')
     expect(within(within(panel(/^St David St, /)).getByRole('link', { name: /GBA525/ })).getByRole('img', { name: 'Unavailable' })).toBeTruthy()

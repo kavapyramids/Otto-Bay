@@ -95,7 +95,7 @@ describe('the Cars table', () => {
   it('says where each car is: the bay, Not in a yard, or when it was picked up', async () => {
     open()
     const rows = await screen.findAllByRole('row')
-    const where = (rego: RegExp) => within(rows.find((r) => rego.test(r.textContent ?? '')) as HTMLElement).getAllByRole('cell')[7]?.textContent
+    const where = (rego: RegExp) => within(rows.find((r) => rego.test(r.textContent ?? '')) as HTMLElement).getAllByRole('cell')[8]?.textContent
     expect(where(/GBA101/)).toBe(carPlace(CARS[0] as Car, YARDS, SLOTS))
     expect(where(/Stock40217/)).toBe('Not in a yard')
     expect(where(/GBA115/)).toBe('Picked up 5 Dec')

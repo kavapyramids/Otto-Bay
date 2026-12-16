@@ -678,7 +678,7 @@ describe('car status through the store', () => {
     expect(statusOf(await store.cancelTask('rosie', sent.taskId!), 'GBA101')).toBe('ready')
   })
 
-  it('a Service job: Needs service, a mechanic takes it, then Needs groom (Phase 36)', async () => {
+  it('a Service job: Needs service, a mechanic takes it, then back to Ready as before it (Phase 38)', async () => {
     await store.cancelTask('tracy', 'today-8') // the sample has Kiz on a job in progress; free them for this test
     await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: ' ' })).rejects.toThrow('Say what needs doing in Job details.')
     await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: 'eyad', team: 'service', details: 'Oil' })).rejects.toThrow("Pick a mechanic who's on the board, or Any mechanic.")
@@ -686,7 +686,7 @@ describe('car status through the store', () => {
     expect(statusOf(sent.state, 'GBA101')).toBe('needs_service')
     await expect(store.claimTask('eyad', sent.taskId!)).rejects.toThrow('That job is for the mechanics.')
     await store.claimTask('kiz', sent.taskId!)
-    expect(statusOf(await store.finishTask('kiz', sent.taskId!), 'GBA101')).toBe('needs_groom')
+    expect(statusOf(await store.finishTask('kiz', sent.taskId!), 'GBA101')).toBe('ready')
   })
 
   it('a Move car job swaps two cars on Finish, each in the bay picked (Phase 36)', async () => {
@@ -1601,8 +1601,8 @@ describe('database review fixes (Phase 36)', () => {
     await store.claimTask('kiz', svc.taskId!)
     const done = await store.finishTask('kiz', svc.taskId!)
     expect(statusOf(done, 'GBA101')).toBe('needs_groom')
-    expect(byId(done, groom.taskId!).statusBefore).toBe('needs_groom')
-    expect(statusOf(await store.cancelTask('rosie', groom.taskId!), 'GBA101')).toBe('needs_groom')
+    expect(byId(done, groom.taskId!).statusBefore).toBe('ready') // what it was before the Service job (Phase 38)
+    expect(statusOf(await store.cancelTask('rosie', groom.taskId!), 'GBA101')).toBe('ready')
   })
 
   it('any open job blocks removing a car, with the pick-up words', async () => {

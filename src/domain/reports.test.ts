@@ -176,10 +176,11 @@ describe('buildReport (Phase 32)', () => {
 
   it('by person: jobs, average job and wait, on time and flagged, every active groomer and mechanic listed, tagged by role', () => {
     const r = buildReport(tasks, EVERYONE, 'today', NOW)
-    const idle = { jobsDone: 0, avgJobMin: null, avgWaitMin: null, onTime: 0, onTimeOf: 0, flagged: 0 }
+    const none = { handedOver: 0, handedOverMin: 0 }
+    const idle = { jobsDone: 0, avgJobMin: null, avgWaitMin: null, onTime: 0, onTimeOf: 0, flagged: 0, ...none }
     expect(r.people).toEqual([
-      { id: 'eyad', name: 'Eyad', role: 'groomer', slot: 0, jobsDone: 2, avgJobMin: 35, avgWaitMin: 15, onTime: 0, onTimeOf: 1, flagged: 0 },
-      { id: 'charlie', name: 'Charlie', role: 'groomer', slot: 1, jobsDone: 1, avgJobMin: 20, avgWaitMin: 30, onTime: 0, onTimeOf: 0, flagged: 1 },
+      { id: 'eyad', name: 'Eyad', role: 'groomer', slot: 0, jobsDone: 2, avgJobMin: 35, avgWaitMin: 15, onTime: 0, onTimeOf: 1, flagged: 0, ...none },
+      { id: 'charlie', name: 'Charlie', role: 'groomer', slot: 1, jobsDone: 1, avgJobMin: 20, avgWaitMin: 30, onTime: 0, onTimeOf: 0, flagged: 1, ...none },
       { id: 'kiz', name: 'Kiz', role: 'mechanic', slot: 2, ...idle },
       { id: 'hemi', name: 'Hemi', role: 'mechanic', slot: 3, ...idle },
       { id: 'priya', name: 'Priya', role: 'mechanic', slot: 3, ...idle },
