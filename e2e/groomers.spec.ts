@@ -100,7 +100,7 @@ test('a manager hides a groomer on the Staff page: refused mid-job, then their q
   await expect(page.getByRole('button', { name: /^Charlie/ })).toHaveCount(0)
 })
 
-test('a manager puts an in-progress job back in the queue, then gives it to another groomer', async ({ page }) => {
+test('a manager puts an in-progress job back in the queue, then hands it over to another groomer', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
@@ -118,8 +118,10 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
   await signInAs(page, 'Eyad')
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Start' }).click()
   await signInAs(page, 'Tracy')
-  await board(page).getByLabel('Give Groom car GBC838 to another groomer').selectOption({ label: 'Charlie' })
-  await job().getByRole('button', { name: 'Give to Charlie' }).click()
+  await job().getByRole('button', { name: 'Hand over' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Hand over: Groom car GBC838' })
+  await dialog.getByRole('radio', { name: /Charlie/ }).check()
+  await dialog.getByRole('button', { name: 'Hand over', exact: true }).click()
   await expect((await lane(page, 'Charlie')).getByRole('article', { name: 'Groom car GBC838' })).toBeVisible()
   await expect(await lane(page, 'Eyad')).toContainText('Free')
 })

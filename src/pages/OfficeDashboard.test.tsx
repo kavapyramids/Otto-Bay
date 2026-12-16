@@ -74,16 +74,16 @@ describe('Office confirmations', () => {
     expect(cancelTask).toHaveBeenCalledWith('rj', 'q1')
   })
 
-  it('Put back in queue and Give to another groomer ask first, and the select does nothing on its own', async () => {
+  it('Put back in queue asks first, then puts the job back in the same queue', async () => {
     const releaseTask = vi.fn(async () => ({}) as AppState)
     open({ releaseTask })
     await userEvent.click(await screen.findByRole('button', { name: 'Put back in queue' }))
     expect(releaseTask).not.toHaveBeenCalled()
     await userEvent.click(screen.getByRole('button', { name: 'Keep it as it is' }))
-    await userEvent.selectOptions(screen.getByLabelText('Give Groom car GBX999 to another groomer'), 'eyad')
-    expect(releaseTask).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Give to Eyad' }))
-    expect(releaseTask).toHaveBeenCalledWith('rj', 'p1', 'eyad')
+    expect(screen.queryByLabelText(/to another groomer/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Put back in queue' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Put back in queue' }))
+    expect(releaseTask).toHaveBeenCalledWith('rj', 'p1', 'charlie')
   })
 })
 
@@ -200,7 +200,11 @@ describe('the job pop-up (Phase 31)', () => {
     const popup = screen.getByRole('dialog', { name: 'Groom car' })
     expect(within(popup).queryByRole('group', { name: /Set priority/ })).toBeNull()
     expect(within(popup).queryByRole('button', { name: 'Cancel job' })).toBeNull()
-    expect(within(popup).queryByRole('button', { name: 'Edit' })).toBeNull()
+    await userEvent.click(within(popup).getByRole('button', { name: 'Edit' }))
+    const form = screen.getByRole('form', { name: 'Change this job' })
+    expect(form.textContent).toContain('This job is paused')
+    expect(within(form).getByRole('radio', { name: /Charlie/ }).closest('fieldset')!.disabled).toBe(true)
+    expect((form.querySelector('input[name="day"]') as HTMLInputElement).disabled).toBe(true)
   })
 })
 
@@ -221,7 +225,7 @@ describe('the Phase 32 look', () => {
 })
 
 describe('Office hand over and paused jobs (Phase 38)', () => {
-  it('a manager hands over a job in progress and a paused one, and a paused job has no Edit', async () => {
+  it('a manager hands over a job in progress and a paused one, and a paused job has Edit with who and day fixed', async () => {
     const board: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
     const handOverTask = vi.fn(async () => board)
     const t = [
@@ -232,7 +236,7 @@ describe('Office hand over and paused jobs (Phase 38)', () => {
     open({ handOverTask })
     expect((await screen.findAllByText('Paused')).length).toBeGreaterThan(0)
     await userEvent.click(await screen.findByRole('button', { name: 'Hand over Groom car GBA202' }))
-    const dialog = screen.getByRole('dialog', { name: /Can't finish/ })
+    const dialog = screen.getByRole('dialog', { name: 'Hand over: Groom car GBA202' })
     await userEvent.click(within(dialog).getByRole('radio', { name: /Charlie/ }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hand over' }))
     expect(handOverTask).toHaveBeenCalledWith('rj', 'held', 'charlie', null)

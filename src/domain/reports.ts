@@ -313,6 +313,8 @@ export interface JobRow {
   startedAt: string | null
   finishedAt: string | null
   status: JobStatus
+  /** Waiting but already started and put down for another job (Phase 38): still status "waiting", worded "paused". */
+  paused: boolean
   /** Whole minutes after Done by, for a done job that finished late. */
   lateMin: number | null
 }
@@ -320,6 +322,8 @@ export interface JobRow {
 export interface TodaySummary {
   done: number
   onTheGo: number
+  /** Started and put down for another job; not counted in `waiting`. */
+  paused: number
   waiting: number
   avgWaitMin: number | null
   avgJobMin: number | null
@@ -347,6 +351,7 @@ export function todayJobs(tasks: Task[], staff: Staff[], now: Date, viewer?: Sta
         startedAt: t.startedAt,
         finishedAt: t.finishedAt,
         status: JOB_STATUS[t.status]!,
+        paused: t.status === 'queued' && !!t.pausedAt,
         lateMin: t.status === 'done' ? lateMinutes(t.doneBy, t.finishedAt!) : null,
       }
     })
@@ -358,8 +363,8 @@ export function jobStats(done: Task[]): { jobsDone: number; avgJobMin: number | 
 }
 
 /** The Office ring (Phase 32): jobs done out of today's total (done, on the go and waiting), and the whole percent done (null with no jobs). */
-export function todayRing({ done, onTheGo, waiting }: Pick<TodaySummary, 'done' | 'onTheGo' | 'waiting'>): { done: number; total: number; percent: number | null } {
-  const total = done + onTheGo + waiting
+export function todayRing({ done, onTheGo, paused = 0, waiting }: Pick<TodaySummary, 'done' | 'onTheGo' | 'waiting'> & { paused?: number }): { done: number; total: number; percent: number | null } {
+  const total = done + onTheGo + paused + waiting
   return { done, total, percent: share(done, total) }
 }
 
@@ -372,7 +377,8 @@ export function todaySummary(tasks: Task[], staff: Staff[], now: Date): TodaySum
   return {
     done: done.length,
     onTheGo: rows.filter((r) => r.status === 'on_the_go').length,
-    waiting: rows.filter((r) => r.status === 'waiting').length,
+    paused: rows.filter((r) => r.paused).length,
+    waiting: rows.filter((r) => r.status === 'waiting' && !r.paused).length,
     avgWaitMin: average(timed.map((t) => minutes(askedAt(t), t.startedAt!))),
     avgJobMin: average(timed.map(jobMin)),
     onTime: withDoneBy.filter((t) => lateMinutes(t.doneBy, t.finishedAt!) === null).length,

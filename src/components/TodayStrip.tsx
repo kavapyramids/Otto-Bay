@@ -26,7 +26,7 @@ export default function TodayStrip({ summary, jobs, now, yesterday }: { summary:
   const [open, setOpen] = useState(false)
   const panel = useId()
   const ring = todayRing(summary)
-  const line = ring.total ? `${summary.onTheGo} on the go, ${summary.waiting} waiting` : 'No jobs yet today.'
+  const line = ring.total ? `${summary.onTheGo} on the go, ${summary.paused ? `${summary.paused} paused, ` : ''}${summary.waiting} waiting` : 'No jobs yet today.'
 
   return (
     <section aria-labelledby={`${panel}-h`} className="grid gap-4 rounded-lg border border-line bg-surface p-4 sm:px-5 sm:py-[18px] md:grid-cols-[auto_minmax(0,1fr)] md:items-center md:gap-6">
@@ -110,7 +110,7 @@ function JobChart({ jobs, now }: { jobs: JobRow[]; now: Date }) {
     const asked = `asked ${clock(j.askedAt)}`
     if (j.status === 'done') return `${j.label}, for ${j.who}: ${asked}, started ${clock(j.startedAt!)}, finished ${clock(j.finishedAt!)}${j.lateMin ? `, ${j.lateMin} min late` : ''}`
     if (j.status === 'on_the_go') return `${j.label}, ${j.who} is on it: ${asked}, started ${clock(j.startedAt!)}`
-    return `${j.label}, for ${j.who}: ${asked}, waiting`
+    return `${j.label}, for ${j.who}: ${asked}, ${j.paused ? 'paused' : 'waiting'}`
   }
 
   return (

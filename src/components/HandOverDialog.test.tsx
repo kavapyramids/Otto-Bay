@@ -22,6 +22,15 @@ describe('HandOverDialog', () => {
     expect(screen.getByText('Service jobs go to mechanics only.')).toBeTruthy()
   })
 
+  it('never offers the person who already has the job, and the heading can change', () => {
+    const task = makeTask({ id: 'g', type: 'Groom car', assignedTo: 'eyad', status: 'in_progress', startedAt: new Date().toISOString() })
+    render(<HandOverDialog task={task} heading="Hand over" title="Groom car" staff={STAFF} tasks={[task]} onDone={() => {}} onClose={() => {}} />)
+    const names = radios()
+    expect(names.some((n) => n.includes('Eyad'))).toBe(false)
+    expect(names.some((n) => n.includes('Charlie'))).toBe(true)
+    expect(screen.getByRole('dialog', { name: 'Hand over: Groom car' })).toBeTruthy()
+  })
+
   it('counts the note down from 200 and stops at 200', async () => {
     const task = makeTask({ status: 'in_progress', startedAt: new Date().toISOString() })
     const done = vi.fn()

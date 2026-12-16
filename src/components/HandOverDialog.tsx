@@ -12,6 +12,8 @@ interface HandOverDialogProps {
   task: Task
   /** What is said about the job at the top, e.g. "Groom car GBA202". */
   title: string
+  /** The dialog's heading before the job: "Can't finish" for the worker, "Hand over" from the Office. */
+  heading?: string
   staff: Staff[]
   tasks: Task[]
   /** A refused hand over, shown inside the dialog because the page banner sits behind the modal. */
@@ -23,7 +25,7 @@ interface HandOverDialogProps {
 }
 
 /** Can't finish (Phase 38): pick who the job goes to (the team rule is giveToGroup's), add a short note, hand it over. Mount it to open it. */
-export default function HandOverDialog({ task, title, staff, tasks, error, busy = false, onDone, onClose }: HandOverDialogProps) {
+export default function HandOverDialog({ task, title, heading = "Can't finish", staff, tasks, error, busy = false, onDone, onClose }: HandOverDialogProps) {
   const ref = useRef<HTMLDialogElement>(null)
   const id = useId()
   const group = giveToGroup(task, staff)
@@ -47,7 +49,7 @@ export default function HandOverDialog({ task, title, staff, tasks, error, busy 
     <dialog ref={ref} onClose={closed} onCancel={keepOpenWhileBusy} aria-labelledby={`${id}-title`}>
       <form onSubmit={submit} className="space-y-4">
         <h2 id={`${id}-title`} className="font-display text-xl font-semibold">
-          Can't finish: {title}
+          {heading}: {title}
         </h2>
         <fieldset className="grid gap-2">
           <legend className="mb-1">Send it to</legend>
