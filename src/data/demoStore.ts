@@ -523,7 +523,8 @@ export function createDemoStore(
       const tasks = startTask(state.tasks, staffId, taskId, now())
       const task = findTask(state, taskId)
       const paused = withPaused(state, staffId)
-      return write(withLog({ ...paused, tasks }, staffId, ...(task.pausedAt ? (['resumed', { taskId, rego: task.rego }] as const) : (['started', { taskId }] as const))))
+      const started = { ...paused, tasks }
+      return write(task.pausedAt ? withLog(started, staffId, 'resumed', { taskId, rego: task.rego }) : withLog(started, staffId, 'started', { taskId }))
     },
 
     async claimTask(staffId, taskId) {

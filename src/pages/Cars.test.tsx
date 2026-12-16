@@ -40,7 +40,7 @@ interface Opts {
 
 function open({ wide = true, saved = null, setCarColumns = async () => {} }: Opts = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: wide && query.includes('min-width'), addEventListener: () => {}, removeEventListener: () => {} }))
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: GONE, colours: [] }
+  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: GONE, handovers: [], colours: [] }
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb('rosie'), () => {}) } as unknown as Auth
   const calls: string[][] = []
   const store = {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { MAX_PHOTOS } from './photos.ts'
-import { canDeleteCarNote, carNoteProblem, cleanCarNote, MAX_CAR_NOTE_PHOTOS, NOTE_FULL_WORDS, notePhotoRoom } from './carNotes.ts'
+import { canDeleteCarNote, carNoteProblem, cleanCarNote, latestWords, MAX_CAR_NOTE_PHOTOS, panelSourceWords, NOTE_FULL_WORDS, notePhotoRoom } from './carNotes.ts'
 import type { Role, Staff } from './types.ts'
 
 const person = (role: Role): Staff => ({ id: role, name: role, role, rank: 0, shiftStatus: 'on_shift', active: true })
@@ -54,5 +54,20 @@ describe('MAX_CAR_NOTE_PHOTOS', () => {
   it('is the job photo limit (the same rule)', () => {
     expect(MAX_CAR_NOTE_PHOTOS).toBe(MAX_PHOTOS)
     expect(MAX_CAR_NOTE_PHOTOS).toBe(3)
+  })
+})
+
+describe("where a line in a car's panel came from (Phase 38)", () => {
+  it('says the source and the job', () => {
+    expect(panelSourceWords({ source: 'car', jobType: null })).toBe('Car note')
+    expect(panelSourceWords({ source: 'finish', jobType: 'Service' })).toBe('From a Service job')
+    expect(panelSourceWords({ source: 'handover', jobType: 'Groom car' })).toBe('Handed over, Groom job')
+    expect(panelSourceWords({ source: 'finish', jobType: 'Other' })).toMatch(/^From an Other/)
+  })
+  it('says it short with the author for the Cars page', () => {
+    expect(latestWords({ source: 'car', jobType: null, authorName: 'Tracy' })).toBe('Car note, Tracy')
+    expect(latestWords({ source: 'finish', jobType: 'Service', authorName: 'Hemi' })).toBe('Service job, Hemi')
+    expect(latestWords({ source: 'handover', jobType: 'Groom car', authorName: 'Eyad' })).toBe('Handed over, Eyad')
+    expect(latestWords({ source: null, jobType: null, authorName: null })).toBeNull()
   })
 })

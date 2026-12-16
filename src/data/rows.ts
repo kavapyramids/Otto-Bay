@@ -134,7 +134,7 @@ export const toCar = (r: Row<'cars'>): Car => ({
   pickedUpAt: r.picked_up_at,
   changedAt: r.changed_at,
   awayNote: r.away_note ?? null,
-  soldFrom: r.sold_from ?? null,
+  soldFrom: (r.sold_from ?? null) as CarStatus | null,
 })
 
 export const toColour = (r: Pick<Row<'colours'>, 'name' | 'paint'>): Colour => ({ name: r.name, paint: r.paint })

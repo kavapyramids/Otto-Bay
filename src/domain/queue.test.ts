@@ -8,6 +8,8 @@ import {
   doneToday,
   editTask,
   finishTask,
+  handOver,
+  partDone,
   isBusy,
   moveQueuedToAny,
   nowTask,
@@ -18,7 +20,7 @@ import {
   startTask,
   upNext,
 } from './queue.ts'
-import type { ShiftStatus } from './types.ts'
+import type { ShiftStatus, Task } from './types.ts'
 
 const ids = (tasks: { id: string }[]) => tasks.map((t) => t.id)
 const NOW = new Date('2026-11-24T10:00:00')
@@ -170,10 +172,16 @@ describe("start: a groomer's own queued job", () => {
     expect(task).toMatchObject({ status: 'in_progress', startedAt: NOW.toISOString(), assignedTo: 'eyad' })
   })
 
-  it('will not start a second job while one is in progress, but another groomer can start theirs', () => {
-    const working = makeTask({ id: 'current', status: 'in_progress' })
+  it("pauses the job in progress and keeps its start time; another person's job is left alone (Phase 38)", () => {
+    const working = makeTask({ id: 'current', status: 'in_progress', startedAt: '2026-11-24T09:30:00' })
     const tasks = [working, makeTask({ id: 'q' }), makeTask({ id: 'c', assignedTo: 'charlie' })]
-    expect(() => startTask(tasks, 'eyad', 'q', NOW)).toThrow('You already have a job in progress. Finish it first.')
+    const both = startTask(tasks, 'eyad', 'q', NOW)
+    expect(both[0]).toMatchObject({ status: 'queued', pausedAt: NOW.toISOString(), startedAt: '2026-11-24T09:30:00', assignedTo: 'eyad' })
+    expect(both[1]).toMatchObject({ status: 'in_progress', startedAt: NOW.toISOString() })
+    // Starting the paused one resumes it: the first start time stays, and the other is paused.
+    const back = startTask(both, 'eyad', 'current', new Date('2026-11-24T11:00:00'))
+    expect(back.slice(0, 2).map((t) => [t.status, t.startedAt, !!t.pausedAt])).toEqual([['in_progress', '2026-11-24T09:30:00', false], ['queued', NOW.toISOString(), true]])
+    expect(() => startTask(back, 'eyad', 'current', NOW)).toThrow("You're already on it.")
     expect(startTask(tasks, 'charlie', 'c', NOW).find((t) => t.id === 'c')?.status).toBe('in_progress')
   })
 
@@ -200,14 +208,76 @@ describe('claim ("I\'m on it"): take an Any-groomer job', () => {
     expect(() => claimTask(won, CREW, 'eyad', 'any', NOW)).toThrow("Charlie's already on it.")
   })
 
-  it('is refused while that groomer has a job in progress', () => {
+  it('pauses the job that groomer has in progress (Phase 38)', () => {
     const busy = makeTask({ id: 'busy', status: 'in_progress' })
-    expect(() => claimTask([busy, any], CREW, 'eyad', 'any', NOW)).toThrow('You already have a job in progress. Finish it first.')
+    expect(claimTask([busy, any], CREW, 'eyad', 'any', NOW).map((t) => [t.status, !!t.pausedAt])).toEqual([['queued', true], ['in_progress', false]])
+    expect(() => claimTask([{ ...busy, id: 'any' }], CREW, 'eyad', 'any', NOW)).toThrow("You're already on it.")
   })
 
   it('only takes Any-groomer jobs that are still waiting', () => {
     expect(() => claimTask([makeTask({ id: 'c', assignedTo: 'charlie' })], CREW, 'eyad', 'c', NOW)).toThrow('That job is for Charlie.')
     expect(() => claimTask([makeTask({ id: 'd', status: 'done', assignedTo: null })], CREW, 'eyad', 'd', NOW)).toThrow('This task is already over.')
+  })
+})
+
+describe('paused jobs and handing over (Phase 38)', () => {
+  const started = '2026-11-24T09:30:00'
+  const going = makeTask({ id: 'g', status: 'in_progress', startedAt: started })
+  const paused = makeTask({ id: 'p', startedAt: started, pausedAt: '2026-11-24T09:40:00' })
+  const give = (t: Task, to: string | null, note: string | null = null) => handOver([t], STAFF, 'eyad', t.id, to, note, NOW)
+
+  it("a paused job leads its person's own queue, after the shared jobs", () => {
+    const tasks = [makeTask({ id: 'urgent', priority: 'high' }), paused, makeTask({ id: 'any', assignedTo: null })]
+    expect(ids(upNext(tasks, STAFF, 'eyad'))).toEqual(['any', 'p', 'urgent'])
+  })
+
+  it("hands a job in progress or paused to someone: waiting, nobody's time on it, and the handover keeps who, since when and the note", () => {
+    for (const t of [going, paused]) {
+      const { tasks, handover } = give(t, 'charlie', '  Interior done.  ')
+      expect(tasks[0]).toMatchObject({ status: 'queued', startedAt: null, pausedAt: null, assignedTo: 'charlie' })
+      expect(handover).toEqual({ taskId: t.id, byId: 'eyad', fromId: 'eyad', toId: 'charlie', startedAt: started, at: NOW.toISOString(), note: 'Interior done.' })
+    }
+    expect(give(going, null, ' ').handover).toMatchObject({ toId: null, note: null })
+  })
+
+  it('keeps Groom with groomers and Service with mechanics; Move car, Fill tank and Other go to either', () => {
+    expect(() => give(going, 'kiz')).toThrow("Pick a groomer who's on the board, or Any groomer.")
+    expect(() => give({ ...going, type: 'Service', team: 'service' }, 'charlie')).toThrow("Pick a mechanic who's on the board, or Any mechanic.")
+    const tank: Task = { ...going, type: 'Fill tank', team: 'groomers' }
+    expect(give(tank, 'kiz').tasks[0]).toMatchObject({ assignedTo: 'kiz', team: 'service', eitherTeam: false })
+    expect(() => give(tank, 'rosie')).toThrow("Pick a groomer or mechanic who's on the board, or Any.")
+    const shared = give(tank, null).tasks
+    expect(shared[0]).toMatchObject({ assignedTo: null, eitherTeam: true })
+    // Either team sees it and takes it, and it joins their queue.
+    expect(ids(workQueue(shared, STAFF, 'kiz'))).toEqual(['g'])
+    expect(ids(workQueue(shared, STAFF, 'charlie'))).toEqual(['g'])
+    expect(claimTask(shared, STAFF, 'kiz', 'g', NOW)[0]).toMatchObject({ assignedTo: 'kiz', team: 'service', eitherTeam: false })
+    expect(releaseTask([tank], STAFF, 'g', 'kiz')[0]).toMatchObject({ team: 'service', status: 'queued' })
+  })
+
+  it("refuses in the database's words", () => {
+    expect(() => give(makeTask({ id: 'q' }), 'charlie')).toThrow('Only a job that has been started can be handed over.')
+    expect(() => give({ ...going, status: 'done' }, 'charlie')).toThrow('This task is already over.')
+    expect(() => give(going, 'eyad')).toThrow('That job is already theirs. Pick someone else, or Any.')
+    expect(() => give(going, 'charlie', 'x'.repeat(201))).toThrow('A note can be up to 200 characters.')
+  })
+
+  it('a paused job keeps its person and its day: going Off, and edits', () => {
+    expect(moveQueuedToAny([paused], 'eyad', NOW).moved).toEqual([])
+    const same = { details: 'After lunch', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: 'eyad', scheduledFor: null }
+    expect(editTask([paused], STAFF, 'p', same, NOW, null)[0]).toMatchObject({ details: 'After lunch', pausedAt: paused.pausedAt, startedAt: started })
+    expect(() => editTask([paused], STAFF, 'p', { ...same, assignedTo: null }, NOW, null)).toThrow('This job is paused. Hand it over instead of changing who it is for.')
+    expect(() => editTask([paused], STAFF, 'p', { ...same, scheduledFor: '2026-11-25' }, NOW, null)).toThrow("A paused job can't be booked for another day.")
+    expect(cancelTask([paused], 'p')[0]).toMatchObject({ status: 'cancelled', pausedAt: null })
+    expect(releaseTask([paused], STAFF, 'p', null)[0]).toMatchObject({ startedAt: null, pausedAt: null, assignedTo: null })
+  })
+
+  it('partDone is the newest handover of a job still open', () => {
+    const first = give(going, 'charlie').handover
+    const second = { ...first, fromId: 'charlie', at: '2026-11-24T12:00:00' }
+    expect(partDone([second, first], { id: 'g', status: 'queued' })?.fromId).toBe('charlie')
+    expect(partDone([first], { id: 'g', status: 'done' })).toBeUndefined()
+    expect(partDone([first], { id: 'other', status: 'queued' })).toBeUndefined()
   })
 })
 
@@ -419,13 +489,13 @@ describe('editTask', () => {
 describe('the KP admin works jobs but is never a groomer on the board (Phase 13)', () => {
   const staff = [...STAFF, ADMIN]
 
-  it('claims, finishes and holds its own one-job lock like a groomer', () => {
+  it('claims, pauses and finishes like a groomer', () => {
     const any = makeTask({ id: 'any', assignedTo: null })
     const claimed = claimTask([any], staff, 'karlos', 'any', NOW)
     expect(claimed[0]).toMatchObject({ status: 'in_progress', assignedTo: 'karlos' })
     // Staff see the admin as Office (Phase 26), as claim_task says in the database.
     expect(() => claimTask(claimed, staff, 'eyad', 'any', NOW)).toThrow("Office's already on it.")
-    expect(() => claimTask([...claimed, makeTask({ id: 'b', assignedTo: null })], staff, 'karlos', 'b', NOW)).toThrow('You already have a job in progress.')
+    expect(claimTask([...claimed, makeTask({ id: 'b', assignedTo: null })], staff, 'karlos', 'b', NOW).map((t) => t.status)).toEqual(['queued', 'in_progress'])
     expect(finishTask(claimed, 'karlos', 'any', NOW)[0].status).toBe('done')
   })
 

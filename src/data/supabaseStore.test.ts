@@ -46,14 +46,15 @@ describe('supabaseStore.editCar and where the car is (Phase 37)', () => {
   /** Someone moved the car to St David St since the form opened. The reload after a save fails, which is not what is tested. */
   const save = async (d: CarDraft) => {
     const sent: unknown[] = []
-    const row = { select: () => row, eq: () => row, maybeSingle: async () => ({ data: { yard_id: 'st-david', slot: 'R1-1' }, error: null }) }
-    const db = { from: () => row, rpc: async (name: string, args: object) => (sent.push([name, args]), { data: null, error: null }) }
+    const db = { rpc: async (name: string, args: object) => (sent.push([name, args]), { data: null, error: null }) }
     await createSupabaseStore(db as never).editCar('eyad', 'GBA202', d).catch((e) => expect(e).toBeInstanceOf(SavedNotRefreshed))
     return sent
   }
 
-  it('keeps the car where it is now when the form left the place alone', async () => {
-    expect(await save({ ...draft, samePlace: true })).toEqual([['edit_car', expect.objectContaining({ p_yard: 'st-david', p_slot: 'R1-1', p_colour: 'Blue' })]])
+  it('saves the details only, with no bay, when the form left the place alone: a move made meanwhile stands (Phase 38)', async () => {
+    const sent = await save({ ...draft, samePlace: true })
+    expect(sent).toEqual([['save_car_details', expect.objectContaining({ p_key: 'GBA202', p_colour: 'Blue', p_new_or_used: null })]])
+    expect(JSON.stringify(sent)).not.toContain('moorhouse')
   })
 
   it('sends the bay picked in the form when the person changed it', async () => {

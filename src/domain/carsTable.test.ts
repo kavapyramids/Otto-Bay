@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CAR_COLUMNS, columnsProblem, nextSort, shownColumns, sortCars, toggleColumn, type SortContext } from './carsTable.ts'
+import { CAR_COLUMNS, canSortBy, columnsProblem, nextSort, shownColumns, sortCars, toggleColumn, type SortContext } from './carsTable.ts'
 import type { Car } from './types.ts'
 
 const car = (rego: string, more: Partial<Car> = {}): Car => ({ rego, make: 'Toyota', colour: 'White', yardId: null, slot: null, status: 'needs_groom', ...more })
@@ -46,16 +46,23 @@ describe('sorting the Cars page', () => {
     expect(order(cars, 'where', 'desc')).toEqual(['C', 'B', 'A', 'D'])
   })
 
-  it('sorts by the status the Cars page shows: Ready first; Sold and Unavailable are flags in Notes, not statuses', () => {
+  it('sorts by the status the Cars page shows: Ready first, a sold car by its stage (Phase 38); Unavailable is a flag in Notes, not a status', () => {
     const cars = [car('N'), car('S', { soldAt: '2026-12-01T00:00:00Z' }), car('R', { status: 'ready' }), car('U', { unavailable: true })]
-    expect(order(cars, 'status', 'asc')).toEqual(['R', 'N', 'S', 'U'])
-    expect(order(cars, 'status', 'desc')).toEqual(['N', 'S', 'U', 'R'])
+    expect(order(cars, 'status', 'asc')).toEqual(['R', 'N', 'U', 'S'])
+    expect(order(cars, 'status', 'desc')).toEqual(['S', 'N', 'U', 'R'])
   })
 
   it('sorts by last change, newest first by default, and by notes with blanks last', () => {
     const cars = [car('A', { changedAt: '2026-12-01T00:00:00Z' }), car('B', { changedAt: '2026-12-03T00:00:00Z' }), car('C')]
-    expect(order(cars, 'changed', nextSort(null, 'changed').dir)).toEqual(['B', 'A', 'C'])
+    expect(order(cars, 'changed', nextSort(null, 'changed')!.dir)).toEqual(['B', 'A', 'C'])
     expect(order(cars, 'notes', 'asc', ctx([['A', 'zebra'], ['B', 'apple']]))).toEqual(['B', 'A', 'C'])
+  })
+
+  it('has a Photo column that never sorts, in step with the list set_car_columns accepts (Phase 38)', () => {
+    expect(CAR_COLUMNS).toEqual(['rego', 'stock', 'colour', 'model', 'body', 'status', 'notes', 'photo', 'where', 'changed'])
+    expect(canSortBy('photo')).toBe(false)
+    expect(nextSort(null, 'photo')).toBeNull()
+    expect(nextSort({ column: 'rego', dir: 'desc' }, 'photo')).toEqual({ column: 'rego', dir: 'desc' })
   })
 
   it('a heading click sorts ascending, the same heading again reverses', () => {

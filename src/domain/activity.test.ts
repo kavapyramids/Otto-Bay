@@ -148,3 +148,14 @@ describe('activity lines for the Phase 35 actions', () => {
     expect(name(ADMIN.id)).toEqual(['You marked GBA202 as sold'])
   })
 })
+
+describe('pausing, handing over and already groomed (Phase 38)', () => {
+  it('says who did what, and who a job was handed to', () => {
+    expect(text([entry({ action: 'paused', staffId: 'eyad' })])).toEqual(['Eyad paused GBA202 Groom car'])
+    expect(text([entry({ action: 'resumed', staffId: 'eyad' })])).toEqual(['Eyad resumed GBA202 Groom car'])
+    expect(text([entry({ action: 'handed_over', staffId: 'eyad', targetId: 'charlie' })])).toEqual(['Eyad handed over GBA202 Groom car to Charlie'])
+    expect(text([entry({ action: 'handed_over', staffId: 'eyad' })])).toEqual(['Eyad handed over GBA202 Groom car to Any groomer'])
+    expect(text([entry({ action: 'handed_over', staffId: 'eyad' })], [task({ type: 'Fill tank' })])).toEqual(['Eyad handed over GBA202 Fill tank to Anyone'])
+    expect(text([entry({ action: 'already_groomed', staffId: 'tracy', taskId: null })], [], 'rj')).toEqual(['Tracy said GBA202 is already groomed'])
+  })
+})

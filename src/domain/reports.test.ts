@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { STAFF as EVERYONE } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
-import { buildReport, rangeStart, reportPeople, todayJobs, todayRing, todaySummary } from './reports.ts'
-import type { Staff, Task } from './types.ts'
+import { buildReport, handedOverWords, rangeStart, reportPeople, todayJobs, todayRing, todaySummary } from './reports.ts'
+import type { Handover, Staff, Task } from './types.ts'
 
 // Wednesday 25 Nov 2026, 2pm local time.
 const NOW = new Date('2026-11-25T14:00:00')
@@ -404,5 +404,19 @@ describe('a booked job waits from midnight at the yard on its day, not from when
     expect(todaySummary([booked, sameDay], STAFF, now).avgWaitMin).toBe(20)
     expect(todayJobs([booked], STAFF, now)[0].askedAt).toBe('2026-11-24T11:00:00.000Z')
     expect(todayJobs([sameDay], STAFF, now)[0].askedAt).toBe(sameDay.createdAt)
+  })
+})
+
+describe('started and handed over (Phase 38)', () => {
+  const given = (fromId: string, at: string, min: number): Handover => ({ taskId: 't', byId: 'tracy', fromId, toId: null, startedAt: new Date(new Date(at).getTime() - min * 60_000).toISOString(), at: new Date(at).toISOString(), note: null })
+  const handovers = [given('eyad', '2026-11-25T10:00:00', 30), given('eyad', '2026-11-25T12:00:00', 18), given('charlie', '2026-11-25T09:00:00', 5), given('eyad', '2026-11-24T10:00:00', 60)]
+
+  it('counts them for the person who was on it, in the range, apart from jobs done', () => {
+    const r = buildReport([], STAFF, 'today', NOW, null, null, handovers)
+    const eyad = r.people.find((p) => p.id === 'eyad')!
+    expect([r.jobsDone, r.handedOver, r.handedOverMin, eyad.jobsDone]).toEqual([0, 3, 53, 0])
+    expect(handedOverWords(eyad)).toBe('2 started and handed over, 48 min spent')
+    expect(handedOverWords(buildReport([], STAFF, 'today', NOW).people[0])).toBe('None started and handed over')
+    expect(buildReport([], STAFF, 'last7', NOW, 'eyad', null, handovers)).toMatchObject({ handedOver: 3, handedOverMin: 108 })
   })
 })
