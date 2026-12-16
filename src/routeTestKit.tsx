@@ -12,7 +12,7 @@ import { DEFAULT_ALERT_SETTINGS } from '../supabase/functions/_shared/alertRules
  * `signInAs` and `signOut` stand in for the picker and the Sign out button.
  */
 export function renderApp(entry: InitialEntry, who: string | null = null) {
-  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }
+  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
   let tell: (id: string | null) => void = () => {}
   const auth = {
     kind: 'pick',

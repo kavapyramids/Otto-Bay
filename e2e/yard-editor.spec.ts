@@ -93,7 +93,7 @@ test('the editor is a page of just editing: no tab bar, a slim top bar, the lot 
   await expect(page.getByRole('link', { name: 'Close' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled()
   await expect(page.getByRole('button', { name: 'Save' })).toBeDisabled()
-  await expect(page.getByText(/Tap a section on the map to edit it/)).toBeVisible()
+  await expect(page.getByText(/a block or a section to edit it/)).toBeVisible()
   await expectNoSidewaysScroll(page)
 })
 
@@ -236,7 +236,7 @@ test.describe('dragging sections (Phase 28)', () => {
     if (isMobile) await page.getByRole('heading', { name: 'Middle rows' }).tap()
     await tap(page, isMobile, await emptySpot(page))
     await expect(section).toHaveAttribute('aria-pressed', 'false')
-    await expect(page.getByText(/Tap a section on the map to edit it/)).toBeVisible()
+    await expect(page.getByText(/a block or a section to edit it/)).toBeVisible()
   })
 
   test('a section dragged into the spare room past the yard edge drops there, and the view does not jump', async ({ page, isMobile }) => {
@@ -318,7 +318,7 @@ test('at Fit nothing covers either size handle of the lowest section (not the zo
   })
   await page.locator(`[data-section="${lowest}"]`).focus()
   await page.keyboard.press('Enter')
-  // Phase 30: on a phone Add section is in the empty sheet, so with a section picked only the zoom buttons are over the lot.
+  // Phase 37: Add section is in the palette beside or under the lot, so only the zoom buttons are over it.
   const controls = [page.getByRole('group', { name: 'Zoom the map' })]
   if (await page.getByRole('button', { name: 'Add section' }).count()) controls.push(page.getByRole('button', { name: 'Add section' }))
   for (const axis of ['x', 'y']) {

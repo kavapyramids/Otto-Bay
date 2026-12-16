@@ -1631,3 +1631,38 @@ describe('database review fixes (Phase 36)', () => {
     expect(byId(after, named.taskId!)).toMatchObject({ team: 'service', assignedTo: null })
   })
 })
+
+describe('yard blocks (Phase 37)', () => {
+  const road = { id: 'b1', yardId: 'moorhouse', kind: 'road' as const, x: 14, y: 300, w: 160, h: 32 }
+  const moorhouse = (state: AppState) => layoutOf(state, 'moorhouse')
+
+  it('saves, changes and clears one yard\'s blocks, names cleaned, for every role; other yards keep theirs', async () => {
+    const start = await store.load()
+    expect(start.blocks).toEqual([])
+    await store.saveYardLayout('rj', { ...layoutOf(start, 'st-david'), blocks: [{ ...road, id: 'b9', yardId: 'st-david' }] })
+    const saved = await store.saveYardLayout('rosie', { ...moorhouse(start), blocks: [{ ...road, name: ' Drive ' }] })
+    expect(moorhouse(saved).blocks).toEqual([{ ...road, name: 'Drive' }])
+    // Read again from storage.
+    expect(moorhouse(await store.load()).blocks).toEqual([{ ...road, name: 'Drive' }])
+    const cleared = await store.saveYardLayout('eyad', { ...moorhouse(saved), blocks: [] })
+    expect(cleared.blocks.map((b) => b.id)).toEqual(['b9'])
+    const { rows } = await store.layoutHistory('rosie')
+    expect(rows.map((r) => layoutChangeLines(r.before, r.after))).toEqual([['Removed the road Drive.'], ['Added the road Drive.'], ['Added a road.']])
+  })
+
+  it('refuses a bad block or another yard\'s id, in the database\'s words, and saves nothing', async () => {
+    const start = await store.load()
+    const save = (blocks: (typeof road)[]) => store.saveYardLayout('rj', { ...moorhouse(start), blocks })
+    await expect(save([{ ...road, w: 3 }])).rejects.toThrow('A block is too small.')
+    await expect(save([{ ...road, x: 0.5 }])).rejects.toThrow('That layout is not valid.')
+    await store.saveYardLayout('rj', { ...layoutOf(start, 'st-david'), blocks: [{ ...road, yardId: 'st-david' }] })
+    await expect(save([road])).rejects.toThrow('That layout is not valid.')
+    expect(moorhouse(await store.load()).blocks).toEqual([])
+  })
+
+  it('demo data saved before blocks has none', async () => {
+    const { blocks: _none, ...old } = await store.load()
+    storage.setItem(DEMO_KEY, JSON.stringify({ ...old, photos: undefined }))
+    expect((await store.load()).blocks).toEqual([])
+  })
+})

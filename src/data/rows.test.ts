@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, moveCarArgs, saveYardLayoutArgs, toCar, toColour, toHistoryRow, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, moveCarArgs, saveYardLayoutArgs, toBlock, toCar, toColour, toHistoryRow, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
 import { historyRows } from '../domain/history.ts'
 import { makeTask } from '../domain/fixtures.ts'
+import type { YardLayout } from '../domain/yards.ts'
 import type { LogEntry } from './store.ts'
 
 describe('update_task arguments', () => {
@@ -234,17 +235,18 @@ describe('yard layouts', () => {
 
   it('sends the whole yard: name, sections and bays, in the shape save_yard_layout reads', () => {
     const slot = { yardId: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, sectionId: 's1' }
-    expect(saveYardLayoutArgs({ yardId: 'moorhouse', name: ' Moorhouse ', sections: [section], slots: [slot] })).toEqual({
+    expect(saveYardLayoutArgs({ yardId: 'moorhouse', name: ' Moorhouse ', sections: [section], slots: [slot], blocks: [] })).toEqual({
       p_yard: 'moorhouse',
       p_name: ' Moorhouse ',
       p_sections: [{ id: 's1', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 }],
       p_slots: [{ code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1', name: null }],
+      p_blocks: [],
     })
   })
 
   it('sends each bay name (Phase 28), as typed: save_yard_layout cleans and checks it', () => {
     const slot = { yardId: 'moorhouse', code: 'L-1', x: 14, y: 30, vertical: false, sectionId: 's1', name: ' Wash ' }
-    expect(saveYardLayoutArgs({ yardId: 'moorhouse', name: 'Moorhouse', sections: [section], slots: [slot] }).p_slots).toEqual([
+    expect(saveYardLayoutArgs({ yardId: 'moorhouse', name: 'Moorhouse', sections: [section], slots: [slot], blocks: [] }).p_slots).toEqual([
       { code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1', name: ' Wash ' },
     ])
   })
@@ -314,5 +316,28 @@ describe('job_history rows (Phase 36): the live store returns what the demo stor
     const row = toHistoryRow({ ...view, id: 'log-7', kind: 'sorted_myself', type: null, assigned_to: null, team: null, moved: null })
     expect(row.job).toBeUndefined()
     expect(row.kind).toBe('sorted_myself')
+  })
+})
+
+describe('yard blocks (Phase 37)', () => {
+  const row = { id: 'b1', yard_id: 'moorhouse', kind: 'road' as const, name: null, x: 14, y: 300, w: 160, h: 32 }
+  const block = { id: 'b1', yardId: 'moorhouse', kind: 'road' as const, x: 14, y: 300, w: 160, h: 32 }
+
+  it('maps a row, with its name only when it has one', () => {
+    expect(toBlock(row)).toEqual(block)
+    expect(toBlock({ ...row, name: 'Drive' })).toEqual({ ...block, name: 'Drive' })
+  })
+
+  it('sends every block, as typed', () => {
+    const layout = { yardId: 'moorhouse', name: 'Moorhouse', sections: [], slots: [], blocks: [block, { ...block, id: 'b2', name: ' Drive ' }] }
+    expect(saveYardLayoutArgs(layout).p_blocks).toEqual([
+      { id: 'b1', kind: 'road', name: null, x: 14, y: 300, w: 160, h: 32 },
+      { id: 'b2', kind: 'road', name: ' Drive ', x: 14, y: 300, w: 160, h: 32 },
+    ])
+  })
+
+  it('refuses to make a save from a layout with no block list: an empty one would clear the yard', () => {
+    const layout = { yardId: 'moorhouse', name: 'Moorhouse', sections: [], slots: [] } as unknown as YardLayout
+    expect(() => saveYardLayoutArgs(layout)).toThrow()
   })
 })

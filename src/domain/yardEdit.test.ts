@@ -1,19 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import type { Section } from './types.ts'
+import type { Section, YardBlock } from './types.ts'
 import { CARS, SECTIONS, SLOTS } from '../data/seed.ts'
 import { drawLayout } from '../lib/mapDraw.ts'
 import { MAX_BAYS, MAX_ROWS, layoutProblem, overlappingSections, removeBay, sectionBays, setBayName, setSection, type YardLayout } from './yards.ts'
-import { MOVE_STEP, dragEdit, moveSection, newSection, nextLetter, putBackBays, removedBays, resizeField, resizeSection, sectionSummary, setFace, settle, sizeWords, snap } from './yardEdit.ts'
+import { BLOCK_STEP, MOVE_STEP, dragEdit, moveBlock, newBlock, resizeBlock, setBlock, moveSection, newSection, nextLetter, putBackBays, removedBays, resizeField, resizeSection, sectionSummary, setFace, settle, sizeWords, snap } from './yardEdit.ts'
 
 const fence: Section = { id: 's-l', yardId: 'm', name: 'Left fence', prefix: 'L', rows: 1, bays: 4, facing: 'left', x: 14, y: 30 }
 const middle: Section = { id: 's-m', yardId: 'm', name: 'Middle rows', prefix: 'M', rows: 2, bays: 5, facing: 'gate', x: 110, y: 60 }
-const layout = (): YardLayout => ({ yardId: 'm', name: 'Moorhouse', sections: [fence, middle], slots: [...sectionBays(fence), ...sectionBays(middle)] })
+const layout = (): YardLayout => ({ yardId: 'm', name: 'Moorhouse', sections: [fence, middle], slots: [...sectionBays(fence), ...sectionBays(middle)], blocks: [] })
 const xy = (l: YardLayout, id: string) => l.sections.find((s) => s.id === id)!
 
 describe('settling a layout to where the map draws it (Phase 28)', () => {
   const look = (l: YardLayout, squeeze = true) =>
     drawLayout(l.slots, l.sections, squeeze).bays.map((b) => `${b.slot.code}:${b.x},${b.y}`).join(' ')
-  const seeded = (yardId: string): YardLayout => ({ yardId, name: yardId, sections: SECTIONS.filter((s) => s.yardId === yardId), slots: SLOTS.filter((s) => s.yardId === yardId) })
+  const seeded = (yardId: string): YardLayout => ({ yardId, name: yardId, sections: SECTIONS.filter((s) => s.yardId === yardId), slots: SLOTS.filter((s) => s.yardId === yardId), blocks: [] })
   const YARDS = ['moorhouse', 'st-david'].map(seeded)
 
   it('the map draws a layout and its settled form the same, and the settled form needs no squeezing', () => {
@@ -57,7 +57,7 @@ describe('settling a layout to where the map draws it (Phase 28)', () => {
     // A long full name over a narrow block reaches 28 units past it; pulled to a 32 gap, it would sit on the next block's row tags.
     const a: Section = { id: 'a', yardId: 'm', name: 'Eight ch', prefix: 'A', rows: 1, bays: 1, facing: 'gate', x: 0, y: 100 }
     const b: Section = { id: 'b', yardId: 'm', name: 'B', prefix: 'B', rows: 1, bays: 1, facing: 'gate', x: 200, y: 50 }
-    const far: YardLayout = { yardId: 'm', name: 'M', sections: [a, b], slots: [...sectionBays(a), ...sectionBays(b)] }
+    const far: YardLayout = { yardId: 'm', name: 'M', sections: [a, b], slots: [...sectionBays(a), ...sectionBays(b)], blocks: [] }
     expect(overlappingSections(far)).toBeNull()
     expect(settle(far)).toBe(far)
   })
@@ -192,5 +192,60 @@ describe('plain words for a section', () => {
   it('counts bays taken out of a section one by one', () => {
     expect(removedBays(layout(), 's-m')).toBe(0)
     expect(removedBays(removeBay(layout(), 'M1-2'), 's-m')).toBe(1)
+  })
+})
+
+describe('blocks in the editor (Phase 37)', () => {
+  const road: YardBlock = { id: 'b-r', yardId: 'm', kind: 'road', x: 20, y: 40, w: 160, h: 32 }
+  const withRoad = (over: Partial<YardBlock> = {}): YardLayout => ({ ...layout(), blocks: [{ ...road, ...over }] })
+
+  it('moves freely over sections, in whole steps, and leaves the rest alone', () => {
+    const before = withRoad()
+    const edit = dragEdit(before, [], { kind: 'move', id: 'b-r' }, 89.4, -10.7)!
+    expect(edit.problem).toBeNull()
+    expect(edit.layout.blocks).toEqual([{ ...road, x: 20 + 88, y: 40 - 12 }])
+    expect(edit.layout.sections).toBe(before.sections)
+    expect(dragEdit(before, [], { kind: 'move', id: 'b-r' }, 1, 1)).toBeNull()
+    expect(moveBlock(before, 'b-r', BLOCK_STEP, 0)!.layout.blocks[0].x).toBe(24)
+  })
+
+  it('stretches from the right and bottom edges, never thinner than the database allows', () => {
+    expect(dragEdit(withRoad(), [], { kind: 'resize', id: 'b-r', axis: 'x' }, 41, 99)!.layout.blocks[0]).toMatchObject({ w: 200, h: 32, x: 20, y: 40 })
+    expect(resizeBlock(withRoad(), 'b-r', 'y', -50)!.layout.blocks[0]).toMatchObject({ w: 160, h: 4 })
+    expect(resizeBlock(withRoad({ h: 4 }), 'b-r', 'y', 0)).toBeNull()
+  })
+
+  it('refuses a place or a size past the limits', () => {
+    expect(moveBlock(withRoad({ x: 9840 }), 'b-r', 4, 0)!.problem).toBe('A block is too far out.')
+    expect(resizeBlock(withRoad(), 'b-r', 'x', 9981)!.problem).toBe('A block is too far out.')
+  })
+
+  it('a new block goes under everything, close enough that Save never moves it, and saves as it is', () => {
+    let l = layout()
+    for (const kind of ['road', 'footpath', 'building', 'fence'] as const) {
+      const b = newBlock(l, kind, `b-${kind}`)
+      expect(b).toMatchObject({ kind, yardId: 'm' })
+      for (const o of l.blocks) expect(b.y).toBeGreaterThanOrEqual(o.y + o.h)
+      l = setBlock(l, b)
+    }
+    expect(l.blocks).toHaveLength(4)
+    expect(layoutProblem(l, [])).toBeNull()
+    expect(settle(l).blocks.map((b) => b.y - l.blocks[0].y)).toEqual(l.blocks.map((b) => b.y - l.blocks[0].y))
+    // A new section goes under the blocks too.
+    expect(newSection(l, 'n').y).toBe(l.blocks[3].y + l.blocks[3].h + 32)
+    expect(newBlock({ ...layout(), sections: [], slots: [] }, 'road', 'x')).toMatchObject({ x: 14, y: 30 })
+  })
+
+  it('settling keeps sections and blocks in step: a road filling a gap keeps it open, and a gap beside a block closes for both', () => {
+    const below: Section = { ...middle, id: 's-n', name: 'Back row', prefix: 'B', rows: 1, y: 400 }
+    const gap: YardLayout = { yardId: 'm', name: 'M', sections: [{ ...middle, x: 14, y: 60 }, { ...below, x: 14 }], slots: [...sectionBays({ ...middle, x: 14, y: 60 }), ...sectionBays({ ...below, x: 14 })], blocks: [] }
+    expect(settle(gap).sections[1].y).toBe(60 + 114 + 32)
+    const filled: YardLayout = { ...gap, blocks: [{ ...road, x: 14, y: 200, h: 180 }] }
+    expect(settle(filled)).toBe(filled)
+    const far: YardLayout = { ...gap, blocks: [{ ...road, x: 14, y: 380, h: 12 }] }
+    // The road and the section under it close up together: 206 to 218, then 8 units on.
+    expect(settle(far).blocks[0].y).toBe(206)
+    expect(settle(far).sections[1].y).toBe(226)
+    expect(settle({ ...gap, sections: [gap.sections[0]], slots: sectionBays(gap.sections[0]), blocks: [{ ...road, x: 14, y: 900 }] }).blocks[0].y).toBe(206)
   })
 })

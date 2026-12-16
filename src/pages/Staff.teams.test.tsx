@@ -30,7 +30,7 @@ const TIA: Person = { id: 'tia', name: 'Tia', role: 'team_manager', rank: 1, shi
 const staff = [...STAFF, MIA, ANA, PAT, TIA]
 
 function backend(who: string, extra: Partial<DataStore> = {}): Backend {
-  const state: AppState = { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }
+  const state: AppState = { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const store = { load: async () => state, subscribe: () => () => {}, workEmails: async () => ({}), notSetUp: async () => [], ...extra } as unknown as DataStore
   return { source: 'supabase', store, auth }
@@ -67,7 +67,7 @@ describe('the manager view, grouped by department', () => {
   })
 
   it('Change details has the department choice for someone with none, and saves it through the store', async () => {
-    const setStaffTeam = vi.fn(async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }) as AppState)
+    const setStaffTeam = vi.fn(async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }) as AppState)
     show('tracy', { setStaffTeam })
     await instant().click(await screen.findByRole('button', { name: 'Manage Pat' }))
     await instant().click(screen.getByRole('button', { name: 'Change Pat' }))
@@ -115,7 +115,7 @@ describe('the Manage sheet', () => {
 
   it('saves a new team manager with the team first, then the role', async () => {
     const calls: string[] = []
-    const ok = async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }) as AppState
+    const ok = async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }) as AppState
     show('tracy', {
       setStaffTeam: vi.fn(async () => (calls.push('team'), ok())),
       updateStaff: vi.fn(async () => (calls.push('role'), ok())),
@@ -152,7 +152,7 @@ describe('the department manager view', () => {
   })
 
   it('adds a groomer or a sales person into their own department, with no department or other role to pick', async () => {
-    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] } as AppState, notice: null }))
+    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] } as AppState, notice: null }))
     show('mia', { addStaff })
     await instant().click(await screen.findByRole('button', { name: 'Add a person' }))
     const form = screen.getByRole('dialog', { name: 'Add a person' })
@@ -166,7 +166,7 @@ describe('the department manager view', () => {
   })
 
   it('a branch manager adding a mechanic sees Service as fixed text and sends it', async () => {
-    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] } as AppState, notice: null }))
+    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] } as AppState, notice: null }))
     show('tracy', { addStaff })
     await instant().click(await screen.findByRole('button', { name: 'Add a person' }))
     const form = screen.getByRole('dialog', { name: 'Add a person' })
@@ -180,7 +180,7 @@ describe('the department manager view', () => {
   })
 
   it('the Service department manager adds only a mechanic, into Service (owner, 16 Dec 2026)', async () => {
-    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] } as AppState, notice: null }))
+    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] } as AppState, notice: null }))
     show('tia', { addStaff })
     await instant().click(await screen.findByRole('button', { name: 'Add a person' }))
     const form = screen.getByRole('dialog', { name: 'Add a person' })

@@ -1,6 +1,7 @@
-import type { Car, Facing, Section } from './types.ts'
+import { MIN_BLOCK } from './blocks.ts'
+import type { BlockKind, Car, Facing, Section, YardBlock } from './types.ts'
 import { drawLayout, BAY_PITCH, ROW_PITCH, SECTION_GAP } from '../lib/mapDraw.ts'
-import { FENCE, MAX_BAYS, MAX_ROWS, moveFirst, overlappingSections, sectionBays, sectionRect, setSection, strandedCar, type YardLayout } from './yards.ts'
+import { blocksProblem, FENCE, LIMIT, MAX_BAYS, MAX_ROWS, moveFirst, overlappingSections, sectionBays, sectionRect, setSection, strandedCar, type YardLayout } from './yards.ts'
 
 /**
  * What the layout editor does to a draft layout (Phases 25 and 28). Pure: each function returns a new layout (or an Edit), never
@@ -12,8 +13,8 @@ import { FENCE, MAX_BAYS, MAX_ROWS, moveFirst, overlappingSections, sectionBays,
 
 /** A drag snaps to one bay, and an arrow key moves a section one bay. */
 export const MOVE_STEP = BAY_PITCH
-/** The database keeps a section's x and y within this far of 0 (yard_layouts migration). */
-export const LIMIT = 10000
+/** A block moves and stretches in steps of this many map units (its smallest size), by a drag or an arrow key. */
+export const BLOCK_STEP = MIN_BLOCK
 /** Letters offered for a new section; L is left out because it means the fence (one line of L-1, L-2 bays). */
 const NEW_LETTERS = 'ABCDEFGHIJKMNOPQRSTUVWXYZ'
 
@@ -24,7 +25,7 @@ export interface Edit {
   rego?: string
 }
 
-/** What a pointer has hold of: a whole section, or one of its two size handles (x: the right edge, y: the bottom). */
+/** What a pointer has hold of: a whole section or block, or one of its two size handles (x: the right edge, y: the bottom). */
 export type Axis = 'x' | 'y'
 export type Grab = { kind: 'move'; id: string } | { kind: 'resize'; id: string; axis: Axis }
 
@@ -34,8 +35,10 @@ export type Grab = { kind: 'move'; id: string } | { kind: 'resize'; id: string; 
  * is nothing to close, and also when closing up would make two sections' areas overlap (overlappingSections: bays, row tags or name strip; ponytail: that yard keeps its gap, as the map already draws it).
  */
 export function settle(layout: YardLayout): YardLayout {
-  const moved = new Map(drawLayout(layout.slots, layout.sections).blocks.map((b) => [b.key, b.moved]))
-  if ([...moved.values()].every((m) => m.x === 0 && m.y === 0)) return layout
+  const drawn = drawLayout(layout.slots, layout.sections, true, layout.blocks)
+  const moved = new Map(drawn.blocks.map((b) => [b.key, b.moved]))
+  const blockAt = new Map(drawn.yardBlocks.map((b) => [b.id, b]))
+  if ([...moved.values()].every((m) => m.x === 0 && m.y === 0) && layout.blocks.every((b) => blockAt.get(b.id)!.x === b.x && blockAt.get(b.id)!.y === b.y)) return layout
   const by = (key: string) => moved.get(key) ?? { x: 0, y: 0 }
   const settled: YardLayout = {
     ...layout,
@@ -44,12 +47,13 @@ export function settle(layout: YardLayout): YardLayout {
       const m = by(b.sectionId ?? b.code)
       return { ...b, x: b.x + m.x, y: b.y + m.y }
     }),
+    blocks: layout.blocks.map((b) => blockAt.get(b.id)!),
   }
   return overlappingSections(settled) && !overlappingSections(layout) ? layout : settled
 }
 
-/** A drag distance (map units) to whole bays. */
-export const snap = (d: number): number => Math.round(d / MOVE_STEP) * MOVE_STEP || 0
+/** A drag distance (map units) to whole bays, or to a block's steps. */
+export const snap = (d: number, step = MOVE_STEP): number => Math.round(d / step) * step || 0
 
 /** Checks a changed layout against the spacing rule and the database limits, naming the section in the way. */
 function checked(next: YardLayout, id: string): Edit {
@@ -86,8 +90,36 @@ export function resizeSection(layout: YardLayout, id: string, axis: Axis, count:
   return checked(next, id)
 }
 
-/** What a pointer drag of dx, dy map units does: a move in whole bays, or a resize in whole bays or rows. */
+/** The layout with a block added, or changed. */
+export const setBlock = (layout: YardLayout, block: YardBlock): YardLayout => ({
+  ...layout,
+  blocks: layout.blocks.some((b) => b.id === block.id) ? layout.blocks.map((b) => (b.id === block.id ? block : b)) : [...layout.blocks, block],
+})
+
+export const removeBlock = (layout: YardLayout, id: string): YardLayout => ({ ...layout, blocks: layout.blocks.filter((b) => b.id !== id) })
+
+/** A changed block, checked against the database's limits only: a block never gets in the way of anything. */
+const blockEdit = (layout: YardLayout, block: YardBlock): Edit => ({ layout: setBlock(layout, block), problem: blocksProblem([block]) })
+
+/** The layout with a block moved by dx, dy map units, or null when it would not move. */
+export function moveBlock(layout: YardLayout, id: string, dx: number, dy: number): Edit | null {
+  const b = layout.blocks.find((x) => x.id === id)
+  return b && (dx !== 0 || dy !== 0) ? blockEdit(layout, { ...b, x: b.x + dx, y: b.y + dy }) : null
+}
+
+/** The layout with a block's width (x) or height (y) grown by `by`, never under the smallest size; null when that is no change. */
+export function resizeBlock(layout: YardLayout, id: string, axis: Axis, by: number): Edit | null {
+  const b = layout.blocks.find((x) => x.id === id)
+  if (!b) return null
+  const side = axis === 'x' ? 'w' : 'h'
+  const value = Math.max(MIN_BLOCK, b[side] + by)
+  return value === b[side] ? null : blockEdit(layout, { ...b, [side]: value })
+}
+
+/** What a pointer drag of dx, dy map units does: a move in whole bays, or a resize in whole bays or rows; for a block, both in its own small steps. */
 export function dragEdit(layout: YardLayout, cars: Car[], grab: Grab, dx: number, dy: number): Edit | null {
+  if (layout.blocks.some((b) => b.id === grab.id))
+    return grab.kind === 'move' ? moveBlock(layout, grab.id, snap(dx, BLOCK_STEP), snap(dy, BLOCK_STEP)) : resizeBlock(layout, grab.id, grab.axis, snap(grab.axis === 'x' ? dx : dy, BLOCK_STEP))
   if (grab.kind === 'move') return moveSection(layout, grab.id, snap(dx), snap(dy))
   const s = layout.sections.find((x) => x.id === grab.id)
   if (!s) return null
@@ -103,10 +135,27 @@ export function nextLetter(layout: Pick<YardLayout, 'sections'>): string {
   return [...NEW_LETTERS].find((p) => !used.has(p)) ?? 'A'
 }
 
+/** The bottom of the lowest section or block; `empty` for a yard with neither. */
+const bottomOf = (layout: YardLayout, empty: number): number =>
+  Math.max(...[...layout.sections.map(sectionRect), ...layout.blocks].map((r) => r.y + r.h), layout.sections.length || layout.blocks.length ? -Infinity : empty)
+
+/** Where the first thing in an empty yard goes. */
+const FIRST = { x: 14, y: 30 }
+
 /** A new one-row section one gap under everything else (no wider, so Save never closes it up), so it overlaps nothing. */
 export function newSection(layout: YardLayout, id: string): Section {
-  const bottom = Math.max(30 - SECTION_GAP, ...layout.sections.map((s) => sectionRect(s).y + sectionRect(s).h))
-  return { id, yardId: layout.yardId, name: 'New section', prefix: nextLetter(layout), rows: 1, bays: 4, facing: 'gate', x: 14, y: bottom + SECTION_GAP }
+  const bottom = bottomOf(layout, FIRST.y - SECTION_GAP)
+  return { id, yardId: layout.yardId, name: 'New section', prefix: nextLetter(layout), rows: 1, bays: 4, facing: 'gate', x: FIRST.x, y: bottom + SECTION_GAP }
+}
+
+/** A new block's size, and the gap over it: no wider than SECTION_GAP, so Save never closes it up. */
+const NEW_BLOCK: Record<BlockKind, { w: number; h: number }> = { road: { w: 160, h: 32 }, footpath: { w: 160, h: 12 }, building: { w: 80, h: 56 }, fence: { w: 160, h: MIN_BLOCK } }
+const NEW_BLOCK_GAP = 20
+
+/** A new block under everything else, in line with the leftmost section or block. */
+export function newBlock(layout: YardLayout, kind: BlockKind, id: string): YardBlock {
+  const lefts = [...layout.sections, ...layout.blocks].map((r) => r.x)
+  return { id, yardId: layout.yardId, kind, x: lefts.length ? Math.min(...lefts) : FIRST.x, y: bottomOf(layout, FIRST.y - NEW_BLOCK_GAP) + NEW_BLOCK_GAP, ...NEW_BLOCK[kind] }
 }
 
 const FACING_WORDS: Record<Facing, string> = { gate: 'Nose in', left: 'Side on', right: 'Side on' }

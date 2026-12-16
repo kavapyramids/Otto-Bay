@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { layoutChangeLines, layoutSnapshot, sameSnapshot, type LayoutSnapshot, type SectionSnapshot } from './layoutHistory.ts'
 import { addBay, sectionBays, setBayName, setSection, removeBay, type YardLayout } from './yards.ts'
-import type { Section } from './types.ts'
+import type { Section, YardBlock } from './types.ts'
 
 const middle: Section = { id: 's1', yardId: 'y', name: 'Middle rows', prefix: 'M', rows: 2, bays: 3, facing: 'gate', x: 0, y: 0 }
 const fence: Section = { id: 's2', yardId: 'y', name: 'Left fence', prefix: 'L', rows: 1, bays: 4, facing: 'left', x: 500, y: 0 }
-const layout = (): YardLayout => ({ yardId: 'y', name: 'Moorhouse', sections: [fence, middle], slots: [...sectionBays(middle), ...sectionBays(fence)] })
+const layout = (): YardLayout => ({ yardId: 'y', name: 'Moorhouse', sections: [fence, middle], slots: [...sectionBays(middle), ...sectionBays(fence)], blocks: [] })
 const snap = (l: YardLayout): LayoutSnapshot => layoutSnapshot(l)
 const lines = (before: YardLayout, after: YardLayout) => layoutChangeLines(snap(before), snap(after))
 const sectionOf = (s: LayoutSnapshot, letter: string) => s.sections.find((x) => x.letter === letter) as SectionSnapshot
@@ -105,5 +105,35 @@ describe('layoutChangeLines with two sections of the same name', () => {
     const before = { ...layout(), sections: [fence, middle, twin], slots: [...sectionBays(middle), ...sectionBays(fence), ...sectionBays(twin)] }
     const after = { ...before, sections: [fence, { ...middle, x: 100 }, { ...twin, x: 100 }] }
     expect(lines(before, after)).toEqual(['Moved Middle rows.', 'Moved Middle rows.'])
+  })
+})
+
+describe('blocks in the layout history (Phase 37)', () => {
+  const road: YardBlock = { id: 'b2', yardId: 'y', kind: 'road', x: 0, y: 300, w: 160, h: 32 }
+  const shop: YardBlock = { id: 'b1', yardId: 'y', kind: 'building', name: ' Workshop ', x: 0, y: 400, w: 80, h: 56 }
+  const withBlocks = (...blocks: YardBlock[]): YardLayout => ({ ...layout(), blocks })
+
+  it('keeps each block by id, its name as saved', () => {
+    expect(snap(withBlocks(road, shop)).blocks).toEqual([
+      { id: 'b1', kind: 'building', name: 'Workshop', x: 0, y: 400, w: 80, h: 56 },
+      { id: 'b2', kind: 'road', name: null, x: 0, y: 300, w: 160, h: 32 },
+    ])
+  })
+
+  it('an entry from before blocks has no list, which means none', () => {
+    const { blocks: _none, ...old } = snap(layout())
+    expect(sameSnapshot(old, snap(layout()))).toBe(true)
+    expect(sameSnapshot(old, snap(withBlocks(road)))).toBe(false)
+    expect(layoutChangeLines(old, snap(withBlocks(road)))).toEqual(['Added a road.'])
+    expect(layoutChangeLines(old, { ...old, yard: 'New' })).toEqual(['Renamed the yard to New.'])
+  })
+
+  it('says what changed', () => {
+    expect(lines(withBlocks(road, shop), layout())).toEqual(['Removed the building Workshop.', 'Removed a road.'])
+    expect(lines(withBlocks(shop), withBlocks({ ...shop, x: 40 }))).toEqual(['Moved the building Workshop.'])
+    expect(lines(withBlocks(road), withBlocks({ ...road, w: 200 }))).toEqual(['Changed the size of a road.'])
+    expect(lines(withBlocks(road), withBlocks({ ...road, name: 'Drive' }))).toEqual(['Named a road Drive.'])
+    expect(lines(withBlocks(shop), withBlocks({ ...shop, name: 'Wash' }))).toEqual(['Renamed the building Workshop to Wash.'])
+    expect(lines(withBlocks(shop), withBlocks({ ...shop, name: undefined }))).toEqual(['Took the name Workshop off a building.'])
   })
 })

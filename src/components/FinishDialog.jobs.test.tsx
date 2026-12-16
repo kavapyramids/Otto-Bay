@@ -22,7 +22,7 @@ beforeEach(() => {
 
 /** The Finish dialog for the Phase 36 jobs, inside the app state (the Bay picker reads the yards). */
 function show(props: Partial<React.ComponentProps<typeof FinishDialog>>) {
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], goneCars: [], colours: [] }
+  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
   const auth = { kind: 'pin', watch: (cb: (id: string) => void) => (cb('eyad'), () => {}) } as unknown as Auth
   const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }

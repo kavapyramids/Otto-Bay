@@ -1,5 +1,5 @@
 import type { FinishDetails, JobChanges, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { BodyType, Car, CarStatus, Colour, NewOrUsed, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard } from '../domain/types.ts'
+import type { BodyType, Car, CarStatus, Colour, NewOrUsed, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard, YardBlock } from '../domain/types.ts'
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
@@ -19,6 +19,8 @@ export interface AppState {
   yards: Yard[]
   sections: Section[]
   slots: Slot[]
+  /** Roads, footpaths, buildings and fences (Phase 37). A load that can't read them fails: a save from an empty list would clear them. */
+  blocks: YardBlock[]
   /** The cars on the board: not picked up (Phase 35). */
   cars: Car[]
   /** Sold cars picked up in the last 30 days, for the Cars page. Older ones stay in the database and are left out. */
@@ -257,7 +259,7 @@ export interface DataStore {
   /** Each car's newest note, for the Cars page's Notes column: the cars on the board and those picked up in the last 30 days. */
   carNotesLatest(staffId: string): Promise<{ rego: string; body: string; at: string }[]>
   /**
-   * Any staff member saves one yard's name, sections and bays (with their names) as one batch (canEditYards, layoutProblem).
+   * Any staff member saves one yard's name, sections, bays (with their names) and blocks as one batch (canEditYards, layoutProblem).
    * Refuses to remove a bay with a car in it. Logged as yard_edited.
    */
   saveYardLayout(staffId: string, layout: YardLayout): Promise<AppState>
