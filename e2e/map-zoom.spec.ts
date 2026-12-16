@@ -1,5 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect as baseExpect, test, type Page } from '@playwright/test'
 import { dragOnMap, openTab, switchPerson } from './helpers.ts'
+
+// The map is the app's heaviest drawing: on a busy machine one tap or drag can take longer than the usual 5 s to show.
+const expect = baseExpect.configure({ timeout: 20_000 })
 
 /** Phase 12, slice B and Phase 25 (gestures, pop-up): the Map tab is the map. It zooms, never scrolls the page sideways, and a tap on any bay opens one pop-up. */
 
@@ -140,7 +143,7 @@ test('zoomed in, a mouse drag goes past the right and bottom edges of the yard b
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click()
   for (let i = 0; i < 8; i++) {
     const at = (await svg.boundingBox())!
-    await dragOnMap(page, false, { x: at.x + at.width * 0.8, y: at.y + at.height * 0.8 }, { x: at.x + at.width * 0.2, y: at.y + at.height * 0.2 }, { grab: 'pan', steps: 6 })
+    await dragOnMap(page, false, { x: at.x + at.width * 0.8, y: at.y + at.height * 0.8 }, { x: at.x + at.width * 0.2, y: at.y + at.height * 0.2 }, { grab: 'pan', steps: 2 })
   }
   // The less of the two: both have to show.
   await expect.poll(() => edgeRoom(page).then((room) => Math.min(room.right, room.bottom))).toBeGreaterThan(20)

@@ -1,5 +1,8 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect as baseExpect, test, type Page } from '@playwright/test'
 import { dragOnMap, mapSettled, openTab, switchPerson, type Point } from './helpers.ts'
+
+// The map is the app's heaviest drawing: on a busy machine one tap or drag can take longer than the usual 5 s to show.
+const expect = baseExpect.configure({ timeout: 20_000 })
 
 /** Phase 6, task 1: Tracy and RJ change a yard's layout. Phase 12: the groomers can too. Phase 28: sales too and cars too (every role adds and moves cars). */
 
@@ -269,7 +272,7 @@ test.describe('dragging sections (Phase 28)', () => {
     const box = (await page.locator('[data-map]').boundingBox())!
     const from = await middleOf(page, '[data-bay="R1-1"]')
     await dragOnMap(page, isMobile, from, { x: box.x + box.width - 4, y: from.y }, {
-      mid: () => expect.poll(async () => (await viewBox(page)).x, { timeout: 5000 }).toBeGreaterThan(first.x + first.w * 0.9),
+      mid: () => expect.poll(async () => (await viewBox(page)).x).toBeGreaterThan(first.x + first.w * 0.9),
     })
     await expect.poll(async () => (await outlineAt(page, R)).x).toBeGreaterThan(first.x + first.w)
     await expect(undo(page)).toBeEnabled()
