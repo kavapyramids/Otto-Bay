@@ -230,7 +230,7 @@ describe('Office hand over and paused jobs (Phase 38)', () => {
     tasks.splice(0, tasks.length, ...t)
     open({ handOverTask })
     expect((await screen.findAllByText('Paused')).length).toBeGreaterThan(0)
-    await userEvent.click(await screen.findByRole('button', { name: 'Hand over GBA202' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Hand over Groom car GBA202' }))
     const dialog = screen.getByRole('dialog', { name: /Can't finish/ })
     await userEvent.click(within(dialog).getByRole('radio', { name: /Charlie/ }))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Hand over' }))
