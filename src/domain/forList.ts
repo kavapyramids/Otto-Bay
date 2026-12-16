@@ -1,5 +1,5 @@
 import { jobKind } from './jobs.ts'
-import type { Staff, TaskType } from './types.ts'
+import type { Staff, Task, TaskType } from './types.ts'
 
 /**
  * The "For" list of Phase 36 (owner, 16 Dec 2026): Groomers and Mechanics, each with its shared queue first and then the
@@ -54,3 +54,13 @@ export function settleFor(groups: ForGroup[], forId: string | null): { pick: For
 
 /** The short line that says why the choice changed: "Service jobs are for mechanics, so this is now Any mechanic." */
 export const movedWords = (type: TaskType, pick: ForChoice): string => `${jobKind(type)} jobs are for ${pick.side}, so this is now ${pick.name}.`
+
+/**
+ * Who a job in progress can be given to: its own queue's side only (releasing keeps the job's team, and the database
+ * does the same), the shared queue first, then the other active people there. Null when nobody else is on that side.
+ */
+export function giveToGroup(task: Task, staff: Staff[]): ForGroup | null {
+  const side: Side = task.team === 'service' ? 'mechanics' : 'groomers'
+  const group = forGroups(side === 'mechanics' ? 'Service' : 'Groom car', staff)[0]
+  return { ...group, choices: group.choices.filter((c) => c.person === null || c.id !== task.assignedTo) }
+}

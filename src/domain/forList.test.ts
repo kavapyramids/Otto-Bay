@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
-import { ANY_MECHANIC, forGroups, movedWords, settleFor, sidesFor } from './forList.ts'
+import { makeTask } from './fixtures.ts'
+import { ANY_MECHANIC, forGroups, giveToGroup, movedWords, settleFor, sidesFor } from './forList.ts'
 
 const names = (type: Parameters<typeof forGroups>[0], staff = STAFF) => forGroups(type, staff).map((g) => [g.title, g.choices.map((c) => c.name)])
 
@@ -32,5 +33,14 @@ describe('the For list', () => {
     const toGroom = settleFor(forGroups('Groom car', STAFF), 'kiz')
     expect(toGroom).toMatchObject({ pick: { id: null, name: 'Any groomer' }, moved: true })
     expect(movedWords('Groom car', toGroom.pick)).toBe('Groom jobs are for groomers, so this is now Any groomer.')
+  })
+})
+
+describe('giving a job on', () => {
+  it("offers the job's own side only, the shared queue first, and not the person who has it", () => {
+    const groom = giveToGroup(makeTask({ assignedTo: 'eyad', team: 'groomers' }), STAFF)!
+    expect([groom.title, groom.choices.map((c) => c.name)]).toEqual(['Groomers', ['Any groomer', 'Charlie']])
+    const service = giveToGroup(makeTask({ assignedTo: 'kiz', team: 'service', type: 'Service' }), STAFF)!
+    expect([service.title, service.choices.map((c) => c.name)]).toEqual(['Mechanics', ['Any mechanic', 'Hemi', 'Priya']])
   })
 })

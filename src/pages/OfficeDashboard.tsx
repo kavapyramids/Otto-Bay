@@ -24,6 +24,7 @@ import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from
 import { buildReport, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
+import { giveToGroup } from '../domain/forList.ts'
 import { boardLanes, laneDay, laneGroups, type Lane } from '../lib/lanes.ts'
 import StatusDot from '../components/StatusDot.tsx'
 import { focusJob as focusCard, jobCardId, useFocusJob } from '../lib/focus.ts'
@@ -258,14 +259,20 @@ export default function OfficeDashboard() {
               <option value="" disabled>
                 Give to another {workerOf(t)}
               </option>
-              {state.staff
-                .filter((g) => g.role === workerOf(t) && g.active && g.id !== t.assignedTo)
-                .map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              <option value="any">Any {workerOf(t)}</option>
+              {(() => {
+                const group = giveToGroup(t, state.staff)
+                return (
+                  group && (
+                    <optgroup label={group.title}>
+                      {group.choices.map((c) => (
+                        <option key={c.id ?? 'any'} value={c.person ? c.id! : 'any'}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )
+                )
+              })()}
             </select>
           </>
         )}
