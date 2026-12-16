@@ -118,16 +118,15 @@ describe('sample data (what a reset sets up)', () => {
   const nameOf = (id: string) => STAFF.find((s) => s.id === id)!.name
   const sqlText = (v: string | number | null) => (v === null ? 'null' : typeof v === 'number' ? String(v) : `'${v}'`)
 
-  it("today: two jobs done, Jean's low job queued for Eyad, one queued for Charlie, one for Any groomer, and four in progress (Eyad has none)", async () => {
+  it("today: two jobs done, Jean's low job queued for Eyad, one queued for Charlie, one for Any groomer, and three in progress (Eyad and Charlie have none)", async () => {
     const { tasks } = await store.load()
     expect(doneToday(tasks, NOW).map((t) => t.rego)).toEqual(['GBA303', 'GBA101'])
     expect(tasks.filter((t) => t.status === 'queued').map((t) => [t.rego, t.assignedTo])).toEqual([['GBB404', 'eyad'], ['GBB616', 'charlie'], ['GBC838', null]])
-    // One job each for Charlie (groom), Kiz (service), Hemi (fill tank) and Priya (move car), so every Being status shows.
+    // One job each for Hemi (service), Kiz (fill tank) and Priya (move car). Groom jobs are not in progress: the e2e specs start Eyad and Charlie.
     const going = tasks.filter((t) => t.status === 'in_progress')
     expect(going.map((t) => [t.type, t.rego, t.assignedTo])).toEqual([
-      ['Groom car', 'GBE330', 'charlie'],
-      ['Service', 'GBD115', 'kiz'],
-      ['Fill tank', 'GBC318', 'hemi'],
+      ['Service', 'GBD115', 'hemi'],
+      ['Fill tank', 'GBC318', 'kiz'],
       ['Move car', 'GBC612', 'priya'],
     ])
     expect(new Set(going.map((t) => t.assignedTo)).size).toBe(going.length) // one job in progress per person
@@ -335,8 +334,8 @@ const carOf = (state: AppState, rego: string) => state.cars.find((c) => c.rego =
 describe('cars through the store', () => {
   it('Eyad can move a car to another yard', async () => {
     const { cars } = await store.load()
-    const state = await store.editCar('eyad', cars[0].rego, { ...draftOf(cars[0]), yardId: 'st-david', slot: 'M2-2' })
-    expect(carOf(state, cars[0].rego)).toMatchObject({ ...cars[0], changedAt: NOW.toISOString(), yardId: 'st-david', slot: 'M2-2', bodyType: null })
+    const state = await store.editCar('eyad', cars[0].rego, { ...draftOf(cars[0]), yardId: 'st-david', slot: 'M2-1' })
+    expect(carOf(state, cars[0].rego)).toMatchObject({ ...cars[0], changedAt: NOW.toISOString(), yardId: 'st-david', slot: 'M2-1', bodyType: null })
   })
 
   it('saves a body type correction, and null goes back to the guess (same as edit_car)', async () => {
@@ -680,7 +679,7 @@ describe('car status through the store', () => {
   })
 
   it('a Service job: Needs service, a mechanic takes it, then Needs groom (Phase 36)', async () => {
-    await store.cancelTask('tracy', 'today-7') // the sample has Kiz on a job in progress; free them for this test
+    await store.cancelTask('tracy', 'today-8') // the sample has Kiz on a job in progress; free them for this test
     await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: ' ' })).rejects.toThrow('Say what needs doing in Job details.')
     await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: 'eyad', team: 'service', details: 'Oil' })).rejects.toThrow("Pick a mechanic who's on the board, or Any mechanic.")
     const sent = await store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: 'Brake pads' })
@@ -1337,7 +1336,6 @@ describe('more than one groomer (Phase 8)', () => {
   const lastLog = (state: AppState) => state.log[state.log.length - 1]
 
   it('claim: Charlie takes the Any-groomer job, Eyad is told who has it, and it is logged', async () => {
-    await store.cancelTask('tracy', 'today-6') // the sample has Charlie on a job in progress; free them for this test
     const state = await store.claimTask('charlie', 'today-5')
     expect(byId(state, 'today-5')).toMatchObject({ status: 'in_progress', assignedTo: 'charlie' })
     expect(lastLog(state)).toMatchObject({ action: 'claimed', staffId: 'charlie', taskId: 'today-5', rego: 'GBC838' })
@@ -1367,7 +1365,6 @@ describe('more than one groomer (Phase 8)', () => {
   })
 
   it('Off, Hide and a role change move queued jobs to Any groomer, one reassigned row each', async () => {
-    await store.cancelTask('tracy', 'today-6') // the sample has Charlie on a job in progress; free them for this test
     let state = await store.setShiftStatus('charlie', 'off')
     expect(byId(state, 'today-4').assignedTo).toBeNull()
     expect(lastLog(state)).toMatchObject({ action: 'reassigned', staffId: 'charlie', taskId: 'today-4', note: 'Charlie is off' })
@@ -1516,7 +1513,6 @@ describe('booked jobs (Phase 14)', () => {
   })
 
   it('going Off leaves a booked job with the groomer it names; Hide and a role change still move it', async () => {
-    await store.cancelTask('tracy', 'today-6') // the sample has Charlie on a job in progress; free them for this test
     const { taskId } = await store.createTask('rosie', { ...draft, assignedTo: 'charlie', scheduledFor: tomorrow })
     let state = await store.setShiftStatus('charlie', 'off')
     expect(byId(state, taskId!).assignedTo).toBe('charlie')
@@ -1568,7 +1564,7 @@ describe('database review fixes (Phase 36)', () => {
   })
 
   it('finishing one job leaves the other to bring the car back to what the finished one left', async () => {
-    await store.cancelTask('tracy', 'today-7') // the sample has Kiz on a job in progress; free them for this test
+    await store.cancelTask('tracy', 'today-8') // the sample has Kiz on a job in progress; free them for this test
     const svc = await store.createTask('rosie', service)
     const groom = await store.createTask('rosie', { ...draft, rego: 'GBA101' })
     await store.claimTask('kiz', svc.taskId!)
@@ -1597,7 +1593,7 @@ describe('database review fixes (Phase 36)', () => {
   })
 
   it('a mechanic never leaves Service; hiding one moves their queued jobs to Any mechanic (owner, 16 Dec 2026)', async () => {
-    await store.cancelTask('tracy', 'today-8') // the sample has Hemi on a job in progress; free them for this test
+    await store.cancelTask('tracy', 'today-7') // the sample has Hemi on a job in progress; free them for this test
     await expect(store.setStaffTeam('rj', 'kiz', 'used_cars')).rejects.toThrow('A mechanic is always in the Service department.')
     const named = await store.createTask('rosie', { ...service, assignedTo: 'hemi' })
     expect(byId(named.state, named.taskId!)).toMatchObject({ team: 'service', assignedTo: 'hemi' })

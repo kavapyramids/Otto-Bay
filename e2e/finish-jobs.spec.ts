@@ -103,6 +103,11 @@ test('a mechanic sees the Any mechanic queue on My jobs and works it', async ({ 
   await signInAs(page, 'Kiz')
   await openTab(page, 'My jobs')
   const now = page.getByRole('region', { name: 'Now' })
+  // The sample data has Kiz filling a tank (Phase 37): finish that, and the Any mechanic job is next.
+  await expect(now).toContainText('Fill tank')
+  await now.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('status')).toContainText('Finished')
   await expect(now).toContainText('Replace wiper blades')
   await now.getByRole('button', { name: "I'm on it" }).click()
   await expect(page.getByRole('status')).toContainText("You're on")

@@ -94,11 +94,11 @@ export const CARS: Car[] = [
   car('GBC727', 'Toyota Hiace', 'White', 'st-david', 'M1-1', 'needs_groom', 'used', { sold: true }),
   car('GBC838', 'Toyota bZ4X', 'Blue', 'st-david', 'R1-5', 'needs_groom', 'new'),
   // Phase 37: more makes, and a car for every status. Moorhouse's L-2 and L-4 stay free for the demo's stock cars below.
-  car('GBD115', 'Ford Ranger', 'Black', 'moorhouse', 'M2-1', 'needs_service', 'used'), // Kiz is servicing it
-  car('GBE330', 'Hyundai Tucson', 'Green', 'moorhouse', 'R1-5', 'needs_groom', 'new'), // Charlie is grooming it
+  car('GBD115', 'Ford Ranger', 'Black', 'moorhouse', 'M2-4', 'needs_service', 'used'), // Hemi is servicing it
+  car('GBE330', 'Hyundai Tucson', 'Green', 'moorhouse', 'R1-5', 'needs_groom', 'new'),
   car('GBE441', 'Subaru Outback', 'Brown', 'moorhouse', 'R2-5', 'ready', 'used', { unavailable: true }),
-  car('GBC318', 'Mazda CX-5', 'Grey', 'st-david', 'M1-3', 'ready', 'new'), // Hemi is filling its tank
-  car('GBC440', 'Kia Sportage', 'Blue', 'st-david', 'M2-1', 'needs_service', 'used'),
+  car('GBC318', 'Mazda CX-5', 'Grey', 'st-david', 'M1-3', 'ready', 'new'), // Kiz is filling its tank
+  car('GBC440', 'Kia Sportage', 'Blue', 'st-david', 'R1-3', 'needs_service', 'used'),
   car('GBC612', 'Mitsubishi Outlander', 'Red', 'st-david', 'R1-4', 'ready', 'used'), // Priya is moving it
   car('GBC700', 'Suzuki Swift', 'White', 'st-david', 'R1-1', 'ready', 'used'),
   car('GBH404', 'Suzuki Swift', 'White', null, null, 'ready', 'used', { away: 'Panel shop' }),
@@ -253,8 +253,9 @@ const TODAY_SPAN_MIN = 120
 
 /**
  * The jobs a reset sets up: the past week's history (Eyad's, and three of Charlie's), today's two finished jobs and one low job
- * from Jean waiting (all Eyad's), one job queued for Charlie, one for Any groomer, and (Phase 37) four jobs in progress: Charlie
- * grooming, Kiz servicing, Hemi filling a tank and Priya moving a car, one each so every Being status shows on the map; Eyad is free.
+ * from Jean waiting (all Eyad's), one job queued for Charlie, one for Any groomer, and (Phase 37) three jobs in progress: Hemi
+ * servicing, Kiz filling a tank and Priya moving a car, one each so those Being statuses show on the map. Eyad and Charlie are
+ * free on purpose: many end-to-end specs start them on a job.
  * Kept in step with private.seed_tasks() in the sample data migration. Times count back from the reset.
  */
 export function sampleTasks(now: Date): Task[] {
@@ -338,9 +339,8 @@ export function sampleTasks(now: Date): Task[] {
       assignedTo: null,
     },
     ...[
-      ['today-6', 'Groom car', 'Full detail before the weekend', 'GBE330', 'martin', 'charlie', 'groomers', 'needs_groom', 55, 40],
-      ['today-7', 'Service', 'Brake pads and a warrant of fitness check', 'GBD115', 'tracy', 'kiz', 'service', 'ready', 90, 45],
-      ['today-8', 'Fill tank', 'Full tank before it goes out', 'GBC318', 'jean', 'hemi', 'service', null, 40, 25],
+      ['today-7', 'Service', 'Brake pads and a warrant of fitness check', 'GBD115', 'tracy', 'hemi', 'service', 'ready', 90, 45],
+      ['today-8', 'Fill tank', 'Full tank before it goes out', 'GBC318', 'jean', 'kiz', 'service', null, 40, 25],
       ['today-9', 'Move car', 'To the Moorhouse yard for the weekend', 'GBC612', 'rosie', 'priya', 'service', null, 30, 12],
     ].map(([id, type, details, rego, createdBy, assignedTo, team, statusBefore, asked, started]) => ({
       ...base,

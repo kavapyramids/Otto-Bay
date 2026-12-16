@@ -385,7 +385,7 @@ delete from public.tasks where true;
 delete from public.cars where true;
 select private.seed_cars();
 select private.seed_tasks();
-select is((select count(*)::int from public.tasks), 49, 'the sample jobs are back (45 as before, and Phase 37''s four in progress)');
+select is((select count(*)::int from public.tasks), 48, 'the sample jobs are back (45 as before, and Phase 37''s three in progress)');
 select is((select count(*)::int from public.tasks where scheduled_for is not null), 0, 'and none of them is booked');
 
 select * from finish();

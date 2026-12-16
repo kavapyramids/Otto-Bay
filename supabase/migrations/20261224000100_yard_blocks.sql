@@ -20,7 +20,7 @@
 --    snapshot.
 -- 4. Sample data (local stack only; never run on live, and nothing here calls it): private.seed_cars() has 20 cars
 --    (the 11 from before, unchanged, and 9 more: per-yard, every status, two in no yard) and private.seed_tasks() adds
---    four jobs in progress (49 jobs, was 45), made again as create or replace so their security settings and grants
+--    three jobs in progress (48 jobs, was 45), made again as create or replace so their security settings and grants
 --    stay. See section 4 at the end of this file.
 --
 -- Step 0 (read-only, before applying; all four must be true):
@@ -179,11 +179,11 @@ language sql security definer set search_path = '' as $$
     ('GBC606', 'Toyota Camry', 'Grey', 'st-david', 'R1-2', 'ready', 'new', false, false, null),
     ('GBC727', 'Toyota Hiace', 'White', 'st-david', 'M1-1', 'needs_groom', 'used', true, false, null),
     ('GBC838', 'Toyota bZ4X', 'Blue', 'st-david', 'R1-5', 'needs_groom', 'new', false, false, null),
-    ('GBD115', 'Ford Ranger', 'Black', 'moorhouse', 'M2-1', 'needs_service', 'used', false, false, null),
+    ('GBD115', 'Ford Ranger', 'Black', 'moorhouse', 'M2-4', 'needs_service', 'used', false, false, null),
     ('GBE330', 'Hyundai Tucson', 'Green', 'moorhouse', 'R1-5', 'needs_groom', 'new', false, false, null),
     ('GBE441', 'Subaru Outback', 'Brown', 'moorhouse', 'R2-5', 'ready', 'used', false, true, null),
     ('GBC318', 'Mazda CX-5', 'Grey', 'st-david', 'M1-3', 'ready', 'new', false, false, null),
-    ('GBC440', 'Kia Sportage', 'Blue', 'st-david', 'M2-1', 'needs_service', 'used', false, false, null),
+    ('GBC440', 'Kia Sportage', 'Blue', 'st-david', 'R1-3', 'needs_service', 'used', false, false, null),
     ('GBC612', 'Mitsubishi Outlander', 'Red', 'st-david', 'R1-4', 'ready', 'used', false, false, null),
     ('GBC700', 'Suzuki Swift', 'White', 'st-david', 'R1-1', 'ready', 'used', false, false, null),
     ('GBH404', 'Suzuki Swift', 'White', null, null, 'ready', 'used', false, false, 'Panel shop'),
@@ -192,7 +192,7 @@ language sql security definer set search_path = '' as $$
   left join public.slots s on s.yard_id = v.yard_id and s.code = v.slot;
 $$;
 
--- The past week's jobs are as before; the four in progress are new, and the check at the end counts 49 jobs.
+-- The past week's jobs are as before; the four in progress are new, and the check at the end counts 48 jobs.
 create or replace function private.seed_tasks() returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -271,8 +271,8 @@ begin
   join public.staff s on s.name = v.asker
   left join public.staff g on g.name = v.groomer;
 
-  -- Phase 37: four jobs in progress, one each, so every "Being" status shows on the map: Charlie grooms, Kiz services,
-  -- Hemi fills a tank and Priya moves a car. Eyad has none, so he can still start a job. Same as sampleTasks() in
+  -- Phase 37: three jobs in progress, one each, so these "Being" statuses show on the map: Hemi services, Kiz fills a tank
+  -- and Priya moves a car. Eyad and Charlie have none, so they can still start a job. Same as sampleTasks() in
   -- src/data/seed.ts. A Groom or Service job keeps the car's status from before it was sent (status_before).
   insert into public.tasks (type, details, rego, created_by, assigned_to, created_at, status, started_at, team, fuel,
                             move_to_yard, status_before)
@@ -281,9 +281,8 @@ begin
     now() - v.started_ago * v_squeeze * interval '1 minute', v.team::public.staff_team, v.fuel, v.move_to_yard,
     v.status_before::public.car_status
   from (values
-    ('Groom car', 'Full detail before the weekend', 'GBE330', 'Martin', 55, 40, 'Charlie', 'groomers', null, null, 'needs_groom'),
-    ('Service', 'Brake pads and a warrant of fitness check', 'GBD115', 'Tracy', 90, 45, 'Kiz', 'service', null, null, 'ready'),
-    ('Fill tank', 'Full tank before it goes out', 'GBC318', 'Jean', 40, 25, 'Hemi', 'service', 'full', null, null),
+    ('Service', 'Brake pads and a warrant of fitness check', 'GBD115', 'Tracy', 90, 45, 'Hemi', 'service', null, null, 'ready'),
+    ('Fill tank', 'Full tank before it goes out', 'GBC318', 'Jean', 40, 25, 'Kiz', 'service', 'full', null, null),
     ('Move car', 'To the Moorhouse yard for the weekend', 'GBC612', 'Rosie', 30, 12, 'Priya', 'service', null, 'moorhouse', null)
   ) v (type, details, rego, asker, asked_ago, started_ago, worker, team, fuel, move_to_yard, status_before)
   join public.staff s on s.name = v.asker
@@ -299,8 +298,8 @@ begin
   ) l (days_ago, at_time, who, rego)
   join public.staff s on s.name = l.who;
 
-  -- Charlie's jobs and the four in progress need their logins (inner joins), so a missing one shows up here too.
-  if (select count(*) from public.tasks) <> 49 then
+  -- Charlie's jobs and the three in progress need their logins (inner joins), so a missing one shows up here too.
+  if (select count(*) from public.tasks) <> 48 then
     raise exception 'Sample data needs all 11 staff logins (Hemi and Priya are mechanics): run scripts/create-logins.mjs, then add Charlie (a groomer) on the Staff page.';
   end if;
 end $$;

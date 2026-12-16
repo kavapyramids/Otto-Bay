@@ -362,26 +362,26 @@ describe('YardEditor (Phase 25)', () => {
   it('a picked bay has a Bay name box beside its code and Remove bay; typing names it, clearing takes the name off', async () => {
     const user = userEvent.setup()
     await setup('tracy')
-    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 3/ }))
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }))
     const box = screen.getByLabelText('Bay name') as HTMLInputElement
     expect(box.maxLength).toBe(10)
-    expect(screen.getByText('M2-3')).toBeTruthy()
+    expect(screen.getByText('M2-1')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Remove bay' })).toBeTruthy()
     await user.type(box, 'Wash')
     expect(box.value).toBe('Wash')
     // The map's bay is now named, with its code, and typing was one undo step.
-    expect(screen.getByRole('button', { name: 'Empty, Wash (M2-3)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Empty, Wash (M2-1)' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Undo' }))
     expect((screen.getByLabelText('Bay name') as HTMLInputElement).value).toBe('')
     await user.type(screen.getByLabelText('Bay name'), 'Wash')
     await user.clear(screen.getByLabelText('Bay name'))
-    expect(screen.getByRole('button', { name: /^Empty, middle row 2, bay 3/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ })).toBeTruthy()
   })
 
   it("a picked bay's row comes first in the DOM, so Tab and a screen reader reach the Bay name box before the section's controls", async () => {
     const user = userEvent.setup()
     await setup('tracy')
-    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 3/ }))
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }))
     const bayName = screen.getByLabelText('Bay name')
     for (const later of [screen.getByLabelText('Name'), screen.getByRole('button', { name: 'Remove section' })]) {
       expect(bayName.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -391,10 +391,10 @@ describe('YardEditor (Phase 25)', () => {
   it('a bay name with a macron vowel can be typed, shows on the map and saves', async () => {
     const user = userEvent.setup()
     await setup('tracy')
-    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 3/ }))
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }))
     await user.type(screen.getByLabelText('Bay name'), 'Wāhi')
     expect((screen.getByLabelText('Bay name') as HTMLInputElement).value).toBe('Wāhi')
-    expect(screen.getByRole('button', { name: 'Empty, Wāhi (M2-3)' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Empty, Wāhi (M2-1)' })).toBeTruthy()
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     expect(await screen.findByText('Saved. The map is updated for everyone.')).toBeTruthy()
@@ -403,13 +403,13 @@ describe('YardEditor (Phase 25)', () => {
   it('a bad or repeated bay name shows in the usual place and blocks Save', async () => {
     const user = userEvent.setup()
     await setup('tracy')
-    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 3/ }))
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }))
     await user.type(screen.getByLabelText('Bay name'), 'Wash!')
     expect((await screen.findByRole('alert')).textContent).toBe('Bay names can only have letters, numbers, spaces and hyphens.')
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
     await user.clear(screen.getByLabelText('Bay name'))
     await user.type(screen.getByLabelText('Bay name'), 'Wash')
-    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 4/ }))
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 2/ }))
     await user.type(screen.getByLabelText('Bay name'), 'wash')
     expect((await screen.findByRole('alert')).textContent).toBe('Another bay in this yard is already called Wash.')
   })
@@ -417,7 +417,7 @@ describe('YardEditor (Phase 25)', () => {
   it('a bay name of only numbers is refused on screen and blocks Save', async () => {
     const user = userEvent.setup()
     await setup('tracy')
-    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 3/ }))
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }))
     await user.type(screen.getByLabelText('Bay name'), '12')
     expect((await screen.findByRole('alert')).textContent).toBe('A bay name needs at least one letter.')
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
@@ -426,11 +426,11 @@ describe('YardEditor (Phase 25)', () => {
   it('Save sends the bay name', async () => {
     const user = userEvent.setup()
     await setup('tracy')
-    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 3/ }))
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 1/ }))
     await user.type(screen.getByLabelText('Bay name'), 'Wash')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     const layout = save.mock.calls[0][1] as YardLayout
-    expect(layout.slots.find((b) => b.code === 'M2-3')?.name).toBe('Wash')
+    expect(layout.slots.find((b) => b.code === 'M2-1')?.name).toBe('Wash')
   })
 })
