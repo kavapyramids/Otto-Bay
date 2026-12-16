@@ -41,7 +41,7 @@ describe('car status (handoff Phase 5, task 2)', () => {
     expect(shownStatus(car(), [doing({ type: 'Fill tank', fuel: 'full' }), doing({ type: 'Move car' })])).toBe('on_the_move')
     expect(shownStatus(car(), [doing({ type: 'Move car', rego: 'GHT219', backRego: 'GBA202' })])).toBe('on_the_move')
     expect(shownStatus(car(), [doing({ type: 'Move car' }), doing({ type: 'Groom car' })])).toBe('being_groomed')
-    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z' }), [doing({ type: 'Groom car' }), doing({ type: 'Service', work: 'Oil' })])).toBe('being_serviced')
+    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z' }), [doing({ type: 'Groom car' }), doing({ type: 'Service', details: 'Oil' })])).toBe('being_serviced')
     expect(shownStatus(car({ status: 'needs_service' }), [doing({ type: 'Fill tank', status: 'queued' })])).toBe('needs_service')
   })
 })
@@ -176,7 +176,7 @@ describe('carsNeedingService (the office board, Phase 36)', () => {
     const a = car({ rego: 'GBB1', status: 'needs_service' })
     const b = car({ rego: 'GBA1', status: 'needs_service' })
     const c = car({ rego: 'GBC1', status: 'ready' })
-    const job = makeTask({ id: 'j', type: 'Service', rego: 'GBB1', work: 'Check engine light', team: 'service' })
+    const job = makeTask({ id: 'j', type: 'Service', rego: 'GBB1', details: 'Check engine light', team: 'service' })
     expect(carsNeedingService([a, b, c], [job])).toEqual([{ car: b, job: null }, { car: a, job }])
   })
 

@@ -663,8 +663,8 @@ describe('car status through the store', () => {
   })
 
   it('a Service job: Needs service, the service department takes it, then Needs groom (Phase 36)', async () => {
-    await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service' })).rejects.toThrow('Say what needs work.')
-    const sent = await store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', work: 'Brake pads' })
+    await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service' })).rejects.toThrow('Say what needs doing in Job details.')
+    const sent = await store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: 'Brake pads' })
     expect(statusOf(sent.state, 'GBA101')).toBe('needs_service')
     await expect(store.claimTask('eyad', sent.taskId!)).rejects.toThrow('That job is for the Service team.')
     await store.claimTask('kiz', sent.taskId!)

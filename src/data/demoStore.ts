@@ -451,7 +451,6 @@ export function createDemoStore(
       const task: Task = {
         id: `t-${now().getTime().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
         type: draft.type,
-        details: draft.details,
         rego,
         priority: draft.priority,
         startBy: draft.startBy,

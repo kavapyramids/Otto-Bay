@@ -183,8 +183,10 @@ describe('lines for the new job types (Phase 36)', () => {
     expect(historyLines(rowOf({ type: 'Groom car', fuel: null }), YARDS)).toEqual([])
   })
 
-  it('a Service row says what needed work', () => {
-    expect(historyLines(rowOf({ type: 'Service', rego: 'GBA202', work: 'Replace wiper blades' }), YARDS)).toEqual(['Replace wiper blades'])
+  it('a Service row adds no line: its Job details are the row\'s details, shown as every job\'s are', () => {
+    const row = rowOf({ type: 'Service', rego: 'GBA202', details: 'Replace wiper blades' })
+    expect(historyLines(row, YARDS)).toEqual([])
+    expect(row.details).toBe('Replace wiper blades')
   })
 
   it('a finished Move car says where each car went (the bay the driver picked), and a cancelled one says what was asked', () => {

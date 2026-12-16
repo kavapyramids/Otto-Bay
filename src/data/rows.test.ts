@@ -48,7 +48,6 @@ describe('database rows to app shapes', () => {
         scheduled_for: null,
         team: 'groomers' as const,
         fuel: null,
-        work: null,
         move_to_yard: null,
         move_to_place: null,
         back_rego: null,
@@ -77,7 +76,6 @@ describe('database rows to app shapes', () => {
       scheduledFor: null,
       team: 'groomers',
       fuel: null,
-      work: null,
       moveToYard: null,
       moveToPlace: null,
       backRego: null,
@@ -152,7 +150,7 @@ describe('database rows to app shapes', () => {
 })
 
 describe('app shapes to function arguments', () => {
-  const none = { p_rego: null, p_priority: null, p_start_by: null, p_done_by: null, p_choice: null, p_assigned_to: null, p_scheduled_for: null, ...{ p_team: 'groomers', p_fuel: null, p_work: null, p_move_to_yard: null, p_move_to_place: null, p_back_rego: null, p_back_to_yard: null, p_back_to_place: null } }
+  const none = { p_rego: null, p_priority: null, p_start_by: null, p_done_by: null, p_choice: null, p_assigned_to: null, p_scheduled_for: null, ...{ p_team: 'groomers', p_fuel: null, p_move_to_yard: null, p_move_to_place: null, p_back_rego: null, p_back_to_yard: null, p_back_to_place: null } }
 
   it('sends every argument of Phase 36 create_task, null for none (so it never reaches an old signature)', () => {
     expect(createTaskArgs({ type: 'Other', details: '', rego: null, priority: null, startBy: null, doneBy: null, assignedTo: null, scheduledFor: null })).toEqual({
@@ -250,7 +248,7 @@ describe('booked day (Phase 14)', () => {
   const row = {
     id: 'a1', type: 'Other' as const, details: '', rego: null, priority: null, start_by: null, done_by: null, created_by: 'u1',
     created_at: '2026-11-24T01:00:00+00:00', status: 'queued' as const, started_at: null, finished_at: null, finish_note: null,
-    flagged: false, edited_at: null, assigned_to: null, team: 'groomers' as const, fuel: null, work: null, move_to_yard: null,
+    flagged: false, edited_at: null, assigned_to: null, team: 'groomers' as const, fuel: null, move_to_yard: null,
     move_to_place: null, back_rego: null, back_to_yard: null, back_to_place: null, status_before: null, sender_team: null,
   }
 
@@ -274,13 +272,13 @@ describe('job_history rows (Phase 36): the live store returns what the demo stor
   const finishedAt = '2026-12-15T11:42:00+13:00'
   const view = {
     id: 'mv', kind: 'done', at: finishedAt, type: 'Move car' as const, rego: 'GBA202', asked_by: 'rosie', assigned_to: 'eyad',
-    flagged: false, details: '', note: null, team: 'service' as const, sender_team: 'used_cars' as const, fuel: null, work: null,
+    flagged: false, details: '', note: null, team: 'service' as const, sender_team: 'used_cars' as const, fuel: null,
     move_to_yard: 'moorhouse', move_to_place: null, back_rego: 'GBA101', back_to_yard: null, back_to_place: 'the panel shop',
     moved: ['Moorhouse, row 2, bay 4', 'the panel shop'],
   }
   const moved = (rego: string, note: string): LogEntry => ({ at: finishedAt, staffId: 'eyad', action: 'car_moved', taskId: null, rego, note })
   // As toTask and the demo store give them: null, not left out (the fixture leaves them out).
-  const none = { fuel: null, work: null, moveToYard: null, moveToPlace: null, backRego: null, backToYard: null, backToPlace: null }
+  const none = { fuel: null, moveToYard: null, moveToPlace: null, backRego: null, backToYard: null, backToPlace: null }
 
   it('a finished Move car: the queue, the sender department, both destinations and where each car went', () => {
     const task = makeTask({
@@ -292,11 +290,11 @@ describe('job_history rows (Phase 36): the live store returns what the demo stor
     expect(toHistoryRow(view)).toEqual(demo)
   })
 
-  it('Fill tank, Service and a Groom with the tank too carry fuel and work; nothing was moved', () => {
+  it('Fill tank, Service and a Groom with the tank too carry fuel and Job details; nothing was moved', () => {
     for (const t of [
-      { type: 'Fill tank' as const, fuel: 'full' as const, work: null },
-      { type: 'Service' as const, fuel: null, work: 'Replace wiper blades' },
-      { type: 'Groom car' as const, fuel: 'half' as const, work: null },
+      { type: 'Fill tank' as const, fuel: 'full' as const, details: '' },
+      { type: 'Service' as const, fuel: null, details: 'Replace wiper blades' },
+      { type: 'Groom car' as const, fuel: 'half' as const, details: '' },
     ]) {
       const row = toHistoryRow({ ...view, ...t, team: 'groomers', sender_team: null, move_to_yard: null, back_rego: null, back_to_place: null, moved: null })
       const demo = historyRows([makeTask({ ...none, id: 'mv', status: 'done', rego: 'GBA202', createdBy: 'rosie', assignedTo: 'eyad', finishedAt, ...t })], [])[0]

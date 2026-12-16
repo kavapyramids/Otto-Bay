@@ -507,7 +507,7 @@ describe('workQueue: who sees which queue (Phase 36)', () => {
   const tasks = [
     makeTask({ id: 'g-any', assignedTo: null }),
     makeTask({ id: 'g-eyad', assignedTo: 'eyad' }),
-    makeTask({ id: 's-1', type: 'Service', team: 'service', assignedTo: null, work: 'Wipers' }),
+    makeTask({ id: 's-1', type: 'Service', team: 'service', assignedTo: null, details: 'Wipers' }),
   ]
   const ids = (id: string) => workQueue(tasks, staff, id).map((t) => t.id)
 

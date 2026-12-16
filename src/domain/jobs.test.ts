@@ -16,13 +16,16 @@ describe('job kinds (Phase 36)', () => {
 })
 
 describe('cleanJobFields: the fields for each type, with the database words', () => {
-  const clean = (type: Task['type'], fields: Parameters<typeof cleanJobFields>[2] = {}, rego: string | null = 'KPZ482', assignedTo: string | null = null) =>
-    cleanJobFields(type, rego, fields, assignedTo, YARDS)
+  const clean = (type: Task['type'], fields: Parameters<typeof cleanJobFields>[2] = {}, rego: string | null = 'KPZ482') => cleanJobFields(type, rego, fields, YARDS)
+  const service = (details: string) => clean('Service', { details })
 
-  it('keeps a job in the groomers queue unless it says service; a Service team job has no name on it', () => {
+  it('Service jobs are the mechanics\', Groom jobs the groomers\', the rest either side (owner, 16 Dec 2026)', () => {
     expect(clean('Other').team).toBe('groomers')
     expect(clean('Other', { team: 'service' }).team).toBe('service')
-    expect(() => clean('Other', { team: 'service' }, null, 'eyad')).toThrow('Service team jobs are for the whole department.')
+    expect(service('Oil').team).toBe('service')
+    expect(() => clean('Service', { team: 'groomers', details: 'Oil' })).toThrow('Service jobs are for the mechanics.')
+    expect(() => clean('Groom car', { team: 'service' })).toThrow('Groom jobs are for the groomers.')
+    expect(() => clean('Other', { team: 'sales' })).toThrow('Pick the groomers or the mechanics.')
   })
 
   it('needs Half or Full for Fill tank, allows it on Groom, and drops it elsewhere', () => {
@@ -34,11 +37,18 @@ describe('cleanJobFields: the fields for each type, with the database words', ()
     expect(clean('Other', { fuel: 'full' }).fuel).toBeNull()
   })
 
-  it('needs what needs work for Service, trimmed, up to 200', () => {
-    expect(() => clean('Service', { work: '  ' })).toThrow('Say what needs work.')
-    expect(() => clean('Service', { work: 'x'.repeat(201) })).toThrow('What needs work can be up to 200 characters.')
-    expect(clean('Service', { work: ' Brake\npads ' }).work).toBe('Brake pads')
-    expect(clean('Groom car', { work: 'no' }).work).toBeNull()
+  it('a Service job needs its Job details, trimmed, up to 200; any job may have them', () => {
+    expect(() => service('  ')).toThrow('Say what needs doing in Job details.')
+    expect(() => service('x'.repeat(201))).toThrow('Job details can be up to 200 characters.')
+    expect(service(' Brake pads ').details).toBe('Brake pads')
+    expect(clean('Groom car').details).toBe('')
+    expect(clean('Other', { details: ' Ring Rosie ' }).details).toBe('Ring Rosie')
+  })
+
+  it('takes text-direction controls out of what people type (review L-C)', () => {
+    expect(service('Oil\u202Eliof\u2066').details).toBe('Oilliof')
+    expect(clean('Move car', { moveToPlace: 'the \u202Bpanel shop' }).moveToPlace).toBe('the panel shop')
+    expect(() => service('\u2067\u2069')).toThrow('Say what needs doing in Job details.')
   })
 
   it('Move car: a car, then exactly one of a yard or another place', () => {
@@ -102,7 +112,7 @@ describe('what a job does to its car status (the handoff table)', () => {
 
   it('on finish: Groom makes it Ready unless a Service job is open; Service makes it Needs groom; a flag changes nothing', () => {
     const groom = makeTask({ id: 'g', rego: 'KPZ482', status: 'done', type: 'Groom car' })
-    const service = makeTask({ id: 's', rego: 'KPZ482', status: 'done', type: 'Service', work: 'Oil' })
+    const service = makeTask({ id: 's', rego: 'KPZ482', status: 'done', type: 'Service', details: 'Oil' })
     expect(statusOnFinish(groom, car({ status: 'needs_groom' }), [groom])).toBe('ready')
     expect(statusOnFinish(groom, car({ status: 'needs_service' }), [groom, open({ type: 'Service' })])).toBeNull()
     expect(statusOnFinish({ ...groom, flagged: true }, car({ status: 'needs_groom' }), [])).toBeNull()
@@ -199,6 +209,9 @@ describe('one status to bring back for every open Groom or Service job on a car 
     const first = open({ type: 'Service', statusBefore: 'ready' })
     expect(statusBeforeOnSend('Groom car', car({ status: 'needs_service' }), [first])).toBe('ready')
     expect(statusBeforeOnSend('Groom car', car({ status: 'needs_groom' }), [open({ type: 'Groom car', statusBefore: null })])).toBe('needs_groom')
+    // A Groom job sent before the release saved none: a new Service job takes the car's status, never null (review L-A).
+    expect(statusBeforeOnSend('Service', car({ status: 'needs_groom' }), [open({ type: 'Groom car', statusBefore: null }), first])).toBe('ready')
+    expect(statusBeforeOnSend('Service', car({ status: 'needs_groom' }), [open({ type: 'Groom car', statusBefore: null })])).toBe('needs_groom')
     expect(statusBeforeOnSend('Fill tank', car(), [])).toBeNull()
     expect(statusBeforeOnSend('Service', undefined, [])).toBeNull()
   })
@@ -214,6 +227,18 @@ describe('one status to bring back for every open Groom or Service job on a car 
     expect(after(finished('Groom car', true, 'needs_groom'))).toBe('needs_groom')
     expect(after(finished('Service', false, null))).toBe('ready')
     expect(after(finished('Other', false, 'ready'))).toBe('ready')
+  })
+
+  it('updates every other open Groom or Service job, one from before the release too (review L-B, as finish_task)', () => {
+    const old = open({ id: 'o2', type: 'Groom car', statusBefore: null })
+    const after = (t: Task) => afterFinishStatusBefore([t, old], t).find((x) => x.id === 'o2')?.statusBefore
+    const service = (flagged: boolean, before: Task['statusBefore']) => makeTask({ id: 'f1', type: 'Service', rego: 'KPZ482', status: 'done', flagged, statusBefore: before })
+    expect(after(service(false, 'needs_groom'))).toBe('needs_groom')
+    expect(after(service(false, null))).toBe('needs_groom')
+    expect(after(service(true, null))).toBe('needs_service')
+    // A flagged Groom job that saved none can't say: the other job keeps its own.
+    const groom = makeTask({ id: 'f1', type: 'Groom car', rego: 'KPZ482', status: 'done', flagged: true, statusBefore: null })
+    expect(afterFinishStatusBefore([groom, { ...old, type: 'Service', statusBefore: 'ready' }], groom)[1].statusBefore).toBe('ready')
   })
 
   it('cancelling in either order puts the car back to the status from before the first job', () => {
