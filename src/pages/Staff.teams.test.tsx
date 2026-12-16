@@ -88,6 +88,15 @@ describe('the Manage sheet', () => {
     expect([...screen.getByLabelText('Department').querySelectorAll('option')].map((o) => o.textContent)).toEqual(['No department yet', 'New cars', 'Used cars'])
   })
 
+  it('shows Service as fixed text, with no Department picker, when the role is Mechanic', async () => {
+    show('tracy')
+    await instant().click(await screen.findByRole('button', { name: 'Manage Rosie' }))
+    await instant().click(screen.getByRole('button', { name: 'Change Rosie' }))
+    await instant().selectOptions(screen.getByLabelText('Role'), 'mechanic')
+    expect(screen.getByText('Department: Service')).toBeTruthy()
+    expect(screen.queryByLabelText('Department')).toBeNull()
+  })
+
   it('shows the department choice for a groomer too, and says why Department manager is missing for someone with no department', async () => {
     show('tracy')
     await instant().click(await screen.findByRole('button', { name: 'Manage Eyad' }))
@@ -154,6 +163,20 @@ describe('the department manager view', () => {
     await instant().type(within(form).getByLabelText('Work email'), 'zed@example.com')
     await instant().click(within(form).getByRole('button', { name: 'Add' }))
     expect(addStaff).toHaveBeenCalledWith('mia', { name: 'Zed', role: 'groomer', email: 'zed@example.com', team: 'used_cars' })
+  })
+
+  it('a branch manager adding a mechanic sees Service as fixed text and sends it', async () => {
+    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] } as AppState, notice: null }))
+    show('tracy', { addStaff })
+    await instant().click(await screen.findByRole('button', { name: 'Add a person' }))
+    const form = screen.getByRole('dialog', { name: 'Add a person' })
+    await instant().selectOptions(within(form).getByLabelText('Role'), 'mechanic')
+    expect(within(form).getByText('Department: Service')).toBeTruthy()
+    expect(within(form).queryByLabelText('Department')).toBeNull()
+    await instant().type(within(form).getByLabelText('First name'), 'Zed')
+    await instant().type(within(form).getByLabelText('Work email'), 'zed@example.com')
+    await instant().click(within(form).getByRole('button', { name: 'Add' }))
+    expect(addStaff).toHaveBeenCalledWith('tracy', { name: 'Zed', role: 'mechanic', email: 'zed@example.com', team: 'service' })
   })
 
   it('the Service department manager adds only a mechanic, into Service (owner, 16 Dec 2026)', async () => {

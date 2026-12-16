@@ -38,7 +38,7 @@ export default function AddPerson({ onCancel, onAdded }: { onCancel: () => void;
     e.preventDefault()
     const form = e.currentTarget
     const data = new FormData(form)
-    const team = lead ? me.team : hasTeam ? ((String(data.get('team') ?? '') || null) as Team | null) : null
+    const team = lead ? me.team : role === 'mechanic' ? 'service' : hasTeam ? ((String(data.get('team') ?? '') || null) as Team | null) : null
     const draft = { name: String(data.get('name') ?? '').trim(), role, email: String(data.get('email') ?? '').trim().toLowerCase(), team }
     const rule = staffNameProblem(draft.name) ?? workEmailProblem(draft.email) ?? staffChangeProblem(me, null, { role: draft.role, active: true }, state) ?? addDepartmentProblem(me, team, draft.role) ?? teamProblem(draft.role, addedTeam(draft.role, team))
     setProblem(rule)
@@ -86,11 +86,12 @@ export default function AddPerson({ onCancel, onAdded }: { onCancel: () => void;
           </select>
         </label>
         {lead && me.team && <p className="text-sm text-ink-muted">They join your department: {TEAM_TITLE[me.team]}.</p>}
-        {hasTeam && !lead && (
+        {role === 'mechanic' && !lead && <p className="text-sm text-ink-muted">Department: {TEAM_TITLE.service}</p>}
+        {hasTeam && !lead && role !== 'mechanic' && (
           <label className="grid basis-40 gap-1">
             <span className="label">Department</span>
             {/* key: a department manager's list has no "No department yet", so the choice starts again when the role changes. */}
-            <select key={role} name="team" defaultValue={role === 'team_manager' ? 'used_cars' : role === 'mechanic' ? 'service' : ''} onChange={clear}>
+            <select key={role} name="team" defaultValue={role === 'team_manager' ? 'used_cars' : ''} onChange={clear}>
               <TeamOptions role={role} />
             </select>
           </label>

@@ -506,6 +506,7 @@ function StaffRow({ person, email, emailsReady, notSetUp, setUpKnown, onPassword
                     </select>
                   </label>
                   {hasNoDepartment && (person.role === 'sales' || person.role === 'groomer') && <p className="text-sm text-ink-muted">Pick a department first to make a department manager.</p>}
+                  {formRole === 'mechanic' && <p className="text-sm text-ink-muted">Department: {TEAM_TITLE.service}</p>}
                   {(formRole === 'groomer' || formRole === 'sales' || formRole === 'team_manager') && (
                     <label className="grid gap-1">
                       <span className="label">Department</span>
