@@ -196,7 +196,7 @@ describe('sample data (what a reset sets up)', () => {
   it('the live reset (SQL migration) uses the same cars, jobs and log entries', async () => {
     // private.seed_cars() (the yard blocks migration) holds each car's status, New or Used, flags and away note; the stock cars are the demo's own.
     for (const c of CARS)
-      expect(carsSql).toContain(`(${[c.rego, c.make, c.colour, c.yardId, c.slot, c.status, c.newOrUsed].map(sqlText).join(', ')}, ${!!c.soldAt}, ${c.unavailable}, ${sqlText(c.awayNote ?? null)})`)
+      expect(carsSql).toContain(`(${[c.rego, c.make, c.colour, c.yardId, c.slot, c.status, c.newOrUsed].map((v) => sqlText(v ?? null)).join(', ')}, ${!!c.soldAt}, ${c.unavailable}, ${sqlText(c.awayNote ?? null)})`)
     for (const rego of ['GBA101', 'GBA303', 'GBB404']) expect(sql).toContain(`'${rego}'`)
     // The four jobs in progress (Phase 37) are in private.seed_tasks, made again in the yard blocks migration.
     for (const t of (await store.load()).tasks.filter((t) => t.status === 'in_progress'))
