@@ -15,9 +15,12 @@ const RING_PAD = 4
 
 const reducedMotion = () => typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
+/** A target taller than half the screen (the Office board on a phone) is ringed from its top only, so the card fits below it. */
+const tall = (el: Element) => el.getBoundingClientRect().height > window.innerHeight / 2
+
 const measure = (el: Element): Box => {
   const r = el.getBoundingClientRect()
-  return { top: r.top, left: r.left, width: r.width, height: r.height }
+  return { top: r.top, left: r.left, width: r.width, height: Math.min(r.height, window.innerHeight / 2) }
 }
 
 /** Where the card must stop: the top of the phone tab bar when it is a fixed bar, else the bottom of the screen. */
@@ -96,7 +99,7 @@ function TourDialog({ staffId, steps, onClose }: { staffId: string; steps: TourS
       if (el) {
         clearTimeout(slowTimer)
         target.current = el
-        el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
+        el.scrollIntoView({ block: tall(el) ? 'start' : 'center', inline: 'nearest', behavior: reducedMotion() ? 'auto' : 'smooth' })
         setRing({ index, box: measure(el) })
       } else if (Date.now() - began < limit) {
         timer = setTimeout(look, POLL_MS)
