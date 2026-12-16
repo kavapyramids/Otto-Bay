@@ -26,10 +26,9 @@ export async function findRego(page: Page, text: string) {
 /** Goes to a tab by its name (Office, Map, Reports, Staff, My jobs). */
 export async function openTab(page: Page, name: string) {
   const link = page.getByRole('navigation', { name: 'Dashboards' }).getByRole('link', { name })
-  // Signing in happens at /, which then sends each person to their own first page. A click before that has happened is overridden by it.
-  await expect(page).not.toHaveURL((url) => url.pathname === '/')
   await link.click()
-  await expect(link).toHaveAttribute('aria-current', 'page')
+  // The tab is the current one only once its page has drawn. On a busy machine the Map takes longer than expect's 5 s, so wait as long as the test has.
+  await link.and(page.locator('[aria-current="page"]')).waitFor()
 }
 
 /**
@@ -91,16 +90,13 @@ export type Point = { x: number; y: number }
 
 /** Waits until the map is drawn to the shape of its box: a phone's sheet opening resizes the box, and the drawing follows a moment later. */
 export async function mapSettled(page: Page) {
-  await expect
-    .poll(() =>
-      page.evaluate(() => {
-        const svg = document.querySelector('[data-map] svg')!
-        const box = svg.getBoundingClientRect()
-        const [, , w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number)
-        return Math.abs(w / h / (box.width / box.height) - 1)
-      }),
-    )
-    .toBeLessThan(0.005)
+  await page.waitForFunction(() => {
+    const svg = document.querySelector('[data-map] svg')
+    if (!svg) return false
+    const box = svg.getBoundingClientRect()
+    const [, , w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number)
+    return Math.abs(w / h / (box.width / box.height) - 1) < 0.005
+  })
 }
 
 /**
@@ -109,7 +105,7 @@ export async function mapSettled(page: Page) {
  * - 'hold': something a resting finger lifts. The finger rests until the map says it is held (`data-held`), never for a fixed time;
  * - 'handle': a size handle, which is held as soon as it moves;
  * - 'pan': nothing that lifts (the ground, or a swipe too quick to lift).
- * `mid` runs before the pointer lifts. Returns once nothing is held; a pan is drawn a frame later, so poll for where it ends up.
+ * The waits last as long as the test has (give a drag test `test.slow()`). `mid` runs before the pointer lifts. Returns once nothing is held; a pan is drawn a frame later, so poll for where it ends up.
  */
 export async function dragOnMap(
   page: Page,
@@ -126,17 +122,18 @@ export async function dragOnMap(
     await page.mouse.move(from.x, from.y)
     await page.mouse.down()
   }
-  if (touch && grab === 'hold') await expect(held).toHaveCount(1)
+  if (touch && grab === 'hold') await held.waitFor()
   for (let i = 1; i <= steps; i++) {
     const p = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }
     if (touch) await finger('touchMove', p)
     else await page.mouse.move(p.x, p.y)
   }
-  await expect(held).toHaveCount(grab === 'pan' ? 0 : 1)
+  if (grab === 'pan') await expect(held).toHaveCount(0)
+  else await held.waitFor()
   await mid?.()
   if (touch) await finger('touchEnd')
   else await page.mouse.up()
-  await expect(held).toHaveCount(0)
+  await held.waitFor({ state: 'detached' })
   await cdp?.detach()
 }
 
