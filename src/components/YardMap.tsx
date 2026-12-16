@@ -218,7 +218,7 @@ export default function YardMap({ only = null, marked, children }: YardMapProps)
         Yards
       </h2>
       <div className="flex items-end justify-between gap-2 border-b border-line">
-        <div role="group" aria-label="Pick a yard" className="flex gap-1 overflow-x-auto">
+        <div role="group" aria-label="Pick a yard" className="-m-1 flex gap-1 overflow-x-auto p-1">
           {state.yards.map((y) => (
             <button
               key={y.id}
