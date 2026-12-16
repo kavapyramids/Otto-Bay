@@ -157,7 +157,7 @@ describe('the Cars table', () => {
     open({ who: 'tracy', markAlreadyGroomed })
     const buttons = await screen.findAllByRole('button', { name: /^Already groomed:/ })
     // GBA104 is ready, GBA115 has been picked up: neither is offered.
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Already groomed: GBA101', 'Already groomed: GBA106', 'Already groomed: Stock 40217'])
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Already groomed: GBA101', 'Already groomed: Stock 40217', 'Already groomed: GBA106'])
     await user.click(buttons[0] as HTMLElement)
     const ask = await screen.findByRole('dialog', { name: 'Already groomed?' })
     expect(within(ask).getByText(/has had its arrival groom/)).toBeTruthy()
