@@ -243,7 +243,7 @@ export function createSupabaseStore(db: Db): DataStore {
         // edit_car always writes the bay, so it is asked for just before the save, not taken from a form that may be minutes old.
         // ponytail: a move landing between this read and the save (one round trip) is still undone; closing that needs edit_car to
         // take "leave the bay alone", a migration.
-        const now = check(await db.from('cars').select('yard_id, slot').eq('rego', key).maybeSingle())
+        const now = check<{ yard_id: string | null; slot: string | null } | null>(await db.from('cars').select('yard_id, slot').eq('rego', key).maybeSingle())
         if (now) place = { yardId: now.yard_id, slot: now.slot }
       }
       check(await db.rpc('edit_car', editCarArgs(key, { ...draft, yardId: place.yardId, slot: place.slot })))
