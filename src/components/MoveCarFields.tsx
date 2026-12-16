@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import type { Car, Yard } from '../domain/types.ts'
+import type { Car, Task, Yard } from '../domain/types.ts'
 import { carPlace } from '../lib/slots.ts'
 import { BTN_QUIET } from './buttons.ts'
 import CarField from './CarField.tsx'
@@ -27,6 +27,7 @@ interface Props {
   car: Car | undefined
   cars: Car[]
   yards: Yard[]
+  tasks: Task[]
 }
 
 function WhereFields({ id, label, value, onChange, yards }: { id: string; label: string; value: Where; onChange: (w: Where) => void; yards: Yard[] }) {
@@ -55,7 +56,7 @@ function WhereFields({ id, label, value, onChange, yards }: { id: string; label:
 }
 
 /** What a Move car job adds to Send a job: From (read from the car), To, and the optional "Car to bring back". */
-export default function MoveCarFields({ id, state, onChange, car, cars, yards }: Props) {
+export default function MoveCarFields({ id, state, onChange, car, cars, yards, tasks }: Props) {
   const origin = car?.yardId ?? ''
   return (
     <div className="grid gap-3">
@@ -77,7 +78,7 @@ export default function MoveCarFields({ id, state, onChange, car, cars, yards }:
               Remove
             </button>
           </div>
-          <CarField id={`${id}-back`} label="Car" value={state.backRego} onChange={(backRego) => onChange({ ...state, backRego })} cars={cars} yards={yards} />
+          <CarField id={`${id}-back`} label="Car" value={state.backRego} onChange={(backRego) => onChange({ ...state, backRego })} cars={cars} yards={yards} tasks={tasks} />
           <WhereFields id={`${id}-back`} label="To" value={state.backTo} onChange={(backTo) => onChange({ ...state, backTo })} yards={yards} />
           <p className="text-sm text-ink-muted">
             Starts as where {car ? car.rego : 'the first car'} came from{origin ? ` (${yards.find((y) => y.id === origin)?.name ?? origin})` : ''}. The driver picks both bays when they finish.

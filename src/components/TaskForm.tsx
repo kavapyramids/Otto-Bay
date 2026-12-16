@@ -258,7 +258,7 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
           <span className="label">Job</span>
           <JobTypeButtons value={type} onPick={pickType} only={editing !== undefined} />
         </div>
-        <CarField id="car" label="Car" value={rego} onChange={setRego} cars={cars} yards={yards} autoFocus={editing !== undefined} readOnly={editing !== undefined && (type === 'Groom car' || type === 'Service')} unlisted={type === 'Move car' ? '' : 'It can still be sent, and no status will change.'} />
+        <CarField id="car" label="Car" value={rego} onChange={setRego} cars={cars} yards={yards} tasks={tasks} autoFocus={editing !== undefined} readOnly={editing !== undefined && (type === 'Groom car' || type === 'Service')} unlisted={type === 'Move car' ? '' : 'It can still be sent, and no status will change.'} />
         {(car || type !== 'Move car') && <EffectLine text={sendEffect(type, car)} />}
         {type === 'Groom car' && (
           <div className="grid gap-2">
@@ -286,7 +286,7 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
             )}
           </label>
         )}
-        {type === 'Move car' && <MoveCarFields id="move" state={job.move} onChange={(move) => setJobPart({ move })} car={car} cars={cars} yards={yards} />}
+        {type === 'Move car' && <MoveCarFields id="move" state={job.move} onChange={(move) => setJobPart({ move })} car={car} cars={cars} yards={yards} tasks={tasks} />}
         <div className="grid gap-1">
           <span className="label">Priority</span>
           <PriorityButtons label="Priority" value={priority || 'medium'} onPick={setPriority} />
