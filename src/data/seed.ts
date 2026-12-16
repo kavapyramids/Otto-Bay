@@ -1,5 +1,5 @@
 import { startOfDay } from 'date-fns'
-import type { Car, CarStatus, Colour, NewOrUsed, Priority, Section, Slot, Staff, Task, TaskType, Yard } from '../domain/types.ts'
+import type { Car, CarStatus, Colour, JobTeam, NewOrUsed, Priority, Section, Slot, Staff, Task, TaskType, Yard } from '../domain/types.ts'
 import { sectionBays } from '../domain/yards.ts'
 import { PAINT } from '../lib/paint.ts'
 import type { LogEntry } from './store.ts'
@@ -54,7 +54,7 @@ export const SECTIONS: Section[] = [
 export const SLOTS: Slot[] = SECTIONS.flatMap(sectionBays)
 
 /** A sample car: made-up rego, parked in its bay, registered, with New or Used and the flags it starts with. */
-const car = (rego: string, make: string, colour: string, yardId: string | null, slot: string | null, status: CarStatus, newOrUsed: NewOrUsed, flags: { sold?: boolean; unavailable?: boolean } = {}): Car => ({
+const car = (rego: string, make: string, colour: string, yardId: string | null, slot: string | null, status: CarStatus, newOrUsed: NewOrUsed, flags: { sold?: boolean; unavailable?: boolean; away?: string } = {}): Car => ({
   rego,
   make,
   colour,
@@ -68,6 +68,7 @@ const car = (rego: string, make: string, colour: string, yardId: string | null, 
   unavailable: flags.unavailable ?? false,
   pickedUpAt: null,
   changedAt: SAMPLE_CHANGED_AT,
+  awayNote: flags.away ?? null,
 })
 
 /** The sample cars' fixed dates (the database stamps them with the time of the reset; a test can't depend on that). */
@@ -75,8 +76,10 @@ const SAMPLE_SOLD_AT = '2026-12-20T01:00:00.000Z'
 const SAMPLE_CHANGED_AT = '2026-12-20T01:00:00.000Z'
 
 /**
- * Made-up regos only, with a mix of statuses, flags and New or Used. Kept in step with private.seed_cars() in
- * supabase/migrations/20261222000100_cars.sql (a test checks they match).
+ * Made-up regos only, with a mix of makes, statuses, flags and New or Used (Phase 37): each yard has 7 or 8 here, the demo
+ * adds two stock cars to Moorhouse, and two cars are away from any yard. Four of the cars show a job in progress
+ * (sampleTasks), so their shown status is Being groomed, Being serviced, Being filled or On the move. Kept in step
+ * with private.seed_cars() in supabase/migrations/20261224000100_yard_blocks.sql (a test checks they match).
  */
 export const CARS: Car[] = [
   car('GBA101', 'Toyota RAV4', 'White', 'moorhouse', 'L-1', 'ready', 'used'),
@@ -90,6 +93,16 @@ export const CARS: Car[] = [
   car('GBC606', 'Toyota Camry', 'Grey', 'st-david', 'R1-2', 'ready', 'new'),
   car('GBC727', 'Toyota Hiace', 'White', 'st-david', 'M1-1', 'needs_groom', 'used', { sold: true }),
   car('GBC838', 'Toyota bZ4X', 'Blue', 'st-david', 'R1-5', 'needs_groom', 'new'),
+  // Phase 37: more makes, and a car for every status. Moorhouse's L-2 and L-4 stay free for the demo's stock cars below.
+  car('GBD115', 'Ford Ranger', 'Black', 'moorhouse', 'M2-1', 'needs_service', 'used'), // Kiz is servicing it
+  car('GBE330', 'Hyundai Tucson', 'Green', 'moorhouse', 'R1-5', 'needs_groom', 'new'), // Charlie is grooming it
+  car('GBE441', 'Subaru Outback', 'Brown', 'moorhouse', 'R2-5', 'ready', 'used', { unavailable: true }),
+  car('GBC318', 'Mazda CX-5', 'Grey', 'st-david', 'M1-3', 'ready', 'new'), // Hemi is filling its tank
+  car('GBC440', 'Kia Sportage', 'Blue', 'st-david', 'M2-1', 'needs_service', 'used'),
+  car('GBC612', 'Mitsubishi Outlander', 'Red', 'st-david', 'R1-4', 'ready', 'used'), // Priya is moving it
+  car('GBC700', 'Suzuki Swift', 'White', 'st-david', 'R1-1', 'ready', 'used'),
+  car('GBH404', 'Suzuki Swift', 'White', null, null, 'ready', 'used', { away: 'Panel shop' }),
+  car('GBH515', 'Honda Jazz', 'Blue', null, null, 'needs_groom', 'new', { away: 'Airport' }),
 ]
 
 /**
@@ -216,6 +229,7 @@ export function olderHistory(now: Date): Task[] {
     seed = (seed * 48271) % 2147483647
     return seed % n
   }
+  const parked = CARS.filter((c) => c.yardId !== null)
   const tasks: Task[] = []
   for (let days = OLDER_HISTORY_DAYS; days >= 7; days--) {
     const weekday = onDay(now, days, '12:00').getDay()
@@ -226,7 +240,7 @@ export function olderHistory(now: Date): Task[] {
       const work = 20 + next(28)
       const at = `${String(Math.floor(clock / 60)).padStart(2, '0')}:${String(clock % 60).padStart(2, '0')}`
       const due = next(3) === 0 ? wait + work + next(45) - 8 : null
-      const row: HistoryRow = [days, at, wait, work, OLD_TYPES[next(OLD_TYPES.length)], OLD_PRIORITIES[next(OLD_PRIORITIES.length)], ASKERS[next(ASKERS.length)], CARS[next(CARS.length)].rego, due, null]
+      const row: HistoryRow = [days, at, wait, work, OLD_TYPES[next(OLD_TYPES.length)], OLD_PRIORITIES[next(OLD_PRIORITIES.length)], ASKERS[next(ASKERS.length)], parked[next(parked.length)].rego, due, null]
       tasks.push({ ...historyTask(row, next(5) < 3 ? 'eyad' : 'charlie', now), id: `old-${days}-${n}` })
       clock = Math.min(clock + 30 + next(40), 16 * 60 + 40)
     }
@@ -239,7 +253,8 @@ const TODAY_SPAN_MIN = 120
 
 /**
  * The jobs a reset sets up: the past week's history (Eyad's, and three of Charlie's), today's two finished jobs and one low job
- * from Jean waiting (all Eyad's), one job queued for Charlie, and one for Any groomer.
+ * from Jean waiting (all Eyad's), one job queued for Charlie, one for Any groomer, and (Phase 37) four jobs in progress: Charlie
+ * grooming, Kiz servicing, Hemi filling a tank and Priya moving a car, one each so every Being status shows on the map; Eyad is free.
  * Kept in step with private.seed_tasks() in the sample data migration. Times count back from the reset.
  */
 export function sampleTasks(now: Date): Task[] {
@@ -322,6 +337,30 @@ export function sampleTasks(now: Date): Task[] {
       finishNote: null,
       assignedTo: null,
     },
+    ...[
+      ['today-6', 'Groom car', 'Full detail before the weekend', 'GBE330', 'martin', 'charlie', 'groomers', 'needs_groom', 55, 40],
+      ['today-7', 'Service', 'Brake pads and a warrant of fitness check', 'GBD115', 'tracy', 'kiz', 'service', 'ready', 90, 45],
+      ['today-8', 'Fill tank', 'Full tank before it goes out', 'GBC318', 'jean', 'hemi', 'service', null, 40, 25],
+      ['today-9', 'Move car', 'To the Moorhouse yard for the weekend', 'GBC612', 'rosie', 'priya', 'service', null, 30, 12],
+    ].map(([id, type, details, rego, createdBy, assignedTo, team, statusBefore, asked, started]) => ({
+      ...base,
+      id: id as string,
+      type: type as TaskType,
+      details: details as string,
+      rego: rego as string,
+      priority: null,
+      createdBy: createdBy as string,
+      createdAt: ago(asked as number),
+      status: 'in_progress' as const,
+      startedAt: ago(started as number),
+      finishedAt: null,
+      finishNote: null,
+      assignedTo: assignedTo as string,
+      team: team as JobTeam,
+      statusBefore: statusBefore as CarStatus | null,
+      ...(type === 'Fill tank' ? { fuel: 'full' as const } : {}),
+      ...(type === 'Move car' ? { moveToYard: 'moorhouse' } : {}),
+    })),
   ]
 }
 

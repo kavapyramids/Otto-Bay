@@ -4,7 +4,7 @@ import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { YARD_TZ } from '../lib/time.ts'
 import sampleSql from '../../supabase/migrations/20261202000000_two_yards.sql?raw'
-import carsSql from '../../supabase/migrations/20261222000100_cars.sql?raw'
+import carsSql from '../../supabase/migrations/20261224000100_yard_blocks.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
@@ -116,11 +116,19 @@ describe('sample data (what a reset sets up)', () => {
   const nameOf = (id: string) => STAFF.find((s) => s.id === id)!.name
   const sqlText = (v: string | number | null) => (v === null ? 'null' : typeof v === 'number' ? String(v) : `'${v}'`)
 
-  it("today: two jobs done, Jean's low job queued for Eyad, one queued for Charlie, one for Any groomer, nothing in progress", async () => {
+  it("today: two jobs done, Jean's low job queued for Eyad, one queued for Charlie, one for Any groomer, and four in progress (Eyad has none)", async () => {
     const { tasks } = await store.load()
     expect(doneToday(tasks, NOW).map((t) => t.rego)).toEqual(['GBA303', 'GBA101'])
     expect(tasks.filter((t) => t.status === 'queued').map((t) => [t.rego, t.assignedTo])).toEqual([['GBB404', 'eyad'], ['GBB616', 'charlie'], ['GBC838', null]])
-    expect(tasks.some((t) => t.status === 'in_progress')).toBe(false)
+    // One job each for Charlie (groom), Kiz (service), Hemi (fill tank) and Priya (move car), so every Being status shows.
+    const going = tasks.filter((t) => t.status === 'in_progress')
+    expect(going.map((t) => [t.type, t.rego, t.assignedTo])).toEqual([
+      ['Groom car', 'GBE330', 'charlie'],
+      ['Service', 'GBD115', 'kiz'],
+      ['Fill tank', 'GBC318', 'hemi'],
+      ['Move car', 'GBC612', 'priya'],
+    ])
+    expect(new Set(going.map((t) => t.assignedTo)).size).toBe(going.length) // one job in progress per person
   })
 
   it("just after midnight, today's two finished jobs still land today, in order", async () => {
@@ -185,10 +193,14 @@ describe('sample data (what a reset sets up)', () => {
     expect(queueOrder(state.tasks.filter((t) => t.assignedTo === 'eyad'), state.staff)[0].id).toBe(taskId)
   })
 
-  it('the live reset (SQL migration) uses the same cars, jobs and log entries', () => {
-    // private.seed_cars() (the cars migration) holds each car's status, New or Used and flags; the stock cars are the demo's own.
-    for (const c of CARS) expect(carsSql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}', '${c.newOrUsed}', ${!!c.soldAt}, ${c.unavailable})`)
+  it('the live reset (SQL migration) uses the same cars, jobs and log entries', async () => {
+    // private.seed_cars() (the yard blocks migration) holds each car's status, New or Used, flags and away note; the stock cars are the demo's own.
+    for (const c of CARS)
+      expect(carsSql).toContain(`(${[c.rego, c.make, c.colour, c.yardId, c.slot, c.status, c.newOrUsed].map(sqlText).join(', ')}, ${!!c.soldAt}, ${c.unavailable}, ${sqlText(c.awayNote ?? null)})`)
     for (const rego of ['GBA101', 'GBA303', 'GBB404']) expect(sql).toContain(`'${rego}'`)
+    // The four jobs in progress (Phase 37) are in private.seed_tasks, made again in the yard blocks migration.
+    for (const t of (await store.load()).tasks.filter((t) => t.status === 'in_progress'))
+      expect(carsSql).toContain(`'${t.rego}', '${nameOf(t.createdBy)}'`)
     for (const [days, at, wait, work, type, priority, asker, rego, due, note] of [...HISTORY, ...CHARLIE_HISTORY])
       expect(sql).toContain(`(${[days, at, wait, work, type, priority, nameOf(asker), rego, due, note].map(sqlText).join(', ')})`)
     for (const [days, at, who, rego] of SORTED_MYSELF) expect(sql).toContain(`(${[days, at, nameOf(who), rego].map(sqlText).join(', ')})`)
