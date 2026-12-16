@@ -195,13 +195,13 @@ export default function BayMap({ slots, sections = NO_SECTIONS, blocks = NO_BLOC
   )
   const ring = picked ? drawn.bays.find((b) => b.slot.code === picked) : undefined
 
-  // Three bordered 44px squares over the map: stacked in its top right corner (a row on a short landscape phone, so it covers less of the map's edge), or (the editor's full-screen lot) in a row over its bottom corner, or (the Bay picker on a phone) in a row below the drawing.
-  const corner = 'top-2 right-2 flex-col [@media(max-height:500px)]:flex-row'
+  // Three bordered 44px squares over the map: stacked in its top right corner (a row on a short landscape phone, so it covers less of the map's edge), or (the editor's full-screen lot) in a row over its bottom corner, or (on a phone) in a row below the drawing, where they cover no bays.
+  const corner = 'top-2 right-2 flex-col max-sm:static max-sm:mt-2 max-sm:flex-row max-sm:justify-end [@media(max-height:500px)]:flex-row'
   const zoomButtons = (
     <div
       role="group"
       aria-label="Zoom the map"
-      className={`absolute z-10 flex gap-2 ${fill ? 'bottom-3 left-3 lg:right-3 lg:bottom-4 lg:left-auto' : tall ? `${corner} max-sm:static max-sm:mt-2 max-sm:flex-row max-sm:self-end` : corner}`}
+      className={`absolute z-10 flex gap-2 ${fill ? 'bottom-3 left-3 lg:right-3 lg:bottom-4 lg:left-auto' : corner}`}
     >
       <button type="button" aria-label="Zoom in" className={BTN_ICON} disabled={zoom >= MAX_ZOOM - 1e-6} onClick={() => zoomBy(BUTTON_STEP)}>
         <Plus className="size-5" aria-hidden />
