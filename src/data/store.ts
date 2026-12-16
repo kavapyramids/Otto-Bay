@@ -1,9 +1,9 @@
 import type { FinishDetails, JobChanges, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { BodyType, Car, CarStatus, Colour, NewOrUsed, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard, YardBlock } from '../domain/types.ts'
+import type { BodyType, Car, CarStatus, Colour, Handover, NewOrUsed, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard, YardBlock } from '../domain/types.ts'
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
-import type { CarNote } from '../domain/carNotes.ts'
+import type { CarLatest, CarNote, CarPanelNote } from '../domain/carNotes.ts'
 import type { DepartmentCount } from '../domain/departments.ts'
 import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { AlertSetting, AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
@@ -28,6 +28,8 @@ export interface AppState {
   /** Every colour a car can have, with its paint: the 17 starting ones and any anyone added. */
   colours: Colour[]
   tasks: Task[]
+  /** Started jobs given to someone else (Phase 38): partDone and the report read them. Empty when they couldn't be read; the board still loads. */
+  handovers: Handover[]
   log: LogEntry[]
   /** Photos on finished jobs (Phase 6). In demo mode they live in memory for the session only. */
   photos: TaskPhoto[]
@@ -112,6 +114,11 @@ export interface LogEntry {
     | 'car_picked_up'
     | 'car_registered'
     | 'colour_added'
+    /** Phase 38: starting another job paused this one; a paused one started again; handed over (targetId: to whom, missing for Any); a manager said the car is already groomed. */
+    | 'paused'
+    | 'resumed'
+    | 'handed_over'
+    | 'already_groomed'
   taskId: string | null
   rego: string | null
   /**
@@ -126,7 +133,7 @@ export interface LogEntry {
 }
 
 /** What a car's history lists: status changes, moves and removals. */
-export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_moved', 'car_removed', 'car_flag', 'car_picked_up', 'car_registered']
+export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_moved', 'car_removed', 'car_flag', 'car_picked_up', 'car_registered', 'already_groomed']
 
 /**
  * `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor); for the mechanics' queue (team
@@ -210,15 +217,20 @@ export interface DataStore {
   load(): Promise<AppState>
   /** When the groomer it's for is busy, `choice` is required (the one-job lock). Any groomer never needs one. */
   createTask(staffId: string, draft: TaskDraft, choice?: LockChoice): Promise<CreateResult>
-  /** A groomer starts their own queued job, while they have nothing in progress. */
+  /** A groomer or mechanic starts their own queued job. The one they have on the go is paused in the same step; starting a paused one resumes it (Phase 38). */
   startTask(staffId: string, taskId: string): Promise<AppState>
-  /** "I'm on it": a groomer with nothing in progress takes an Any-groomer job, assigned and started in one step. Logged claimed. */
+  /** "I'm on it": takes an Any job, assigned and started in one step; the job they have on the go is paused (Phase 38). Logged claimed. */
   claimTask(staffId: string, taskId: string): Promise<AppState>
   /**
-   * Tracy or RJ put an In progress job back in the queue (canRelease): queued again, start time cleared, for `to`
-   * (the same groomer, another active groomer) or null for Any groomer. Logged released.
+   * Tracy or RJ put a job in progress or paused back in the queue (canRelease): queued again, start time cleared, for `to`
+   * (the same person, or another by giveToGroup's rule) or null for Any. Logged released.
    */
   releaseTask(staffId: string, taskId: string, to: string | null): Promise<AppState>
+  /**
+   * Can't finish (Phase 38, public.hand_over): a job in progress or paused goes to someone giveToGroup lists, or null for Any,
+   * with a note of up to 200 characters or null. The person on it, or Tracy, RJ or the admin (canHandOver). Logged handed_over.
+   */
+  handOverTask(staffId: string, taskId: string, to: string | null, note: string | null): Promise<AppState>
   finishTask(staffId: string, taskId: string, details?: FinishDetails): Promise<AppState>
   cancelTask(staffId: string, taskId: string): Promise<AppState>
   /**
@@ -246,6 +258,13 @@ export interface DataStore {
   moveCar(staffId: string, rego: string, from: Place, to: Place): Promise<AppState>
   /** Sold or Unavailable on or off (canSetCarFlag; the database refuses a groomer). Logged as car_flag when it changes. */
   setCarFlag(staffId: string, rego: string, flag: CarFlag, on: boolean): Promise<AppState>
+  /**
+   * Marks a car sold and, with `sendGroom`, sends its Groom job to Any groomer, done by `doneBy` (ISO, or null for no time), in
+   * one step: both happen or neither (Phase 38). taskId is null when none was asked for or a Groom job is already open.
+   */
+  markSold(staffId: string, rego: string, sendGroom: boolean, doneBy: string | null): Promise<CreateResult>
+  /** Already groomed: a Needs groom car with no Groom job becomes Ready, without a job (canMarkGroomed, Phase 38). Logged already_groomed. */
+  markAlreadyGroomed(staffId: string, rego: string): Promise<AppState>
   /** A sold car leaves the yard (anyone can). Its bay is freed; it stays on the Cars page for 30 days. Logged as car_picked_up. */
   markPickedUp(staffId: string, rego: string): Promise<AppState>
   /** Removes a car that was never sold (a sold one is picked up instead). */
@@ -260,7 +279,8 @@ export interface DataStore {
   carNotesLatest(staffId: string): Promise<{ rego: string; body: string; at: string }[]>
   /**
    * Any staff member saves one yard's name, sections, bays (with their names) and blocks as one batch (canEditYards, layoutProblem).
-   * Refuses to remove a bay with a car in it. Logged as yard_edited.
+   * Refuses to remove a bay with a car in it. Logged as yard_edited. `layout.version` is the saved version the person has seen: a
+   * newer one refuses the save (Phase 38), and the reload shows theirs. Left out, the save replaces whatever is there.
    */
   saveYardLayout(staffId: string, layout: YardLayout): Promise<AppState>
   /** A groomer adds photos (already shrunk, JPEG) to a job they finished or flagged; photoProblem decides. */
@@ -377,6 +397,10 @@ export interface DataStore {
    */
   /** A car's notes, newest first. Works for a car that has left the yard. */
   carNotesFor(staffId: string, rego: string): Promise<CarNote[]>
+  /** Everything written about a car, newest first (Phase 38): its notes, finish notes and handover notes, with their photos. Works for a car that has left the yard. */
+  carPanelNotes(staffId: string, rego: string): Promise<CarPanelNote[]>
+  /** Each car's newest note of any kind, newest photo and photo count, for the Cars page: cars with any, on the board or picked up in the last 30 days. */
+  carPanelLatest(staffId: string): Promise<CarLatest[]>
   /** Anyone signed in adds a note to a car in the yard (carNoteProblem decides the text). Returns the new note's id. */
   addCarNote(staffId: string, rego: string, body: string): Promise<string>
   /**

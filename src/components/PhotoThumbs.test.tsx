@@ -18,7 +18,7 @@ const STATE: AppState = {
   sections: [],
   slots: [],
   blocks: [],
-  cars: [], goneCars: [], colours: [],
+  cars: [], goneCars: [], handovers: [], colours: [],
   tasks: [],
   log: [],
   photos: [{ taskId: 'job', path: 'job/a.jpg', uploadedAt: '2026-11-22T01:00:00Z' }] as AppState['photos'],

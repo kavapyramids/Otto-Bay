@@ -41,7 +41,7 @@ const job = (over: Partial<Task>): Task => ({
 const tasks = [job({ id: 'q1', rego: 'GBA202' }), job({ id: 'p1', rego: 'GBX999', status: 'in_progress', startedAt: new Date().toISOString(), assignedTo: 'charlie' })]
 
 function open(extra: Partial<DataStore> = {}, who = 'rj', staff = STAFF) {
-  const state: AppState = { staff, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  const state: AppState = { staff, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
   const auth: Auth = { kind: 'pin', watch: (cb) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signInWithPassword: async () => 'signed_in', firstTimeStep: async () => {}, changePassword: async () => {}, setPinWithPassword: async () => {}, removeMyPin: async () => {}, askCode: async () => 'sent', codeSignIn: async () => {}, askResetCode: async () => 'sent', resetPassword: async () => {}, emailChangeSend: async () => '', emailChangeConfirm: async () => '', signOut: async () => {} }
   const store = { load: async () => state, subscribe: () => () => {}, ...extra } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
@@ -165,7 +165,7 @@ describe('the job pop-up (Phase 31)', () => {
   })
 
   it('tapping the card opens the details with Go to yard, and the priority, Edit and Cancel job that were on the card', async () => {
-    const updateTask = vi.fn(async () => ({ staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [], blocks: [], goneCars: [], colours: [] }) as AppState)
+    const updateTask = vi.fn(async () => ({ staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }) as AppState)
     open({ updateTask })
     await userEvent.click(await screen.findByRole('button', { name: 'Groom car GBA202, show details' }))
     const popup = screen.getByRole('dialog', { name: 'Groom car' })

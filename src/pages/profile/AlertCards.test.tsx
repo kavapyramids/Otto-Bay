@@ -23,7 +23,7 @@ const PROFILE: MyProfile = { workEmail: null, emailReadyAlerts: false, alerts: D
 /** Settings' alert cards as `who`, with this device's alerts on or off and the store overridden. */
 function show(who: string, { phone = true, profile = PROFILE, store: over = {} }: { phone?: boolean; profile?: MyProfile; store?: Partial<DataStore> } = {}) {
   vi.stubGlobal('Notification', Object.assign(class {}, { permission: phone ? 'granted' : 'default' }))
-  const state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  const state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => profile, ...over } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }

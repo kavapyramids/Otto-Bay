@@ -32,7 +32,7 @@ const later = addDays(today, 3)
 const nextWeek = addDays(today, 7)
 
 async function setup(who: string, tasks: Task[], extra: Partial<DataStore> = {}, path = '/calendar') {
-  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
   const store = { load: async () => state, subscribe: () => () => {}, ...extra } as unknown as DataStore
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store, auth }
@@ -215,7 +215,7 @@ describe('Calendar (Phase 26: the month grid)', () => {
 
     it('the rego plate opens the car on the map, not the pop-up', async () => {
       const user = userEvent.setup()
-      const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [{ rego: 'GBA101', make: 'Toyota Hilux', colour: 'White', yardId: null, slot: null, status: 'needs_groom' }], tasks: [booked()], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+      const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [{ rego: 'GBA101', make: 'Toyota Hilux', colour: 'White', yardId: null, slot: null, status: 'needs_groom' }], tasks: [booked()], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
       await setup('rj', [], { load: async () => state })
       const plate = await screen.findByRole('link', { name: 'GBA101' })
       expect(plate.getAttribute('href')).toBe('/yards?car=GBA101')
@@ -225,7 +225,7 @@ describe('Calendar (Phase 26: the month grid)', () => {
 
     it('Cancel job asks first, then cancels and closes the pop-up', async () => {
       const user = userEvent.setup()
-      const cancelTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }))
+      const cancelTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }))
       await setup('rj', [booked()], { cancelTask })
       const box = await openPopup(user)
       await user.click(within(box).getByRole('button', { name: 'Cancel job' }))
@@ -253,7 +253,7 @@ describe('Calendar (Phase 26: the month grid)', () => {
 
     it('Edit opens the form with the day, and an untouched save sends the same day and closes the pop-up', async () => {
       const user = userEvent.setup()
-      const updateTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [booked(nextWeek)], log: [], photos: [], blocks: [], goneCars: [], colours: [] }))
+      const updateTask = vi.fn(async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [booked(nextWeek)], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }))
       await setup('rj', [booked(nextWeek)], { updateTask })
       await tap(user, nextWeek)
       const box = await openPopup(user)
@@ -287,7 +287,7 @@ describe('Calendar (Phase 26: the month grid)', () => {
       const user = userEvent.setup()
       let tasks = [booked()]
       let changed = () => {}
-      const load = async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [], blocks: [], goneCars: [], colours: [] })
+      const load = async () => ({ staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] })
       await setup('rj', [], { load, subscribe: (cb: () => void) => ((changed = cb), () => {}) })
       await openPopup(user)
       tasks = []

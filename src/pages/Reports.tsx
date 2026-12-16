@@ -59,7 +59,7 @@ export default function Reports() {
   const groomers = reportPeople(state.staff)
   // Someone who has since been hidden falls back to everyone.
   const groomerId = groomers.some((s) => s.id === pick) ? pick : null
-  const r = buildReport(state.tasks, state.staff, range, now, groomerId, me)
+  const r = buildReport(state.tasks, state.staff, range, now, groomerId, me, state.handovers)
   const unit = range === 'today' ? 'Hour' : 'Day'
 
   return (

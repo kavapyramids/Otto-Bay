@@ -1,6 +1,6 @@
 import { ChevronDown } from 'lucide-react'
 import type { MouseEvent } from 'react'
-import { COLUMN_LABEL, tableStatus, type CarColumn, type CarSort } from '../domain/carsTable.ts'
+import { COLUMN_LABEL, canSortBy, tableStatus, type CarColumn, type CarSort } from '../domain/carsTable.ts'
 import type { Car } from '../domain/types.ts'
 import { CarCell, type CellData } from './CarsCells.tsx'
 import { CarPlate } from './CarPlate.tsx'
@@ -42,14 +42,18 @@ export function CarsTable({ cars, columns, dataFor, onOpen, sort, onSort, onHead
               const on = sort?.column === c
               return (
                 <th key={c} scope="col" aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className="border-b border-line px-2 py-2 text-left whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => onSort(c)}
-                    className={`inline-flex min-h-7 items-center gap-1 text-[13px] font-semibold hover:text-ink ${on ? 'text-ink' : 'text-ink-muted'}`}
-                  >
-                    {COLUMN_LABEL[c]}
-                    {on && <ChevronDown className={`size-3.5 ${sort.dir === 'desc' ? 'rotate-180' : ''}`} aria-hidden />}
-                  </button>
+                  {canSortBy(c) ? (
+                    <button
+                      type="button"
+                      onClick={() => onSort(c)}
+                      className={`inline-flex min-h-7 items-center gap-1 text-[13px] font-semibold hover:text-ink ${on ? 'text-ink' : 'text-ink-muted'}`}
+                    >
+                      {COLUMN_LABEL[c]}
+                      {on && <ChevronDown className={`size-3.5 ${sort.dir === 'desc' ? 'rotate-180' : ''}`} aria-hidden />}
+                    </button>
+                  ) : (
+                    <span className="text-[13px] font-semibold text-ink-muted">{COLUMN_LABEL[c]}</span>
+                  )}
                 </th>
               )
             })}

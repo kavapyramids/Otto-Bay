@@ -14,6 +14,8 @@ const STATUS_LOOK: Record<ShownStatus, { Icon: LucideIcon; text: string; stroke:
   being_serviced: { Icon: Hammer, text: 'text-soon', stroke: 'var(--color-soon)' },
   being_filled: { Icon: Fuel, text: 'text-soon', stroke: 'var(--color-soon)' },
   on_the_move: { Icon: ArrowRightLeft, text: 'text-soon', stroke: 'var(--color-soon)' },
+  // Phase 38: still work to do on a sold car, so the red of Needs groom on the Sold tag.
+  sold_needs_groom: { Icon: Tag, text: 'text-alert', stroke: 'var(--color-alert)' },
   sold: { Icon: Tag, text: 'text-ink', stroke: 'var(--color-ink)' },
   on_hold: { Icon: CirclePause, text: 'text-ink-muted', stroke: 'var(--color-ink-muted)' },
 }

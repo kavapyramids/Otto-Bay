@@ -74,8 +74,8 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const { state, act, busy } = useApp()
   const me = useMe()
   const navigate = useNavigate()
-  // ponytail: a save from another device while editing is warned about (stale, below), not merged. Two saves in the same moment still
-  // go to the last one; closing that needs a version check in save_yard_layout.
+  // A save from another device while editing is warned about (stale, below), not merged. One this screen hasn't seen yet refuses the
+  // save (its version, Phase 38); the reload then shows the same warning, and Save again replaces theirs on purpose.
   // Settled (Phase 28): stored exactly where the map draws it, so the editor can draw it as stored and a drop stays where it lands.
   const [draft, setDraft] = useState<YardLayout>(() => settle(layoutOf(state, yardId)))
   const [past, setPast] = useState<YardLayout[]>([])
@@ -191,7 +191,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     const settled = settle(draft)
     setDraft(settled)
     setFitTo(null)
-    if (await act((store) => store.saveYardLayout(me.id, settled))) {
+    if (await act((store) => store.saveYardLayout(me.id, { ...settled, version: saved.version }))) {
       setBase(null)
       setNotice({ text: 'Saved. The map is updated for everyone.' })
     } else setDraft(before)
