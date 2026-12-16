@@ -409,7 +409,7 @@ describe('YardEditor (Phase 25)', () => {
     expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
     await user.clear(screen.getByLabelText('Bay name'))
     await user.type(screen.getByLabelText('Bay name'), 'Wash')
-    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 2/ }))
+    await user.click(screen.getByRole('button', { name: /^Empty, middle row 2, bay 4/ }))
     await user.type(screen.getByLabelText('Bay name'), 'wash')
     expect((await screen.findByRole('alert')).textContent).toBe('Another bay in this yard is already called Wash.')
   })

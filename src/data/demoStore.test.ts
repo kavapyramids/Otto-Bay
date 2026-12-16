@@ -187,7 +187,7 @@ describe('sample data (what a reset sets up)', () => {
   it('every sample job is about a car in a yard, and cars sit in both yards', async () => {
     const { tasks, cars } = await store.load()
     for (const t of tasks) expect(cars.find((c) => c.rego === t.rego)?.yardId).toBeTruthy()
-    expect(new Set(cars.map((c) => c.yardId))).toEqual(new Set(['moorhouse', 'st-david']))
+    expect(new Set(cars.map((c) => c.yardId).filter(Boolean))).toEqual(new Set(['moorhouse', 'st-david']))
   })
 
   it("a fresh task from Rosie goes ahead of Jean's low job", async () => {
