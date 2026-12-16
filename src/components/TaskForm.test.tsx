@@ -399,13 +399,14 @@ describe('TaskForm job types (Phase 36)', () => {
     expect(list.textContent).toContain('Groom jobs are for groomers, so this is now Any groomer.')
     await user.click(job('Service'))
     expect(within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Mechanics'])
-    expect((screen.getByRole('radio', { name: /^Any mechanic/ }) as HTMLInputElement).checked).toBe(true)
+    // Kiz was the pick before the move to Groom, and a mechanic can take a Service job, so the choice is Kiz again.
+    expect((screen.getByRole('radio', { name: /^Kiz/ }) as HTMLInputElement).checked).toBe(true)
   })
 
   it('shows the refusal for empty Job details beside the box', async () => {
     render(<TaskForm askFor={() => null} {...common} yards={YARDS} assignedTo={null} onSubmit={async () => true} error="Say what needs doing in Job details." />)
     await userEvent.setup().click(screen.getByRole('button', { name: 'Service' }))
-    const box = screen.getByLabelText('Job details')
+    const box = screen.getByLabelText(/^Job details/)
     expect(box.closest('label')?.textContent).toContain('Say what needs doing in Job details.')
     expect(screen.getAllByText('Say what needs doing in Job details.')).toHaveLength(1)
   })
