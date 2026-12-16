@@ -94,7 +94,7 @@ export const CARS: Car[] = [
   car('GBC727', 'Toyota Hiace', 'White', 'st-david', 'M1-1', 'needs_groom', 'used', { sold: true }),
   car('GBC838', 'Toyota bZ4X', 'Blue', 'st-david', 'R1-5', 'needs_groom', 'new'),
   // Phase 37: more makes, and a car for every status. Moorhouse's L-2 and L-4 stay free for the demo's stock cars below.
-  car('GBD115', 'Ford Ranger', 'Black', 'moorhouse', 'M2-4', 'needs_service', 'used'), // Hemi is servicing it
+  car('GBD115', 'Ford Ranger', 'Black', 'moorhouse', 'R1-4', 'needs_service', 'used'), // Hemi is servicing it
   car('GBE330', 'Hyundai Tucson', 'Green', 'moorhouse', 'R1-5', 'needs_groom', 'new'),
   car('GBE441', 'Subaru Outback', 'Brown', 'moorhouse', 'R2-5', 'ready', 'used', { unavailable: true }),
   car('GBC318', 'Mazda CX-5', 'Grey', 'st-david', 'M1-3', 'ready', 'new'), // Kiz is filling its tank
