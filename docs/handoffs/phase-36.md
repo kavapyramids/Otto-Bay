@@ -486,9 +486,7 @@ Finish pictures for two cars, Another place and Fill tank.
   limits departments by role; the Office board has mechanic lanes and Any mechanic.
 - Review lows: L-A and L-B (status carry-forward with pre-release jobs), L-C (direction controls stripped from job text
   and alert titles), L-D (rollback timing, section 6), I-1 (`forgot-pin` imports no `alertRules.ts`; not redeployed).
-- Left for the screens worker: board lane styling for mechanics, For list grouping headings, Staff page polish for the
-  Mechanic role and departments, the sign-in list's Mechanic group, the Office "give to" list, and re-taking the
-  pictures in `docs/handoffs/screens/phase-36/`.
+- The screens batch that was left here is done: see "Screens as built (mechanics batch)" below.
 
 ## Review additions (16 Dec 2026)
 
@@ -498,3 +496,59 @@ Finish pictures for two cars, Another place and Fill tank.
 - **Known behaviour:** a sales person converted to a mechanic can still cancel queued jobs they sent before the
   conversion (`cancel_task` allows the creator). Accepted, no change.
 - `src/domain/reports.ts` "by groomer" is left as it is until the owner says whether mechanics appear there.
+
+## Screens as built (mechanics batch, 16 Dec 2026)
+
+Owner's rule: simplicity. Short labels, one-line help or none, panels full width.
+
+- **Office board:** two groups under short headings, Groomers then Mechanics. Each group's shared queue is first
+  (Any groomer, Any mechanic), then the people. A queue lane has no Free or Busy dot; a person's lane does (word and
+  dot together). On a laptop each group's lanes scroll sideways inside their own row (three fit across), so the page
+  never scrolls sideways; on a phone each lane is a fold under its group heading. "Cars that need service" stays
+  under the lanes. The order and the grouping are `boardLanes` and `laneGroups` in `lib/lanes.ts`.
+- **Send a job, For list:** `domain/forList.ts` (rules and tests). Two headed groups, shared queue first, people with
+  status dots. Only the sides the job type allows show (Service: mechanics; Groom: groomers; Move car, Fill tank,
+  Other: both). Picking a job type the choice cannot do moves it to that side's shared queue and a one-line note
+  says so ("Service jobs are for mechanics, so this is now Any mechanic."). The Service job has one required Job
+  details box and the store's refusal ("Say what needs doing in Job details.") shows beside it.
+- **Give to (Office, a job in progress):** one headed group (the job's own side), shared queue first, not the person
+  who has it. **Decision:** it stays on the job's own side. Releasing a job keeps its queue (team) in the database
+  (`release_task`), so giving a Move car, Fill tank or Other job across to the other side would need a database change.
+  Not done; the For list when sending does allow both sides.
+- **Staff page:** Mechanic role; the department is fixed text ("Department: Service") with no picker, in Add and in
+  Change details; groomers and sales people are offered New cars and Used cars (and No department yet); headings by
+  department with "No department yet" last before Managers; the Service department manager sees their mechanics and
+  adds a mechanic only.
+- **Sign-in list (demo):** groups Groomers, Mechanics, Office, Managers. (The PIN-only sign-in shows no names.)
+- **History and cards:** the chip says Any mechanic; Job details appear once (there is no "What needs work"
+  anywhere). History has a quiet line "Sent from <department>" when the job has one (`sentFrom`); the History filter
+  says Person / Everyone.
+- **Reports (owner's answer):** "By person" lists everyone who finishes jobs, groomers then mechanics, each with a
+  small Groomer or Mechanic tag under the name (words, not colour). The filter is Person / Everyone; the chart
+  legend and names follow (`reportPeople`, `PersonRow.role`). The first three people get their own colour, the rest
+  share Other. Reports compute in the app from jobs and staff; the only database report function is
+  `department_report`, which counts by department and already counts mechanics as Service. No database change.
+  `todaySummary().groomers` (not on any screen) still lists groomers only.
+- **Job icon table** moved to `components/jobIcons.ts`: lint is back to 7 warnings.
+
+### The first-time tour (checked on a phone and a laptop)
+
+The board step rings the top of the board when it is taller than half the screen (the recent fix). The board is now
+taller (two groups). On a phone the ring covers the Groomers group and the top of Mechanics, and the card sits
+below it clear of the tab bar: fine. On a laptop the ring stops at half the screen height, which falls just after the
+Groomers lanes, so its bottom edge crosses the "Mechanics" heading; the card sits under it and is readable. That is
+acceptable and was left. The step's words are now "Each groomer's or mechanic's column shows what they're on." Pictures:
+`laptop-light-tour-board.png`, `phone-light-tour-board.png`.
+
+### Pictures (`docs/handoffs/screens/phase-36/`)
+
+Taken with `e2e/phase-36-shots.spec.ts` (`PHASE36_SHOTS=<folder> npx playwright test --project=desktop phase-36-shots`)
+at 1280 wide (laptop) and 375 wide (phone), light, and dark for the board, Send a job, Map and car pop-up. A
+`-end` picture is the same panel scrolled to its end.
+
+- Board: `*-board-both-groups`, `*-board` (after jobs of every type), `laptop-light-board-service-lane` (Mechanics row scrolled).
+- Send a job with the For list per job type: `*-send-for-groom`, `-fill-tank`, `-move-car`, `-service`, `-other` (light and dark), plus the states `send-a` to `send-l`.
+- Mechanic's My jobs: `*-light-my-jobs-service`; a groomer's: `*-light-my-jobs-groomer`.
+- Staff: `*-staff-branch-manager`, `*-staff-department-manager` (Used cars), `*-staff-service-manager` and `-add`, `*-staff-change-details-mechanic`, `*-staff-change-details-department`.
+- Reports: `*-reports-by-person`, `*-reports-departments`. History: `*-history`.
+- Tour: `*-tour-board`. Finish dialogs `finish-a` to `finish-f`, Map key, car pop-up as before.
