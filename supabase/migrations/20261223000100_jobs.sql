@@ -224,7 +224,7 @@ end $$;
 -- read differently from what it says come out, written as escapes so this file stays ASCII.
 create function private.clean_job_text(p_text text) returns text
 language sql immutable set search_path = '' as $$
-  select trim(regexp_replace(p_text, '[‪-‮⁦-⁩]', '', 'g'));
+  select trim(regexp_replace(p_text, '[\u202A-\u202E\u2066-\u2069]', '', 'g'));
 $$;
 
 -- A job's fields, checked and cleaned for its type, in a tasks row (only these fields are set). Fields a type doesn't
