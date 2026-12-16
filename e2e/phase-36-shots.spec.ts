@@ -58,7 +58,10 @@ async function workUntil(page: Page, text: string) {
 /** Back to the sample data: the demo keeps its data in the browser. */
 async function fresh(page: Page) {
   await page.goto('/')
-  await page.evaluate(() => localStorage.clear())
+  await page.evaluate(() => {
+    localStorage.clear()
+    localStorage.setItem('gb-tour-off', '1')
+  })
   await page.goto('/')
 }
 
