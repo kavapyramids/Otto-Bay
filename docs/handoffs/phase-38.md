@@ -1,6 +1,6 @@
 # Phase 38: pause and hand over jobs, the two grooms, plus tidy-up and first-time guides
 
-Plan only, written 16 Dec 2026 during Phase 37. Nothing is built. Karlos picked the theme (tidy-up and safety, plus
+Planned 16 Dec 2026 during Phase 37; built 17 Dec 2026 (see "Phase 38 done" at the bottom). Karlos picked the theme (tidy-up and safety, plus
 first-time guides), then added Eyad's feedback from using the app, which now comes first. It is built in a new session,
 after Phase 37 is merged and live.
 
@@ -146,47 +146,8 @@ The approved mock-up does not cover this. Show Karlos the panel, the two columns
 `docs/handoffs/mockups/phase-38.html`, also at https://claude.ai/artifact/SWvypZ2vc9ikgfpgQ3AnVX (private to Karlos). **Approved by Karlos on 16 Dec 2026.** In it Kiz is drawn as
 a groomer; in the sample data Kiz is a mechanic. It is the build spec for slices 1 and 2.
 
-### 4. Job photo upload limits (Opus)
-The live `job-photos` bucket checks its rules only before a file is written, so a signed upload link, a race or an
-overwrite can get past its limits. Car note photos had the same gap and got a guard in Phase 16.
-- Add a trigger on `storage.objects` for `job-photos`, modelled on `car_note_file_guard`: the job, the person doing it,
-  the photo limit for a job, the daily limit, JPEG and size, and no overwriting. The design notes are in `phase-16.md`.
-- Both guards sit on the same table. Neither may affect the other bucket, or stop uploads if it breaks.
-- Prove it with the real Storage API on the dev server, like `scripts/check-car-note-files.mjs`.
-
-### 5. Small safety fix (Opus, with slice 4)
-Clean hidden text-direction characters from a flagged job's finish note, and the new handover note, as they are saved
-(`private.clean_job_text`). Only alerts are cleaned today. Saved notes are not changed.
-
-Nothing is dropped: `private.cars_converted_20261222` and `private.old_status_conversion()` stay (Karlos, 16 Dec 2026).
-
-### 6. First-time tour for everyone (Sonnet)
-- Mechanics and department managers have no tour today (`TOURS` in `src/lib/tours.ts` has no entry for either).
-  Add both. The mechanic's is close to the groomer's.
-- Check every step against the new Map: search, the status filter and moving a car.
-- The ring around the Office board cuts across the Mechanics heading on a laptop. Fix it.
-- Add choosing, pausing and handing over a job, and the two grooms.
-- It starts by itself at first login only. People who have seen it are not shown it again; "Show me around again" in
-  Profile settings is already there and plays the updated tour. No "What's new" step.
-- "First login" is remembered on each device today, so a new phone shows it again. Keep that unless Karlos objects.
-
-### 7. Edit layout guide (Sonnet)
-A short guide the first time a person opens Edit layout, not at sign-in: add a block or section, move it, stretch it,
-save. Three or four steps. Reuse `Tour.tsx` and the way it remembers who has seen it. Settings can replay it.
-Show Karlos the words and a picture before building.
-
-### 8. Looks right on iPhone, iPad and tablets (Sonnet, then Karlos's iPhone)
-Go through every page at phone, iPad upright, iPad sideways and small-tablet sizes, in light and dark. Fix anything
-cramped, cut off, stretched or too small to tap. Show before and after pictures. Native apps and app stores stay out.
-
-Never proven on a real phone: moving the Map with one finger, press and hold to drag a car outdoors, phone alerts on an
-iPhone, the fonts on an iPhone, and a screen reader on the Map. On live, signed in by a person: Forgot password,
-Change email and Reset password with a real code, and the car moved alert. Fix what fails in this phase.
-- **iPhone:** Ottobay is a website, so Safari opens the test copy directly. Expo Go can't open it without a small wrapper
-  app, which belongs to the phone apps phase.
-- **Android:** first check what the dev server can run (nothing about an emulator is confirmed). An emulator covers layout
-  and taps, not sunlight or the feel of press and hold.
-- **Phone alerts** need a secure (https) address, and the test copy is plain http. Plan that before testing alerts.
+### 4 to 8. Moved to Phase 39
+Job photo upload limits, the hidden characters fix, the tour, the Edit layout guide, and phones and tablets are now in `phase-39.md`.
 
 ### 9. Docs and live steps (Sonnet)
 "Phase 38 done" note, session notes, `CHANGELOG.md`, read-only checks before live, and the rollback.
@@ -203,9 +164,57 @@ Change email and Reset password with a real code, and the car moved alert. Fix w
 - "Already groomed" is for managers only.
 - The car panel, notes and photos fix (slice 2b) is in Phase 38, not Phase 37.
 
-## Question for Karlos, at the start of the session
-Split this in two: slices 1 to 3 as Phase 38, the rest as Phase 39? (Suggested: yes.)
+## Split in two (Karlos, 17 Dec 2026 NZ)
+Yes: slices 1, 2 and 2b are Phase 38, slices 4 to 9 are Phase 39.
 
 ## Left out
 Phone apps (Android first, then iPhone) are their own phase. Also out: free gaps between sections, Calendar blocks for
 past days, feedback replies by email, and retiring the old `groomers-bay.vercel.app` address.
+
+## Phase 38 done (built 17 Dec 2026 NZ; not merged, not live)
+
+Built on branch `phase-38`, cut from `main` at `445167a`.
+
+**Test results** (dev server, `9bd866e`, the last code change; docs only after it): typecheck and build pass; lint 0 errors, 10 warnings; unit 2040 of 2040; end-to-end 376 passed, 82 skipped, 0 failed. Database tests (pgTAP) 4397 checks in 29 files, 0 failing; an earlier run of the same files counted 4396, also with none failing, and the one-check difference was not traced. Two people acting at once, and every rollback, passed for the first six migrations (before `20261225000600`, which only changes one trigger; its rollback was not run). Pictures of the main new screens were looked at in light and dark, at 1280 and 375 wide.
+
+### What was built
+- **Pause and resume.** Start or I'm on it works on any waiting job. The job on the go pauses in the same database step, and a line says "GBA202 paused. You're on QWE509." Paused jobs sit under Now on My jobs, with Resume. The clock keeps running.
+- **Hand over.** Can't finish (My jobs) and Hand over (Office: branch managers, general managers and the admin) give a started job to a person or Any, with an optional note of 200 characters. Groom stays with groomers, Service with mechanics, the rest go to either. The new person sees Part done, who it is from and the note, and gets the new job alert. A note a manager writes on someone else's job carries the manager's name.
+- **Office board:** Paused and Part done marks, and "1 paused" on the Today strip. Give to another is gone from started jobs, because Hand over does it and keeps the record. Put back in queue is as before. A paused job can be edited, except who it is for and its day.
+- **Reports:** a line a person for jobs started and handed over, with the time spent.
+- **The two grooms:** Sold, needs groom and Sold, ready for pickup. Turning Sold on asks about the final Groom job, with a Done by time, and saves both together. Taking Sold off brings the old status back unless the car was groomed since. A finished Service puts back the status from before it. Already groomed is on the Cars page for department managers and up.
+- **One car panel** (`CarPanel.tsx`, opened by `CarPanelHost.tsx`): any rego opens it over the page you are on. Notes and photos lists car notes, finish notes and handover notes with their photos, each saying where it came from. The job pop-up has the same list folded.
+- **Cars page:** the newest note of any kind, and a Photo column with a preview and a count.
+- **The two Phase 37 gaps:** saving a car's details never undoes a move (`save_car_details`); a yard someone else saved is refused, with Look again or Save mine anyway (`yards.layout_version`).
+- **Small fixes:** no stray scroll arrows beside the yard tabs; the docs say sign-in works only on `ottobay.vercel.app`.
+
+### Decided while building
+- Department managers can't hand over someone else's job (the same as Put back). The sender can't cancel a job once it has been started.
+- A sold car that still needs its groom can be picked up, as before.
+- The History page still lists finished and cancelled jobs only. Pauses and handovers show in the activity feed.
+- Average wait in Reports includes the first person's time on a handed-over job.
+- Direct reads of `task_handovers` show staff ids, so staff could work out that the admin handed a job over. The screens say Office. The same was accepted for `tasks.created_by` in Phase 26.
+
+### Security review (17 Dec 2026)
+No critical or high findings. One medium: the order of the live steps, below. Four low: three fixed (a picked-up car forgets its status from before the sale, migration `20261225000600`; the note's author; Mark as sold saying when the job was sent), and the rollback gaps, written below. Hidden text-direction characters inside a note are Phase 39, slice 5.
+
+### Live steps (each one needs Karlos's OK)
+The order matters. **`send-alerts` must never run before the migrations**: it reads the new columns, so job alerts would fail and day-before reminders would be marked sent and lost.
+1. Read-only checks: each migration's step 0, and counts of cars by status and of open jobs, to compare after.
+2. Migrations, in order, each with its MD5 check: `20261225000000_pause_enum`, `000100_pause_handover`, `000200_two_grooms`, `000300_car_panel_notes`, `000400_car_details`, `000500_layout_version`, `000600_sold_from_pickup`.
+3. `send-alerts` (the only function to redeploy). Between steps 2 and 3 a handover sends no alert; nothing else changes.
+4. The app (production deployment of `main`).
+5. Read-only checks again: the same counts, and Office, Map, Cars and My jobs load.
+
+Old tabs stay safe: every old function keeps its name and arguments. Until it is reloaded, an old tab shows a paused job as waiting, can still replace a yard layout without asking, and can still undo a move when it saves details.
+
+### Rollback
+The app can go back on its own. To undo everything, in this order:
+1. The app.
+2. **The old `send-alerts` (v31).** Never drop the columns under the new one.
+3. The database, **newest migration to oldest**, with the steps in each file's header. `pause_handover` can't go before `car_panel_notes`, which uses its table.
+
+Save these first, because the rollback loses them: all of `task_handovers`; `id, paused_at, started_at, either_team, team` of jobs where `paused_at` is set or `either_team` is true (paused jobs lose their start time, and jobs for Anyone fall back to one team); and `rego, status, sold_from` of cars where `sold_from` is set (a car that was Ready when sold stays Needs groom, and nobody can set that by hand).
+
+### Not checked
+A real phone, a screen reader, and real alerts for a handover. These are in Phase 39, slice 8.

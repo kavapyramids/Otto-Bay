@@ -6,7 +6,9 @@ The running record for Karlos and whoever picks up the work next. Updated at the
 - **Phase 37 (Map) is merged and live:** PR #60, `main` at `445167a`, on 16 Dec 2026, 11:57 to 11:59 UTC (17 Dec NZ). Migrations `20261224000000_move_car` and `20261224000100_yard_blocks` applied; production deployment `dpl_zVE2bLwuhj5MXQH7wvqM9UjrpSMK`; app rollback target `dpl_EtFJMR4XbF3vzzybxbFGqWSHQFxN`; no Edge Function changes. After going live: 46 cars unchanged, 0 blocks, Office and Map looked at in a signed-in browser, nothing moved or edited there. Not done: real-phone and screen-reader testing.
 - **Phase 36 live versions:** `send-alerts` v31 and `manage-staff` v26 (written into `phase-36.md`).
 - **Sign-in works only on `ottobay.vercel.app`.** The old `groomers-bay.vercel.app` fails the robot check (Turnstile error 110200), so nobody can sign in there.
-- **Phase 38 is being built:** slices 1, 2, 2b and two gaps. Slices 4 to 9 are Phase 39. The decisions are in `docs/handoffs/phase-38.md`.
+- **Phase 38 is built on branch `phase-38`, not merged, not live:** slices 1, 2 and 2b, plus the two Phase 37 gaps. What was built, the decisions, the live steps and the rollback are in `phase-38.md` ("Phase 38 done"). Seven migrations go on live first, then `send-alerts`, then the app; that order matters. Slices 4 to 9 are Phase 39 (`phase-39.md`).
+- **Decided in Phase 38 (Karlos approved, 17 Dec NZ):** Off leaves paused jobs with their person; a paused job blocks turning a login off; Already groomed is for department managers and up; a Groom job already open when a car is sold is its final groom; Move shows only on the Map; the Photo column is on for everyone.
+- **Connectors:** Karlos had 11 unused claude.ai connectors turned off on 17 Dec (Vercel and Supabase stay on).
 
 ## 16 Dec 2026, evening: Phase 36 is live, Phase 37 is built, Phase 38 is planned
 - **Phase 35 (Cars) is merged and live:** PR #58 at `d233fd3`, on 16 Dec 2026 (details in `phase-35.md`, "Phase 35 done"). As the Phase 35 note left it, nobody had used the Cars page, the flags or Picked up with a real login on live; a manager should look over the 15 cars that were flagged.
