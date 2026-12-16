@@ -1,4 +1,4 @@
-import { alertFor, DEFAULT_ALERT_SETTINGS, entryId, pushWanted, upNext, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
+import { alertFor, DEFAULT_ALERT_SETTINGS, entryId, pushWanted, upNext, withCarWords, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { AppState, LogEntry } from '../data/store.ts'
 import type { Staff } from './types.ts'
 
@@ -38,11 +38,12 @@ export function alertsFor(me: Staff, before: AppState | null, after: AppState, n
   const seen = new Set(before.log.map(entryId))
   const topBefore = upNext(before.tasks, before.staff, me.id, now)[0]?.id
   const alerts: Alert[] = []
+  const tasks = withCarWords(after.tasks, after.cars, after.yards)
   for (const e of after.log) {
     if (seen.has(entryId(e))) continue
     // Your own car move is a push only (to your other devices); this device just did it, so no banner (Phase 33).
     if (e.action === 'car_moved' && e.staffId === me.id) continue
-    const alert = alertFor(me, e, { tasks: after.tasks, staff: after.staff, topBefore: e.taskId === topBefore, now, carTurnedReady: turnedReady(e, after) })
+    const alert = alertFor(me, e, { tasks, staff: after.staff, topBefore: e.taskId === topBefore, now, carTurnedReady: turnedReady(e, after) })
     if (!alert) continue
     const notify = settings !== null && pushWanted(settings, alert.kind)
     alerts.push({ id: entryId(e), text: alert.text, sound: alert.sound && notify, notify })

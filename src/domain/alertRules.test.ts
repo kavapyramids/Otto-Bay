@@ -26,6 +26,7 @@ import {
   yardDate,
   readyEmail,
   readyEmailTo,
+  withCarWords,
   type AlertEntry,
   type AlertInput,
   type AlertStaff,
@@ -150,6 +151,21 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
     const stock = { ...move, rego: '40217', stock: true, moveTo: 'the panel shop', startBy: null, assignedTo: 'eyad' } as Task
     expect(heard(entry('tracy', 'created'), input([stock])).eyad).toBe('New job from Tracy: Move car Stock 40217 to the panel shop')
     expect(heard(entry('eyad', 'finished'), input([{ ...job, type: 'Fill tank', rego: 'GHT208', status: 'done' }])).rosie).toBe('Eyad finished Fill tank GHT208')
+  })
+
+  it('withCarWords fills the stock flag and where a Move car goes from the stored job, as the app and send-alerts read it', () => {
+    const cars = [{ rego: 'KPZ482', registered: true }, { rego: '40217', registered: false }]
+    const yards = [{ id: 'moorhouse', name: 'Moorhouse' }]
+    const [toYard, toPlace, groom, unknownYard] = withCarWords([
+      { ...job, type: 'Move car', rego: 'KPZ482', moveToYard: 'moorhouse', moveToPlace: null, assignedTo: 'eyad' },
+      { ...job, type: 'Move car', rego: '40217', moveToYard: null, moveToPlace: 'the panel shop', assignedTo: 'eyad' },
+      { ...job, rego: '40217', moveToYard: 'moorhouse' },
+      { ...job, type: 'Move car', rego: 'KPZ482', moveToYard: 'gone', moveToPlace: null },
+    ] as Task[], cars, yards)
+    expect([toYard.stock, toYard.moveTo, toPlace.stock, toPlace.moveTo, groom.stock, groom.moveTo, unknownYard.moveTo])
+      .toEqual([false, 'Moorhouse', true, 'the panel shop', true, null, 'gone'])
+    expect(heard(entry('rosie', 'created'), input([toYard])).eyad).toBe('New job from Rosie: Move car KPZ482 to Moorhouse')
+    expect(heard(entry('tracy', 'created'), input([{ ...toPlace, createdBy: 'tracy' }])).eyad).toBe('New job from Tracy: Move car Stock 40217 to the panel shop')
   })
 
   it('a flagged Move car says the car has not moved', () => {

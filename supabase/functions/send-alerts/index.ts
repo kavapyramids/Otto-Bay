@@ -46,7 +46,9 @@ import {
   type AlertTask,
   type Mail,
   type Push,
+  type StoredJob,
   type SettingsLookup,
+  withCarWords,
 } from '../_shared/alertRules.ts'
 import { sendEmail } from '../_shared/email.ts'
 
@@ -55,7 +57,7 @@ const MAX_AGE_MS = 2 * 60_000
 /** A push still undelivered after an hour (phone off) is dropped: the board shows it anyway. */
 const TTL_SECONDS = 3600
 const VAPID_SUBJECT = 'https://ottobay.vercel.app'
-const TASK_COLUMNS = 'id, type, rego, priority, start_by, done_by, created_by, assigned_to, created_at, status, flagged, finish_note, scheduled_for, team'
+const TASK_COLUMNS = 'id, type, rego, priority, start_by, done_by, created_by, assigned_to, created_at, status, flagged, finish_note, scheduled_for, team, move_to_yard, move_to_place'
 
 type Row = Record<string, unknown>
 
@@ -99,7 +101,7 @@ function check<T>({ data, error }: { data: T | null; error: { message: string } 
   return data as T
 }
 
-const toTask = (r: Row): AlertTask => ({
+const toTask = (r: Row): StoredJob => ({
   id: String(r.id),
   type: String(r.type),
   rego: (r.rego as string | null) ?? null,
@@ -114,9 +116,30 @@ const toTask = (r: Row): AlertTask => ({
   finishNote: (r.finish_note as string | null) ?? null,
   // Phase 14: the booked day ('YYYY-MM-DD'), or null for ready now.
   scheduledFor: (r.scheduled_for as string | null) ?? null,
-  // Phase 36: the groomers' queue or the Service team's.
+  // Phase 36: the groomers' queue or the Service team's, and where a Move car goes (a yard id or a place).
   team: (r.team as string | null) ?? 'groomers',
+  moveToYard: (r.move_to_yard as string | null) ?? null,
+  moveToPlace: (r.move_to_place as string | null) ?? null,
 })
+
+/**
+ * The jobs with their car words filled in (withCarWords): whether each car is a stock car, and the yard names a Move car
+ * goes to. Reads only cars.registered for these jobs' cars and the yard names, which every signed-in person sees anyway.
+ */
+async function withWords(db: SupabaseClient, rows: Row[]): Promise<StoredJob[]> {
+  const tasks = rows.map(toTask)
+  const regos = [...new Set(tasks.flatMap((t) => (t.rego ? [t.rego] : [])))]
+  const needYards = tasks.some((t) => t.moveToYard)
+  const [cars, yards] = await Promise.all([
+    regos.length ? db.from('cars').select('rego, registered').in('rego', regos) : { data: [], error: null },
+    needYards ? db.from('yards').select('id, name') : { data: [], error: null },
+  ])
+  return withCarWords(
+    tasks,
+    (check(cars) as Row[]).map((c) => ({ rego: String(c.rego), registered: c.registered !== false })),
+    (check(yards) as Row[]).map((y) => ({ id: String(y.id), name: String(y.name) })),
+  )
+}
 
 const toStaff = (r: Row): AlertStaff => ({
   id: String(r.id),
@@ -212,7 +235,7 @@ async function sendAlerts(logId: number): Promise<{ sent: number; emailed: boole
     db.from('staff').select('id, name, role, rank, active, shift_status'),
   ])
   const staff = (check(staffRows) as Row[]).map(toStaff)
-  const tasks = (check(taskRows) as Row[]).map(toTask)
+  const tasks = await withWords(db, check(taskRows) as Row[])
   // ponytail: topBefore false. The function only sees the state after the change, so an edited High job that is
   // now on top of a groomer's Up next always alerts them (Karlos's call). Passing the old queue top in the log row would fix it.
   const ready = await carTurnedReady(db, entry, tasks)
@@ -259,7 +282,7 @@ async function sendReminders(taskIds: string[]): Promise<{ sent: number; emailed
     db.from('staff').select('id, name, role, rank, active, shift_status'),
   ])
   const now = new Date()
-  const reminders = remindersFor((check(taskRows) as Row[]).map(toTask), (check(staffRows) as Row[]).map(toStaff), now)
+  const reminders = remindersFor(await withWords(db, check(taskRows) as Row[]), (check(staffRows) as Row[]).map(toStaff), now)
   const settings = await loadSettings(db, reminders.map((r) => r.staff))
   // Work emails only for the people who switched reminder emails on.
   const emails = await workEmails(db, settings ? reminders.filter((r) => settings(r.staff.id).email_reminders).map((r) => r.staff.id) : [])

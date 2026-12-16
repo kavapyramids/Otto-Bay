@@ -181,6 +181,27 @@ export interface AlertInput {
 export const carLabel = (car: { rego: string; registered?: boolean | null }): string =>
   car.registered === false ? `Stock ${car.rego}` : car.rego
 
+/** A job as it is stored: where a Move car goes is a yard id or a place in words (Phase 36). */
+export type StoredJob = AlertTask & { moveToYard?: string | null; moveToPlace?: string | null }
+
+/**
+ * Fills each job's `stock` (its car has no rego yet) and, for a Move car, `moveTo` in words (the yard's name, or the
+ * place as typed), so the titles read "Move car Stock 40217 to Moorhouse" (Phase 36). The app and send-alerts both call it.
+ */
+export function withCarWords<T extends StoredJob>(
+  tasks: readonly T[],
+  cars: readonly { rego: string; registered?: boolean | null }[],
+  yards: readonly { id: string; name: string }[],
+): (T & { stock: boolean; moveTo: string | null })[] {
+  const stock = new Set(cars.filter((c) => c.registered === false).map((c) => c.rego))
+  const yardName = new Map(yards.map((y) => [y.id, y.name]))
+  return tasks.map((t) => ({
+    ...t,
+    stock: t.rego !== null && stock.has(t.rego),
+    moveTo: t.type !== 'Move car' ? null : t.moveToYard ? (yardName.get(t.moveToYard) ?? t.moveToYard) : (t.moveToPlace ?? null),
+  }))
+}
+
 /**
  * Which switch an alert sits under (Phase 33 grid): a new job for a groomer, a job you asked for is done, a car you
  * asked to be groomed is ready, a car moved, a flagged job.
