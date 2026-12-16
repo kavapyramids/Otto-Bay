@@ -34,7 +34,7 @@ import { serverPasswordProblem } from '../_shared/common-passwords.ts'
 import { emailKey, newTempPassword, passwordSecret } from '../_shared/password.ts'
 import { CODE_WRONG, emailChangeAddrKey, emailChangeCodeEmail, emailChangeKey, emailTakenEmail, newSignInCode, oldEmailNotice } from '../_shared/codes.ts'
 import { emailSetUp, sendEmail } from '../_shared/email.ts'
-import { addedNoEmail, canManageStaff, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type Team, type TempKind } from './logic.ts'
+import { addedNoEmail, addRefusal, freeLogin, passwordReplyWords, readRequest, refusalWords, targetRefusal, TEMP_LIVE_HINT, tokenSessionId, WRONG_OLD_PIN, WRONG_PASSWORD, type Role, type Team, type TempKind } from './logic.ts'
 
 /** Banned for 100 years: as good as forever, and undone with 'none'. */
 const BAN_FOREVER = '876000h'
@@ -91,12 +91,13 @@ function adminOk(error: { message: string } | null, what: string): void {
  * Replies { added: true }, with a notice if the email was refused after the person was added (taken meanwhile).
  */
 async function addStaff(user: SupabaseClient, admin: SupabaseClient, callerId: string, name: string, role: Role, workEmail: string, team: Team | null) {
-  const { data: staff, error } = await admin.from('staff').select('id, login, role, active')
+  const { data: staff, error } = await admin.from('staff').select('id, login, role, active, team')
   adminOk(error, 'read staff')
-  const rows = (staff ?? []) as { id: string; login: string; role: string; active: boolean }[]
-  // Checked here too, so nobody else can even make a passing Auth user. The database checks it again.
-  const me = rows.find((s) => s.id === callerId)
-  if (!me?.active || !canManageStaff(me.role)) throw new Refused('You are not allowed to do that.')
+  const rows = (staff ?? []) as { id: string; login: string; role: string; active: boolean; team: string | null }[]
+  // Checked here too (a department manager: a groomer or sales person, own department only), so nobody the database
+  // would refuse can even make a passing Auth user. add_staff checks it again; a refusal there deletes the login below.
+  const refusal = addRefusal(rows.find((s) => s.id === callerId), role, team)
+  if (refusal) throw new Refused(refusal)
   // Someone else's email is refused before anything is made; set_work_email checks it again below.
   const { data: owner, error: ownerError } = await admin.from('staff_emails').select('staff_id').eq('work_email', workEmail).maybeSingle()
   adminOk(ownerError, 'read work emails')

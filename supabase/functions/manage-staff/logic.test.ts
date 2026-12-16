@@ -4,11 +4,14 @@ import { PASSWORD_WORDS } from '../_shared/password.ts'
 import {
   ADD_NEEDS_EMAIL,
   addedNoEmail,
+  addRefusal,
   ADMIN_LOCKED,
   canManageStaff,
   freeLogin,
   newPin,
+  NOT_ALLOWED,
   NOT_AN_EMAIL,
+  OWN_DEPARTMENT_ONLY,
   passwordReplyWords,
   PIN_LIMIT,
   readRequest,
@@ -26,8 +29,8 @@ describe('the admin login (Phase 13)', () => {
     expect(readRequest({ action: 'add', name: 'Karlos', role: 'admin' })).toBe('Pick a role.')
   })
 
-  it('lets Tracy, RJ and an admin manage staff, and nobody else', () => {
-    for (const role of ['manager', 'gm', 'admin']) expect(canManageStaff(role)).toBe(true)
+  it('lets Tracy, RJ, an admin and a department manager use Add, and nobody else', () => {
+    for (const role of ['manager', 'gm', 'admin', 'team_manager']) expect(canManageStaff(role)).toBe(true)
     for (const role of ['groomer', 'sales', undefined]) expect(canManageStaff(role)).toBe(false)
   })
 
@@ -302,5 +305,34 @@ describe('addedNoEmail', () => {
     expect(addedNoEmail('Someone else already has that email.')).toBe(
       "They're added, but their work email wasn't saved: Someone else already has that email. Add it on their row.",
     )
+  })
+})
+
+describe('Add by a department manager (Phase 36): refused here before any Auth login is made', () => {
+  const tia = { role: 'team_manager', active: true, team: 'service' }
+
+  it('adds a groomer or sales person into their own department', () => {
+    expect(addRefusal(tia, 'groomer', 'service')).toBeNull()
+    expect(addRefusal(tia, 'sales', 'service')).toBeNull()
+  })
+
+  it('never into another department or none, with the database\'s words', () => {
+    expect(addRefusal(tia, 'groomer', 'used_cars')).toBe(OWN_DEPARTMENT_ONLY)
+    expect(addRefusal(tia, 'sales', null)).toBe(OWN_DEPARTMENT_ONLY)
+    expect(OWN_DEPARTMENT_ONLY).toBe('You can only add people to your own department.')
+  })
+
+  it('never a manager of any kind', () => {
+    for (const role of ['team_manager', 'manager', 'gm'] as const) expect(addRefusal(tia, role, 'service')).toBe(NOT_ALLOWED)
+  })
+
+  it('refuses a turned-off caller, an unknown one and anyone below a manager', () => {
+    expect(addRefusal({ ...tia, active: false }, 'groomer', 'service')).toBe(NOT_ALLOWED)
+    expect(addRefusal(undefined, 'groomer', 'service')).toBe(NOT_ALLOWED)
+    for (const role of ['groomer', 'sales']) expect(addRefusal({ role, active: true, team: 'service' }, 'groomer', 'service')).toBe(NOT_ALLOWED)
+  })
+
+  it('leaves Tracy, RJ and the admin to the database, as before (any role, any department)', () => {
+    for (const role of ['manager', 'gm', 'admin']) expect(addRefusal({ role, active: true, team: null }, 'team_manager', 'used_cars')).toBeNull()
   })
 })

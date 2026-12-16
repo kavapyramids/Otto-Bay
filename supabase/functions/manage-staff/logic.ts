@@ -51,9 +51,27 @@ export type StaffRequest =
   | { action: 'change_pin'; password: string; newPin: string; captchaToken: string | null }
   | { action: 'change_password'; oldPassword: string; newPassword: string; captchaToken: string | null }
 
-/** Tracy and RJ, and KP's admin login (Phase 13). The database checks it again. */
-export const canManageStaff = (role: string | undefined): boolean => role === 'manager' || role === 'gm' || role === 'admin'
-// A team manager isn't here on purpose: only Add checks this, and add_staff refuses them anyway.
+/**
+ * Who may use Add: Tracy and RJ, KP's admin login (Phase 13) and a department manager (Phase 36, into their own
+ * department only; see addRefusal). The database checks it again.
+ */
+export const canManageStaff = (role: string | undefined): boolean => role === 'manager' || role === 'gm' || role === 'admin' || role === 'team_manager'
+
+/** The database's own words (private.deny, public.add_staff), so the reply reads the same whichever refuses first. */
+export const NOT_ALLOWED = 'You are not allowed to do that.'
+export const OWN_DEPARTMENT_ONLY = 'You can only add people to your own department.'
+
+/**
+ * Add's check before any Auth login is made (Phase 36), with the caller's row as the database holds it: an active
+ * manager of some kind, and a department manager adds only a groomer or sales person into their own department
+ * (public.add_staff and private.check_staff_change refuse the same, and run again after). Null when it may go ahead.
+ */
+export function addRefusal(me: { role: string; active: boolean; team: string | null } | undefined, role: Role, team: Team | null): string | null {
+  if (!me?.active || !canManageStaff(me.role)) return NOT_ALLOWED
+  if (me.role !== 'team_manager') return null
+  if (role !== 'groomer' && role !== 'sales') return NOT_ALLOWED
+  return team === me.team ? null : OWN_DEPARTMENT_ONLY
+}
 
 /** An admin login is never added, reset or turned off from the app: only by KP, with scripts/create-admin.mjs. */
 export const ADMIN_LOCKED = 'This login is managed by KP Enterprise.'
