@@ -222,7 +222,8 @@ describe('the Phase 32 look', () => {
 
 describe('Office hand over and paused jobs (Phase 38)', () => {
   it('a manager hands over a job in progress and a paused one, and a paused job has no Edit', async () => {
-    const handOverTask = vi.fn(async () => ({}) as AppState)
+    const board: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks, log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
+    const handOverTask = vi.fn(async () => board)
     const t = [
       job({ id: 'go', rego: 'GBX999', status: 'in_progress', startedAt: new Date().toISOString(), assignedTo: 'charlie' }),
       job({ id: 'held', rego: 'GBA202', status: 'queued', startedAt: new Date().toISOString(), pausedAt: new Date().toISOString(), assignedTo: 'eyad' }),

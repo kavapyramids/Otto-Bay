@@ -92,7 +92,7 @@ describe('the Now card (Phase 32)', () => {
     )
   }
 
-  it('a job on the go is the dark panel: the rego, how long they have been on it, and one Finish button', async () => {
+  it('a job on the go is the dark panel: the rego, how long they have been on it, Finish and Can\'t finish buttons', async () => {
     const startedAt = new Date(Date.now() - 25 * 60_000).toISOString()
     renderAs({ ...BEFORE, tasks: [{ ...working, startedAt, details: 'Tyres and glass too.' }] })
     const now = await screen.findByRole('region', { name: 'Now' })
@@ -100,7 +100,7 @@ describe('the Now card (Phase 32)', () => {
     expect(card.className).toContain('bg-panel-inverse')
     expect(card.textContent).toContain('On it for 25 min')
     expect(card.textContent).toContain('Tyres and glass too.')
-    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Finish'])
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Finish', "Can't finish: Groom car GBA101"])
     // Your day counts it as on the go.
     expect(screen.getAllByRole('img', { name: '0 of 1 jobs done today' }).length).toBeGreaterThan(0)
   })
