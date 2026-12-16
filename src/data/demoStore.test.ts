@@ -1398,7 +1398,7 @@ describe('more than one groomer (Phase 8)', () => {
   })
 
   it('moveCar changes only the place and logs where the car went (Phase 37)', async () => {
-    const before = carOf(await store.load(), 'GBA101')
+    const before = carOf(await store.load(), 'GBA101')!
     const state = await store.moveCar('rosie', 'GBA101', { yardId: before.yardId, slot: before.slot }, { yardId: 'st-david', slot: 'M1-2' })
     expect(carOf(state, 'GBA101')).toEqual({ ...before, yardId: 'st-david', slot: 'M1-2', awayNote: null, changedAt: expect.any(String) })
     expect(lastLog(state)).toMatchObject({ action: 'car_moved', rego: 'GBA101', by: 'rosie', note: 'St David St, middle row 1, bay 2' })
