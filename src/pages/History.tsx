@@ -9,7 +9,7 @@ import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
-import { carSummary, doerWord, groupByDay, historyCsv, historyLines, isOldType, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
+import { carSummary, doerWord, groupByDay, historyCsv, historyLines, isOldType, sentFrom, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
 import { credentialLines } from '../domain/credentialLog.ts'
 import { layoutChangeLines, type LayoutChange } from '../domain/layoutHistory.ts'
 import { canExportHistory, canSeeSignInChanges, isWorker, staffName, visibleStaff } from '../domain/permissions.ts'
@@ -236,6 +236,7 @@ export default function History() {
                           {r.groomer && ` · ${doerWord(r.type)} ${name(r.groomer)}`}
                           {r.details && ` · ${r.details}`}
                         </p>
+                        {sentFrom(r) && <p className="mt-1 text-sm text-ink-muted">{sentFrom(r)}</p>}
                         {historyLines(r, state.yards).map((line) => (
                           <p key={line} className="mt-1 text-sm">
                             {line}

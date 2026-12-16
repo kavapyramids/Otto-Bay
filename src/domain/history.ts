@@ -3,6 +3,7 @@ import { format, startOfMonth, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
 import { inYard, YARD_TZ } from '../lib/time.ts'
 import { staffName } from './permissions.ts'
+import { DEPARTMENT_NAME } from './departments.ts'
 import { jobLines } from './jobs.ts'
 import { ALL_TASK_TYPES, OLD_TASK_TYPES, type Fuel, type Staff, type Task, type TaskType, type Yard } from './types.ts'
 
@@ -191,6 +192,9 @@ export function historyLines(r: HistoryRow, yards: Yard[]): string[] {
   if (done && first) return [`To ${first}.${r.job?.backRego && second ? ` Brought ${j.backRego} back to ${second}.` : ''}`]
   return jobLines({ ...j, type: r.type }, yards).map((l) => `${l}.`)
 }
+
+/** The quiet line for a job its sender's department is known for ("Sent from Used cars"), else null. */
+export const sentFrom = (r: HistoryRow): string | null => (r.job?.senderTeam ? `Sent from ${DEPARTMENT_NAME[r.job.senderTeam]}` : null)
 
 interface HistoryDay {
   /** "Today", "Yesterday", or "Wed 18 Nov" (the year too when it isn't this year). */

@@ -4,7 +4,7 @@ import type { LogEntry } from '../data/store.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
 import { seenBy } from './permissions.ts'
 import type { Staff } from './types.ts'
-import { carSummary, doerWord, groupByDay, historyLines, isOldType, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from './history.ts'
+import { carSummary, doerWord, groupByDay, historyLines, sentFrom, isOldType, historyCsv, historyRows, matchesHistory, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from './history.ts'
 
 const NONE: HistoryFilters = { from: null, to: null, type: null, askedBy: null, groomer: null, rego: null, flagged: false }
 
@@ -181,6 +181,12 @@ describe('lines for the new job types (Phase 36)', () => {
     expect(historyLines(rowOf({ type: 'Fill tank', fuel: 'full' }), YARDS)).toEqual(['Tank filled, full.'])
     expect(historyLines(rowOf({ type: 'Groom car', fuel: 'half' }), YARDS)).toEqual(['Tank filled, half.'])
     expect(historyLines(rowOf({ type: 'Groom car', fuel: null }), YARDS)).toEqual([])
+  })
+
+  it('says which department sent a job, quietly, only when it is known', () => {
+    expect(sentFrom(rowOf({ senderTeam: 'used_cars' }))).toBe('Sent from Used cars')
+    expect(sentFrom(rowOf({ senderTeam: 'service', type: 'Service', details: 'Oil' }))).toBe('Sent from Service')
+    expect(sentFrom(rowOf({ senderTeam: null }))).toBeNull()
   })
 
   it('a Service row adds no line: its Job details are the row\'s details, shown as every job\'s are', () => {
