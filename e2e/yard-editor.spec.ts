@@ -3,8 +3,6 @@ import { dragOnMap, mapSettled, openTab, switchPerson, type Point } from './help
 
 // The map is the app's heaviest drawing: on a busy machine one tap or drag can take longer than the usual 5 s to show.
 const expect = baseExpect.configure({ timeout: 20_000 })
-// A drag is dozens of pointer moves, each answered by the page before the next: three times the usual time.
-test.beforeEach(() => test.slow())
 
 /** Phase 6, task 1: Tracy and RJ change a yard's layout. Phase 12: the groomers can too. Phase 28: sales too and cars too (every role adds and moves cars). */
 
@@ -157,6 +155,9 @@ test('a change that would strand a car is refused and links to the car', async (
 })
 
 test.describe('dragging sections (Phase 28)', () => {
+  // Dozens of pointer moves, each answered by the page before the next: three times the usual time on a busy machine.
+  test.beforeEach(() => test.slow())
+
   test('a mouse drag (or a finger held, then dragged) moves a section by whole bays, even zoomed in; one drag is one Undo', async ({ page, isMobile }) => {
     await openEditor(page, 'Tracy')
     // Zoomed in, so the pointer has to go through the zoomed view to land on whole bays.
@@ -299,6 +300,7 @@ test.describe('dragging sections (Phase 28)', () => {
 })
 
 test('the bottom handle adds a whole row (mouse or finger)', async ({ page, isMobile }) => {
+  test.slow()
   await openEditor(page, 'Tracy')
   await pickSection(page, /^Middle rows section/)
   const k = await pxPerUnit(page)
