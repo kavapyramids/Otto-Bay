@@ -178,6 +178,8 @@ export default function TaskForm(props: TaskFormProps) {
 
 function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editing, onCancel, defaultRego, assignedTo = null, error, busy = false }: TaskFormProps) {
   const [asking, setAsking] = useState(false)
+  // Said when picking a job type moved the choice to that side's shared queue; gone as soon as someone is picked.
+  const [movedNote, setMovedNote] = useState('')
   const [forId, setForId] = useState<string | null>(editing ? (editing.team === 'service' ? (editing.assignedTo ?? ANY_MECHANIC) : editing.assignedTo) : assignedTo)
   const [job, setJob] = useState<JobState>(() => jobOf(editing))
   const [rego, setRego] = useState(editing?.rego ?? defaultRego ?? '')
@@ -198,7 +200,7 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
   // Groomers and Mechanics, each with its shared queue first (owner, 16 Dec 2026), only the sides this job type allows.
   const lanes = boardLanes(staff, tasks)
   const groups = forGroups(type, staff)
-  const { pick: picked, moved } = settleFor(groups, forId)
+  const { pick: picked } = settleFor(groups, forId)
   const ask = askFor(picked.id, future ? day : null)
   // Pick Half or Full is shown beside the Half and Full buttons, not down by Send.
   const fuelProblem = error === PICK_FUEL && !job.fuel ? error : null
@@ -208,6 +210,13 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
   const car = cars.find((c) => c.rego === tidyRego(rego))
   const setJobPart = (part: Partial<JobState>) => setJob((j) => ({ ...j, ...part }))
   const entered = (): Entered => ({ job, rego, details, priority, day, kind, time, forId: picked.id, mechanics: picked.side === 'mechanics' })
+
+  function pickType(t: TaskType) {
+    const { pick, moved } = settleFor(forGroups(t, staff), forId)
+    setForId(pick.id)
+    setMovedNote(moved ? movedWords(t, pick) : '')
+    setJobPart({ type: t })
+  }
 
   async function send(choice?: LockChoice) {
     await onSubmit(readDraft(entered(), editing), choice)
@@ -233,18 +242,18 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
             <div key={g.side} className="grid gap-1.5">
               <h3 className="font-display text-base font-semibold">{g.title}</h3>
               {g.choices.map((o) => (
-                <ForRadio key={o.id ?? 'any'} option={o} checked={picked.id === o.id} onPick={setForId} tasks={tasks} waiting={lanes.find((l) => l.id === o.id && o.person)?.queued.length ?? 0} />
+                <ForRadio key={o.id ?? 'any'} option={o} checked={picked.id === o.id} onPick={(id) => { setForId(id); setMovedNote('') }} tasks={tasks} waiting={lanes.find((l) => l.id === o.id && o.person)?.queued.length ?? 0} />
               ))}
             </div>
           ))}
           {/* Always on the page, so a screen reader hears the line when it appears. */}
           <p aria-live="polite" className="text-sm text-ink-muted empty:hidden">
-            {moved && !editing ? movedWords(type, picked) : null}
+            {movedNote || null}
           </p>
         </fieldset>
         <div className="grid gap-1">
           <span className="label">Job</span>
-          <JobTypeButtons value={type} onPick={(t) => setJobPart({ type: t })} only={editing !== undefined} />
+          <JobTypeButtons value={type} onPick={pickType} only={editing !== undefined} />
         </div>
         <CarField id="car" label="Car" value={rego} onChange={setRego} cars={cars} yards={yards} autoFocus={editing !== undefined} readOnly={editing !== undefined && (type === 'Groom car' || type === 'Service')} unlisted={type === 'Move car' ? '' : 'It can still be sent, and no status will change.'} />
         {(car || type !== 'Move car') && <EffectLine text={sendEffect(type, car)} />}
