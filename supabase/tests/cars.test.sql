@@ -470,7 +470,7 @@ select is(pg_temp.sal($$select public.add_car(null, false, 'S900', 'used', 'Test
   'P0001: That stock number is already used.', 'a picked-up car''s stock number can''t be another car''s key');
 select is(pg_temp.sal($$select public.add_car('P35E02', true, 'S900', 'used', 'Test car', 'Red', 'ready', null, null, null, null)$$),
   'P0001: That stock number is already used.', 'or another car''s stock number');
-select is(pg_temp.car(k), 'unparked ready sold' || case when k = 'P35E01' then ' unavailable' else '' end || ' picked-up', k || ' is still picked up')
+select is(pg_temp.car(k), 'unparked needs_groom sold' || case when k = 'P35E01' then ' unavailable' else '' end || ' picked-up', k || ' is still picked up')
 from unnest(array['40300', 'P35E01']) k;
 -- M2: a groomer brings a car back still Sold, with its date and Unavailable as they were; sales bring it back fresh.
 update public.cars set sold_at = '2026-12-10 10:00+13' where rego = 'P35A03';

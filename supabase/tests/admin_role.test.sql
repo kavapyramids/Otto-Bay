@@ -73,17 +73,15 @@ select ok(not private.outranks('manager', 'manager'), 'a manager still does not 
 select is(pg_temp.val_as('aaaaaaaa-0000-4000-8000-000000000001', 'select private.my_role()::text'), 'admin', 'my_role is admin');
 
 -- 2. Admin can do what every role can ------------------------------------------------------------------------------
--- As a groomer: claim, one-job lock, finish, photos, start its own queued job, shift, cars, yard.
+-- As a groomer: claim, pause and resume (Phase 38), finish, photos, start its own queued job, shift, cars, yard.
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.claim_task('dddddddd-0000-4000-8000-000000000001')$$), 'ok', 'admin claims an Any groomer job');
 select is((select assigned_to from public.tasks where id = 'dddddddd-0000-4000-8000-000000000001'),
   'aaaaaaaa-0000-4000-8000-000000000001'::uuid, 'the claimed job is the admin''s');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
-  $$select public.claim_task('dddddddd-0000-4000-8000-000000000002')$$),
-  'P0001: You already have a job in progress. Finish it first.', 'admin has its own one-job lock (claim)');
+  $$select public.start_task('dddddddd-0000-4000-8000-000000000003')$$), 'ok', 'starting another job pauses the first');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
-  $$select public.start_task('dddddddd-0000-4000-8000-000000000003')$$),
-  'P0001: You already have a job in progress. Finish it first.', 'admin has its own one-job lock (start)');
+  $$select public.start_task('dddddddd-0000-4000-8000-000000000001')$$), 'ok', 'and the admin resumes it');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.finish_task('dddddddd-0000-4000-8000-000000000001', 'Done by KP')$$), 'ok', 'admin finishes its job');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
@@ -96,7 +94,7 @@ select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000002',
   $$insert into storage.objects (bucket_id, name) values ('job-photos', 'dddddddd-0000-4000-8000-000000000001/eeeeeeee-0000-4000-8000-000000000002.jpg')$$),
   '42501: new row violates row-level security policy for table "objects"', 'another admin can''t upload to someone else''s job');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
-  $$select public.start_task('dddddddd-0000-4000-8000-000000000003')$$), 'ok', 'admin starts a job in its own queue');
+  $$select public.start_task('dddddddd-0000-4000-8000-000000000003')$$), 'ok', 'admin resumes the other job');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.finish_task('dddddddd-0000-4000-8000-000000000003')$$), 'ok', 'admin finishes that one too');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
@@ -125,7 +123,7 @@ select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.cancel_task('dddddddd-0000-4000-8000-000000000004')$$), 'ok', 'admin cancels someone else''s job');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
   $$select public.release_task('dddddddd-0000-4000-8000-000000000005', 'aaaaaaaa-0000-4000-8000-000000000001')$$),
-  'P0001: Pick a groomer who''s on the board, or Any groomer.', 'a job can''t be put back "For" the admin');
+  'P0001: Pick a groomer or mechanic who''s on the board, or Any.', 'a job can''t be put back "For" the admin');
 select is(pg_temp.try_as('aaaaaaaa-0000-4000-8000-000000000001',
   $$select public.release_task('dddddddd-0000-4000-8000-000000000005', null)$$), 'ok', 'admin puts a job back');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000001',
@@ -173,13 +171,16 @@ select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000002',
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
   $$select public.claim_task('dddddddd-0000-4000-8000-000000000002')$$), 'ok', 'a groomer still claims an Any groomer job');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
-  $$select public.claim_task('dddddddd-0000-4000-8000-000000000006')$$), 'P0001: You already have a job in progress. Finish it first.',
-  'a groomer''s lock still holds');
+  $$select public.claim_task('dddddddd-0000-4000-8000-000000000006')$$), 'ok',
+  'and another, which pauses it');
 insert into public.tasks (id, type, created_by, assigned_to, status) values
   ('dddddddd-0000-4000-8000-000000000007', 'Other', 'bbbbbbbb-0000-4000-8000-000000000001', 'bbbbbbbb-0000-4000-8000-000000000004', 'queued');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
-  $$select public.start_task('dddddddd-0000-4000-8000-000000000007')$$), 'P0001: You already have a job in progress. Finish it first.',
-  'a groomer''s lock still holds (start)');
+  $$select public.start_task('dddddddd-0000-4000-8000-000000000007')$$), 'ok', 'and one in their queue');
+select is((select string_agg(right(id::text, 1), ',' order by id) from public.tasks where assigned_to = 'bbbbbbbb-0000-4000-8000-000000000004' and status = 'in_progress'),
+  '7', 'with one job on the go at a time');
+select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
+  $$select public.start_task('dddddddd-0000-4000-8000-000000000002')$$), 'ok', 'they go back to the first');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
   $$select public.finish_task('dddddddd-0000-4000-8000-000000000002')$$), 'ok', 'a groomer still finishes their job');
 select is(pg_temp.try_as('bbbbbbbb-0000-4000-8000-000000000004',
