@@ -179,6 +179,14 @@ for (const scheme of ['light', 'dark'] as const)
         await page.keyboard.press('Escape')
       }
 
+      // The For list for each job type: only the sides the job can go to, the shared queue first in each.
+      for (const [name, label] of [['groom', 'Groom'], ['fill-tank', 'Fill tank'], ['move-car', 'Move car'], ['service', 'Service'], ['other', 'Other']] as const) {
+        form = await openPanel(page)
+        await form.getByRole('button', { name: label, exact: true }).click()
+        await snap(page, base, `send-for-${name}`)
+        await page.keyboard.press('Escape')
+      }
+
       // A Service job and a Move car, so the status chips, key, pop-up and Finish pictures have something to show.
       form = await openPanel(page)
       await form.getByRole('button', { name: 'Service', exact: true }).click()
@@ -195,6 +203,11 @@ for (const scheme of ['light', 'dark'] as const)
       await page.goto('/yards?car=GBB404')
       await expect(dialog(page)).toBeVisible()
       await snap(page, base, 'car-popup')
+
+      // The board with both groups, in both schemes.
+      await signInAs(page, 'Tracy')
+      await unfold(page, 'Cars that need service')
+      await page.screenshot({ path: `${base}-board-both-groups.png`, fullPage: true })
 
       if (!light) return
       // Finish: a Move car with a bay still to pick, the picker, picked, two cars, Another place; and a Fill tank.
@@ -254,8 +267,8 @@ for (const scheme of ['light', 'dark'] as const)
       await signInAs(page, 'Tracy')
       await unfold(page, 'Cars that need service')
       await page.screenshot({ path: `${base}-board.png`, fullPage: true })
-      // Four lanes scroll sideways inside the board on a laptop: scroll to the mechanics' lanes.
-      await page.getByRole('region', { name: 'Jobs by groomer' }).evaluate((el) => (el.scrollLeft = el.scrollWidth))
+      // The Mechanics group scrolls sideways inside its own row on a laptop: scroll it to the end.
+      await page.getByRole('region', { name: 'Mechanics lanes' }).evaluate((el) => (el.scrollLeft = el.scrollWidth))
       await page.screenshot({ path: `${base}-board-service-lane.png` })
       await signInAs(page, 'Charlie')
       await workUntil(page, 'GBB505')
@@ -284,4 +297,37 @@ for (const scheme of ['light', 'dark'] as const)
       await page.getByRole('button', { name: /^Mia/ }).click()
       await openTab(page, 'Staff')
       await page.screenshot({ path: `${base}-staff-department-manager.png`, fullPage: true })
+
+      // Change details for a mechanic: the department is fixed text.
+      await signInAs(page, 'Tracy')
+      await openTab(page, 'Staff')
+      await page.getByRole('button', { name: 'Manage Hemi' }).click()
+      await page.getByRole('button', { name: 'Change Hemi' }).click()
+      await snap(page, base, 'staff-change-details-mechanic')
+      // Make Kiz the Service department manager, then look at the Staff page as Kiz.
+      await page.keyboard.press('Escape')
+      await page.getByRole('button', { name: 'Manage Kiz' }).click()
+      await page.getByRole('button', { name: 'Change Kiz' }).click()
+      await page.getByLabel('Role').selectOption('team_manager')
+      await page.getByRole('button', { name: 'Save' }).click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await signInAs(page, 'Kiz')
+      await openTab(page, 'Staff')
+      await page.screenshot({ path: `${base}-staff-service-manager.png`, fullPage: true })
+      await page.getByRole('button', { name: 'Add a person' }).click()
+      await snap(page, base, 'staff-service-manager-add')
+      await page.keyboard.press('Escape')
+
+      // The first-time tour on the board step (Tracy), with the tour switched back on.
+      await page.evaluate(() => {
+        localStorage.removeItem('gb-tour-off')
+        localStorage.removeItem('gb-tours')
+      })
+      await page.goto('/')
+      await signInAs(page, 'Tracy')
+      await expect(page.getByRole('dialog', { name: /./ }).getByRole('heading', { name: 'Send a job' })).toBeVisible()
+      await page.getByRole('dialog', { name: /./ }).getByRole('button', { name: 'Next' }).click()
+      await expect(page.getByRole('dialog', { name: /./ }).getByRole('heading', { name: 'The board' })).toBeVisible()
+      await page.waitForTimeout(600)
+      await page.screenshot({ path: `${base}-tour-board.png` })
     })

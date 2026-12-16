@@ -27,7 +27,7 @@ const map: TourStep = { target: 'tab-map', title: 'Map', text: "Map shows every 
 
 const boss = (staffText: string): TourStep[] => [
   send,
-  board("Each groomer's column shows what they're on. You can move a job or put it back in the queue."),
+  board("Each groomer's or mechanic's column shows what they're on. You can move a job or put it back in the queue."),
   { target: 'tab-reports', title: 'Reports', text: "Reports shows how the groomers' day and week are going." },
   { target: 'tab-staff', title: 'Staff', text: staffText },
   search,
@@ -45,7 +45,7 @@ const TOURS: Partial<Record<Role, TourStep[]>> = {
   ],
   sales: [
     send,
-    board("Each groomer's column shows what they're on and what's next."),
+    board("Each groomer's or mechanic's column shows what they're on and what's next."),
     { ...map, text: 'Map shows where every car is parked and which cars are Ready.' },
     search,
     { target: 'tab-calendar', title: 'Calendar', text: 'Calendar shows jobs booked for a later day.' },
