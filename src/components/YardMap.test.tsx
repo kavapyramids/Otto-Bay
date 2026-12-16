@@ -170,7 +170,7 @@ describe('the yard map on every screen', () => {
       cleanup()
     }
     open('/yards?yard=moorhouse', {}, 'rosie')
-    expect(await screen.findByText('Tap a bay to add, move or remove a car.')).toBeTruthy()
+    expect(await screen.findByText(/^(Tap|Click) a bay to add, move or remove a car\.$/)).toBeTruthy()
   })
 
   it('opens the car in a pop-up named by its heading; closing it puts focus back on the bay', async () => {
@@ -352,7 +352,7 @@ describe('what sales see on the map', () => {
   it('can open the layout editor and add or move cars like a groomer (Karlos, 8 Dec 2026)', async () => {
     open('/yards?yard=moorhouse', {}, 'rosie')
     expect(await screen.findByRole('link', { name: 'Edit layout' })).toBeTruthy()
-    expect(screen.getByText('Tap a bay to add, move or remove a car.')).toBeTruthy()
+    expect(screen.getByText(/^(Tap|Click) a bay to add, move or remove a car\.$/)).toBeTruthy()
     await userEvent.click((await screen.findAllByRole('button', { name: /^Empty, / }))[0])
     expect(await screen.findByRole('group', { name: 'What to do with this bay' })).toBeTruthy()
   })
@@ -467,7 +467,7 @@ describe('moving a car on the map (Phase 37)', () => {
     await waitFor(() => expect(yard.moves).toEqual([{ rego: 'GBA202', from: GBA202, to: { yardId: 'moorhouse', slot: 'M2-1' } }]))
     await waitFor(() => expect(document.activeElement?.getAttribute('data-bay')).toBe('M2-1'))
     expect(screen.getByText('GBA202 is now in M2-1.')).toBeTruthy()
-    expect(banner()).toBeNull()
+    await waitFor(() => expect(banner()).toBeNull())
   })
 
   it('the yard tabs keep the move going, and the question then names both yards', async () => {

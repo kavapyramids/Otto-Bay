@@ -46,6 +46,8 @@ async function show(kind: 'laptop' | 'ipad' | 'phone' = 'laptop') {
 }
 
 const everyCar = [...CARS, { rego: 'GBZ900' }].map((c) => c.rego).sort()
+/** The sample cars that aren't in a yard, and GBZ900. */
+const away = CARS.filter((c) => !c.yardId).length + 1
 const panel = (name: RegExp) => screen.getByRole('region', { name })
 const regosIn = (el: HTMLElement) => within(el).queryAllByRole('link').map((l) => l.querySelector('span')?.textContent)
 
@@ -54,7 +56,7 @@ describe('the location panels (Phase 37)', () => {
     await show()
     const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
     const inYard = (id: string) => CARS.filter((c) => c.yardId === id).length
-    expect(heads.filter((h) => /, \d+ cars?$/.test(h!))).toEqual([`Moorhouse, ${inYard('moorhouse')} cars`, `St David St, ${inYard('st-david')} cars`, 'Not in a yard, 1 car'])
+    expect(heads.filter((h) => /, \d+ cars?$/.test(h!))).toEqual([`Moorhouse, ${inYard('moorhouse')} cars`, `St David St, ${inYard('st-david')} cars`, `Not in a yard, ${away} cars`])
     const all = YARDS.map((y) => panel(new RegExp(`^${y.name}, `))).concat(panel(/^Not in a yard, /)).flatMap(regosIn)
     expect([...all].sort()).toEqual(everyCar)
     // No fold buttons on a laptop: the panels are always open.
@@ -93,7 +95,7 @@ describe('the location panels (Phase 37)', () => {
     expect(heading.getAttribute('aria-expanded')).toBe('false')
     expect(heading.textContent).toMatch(/^Moorhouse, \d+ free \d+ cars?$/)
     expect(screen.queryByRole('link', { name: /GBA101/ })).toBeNull()
-    expect(screen.getByRole('button', { name: /^Not in a yard 1 car$/ })).toBeTruthy()
+    expect(screen.getByRole('button', { name: `Not in a yard ${away} cars` })).toBeTruthy()
     await user.click(heading)
     expect(heading.getAttribute('aria-expanded')).toBe('true')
     expect(screen.getByRole('link', { name: /GBA101/ })).toBeTruthy()

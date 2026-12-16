@@ -1401,7 +1401,7 @@ describe('more than one groomer (Phase 8)', () => {
     const before = carOf(await store.load(), 'GBA101')!
     const state = await store.moveCar('rosie', 'GBA101', { yardId: before.yardId, slot: before.slot }, { yardId: 'st-david', slot: 'M1-2' })
     expect(carOf(state, 'GBA101')).toEqual({ ...before, yardId: 'st-david', slot: 'M1-2', awayNote: null, changedAt: expect.any(String) })
-    expect(lastLog(state)).toMatchObject({ action: 'car_moved', rego: 'GBA101', by: 'rosie', note: 'St David St, middle row 1, bay 2' })
+    expect(lastLog(state)).toMatchObject({ action: 'car_moved', rego: 'GBA101', staffId: 'rosie', note: 'St David St, middle row 1, bay 2' })
     // The same place again is no move: nothing is written or logged.
     const again = await store.moveCar('rosie', 'GBA101', { yardId: 'st-david', slot: 'M1-2' }, { yardId: 'st-david', slot: 'M1-2' })
     expect(again.log).toHaveLength(state.log.length)
