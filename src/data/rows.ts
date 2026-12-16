@@ -37,7 +37,7 @@ export const toSlot = (r: Row<'slots'>): Slot => ({
 
 export const toPhoto = (r: Row<'task_photos'>): TaskPhoto => ({ taskId: r.task_id, path: r.path, uploadedBy: r.uploaded_by, uploadedAt: r.uploaded_at })
 
-/** The view's columns are all nullable in the generated types; the view never returns nulls for these. */
+/** The view's columns are all nullable in the generated types; the view never returns nulls for these. A "sorted it myself" row (no type) has no job. */
 export const toHistoryRow = (r: Database['public']['Views']['job_history']['Row']): HistoryRow => ({
   id: r.id!,
   kind: r.kind as HistoryKind,
@@ -49,6 +49,22 @@ export const toHistoryRow = (r: Database['public']['Views']['job_history']['Row'
   details: r.details ?? '',
   note: r.note,
   groomer: r.assigned_to,
+  ...(r.type
+    ? {
+        job: {
+          team: (r.team ?? 'groomers') as JobTeam,
+          senderTeam: r.sender_team ?? null,
+          fuel: r.fuel as Fuel | null,
+          work: r.work,
+          moveToYard: r.move_to_yard,
+          moveToPlace: r.move_to_place,
+          backRego: r.back_rego,
+          backToYard: r.back_to_yard,
+          backToPlace: r.back_to_place,
+        },
+      }
+    : {}),
+  ...(r.moved ? { moved: r.moved } : {}),
 })
 
 export const toSection = (r: Row<'sections'>): Section => ({

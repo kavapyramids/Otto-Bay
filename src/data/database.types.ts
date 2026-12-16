@@ -456,7 +456,7 @@ isOneToOne: false
           Views: {
             "job_history": {
                   Row: {
-                    "asked_by": string | null,"assigned_to": string | null,"at": string | null,"details": string | null,"flagged": boolean | null,"id": string | null,"kind": string | null,"note": string | null,"rego": string | null,"type": Database["public"]['Enums']["task_type"] | null
+                    "asked_by": string | null,"assigned_to": string | null,"at": string | null,"back_rego": string | null,"back_to_place": string | null,"back_to_yard": string | null,"details": string | null,"flagged": boolean | null,"fuel": string | null,"id": string | null,"kind": string | null,"move_to_place": string | null,"move_to_yard": string | null,"moved": (string)[] | null,"note": string | null,"rego": string | null,"sender_team": Database["public"]['Enums']["staff_team"] | null,"team": Database["public"]['Enums']["staff_team"] | null,"type": Database["public"]['Enums']["task_type"] | null,"work": string | null
                   }
                   ComputedFields: never
                   Relationships: [

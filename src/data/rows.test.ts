@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, saveYardLayoutArgs, toCar, toColour, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, saveYardLayoutArgs, toCar, toColour, toHistoryRow, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
+import { historyRows } from '../domain/history.ts'
+import { makeTask } from '../domain/fixtures.ts'
+import type { LogEntry } from './store.ts'
 
 describe('update_task arguments', () => {
   it('sends every field, so a cleared time or rego is cleared in the database', () => {
@@ -264,5 +267,47 @@ describe('booked day (Phase 14)', () => {
   it('update sends the full value: the day, or null to clear it', () => {
     expect(updateTaskArgs('t1', { ...base, scheduledFor: '2026-12-01' }, null).p_scheduled_for).toBe('2026-12-01')
     expect(updateTaskArgs('t1', { ...base, scheduledFor: null }, null).p_scheduled_for).toBeNull()
+  })
+})
+
+describe('job_history rows (Phase 36): the live store returns what the demo store builds', () => {
+  const finishedAt = '2026-12-15T11:42:00+13:00'
+  const view = {
+    id: 'mv', kind: 'done', at: finishedAt, type: 'Move car' as const, rego: 'GBA202', asked_by: 'rosie', assigned_to: 'eyad',
+    flagged: false, details: '', note: null, team: 'service' as const, sender_team: 'used_cars' as const, fuel: null, work: null,
+    move_to_yard: 'moorhouse', move_to_place: null, back_rego: 'GBA101', back_to_yard: null, back_to_place: 'the panel shop',
+    moved: ['Moorhouse, row 2, bay 4', 'the panel shop'],
+  }
+  const moved = (rego: string, note: string): LogEntry => ({ at: finishedAt, staffId: 'eyad', action: 'car_moved', taskId: null, rego, note })
+  // As toTask and the demo store give them: null, not left out (the fixture leaves them out).
+  const none = { fuel: null, work: null, moveToYard: null, moveToPlace: null, backRego: null, backToYard: null, backToPlace: null }
+
+  it('a finished Move car: the queue, the sender department, both destinations and where each car went', () => {
+    const task = makeTask({
+      ...none,
+      id: 'mv', status: 'done', type: 'Move car', rego: 'GBA202', createdBy: 'rosie', assignedTo: 'eyad', finishedAt, team: 'service',
+      senderTeam: 'used_cars', moveToYard: 'moorhouse', backRego: 'GBA101', backToPlace: 'the panel shop',
+    })
+    const demo = historyRows([task], [moved('GBA202', 'Moorhouse, row 2, bay 4'), moved('GBA101', 'the panel shop')])[0]
+    expect(toHistoryRow(view)).toEqual(demo)
+  })
+
+  it('Fill tank, Service and a Groom with the tank too carry fuel and work; nothing was moved', () => {
+    for (const t of [
+      { type: 'Fill tank' as const, fuel: 'full' as const, work: null },
+      { type: 'Service' as const, fuel: null, work: 'Replace wiper blades' },
+      { type: 'Groom car' as const, fuel: 'half' as const, work: null },
+    ]) {
+      const row = toHistoryRow({ ...view, ...t, team: 'groomers', sender_team: null, move_to_yard: null, back_rego: null, back_to_place: null, moved: null })
+      const demo = historyRows([makeTask({ ...none, id: 'mv', status: 'done', rego: 'GBA202', createdBy: 'rosie', assignedTo: 'eyad', finishedAt, ...t })], [])[0]
+      expect(row).toEqual(demo)
+      expect(row.moved).toBeUndefined()
+    }
+  })
+
+  it('a "sorted it myself" row has no job', () => {
+    const row = toHistoryRow({ ...view, id: 'log-7', kind: 'sorted_myself', type: null, assigned_to: null, team: null, moved: null })
+    expect(row.job).toBeUndefined()
+    expect(row.kind).toBe('sorted_myself')
   })
 })

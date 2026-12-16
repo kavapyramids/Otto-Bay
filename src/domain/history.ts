@@ -32,11 +32,8 @@ export interface HistoryRow {
   flagged: boolean
   details: string
   note: string | null
-  /**
-   * What the job carried (Phase 36), for the lines under the title. The demo store fills these in; the job_history view has no
-   * columns for them yet, so a live row leaves them out (the screen then shows only the details).
-   */
-  job?: Pick<Task, 'fuel' | 'work' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>
+  /** What the job carried (Phase 36), for the lines under the title: its queue, the sender's department, the tank, the work and the move. */
+  job?: Pick<Task, 'team' | 'senderTeam' | 'fuel' | 'work' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>
   /** A finished Move car: where each car went, as the car_moved log says it ("Moorhouse, row 2, bay 4"), the car and then the one brought back. */
   moved?: string[]
 }
@@ -149,7 +146,7 @@ export function historyRows(tasks: Task[], log: LogEntry[], fullLog: LogEntry[] 
       flagged: t.flagged,
       details: t.details,
       note: t.finishNote,
-      job: { fuel: t.fuel, work: t.work, moveToYard: t.moveToYard, moveToPlace: t.moveToPlace, backRego: t.backRego, backToYard: t.backToYard, backToPlace: t.backToPlace },
+      job: { team: t.team ?? 'groomers', senderTeam: t.senderTeam ?? null, fuel: t.fuel, work: t.work, moveToYard: t.moveToYard, moveToPlace: t.moveToPlace, backRego: t.backRego, backToYard: t.backToYard, backToPlace: t.backToPlace },
       moved: t.type === 'Move car' && t.status === 'done' ? movedWords(t, log) : undefined,
     }))
   const selfSorted = log
