@@ -2,25 +2,25 @@ import { describe, expect, it } from 'vitest'
 import { STAFF } from '../data/seed.ts'
 import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { Staff } from '../domain/types.ts'
-import { MARKER, boardLanes, markerWord, personKind, daySegments, laneDay, laneLine } from './lanes.ts'
+import { MARKER, boardLanes, laneGroups, markerWord, personKind, daySegments, laneDay, laneLine } from './lanes.ts'
 
 const off = (id: string): Staff[] => STAFF.map((s) => (s.id === id ? { ...s, shiftStatus: 'off' as const } : s))
 
 describe('boardLanes', () => {
-  it('has a lane per groomer who is around, then Any groomer', () => {
+  it('has Any groomer first, then a lane per groomer who is around, then the same for mechanics', () => {
     expect(boardLanes(STAFF, []).map((l) => [l.name, l.kind])).toEqual([
+      ['Any groomer', 'any'],
       ['Eyad', 'free'],
       ['Charlie', 'free'],
-      ['Any groomer', 'any'],
+      ['Any mechanic', 'any'],
       ['Kiz', 'free'],
       ['Hemi', 'free'],
       ['Priya', 'free'],
-      ['Any mechanic', 'any'],
     ])
   })
 
   it('hides an Off groomer with nothing to do, but keeps one holding a job', () => {
-    expect(boardLanes(off('charlie'), []).map((l) => l.name)).toEqual(['Eyad', 'Any groomer', 'Kiz', 'Hemi', 'Priya', 'Any mechanic'])
+    expect(boardLanes(off('charlie'), []).map((l) => l.name)).toEqual(['Any groomer', 'Eyad', 'Any mechanic', 'Kiz', 'Hemi', 'Priya'])
     const mid = makeTask({ id: 'a', status: 'in_progress', assignedTo: 'charlie', startedAt: '2026-11-21T00:00:00Z' })
     expect(boardLanes(off('charlie'), [mid]).find((l) => l.name === 'Charlie')).toMatchObject({ kind: 'busy', current: [mid] })
     const waiting = makeTask({ id: 'b', status: 'queued', assignedTo: 'charlie' })
@@ -37,19 +37,19 @@ describe('boardLanes', () => {
 
   it('never gives the KP admin a lane, even with a job in progress (Phase 13)', () => {
     const mid = makeTask({ id: 'k', status: 'in_progress', assignedTo: 'karlos', startedAt: '2026-11-21T00:00:00Z' })
-    expect(boardLanes([...STAFF, ADMIN], [mid]).map((l) => l.name)).toEqual(['Eyad', 'Charlie', 'Any groomer', 'Kiz', 'Hemi', 'Priya', 'Any mechanic'])
+    expect(boardLanes([...STAFF, ADMIN], [mid]).map((l) => l.name)).toEqual(['Any groomer', 'Eyad', 'Charlie', 'Any mechanic', 'Kiz', 'Hemi', 'Priya'])
   })
 })
 
 describe('the mechanics\' lanes (owner, 16 Dec 2026)', () => {
   const svc = (over: Parameters<typeof makeTask>[0]) => makeTask({ team: 'service', ...over })
 
-  it('a lane for each mechanic, then Any mechanic, after the groomers; no groomer lane gets a mechanics\' job', () => {
+  it('Any mechanic then a lane for each mechanic, after the groomers; no groomer lane gets a mechanics\' job', () => {
     const going = svc({ id: 'g', status: 'in_progress', assignedTo: 'kiz', startedAt: '2026-11-21T00:00:00Z' })
     const named = svc({ id: 'n', status: 'queued', assignedTo: 'hemi' })
     const waiting = svc({ id: 'w', status: 'queued', assignedTo: null })
     const lanes = boardLanes(STAFF, [going, named, waiting])
-    expect(lanes.map((l) => l.name)).toEqual(['Eyad', 'Charlie', 'Any groomer', 'Kiz', 'Hemi', 'Priya', 'Any mechanic'])
+    expect(lanes.map((l) => l.name)).toEqual(['Any groomer', 'Eyad', 'Charlie', 'Any mechanic', 'Kiz', 'Hemi', 'Priya'])
     expect(lanes.find((l) => l.name === 'Kiz')).toMatchObject({ kind: 'busy', current: [going] })
     expect(lanes.find((l) => l.name === 'Hemi')?.queued).toEqual([named])
     expect(lanes.find((l) => l.team === 'service')).toMatchObject({ name: 'Any mechanic', kind: 'any', queued: [waiting] })
@@ -61,6 +61,20 @@ describe('the mechanics\' lanes (owner, 16 Dec 2026)', () => {
     expect(laneLine(lane, laneDay(lane, 0))).toBe('1 waiting. The first free mechanic takes it.')
     expect(laneLine(lane, { done: 0, onTheGo: 0, waiting: 0 })).toBe('Nothing waiting for any mechanic.')
     expect(boardLanes(STAFF.filter((s) => s.role !== 'mechanic'), []).some((l) => l.team)).toBe(false)
+  })
+})
+
+describe('the board groups', () => {
+  it('splits the lanes under Groomers and Mechanics, the shared queue first in each', () => {
+    const groups = laneGroups(boardLanes(STAFF, []))
+    expect(groups.map((g) => [g.title, g.lanes.map((l) => l.name)])).toEqual([
+      ['Groomers', ['Any groomer', 'Eyad', 'Charlie']],
+      ['Mechanics', ['Any mechanic', 'Kiz', 'Hemi', 'Priya']],
+    ])
+  })
+
+  it('leaves out the Mechanics heading when there is no mechanic lane', () => {
+    expect(laneGroups(boardLanes(STAFF.filter((s) => s.role !== 'mechanic'), [])).map((g) => g.title)).toEqual(['Groomers'])
   })
 })
 
@@ -131,6 +145,6 @@ describe('booked jobs on the board (Phase 14)', () => {
 
   it('does not hold an Off groomer on the board for a booked job', () => {
     const booked = makeTask({ id: 'b', status: 'queued', assignedTo: 'charlie', scheduledFor: '2026-12-01' })
-    expect(boardLanes(off('charlie'), [booked], NOW).map((l) => l.name)).toEqual(['Eyad', 'Any groomer', 'Kiz', 'Hemi', 'Priya', 'Any mechanic'])
+    expect(boardLanes(off('charlie'), [booked], NOW).map((l) => l.name)).toEqual(['Any groomer', 'Eyad', 'Any mechanic', 'Kiz', 'Hemi', 'Priya'])
   })
 })

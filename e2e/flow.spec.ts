@@ -57,7 +57,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's number 2 in Eyad's queue.")
 
   // 4. Rosie edits that job down to Low: it drops behind Jean's older Low job and shows "Edited".
-  const board = page.getByRole('region', { name: 'Jobs by groomer' })
+  const board = page.getByRole('region', { name: 'Jobs on the board' })
   // Tapping the card opens its pop-up; Edit is in there now, not on the card.
   await board.getByRole('article', { name: 'Groom car GBA414' }).getByRole('button', { name: /show details/ }).click()
   await page.getByRole('dialog', { name: 'Groom car' }).getByRole('button', { name: 'Edit' }).click()

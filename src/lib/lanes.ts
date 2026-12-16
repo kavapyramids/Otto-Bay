@@ -7,6 +7,8 @@ export interface Lane {
   id: string | null
   /** 'service' for the Any mechanic lane (owner, 16 Dec 2026); missing for every other lane. */
   team?: 'service'
+  /** Which heading the column sits under on the board. */
+  group: 'groomers' | 'mechanics'
   name: string
   kind: 'busy' | 'free' | 'break' | 'off' | 'any'
   /** Jobs in progress. */
@@ -51,15 +53,24 @@ export function laneLine(lane: Lane, day: LaneDay): string {
   return parts.length ? parts.join(', ') : 'Nothing yet today'
 }
 
+/** The board's two groups, in order, with their headings. */
+export const LANE_GROUPS = [
+  { key: 'groomers', title: 'Groomers' },
+  { key: 'mechanics', title: 'Mechanics' },
+] as const
+
+/** The board's columns split under their headings; a group with no column is left out. */
+export const laneGroups = (lanes: Lane[]) => LANE_GROUPS.map((g) => ({ ...g, lanes: lanes.filter((l) => l.group === g.key) })).filter((g) => g.lanes.length > 0)
+
 /**
- * The office board's columns (queued jobs booked for a later day are left out until their day): every active groomer who
- * isn't Off, then Any groomer; then the same for mechanics and Any mechanic (left out while there is no mechanic and no
- * job for one). Someone Off (or hidden) shows only while they still hold a job, so a job in progress never disappears.
+ * The office board's columns (queued jobs booked for a later day are left out until their day), in two groups: Any groomer
+ * first, then every active groomer who isn't Off; then Any mechanic first (left out while there is no mechanic and no job
+ * for one), then the mechanics. Someone Off (or hidden) shows only while they still hold a job, so a job in progress never disappears.
  */
 export function boardLanes(staff: Staff[], tasks: Task[], now: Date = new Date()): Lane[] {
   const queued = queueOrder(tasks, staff, now)
   const current = (id: string | null) => tasks.filter((t) => t.status === 'in_progress' && t.assignedTo === id)
-  const people = (role: Staff['role']) =>
+  const people = (role: 'groomer' | 'mechanic', group: Lane['group']) =>
     staff
       .filter((s) => s.role === role)
       .flatMap((s): Lane[] => {
@@ -67,14 +78,14 @@ export function boardLanes(staff: Staff[], tasks: Task[], now: Date = new Date()
         const mine = queued.filter((t) => t.assignedTo === s.id)
         const here = s.active && s.shiftStatus !== 'off'
         if (!here && !going.length && !mine.length) return []
-        return [{ id: s.id, name: s.name, kind: personKind(s, going.length > 0), current: going, queued: mine }]
+        return [{ id: s.id, group, name: s.name, kind: personKind(s, going.length > 0), current: going, queued: mine }]
       })
   const shared = (service: boolean) => queued.filter((t) => t.assignedTo === null && forGroomers(t) !== service)
-  const any: Lane = { id: null, name: 'Any groomer', kind: 'any', current: [], queued: shared(false) }
-  const mechanics = people('mechanic')
-  const anyMechanic: Lane = { id: null, team: 'service', name: 'Any mechanic', kind: 'any', current: [], queued: shared(true) }
-  const service = mechanics.length || anyMechanic.queued.length ? [...mechanics, anyMechanic] : []
-  return [...people('groomer'), any, ...service]
+  const any: Lane = { id: null, group: 'groomers', name: 'Any groomer', kind: 'any', current: [], queued: shared(false) }
+  const mechanics = people('mechanic', 'mechanics')
+  const anyMechanic: Lane = { id: null, team: 'service', group: 'mechanics', name: 'Any mechanic', kind: 'any', current: [], queued: shared(true) }
+  const service = mechanics.length || anyMechanic.queued.length ? [anyMechanic, ...mechanics] : []
+  return [any, ...people('groomer', 'groomers'), ...service]
 }
 
 /** The dot colour and word colour for each status. Busy is red by the owner's decision, always with its word (brand guide). */

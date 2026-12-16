@@ -24,7 +24,7 @@ import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from
 import { buildReport, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
-import { boardLanes, laneDay, type Lane } from '../lib/lanes.ts'
+import { boardLanes, laneDay, laneGroups, type Lane } from '../lib/lanes.ts'
 import StatusDot from '../components/StatusDot.tsx'
 import { focusJob as focusCard, jobCardId, useFocusJob } from '../lib/focus.ts'
 import { bookedMessage, cancelQuestion, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
@@ -337,26 +337,37 @@ export default function OfficeDashboard() {
     )
   }
 
-  const board = columns ? (
-    // Four or more columns scroll sideways inside this box, never the page. Focusable so a keyboard can scroll it.
-    <section aria-label="Jobs by groomer" data-tour="board" tabIndex={0} className="relative grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
-      {lanes.map(lane)}
-    </section>
-  ) : (
-    <section aria-label="Jobs by groomer" data-tour="board" className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      {lanes.map((l) => (
-        <Fold
-          key={laneKey(l)}
-          id={`office-lane-${laneKey(l)}`}
-          person={me.id}
-          rounded="lg"
-          title={l.name}
-          level="h3"
-          summary={l.kind === 'any' ? `${l.queued.length} waiting` : l.team ? `${l.current.length} on jobs, ${l.queued.length} waiting` : <><StatusDot kind={l.kind} /> · {l.queued.length} up next</>}
-          defaultOpen={l.current.length > 0 || l.queued.some((t) => urgency(t, now).colour !== 'white')}
-        >
-          {lane(l)}
-        </Fold>
+  // Two groups under short headings (Groomers, Mechanics), each with its shared queue first. A group's columns scroll sideways
+  // inside their own row, never the page; on a phone each lane is a fold under its group's heading.
+  const board = (
+    <section aria-label="Jobs on the board" data-tour="board" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+      {laneGroups(lanes).map((g) => (
+        <div key={g.key} className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3">
+          <h2 className="font-display text-2xl font-bold">{g.title}</h2>
+          {columns ? (
+            // Focusable so a keyboard can scroll it.
+            <div role="region" aria-label={`${g.title} lanes`} tabIndex={0} className="grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
+              {g.lanes.map(lane)}
+            </div>
+          ) : (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+              {g.lanes.map((l) => (
+                <Fold
+                  key={laneKey(l)}
+                  id={`office-lane-${laneKey(l)}`}
+                  person={me.id}
+                  rounded="lg"
+                  title={l.name}
+                  level="h3"
+                  summary={l.kind === 'any' ? `${l.queued.length} waiting` : <><StatusDot kind={l.kind} /> · {l.queued.length} up next</>}
+                  defaultOpen={l.current.length > 0 || l.queued.some((t) => urgency(t, now).colour !== 'white')}
+                >
+                  {lane(l)}
+                </Fold>
+              ))}
+            </div>
+          )}
+        </div>
       ))}
     </section>
   )
@@ -388,7 +399,6 @@ export default function OfficeDashboard() {
 
         <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now, me)} now={now} yesterday={yesterday} />
 
-        <h2 className="sr-only">Jobs by groomer</h2>
         {board}
         <ServiceCars
           rows={carsNeedingService(state.cars, state.tasks)}
