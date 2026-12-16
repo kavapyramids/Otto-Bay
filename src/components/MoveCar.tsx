@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { Fragment, useEffect, useRef } from 'react'
 import { carLabel } from '../domain/cars.ts'
 import type { Car } from '../domain/types.ts'
 import type { DrawnBay, Rect } from '../lib/mapDraw.ts'
@@ -32,7 +32,13 @@ export function MoveConfirm({ question, onMove, onClose }: { question: string; o
   return (
     <Drawer labelledBy="move-title" look="popup" onClose={onClose}>
       <h3 id="move-title" data-autofocus tabIndex={-1} className="pr-12 font-display text-lg font-semibold outline-none">
-        {question}
+        {/* Each word stays whole, or a phone breaks the line inside a bay's code ("M2-" / "1?"). */}
+        {question.split(' ').map((word, i) => (
+          <Fragment key={i}>
+            {i > 0 && ' '}
+            <span className="whitespace-nowrap">{word}</span>
+          </Fragment>
+        ))}
       </h3>
       <div className="mt-4 flex flex-wrap gap-2">
         <button type="button" className={BTN_MAIN} disabled={busy} onClick={onMove}>
@@ -91,8 +97,9 @@ export function CarriedCar({ car, view, home, target, held }: CarriedCarProps) {
         <p
           data-readout
           aria-hidden
-          className={`pointer-events-none absolute z-10 -translate-x-1/2 rounded-sm px-2 py-1 text-sm font-semibold whitespace-nowrap shadow ${below ? 'mt-3' : '-mt-3 -translate-y-full'} ${taken ? 'bg-alert text-on-alert' : 'bg-ink text-surface'}`}
-          style={{ left: `clamp(5.5rem, ${left}%, calc(100% - 5.5rem))`, top: `${Math.min(Math.max(below ? ((at.y + h / 2 - view.y) / view.h) * 100 : top, 0), 100)}%` }}
+          // Kept clear of the zoom buttons on the right, which sit over it.
+          className={`pointer-events-none absolute z-10 -translate-x-1/2 rounded-sm px-2 py-1 text-sm font-semibold whitespace-nowrap shadow ${below ? 'mt-3' : '-mt-3 -translate-y-full'} ${taken ? 'bg-alert text-on-alert' : 'bg-(--lot-name) text-(--lot-slab)'}`}
+          style={{ left: `clamp(5.5rem, ${left}%, calc(100% - 8.25rem))`, top: `${Math.min(Math.max(below ? ((at.y + h / 2 - view.y) / view.h) * 100 : top, 0), 100)}%` }}
         >
           {target ? `Drop in ${bayCode(target.slot)}` : 'Drop on a free bay'}
         </p>
