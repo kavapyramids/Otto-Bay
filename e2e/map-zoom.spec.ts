@@ -140,7 +140,9 @@ test('zoomed in, a mouse drag goes past the right and bottom edges of the yard b
   const fit = await viewBoxNumbers(page)
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click()
   for (let i = 0; i < 8; i++) {
-    const at = (await svg.boundingBox())!
+    const box = (await svg.boundingBox())!
+    // On a laptop the map can run past the bottom of a short window (Phase 37): drag inside what shows.
+    const at = { ...box, height: Math.min(box.height, page.viewportSize()!.height - box.y - 8) }
     await page.mouse.move(at.x + at.width * 0.8, at.y + at.height * 0.8)
     await page.mouse.down()
     await page.mouse.move(at.x + at.width * 0.2, at.y + at.height * 0.2, { steps: 6 })
