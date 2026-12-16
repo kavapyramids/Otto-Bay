@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, findRego, lane, pickFor, sendJob, switchPerson, unfold } from './helpers.ts'
+import { openTab, findRego, lane, openEditDetails, pickFor, sendJob, switchPerson, unfold } from './helpers.ts'
 
 /** Phase 8: more than one groomer (demo store: Eyad and Charlie, Charlie has GBB616, Any groomer has GBC838). */
 
@@ -32,7 +32,7 @@ test('a job for Any groomer is taken with I\'m on it, finished, and the office s
   await expect(charlie).toContainText('GBX100')
 
   await signInAs(page, 'Charlie')
-  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('heading', { name: /^Done today/ })).toBeVisible()
 
@@ -100,7 +100,7 @@ test('a manager hides a groomer on the Staff page: refused mid-job, then their q
   await expect(page.getByRole('button', { name: /^Charlie/ })).toHaveCount(0)
 })
 
-test('a manager puts an in-progress job back in the queue, then gives it to another groomer', async ({ page }) => {
+test('a manager puts an in-progress job back in the queue, then hands it over to another groomer', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
@@ -118,8 +118,10 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
   await signInAs(page, 'Eyad')
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Start' }).click()
   await signInAs(page, 'Tracy')
-  await board(page).getByLabel('Give Groom car GBC838 to another groomer').selectOption({ label: 'Charlie' })
-  await job().getByRole('button', { name: 'Give to Charlie' }).click()
+  await job().getByRole('button', { name: 'Hand over' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Hand over: Groom car GBC838' })
+  await dialog.getByRole('radio', { name: /Charlie/ }).check()
+  await dialog.getByRole('button', { name: 'Hand over', exact: true }).click()
   await expect((await lane(page, 'Charlie')).getByRole('article', { name: 'Groom car GBC838' })).toBeVisible()
   await expect(await lane(page, 'Eyad')).toContainText('Free')
 })
@@ -129,13 +131,14 @@ test('a move and a note in the car\'s Notes both show in the car history (Phase 
   await signInAs(page, 'Eyad')
   await findRego(page, 'GBA202')
   await page.getByRole('list', { name: 'Matching cars' }).getByRole('link', { name: /GBA202/ }).click()
-  // Phase 30: the fields sit in the Edit details fold, open by default.
+  // Phase 38: the fields sit in the Edit details fold, shut until opened.
+  await openEditDetails(page.getByRole('dialog'))
   // Phase 30: the Bay is chosen on a small map of the yard, not from a drop-down.
   await page.getByRole('button', { name: 'Choose on a map' }).click()
   await page.getByRole('dialog', { name: 'Choose a bay' }).getByRole('button', { name: /, free$/ }).first().click()
   await expect(page.getByLabel('Note (optional)')).toHaveCount(0)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  const notes = page.getByRole('region', { name: 'Notes', exact: true })
+  const notes = page.getByRole('region', { name: 'Notes and photos', exact: true })
   await notes.getByRole('button', { name: 'Add a note' }).click()
   await notes.getByLabel('Note', { exact: true }).fill('Came back from the panel shop')
   await notes.getByRole('button', { name: 'Save note' }).click()
@@ -144,5 +147,5 @@ test('a move and a note in the car\'s Notes both show in the car history (Phase 
   await page.goto('/history?rego=GBA202')
   // Phase 33: a move into a different bay says where it went.
   await expect(page.getByRole('list', { name: 'Car changes' })).toContainText(/Moved to .+ by Eyad/)
-  await expect(page.getByRole('region', { name: 'Notes', exact: true })).toContainText('Came back from the panel shop')
+  await expect(page.getByRole('region', { name: 'Notes and photos', exact: true })).toContainText('Came back from the panel shop')
 })

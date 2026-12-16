@@ -20,7 +20,7 @@ const state: AppState = {
   cars: [{ rego: 'GBX123', make: 'Toyota RAV4', colour: 'White', yardId: null, slot: null, status: 'needs_groom' }],
   tasks: [],
   log: [],
-  photos: [], goneCars: [], colours: [],
+  photos: [], goneCars: [], handovers: [], colours: [],
 }
 
 function open() {

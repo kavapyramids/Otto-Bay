@@ -38,9 +38,17 @@ describe('the For list', () => {
 
 describe('giving a job on', () => {
   it("offers the job's own side only, the shared queue first, and not the person who has it", () => {
-    const groom = giveToGroup(makeTask({ assignedTo: 'eyad', team: 'groomers' }), STAFF)!
+    const groom = giveToGroup(makeTask({ assignedTo: 'eyad', team: 'groomers' }), STAFF)
     expect([groom.title, groom.choices.map((c) => c.name)]).toEqual(['Groomers', ['Any groomer', 'Charlie']])
-    const service = giveToGroup(makeTask({ assignedTo: 'kiz', team: 'service', type: 'Service' }), STAFF)!
+    const service = giveToGroup(makeTask({ assignedTo: 'kiz', team: 'service', type: 'Service' }), STAFF)
     expect([service.title, service.choices.map((c) => c.name)]).toEqual(['Mechanics', ['Any mechanic', 'Hemi', 'Priya']])
+  })
+
+  it('offers both sides for a job either can do, Anyone first (Phase 38)', () => {
+    const tank = giveToGroup(makeTask({ assignedTo: 'eyad', team: 'groomers', type: 'Fill tank' }), STAFF)
+    expect([tank.title, tank.choices.map((c) => [c.id, c.name])]).toEqual([
+      'Groomers and mechanics',
+      [[null, 'Anyone'], ['charlie', 'Charlie'], ['kiz', 'Kiz'], ['hemi', 'Hemi'], ['priya', 'Priya']],
+    ])
   })
 })

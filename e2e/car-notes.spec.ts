@@ -20,7 +20,7 @@ async function expectNoSidewaysScroll(page: Page) {
 async function openCar(page: Page, rego: string) {
   await openTab(page, 'Map')
   await page.getByRole('button', { name: new RegExp(`^${rego}`) }).first().click()
-  const notes = page.getByRole('region', { name: 'Notes', exact: true })
+  const notes = page.getByRole('region', { name: 'Notes and photos', exact: true })
   await expect(notes).toBeVisible()
   return notes
 }
@@ -43,13 +43,14 @@ test('a groomer and a sales person add notes, a manager deletes one, a groomer c
   // 1. Eyad (groomer) adds a note with a photo to a car on the Map.
   await signInAs(page, 'Eyad')
   const mine = await openCar(page, 'GBA101')
-  await expect(mine.getByText('No notes for this car.')).toBeVisible()
+  // Phase 38: the list also holds the sample jobs' notes, so what matters is that no car note is there yet.
+  await expect(mine.getByRole('listitem').filter({ hasText: 'Car note' })).toHaveCount(0)
   const form = await addNote(mine, 'Dent on rear door', true)
   await expectNoSidewaysScroll(page)
   await form.getByRole('button', { name: 'Save note' }).click()
   await expect(mine.getByRole('status').first()).toHaveText('Note saved with 1 photo.')
   await expect(mine.getByText('Dent on rear door')).toBeVisible()
-  await expect(mine.getByText(/^Eyad, /)).toBeVisible()
+  await expect(mine.getByText(/^Eyad, /).first()).toBeVisible()
   await expect(mine.getByRole('button', { name: /^Open photo 1 of 1 for note on GBA101/i })).toBeVisible()
   // A groomer has no Delete.
   await expect(mine.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
@@ -57,7 +58,7 @@ test('a groomer and a sales person add notes, a manager deletes one, a groomer c
 
   // 2. The note is in the car's history too.
   await page.getByRole('link', { name: 'History', exact: true }).click()
-  const inHistory = page.getByRole('region', { name: 'Notes', exact: true })
+  const inHistory = page.getByRole('region', { name: 'Notes and photos', exact: true })
   await expect(inHistory.getByText('Dent on rear door')).toBeVisible()
   await expect(inHistory.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
   await expectNoSidewaysScroll(page)
@@ -85,7 +86,7 @@ test('a groomer and a sales person add notes, a manager deletes one, a groomer c
 
   // 5. It is gone from the car's history as well.
   await page.getByRole('link', { name: 'History', exact: true }).click()
-  const afterDelete = page.getByRole('region', { name: 'Notes', exact: true })
+  const afterDelete = page.getByRole('region', { name: 'Notes and photos', exact: true })
   await expect(afterDelete.getByText('Scratch on bonnet')).toBeVisible()
   await expect(afterDelete.getByText('Dent on rear door')).toHaveCount(0)
   await expectNoSidewaysScroll(page)
@@ -125,9 +126,9 @@ test("searching one car and then another in History never shows the first car's 
   await page.getByRole('link', { name: 'History', exact: true }).click()
   const rego = page.getByRole('search', { name: 'Filter the history' }).getByLabel('Rego')
   await rego.fill('GBA101')
-  await expect(page.getByRole('region', { name: 'Notes', exact: true }).getByText('Dent on rear door')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Notes and photos', exact: true }).getByText('Dent on rear door')).toBeVisible()
   await rego.fill('GBA202')
   await expect(page.getByRole('region', { name: 'History of GBA202' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Notes', exact: true }).getByText('No notes for this car.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Notes and photos', exact: true }).getByRole('listitem').filter({ hasText: 'Car note' })).toHaveCount(0)
   await expect(page.getByText('Dent on rear door')).toHaveCount(0)
 })

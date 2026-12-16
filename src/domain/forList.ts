@@ -1,4 +1,4 @@
-import { jobKind } from './jobs.ts'
+import { eitherTeamType, jobKind } from './jobs.ts'
 import type { Staff, Task, TaskType } from './types.ts'
 
 /**
@@ -55,12 +55,22 @@ export function settleFor(groups: ForGroup[], forId: string | null): { pick: For
 /** The short line that says why the choice changed: "Service jobs are for mechanics, so this is now Any mechanic." */
 export const movedWords = (type: TaskType, pick: ForChoice): string => `${jobKind(type)} jobs are for ${pick.side}, so this is now ${pick.name}.`
 
+/** A job for nobody in particular, in words: "Anyone" for either team, else "Any mechanic" or "Any groomer" (Phase 38). */
+export const anyWords = (task: Pick<Task, 'team' | 'eitherTeam'>): string => (task.eitherTeam ? 'Anyone' : task.team === 'service' ? 'Any mechanic' : 'Any groomer')
+
 /**
- * Who a job in progress can be given to: its own queue's side only (releasing keeps the job's team, and the database
- * does the same), the shared queue first, then the other active people there. Null when nobody else is on that side.
+ * Who a started job can be handed over or put back to (Phase 38, as hand_over and release_task): the shared queue first
+ * (id null or ANY_MECHANIC, both saved as null), then the other active people. A Groom job goes to groomers, a Service
+ * job to mechanics, Move car, Fill tank and Other to either; a retired job type keeps to its own queue.
  */
-export function giveToGroup(task: Task, staff: Staff[]): ForGroup | null {
-  const side: Side = task.team === 'service' ? 'mechanics' : 'groomers'
-  const group = forGroups(side === 'mechanics' ? 'Service' : 'Groom car', staff)[0]
+export function giveToGroup(task: Task, staff: Staff[]): ForGroup {
+  const own = forGroups(task.team === 'service' ? 'Service' : 'Groom car', staff)[0]
+  const group: ForGroup = eitherTeamType(task.type)
+    ? {
+        side: own.side,
+        title: 'Groomers and mechanics',
+        choices: [{ id: null, side: own.side, name: 'Anyone', person: null }, ...forGroups(task.type, staff).flatMap((g) => g.choices.filter((c) => c.person))],
+      }
+    : own
   return { ...group, choices: group.choices.filter((c) => c.person === null || c.id !== task.assignedTo) }
 }

@@ -1,17 +1,24 @@
 import { tableStatus } from '../domain/carsTable.ts'
 import type { CarColumn } from '../domain/carsTable.ts'
 import { BODY_TYPE_LABEL } from '../domain/bodyType.ts'
+import { latestWords, type CarLatest } from '../domain/carNotes.ts'
 import { changedText, notesParts, whereText } from '../domain/carsPage.ts'
 import type { Car, Slot, Task, Yard } from '../domain/types.ts'
+import { AlreadyGroomedButton } from './AlreadyGroomed.tsx'
+import { PhotoCell } from './CarPhotos.tsx'
 import { CarPlate, ColourName, FlagTag } from './CarPlate.tsx'
 import { StatusTag } from './CarStatus.tsx'
 
-/** What every cell needs besides the car: the jobs (Being groomed), the yards and bays (Where) and the car's newest note. */
+/** What every cell needs besides the car: the jobs (Being groomed), the yards and bays (Where), the car's newest note and photo, and what a tap on its photo or Already groomed does. */
 export interface CellData {
   tasks: Task[]
   yards: Yard[]
   slots: Slot[]
-  note: string | undefined
+  latest: CarLatest | undefined
+  /** Already groomed is offered on this car (managers, a car that still needs its groom). */
+  offerGroomed: boolean
+  onPhotos: (from: HTMLElement) => void
+  onGroomed: (from: HTMLElement) => void
 }
 
 const BLANK = (
@@ -23,9 +30,10 @@ const BLANK = (
   </>
 )
 
-/** The Notes column: the Sold or Unavailable tags, the sold line and the newest note, each on one line. `wrap` lets the lines run on (phone cards). */
-function NotesCell({ car, note, wrap }: { car: Car; note: string | undefined; wrap: boolean }) {
-  const p = notesParts(car, note)
+/** The Notes column: the Sold or Unavailable tags, the sold line and the newest note of any kind with where it came from, each on one line. `wrap` lets the lines run on (phone cards). */
+function NotesCell({ car, latest, wrap }: { car: Car; latest: CarLatest | undefined; wrap: boolean }) {
+  const p = notesParts(car, latest?.body ?? undefined)
+  const from = p.note && latest ? latestWords(latest) : null
   if (!p.tags.length && !p.soldLine && !p.note) return BLANK
   const line = `text-[13px] text-ink-muted ${wrap ? '' : 'max-w-[170px] truncate'}`
   return (
@@ -43,6 +51,7 @@ function NotesCell({ car, note, wrap }: { car: Car; note: string | undefined; wr
           {p.note}
         </span>
       )}
+      {from && <span className={line}>{from}</span>}
     </span>
   )
 }
@@ -63,9 +72,16 @@ export function CarCell({ car, column, data, wrap = false }: { car: Car; column:
     case 'body':
       return car.bodyType ? <>{BODY_TYPE_LABEL[car.bodyType]}</> : BLANK
     case 'status':
-      return <StatusTag status={tableStatus(car, data.tasks)} />
+      return (
+        <span className="grid justify-items-start gap-1">
+          <StatusTag status={tableStatus(car, data.tasks)} />
+          {data.offerGroomed && <AlreadyGroomedButton car={car} onAsk={data.onGroomed} />}
+        </span>
+      )
     case 'notes':
-      return <NotesCell car={car} note={data.note} wrap={wrap} />
+      return <NotesCell car={car} latest={data.latest} wrap={wrap} />
+    case 'photo':
+      return <PhotoCell car={car} latest={data.latest} onOpen={data.onPhotos} />
     case 'where':
       return <>{whereText(car, data.yards, data.slots)}</>
     case 'changed':

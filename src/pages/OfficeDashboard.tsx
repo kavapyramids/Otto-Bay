@@ -6,6 +6,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { useSearchParams } from 'react-router'
 import ActivityFeed from '../components/ActivityFeed.tsx'
 import BoardLane from '../components/BoardLane.tsx'
+import HandOverDialog from '../components/HandOverDialog.tsx'
 import Drawer from '../components/Drawer.tsx'
 import Fold from '../components/Fold.tsx'
 import JobDetails, { JOB_POPUP_TITLE } from '../components/JobDetails.tsx'
@@ -19,7 +20,7 @@ import type { TaskDraft } from '../data/store.ts'
 import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
 import { carsNeedingService } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canHandOver, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import { buildReport, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
@@ -61,6 +62,8 @@ export default function OfficeDashboard() {
   const [panel, setPanel] = useState<string | null>(null)
   // The job pop-up a tap on a card opens: that job's id, or closed.
   const [details, setDetails] = useState<string | null>(null)
+  // The started job a manager is handing over (Can't finish for someone else), by id.
+  const [handingId, setHandingId] = useState<string | null>(null)
   // A new ?rego= (also while already on this page) opens the panel filled in.
   const [seenRego, setSeenRego] = useState<string | undefined>()
   if (prefill !== seenRego) {
@@ -114,7 +117,6 @@ export default function OfficeDashboard() {
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
   const flaggedToday = flagged.some((t) => Date.parse(t.finishedAt!) >= yardMidnight(now).getTime())
-  const workerOf = (t: Task) => (t.team === 'service' ? 'mechanic' : 'groomer')
   const nameOf = (id: string | null) => staffName(state.staff, id, 'Any groomer', me)
   const clock = (iso: string) => format(new TZDate(iso, YARD_TZ), 'h:mm aaa')
 
@@ -184,7 +186,7 @@ export default function OfficeDashboard() {
 
   const jobName = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
 
-  // Cancel, Put back and Give to another groomer each ask first (the same inline question as Turn off on the Staff page).
+  // Cancel and Put back each ask first (the same inline question as Turn off on the Staff page).
   const [asking, setAsking] = useState<{ id: string; text: string; yes: string; danger?: boolean; inPopup?: boolean; go: () => Promise<unknown> } | null>(null)
   const askBox = (t: Task, inPopup = false) =>
     asking?.id === t.id && !!asking.inPopup === inPopup && (
@@ -230,7 +232,7 @@ export default function OfficeDashboard() {
     }
   }
 
-  // Tracy and RJ can put a job left in progress back, to the same groomer or another (or Any groomer). Cancel job is in the pop-up.
+  // Tracy and RJ can put a job left in progress back in the same queue, or hand it over to someone. Cancel job is in the pop-up.
   const release = (t: Task, to: string | null, message: string) => doAndSay((store) => store.releaseTask(me.id, t.id, to), message, t.id)
   const currentActions = (t: Task) =>
     canRelease(me) &&
@@ -238,6 +240,11 @@ export default function OfficeDashboard() {
       <>
         {canRelease(me) && (
           <>
+            {canHandOver(me, t) && (
+              <button type="button" className={BTN_44} onClick={() => (clearError(), setHandingId(t.id))}>
+                Hand over<span className="sr-only"> {jobName(t)}</span>
+              </button>
+            )}
             <button
               type="button"
               className={BTN_44}
@@ -245,35 +252,6 @@ export default function OfficeDashboard() {
             >
               Put back in queue
             </button>
-            {/* The job stays in its queue: a mechanics' job goes to another mechanic or Any mechanic (owner, 16 Dec 2026). */}
-            <select
-              aria-label={`Give ${jobName(t)} to another ${workerOf(t)}`}
-              value=""
-              onChange={(e) => {
-                const to = e.target.value === 'any' ? null : e.target.value
-                const toName = to ? nameOf(to) : `Any ${workerOf(t)}`
-                setAsking({ id: t.id, text: `Give ${jobName(t)} to ${toName}?`, yes: `Give to ${toName}`, go: () => release(t, to, `Gave ${jobName(t)} to ${toName}.`) })
-              }}
-              className="min-h-11 w-auto max-w-full"
-            >
-              <option value="" disabled>
-                Give to another {workerOf(t)}
-              </option>
-              {(() => {
-                const group = giveToGroup(t, state.staff)
-                return (
-                  group && (
-                    <optgroup label={group.title}>
-                      {group.choices.map((c) => (
-                        <option key={c.id ?? 'any'} value={c.person ? c.id! : 'any'}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )
-                )
-              })()}
-            </select>
           </>
         )}
       </>
@@ -323,6 +301,15 @@ export default function OfficeDashboard() {
       </>
     )
   }
+  const handing = state.tasks.find((t) => t.id === handingId && canHandOver(me, t))
+  async function handOver(to: string | null, note: string | null) {
+    if (!handing) return
+    const t = handing
+    if (!(await act((store) => store.handOverTask(me.id, t.id, to, note)))) return
+    setHandingId(null)
+    say(`Handed over ${jobName(t)} to ${to ? nameOf(to) : giveToGroup(t, state.staff).choices[0].name}.`)
+    focusJob(null)
+  }
   const shown = details ? state.tasks.find((t) => t.id === details) : undefined
 
   const lane = (l: (typeof lanes)[number]) => {
@@ -339,7 +326,12 @@ export default function OfficeDashboard() {
             {currentActions(t) || null}
           </TaskCard>
         )}
-        renderQueued={(t) => <TaskCard task={t} hideFor heading="h4" onOpen={openDetails(t)} />}
+        renderQueued={(t) => (
+          // A paused job is still its person's and under way: the same buttons as the one on the go.
+          <TaskCard task={t} hideFor heading="h4" onOpen={openDetails(t)}>
+            {(t.pausedAt && currentActions(t)) || null}
+          </TaskCard>
+        )}
       />
     )
   }
@@ -456,6 +448,8 @@ export default function OfficeDashboard() {
           )}
         </Drawer>
       )}
+
+      {handing && <HandOverDialog task={handing} heading="Hand over" title={jobName(handing)} staff={state.staff} tasks={state.tasks} error={error} busy={busy} onDone={(to, note) => void handOver(to, note)} onClose={() => setHandingId(null)} />}
 
       {(panel === 'new' && canSend) || editing ? (
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>

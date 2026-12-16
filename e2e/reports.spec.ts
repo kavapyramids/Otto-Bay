@@ -48,14 +48,15 @@ test('Tracy sees the week by default, switches to 30 days (remembered), and narr
   await expectNoSidewaysScroll(page)
 })
 
-test("a flagged job's rego opens the car on the map", async ({ page }) => {
+test("a flagged job's rego opens the car's panel over Reports", async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'RJ')
   await page.goto('/reports')
   const flags = page.getByRole('list', { name: 'Flagged jobs' })
   await expect(flags).toContainText('Car not where the map says')
-  await flags.getByRole('link', { name: 'GBB404' }).click()
-  await expect(page).toHaveURL(/\/yards\?car=GBB404$/)
+  await flags.getByRole('button', { name: 'GBB404' }).click()
+  await expect(page.getByRole('dialog', { name: /^GBB404/ })).toBeVisible()
+  await expect(page).toHaveURL(/\/reports$/)
 })
 
 test('sales staff are sent back to Office', async ({ page }) => {

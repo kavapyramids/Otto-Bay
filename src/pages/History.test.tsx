@@ -31,7 +31,7 @@ const row = (n: number): HistoryRow => ({
 })
 
 function setup(who: string, store: Partial<DataStore>, cars = false, url = '/history', staff = STAFF, log: LogEntry[] = []) {
-  const state: AppState = { staff, yards: [], sections: [], slots: [], cars: cars ? CARS : [], tasks: [], log, photos: [], blocks: [], goneCars: [], colours: [] }
+  const state: AppState = { staff, yards: [], sections: [], slots: [], cars: cars ? CARS : [], tasks: [], log, photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
   const full = { load: async () => state, subscribe: () => () => {}, ...store } as unknown as DataStore
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store: full, auth }

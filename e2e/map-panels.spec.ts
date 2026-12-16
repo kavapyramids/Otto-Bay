@@ -124,3 +124,10 @@ test('at 375 wide nothing scrolls sideways and the buttons are 44px tall', async
   expect(clear.width).toBeGreaterThanOrEqual(43.5)
   expect(clear.height).toBeGreaterThanOrEqual(43.5)
 })
+
+test('the yard tab row has no vertical overflow, so no stray scroll arrows show beside the tabs', async ({ page }) => {
+  await openMap(page)
+  const row = page.getByRole('group', { name: 'Pick a yard' })
+  await expect(row).toBeVisible()
+  expect(await row.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+})

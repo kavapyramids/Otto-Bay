@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { closePopup, openTab, switchPerson } from './helpers.ts'
+import { closePopup, openEditDetails, openTab, switchPerson } from './helpers.ts'
 
 /** Phase 35: the car form (Add a car, Edit details) and the car's Map pop-up. */
 
@@ -64,6 +64,7 @@ test('Rosie adds a stock car, then registers it with its rego', async ({ page })
   await popup.getByRole('button', { name: 'Add car' }).click()
   const car = page.getByRole('dialog', { name: /^Stock 60001, / })
   await expect(car).toBeVisible()
+  await openEditDetails(car)
   await car.getByRole('switch', { name: 'Registered' }).check()
   await car.getByLabel('Rego').fill('ZZ202')
   await expect(car.getByLabel('Stock number')).toHaveValue('60001')
@@ -98,8 +99,12 @@ test('sales set and clear Sold on a car; a groomer cannot', async ({ page }) => 
   await openMap(page, 'Rosie')
   await openCar(page, /^GBA202, /)
   const popup = page.getByRole('dialog', { name: /^GBA202, / })
+  await openEditDetails(popup)
   const sold = popup.getByRole('switch', { name: 'Sold' })
-  await sold.check()
+  // Phase 38: Sold asks about the final Groom job first; the car is sold when that is answered.
+  await sold.click()
+  await page.getByRole('dialog', { name: 'Mark as sold' }).getByRole('button', { name: 'Mark as sold' }).click()
+  await expect(page.getByRole('dialog', { name: 'Mark as sold' })).toHaveCount(0)
   await expect(popup.getByText('Sold', { exact: true }).first()).toBeVisible()
   await expect(sold).toBeChecked()
   await sold.uncheck()
@@ -110,6 +115,7 @@ test('sales set and clear Sold on a car; a groomer cannot', async ({ page }) => 
   await openTab(page, 'Map')
   await openCar(page, /^GBA202, /)
   const groomerPopup = page.getByRole('dialog', { name: /^GBA202, / })
+  await openEditDetails(groomerPopup)
   await expect(groomerPopup.getByRole('switch', { name: 'Sold' })).toBeDisabled()
   await expect(groomerPopup.getByText('Only sales and managers can change Sold or Unavailable.')).toBeVisible()
   await expect(groomerPopup.getByRole('link', { name: 'Send a job' })).toHaveCount(0)

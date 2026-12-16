@@ -22,7 +22,7 @@ let elsewhere: (next: (s: AppState) => AppState) => void
 async function setup(who: string, at = '/yards/edit?yard=moorhouse', reload?: (saved: YardLayout, state: AppState) => AppState) {
   save.mockReset()
   let changed = () => {}
-  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
   const store = { load: async () => state, subscribe: (cb: () => void) => ((changed = cb), () => {}), saveYardLayout: async (id: string, layout: YardLayout) => (save(id, layout), reload ? reload(layout, state) : state) } as unknown as DataStore
   elsewhere = (next) => ((state = next(state)), changed())
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
@@ -321,6 +321,47 @@ describe('YardEditor (Phase 25)', () => {
       expect(await screen.findByRole('button', { name: /^Workshop/ })).toBeTruthy()
       expect(screen.queryByText(WARNING)).toBeNull()
       expect(saveButton().disabled).toBe(true)
+    })
+
+    // Someone saved after this screen opened: the yard is at version 2 now, and what this screen opened was version 0.
+    const theirSave = (s: AppState): AppState => ({ ...theirBlock(s), yards: s.yards.map((y) => (y.id === 'moorhouse' ? { ...y, version: 2 } : y)) })
+
+    it('saves with the version it opened, so a save made after that is refused, not written over', async () => {
+      const user = userEvent.setup()
+      await setup('tracy')
+      await user.click(middle())
+      await moreRows(user)
+      elsewhere(theirSave)
+      await screen.findByText(WARNING)
+      await user.click(saveButton())
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect((save.mock.calls[0][1] as YardLayout).version).toBe(YARDS.find((y) => y.id === 'moorhouse')?.version)
+    })
+
+    it('says what each choice does, and Save mine anyway sends the version it now sees', async () => {
+      const user = userEvent.setup()
+      await setup('tracy')
+      await user.click(middle())
+      await moreRows(user)
+      elsewhere(theirSave)
+      const warning = await screen.findByRole('alert')
+      expect(within(warning).getByText(/Look again drops your changes and shows theirs/)).toBeTruthy()
+      await user.click(within(warning).getByRole('button', { name: 'Save mine anyway' }))
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect((save.mock.calls[0][1] as YardLayout).version).toBe(2)
+    })
+
+    it('Look again keeps nothing of mine and takes their layout', async () => {
+      const user = userEvent.setup()
+      await setup('tracy')
+      await user.click(middle())
+      await moreRows(user)
+      elsewhere(theirSave)
+      await user.click(await screen.findByRole('button', { name: 'Look again' }))
+      expect(await screen.findByRole('button', { name: /^Workshop/ })).toBeTruthy()
+      expect(screen.queryByText(WARNING)).toBeNull()
+      expect(saveButton().disabled).toBe(true)
+      expect(save).not.toHaveBeenCalled()
     })
   })
 

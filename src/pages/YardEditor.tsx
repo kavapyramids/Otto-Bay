@@ -71,11 +71,12 @@ function readoutFor(drag: Drag | null, shown: YardLayout): string | null {
 }
 
 function LayoutEditor({ yardId }: { yardId: string }) {
-  const { state, act, busy } = useApp()
+  const { state, act, busy, clearError } = useApp()
   const me = useMe()
   const navigate = useNavigate()
-  // ponytail: a save from another device while editing is warned about (stale, below), not merged. Two saves in the same moment still
-  // go to the last one; closing that needs a version check in save_yard_layout.
+  // A save from another device while editing is warned about (stale, below), not merged. Every save carries the version this screen
+  // opened (Phase 38), so one it hasn't seen yet is refused, never written over; the reload then shows the same warning, with
+  // Look again (take theirs) and Save mine anyway (replace theirs on purpose).
   // Settled (Phase 28): stored exactly where the map draws it, so the editor can draw it as stored and a drop stays where it lands.
   const [draft, setDraft] = useState<YardLayout>(() => settle(layoutOf(state, yardId)))
   const [past, setPast] = useState<YardLayout[]>([])
@@ -185,16 +186,26 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     setPickedBay(bay)
     setNotice(null)
   }
-  async function save() {
+  async function save(replaceTheirs = false) {
     // Settled again, so the editor then shows what the map shows. Set first, so the saved layout never flashes up as a change.
     const before = draft
     const settled = settle(draft)
     setDraft(settled)
     setFitTo(null)
-    if (await act((store) => store.saveYardLayout(me.id, settled))) {
+    if (await act((store) => store.saveYardLayout(me.id, { ...settled, version: replaceTheirs ? saved.version : (base ?? saved).version }))) {
       setBase(null)
       setNotice({ text: 'Saved. The map is updated for everyone.' })
     } else setDraft(before)
+  }
+  /** Look again: drop my unsaved changes and take the layout someone else saved. */
+  function lookAgain() {
+    clearError()
+    setBase(saved)
+    setDraft(saved)
+    setPast([])
+    setFitTo(null)
+    setNotice(null)
+    if ((selected && !thingIn(saved, selected)) || (pickedBay && !saved.slots.some((b) => b.code === pickedBay))) pick(null)
   }
   /** A move or a resize: kept (one undo step) and said, or refused in the notice with the section or block left where it was. */
   const keep = (edit: Edit | null, id: string) => {
@@ -345,9 +356,18 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           {!readout && (stale || problem || notice) && (
             <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-center gap-2">
               {stale && (
-                <p role="alert" className="pointer-events-auto max-w-lg rounded-md border border-alert bg-surface px-3 py-2 font-semibold text-alert">
-                  Someone else saved this yard while you were editing. Save replaces their changes. To keep theirs, close without saving.
-                </p>
+                <div role="alert" className="pointer-events-auto grid max-w-lg gap-2 rounded-md border border-alert bg-surface px-3 py-2">
+                  <p className="font-semibold text-alert">Someone else saved this yard while you were editing. Your changes are not saved yet.</p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" className={BTN} onClick={lookAgain} disabled={busy}>
+                      Look again
+                    </button>
+                    <button type="button" className={BTN} onClick={() => void save(true)} disabled={busy || problem !== null}>
+                      Save mine anyway
+                    </button>
+                  </div>
+                  <p className="text-sm text-ink-muted">Look again drops your changes and shows theirs. Save mine anyway replaces theirs with yours.</p>
+                </div>
               )}
               {(problem || notice) && (
                 <p

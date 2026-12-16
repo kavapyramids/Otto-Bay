@@ -209,7 +209,9 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
   const headingId = editing ? `edit-${editing.id}-heading` : 'new-task-heading'
   const car = cars.find((c) => c.rego === tidyRego(rego))
   const setJobPart = (part: Partial<JobState>) => setJob((j) => ({ ...j, ...part }))
-  const entered = (): Entered => ({ job, rego, details, priority, day, kind, time, forId: picked.id, mechanics: picked.side === 'mechanics' })
+  // A paused job keeps who it is for, its team and its day (editTask refuses all three); Hand over is how it changes hands.
+  const locked = !!editing?.pausedAt
+  const entered = (): Entered => ({ job, rego, details, priority, day, kind, time, forId: locked ? editing.assignedTo : picked.id, mechanics: locked ? editing.team === 'service' : picked.side === 'mechanics' })
 
   function pickType(t: TaskType) {
     const { pick, moved } = settleFor(forGroups(t, staff), forId)
@@ -236,7 +238,8 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
         {editing ? 'Change this job' : 'Send a job'}
       </h2>
       <div className="grid gap-4">
-        <fieldset role="radiogroup" className="grid gap-3">
+        {locked && <p className="text-sm text-ink-muted">This job is paused, so who it is for and its day are fixed. To give it to someone else, use Hand over on the board.</p>}
+        <fieldset role="radiogroup" disabled={locked} className="grid gap-3">
           <legend className="label mb-1">For</legend>
           {groups.map((g) => (
             <div key={g.side} className="grid gap-1.5">
@@ -255,7 +258,7 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
           <span className="label">Job</span>
           <JobTypeButtons value={type} onPick={pickType} only={editing !== undefined} />
         </div>
-        <CarField id="car" label="Car" value={rego} onChange={setRego} cars={cars} yards={yards} autoFocus={editing !== undefined} readOnly={editing !== undefined && (type === 'Groom car' || type === 'Service')} unlisted={type === 'Move car' ? '' : 'It can still be sent, and no status will change.'} />
+        <CarField id="car" label="Car" value={rego} onChange={setRego} cars={cars} yards={yards} tasks={tasks} autoFocus={editing !== undefined} readOnly={editing !== undefined && (type === 'Groom car' || type === 'Service')} unlisted={type === 'Move car' ? '' : 'It can still be sent, and no status will change.'} />
         {(car || type !== 'Move car') && <EffectLine text={sendEffect(type, car)} />}
         {type === 'Groom car' && (
           <div className="grid gap-2">
@@ -283,7 +286,7 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
             )}
           </label>
         )}
-        {type === 'Move car' && <MoveCarFields id="move" state={job.move} onChange={(move) => setJobPart({ move })} car={car} cars={cars} yards={yards} />}
+        {type === 'Move car' && <MoveCarFields id="move" state={job.move} onChange={(move) => setJobPart({ move })} car={car} cars={cars} yards={yards} tasks={tasks} />}
         <div className="grid gap-1">
           <span className="label">Priority</span>
           <PriorityButtons label="Priority" value={priority || 'medium'} onPick={setPriority} />
@@ -298,6 +301,7 @@ function TaskFormBody({ askFor, staff, tasks, cars, yards = [], onSubmit, editin
               min={editing?.scheduledFor && editing.scheduledFor < today ? editing.scheduledFor : today}
               max={last}
               onChange={(e) => setDay(e.target.value)}
+              disabled={locked}
               aria-describedby={`${headingId}-day-note`}
               aria-invalid={problem ? true : undefined}
               className="min-w-0 max-w-full font-mono"

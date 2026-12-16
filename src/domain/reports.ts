@@ -2,7 +2,7 @@ import { format, subDays } from 'date-fns'
 import { inYard, lateMinutes, yardAt, yardHour, yardMidnight, DAY_FIRST_HOUR, DAY_LAST_HOUR } from '../lib/time.ts'
 import { isAdmin, isWorker, staffName } from './permissions.ts'
 import { doneToday, isLive } from './queue.ts'
-import type { Priority, Staff, Task } from './types.ts'
+import type { Handover, Priority, Staff, Task } from './types.ts'
 
 /** The managers' Reports page (Phase 4, rebuilt in Phase 32). Pure, so demo and live data give the same numbers. */
 
@@ -116,6 +116,9 @@ export interface PersonRow {
   onTime: number
   onTimeOf: number
   flagged: number
+  /** Phase 38: jobs they started and handed over in the range, and the whole minutes they spent on them (the clock runs while paused). */
+  handedOver: number
+  handedOverMin: number
 }
 
 export interface Report {
@@ -153,6 +156,9 @@ export interface Report {
   priority: Record<Priority, number>
   late: number
   flagged: number
+  /** Started and handed over in the range, by everyone shown: how many, and the whole minutes spent (handedOverWords). */
+  handedOver: number
+  handedOverMin: number
   /** Flagged jobs in the range, newest first. */
   flags: Task[]
 }
@@ -169,12 +175,15 @@ const dayKey = (d: Date | string) => format(new Date(d), 'yyyy-MM-dd', inYard)
  * Everything on the Reports page. `groomerId` narrows it to one groomer (null: everyone); `viewer` is who is looking,
  * for names (staffName: the admin is Office to staff).
  */
-export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, now: Date, groomerId: string | null = null, viewer?: Staff | null): Report {
+export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, now: Date, groomerId: string | null = null, viewer?: Staff | null, handovers: Handover[] = []): Report {
   const days = RANGE_DAYS[range]
   const before = BEFORE[range]
   const prevNow = subDays(now, days, inYard)
   const mine = groomerId ? tasks.filter((t) => t.assignedTo === groomerId) : tasks
   const done = doneSince(mine, rangeStart(range, now).getTime())
+  const since = rangeStart(range, now).getTime()
+  const handed = handovers.filter((h) => Date.parse(h.at) >= since && (!groomerId || h.fromId === groomerId))
+  const spent = (list: Handover[]) => ({ handedOver: list.length, handedOverMin: Math.round(list.reduce((sum, h) => sum + minutes(h.startedAt, h.at), 0)) })
   const prev = doneSince(mine, rangeStart(range, prevNow).getTime(), prevNow.getTime())
 
   // Colour slots follow the groomer, not their rank, so the filter never repaints anyone.
@@ -227,7 +236,7 @@ export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, n
   for (const t of done) priority[t.priority ?? 'medium']++
 
   // Every active groomer is listed (even with no jobs), then anyone else with jobs here; never the admin (Phase 13).
-  const others = [...new Set(done.map((t) => t.assignedTo))].filter((id): id is string => !!id && !groomers.some((s) => s.id === id) && !staff.some((s) => s.id === id && isAdmin(s)))
+  const others = [...new Set([...done.map((t) => t.assignedTo), ...handed.map((h) => h.fromId)])].filter((id): id is string => !!id && !groomers.some((s) => s.id === id) && !staff.some((s) => s.id === id && isAdmin(s)))
   const rows = [...shown.map((s) => s.id), ...others].map((id): PersonRow => {
     const theirs = done.filter((t) => t.assignedTo === id)
     const role = staff.find((s) => s.id === id)?.role
@@ -242,6 +251,7 @@ export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, n
       onTime: onTimeCount(theirs),
       onTimeOf: withDoneBy(theirs).length,
       flagged: theirs.filter((t) => t.flagged).length,
+      ...spent(handed.filter((h) => h.fromId === id)),
     }
   })
 
@@ -278,9 +288,14 @@ export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, n
     priority,
     late: done.filter((t) => lateMinutes(t.doneBy, t.finishedAt!) !== null).length,
     flagged: done.filter((t) => t.flagged).length,
+    ...spent(handed),
     flags: done.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!)),
   }
 }
+
+/** "2 started and handed over, 48 min spent", or "None started and handed over" (Phase 38). */
+export const handedOverWords = ({ handedOver, handedOverMin }: Pick<PersonRow, 'handedOver' | 'handedOverMin'>): string =>
+  handedOver ? `${handedOver} started and handed over, ${handedOverMin} min spent` : 'None started and handed over'
 
 /** "Yesterday by this time", "The 7 days before": the period before at the start of a sentence. */
 export const beforeWords = (r: Pick<Report, 'before'>): string => cap(r.before)
@@ -298,6 +313,8 @@ export interface JobRow {
   startedAt: string | null
   finishedAt: string | null
   status: JobStatus
+  /** Waiting but already started and put down for another job (Phase 38): still status "waiting", worded "paused". */
+  paused: boolean
   /** Whole minutes after Done by, for a done job that finished late. */
   lateMin: number | null
 }
@@ -305,6 +322,8 @@ export interface JobRow {
 export interface TodaySummary {
   done: number
   onTheGo: number
+  /** Started and put down for another job; not counted in `waiting`. */
+  paused: number
   waiting: number
   avgWaitMin: number | null
   avgJobMin: number | null
@@ -332,6 +351,7 @@ export function todayJobs(tasks: Task[], staff: Staff[], now: Date, viewer?: Sta
         startedAt: t.startedAt,
         finishedAt: t.finishedAt,
         status: JOB_STATUS[t.status]!,
+        paused: t.status === 'queued' && !!t.pausedAt,
         lateMin: t.status === 'done' ? lateMinutes(t.doneBy, t.finishedAt!) : null,
       }
     })
@@ -343,8 +363,8 @@ export function jobStats(done: Task[]): { jobsDone: number; avgJobMin: number | 
 }
 
 /** The Office ring (Phase 32): jobs done out of today's total (done, on the go and waiting), and the whole percent done (null with no jobs). */
-export function todayRing({ done, onTheGo, waiting }: Pick<TodaySummary, 'done' | 'onTheGo' | 'waiting'>): { done: number; total: number; percent: number | null } {
-  const total = done + onTheGo + waiting
+export function todayRing({ done, onTheGo, paused = 0, waiting }: Pick<TodaySummary, 'done' | 'onTheGo' | 'waiting'> & { paused?: number }): { done: number; total: number; percent: number | null } {
+  const total = done + onTheGo + paused + waiting
   return { done, total, percent: share(done, total) }
 }
 
@@ -357,7 +377,8 @@ export function todaySummary(tasks: Task[], staff: Staff[], now: Date): TodaySum
   return {
     done: done.length,
     onTheGo: rows.filter((r) => r.status === 'on_the_go').length,
-    waiting: rows.filter((r) => r.status === 'waiting').length,
+    paused: rows.filter((r) => r.paused).length,
+    waiting: rows.filter((r) => r.status === 'waiting' && !r.paused).length,
     avgWaitMin: average(timed.map((t) => minutes(askedAt(t), t.startedAt!))),
     avgJobMin: average(timed.map(jobMin)),
     onTime: withDoneBy.filter((t) => lateMinutes(t.doneBy, t.finishedAt!) === null).length,

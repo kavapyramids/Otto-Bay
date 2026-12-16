@@ -1,8 +1,9 @@
 import { isBodyType } from '../domain/bodyType.ts'
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { BlockKind, Car, CarStatus, Colour, Fuel, JobTeam, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard, YardBlock } from '../domain/types.ts'
+import type { BlockKind, Car, CarStatus, Colour, Fuel, Handover, JobTeam, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard, YardBlock } from '../domain/types.ts'
 import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
+import type { CarLatest, CarPanelNote, PanelSource } from '../domain/carNotes.ts'
 import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { Database } from './database.types.ts'
 import type { CarDraft, LogEntry, Place, TaskDraft } from './store.ts'
@@ -23,7 +24,7 @@ type NewFinishArgs = Extract<Args<'finish_task'>, { p_slot: unknown }>
 
 export const toStaff = (r: Row<'staff'>): Staff => ({ id: r.id, name: r.name, role: r.role, rank: r.rank, shiftStatus: r.shift_status, active: r.active, team: r.team })
 
-export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name'>): Yard => ({ id: r.id, name: r.name })
+export const toYard = (r: Pick<Row<'yards'>, 'id' | 'name' | 'layout_version'>): Yard => ({ id: r.id, name: r.name, version: r.layout_version })
 
 export const toSlot = (r: Row<'slots'>): Slot => ({
   yardId: r.yard_id,
@@ -33,6 +34,16 @@ export const toSlot = (r: Row<'slots'>): Slot => ({
   vertical: r.vertical,
   sectionId: r.section_id,
   ...(r.name ? { name: r.name } : {}),
+})
+
+export const toHandover = (r: Row<'task_handovers'>): Handover => ({
+  taskId: r.task_id,
+  byId: r.by_id,
+  fromId: r.from_id,
+  toId: r.to_id,
+  startedAt: r.started_at,
+  at: r.at,
+  note: r.note,
 })
 
 export const toPhoto = (r: Row<'task_photos'>): TaskPhoto => ({ taskId: r.task_id, path: r.path, uploadedBy: r.uploaded_by, uploadedAt: r.uploaded_at })
@@ -89,8 +100,8 @@ export const toBlock = (r: Row<'yard_blocks'>): YardBlock => ({
   ...(r.name ? { name: r.name } : {}),
 })
 
-// save_yard_layout has two overloads: 4 arguments for tabs on an older app (they leave the blocks alone), and Phase 37's 5.
-type SaveLayoutArgs = Extract<Args<'save_yard_layout'>, { p_blocks: unknown }>
+// save_yard_layout has three overloads: 4 and 5 arguments for tabs on an older app, and Phase 38's 6 with the version seen.
+type SaveLayoutArgs = Extract<Args<'save_yard_layout'>, { p_version: unknown }>
 
 /** The yard id comes from the layout, never from a row, so a save can only touch that yard (the function checks too). */
 export function saveYardLayoutArgs(layout: YardLayout): SaveLayoutArgs {
@@ -100,6 +111,8 @@ export function saveYardLayoutArgs(layout: YardLayout): SaveLayoutArgs {
     p_sections: layout.sections.map((s) => ({ id: s.id, name: s.name, prefix: s.prefix, row_count: s.rows, bays_per_row: s.bays, facing: s.facing, x: s.x, y: s.y })),
     p_slots: layout.slots.map((s) => ({ code: s.code, x: s.x, y: s.y, vertical: s.vertical, section_id: s.sectionId, name: s.name ?? null })),
     p_blocks: layout.blocks.map((b) => ({ id: b.id, kind: b.kind, name: b.name ?? null, x: b.x, y: b.y, w: b.w, h: b.h })),
+    // Null replaces whatever is there (the generated type has no null, hence the cast).
+    p_version: (layout.version ?? null) as number,
   }
 }
 
@@ -121,9 +134,37 @@ export const toCar = (r: Row<'cars'>): Car => ({
   pickedUpAt: r.picked_up_at,
   changedAt: r.changed_at,
   awayNote: r.away_note ?? null,
+  soldFrom: (r.sold_from ?? null) as CarStatus | null,
 })
 
 export const toColour = (r: Pick<Row<'colours'>, 'name' | 'paint'>): Colour => ({ name: r.name, paint: r.paint })
+
+type Returns<F extends keyof Database['public']['Functions']> = Database['public']['Functions'][F]['Returns'] extends (infer R)[] ? R : never
+
+export const toPanelNote = (r: Returns<'car_panel_notes'>): CarPanelNote => ({
+  source: r.source as PanelSource,
+  id: r.id,
+  jobId: r.job_id,
+  jobType: r.job_type as TaskType | null,
+  body: r.body,
+  authorName: r.author_name,
+  mine: r.mine,
+  at: new Date(r.at).toISOString(),
+  photoPaths: r.photo_paths,
+  photoAddedBy: r.photo_added_by,
+})
+
+export const toCarLatest = (r: Returns<'car_panel_latest'>): CarLatest => ({
+  rego: r.rego,
+  source: r.source as PanelSource | null,
+  jobType: r.job_type as TaskType | null,
+  body: r.body,
+  authorName: r.author_name,
+  at: r.at && new Date(r.at).toISOString(),
+  photoPath: r.photo_path,
+  photoBucket: r.photo_bucket,
+  photoCount: r.photo_count,
+})
 
 /** The database keeps 'Move to main yard' in its job type list but no row has it (20261202000000_two_yards.sql). */
 export const toTask = (r: Row<'tasks'>): Task => ({
@@ -155,6 +196,8 @@ export const toTask = (r: Row<'tasks'>): Task => ({
   backToPlace: r.back_to_place ?? null,
   statusBefore: (r.status_before ?? null) as CarStatus | null,
   senderTeam: r.sender_team ?? null,
+  pausedAt: r.paused_at ?? null,
+  eitherTeam: r.either_team ?? false,
 })
 
 /** One layout history entry. The snapshots are made by the database (private.yard_snapshot) in LayoutSnapshot's shape. */
@@ -269,6 +312,20 @@ export function moveCarArgs(rego: string, from: Place, to: Place): Args<'move_ca
     p_from_slot: from.slot as string,
     p_yard: to.yardId as string,
     p_slot: to.slot as string,
+  }
+}
+
+/** save_car_details arguments (Phase 38): an edit that leaves the bay alone. A blank New or Used keeps the car's. */
+export function saveCarDetailsArgs(key: string, d: CarDraft): Args<'save_car_details'> {
+  return {
+    p_key: key,
+    p_registered: d.registered,
+    p_rego: d.registered ? d.rego : '',
+    p_stock_no: d.stockNo,
+    p_make: d.make,
+    p_colour: d.colour,
+    p_new_or_used: d.newOrUsed as string,
+    p_body_type: (d.bodyType ?? null) as string,
   }
 }
 

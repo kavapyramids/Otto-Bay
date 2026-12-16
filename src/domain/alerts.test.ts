@@ -10,7 +10,7 @@ const who = (id: string) => STAFF.find((s) => s.id === id)!
 const NOW = new Date('2026-11-24T10:00:00')
 const at = (min: number) => new Date(NOW.getTime() + min * 60_000).toISOString()
 
-const base: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+const base: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
 
 /** The state after `staffId` did `action` to `task` (the task as it is afterwards). */
 function after(before: AppState, task: Task, staffId: string, action: LogEntry['action'], min = 1): AppState {

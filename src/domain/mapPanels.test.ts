@@ -32,7 +32,7 @@ describe('locationPanels (the Map page, Phase 37)', () => {
   })
 
   it('counts free bays whatever the filter says, and gives a yard with no bays no free count', () => {
-    const open = locationPanels(cars, [], yards, slots, 'sold', '')
+    const open = locationPanels(cars, [], yards, slots, 'sold_needs_groom', '')
     expect(open.map((p) => p.free)).toEqual([1, 0, null])
     expect(open.map((p) => p.cars.length)).toEqual([0, 0, 1])
     expect(locationPanels([], [], yards, [], null, '').map((p) => [p.hasBays, p.free])).toEqual([[false, null], [false, null], [true, null]])

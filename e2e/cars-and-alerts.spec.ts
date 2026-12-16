@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, openTab, sendJob, switchPerson } from './helpers.ts'
+import { findRego, openEditDetails, openTab, sendJob, switchPerson } from './helpers.ts'
 
 /** Phase 5: rego search, car status on the yard maps, and live alerts between two people. */
 
@@ -45,6 +45,7 @@ test('Rosie sets a car unavailable and sold (a groomer cannot), and the car list
   // Phase 35: Sold and Unavailable are switches only sales and managers can flip, so the groomer's are greyed.
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
+  await openEditDetails(page.getByRole('dialog'))
   await expect(page.getByRole('switch', { name: 'Sold' })).toBeDisabled()
   await expect(page.getByRole('switch', { name: 'Unavailable' })).toBeDisabled()
   await page.keyboard.press('Escape')
@@ -60,16 +61,19 @@ test('Rosie sets a car unavailable and sold (a groomer cannot), and the car list
 
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
+  await openEditDetails(page.getByRole('dialog'))
   await page.getByRole('switch', { name: 'Unavailable' }).check()
   await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, Unavailable' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
   // Sold is a flag beside Unavailable, and wins on the Map: Rosie marks it sold too.
-  await page.getByRole('switch', { name: 'Sold' }).check()
+  await page.getByRole('switch', { name: 'Sold' }).click()
+  await page.getByRole('dialog', { name: 'Mark as sold' }).getByRole('button', { name: 'Mark as sold' }).click()
+  await expect(page.getByRole('dialog', { name: 'Mark as sold' })).toHaveCount(0)
   await page.keyboard.press('Escape')
-  await pick('Sold, awaiting pickup')
+  await pick('Sold, needs groom')
   await expect(line).toBeVisible()
-  await expect(line.getByRole('img', { name: 'Sold, awaiting pickup' })).toBeVisible()
+  await expect(line.getByRole('img', { name: 'Sold, needs groom' })).toBeVisible()
   await pick('Unavailable')
   await expect(line).toHaveCount(0)
 })
@@ -92,9 +96,9 @@ test('Eyad hears about a new job from another tab; Rosie hears once, when the gr
   await groomer.getByRole('article', { name: 'Groom car GBA202' }).getByRole('button', { name: "I'm on it" }).click()
   const toasts = office.locator('[aria-live="polite"]')
   // Phase 33: taking or starting a job no longer alerts the asker.
-  await expect(groomer.getByRole('button', { name: 'Finish' })).toBeVisible()
+  await expect(groomer.getByRole('button', { name: 'Finish', exact: true })).toBeVisible()
   await expect(toasts.getByText(/GBA202/)).toHaveCount(0)
-  await groomer.getByRole('button', { name: 'Finish' }).click()
+  await groomer.getByRole('button', { name: 'Finish', exact: true }).click()
   await groomer.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   // The groom made the car Ready: one alert, "GBA202 is ready", never also "Eyad finished ...".
   await expect(toasts.getByText('GBA202 is ready')).toBeVisible()

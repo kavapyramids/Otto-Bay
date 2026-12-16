@@ -108,9 +108,11 @@ Left out: free gaps; swapping two cars; undo after a move; multi-car moves; rota
 ## 6. Not determinable from the repo
 The owner's paper sketch; whether the car-drawing touch-up was ever done; phone versus iPad use on the Map; "Click" versus "Tap" in the one line on touch screens.
 
-## Phase 37 done (built 16 Dec 2026; not merged, not live)
+## Phase 37 done (built 16 Dec 2026; merged and live)
 
-Built on branch `phase-37`. **Not merged and not live.** Nothing has been applied to live. Pictures are in `docs/handoffs/screens/phase-37/` (Map at 1280, 820 and 375; light and dark; status, search, moving a car, and the blocks in the editor and on the Map). Mock-ups: `docs/handoffs/mockups/phase-37.html` (approved) and `phase-37-panels.html` (the panels as Karlos's item 11 asked).
+Built on branch `phase-37`. **Merged and live:** PR #60, `main` at `445167a`. Live on 16 Dec 2026, 11:57 to 11:59 UTC (17 Dec NZ). Migrations `20261224000000_move_car` and `20261224000100_yard_blocks` were applied, then production deployment `dpl_zVE2bLwuhj5MXQH7wvqM9UjrpSMK` went on. The app rollback target is `dpl_EtFJMR4XbF3vzzybxbFGqWSHQFxN` (the Phase 36 deployment). No Edge Function changes. After going live: 46 cars unchanged, 0 blocks, and Office and Map looked at in a signed-in browser; nothing was moved or edited there. Still not done: testing on a real phone or with a screen reader.
+
+**Sign-in works only on `ottobay.vercel.app`.** The old `groomers-bay.vercel.app` fails the robot check (Turnstile error 110200), so nobody can sign in there. Use `ottobay.vercel.app`. Pictures are in `docs/handoffs/screens/phase-37/` (Map at 1280, 820 and 375; light and dark; status, search, moving a car, and the blocks in the editor and on the Map). Mock-ups: `docs/handoffs/mockups/phase-37.html` (approved) and `phase-37-panels.html` (the panels as Karlos's item 11 asked).
 
 **Test results** (dev server, `6ebff8a`, the last code change; docs only after it): typecheck and build pass; lint 0 errors, 7 warnings; unit 1988 of 1988; end-to-end 366 passed, 82 skipped, 0 failed. Database tests (pgTAP) 4131 checks in 25 files, 0 failing, at `3dd6c6a` (no migration changed after it). Map drag tests also passed 330 of 330 with the CPU slowed 6 times.
 

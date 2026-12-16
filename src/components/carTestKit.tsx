@@ -19,7 +19,7 @@ export function fakeDialogs() {
 }
 
 /** The board the made-up store starts with, for a write that answers with the state unchanged. */
-export const BASE_STATE: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: [...CARS, ...STOCK_CARS], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: COLOURS }
+export const BASE_STATE: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: [...CARS, ...STOCK_CARS], tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: COLOURS }
 
 /** Renders `ui` as `who` against a made-up store whose writes are the ones in `store` (each returns the state, unchanged unless it says). */
 export function renderAs(ui: ReactNode, who: string, store: Partial<DataStore> = {}, entry = '/yards?yard=moorhouse') {

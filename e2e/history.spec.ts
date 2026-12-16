@@ -55,7 +55,7 @@ test("car history opens from search: the rego's jobs, when it was last groomed a
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
   await page.getByRole('article', { name: 'Groom car GBA202' }).getByRole('button', { name: "I'm on it" }).click()
-  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
 
   await signInAs(page, 'Rosie')

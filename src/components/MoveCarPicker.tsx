@@ -5,7 +5,7 @@ import { findCars, tidyRego } from '../lib/search.ts'
 import { bayLabel, bayTitle, carPlace } from '../lib/slots.ts'
 import { useApp } from '../state.tsx'
 import CarIcon from './CarIcon.tsx'
-import { RegoPlate } from './TaskCard.tsx'
+import { CarPlate } from './CarPlate.tsx'
 import { BTN, BTN_MAIN, segment } from './buttons.ts'
 
 interface Props {
@@ -114,7 +114,7 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
           {cars.map((car) => (
             <li key={car.rego}>
               <button type="button" onClick={() => (setGone(false), setPicked(car))} className="flex min-h-11 w-full flex-wrap items-center gap-x-2 gap-y-0.5 rounded-sm border border-line px-2 py-1 text-left hover:bg-surface-alt">
-                <RegoPlate rego={carLabel(car)} />
+                <CarPlate car={car} />
                 <span className="inline-flex items-center gap-1.5 text-sm">
                   <CarIcon car={car} size={20} decorative />
                   {car.colour} {car.make}

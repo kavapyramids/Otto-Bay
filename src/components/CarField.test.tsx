@@ -10,7 +10,7 @@ afterEach(cleanup)
 
 function Box() {
   const [v, setV] = useState('')
-  return <CarField id="car" label="Car" value={v} onChange={setV} cars={CARS} yards={YARDS} />
+  return <CarField id="car" label="Car" value={v} onChange={setV} cars={CARS} yards={YARDS} tasks={[]} />
 }
 
 it('the match list works from the keyboard: arrows move, Enter picks, Escape closes', async () => {

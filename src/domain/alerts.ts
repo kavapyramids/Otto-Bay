@@ -1,4 +1,4 @@
-import { alertFor, DEFAULT_ALERT_SETTINGS, entryId, pushWanted, upNext, withCarWords, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
+import { alertFor, DEFAULT_ALERT_SETTINGS, entryId, pushWanted, teamOfWorker, topOfQueue, upNext, withCarWords, type AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { AppState, LogEntry } from '../data/store.ts'
 import type { Staff } from './types.ts'
 
@@ -36,7 +36,7 @@ function turnedReady(e: LogEntry, state: AppState): boolean {
 export function alertsFor(me: Staff, before: AppState | null, after: AppState, now: Date, settings: AlertSettings | null = DEFAULT_ALERT_SETTINGS): Alert[] {
   if (!before) return []
   const seen = new Set(before.log.map(entryId))
-  const topBefore = upNext(before.tasks, before.staff, me.id, now)[0]?.id
+  const topBefore = topOfQueue(upNext(before.tasks, before.staff, me.id, now, teamOfWorker(me.role)))?.id
   const alerts: Alert[] = []
   const tasks = withCarWords(after.tasks, after.cars, after.yards)
   for (const e of after.log) {

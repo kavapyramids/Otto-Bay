@@ -1,3 +1,4 @@
+import { pausedFirst } from '../../supabase/functions/_shared/alertRules.ts'
 import { forGroomers, queueOrder } from '../domain/queue.ts'
 import type { Staff, Task } from '../domain/types.ts'
 
@@ -13,7 +14,7 @@ export interface Lane {
   kind: 'busy' | 'free' | 'break' | 'off' | 'any'
   /** Jobs in progress. */
   current: Task[]
-  /** Queued jobs for this lane, in queue order. */
+  /** Queued jobs for this lane, in queue order; a person's paused jobs (Phase 38) first. */
   queued: Task[]
 }
 
@@ -29,27 +30,31 @@ export const personKind = (s: Staff, hasJobOnTheGo: boolean): Exclude<Lane['kind
 /** The same from the whole job list, for the places that have no lane (the header, the Staff page). */
 export const staffKind = (s: Staff, tasks: Task[]) => personKind(s, tasks.some((t) => t.status === 'in_progress' && t.assignedTo === s.id))
 
-/** A column's day so far (Phase 32): jobs done today (counted by the caller), on the go now, and waiting. */
+/** A column's day so far (Phase 32): jobs done today (counted by the caller), on the go now, paused (Phase 38; left out for none) and waiting. */
 export interface LaneDay {
   done: number
   onTheGo: number
+  paused?: number
   waiting: number
 }
 
-export const laneDay = (lane: Lane, done: number): LaneDay => ({ done, onTheGo: lane.current.length, waiting: lane.queued.length })
+export const laneDay = (lane: Lane, done: number): LaneDay => {
+  const paused = lane.queued.filter((t) => t.pausedAt).length
+  return { done, onTheGo: lane.current.length, ...(paused && { paused }), waiting: lane.queued.length - paused }
+}
 
-/** The day bar's segments, one per job, in the Today strip's order: done, on the go, waiting. */
-export const daySegments = ({ done, onTheGo, waiting }: LaneDay): ('done' | 'on_the_go' | 'waiting')[] => [
+/** The day bar's segments, one per job, in the Today strip's order: done, on the go, waiting (a paused one counts as waiting here). */
+export const daySegments = ({ done, onTheGo, paused = 0, waiting }: LaneDay): ('done' | 'on_the_go' | 'waiting')[] => [
   ...Array<'done'>(done).fill('done'),
   ...Array<'on_the_go'>(onTheGo).fill('on_the_go'),
-  ...Array<'waiting'>(waiting).fill('waiting'),
+  ...Array<'waiting'>(paused + waiting).fill('waiting'),
 ]
 
 /** One line under the name, the day bar in words: "3 done, 1 on the go, 1 waiting", leaving out what is zero. */
 export function laneLine(lane: Lane, day: LaneDay): string {
   const who = lane.team ? 'mechanic' : 'groomer'
   if (lane.kind === 'any') return day.waiting ? `${day.waiting} waiting. The first free ${who} takes it.` : `Nothing waiting for any ${who}.`
-  const parts = [day.done && `${day.done} done`, day.onTheGo && `${day.onTheGo} on the go`, day.waiting && `${day.waiting} waiting`].filter(Boolean)
+  const parts = [day.done && `${day.done} done`, day.onTheGo && `${day.onTheGo} on the go`, day.paused && `${day.paused} paused`, day.waiting && `${day.waiting} waiting`].filter(Boolean)
   return parts.length ? parts.join(', ') : 'Nothing yet today'
 }
 
@@ -75,7 +80,7 @@ export function boardLanes(staff: Staff[], tasks: Task[], now: Date = new Date()
       .filter((s) => s.role === role)
       .flatMap((s): Lane[] => {
         const going = current(s.id)
-        const mine = queued.filter((t) => t.assignedTo === s.id)
+        const mine = pausedFirst(queued.filter((t) => t.assignedTo === s.id))
         const here = s.active && s.shiftStatus !== 'off'
         if (!here && !going.length && !mine.length) return []
         return [{ id: s.id, group, name: s.name, kind: personKind(s, going.length > 0), current: going, queued: mine }]

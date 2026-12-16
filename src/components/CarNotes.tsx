@@ -2,12 +2,12 @@ import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { Camera, Images, Plus, Trash2, X } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react'
-import { canDeleteCarNote, CAR_NOTE_MAX, carNoteProblem, MAX_CAR_NOTE_PHOTOS, NOTE_FULL_WORDS, NOTE_HINT, notePhotoRoom, type CarNote } from '../domain/carNotes.ts'
+import { canDeleteCarNote, CAR_NOTE_MAX, carNoteProblem, MAX_CAR_NOTE_PHOTOS, NOTE_FULL_WORDS, NOTE_HINT, notePhotoRoom, panelSourceWords, type CarPanelNote } from '../domain/carNotes.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { shrinkPhoto } from '../lib/photos.ts'
 import { words } from '../lib/words.ts'
 import { useApp } from '../state.tsx'
-import { PhotoStrip } from './PhotoThumbs.tsx'
+import { PhotoStrip, useTaskPhotoRemoval } from './PhotoThumbs.tsx'
 import { BTN, BTN_DANGER_FINAL, BTN_MAIN, BTN_QUIET_DANGER } from './buttons.ts'
 
 const when = (iso: string) => format(new TZDate(iso, YARD_TZ), 'EEE d MMM, h:mm aaa')
@@ -45,6 +45,8 @@ interface Props {
   inYard: boolean
   /** Show nothing at all when the car has no notes (History, for a car that has left the yard). */
   hideWhenEmpty?: boolean
+  /** Folded under a line that says how many there are ("Notes and photos, 4"): the Office's job pop-up. */
+  folded?: boolean
 }
 
 /** Photos that didn't go up after the note was saved: the person retries just those, or skips them. */
@@ -57,15 +59,17 @@ interface Pending {
 }
 
 /**
- * A car's Notes (Phase 16; called Damage notes until Phase 30, when they became the car's one place for notes): damage,
- * where it has been, anything people need to know, with up to 3 photos. Shown on the Map's car panel
- * and in the car's history. Loaded when the car is opened and after each change (no Realtime). Always on (no switch
- * since Phase 24); a load that fails says so.
+ * A car's Notes and photos (Phase 16; Phase 38 made it everything written about the car): car notes (damage, where it has been,
+ * anything people need to know, up to 3 photos), a job's finish note and photos, and handover notes, newest first, each saying where it
+ * came from. Shown in the car's panel, in the Office's job pop-up (folded) and in the car's history. Only car notes are added to or deleted here;
+ * a job's photos are deleted by the same people as on the job, and a handover note is never deleted. Loaded when the car is opened and
+ * after each change (no Realtime); a load that fails says so.
  */
-export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props) {
+export default function CarNotes({ rego, inYard, hideWhenEmpty = false, folded = false }: Props) {
   const { me, store, authKind } = useApp()
+  const taskPhotoRemoval = useTaskPhotoRemoval()
   const meId = me?.id
-  const [notes, setNotes] = useState<CarNote[] | null>(null)
+  const [notes, setNotes] = useState<CarPanelNote[] | null>(null)
   const [loadFailed, setLoadFailed] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -99,7 +103,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     async (mine: number) => {
       if (!meId) return
       try {
-        const list = await store.carNotesFor(meId, rego)
+        const list = await store.carPanelNotes(meId, rego)
         if (mine !== generation.current) return
         setNotes(list)
         setLoadFailed(null)
@@ -152,7 +156,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     const n = result.failed.length
     setPending(n ? { noteId, files: result.failed, error: result.error, newNote } : null)
     if (n) setStatus(pendingWords(n, newNote))
-    const now = (await reload())?.find((x) => x.id === noteId)
+    const now = (await reload())?.find((x) => x.source === 'car' && x.id === noteId)
     if (n && now && notePhotoRoom(now) === 0) {
       setPending(null)
       setStatus(`${pendingWords(n, newNote)} ${NOTE_FULL_WORDS}`)
@@ -162,7 +166,7 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
   }
 
   /** Add photo on a saved note: anyone signed in, any note with room, any time (decided 4 Dec 2026). */
-  async function addLater(note: CarNote, files: File[]) {
+  async function addLater(note: CarPanelNote, files: File[]) {
     setBusy(true)
     setProblem(null)
     try {
@@ -224,12 +228,12 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     focusNext.current = () => addButton.current
   }
 
-  async function remove(note: CarNote) {
+  async function remove(note: CarPanelNote) {
     setBusy(true)
     try {
       const { notRemoved } = await store.deleteCarNote(me!.id, note.id)
       // Gone from the list now, so a reload that fails can't leave a deleted note on screen.
-      setNotes((list) => list && list.filter((n) => n.id !== note.id))
+      setNotes((list) => list && list.filter((n) => !(n.source === 'car' && n.id === note.id)))
       setLeftover((paths) => [...paths, ...notRemoved])
       setStatus(notRemoved.length ? `Note deleted. ${count(notRemoved.length, 'photo', 'photos')} couldn't be removed from storage.` : 'Note deleted.')
       setProblem(null)
@@ -254,21 +258,24 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
     }
   }
 
-  const headingId = `car-notes-${rego}`
-  return (
-    <section aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-md border border-line bg-surface p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id={headingId} ref={heading} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
-          Notes
-        </h3>
-        {inYard && !adding && !pending && (
-          <button ref={addButton} type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} onClick={() => (setAdding(true), setStatus(''), setProblem(null))} disabled={busy}>
-            <Plus className="size-4" aria-hidden />
-            Add a note
-          </button>
-        )}
-      </div>
+  /** A job's photo deleted from the enlarged view: the list is read again so the photo goes from here too. */
+  async function removeJobPhoto(path: string) {
+    const notRemoved = await taskPhotoRemoval?.remove(path)
+    if (notRemoved) await reload()
+    return notRemoved ?? null
+  }
 
+  const headingId = `car-notes-${rego}`
+  const count_ = notes?.length
+  const addNote = inYard && !adding && !pending && (
+    <button ref={addButton} type="button" className={`${BTN} inline-flex min-h-11 items-center gap-1`} onClick={() => (setAdding(true), setStatus(''), setProblem(null))} disabled={busy}>
+      <Plus className="size-4" aria-hidden />
+      Add a note
+    </button>
+  )
+
+  const rest = (
+    <>
       <p role="status" className="text-sm text-ink-muted empty:hidden">
         {status}
       </p>
@@ -315,36 +322,75 @@ export default function CarNotes({ rego, inYard, hideWhenEmpty = false }: Props)
       {notes?.length === 0 && !adding && <p className="text-ink-muted">No notes for this car.</p>}
       {notes && notes.length > 0 && (
         <ul className="space-y-3">
-          {notes.map((n) => (
-            <li key={n.id} className="min-w-0 space-y-1 border-l-2 border-line pl-3">
-              <p className="break-words whitespace-pre-wrap">{n.body}</p>
-              <p className="text-sm text-ink-muted">
-                {n.authorName}, {when(n.createdAt)}
-              </p>
-              {n.photoPaths.length > 0 && <PhotoStrip paths={n.photoPaths} what={`note on ${rego}`} sign={store.carNotePhotoUrls} />}
-              {n.photoAddedBy.length > 0 && <p className="text-sm text-ink-muted">{addedByWords(n.photoAddedBy)}</p>}
-              {!adding && !pending && (notePhotoRoom(n) > 0 ? <AddPhoto id={`add-photo-${n.id}`} body={n.body} busy={busy} onPick={(files) => void addLater(n, files)} /> : <p className="text-sm text-ink-muted">{NOTE_FULL_WORDS}</p>)}
-              {canDeleteCarNote(me) &&
-                (confirming === n.id ? (
-                  <div role="group" aria-label="Delete this note?" className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="text-sm">Delete this note{n.photoPaths.length ? ' and its photos' : ''}?</span>
-                    <button ref={keepIt} type="button" className={`${BTN} min-h-11`} onClick={() => ((returnFocusTo.current = n.id), setConfirming(null))} disabled={busy}>
-                      Keep it
+          {notes.map((n) => {
+            const isNote = n.source === 'car'
+            const body = n.body ?? ''
+            return (
+              <li key={`${n.source}-${n.id}`} className="min-w-0 space-y-1 border-l-2 border-line pl-3">
+                <p className="text-sm font-semibold">{panelSourceWords(n)}</p>
+                <p className="text-sm text-ink-muted">
+                  {n.authorName}, {when(n.at)}
+                </p>
+                {body && <p className="break-words whitespace-pre-wrap">{body}</p>}
+                {n.photoPaths.length > 0 && (
+                  <PhotoStrip
+                    paths={n.photoPaths}
+                    what={isNote ? `note on ${rego}` : `${panelSourceWords(n).toLowerCase()} on ${rego}`}
+                    sign={isNote ? store.carNotePhotoUrls : store.photoUrls}
+                    removal={isNote ? undefined : taskPhotoRemoval && { ...taskPhotoRemoval, remove: removeJobPhoto }}
+                  />
+                )}
+                {isNote && n.photoAddedBy.length > 0 && <p className="text-sm text-ink-muted">{addedByWords(n.photoAddedBy)}</p>}
+                {isNote && !adding && !pending && (notePhotoRoom(n) > 0 ? <AddPhoto id={`add-photo-${n.id}`} body={body} busy={busy} onPick={(files) => void addLater(n, files)} /> : <p className="text-sm text-ink-muted">{NOTE_FULL_WORDS}</p>)}
+                {isNote &&
+                  canDeleteCarNote(me) &&
+                  (confirming === n.id ? (
+                    <div role="group" aria-label="Delete this note?" className="flex flex-wrap items-center gap-2 pt-1">
+                      <span className="text-sm">Delete this note{n.photoPaths.length ? ' and its photos' : ''}?</span>
+                      <button ref={keepIt} type="button" className={`${BTN} min-h-11`} onClick={() => ((returnFocusTo.current = n.id), setConfirming(null))} disabled={busy}>
+                        Keep it
+                      </button>
+                      <button type="button" className={BTN_DANGER_FINAL} onClick={() => void remove(n)} disabled={busy}>
+                        {busy ? 'Deleting…' : 'Delete note'}
+                      </button>
+                    </div>
+                  ) : (
+                    <button ref={(el) => void (el ? deleteButtons.current.set(n.id, el) : deleteButtons.current.delete(n.id))} type="button" className={`${BTN_QUIET_DANGER} inline-flex items-center gap-1 text-sm`} aria-label={`Delete note: ${body.slice(0, 40)}`} onClick={() => (setConfirming(n.id), setStatus(''))}>
+                      <Trash2 className="size-4" aria-hidden />
+                      Delete
                     </button>
-                    <button type="button" className={BTN_DANGER_FINAL} onClick={() => void remove(n)} disabled={busy}>
-                      {busy ? 'Deleting…' : 'Delete note'}
-                    </button>
-                  </div>
-                ) : (
-                  <button ref={(el) => void (el ? deleteButtons.current.set(n.id, el) : deleteButtons.current.delete(n.id))} type="button" className={`${BTN_QUIET_DANGER} inline-flex items-center gap-1 text-sm`} aria-label={`Delete note: ${n.body.slice(0, 40)}`} onClick={() => (setConfirming(n.id), setStatus(''))}>
-                    <Trash2 className="size-4" aria-hidden />
-                    Delete
-                  </button>
-                ))}
-            </li>
-          ))}
+                  ))}
+              </li>
+            )
+          })}
         </ul>
       )}
+    </>
+  )
+
+  if (folded)
+    return (
+      <details className="min-w-0 rounded-md border border-line bg-surface">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center px-3 py-2 [&::-webkit-details-marker]:hidden">
+          <h3 id={headingId} ref={heading} tabIndex={-1} className="font-display text-base font-semibold outline-none">
+            Notes and photos{count_ ? `, ${count_}` : ''}
+          </h3>
+        </summary>
+        <div className="min-w-0 space-y-3 p-3">
+          {addNote && <div>{addNote}</div>}
+          {rest}
+        </div>
+      </details>
+    )
+  return (
+    <section aria-labelledby={headingId} className="min-w-0 space-y-3 rounded-md border border-line bg-surface p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 id={headingId} ref={heading} tabIndex={-1} className="font-display text-lg font-semibold outline-none">
+          Notes and photos
+        </h3>
+        {addNote}
+      </div>
+      {rest}
     </section>
   )
 }

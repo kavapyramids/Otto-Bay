@@ -9,30 +9,33 @@ import { BTN, BTN_DANGER, BTN_DANGER_FINAL } from './buttons.ts'
 /** The links last an hour (supabaseStore); sign new ones when they are older than this. */
 const REFRESH_AFTER_MS = 50 * 60_000
 
+/** Tracy, RJ and the admin delete a job photo from the enlarged view; everyone else gets nothing here. The car-note strip never gets this. */
+export function useTaskPhotoRemoval(): PhotoRemoval | undefined {
+  const { store, me, act } = useApp()
+  if (!me || !canDeleteTaskPhoto(me)) return undefined
+  return {
+    // null: the delete failed (act shows the words). Otherwise the paths whose files stayed in storage.
+    remove: async (path: string) => {
+      let notRemoved: string[] = []
+      const next = await act(async (s) => {
+        notRemoved = (await s.deleteTaskPhoto(me.id, path)).notRemoved
+        // Like every other write (refreshed in supabaseStore): the delete went through, so a failed reload
+        // is "saved, not refreshed", not a failed delete, and the file retry is still offered.
+        return s.load().catch(() => {
+          throw new SavedNotRefreshed()
+        })
+      })
+      return next ? notRemoved : null
+    },
+    removeFiles: store.removeTaskPhotoFiles,
+  }
+}
+
 /** A finished job's photos as small thumbnails; tap one to see it full size. Shows nothing when there are none. */
 export default function PhotoThumbs({ task }: { task: Pick<Task, 'id' | 'type' | 'rego'> }) {
-  const { state, store, me, act } = useApp()
+  const { state, store } = useApp()
   const paths = photosOf(state.photos, task.id).map((p) => p.path)
-  // Tracy, RJ and the admin delete a job photo from the enlarged view; the car-note strip never gets this.
-  const removal =
-    me && canDeleteTaskPhoto(me)
-      ? {
-          // null: the delete failed (act shows the words). Otherwise the paths whose files stayed in storage.
-          remove: async (path: string) => {
-            let notRemoved: string[] = []
-            const next = await act(async (s) => {
-              notRemoved = (await s.deleteTaskPhoto(me.id, path)).notRemoved
-              // Like every other write (refreshed in supabaseStore): the delete went through, so a failed reload
-              // is "saved, not refreshed", not a failed delete, and the file retry is still offered.
-              return s.load().catch(() => {
-                throw new SavedNotRefreshed()
-              })
-            })
-            return next ? notRemoved : null
-          },
-          removeFiles: store.removeTaskPhotoFiles,
-        }
-      : undefined
+  const removal = useTaskPhotoRemoval()
   return <PhotoStrip paths={paths} what={`${task.type}${task.rego ? ` ${task.rego}` : ''}`} sign={store.photoUrls} removal={removal} />
 }
 

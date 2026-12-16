@@ -14,7 +14,7 @@ import { RegoPlate } from '../components/TaskCard.tsx'
 import { addDays } from '../domain/calendar.ts'
 import { DEPARTMENT_NAME, departmentTable, type DepartmentCount } from '../domain/departments.ts'
 import { can } from '../domain/permissions.ts'
-import { beforeWords, buildReport, hourWords, RANGE_LABELS, reportPeople, type PersonRow, type Report, type ReportRange } from '../domain/reports.ts'
+import { beforeWords, buildReport, handedOverWords, hourWords, RANGE_LABELS, reportPeople, type PersonRow, type Report, type ReportRange } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { inYard } from '../lib/time.ts'
@@ -59,7 +59,7 @@ export default function Reports() {
   const groomers = reportPeople(state.staff)
   // Someone who has since been hidden falls back to everyone.
   const groomerId = groomers.some((s) => s.id === pick) ? pick : null
-  const r = buildReport(state.tasks, state.staff, range, now, groomerId, me)
+  const r = buildReport(state.tasks, state.staff, range, now, groomerId, me, state.handovers)
   const unit = range === 'today' ? 'Hour' : 'Day'
 
   return (
@@ -222,6 +222,7 @@ function PeopleTable({ rows }: { rows: PersonRow[] }) {
                 <i className="mr-2 inline-block size-[11px] rounded-[3px] align-[-1px]" style={{ background: SERIES_COLOUR[g.slot] }} />
                 {g.name}
                 {g.role && <span className="block text-xs font-normal text-ink-muted sm:ml-5">{g.role === 'mechanic' ? 'Mechanic' : 'Groomer'}</span>}
+                <span className="block text-xs font-normal whitespace-normal text-ink-muted sm:ml-5">{handedOverWords(g)}</span>
               </th>
               <td className={td}>
                 <span className="mr-2.5 inline-block h-2 w-[84px] overflow-hidden rounded-sm bg-surface-alt align-middle max-sm:mr-1.5 max-sm:w-11" aria-hidden>

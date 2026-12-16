@@ -56,6 +56,8 @@ describe('database rows to app shapes', () => {
         back_to_place: null,
         status_before: null,
         sender_team: 'used_cars' as const,
+        paused_at: null,
+        either_team: false,
       }),
     ).toEqual({
       id: 'a1',
@@ -84,6 +86,8 @@ describe('database rows to app shapes', () => {
       backToPlace: null,
       statusBefore: null,
       senderTeam: 'used_cars',
+      pausedAt: null,
+      eitherTeam: false,
     })
   })
 
@@ -102,7 +106,7 @@ describe('database rows to app shapes', () => {
       active: false,
       team: 'groomers',
     })
-    const p35 = { away_note: null, registered: true, stock_no: null, new_or_used: null, sold_at: null, unavailable: false, picked_up_at: null, changed_at: '2026-12-22T00:00:00Z' }
+    const p35 = { away_note: null, registered: true, stock_no: null, new_or_used: null, sold_at: null, unavailable: false, picked_up_at: null, changed_at: '2026-12-22T00:00:00Z', sold_from: null }
     expect(toCar({ ...p35, rego: 'GBA101', make: 'Toyota RAV4', colour: 'White', yard_id: 'moorhouse', slot: 'L-1', status: 'ready', body_type: 'van' })).toEqual({
       rego: 'GBA101',
       make: 'Toyota RAV4',
@@ -119,6 +123,7 @@ describe('database rows to app shapes', () => {
       pickedUpAt: null,
       changedAt: '2026-12-22T00:00:00Z',
       awayNote: null,
+      soldFrom: null,
     })
     // The flags, a stock car and New or Used come through as they are stored; an old status the enum still lists reads as Needs groom.
     const stock = toCar({ ...p35, registered: false, stock_no: '40217', new_or_used: 'new', sold_at: '2026-12-20T01:00:00Z', unavailable: true, picked_up_at: '2026-12-21T01:00:00Z', rego: '40217', make: 'Toyota Yaris', colour: 'Red', yard_id: null, slot: null, status: 'sold', body_type: null })
@@ -241,7 +246,10 @@ describe('yard layouts', () => {
       p_sections: [{ id: 's1', name: 'Left fence', prefix: 'L', row_count: 1, bays_per_row: 2, facing: 'left', x: 14, y: 30 }],
       p_slots: [{ code: 'L-1', x: 14, y: 30, vertical: false, section_id: 's1', name: null }],
       p_blocks: [],
+      p_version: null,
     })
+    // The version the person saw goes along, so a newer save is refused (Phase 38); none replaces on purpose.
+    expect(saveYardLayoutArgs({ yardId: 'moorhouse', name: 'M', sections: [], slots: [], blocks: [], version: 4 }).p_version).toBe(4)
   })
 
   it('sends each bay name (Phase 28), as typed: save_yard_layout cleans and checks it', () => {
@@ -258,7 +266,7 @@ describe('booked day (Phase 14)', () => {
     id: 'a1', type: 'Other' as const, details: '', rego: null, priority: null, start_by: null, done_by: null, created_by: 'u1',
     created_at: '2026-11-24T01:00:00+00:00', status: 'queued' as const, started_at: null, finished_at: null, finish_note: null,
     flagged: false, edited_at: null, assigned_to: null, team: 'groomers' as const, fuel: null, move_to_yard: null,
-    move_to_place: null, back_rego: null, back_to_yard: null, back_to_place: null, status_before: null, sender_team: null,
+    move_to_place: null, back_rego: null, back_to_yard: null, back_to_place: null, status_before: null, sender_team: null, paused_at: null, either_team: false,
   }
 
   it('reads scheduled_for as scheduledFor', () => {

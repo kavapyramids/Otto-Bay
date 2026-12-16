@@ -148,3 +148,17 @@ describe('booked jobs on the board (Phase 14)', () => {
     expect(boardLanes(off('charlie'), [booked], NOW).map((l) => l.name)).toEqual(['Any groomer', 'Eyad', 'Any mechanic', 'Kiz', 'Hemi', 'Priya'])
   })
 })
+
+describe('paused jobs on the board (Phase 38)', () => {
+  it("lead the person's queue and are counted apart from waiting ones", () => {
+    const tasks = [
+      makeTask({ id: 'go', status: 'in_progress', assignedTo: 'eyad' }),
+      makeTask({ id: 'high', priority: 'high', assignedTo: 'eyad' }),
+      makeTask({ id: 'p', assignedTo: 'eyad', startedAt: '2026-11-21T00:00:00Z', pausedAt: '2026-11-21T00:10:00Z' }),
+    ]
+    const lane = boardLanes(STAFF, tasks).find((l) => l.name === 'Eyad')!
+    expect(lane.queued.map((t) => t.id)).toEqual(['p', 'high'])
+    expect(laneLine(lane, laneDay(lane, 0))).toBe('1 on the go, 1 paused, 1 waiting')
+    expect(daySegments(laneDay(lane, 0))).toEqual(['on_the_go', 'waiting', 'waiting'])
+  })
+})

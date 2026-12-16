@@ -1,15 +1,20 @@
 import { Columns3, Plus, Search } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
+import { AlreadyGroomedDialog } from '../components/AlreadyGroomed.tsx'
+import { CarPhotosViewer } from '../components/CarPhotos.tsx'
 import { CarsCards, CarsTable } from '../components/CarsList.tsx'
 import CarForm from '../components/CarForm.tsx'
 import ColumnChooser from '../components/ColumnChooser.tsx'
+import { useOpenCar, usePanelClosings } from '../components/carPanelContext.ts'
 import Drawer from '../components/Drawer.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/buttons.ts'
-import { carLink, countLine, defaultOrder, matchesSearch } from '../domain/carsPage.ts'
+import type { CarLatest } from '../domain/carNotes.ts'
+import { carLink, countLine, defaultOrder, groomedOffered, matchesSearch } from '../domain/carsPage.ts'
 import { columnsProblem, nextSort, shownColumns, sortCars, toggleColumn, type CarColumn, type CarSort, type SortContext } from '../domain/carsTable.ts'
 import type { Car } from '../domain/types.ts'
+import type { CellData } from '../components/CarsCells.tsx'
 import { useMedia } from '../lib/useMedia.ts'
 import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -23,12 +28,17 @@ export default function Cars() {
   const { state, store, clearError } = useApp()
   const me = useMe()
   const navigate = useNavigate()
+  const openCar = useOpenCar()
   const wide = useMedia('(min-width: 640px)')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<CarSort | null>(null)
   // undefined: not loaded yet. null: no saved choice, so every column.
   const [saved, setSaved] = useState<string[] | null | undefined>(undefined)
-  const [notes, setNotes] = useState<ReadonlyMap<string, string>>(new Map())
+  const [latest, setLatest] = useState<ReadonlyMap<string, CarLatest>>(new Map())
+  // The car whose photos are open, or whose Already groomed is being asked about, and what to give focus back to.
+  const [viewing, setViewing] = useState<{ rego: string } | null>(null)
+  const [asking, setAsking] = useState<{ rego: string } | null>(null)
+  const backTo = useRef<HTMLElement | null>(null)
   const [loadProblem, setLoadProblem] = useState<string | null>(null)
   const [chooserOpen, setChooserOpen] = useState(false)
   const [adding, setAdding] = useState(false)
@@ -52,27 +62,46 @@ export default function Cars() {
     }
   }, [store, me.id])
 
-  // The newest note for each car; fetched again when the cars change (a note added on the Map).
+  // The newest note and photo for each car; fetched again when the cars change and when a car's panel has been closed (a note or photo added or deleted in it).
+  const closings = usePanelClosings()
   useEffect(() => {
     let live = true
-    store.carNotesLatest(me.id).then(
-      (rows) => live && setNotes(new Map(rows.map((n) => [n.rego, n.body]))),
+    store.carPanelLatest(me.id).then(
+      (rows) => live && setLatest(new Map(rows.map((n) => [n.rego, n]))),
       () => undefined,
     )
     return () => {
       live = false
     }
-  }, [store, me.id, state.cars, state.goneCars])
+  }, [store, me.id, state.cars, state.goneCars, closings])
 
   const shown: CarColumn[] = shownColumns(saved)
   // A sort on a column that has been hidden goes away with it.
   const activeSort = sort && shown.includes(sort.column) ? sort : null
+  const notes = new Map([...latest].flatMap(([rego, l]) => (l.body ? [[rego, l.body] as const] : [])))
   const ctx: SortContext = { yards: state.yards, tasks: state.tasks, notes }
   const board = state.cars.filter((c) => matchesSearch(c, query))
   const picked = state.goneCars.filter((c) => matchesSearch(c, query))
   const rows = activeSort ? sortCars([...board, ...picked], activeSort, ctx) : defaultOrder(board, picked, ctx)
-  const dataFor = (car: Car) => ({ tasks: state.tasks, yards: state.yards, slots: state.slots, note: notes.get(car.rego) })
-  const open = (car: Car) => void navigate(carLink(car))
+  const dataFor = (car: Car): CellData => ({
+    tasks: state.tasks,
+    yards: state.yards,
+    slots: state.slots,
+    latest: latest.get(car.rego),
+    offerGroomed: groomedOffered(car, state.tasks, me),
+    onPhotos: (from) => ((backTo.current = from), setViewing({ rego: car.rego })),
+    onGroomed: (from) => ((backTo.current = from), setAsking({ rego: car.rego })),
+  })
+  // The panel is gone before focus goes back to what was tapped; if that has gone too (a car that was groomed loses its button), to the search box.
+  const back = () => {
+    const from = backTo.current
+    backTo.current = null
+    ;(from?.isConnected ? from : document.getElementById('cars-search'))?.focus()
+  }
+  const viewed = viewing && [...state.cars, ...state.goneCars].find((c) => c.rego === viewing.rego)
+  const asked = asking && state.cars.find((c) => c.rego === asking.rego)
+  // A car on the yard opens its panel over this page; one picked up opens its History.
+  const open = (car: Car, from?: HTMLElement | null) => (car.pickedUpAt || !openCar ? void navigate(carLink(car)) : openCar(car.rego, from))
 
   const openChooser = (from: HTMLElement | null) => {
     opener.current = from
@@ -184,6 +213,8 @@ export default function Cars() {
           )}
         </>
       )}
+      {viewed && <CarPhotosViewer car={viewed} latest={latest.get(viewed.rego)} onClose={() => (setViewing(null), back())} />}
+      {asked && <AlreadyGroomedDialog car={asked} onClose={() => (setAsking(null), back())} />}
       {adding && (
         <Drawer labelledBy="add-car-title" look="car" onClose={closeAdd}>
           <h3 id="add-car-title" className="mb-3 font-display text-lg font-semibold">

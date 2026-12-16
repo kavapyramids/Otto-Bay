@@ -1,8 +1,7 @@
 import { Info, MapPin } from 'lucide-react'
 import { useState, type KeyboardEvent } from 'react'
-import { carLabel } from '../domain/cars.ts'
-import { STATUS_LABEL } from '../domain/cars.ts'
-import type { Car, Yard } from '../domain/types.ts'
+import { carLabel, shownStatus } from '../domain/cars.ts'
+import type { Car, Task, Yard } from '../domain/types.ts'
 import { findCars, tidyRego } from '../lib/search.ts'
 import { carPlace } from '../lib/slots.ts'
 import { StatusTag } from './CarStatus.tsx'
@@ -16,7 +15,7 @@ export function PlateText({ car, rego }: { car?: Car; rego?: string }) {
 }
 
 /** A car in one line: plate, make and colour, where it is, and its status. */
-export function CarLine({ car, yards, status = true }: { car: Car; yards: Yard[]; status?: boolean }) {
+export function CarLine({ car, yards, tasks, status = true }: { car: Car; yards: Yard[]; tasks: Task[]; status?: boolean }) {
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-sm border border-line bg-surface-alt px-3 py-2 text-sm">
       <PlateText car={car} />
@@ -27,7 +26,7 @@ export function CarLine({ car, yards, status = true }: { car: Car; yards: Yard[]
         <MapPin className="size-4" aria-hidden />
         {carPlace(car, yards)}
       </span>
-      {status && <StatusTag status={car.status} label={STATUS_LABEL[car.status]} />}
+      {status && <StatusTag status={shownStatus(car, tasks)} />}
     </div>
   )
 }
@@ -40,6 +39,8 @@ interface CarFieldProps {
   onChange: (rego: string) => void
   cars: Car[]
   yards: Yard[]
+  /** The jobs, for the found car's status (Being groomed beats the rest). */
+  tasks: Task[]
   required?: boolean
   placeholder?: string
   autoFocus?: boolean
@@ -53,7 +54,7 @@ interface CarFieldProps {
  * The Car box of Send a job: type a rego or stock number, pick from the matches, and the found car shows in one line under it.
  * Picked-up cars are not offered (they are not in `cars`).
  */
-export default function CarField({ id, label, value, onChange, cars, yards, required, placeholder = 'Rego or stock number', autoFocus, readOnly, unlisted }: CarFieldProps) {
+export default function CarField({ id, label, value, onChange, cars, yards, tasks, required, placeholder = 'Rego or stock number', autoFocus, readOnly, unlisted }: CarFieldProps) {
   const [open, setOpen] = useState(false)
   const [active, setActive] = useState(0)
   const key = tidyRego(value)
@@ -117,7 +118,7 @@ export default function CarField({ id, label, value, onChange, cars, yards, requ
         )}
       </div>
       {car ? (
-        <CarLine car={car} yards={yards} />
+        <CarLine car={car} yards={yards} tasks={tasks} />
       ) : (
         key &&
         unlisted && (

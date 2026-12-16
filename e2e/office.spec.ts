@@ -148,15 +148,21 @@ test('a waiting card is slim and has no buttons of its own: tapping it opens a p
   // The card: title, plate, car, where it is (plain text), the priority chip and the wait. No buttons but the card itself, and no asker.
   await expect(card).toContainText('Moorhouse')
   await expect(card).toContainText('Low')
-  await expect(card.getByRole('link')).toHaveText(['GBA303'])
-  await expect(card.getByRole('button')).toHaveCount(1)
+  await expect(card.getByRole('link')).toHaveCount(0)
+  await expect(card.getByRole('button')).toHaveText([/Groom car GBA303/, 'GBA303'])
   await expect(card).not.toContainText('Tracy')
 
-  // The rego plate still goes straight to the map, with no pop-up.
-  await card.getByRole('link', { name: 'GBA303' }).click()
-  await expect(page).toHaveURL(/\/yards\?car=GBA303/)
+  // Phase 38: the rego plate opens the car's panel over Office, not the job's pop-up. Closing it leaves you on Office with focus on the plate.
+  const plate = card.getByRole('button', { name: 'GBA303', exact: true })
+  await plate.click()
+  const carPanel = page.getByRole('dialog', { name: /^GBA303/ })
+  await expect(carPanel).toBeVisible()
+  await expect(page).toHaveURL(/\/office$/)
   await expect(page.getByRole('dialog', { name: 'Groom car' })).toHaveCount(0)
-  await page.goBack()
+  await carPanel.getByRole('button', { name: 'Close' }).click()
+  await expect(carPanel).toHaveCount(0)
+  await expect(page).toHaveURL(/\/office$/)
+  await expect(plate).toBeFocused()
 
   // Tapping the card opens the pop-up, from the keyboard too.
   const opens = charlie.getByRole('article', { name: 'Groom car GBA303' }).getByRole('button', { name: 'Groom car GBA303, show details' })

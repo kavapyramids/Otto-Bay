@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { closePopup, openTab, switchPerson } from './helpers.ts'
+import { closePopup, openEditDetails, openTab, switchPerson } from './helpers.ts'
 
 /** Phase 30: the Bay on a car's form is chosen on a small map of the yard (BayField), and the Map then shows the car there. */
 
@@ -11,6 +11,7 @@ test('a car is moved to another bay on the mini map, and the main map shows it i
   const map = page.getByRole('group', { name: 'Moorhouse yard map' })
   await map.getByRole('button', { name: /^GBA202, / }).click()
   const popup = page.getByRole('dialog', { name: /^GBA202/ })
+  await openEditDetails(popup)
   await popup.getByRole('button', { name: 'Choose on a map' }).click()
 
   const picker = page.getByRole('dialog', { name: 'Choose a bay' })
@@ -33,6 +34,7 @@ test('on a phone the picker is a full-height sheet: the map takes the room left,
   await page.getByRole('button', { name: /^Eyad/ }).click()
   await openTab(page, 'Map')
   await page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: /^GBA202, / }).click()
+  await openEditDetails(page.getByRole('dialog', { name: /^GBA202/ }))
   await page.getByRole('dialog', { name: /^GBA202/ }).getByRole('button', { name: 'Choose on a map' }).click()
   const picker = page.getByRole('dialog', { name: 'Choose a bay' })
   await picker.locator('svg[aria-label$="choose a bay"]').waitFor()

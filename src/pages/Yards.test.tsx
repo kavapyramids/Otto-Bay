@@ -31,7 +31,7 @@ function screenIs(kind: 'laptop' | 'ipad' | 'phone') {
 async function show(kind: 'laptop' | 'ipad' | 'phone' = 'laptop') {
   screenIs(kind)
   const cars = [...CARS, { rego: 'GBZ900', make: 'Mazda 3', colour: 'Blue', yardId: null, slot: null, status: 'ready' as const }]
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars, tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars, tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
   const auth = { kind: 'pin', watch: (cb: (id: string) => void) => (cb('eyad'), () => {}) } as unknown as Auth
   const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
@@ -74,7 +74,7 @@ describe('the location panels (Phase 37)', () => {
     const icon = within(line).getByRole('img', { name: 'Ready' })
     expect(icon.getAttribute('title')).toBe('Ready')
     expect(line.textContent).not.toContain('Ready')
-    expect(within(within(moor).getByRole('link', { name: /GBA303/ })).getByRole('img', { name: 'Sold, awaiting pickup' })).toBeTruthy()
+    expect(within(within(moor).getByRole('link', { name: /GBA303/ })).getByRole('img', { name: 'Sold, ready for pickup' })).toBeTruthy()
     const away = within(panel(/^Not in a yard, /)).getByRole('link', { name: /GBZ900/ })
     expect(away.lastElementChild?.textContent).toBe('None')
     expect(within(within(panel(/^St David St, /)).getByRole('link', { name: /GBA525/ })).getByRole('img', { name: 'Unavailable' })).toBeTruthy()
