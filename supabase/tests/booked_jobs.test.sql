@@ -375,8 +375,9 @@ from (values ('private.yard_today()'), ('private.check_booked_day(date)')) v (f)
 -- 8. Every sample job (private.seed_tasks, local stack only since 20261212000000) is ready now ------------------------
 insert into auth.users (id, email, created_at)
 select ('eeeeeeee-1400-4000-8000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'bsample' || i || '@groomersbay.test', now() from generate_series(1, 11) i;
-insert into public.staff (id, login, name, role, rank)
-select ('eeeeeeee-1400-4000-8000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'bsample' || i, n, r::public.staff_role, private.rank_for(r::public.staff_role)
+insert into public.staff (id, login, name, role, rank, team)
+select ('eeeeeeee-1400-4000-8000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'bsample' || i, n, r::public.staff_role, private.rank_for(r::public.staff_role),
+  case when r = 'mechanic' then 'service'::public.staff_team end
 from (values (1, 'RJ', 'gm'), (2, 'Tracy', 'manager'), (3, 'Rosie', 'sales'), (4, 'Martin', 'sales'), (5, 'Kiz', 'mechanic'),
              (6, 'Jean', 'sales'), (7, 'Tama', 'sales'), (8, 'Eyad', 'groomer'), (9, 'Charlie', 'groomer'), (10, 'Hemi', 'mechanic'), (11, 'Priya', 'mechanic')) s (i, n, r);
 delete from public.task_log where target_staff_id is null;

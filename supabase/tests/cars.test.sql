@@ -228,7 +228,7 @@ select is((select count(*)::int from conv where (old_status = 'sold') <> (sold_a
 -- The migration's own step, on these cars: no car lost, no rego changed.
 update public.cars c set status = v.new_status::public.car_status, sold_at = v.sold_at, unavailable = v.unavailable
 from conv v where c.rego = v.rego;
-alter table public.cars add constraint cars_status_kept check (status in ('needs_groom', 'ready'));
+alter table public.cars add constraint cars_status_kept check (status in ('needs_groom', 'ready', 'needs_service'));
 select is((select count(*)::int from public.cars where rego like 'CV%'), 13, 'all 13 cars are still there');
 select is(pg_temp.car('CVREADY'), 'unparked ready sold', 'CVREADY is Ready and Sold');
 select is(pg_temp.car('CVPROG'), 'unparked needs_groom unavailable', 'CVPROG is Needs groom and Unavailable');
