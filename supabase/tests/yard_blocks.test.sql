@@ -159,6 +159,7 @@ select is(pg_temp.entries(), 200, 'and the yard still keeps 200');
 select is(pg_temp.save(1, jsonb_build_array(pg_temp.block(900)), 'Other yard', 'bl-other'), 'ok', 'another yard has a block');
 create temp table before5 as select pg_temp.blocks() as b, (select count(*) from public.task_log) as logs,
   (select max(log_id) from public.yard_layout_changes) as last;
+create temp table other_before as select to_jsonb(k) as j from public.yard_blocks k where k.yard_id = 'bl-other';
 create temp table bad (label text, blocks jsonb, words text);
 insert into bad values
   ('null blocks never wipe a yard', null, 'That layout is not valid.'),
@@ -167,6 +168,11 @@ insert into bad values
   ('too much JSON', jsonb_build_array(pg_temp.block(1, jsonb_build_object('junk', repeat('x', 65536)))), 'That layout is not valid.'),
   ('201 blocks', (select jsonb_agg(pg_temp.block(n)) from generate_series(1, 201) n), 'A yard can have at most 200 blocks.'),
   ('no id', jsonb_build_array(pg_temp.block(1) - 'id'), 'That layout is not valid.'),
+  ('a number in the list', '[1]', 'That layout is not valid.'),
+  ('a null in the list', '[null]', 'That layout is not valid.'),
+  ('a string in the list', '["x"]', 'That layout is not valid.'),
+  ('a list in the list', '[[]]', 'That layout is not valid.'),
+  ('a good block then a number', jsonb_build_array(pg_temp.block(1), 1), 'That layout is not valid.'),
   ('one id twice', jsonb_build_array(pg_temp.block(1), pg_temp.block(1)), 'That layout is not valid.'),
   ('another yard''s block', jsonb_build_array(pg_temp.block(900)), 'That layout is not valid.'),
   ('an unknown kind', jsonb_build_array(pg_temp.block(1, '{"kind": "tree"}')), 'That layout is not valid.'),
@@ -196,6 +202,8 @@ select is(pg_temp.as_(1, $$select public.save_yard_layout('bl-yard', 'Renamed', 
   'P0001: Move P37B1 out of bay A1-1 first.', 'a bay with a car in it still can''t go');
 select is(pg_temp.save(1, '[]', 'Nowhere', 'bl-none'), 'P0001: Unknown yard: bl-none', 'an unknown yard');
 select is(pg_temp.blocks(), (select b from before5), 'no refusal changed the blocks');
+select is((select jsonb_agg(to_jsonb(k)) from public.yard_blocks k where k.yard_id = 'bl-other'), (select jsonb_agg(j) from other_before),
+  'and the other yard''s block, whose id was sent, is exactly as it was (same yard, kind, position and name)');
 select is((select name from public.yards where id = 'bl-yard'), 'Block yard', 'or the yard');
 select is((select count(*) from public.task_log), (select logs from before5), 'or logged anything');
 select is((select max(log_id) from public.yard_layout_changes), (select last from before5), 'or added to the history');

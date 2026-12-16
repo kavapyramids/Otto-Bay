@@ -12,7 +12,7 @@
 --    release still saves through it and never touches a block. p_blocks has no default, so a call names one function
 --    or the other and is never ambiguous; null p_blocks is refused (it must never wipe a yard's blocks).
 --    Refused, all P0001: 'That layout is not valid.' (not a list, over 65536 bytes, a missing or repeated id, another
---    yard's block, an unknown kind, a missing number), 'A yard can have at most 200 blocks.', 'A block is too small.',
+--    yard's block, an element that is not an object, an unknown kind, a missing number), 'A yard can have at most 200 blocks.', 'A block is too small.',
 --    'A block is too far out.', 'A block name can be at most 20 characters.', 'Block names can only have letters,
 --    numbers, spaces and hyphens.'.
 -- 3. private.yard_snapshot (the layout history) adds "blocks": [{id, kind, name, x, y, w, h}, ...] by id. A history row
@@ -31,13 +31,14 @@
 --
 -- Rollback (one transaction, after rolling back the app; every block is lost, and history rows keep a "blocks" key
 -- that the old app ignores):
+--   set local lock_timeout = '5s';
 --   drop function public.save_yard_layout(text, text, jsonb, jsonb, jsonb);
 --   run the create function private.yard_snapshot from 20261216000000_bay_names.sql as create or replace;
 --   drop table public.yard_blocks;
 --   run the create or replace function private.seed_cars() from 20261222000100_cars.sql and private.seed_tasks() from
 --     20261202000000_two_yards.sql again (the sample data goes back to 11 cars and 45 jobs; only matters on the local
 --     stack and test copies);
---   delete from supabase_migrations.schema_migrations where version = '20261224000100';
+--   delete from supabase_migrations.schema_migrations where name = 'yard_blocks';
 
 -- Applied while people use the board: wait at most 5 seconds for a table lock, then fail (and apply again).
 set local lock_timeout = '5s';
@@ -99,6 +100,10 @@ begin
     raise exception 'That layout is not valid.';
   end if;
   if jsonb_array_length(p_blocks) > 200 then raise exception 'A yard can have at most 200 blocks.'; end if;
+  -- Every block is an object (a number or null in the list would show Postgres's own words further down).
+  if exists (select 1 from jsonb_array_elements(p_blocks) e where jsonb_typeof(e) is distinct from 'object') then
+    raise exception 'That layout is not valid.';
+  end if;
 
   -- The 4-argument save's own lock, taken now so the "before" is read under it.
   perform 1 from public.yards where id = p_yard for update;
@@ -113,10 +118,8 @@ begin
     select s.id, s.kind, nullif(trim(normalize(s.name, NFKC)), '') as name, s.x, s.y, s.w, s.h
     from jsonb_to_recordset(p_blocks) as s(id uuid, kind text, name text, x integer, y integer, w integer, h integer)
   loop
-    -- An id already there is one sent twice, or another yard's block.
     if b.id is null or b.kind is null or b.kind not in ('road', 'footpath', 'building', 'fence')
-       or b.x is null or b.y is null or b.w is null or b.h is null
-       or exists (select 1 from public.yard_blocks where id = b.id) then
+       or b.x is null or b.y is null or b.w is null or b.h is null then
       raise exception 'That layout is not valid.';
     end if;
     if b.w < 4 or b.h < 4 then raise exception 'A block is too small.'; end if;
@@ -127,8 +130,12 @@ begin
     if b.name !~ v_chars then
       raise exception 'Block names can only have letters, numbers, spaces and hyphens.';
     end if;
+    -- An id already there is one sent twice, or another yard's block: nothing is written for it and the save is refused
+    -- (the other yard's row is never touched).
     insert into public.yard_blocks (id, yard_id, kind, name, x, y, w, h)
-    values (b.id, p_yard, b.kind, b.name, b.x, b.y, b.w, b.h);
+    values (b.id, p_yard, b.kind, b.name, b.x, b.y, b.w, b.h)
+    on conflict (id) do nothing;
+    if not found then raise exception 'That layout is not valid.'; end if;
   end loop;
 
   -- One history entry per save: finish the one the 4-argument save made, or make it when only blocks changed.

@@ -10,6 +10,7 @@
 --   '% has moved since. Look again.'              the car is not where p_from_yard and p_from_slot say
 --   'A parked car needs both a yard and a slot.', 'No slot % in yard %.', 'Slot % is taken by %.'  (private.check_bay)
 --   'Slot % was just taken. Pick another bay.'    someone took the bay while this ran
+--   'Slot % is no longer on the map. Pick another bay.'  a layout save removed the bay while this ran
 --   42501, private.caller() and private.deny()    not signed in, turned off, or no role that may
 -- A taken bay is never swapped. It writes yard_id, slot and changed_at only, never the status, flags or jobs, and logs
 -- through private.log_car_save: one car_moved row (or car_saved when the car is taken out of its yard, as edit_car).
@@ -25,7 +26,7 @@
 --
 -- Rollback (one transaction, after rolling back the app; cars stay where they were moved, and the log rows stay):
 --   drop function public.move_car(text, text, text, text, text);
---   delete from supabase_migrations.schema_migrations where version = '20261224000000';
+--   delete from supabase_migrations.schema_migrations where name = 'move_car';
 
 create function public.move_car(p_rego text, p_from_yard text, p_from_slot text, p_yard text, p_slot text)
 returns void
@@ -47,6 +48,8 @@ begin
     update public.cars set yard_id = p_yard, slot = p_slot, changed_at = now() where rego = c.rego;
   exception when unique_violation then
     raise exception 'Slot % was just taken. Pick another bay.', p_slot;
+  when foreign_key_violation then
+    raise exception 'Slot % is no longer on the map. Pick another bay.', p_slot;
   end;
   perform private.log_car_save(me.id, c.rego, true, c.yard_id, c.slot, p_yard, p_slot);
 end $$;
