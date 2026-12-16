@@ -252,7 +252,7 @@ describe('blocks (Phase 37)', () => {
 
   it('a far one is pulled in like a section, and the map makes room for it', () => {
     const plain = drawLayout(slots, sections)
-    const d = drawLayout(slots, sections, true, [at('a', 'road')])
+    const d = drawLayout(slots, sections, true, [at('a', 'road', { w: 26 })])
     const bottom = Math.max(...plain.bays.map((b) => b.y + b.h))
     expect(d.bays).toEqual(plain.bays)
     expect(d.yardBlocks[0].y).toBe(bottom + SECTION_GAP)

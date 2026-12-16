@@ -105,19 +105,21 @@ export default function BlockControls({ block: b, draft, apply }: { block: YardB
   )
   return (
     <div className="grid gap-4">
-      <label className="grid gap-1">
-        <span className="label">Name</span>
-        <input
-          value={name}
-          maxLength={MAX_BLOCK_NAME}
-          placeholder="No name"
-          autoComplete="off"
-          onChange={(e) => apply(setBlock(draft, { ...b, name: e.target.value || undefined }), { coalesce: `block-name:${b.id}` })}
-        />
+      <div className="grid gap-1">
+        <label className="grid gap-1">
+          <span className="label">Name</span>
+          <input
+            value={name}
+            maxLength={MAX_BLOCK_NAME}
+            placeholder="No name"
+            autoComplete="off"
+            onChange={(e) => apply(setBlock(draft, { ...b, name: e.target.value || undefined }), { coalesce: `block-name:${b.id}` })}
+          />
+        </label>
         <span className="justify-self-end text-[13px] text-ink-muted" aria-hidden>
           {name.length}/{MAX_BLOCK_NAME}
         </span>
-      </label>
+      </div>
       <div className="grid gap-1">
         <div className="grid grid-cols-2 gap-2.5">
           {size('w', 'Width')}
