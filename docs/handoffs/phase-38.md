@@ -4,6 +4,29 @@ Plan only, written 16 Dec 2026 during Phase 37. Nothing is built. Karlos picked 
 first-time guides), then added Eyad's feedback from using the app, which now comes first. It is built in a new session,
 after Phase 37 is merged and live.
 
+## Build decisions (Karlos approved all of these, 17 Dec 2026 NZ; they win over the text below)
+
+**Scope.** Phase 38 is slices 1, 2 and 2b, plus the two gaps left from Phase 37 and three small fixes (docs, sign-in address note, scroll arrows). Slices 4 to 9 are Phase 39.
+**Mock-ups (build specs):** `mockups/phase-38.html` (slices 1 and 2) and `mockups/phase-38-car-panel.html` (slice 2b).
+
+1. **Car details and moves.** Saving a car's details leaves the bay alone unless the person changed the bay. The fix is in the database, not a closer read.
+2. **Same yard saved twice.** A layout save says which version it started from. If someone else saved since, it is refused in plain words, and the person may look again or save anyway to replace it.
+3. **Car panel.** Notes and photos sit above Edit details, and Edit details starts folded, on the Map too. The Notes box leaves Edit details; Add a car keeps its first note. Move shows only on the Map; other pages show See on Map. Send a job shows only to people who may send jobs.
+4. **Off and turned off.** Going Off leaves paused jobs with their person. Managers can hand over anyone's job in progress or paused. A login can't be turned off, nor its role changed, while it has a paused job (the same rule and words as a job in progress).
+5. **A paused Groom job** leaves the car showing its stored status (Needs groom, or Sold, needs groom). The job says Paused.
+6. **Sold with a Groom job already open:** that job is the final groom and no second one is offered. One groom is enough for a car sold before its arrival groom.
+7. **Already groomed** is for department managers, branch managers, general managers and the admin.
+8. **Handover note:** optional, 200 characters, cleaned like a car note.
+9. **The clock** keeps running while a job is paused. After a handover the new person's time starts when they tap Start.
+10. **The Photo column** is on for everyone with no saved choice, sits after Notes and does not sort. A tap on the photo opens that car's photos; a tap on the row opens the car's panel. A picked-up car still opens in History.
+11. **In the Office job pop-up** the car's list is folded under the job ("Notes and photos, 4").
+
+### Shape of the data (advisor)
+- `tasks.status` gets no new value, because an open old app would not know it. Paused is `queued` with a `paused_at` time and `started_at` kept. Part done is read from the newest row of a new handover table, not from columns on the job.
+- A handover keeps its job, who from, who to (empty for Any), when they started, when they handed over, and the note.
+- Every function an old tab calls keeps its name and arguments and stays safe to call.
+- The migrations only add. They change no live car, job, note or photo.
+
 ## What was asked for (16 Dec 2026)
 
 - Eyad: "I can't select specific jobs to finish first. It's just the order of the queue." They were doing the third job
