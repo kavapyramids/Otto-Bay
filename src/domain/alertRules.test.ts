@@ -830,7 +830,7 @@ describe('paused and handed over jobs (Phase 38)', () => {
   const handed = (over: Partial<Task>) => input([{ ...job, ...over }])
   it('the new person hears it is part done and from whom; nobody else does', () => {
     expect(heard(entry('eyad', 'handed_over'), handed({ assignedTo: 'charlie' }))).toEqual({ charlie: 'Groom GBA202, part done. From Eyad.' })
-    expect(emailSwitch('new_job', entry('eyad', 'handed_over'))).toBe(emailSwitch('new_job', entry('eyad', 'created')))
+    expect(emailSwitch(entry('eyad', 'handed_over'), 'new_job')).toBe(emailSwitch(entry('eyad', 'created'), 'new_job'))
   })
 
   it('handed to Any, everyone who can take it hears, but not the person who handed it over', () => {
