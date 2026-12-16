@@ -6,6 +6,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { useSearchParams } from 'react-router'
 import ActivityFeed from '../components/ActivityFeed.tsx'
 import BoardLane from '../components/BoardLane.tsx'
+import HandOverDialog from '../components/HandOverDialog.tsx'
 import Drawer from '../components/Drawer.tsx'
 import Fold from '../components/Fold.tsx'
 import JobDetails, { JOB_POPUP_TITLE } from '../components/JobDetails.tsx'
@@ -19,7 +20,7 @@ import type { TaskDraft } from '../data/store.ts'
 import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
 import { carsNeedingService } from '../domain/cars.ts'
-import { can, canCancel, canEdit, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
+import { can, canCancel, canEdit, canHandOver, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import { buildReport, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
@@ -61,6 +62,8 @@ export default function OfficeDashboard() {
   const [panel, setPanel] = useState<string | null>(null)
   // The job pop-up a tap on a card opens: that job's id, or closed.
   const [details, setDetails] = useState<string | null>(null)
+  // The started job a manager is handing over (Can't finish for someone else), by id.
+  const [handingId, setHandingId] = useState<string | null>(null)
   // A new ?rego= (also while already on this page) opens the panel filled in.
   const [seenRego, setSeenRego] = useState<string | undefined>()
   if (prefill !== seenRego) {
@@ -238,6 +241,11 @@ export default function OfficeDashboard() {
       <>
         {canRelease(me) && (
           <>
+            {canHandOver(me, t) && (
+              <button type="button" className={BTN_44} onClick={() => (clearError(), setHandingId(t.id))}>
+                Hand over<span className="sr-only"> {jobName(t)}</span>
+              </button>
+            )}
             <button
               type="button"
               className={BTN_44}
@@ -281,11 +289,13 @@ export default function OfficeDashboard() {
   const detailActions = (t: Task) => {
     const waiting = t.status === 'queued'
     const priority = waiting && can(me, 'reprioritise')
-    const edit = waiting && canEdit(me, t)
+    // A paused job keeps its person and its day (editTask refuses both), so it has no Edit: Hand over is how it changes hands.
+    const edit = waiting && !t.pausedAt && canEdit(me, t)
     const cancel = (waiting || t.status === 'in_progress') && canCancel(me, t)
     if (!priority && !edit && !cancel) return null
     return askBox(t, true) || (
       <>
+        {t.pausedAt && canRelease(me) && <p className="basis-full text-sm text-ink-muted">This job is paused, so it stays with {nameOf(t.assignedTo)}. Use Hand over on the board to give it to someone else.</p>}
         {priority && <PriorityButtons label={`Set priority for ${jobName(t)}`} value={t.priority ?? 'medium'} onPick={(priority) => void save(t, { ...changesOf(t), priority })} />}
         {edit && (
           <button type="button" className={BTN_44} onClick={() => editFromDetails(t)}>
@@ -321,6 +331,15 @@ export default function OfficeDashboard() {
       </>
     )
   }
+  const handing = state.tasks.find((t) => t.id === handingId && canHandOver(me, t))
+  async function handOver(to: string | null, note: string | null) {
+    if (!handing) return
+    const t = handing
+    if (!(await act((store) => store.handOverTask(me.id, t.id, to, note)))) return
+    setHandingId(null)
+    say(`Handed over ${jobName(t)} to ${to ? nameOf(to) : giveToGroup(t, state.staff).choices[0].name}.`)
+    focusJob(null)
+  }
   const shown = details ? state.tasks.find((t) => t.id === details) : undefined
 
   const lane = (l: (typeof lanes)[number]) => {
@@ -337,7 +356,12 @@ export default function OfficeDashboard() {
             {currentActions(t) || null}
           </TaskCard>
         )}
-        renderQueued={(t) => <TaskCard task={t} hideFor heading="h4" onOpen={openDetails(t)} />}
+        renderQueued={(t) => (
+          // A paused job is still its person's and under way: the same buttons as the one on the go.
+          <TaskCard task={t} hideFor heading="h4" onOpen={openDetails(t)}>
+            {(t.pausedAt && currentActions(t)) || null}
+          </TaskCard>
+        )}
       />
     )
   }
@@ -454,6 +478,8 @@ export default function OfficeDashboard() {
           )}
         </Drawer>
       )}
+
+      {handing && <HandOverDialog task={handing} title={jobName(handing)} staff={state.staff} tasks={state.tasks} error={error} busy={busy} onDone={(to, note) => void handOver(to, note)} onClose={() => setHandingId(null)} />}
 
       {(panel === 'new' && canSend) || editing ? (
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>

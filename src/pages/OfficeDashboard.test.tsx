@@ -219,3 +219,26 @@ describe('the Phase 32 look', () => {
     expect(screen.getByRole('img', { name: '0 of 2 jobs done today' })).toBeTruthy()
   })
 })
+
+describe('Office hand over and paused jobs (Phase 38)', () => {
+  it('a manager hands over a job in progress and a paused one, and a paused job has no Edit', async () => {
+    const handOverTask = vi.fn(async () => ({}) as AppState)
+    const t = [
+      job({ id: 'go', rego: 'GBX999', status: 'in_progress', startedAt: new Date().toISOString(), assignedTo: 'charlie' }),
+      job({ id: 'held', rego: 'GBA202', status: 'queued', startedAt: new Date().toISOString(), pausedAt: new Date().toISOString(), assignedTo: 'eyad' }),
+    ]
+    tasks.splice(0, tasks.length, ...t)
+    open({ handOverTask })
+    expect((await screen.findAllByText('Paused')).length).toBeGreaterThan(0)
+    await userEvent.click(await screen.findByRole('button', { name: 'Hand over GBA202' }))
+    const dialog = screen.getByRole('dialog', { name: /Can't finish/ })
+    await userEvent.click(within(dialog).getByRole('radio', { name: /Charlie/ }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hand over' }))
+    expect(handOverTask).toHaveBeenCalledWith('rj', 'held', 'charlie', null)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Groom car GBA202, show details' }))
+    const popup = screen.getAllByRole('dialog').find((d) => d.getAttribute('aria-labelledby') === 'job-popup-title')!
+    expect(within(popup).queryByRole('button', { name: 'Edit' })).toBeNull()
+    expect(popup.textContent).toContain('This job is paused')
+  })
+})
