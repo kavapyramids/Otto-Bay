@@ -183,7 +183,7 @@ language sql security definer set search_path = '' as $$
     ('GBE330', 'Hyundai Tucson', 'Green', 'moorhouse', 'R1-5', 'needs_groom', 'new', false, false, null),
     ('GBE441', 'Subaru Outback', 'Brown', 'moorhouse', 'R2-5', 'ready', 'used', false, true, null),
     ('GBC318', 'Mazda CX-5', 'Grey', 'st-david', 'M1-3', 'ready', 'new', false, false, null),
-    ('GBC440', 'Kia Sportage', 'Blue', 'st-david', 'R1-3', 'needs_service', 'used', false, false, null),
+    ('GBC440', 'Kia Sportage', 'Blue', 'st-david', 'R1-3', 'ready', 'used', false, false, null),
     ('GBC612', 'Mitsubishi Outlander', 'Red', 'st-david', 'R1-4', 'ready', 'used', false, false, null),
     ('GBC700', 'Suzuki Swift', 'White', 'st-david', 'R1-1', 'ready', 'used', false, false, null),
     ('GBH404', 'Suzuki Swift', 'White', null, null, 'ready', 'used', false, false, 'Panel shop'),

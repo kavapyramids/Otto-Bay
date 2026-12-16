@@ -98,7 +98,7 @@ export const CARS: Car[] = [
   car('GBE330', 'Hyundai Tucson', 'Green', 'moorhouse', 'R1-5', 'needs_groom', 'new'),
   car('GBE441', 'Subaru Outback', 'Brown', 'moorhouse', 'R2-5', 'ready', 'used', { unavailable: true }),
   car('GBC318', 'Mazda CX-5', 'Grey', 'st-david', 'M1-3', 'ready', 'new'), // Kiz is filling its tank
-  car('GBC440', 'Kia Sportage', 'Blue', 'st-david', 'R1-3', 'needs_service', 'used'),
+  car('GBC440', 'Kia Sportage', 'Blue', 'st-david', 'R1-3', 'ready', 'used'),
   car('GBC612', 'Mitsubishi Outlander', 'Red', 'st-david', 'R1-4', 'ready', 'used'), // Priya is moving it
   car('GBC700', 'Suzuki Swift', 'White', 'st-david', 'R1-1', 'ready', 'used'),
   car('GBH404', 'Suzuki Swift', 'White', null, null, 'ready', 'used', { away: 'Panel shop' }),
