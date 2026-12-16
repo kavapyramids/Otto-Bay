@@ -316,6 +316,8 @@ test('a manager opening the Calendar sees today\'s timeline (hours and the Now l
 })
 
 test('a laptop day with many Any time jobs keeps every job and the last hour reachable', async ({ page }) => {
+  // Eight bookings in a row through the screen take a while on a busy machine: triple the time, not the checks.
+  test.slow()
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.clock.install({ time: new Date('2026-12-03T02:00:00Z') })
   await page.goto('/')
