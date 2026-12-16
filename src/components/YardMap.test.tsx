@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
 import { draftOf, type AppState, type CarDraft, type DataStore } from '../data/store.ts'
+import { shownStatus } from '../domain/cars.ts'
 import { AppProvider } from '../state.tsx'
 import YardMap from './YardMap.tsx'
 
@@ -118,6 +119,26 @@ describe('the yard map on every screen', () => {
     expect(screen.queryByRole('list', { name: 'Cars in each yard' })).toBeNull()
   })
 
+  it('the Map key counts the cars of this yard per status, and a status shows only those cars', async () => {
+    const user = userEvent.setup()
+    open('/yards?yard=moorhouse')
+    const map = await screen.findByRole('group', { name: 'Moorhouse yard map' })
+    const key = screen.getByRole('list', { name: 'Map key' })
+    const inYard = CARS.filter((c) => c.yardId === 'moorhouse')
+    const status = (c: (typeof CARS)[number]) => shownStatus(c, [])
+    const ready = inYard.filter((c) => status(c) === 'ready').length
+    const other = inYard.find((c) => status(c) !== 'ready')!
+    expect(within(key).getByRole('button', { name: new RegExp(`^Ready, ${ready} cars?$`) })).toBeTruthy()
+    const bay = (rego: string) => [...map.querySelectorAll('[data-bay]')].find((b) => b.getAttribute('aria-label')?.startsWith(rego))!
+    expect(bay(other.rego).getAttribute('class')).not.toContain('opacity-25')
+    await user.click(within(key).getByRole('button', { name: /^Ready,/ }))
+    expect(within(key).getByRole('button', { name: /^Ready,/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText(/Showing Ready only/)).toBeTruthy()
+    expect(bay(other.rego).getAttribute('class')).toContain('opacity-25')
+    await user.click(screen.getByRole('button', { name: 'Show all cars' }))
+    expect(bay(other.rego).getAttribute('class')).not.toContain('opacity-25')
+  })
+
   it("a car's pop-up runs Status, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
@@ -144,13 +165,13 @@ describe('the yard map on every screen', () => {
     expect(controls[controls.length - 1]).toBe(remove)
   })
 
-  it('every role, sales included, gets the add, move and status controls, and the hint is the same for all', async () => {
+  it('every role, sales included, gets the add and move controls and sees the status, and the hint is the same for all', async () => {
     for (const who of ['rosie', 'tracy', 'eyad']) {
       open('/yards?yard=moorhouse&car=GBA202', {}, who)
       const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
       // Sold and Unavailable are switches on the car form (Phase 35): sales and managers can flip them, a groomer sees them greyed.
       expect((within(popup).getByRole('switch', { name: 'Sold' }) as HTMLInputElement).disabled).toBe(who === 'eyad')
-      expect(within(popup).getByRole('button', { name: 'Needs groom' })).toBeTruthy()
+      expect(within(within(popup).getByRole('group', { name: 'Status of GBA202' })).getByText('Needs groom')).toBeTruthy()
       expect(within(popup).getByRole('button', { name: 'Remove car' })).toBeTruthy()
       expect(screen.queryByText(/Only groomers/)).toBeNull()
       cleanup()

@@ -58,7 +58,7 @@ test('Reports lists every groomer, even one with no jobs; Staff says Hide for a 
   await page.goto('/')
   await signInAs(page, 'Tracy')
   await page.goto('/reports')
-  const table = page.getByRole('region', { name: 'By groomer' })
+  const table = page.getByRole('region', { name: 'By person' })
   await expect(table.getByRole('row', { name: /Charlie/ })).toBeVisible()
   await expect(table.getByRole('row', { name: /Eyad/ })).toBeVisible()
   await page.goto('/staff')

@@ -84,7 +84,7 @@ describe('the admin on the Staff page', () => {
     renderPage(<Staff />, withAdmin('karlos'))
     await openAdd()
     const role = await screen.findByLabelText('Role')
-    expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales', 'Team manager', 'Branch manager', 'General manager'])
+    expect([...role.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Mechanic', 'Sales', 'Department manager', 'Branch manager', 'General manager'])
   })
 })
 
@@ -443,7 +443,7 @@ describe('Add a person', () => {
 })
 
 describe('only a GM manages managers', () => {
-  it('Tracy gets buttons for sales and the groomer, not for RJ, and can only add sales or a groomer', async () => {
+  it('Tracy gets buttons for sales and the groomer, not for RJ, and adds a groomer, mechanic, sales person or department manager', async () => {
     renderPage(<Staff />, pinBackend(undefined, 'tracy'))
     expect(await screen.findByRole('button', { name: 'Manage Rosie' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Manage Eyad' })).toBeTruthy()
@@ -451,7 +451,7 @@ describe('only a GM manages managers', () => {
     expect(screen.queryByRole('button', { name: 'Manage RJ' })).toBeNull()
     await openAdd()
     const roles = [...(screen.getByLabelText('Role') as HTMLSelectElement).options].map((o) => o.value)
-    expect(roles).toEqual(['groomer', 'sales', 'team_manager'])
+    expect(roles).toEqual(['groomer', 'mechanic', 'sales', 'team_manager'])
   })
 })
 

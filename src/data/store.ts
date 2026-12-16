@@ -1,9 +1,10 @@
-import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
+import type { FinishDetails, JobChanges, LockChoice, TaskChanges } from '../domain/queue.ts'
 import type { BodyType, Car, CarStatus, Colour, NewOrUsed, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard } from '../domain/types.ts'
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
 import type { CarNote } from '../domain/carNotes.ts'
+import type { DepartmentCount } from '../domain/departments.ts'
 import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { AlertSetting, AlertSettings } from '../../supabase/functions/_shared/alertRules.ts'
 import type { TempKind } from '../../supabase/functions/manage-staff/logic.ts'
@@ -120,8 +121,11 @@ export interface LogEntry {
 /** What a car's history lists: status changes, moves and removals. */
 export const CAR_ACTIONS: LogEntry['action'][] = ['car_status', 'car_saved', 'car_moved', 'car_removed', 'car_flag', 'car_picked_up', 'car_registered']
 
-/** `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor). */
-export interface TaskDraft extends Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'> {
+/**
+ * `assignedTo` is the "For" picker: a groomer's id, or null for Any groomer (defaultFor); for the mechanics' queue (team
+ * 'service'), a mechanic's id or null for Any mechanic. The Phase 36 fields (JobChanges) are checked and cleaned by the database and cleanJobFields.
+ */
+export interface TaskDraft extends Pick<Task, 'type' | 'details' | 'rego' | 'priority' | 'startBy' | 'doneBy' | 'assignedTo'>, JobChanges {
   /** The booked yard day, 'YYYY-MM-DD' (Phase 14), or null for ready now. */
   scheduledFor: string | null
 }
@@ -234,8 +238,6 @@ export interface DataStore {
   markPickedUp(staffId: string, rego: string): Promise<AppState>
   /** Removes a car that was never sold (a sold one is picked up instead). */
   removeCar(staffId: string, rego: string): Promise<AppState>
-  /** The Map pop-up's Needs groom / Ready pair (Phase 36 replaces it). Logged as car_status. */
-  setCarStatus(staffId: string, rego: string, status: CarStatus): Promise<AppState>
   /** Adds a colour with the closest of the 17 paints and returns the name stored (a name already in the list returns that one and adds nothing). */
   addColour(staffId: string, name: string, paint: string): Promise<{ state: AppState; name: string }>
   /** The person's Cars page columns, in the order saved; null when they never chose (every column). */
@@ -282,7 +284,7 @@ export interface DataStore {
   addStaff(staffId: string, draft: NewStaff): Promise<{ state: AppState; notice: string | null }>
   /** Tracy or RJ rename someone or change their role. */
   updateStaff(staffId: string, targetId: string, draft: StaffDraft): Promise<AppState>
-  /** Tracy, RJ or the admin put a sales person or team manager in a team, or (null) clear a sales person's (public.set_staff_team). */
+  /** Tracy, RJ or the admin put a groomer, sales person or department manager in a department, or (null) clear it (public.set_staff_team). */
   setStaffTeam(staffId: string, targetId: string, team: Team | null): Promise<AppState>
   /** Tracy or RJ turn a login off (no sign-in, history stays) or back on. Hiding a groomer moves their queued jobs to Any groomer. */
   setStaffActive(staffId: string, targetId: string, active: boolean): Promise<AppState>
@@ -343,6 +345,12 @@ export interface DataStore {
   sendFeedback(staffId: string, draft: FeedbackDraft): Promise<void>
   /** The person's own named feedback with its replies, newest first. Anonymous feedback is never listed: nothing ties it to them. */
   myFeedback(staffId: string): Promise<FeedbackItem[]>
+  /**
+   * Phase 36, the Reports table: jobs sent between yard days from and to ('YYYY-MM-DD', both included), cancelled ones
+   * left out, counted by sending and receiving department (public.department_report; domain/departments.ts). Tracy, RJ
+   * and the admin only, as Reports.
+   */
+  departmentReport(staffId: string, from: string, to: string): Promise<DepartmentCount[]>
   /** Everything, with its replies, newest first; anonymous feedback too, from the moment it is sent. Readers only (anyone else would get just their own). */
   feedbackInbox(staffId: string): Promise<FeedbackItem[]>
   /** A reader replies to named feedback. */

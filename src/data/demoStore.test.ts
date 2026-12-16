@@ -1,5 +1,8 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it } from 'vitest'
+import { TZDate } from '@date-fns/tz'
+import { format } from 'date-fns'
+import { YARD_TZ } from '../lib/time.ts'
 import sampleSql from '../../supabase/migrations/20261202000000_two_yards.sql?raw'
 import carsSql from '../../supabase/migrations/20261222000100_cars.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
@@ -29,7 +32,7 @@ function memoryStorage() {
   }
 }
 
-const draft: TaskDraft = {
+const base: TaskDraft = {
   type: 'Groom car',
   details: 'Front of the yard for a 2pm handover',
   rego: null,
@@ -39,6 +42,7 @@ const draft: TaskDraft = {
   assignedTo: 'eyad',
   scheduledFor: null,
 }
+const draft = base
 
 const byId = (state: AppState, id: string) => state.tasks.find((t) => t.id === id)!
 
@@ -60,10 +64,12 @@ describe('demo data', () => {
       'Rosie:sales:1',
       'Martin:sales:1',
       'Tama:sales:1',
-      'Kiz:sales:1',
+      'Kiz:mechanic:0',
       'Jean:sales:1',
       'Eyad:groomer:0',
       'Charlie:groomer:0',
+      'Hemi:mechanic:0',
+      'Priya:mechanic:0',
     ])
     expect(state.yards.map((y) => y.name)).toEqual(['Moorhouse', 'St David St'])
     expect(state.cars.length).toBeGreaterThanOrEqual(5)
@@ -80,7 +86,7 @@ describe('demo data', () => {
 
   it('ignores demo data saved by an older version (no shift status), so the sample week loads', async () => {
     storage.setItem('groomers-bay-demo', JSON.stringify({ staff: [], tasks: [] }))
-    expect((await store.load()).staff).toHaveLength(9)
+    expect((await store.load()).staff).toHaveLength(11)
     expect(DEMO_KEY).not.toBe('groomers-bay-demo')
   })
 
@@ -101,7 +107,7 @@ describe('demo data', () => {
 
   it('falls back to the seed if storage holds rubbish', async () => {
     storage.setItem(DEMO_KEY, '{not json')
-    expect((await store.load()).staff).toHaveLength(9)
+    expect((await store.load()).staff).toHaveLength(11)
   })
 })
 
@@ -237,6 +243,8 @@ describe('tasks through the store', () => {
 
 describe('editing a queued task', () => {
   const changes = { details: 'Now for a 4pm pickup', rego: 'GBA202', priority: 'high' as const, startBy: null, doneBy: null, assignedTo: 'eyad', scheduledFor: null }
+  // Phase 36: a Groom job keeps its car, so these jobs are sent for the car the change names.
+  const draft = { ...base, rego: 'GBA202' }
 
   it('the asker can change it; it is marked edited, logged, and re-sorted', async () => {
     const { taskId } = await store.createTask('rosie', draft)
@@ -253,8 +261,8 @@ describe('editing a queued task', () => {
     expect(byId(await store.updateTask('tracy', taskId!, changes, null), taskId!).priority).toBe('high')
   })
 
-  it('tidies the rego and details the same way the database does', async () => {
-    const { taskId } = await store.createTask('rosie', draft)
+  it('tidies the rego and details the same way the database does (an Other job may change its car)', async () => {
+    const { taskId } = await store.createTask('rosie', { ...draft, type: 'Other', rego: null })
     const state = await store.updateTask('rosie', taskId!, { ...changes, rego: ' gba202 ', details: '  Spaces  ' }, null)
     expect(byId(state, taskId!)).toMatchObject({ rego: 'GBA202', details: 'Spaces' })
   })
@@ -647,18 +655,42 @@ describe('car status through the store', () => {
     expect(cars.filter((c) => !c.registered).map((c) => c.rego)).toEqual(['40217', '40233'])
   })
 
-  it('Eyad sets Needs groom or Ready and it is logged; the same status again adds nothing', async () => {
-    const state = await store.setCarStatus('eyad', 'GBA202', 'ready')
-    expect(statusOf(state, 'GBA202')).toBe('ready')
-    expect(state.log.at(-1)).toMatchObject({ staffId: 'eyad', action: 'car_status', rego: 'GBA202' })
-    const again = await store.setCarStatus('eyad', 'GBA202', 'ready')
-    expect(again.log).toHaveLength(state.log.length)
+  it('a Groom job makes a Ready car Needs groom (logged) and cancelling puts it back (Phase 36)', async () => {
+    const sent = await store.createTask('rosie', { ...draft, rego: 'gba101' })
+    expect(statusOf(sent.state, 'GBA101')).toBe('needs_groom')
+    expect(byId(sent.state, sent.taskId!)).toMatchObject({ rego: 'GBA101', statusBefore: 'ready', team: 'groomers' })
+    expect(sent.state.log.at(-1)).toMatchObject({ action: 'car_status', rego: 'GBA101' })
+    await expect(store.createTask('tracy', { ...draft, rego: 'GBA101' })).rejects.toThrow('GBA101 already has a Groom job waiting.')
+    expect(statusOf(await store.cancelTask('rosie', sent.taskId!), 'GBA101')).toBe('ready')
   })
 
-  it('office staff set the status too (Karlos, 8 Dec 2026)', async () => {
-    expect(statusOf(await store.setCarStatus('rosie', 'GBA202', 'ready'), 'GBA202')).toBe('ready')
-    expect(statusOf(await store.setCarStatus('rj', 'GBA202', 'needs_groom'), 'GBA202')).toBe('needs_groom')
-    await expect(store.setCarStatus('eyad', 'NOPE1', 'ready')).rejects.toThrow(/Unknown car/)
+  it('a Service job: Needs service, a mechanic takes it, then Needs groom (Phase 36)', async () => {
+    await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: ' ' })).rejects.toThrow('Say what needs doing in Job details.')
+    await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: 'eyad', team: 'service', details: 'Oil' })).rejects.toThrow("Pick a mechanic who's on the board, or Any mechanic.")
+    const sent = await store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: 'Brake pads' })
+    expect(statusOf(sent.state, 'GBA101')).toBe('needs_service')
+    await expect(store.claimTask('eyad', sent.taskId!)).rejects.toThrow('That job is for the mechanics.')
+    await store.claimTask('kiz', sent.taskId!)
+    expect(statusOf(await store.finishTask('kiz', sent.taskId!), 'GBA101')).toBe('needs_groom')
+  })
+
+  it('a Move car job swaps two cars on Finish, each in the bay picked (Phase 36)', async () => {
+    const move = { ...draft, type: 'Move car' as const, rego: 'GBA101', moveToYard: 'st-david', backRego: 'GBC606', backToYard: 'moorhouse' }
+    await expect(store.createTask('rosie', { ...move, rego: 'ZZZ999' })).rejects.toThrow('Move car needs a car that is on the Cars list. ZZZ999 is not on it.')
+    const { taskId } = await store.createTask('rosie', move)
+    await store.startTask('eyad', taskId!)
+    await expect(store.finishTask('eyad', taskId!, {})).rejects.toThrow('Pick a bay in St David St for GBA101.')
+    const done = await store.finishTask('eyad', taskId!, { slot: 'R1-2', backSlot: 'L-1' })
+    expect(carOf(done, 'GBA101')).toMatchObject({ yardId: 'st-david', slot: 'R1-2' })
+    expect(carOf(done, 'GBC606')).toMatchObject({ yardId: 'moorhouse', slot: 'L-1' })
+    expect(done.log.slice(-2).map((e) => e.action)).toEqual(['car_moved', 'car_moved'])
+  })
+
+  it('a car with a job waiting cannot be picked up, and a picked-up car takes no job (Phase 36)', async () => {
+    await store.createTask('rosie', { ...draft, rego: 'GBC727' })
+    await expect(store.markPickedUp('rosie', 'GBC727')).rejects.toThrow('GBC727 still has a job waiting. Finish or remove it first.')
+    await store.markPickedUp('rosie', 'GBA303')
+    await expect(store.createTask('rosie', { ...draft, rego: 'GBA303' })).rejects.toThrow('GBA303 has been picked up, so it cannot take a job.')
   })
 
   it('finishing a Groom job makes the car Ready (logged); a flagged one leaves it alone', async () => {
@@ -668,9 +700,9 @@ describe('car status through the store', () => {
     expect(statusOf(done, 'GBA202')).toBe('ready')
     expect(done.log.slice(-2).map((e) => e.action)).toEqual(['finished', 'car_status'])
 
-    const flagged = await store.createTask('rosie', { ...draft, rego: 'GBB616' })
+    const flagged = await store.createTask('rosie', { ...draft, rego: 'GBA525' })
     await store.startTask('eyad', flagged.taskId!)
-    expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBB616')).toBe('needs_groom')
+    expect(statusOf(await store.finishTask('eyad', flagged.taskId!, { flagged: true }), 'GBA525')).toBe('needs_groom')
   })
 
   it('finishing a Groom job makes a sold car Ready too, and keeps its flags (Phase 35)', async () => {
@@ -681,13 +713,6 @@ describe('car status through the store', () => {
     const done = await store.finishTask('eyad', taskId!)
     expect(carOf(done, 'GBA202')).toMatchObject({ status: 'ready', unavailable: true })
     expect(carOf(done, 'GBA202')?.soldAt).toEqual(expect.any(String))
-  })
-
-  it('"Cleaned": Eyad clears a car needing a groom to Ready without a job (logged)', async () => {
-    const cleaned = await store.setCarStatus('eyad', 'GBA202', 'ready')
-    expect(statusOf(cleaned, 'GBA202')).toBe('ready')
-    expect(cleaned.log.at(-1)).toMatchObject({ staffId: 'eyad', action: 'car_status', rego: 'GBA202' })
-    expect(cleaned.tasks.filter((t) => t.rego === 'GBA202' && t.status !== 'done')).toHaveLength(0)
   })
 
   it('editing or moving a car keeps its status and its flags', async () => {
@@ -859,11 +884,11 @@ describe('job history (Phase 6)', () => {
   })
 
   it("lists a car's status changes, newest first", async () => {
-    await store.setCarStatus('eyad', 'GBA202', 'ready')
-    await store.setCarStatus('eyad', 'GBA202', 'needs_groom')
-    const changes = await store.carStatusLog('GBA202')
+    const { taskId } = await store.createTask('rosie', { ...draft, rego: 'GBA101' })
+    await store.cancelTask('rosie', taskId!)
+    const changes = await store.carStatusLog('GBA101')
     expect(changes.slice(0, 2).map((e) => e.action)).toEqual(['car_status', 'car_status'])
-    expect(changes.every((e) => e.rego === 'GBA202' && e.action === 'car_status')).toBe(true)
+    expect(changes.every((e) => e.rego === 'GBA101' && e.action === 'car_status')).toBe(true)
   })
 })
 
@@ -877,6 +902,45 @@ describe('subscribe', () => {
     stop()
     window.dispatchEvent(new StorageEvent('storage', { key: DEMO_KEY }))
     expect(calls).toBe(1)
+  })
+})
+
+describe('departments (Phase 36)', () => {
+  it('the sample groomers have no department yet, and an old saved Groomers team reads as none', async () => {
+    expect((await store.load()).staff.filter((s) => s.role === 'groomer').map((s) => s.team)).toEqual([null, null])
+    const saved = await store.load()
+    storage.setItem(DEMO_KEY, JSON.stringify({ ...saved, staff: saved.staff.map((s) => (s.role === 'groomer' ? { ...s, team: 'groomers' } : s)) }))
+    expect((await createDemoStore(storage, () => NOW).load()).staff.filter((s) => s.team === 'groomers')).toEqual([])
+  })
+
+  it('Mia (used cars) adds a groomer to her department, and looks after them; never into another department, never a manager', async () => {
+    const mia = createDemoStore(storage, () => NOW, { mia: true })
+    const { state } = await mia.addStaff('mia', { name: 'Gus', role: 'groomer', email: 'gus@example.com', team: 'used_cars' })
+    const gus = state.staff.find((s) => s.name === 'Gus')!
+    expect(gus).toMatchObject({ role: 'groomer', team: 'used_cars' })
+    expect((await mia.setStaffActive('mia', gus.id, false)).staff.find((s) => s.id === gus.id)?.active).toBe(false)
+    await expect(mia.addStaff('mia', { name: 'Bo', role: 'groomer', email: 'bo@example.com', team: 'new_cars' })).rejects.toThrow('You can only add people to your own department.')
+    await expect(mia.addStaff('mia', { name: 'Bo', role: 'team_manager', email: 'bo@example.com', team: 'used_cars' })).rejects.toThrow('You are not allowed to do that.')
+    await expect(mia.setStaffActive('mia', 'eyad', false)).rejects.toThrow('You can only change people in your own department.')
+    await expect(mia.setStaffTeam('mia', gus.id, 'new_cars')).rejects.toThrow('You are not allowed to do that.')
+  })
+
+  it('RJ puts a groomer in a department, never Service; nobody picks Groomers', async () => {
+    expect((await store.setStaffTeam('rj', 'eyad', 'used_cars')).staff.find((s) => s.id === 'eyad')?.team).toBe('used_cars')
+    await expect(store.setStaffTeam('rj', 'eyad', 'service')).rejects.toThrow('The Service department is for mechanics and its department manager.')
+    await expect(store.setStaffTeam('rj', 'rosie', 'groomers')).rejects.toThrow('There is no Groomers department any more. Pick New cars, Used cars or Service.')
+  })
+
+  it("every job records the sender's department, and the Reports table counts by sending and receiving department", async () => {
+    const day = format(new TZDate(NOW, YARD_TZ), 'yyyy-MM-dd')
+    const before = await store.departmentReport('rj', day, day)
+    const sent = await store.createTask('rosie', { ...draft, type: 'Other', details: 'For Kiz', team: 'service', assignedTo: null })
+    expect(byId(sent.state, sent.taskId!).senderTeam).toBe('used_cars')
+    const after = await store.departmentReport('rj', day, day)
+    const cell = (rows: typeof after) => rows.find((r) => r.senderTeam === 'used_cars' && r.receiverTeam === 'service')?.jobs ?? 0
+    expect(cell(after)).toBe(cell(before) + 1)
+    await expect(store.departmentReport('rosie', day, day)).rejects.toThrow('You are not allowed to do that.')
+    await expect(store.departmentReport('rj', day, '2000-01-01')).rejects.toThrow('Pick a first day on or before the last day.')
   })
 })
 
@@ -1452,5 +1516,70 @@ describe('booked jobs (Phase 14)', () => {
     for (const t of raw.tasks) delete (t as Partial<typeof t>).scheduledFor
     storage.setItem(DEMO_KEY, JSON.stringify(raw))
     expect(byId(await store.load(), taskId!).scheduledFor).toBeNull()
+  })
+})
+
+describe('database review fixes (Phase 36)', () => {
+  const statusOf = (state: AppState, rego: string) => state.cars.find((c) => c.rego === rego)?.status
+  const service = { ...draft, type: 'Service' as const, rego: 'GBA101', assignedTo: null, team: 'service' as const, details: 'Brake pads' }
+
+  it('a Groom then a Service job on a Ready car ends Ready whichever is cancelled first', async () => {
+    for (const groomFirst of [true, false]) {
+      store = createDemoStore(memoryStorage(), () => NOW)
+      const groom = await store.createTask('rosie', { ...draft, rego: 'GBA101' })
+      const svc = await store.createTask('rosie', service)
+      expect(statusOf(svc.state, 'GBA101')).toBe('needs_service')
+      expect(byId(svc.state, svc.taskId!).statusBefore).toBe('ready')
+      const [one, two] = groomFirst ? [groom.taskId!, svc.taskId!] : [svc.taskId!, groom.taskId!]
+      await store.cancelTask('rosie', one)
+      expect(statusOf(await store.cancelTask('rosie', two), 'GBA101')).toBe('ready')
+    }
+  })
+
+  it('a Service job sent first, then a Groom, ends Ready whichever is cancelled first', async () => {
+    for (const serviceFirst of [true, false]) {
+      store = createDemoStore(memoryStorage(), () => NOW)
+      const svc = await store.createTask('rosie', service)
+      const groom = await store.createTask('rosie', { ...draft, rego: 'GBA101' })
+      const [one, two] = serviceFirst ? [svc.taskId!, groom.taskId!] : [groom.taskId!, svc.taskId!]
+      await store.cancelTask('rosie', one)
+      expect(statusOf(await store.cancelTask('rosie', two), 'GBA101')).toBe('ready')
+    }
+  })
+
+  it('finishing one job leaves the other to bring the car back to what the finished one left', async () => {
+    const svc = await store.createTask('rosie', service)
+    const groom = await store.createTask('rosie', { ...draft, rego: 'GBA101' })
+    await store.claimTask('kiz', svc.taskId!)
+    const done = await store.finishTask('kiz', svc.taskId!)
+    expect(statusOf(done, 'GBA101')).toBe('needs_groom')
+    expect(byId(done, groom.taskId!).statusBefore).toBe('needs_groom')
+    expect(statusOf(await store.cancelTask('rosie', groom.taskId!), 'GBA101')).toBe('needs_groom')
+  })
+
+  it('any open job blocks removing a car, with the pick-up words', async () => {
+    await store.createTask('rosie', { ...draft, type: 'Other', rego: 'GBA101' })
+    await expect(store.removeCar('eyad', 'GBA101')).rejects.toThrow('GBA101 still has a job waiting. Finish or remove it first.')
+  })
+
+  it('removing a car checks sold, then unavailable, then open jobs, as the database does', async () => {
+    await store.createTask('rosie', { ...draft, type: 'Other', rego: 'GBA525' })
+    await expect(store.removeCar('eyad', 'GBA525')).rejects.toThrow('GBA525 is unavailable. Ask sales or a manager to remove it.')
+    await expect(store.removeCar('rosie', 'GBA525')).rejects.toThrow('GBA525 still has a job waiting. Finish or remove it first.')
+  })
+
+  it('registering a stock car onto a rego with an open job of the same kind is refused', async () => {
+    await store.addCar('eyad', { registered: false, rego: '', stockNo: '40601', newOrUsed: 'used', make: 'Toyota Yaris', colour: 'Silver', bodyType: null, yardId: null, slot: null })
+    await store.createTask('rosie', { ...draft, rego: '40601' })
+    await store.createTask('rosie', { ...draft, rego: 'REGO2' })
+    await expect(store.editCar('rj', '40601', { registered: true, rego: 'REGO2', stockNo: '40601', newOrUsed: 'used', make: 'Toyota Yaris', colour: 'Silver', bodyType: null, yardId: null, slot: null })).rejects.toThrow('REGO2 already has a Groom job waiting.')
+  })
+
+  it('a mechanic never leaves Service; hiding one moves their queued jobs to Any mechanic (owner, 16 Dec 2026)', async () => {
+    await expect(store.setStaffTeam('rj', 'kiz', 'used_cars')).rejects.toThrow('A mechanic is always in the Service department.')
+    const named = await store.createTask('rosie', { ...service, assignedTo: 'hemi' })
+    expect(byId(named.state, named.taskId!)).toMatchObject({ team: 'service', assignedTo: 'hemi' })
+    const after = await store.setStaffActive('rj', 'hemi', false)
+    expect(byId(after, named.taskId!)).toMatchObject({ team: 'service', assignedTo: null })
   })
 })

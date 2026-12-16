@@ -35,7 +35,7 @@ test('search finds a car by part of its rego and opens its bay; no match offers 
   await findRego(page, 'zz 9')
   await expect(page.getByText('No car with that rego in the yards.')).toBeVisible()
   await page.getByRole('link', { name: 'Send a job for ZZ9 anyway' }).click()
-  await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Rego')).toHaveValue('ZZ9')
+  await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Car', { exact: true })).toHaveValue('ZZ9')
 })
 
 test('Rosie sets a car unavailable and sold (a groomer cannot), and the car list by status follows', async ({ page }) => {
@@ -79,26 +79,27 @@ test('Eyad hears about a new job from another tab; Rosie hears once, when the gr
   await signInAs(groomer, 'Eyad')
   await openTab(groomer, 'My jobs') // a groomer lands on My jobs
 
-  await sendJob(office, 'GBB616', 'Any groomer', 'high')
-  await expect(groomer.getByText('Urgent job from Rosie: Groom car GBB616')).toBeVisible()
+  // GBA202: GBB616 has a sample Groom job waiting, and a second one is refused (Phase 36).
+  await sendJob(office, 'GBA202', 'Any groomer', 'high')
+  await expect(groomer.getByText('Urgent job from Rosie: Groom car GBA202')).toBeVisible()
   // Nobody hears about their own actions.
   await expect(office.getByText(/Urgent job from Rosie/)).toHaveCount(0)
 
-  await groomer.getByRole('article', { name: 'Groom car GBB616' }).getByRole('button', { name: "I'm on it" }).click()
+  await groomer.getByRole('article', { name: 'Groom car GBA202' }).getByRole('button', { name: "I'm on it" }).click()
   const toasts = office.locator('[aria-live="polite"]')
   // Phase 33: taking or starting a job no longer alerts the asker.
   await expect(groomer.getByRole('button', { name: 'Finish' })).toBeVisible()
-  await expect(toasts.getByText(/GBB616/)).toHaveCount(0)
+  await expect(toasts.getByText(/GBA202/)).toHaveCount(0)
   await groomer.getByRole('button', { name: 'Finish' }).click()
   await groomer.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
-  // The groom made the car Ready: one alert, "GBB616 is ready", never also "Eyad finished ...".
-  await expect(toasts.getByText('GBB616 is ready')).toBeVisible()
+  // The groom made the car Ready: one alert, "GBA202 is ready", never also "Eyad finished ...".
+  await expect(toasts.getByText('GBA202 is ready')).toBeVisible()
   await expect(toasts.getByText(/Eyad finished/)).toHaveCount(0)
-  await toasts.getByText('GBB616 is ready').locator('..').getByRole('button', { name: 'Dismiss alert' }).click()
-  await expect(toasts.getByText('GBB616 is ready')).toHaveCount(0)
-  await expect(office.getByRole('button', { name: 'GBB616, Silver hatch, row 2, bay 2, Ready' })).toHaveCount(0) // the office board has no map
+  await toasts.getByText('GBA202 is ready').locator('..').getByRole('button', { name: 'Dismiss alert' }).click()
+  await expect(toasts.getByText('GBA202 is ready')).toHaveCount(0)
+  await expect(office.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, Ready' })).toHaveCount(0) // the office board has no map
   // Any alert still up sits over the logo, clear of the Map page's yard buttons.
   await openTab(office, 'Map')
   await office.getByRole('button', { name: 'Moorhouse', exact: true }).click()
-  await expect(office.getByRole('button', { name: 'GBB616, Silver hatch, row 2, bay 2, Ready' })).toBeVisible()
+  await expect(office.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, Ready' })).toBeVisible()
 })

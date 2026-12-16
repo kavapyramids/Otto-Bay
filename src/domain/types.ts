@@ -1,7 +1,7 @@
 /** Shared shapes for the task rules and the data layer (plan section 4, "Data"). Times are ISO strings so they survive localStorage and Postgres. */
 
 /** 'admin' is KP Enterprise's own login (Phase 13): made only from the database, never from the Staff page. */
-export type Role = 'groomer' | 'sales' | 'team_manager' | 'manager' | 'gm' | 'admin'
+export type Role = 'groomer' | 'mechanic' | 'sales' | 'team_manager' | 'manager' | 'gm' | 'admin'
 
 /** The four teams (Phase 34). Only the groomers' team is automatic; a sales person may have none yet. */
 export type Team = 'new_cars' | 'used_cars' | 'service' | 'groomers'
@@ -13,9 +13,9 @@ export interface Staff {
   id: string
   name: string
   role: Role
-  /** 4 admin, 3 GM, 2 manager, 1 sales, 0 groomer. Used to break priority ties. */
+  /** 4 admin, 3 GM, 2 manager, 1 sales and department manager, 0 groomer and mechanic. Used to break priority ties. */
   rank: number
-  /** Each groomer sets their own; everyone else stays 'on_shift'. */
+  /** Each groomer and mechanic sets their own; everyone else stays 'on_shift'. */
   shiftStatus: ShiftStatus
   /** Off: they can't sign in, and their history stays (Phase 7). */
   active: boolean
@@ -26,15 +26,22 @@ export interface Staff {
   team?: Team | null
 }
 
-export const TASK_TYPES = [
-  'Groom car',
-  'Move to storage yard',
-  'Drop off for work',
-  'Airport pickup',
-  'Customer pickup prep',
-  'Other',
-] as const
-export type TaskType = (typeof TASK_TYPES)[number]
+/** The jobs people send (Phase 36), in the order of the Send a job buttons. Groom car is shown as "Groom". */
+export const TASK_TYPES = ['Groom car', 'Fill tank', 'Move car', 'Service', 'Other'] as const
+/** Retired types (Phase 36): old rows keep these names, and a job of one still waiting finishes as before. */
+export const OLD_TASK_TYPES = ['Move to storage yard', 'Drop off for work', 'Airport pickup', 'Customer pickup prep'] as const
+/** Every type a job row can have, for reading rows and the History filter. */
+export const ALL_TASK_TYPES = [...TASK_TYPES, ...OLD_TASK_TYPES] as const
+export type TaskType = (typeof ALL_TASK_TYPES)[number]
+export type SendableType = (typeof TASK_TYPES)[number]
+
+/**
+ * The queue a job is in (Phase 36): the groomers', or 'service', the mechanics' (owner, 16 Dec 2026). Each has its Any
+ * (Any groomer, Any mechanic) and its named people. Service jobs are the mechanics', Groom jobs the groomers'.
+ */
+export type JobTeam = 'groomers' | 'service'
+/** A tank level: what a Fill tank job (or a Groom job's "Fill the tank too") asks for, and on a finished job what it got. */
+export type Fuel = 'half' | 'full'
 
 export type Priority = 'low' | 'medium' | 'high'
 type TaskStatus = 'queued' | 'in_progress' | 'done' | 'cancelled'
@@ -61,6 +68,24 @@ export interface Task {
   assignedTo: string | null
   /** The booked day at the yard, 'YYYY-MM-DD', or null for ready now (Phase 14). Live from yard midnight on it: isLive. */
   scheduledFor: string | null
+  /**
+   * Phase 36. Optional so a task built without them reads as a groomers job with none of the new fields; every task from
+   * the database or the demo store carries them all. Missing team is 'groomers'.
+   */
+  team?: JobTeam
+  /** Fill tank (required) or Groom ("Fill the tank too"); once done, what the tank was filled to. */
+  fuel?: Fuel | null
+  /** Move car: a yard's id, or another place as typed (one of the two). */
+  moveToYard?: string | null
+  moveToPlace?: string | null
+  /** Move car: one car to bring back in the same job, and where it goes (a yard or another place). */
+  backRego?: string | null
+  backToYard?: string | null
+  backToPlace?: string | null
+  /** Groom or Service: the car's status when the job was sent, put back if it is cancelled. Null: nothing to put back. */
+  statusBefore?: CarStatus | null
+  /** The sender's department when the job was sent (Phase 36), for the Reports table. Null: none, or a job from before. */
+  senderTeam?: Team | null
 }
 
 export interface Yard {
@@ -104,10 +129,11 @@ export interface Section {
 }
 
 /**
- * The work status a car is stored with (Phase 35): only these two. "Being groomed" isn't stored: it comes from the job in
- * progress (domain/cars.ts). Sold and Unavailable are flags on the car (soldAt, unavailable), not statuses.
+ * The work status a car is stored with: Needs groom, Ready and (Phase 36) Needs service. Being groomed, Being serviced,
+ * Being filled and On the move aren't stored: they come from the job in progress (domain/cars.ts). Sold and Unavailable
+ * are flags on the car (soldAt, unavailable), not statuses. Jobs change the status; nobody sets it by hand.
  */
-export type CarStatus = 'needs_groom' | 'ready'
+export type CarStatus = 'needs_groom' | 'ready' | 'needs_service'
 
 /** A label only (Phase 35): everyone sees every car. Blank on the cars that were there before it. */
 export type NewOrUsed = 'new' | 'used'
@@ -124,7 +150,7 @@ export interface Car {
   /** Both null when the car isn't parked in a yard. */
   yardId: string | null
   slot: string | null
-  /** Chosen once, when the car is added; after that it changes through jobs (and, until Phase 36, the Map pop-up's pair). */
+  /** Chosen once, when the car is added; after that only jobs change it (Phase 36). */
   status: CarStatus
   /** A correction staff made on the car form (Phase 18). Null or missing: the icon uses the guess (domain/bodyType.ts). */
   bodyType?: BodyType | null
@@ -140,6 +166,8 @@ export interface Car {
   pickedUpAt?: string | null
   /** The car's last change, for the Cars page. */
   changedAt?: string
+  /** Phase 36: where a car went that isn't a yard ("the panel shop"), as typed; null once it has a bay again. */
+  awayNote?: string | null
 }
 
 /** A colour anyone can pick for a car (Phase 35): its name and the paint it is drawn with (a PAINT name in lib/paint.ts). */

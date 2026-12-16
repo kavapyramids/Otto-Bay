@@ -10,7 +10,7 @@ async function signInAs(page: Page, name: string) {
   if (name === 'Eyad' || name === 'Charlie') await openTab(page, 'My jobs')
 }
 
-const board = (page: Page) => page.getByRole('region', { name: 'Jobs by groomer' })
+const board = (page: Page) => page.getByRole('region', { name: 'Jobs on the board' })
 const card = (page: Page, name: string) => page.getByRole('article', { name })
 const upNext = (page: Page) => page.getByRole('region', { name: /^Up next/ })
 

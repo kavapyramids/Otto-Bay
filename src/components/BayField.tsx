@@ -19,7 +19,20 @@ const encode = (p: Place | null) => (p ? `${p.yardId}|${p.slot}` : '')
  * the yard to choose on (BayPicker). The form reads the choice from a hidden `place` field, so nothing is saved until its own Save.
  * `own` is the car's rego: its own bay stays choosable, every other taken bay does not (the rule the old drop-down had).
  */
-export default function BayField({ value, own, label = 'Bay' }: { value: Place | null; own: string; label?: string }) {
+interface BayFieldProps {
+  value: Place | null
+  own: string
+  label?: string
+  /** Tells the page the choice (Finish asks for it; a car's form reads the hidden `place` field instead). */
+  onChange?: (p: Place | null) => void
+  /** Only this yard is offered, and a bay must be picked (no "Not in a yard"): Finish on a Move car. */
+  onlyYard?: string
+  buttonText?: string
+  /** What the words say while nothing is picked and a bay is required. */
+  emptyWords?: string
+}
+
+export default function BayField({ value, own, label = 'Bay', onChange, onlyYard, buttonText = 'Choose on a map', emptyWords = 'No bay picked yet' }: BayFieldProps) {
   const { state } = useApp()
   const [place, setPlace] = useState(value)
   const [open, setOpen] = useState(false)
@@ -36,11 +49,11 @@ export default function BayField({ value, own, label = 'Bay' }: { value: Place |
       </span>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <span data-bay-words className="min-w-0 flex-1">
-          {carPlace(place ? { yardId: place.yardId, slot: place.slot } : { yardId: null, slot: null }, state.yards, state.slots)}
+          {place || !onlyYard ? carPlace(place ? { yardId: place.yardId, slot: place.slot } : { yardId: null, slot: null }, state.yards, state.slots) : emptyWords}
         </span>
         <button ref={button} type="button" aria-haspopup="dialog" className={`${BTN} inline-flex items-center gap-2`} onClick={() => setOpen(true)}>
           <MapPin className="size-4" aria-hidden />
-          Choose on a map
+          {buttonText}
         </button>
       </div>
       <input type="hidden" name="place" value={encode(place)} />
@@ -48,8 +61,10 @@ export default function BayField({ value, own, label = 'Bay' }: { value: Place |
         <BayPicker
           place={place}
           own={own}
+          onlyYard={onlyYard}
           onChoose={(p) => {
             setPlace(p)
+            onChange?.(p)
             close()
           }}
           onClose={close}
@@ -63,10 +78,11 @@ export default function BayField({ value, own, label = 'Bay' }: { value: Place |
  * The picker: the yard drawn as on the Map page (BayMap, in choose mode), the yard tabs when the site has more than one, "Not in a
  * yard", and the same choice as a plain list for anyone who would rather not use the drawing. A tap on a free bay chooses it.
  */
-function BayPicker({ place, own, onChoose, onClose }: { place: Place | null; own: string; onChoose: (p: Place | null) => void; onClose: () => void }) {
+function BayPicker({ place, own, onlyYard, onChoose, onClose }: { place: Place | null; own: string; onlyYard?: string; onChoose: (p: Place | null) => void; onClose: () => void }) {
   const { state } = useApp()
   const titleId = useId()
-  const [yardId, setYardId] = useState(place?.yardId ?? state.yards[0]?.id ?? '')
+  const yards = onlyYard ? state.yards.filter((y) => y.id === onlyYard) : state.yards
+  const [yardId, setYardId] = useState(onlyYard ?? place?.yardId ?? state.yards[0]?.id ?? '')
   const yard = state.yards.find((y) => y.id === yardId)
   const slots = useMemo(() => state.slots.filter((s) => s.yardId === yardId), [state.slots, yardId])
   const sections = useMemo(() => state.sections.filter((s) => s.yardId === yardId), [state.sections, yardId])
@@ -78,11 +94,11 @@ function BayPicker({ place, own, onChoose, onClose }: { place: Place | null; own
       {/* On a phone: a column, the map taking the height the heading, tabs and controls leave. */}
       <div className="space-y-3 max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col max-sm:gap-3 max-sm:space-y-0">
         <h3 id={titleId} data-autofocus tabIndex={-1} className="pr-12 font-display text-lg font-semibold outline-none">
-          Choose a bay
+          {onlyYard ? `Pick a bay in ${yard?.name ?? yardId}` : 'Choose a bay'}
         </h3>
-        {state.yards.length > 1 && (
+        {yards.length > 1 && (
           <div role="group" aria-label="Yard to choose a bay in" className="flex gap-1 border-b border-line">
-            {state.yards.map((y) => (
+            {yards.map((y) => (
               <button key={y.id} type="button" aria-pressed={y.id === yardId} onClick={() => setYardId(y.id)} className={`${tab(y.id === yardId)} -mb-px py-2 max-sm:px-2.5`}>
                 {y.name}
               </button>
@@ -116,8 +132,9 @@ function BayPicker({ place, own, onChoose, onClose }: { place: Place | null; own
                 onChoose(y && slot ? { yardId: y, slot } : null)
               }}
             >
-              <option value="">Not in a yard</option>
-              {state.yards.map((y) => (
+              {!onlyYard && <option value="">Not in a yard</option>}
+              {onlyYard && !place && <option value="">Pick a bay</option>}
+              {yards.map((y) => (
                 <optgroup key={y.id} label={y.name}>
                   {freeFor(y.id).map((s) => (
                     <option key={s.code} value={`${y.id}|${s.code}`}>
@@ -128,9 +145,11 @@ function BayPicker({ place, own, onChoose, onClose }: { place: Place | null; own
               ))}
             </select>
           </label>
-          <button type="button" className={BTN} onClick={() => onChoose(null)} aria-pressed={place === null}>
-            Not in a yard
-          </button>
+          {!onlyYard && (
+            <button type="button" className={BTN} onClick={() => onChoose(null)} aria-pressed={place === null}>
+              Not in a yard
+            </button>
+          )}
         </div>
       </div>
     </Drawer>

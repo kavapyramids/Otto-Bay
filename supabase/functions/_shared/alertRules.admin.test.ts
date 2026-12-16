@@ -55,3 +55,11 @@ describe('alerts for the admin login', () => {
     expect(alertLink('groomer')).toBe('/groomer')
   })
 })
+
+describe('finish notes in alerts (Phase 36 review)', () => {
+  it('strips text-direction controls from a flagged job\'s note', () => {
+    const note = 'Scratch on the door\u202E\u2066 gnirts'
+    const out = alertFor(admin, entry('eyad', 'finished'), input({ ...job, status: 'done', flagged: true, finishNote: note }))
+    expect(out?.text).toBe('eyad flagged GBA202: Scratch on the door gnirts')
+  })
+})

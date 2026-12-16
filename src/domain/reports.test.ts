@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
-import { STAFF } from '../data/seed.ts'
+import { STAFF as EVERYONE } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
-import { buildReport, rangeStart, reportGroomers, todayJobs, todayRing, todaySummary } from './reports.ts'
+import { buildReport, rangeStart, reportPeople, todayJobs, todayRing, todaySummary } from './reports.ts'
 import type { Staff, Task } from './types.ts'
 
 // Wednesday 25 Nov 2026, 2pm local time.
 const NOW = new Date('2026-11-25T14:00:00')
 
 /** A finished job: asked at `asked` (local), started `wait` min later, finished `work` min after that. */
+/** The sample groomers (and Rosie and Tracy); the mechanics are EVERYONE's, used where a test is about them. */
+const STAFF = EVERYONE.filter((s) => s.role !== 'mechanic')
+
 function done(asked: string, wait: number, work: number, over: Partial<Task> = {}): Task {
   const at = new Date(asked).getTime()
   return makeTask({
@@ -138,7 +141,7 @@ describe('buildReport (Phase 32)', () => {
     const r = buildReport([early, ...tasks], STAFF, 'today', NOW)
     expect(r.jobsDone).toBe(4)
     expect(r.series[0]).toMatchObject({ id: 'eyad', total: 3 })
-    expect(r.groomers[0]).toMatchObject({ id: 'eyad', jobsDone: 3 })
+    expect(r.people[0]).toMatchObject({ id: 'eyad', jobsDone: 3 })
     expect(r.priority.high).toBe(2)
     expect(r.buckets.reduce((n, b) => n + b.total, 0)).toBe(3)
     expect(r.hours.reduce((n, h) => n + h.started + h.finished, 0)).toBe(6)
@@ -171,15 +174,22 @@ describe('buildReport (Phase 32)', () => {
     expect(r.busiestStartHour).toBe(8)
   })
 
-  it('by groomer: jobs, average job and wait, on time and flagged, every active groomer listed', () => {
-    const r = buildReport(tasks, STAFF, 'today', NOW)
-    expect(r.groomers).toEqual([
-      { id: 'eyad', name: 'Eyad', slot: 0, jobsDone: 2, avgJobMin: 35, avgWaitMin: 15, onTime: 0, onTimeOf: 1, flagged: 0 },
-      { id: 'charlie', name: 'Charlie', slot: 1, jobsDone: 1, avgJobMin: 20, avgWaitMin: 30, onTime: 0, onTimeOf: 0, flagged: 1 },
+  it('by person: jobs, average job and wait, on time and flagged, every active groomer and mechanic listed, tagged by role', () => {
+    const r = buildReport(tasks, EVERYONE, 'today', NOW)
+    const idle = { jobsDone: 0, avgJobMin: null, avgWaitMin: null, onTime: 0, onTimeOf: 0, flagged: 0 }
+    expect(r.people).toEqual([
+      { id: 'eyad', name: 'Eyad', role: 'groomer', slot: 0, jobsDone: 2, avgJobMin: 35, avgWaitMin: 15, onTime: 0, onTimeOf: 1, flagged: 0 },
+      { id: 'charlie', name: 'Charlie', role: 'groomer', slot: 1, jobsDone: 1, avgJobMin: 20, avgWaitMin: 30, onTime: 0, onTimeOf: 0, flagged: 1 },
+      { id: 'kiz', name: 'Kiz', role: 'mechanic', slot: 2, ...idle },
+      { id: 'hemi', name: 'Hemi', role: 'mechanic', slot: 3, ...idle },
+      { id: 'priya', name: 'Priya', role: 'mechanic', slot: 3, ...idle },
     ])
-    expect(buildReport([], STAFF, 'today', NOW).groomers.map((g) => [g.name, g.jobsDone, g.avgJobMin])).toEqual([
+    expect(buildReport([], EVERYONE, 'today', NOW).people.map((g) => [g.name, g.jobsDone, g.avgJobMin])).toEqual([
       ['Eyad', 0, null],
       ['Charlie', 0, null],
+      ['Kiz', 0, null],
+      ['Hemi', 0, null],
+      ['Priya', 0, null],
     ])
   })
 
@@ -196,7 +206,7 @@ describe('buildReport (Phase 32)', () => {
     const r = buildReport(tasks, STAFF, 'last7', NOW, 'charlie')
     expect(r).toMatchObject({ jobsDone: 2, flagged: 1 })
     expect(r.series).toEqual([{ id: 'charlie', name: 'Charlie', slot: 1, total: 2 }])
-    expect(r.groomers.map((g) => g.name)).toEqual(['Charlie'])
+    expect(r.people.map((g) => g.name)).toEqual(['Charlie'])
     expect(r.buckets.at(-1)?.counts).toEqual([1])
   })
 
@@ -207,7 +217,7 @@ describe('buildReport (Phase 32)', () => {
   it('keeps two groomers with the same name apart (grouped by who, not by name)', () => {
     const twins = STAFF.map((s) => (s.id === 'charlie' ? { ...s, name: 'Eyad' } : s))
     const r = buildReport([eyad('2026-11-25T09:00', 5, 20), charlie('2026-11-25T10:00', 5, 40)], twins, 'today', NOW)
-    expect(r.groomers.map((g) => [g.id, g.avgJobMin])).toEqual([
+    expect(r.people.map((g) => [g.id, g.avgJobMin])).toEqual([
       ['eyad', 20],
       ['charlie', 40],
     ])
@@ -232,7 +242,7 @@ describe('groomer colours: three named, then Other (Phase 32)', () => {
       { id: 'other', name: 'Other', slot: 3, total: 2 },
     ])
     expect(r.jobsDone).toBe(3)
-    expect(r.groomers.map((g) => [g.name, g.slot])).toEqual([
+    expect(r.people.map((g) => [g.name, g.slot])).toEqual([
       ['Eyad', 0],
       ['Charlie', 1],
       ['Ana', 2],
@@ -240,8 +250,18 @@ describe('groomer colours: three named, then Other (Phase 32)', () => {
     ])
   })
 
-  it('the filter lists active groomers only, never the admin', () => {
-    expect(reportGroomers(crew).map((s) => s.id)).toEqual(['eyad', 'charlie', 'ana', 'bo'])
+  it('the filter lists active groomers and mechanics, never the admin', () => {
+    expect(reportPeople(crew).map((s) => s.id)).toEqual(['eyad', 'charlie', 'ana', 'bo'])
+    expect(reportPeople([...crew, ...EVERYONE.filter((s) => s.role === 'mechanic')]).map((s) => s.id)).toEqual(['eyad', 'charlie', 'ana', 'bo', 'kiz', 'hemi', 'priya'])
+  })
+
+  it("a mechanic's finished job counts for them: their own row, tagged Mechanic, and the filter narrows to them", () => {
+    const job = done('2026-11-25T09:00', 5, 25, { assignedTo: 'kiz', team: 'service', type: 'Service' })
+    const all = buildReport([job], EVERYONE, 'today', NOW)
+    expect(all.people.find((p) => p.id === 'kiz')).toMatchObject({ role: 'mechanic', jobsDone: 1, avgJobMin: 25 })
+    const one = buildReport([job], EVERYONE, 'today', NOW, 'kiz')
+    expect(one).toMatchObject({ jobsDone: 1 })
+    expect(one.people.map((p) => p.name)).toEqual(['Kiz'])
   })
 })
 
@@ -338,7 +358,7 @@ describe('the KP admin in the reports (Phase 13, Phase 26)', () => {
   it("counts the admin's finished jobs in the totals, but never gives it a groomer row", () => {
     const r = buildReport([mine, eyads], staff, 'today', NOW)
     expect(r.jobsDone).toBe(2)
-    expect(r.groomers.map((g) => g.name)).toEqual(['Eyad', 'Charlie'])
+    expect(r.people.map((g) => g.name)).toEqual(['Eyad', 'Charlie'])
     expect(r.series.at(-1)).toEqual({ id: 'other', name: 'Other', slot: 3, total: 1 })
   })
 

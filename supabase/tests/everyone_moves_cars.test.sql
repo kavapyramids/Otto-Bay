@@ -108,11 +108,12 @@ select is(pg_temp.where_is('EMC00' || w.n), 'emc-yard/A1-' || (w.n + 5) || ' nee
 from who w order by w.n;
 select is((select body_type from public.cars where rego = 'EMC00' || w.n), 'ute', w.label || '''s move kept the body type')
 from who w order by w.n;
+-- Phase 36 (20261223000100_jobs.sql): nobody sets Needs groom or Ready by hand; a job changes the status.
 select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'ready')$$, 'EMC00' || w.n)),
-  'ok', w.label || ' marks a car Ready') from who w order by w.n;
+  '22023: Send a job instead.', w.label || ' can''t mark a car Ready') from who w order by w.n;
 -- Since 20261222000100_cars.sql On hold is the Unavailable flag (cars.test.sql); the status goes back to Needs groom.
 select is(pg_temp.try_as(w.id, format($$select public.set_car_status(%L, 'needs_groom')$$, 'EMC00' || w.n)),
-  'ok', w.label || ' marks a car Needs groom') from who w order by w.n;
+  '22023: Send a job instead.', w.label || ' can''t mark a car Needs groom') from who w order by w.n;
 select is(pg_temp.where_is('EMC00' || w.n), 'emc-yard/A1-' || (w.n + 5) || ' needs_groom', w.label || '''s status is saved')
 from who w order by w.n;
 select is(pg_temp.try_as(w.id, format($$select public.save_car(%L, 'Test car', 'Blue')$$, 'EMC00' || w.n)),
@@ -127,14 +128,14 @@ select is((select count(*)::int from public.task_log where staff_id = w.id and r
 select is((select string_agg(note, ',') from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_moved'),
   'Car test yard, row 1, bay ' || (w.n + 5), w.label || '''s move is one car_moved row, with where it went') from who w order by w.n;
 select is((select count(*)::int from public.task_log where staff_id = w.id and rego = 'EMC00' || w.n and action = 'car_status'),
-  2, w.label || '''s two status changes are logged') from who w order by w.n;
+  0, w.label || '''s refused status changes log nothing') from who w order by w.n;
 -- Since 20261219000000_one_notes.sql a move's note is a Notes entry (car_notes), not text on the log row.
 select is((select body from public.car_notes where created_by = w.id and rego = 'EMC00' || w.n),
   'Moved along', w.label || '''s move note is in the car''s Notes') from who w order by w.n;
 -- Tapping the status a car already has still adds nothing.
-select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.set_car_status('EMC002', 'needs_groom')$$), 'ok',
-  'setting the same status again works');
-select is((select count(*)::int from public.task_log where rego = 'EMC002' and action = 'car_status'), 2,
+select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.set_car_status('EMC002', 'needs_groom')$$),
+  '22023: Send a job instead.', 'setting the same status again is refused too');
+select is((select count(*)::int from public.task_log where rego = 'EMC002' and action = 'car_status'), 0,
   'and logs nothing');
 
 select is(pg_temp.try_as(w.id, format($$select public.remove_car(%L, 'Gone to auction')$$, 'EMC00' || w.n)),
@@ -145,12 +146,12 @@ select is((select count(*)::int from public.task_log where staff_id = w.id and r
 select is((select body from public.car_notes where created_by = w.id and rego = 'EMC00' || w.n and body = 'Gone to auction'),
   'Gone to auction', w.label || '''s removal note is in the removed car''s Notes') from who w order by w.n;
 
--- The admin's car rows stay hidden from everyone but an admin, as every admin row is (20261215000000).
+-- The admin's car rows stay hidden (4 each since Phase 36: the refused Ready and Needs groom log nothing) from everyone but an admin, as every admin row is (20261215000000).
 select is(pg_temp.count_as('28170000-0000-4000-8000-000000000002', $$select 1 from public.task_log where rego = 'EMC005'$$), 0,
   'sales can''t read the admin''s car rows');
-select is(pg_temp.count_as('28170000-0000-4000-8000-000000000005', $$select 1 from public.task_log where rego = 'EMC005'$$), 6,
+select is(pg_temp.count_as('28170000-0000-4000-8000-000000000005', $$select 1 from public.task_log where rego = 'EMC005'$$), 4,
   'the admin reads them');
-select is(pg_temp.count_as('28170000-0000-4000-8000-000000000005', $$select 1 from public.task_log where rego = 'EMC002'$$), 6,
+select is(pg_temp.count_as('28170000-0000-4000-8000-000000000005', $$select 1 from public.task_log where rego = 'EMC002'$$), 4,
   'everyone''s car rows are readable to the admin');
 
 -- 3. The bay and rego refusals are as they were. -------------------------------------------------------------------------
@@ -166,7 +167,7 @@ select is(pg_temp.try_as(w.id, $$select public.save_car(' emc099 ', 'Test car', 
 select is(pg_temp.try_as(w.id, $$select public.remove_car('EMC097')$$),
   'P0001: Unknown car: EMC097', w.label || ' can''t remove a car that isn''t there') from who w order by w.n;
 select is(pg_temp.try_as(w.id, $$select public.set_car_status('EMC097', 'ready')$$),
-  'P0001: Unknown car: EMC097', w.label || ' can''t set the status of a car that isn''t there') from who w order by w.n;
+  '22023: Send a job instead.', w.label || ' can''t set the status of a car that isn''t there') from who w order by w.n;
 select is(pg_temp.where_is('EMC099'), 'emc-yard/A1-1 needs_groom', 'the refusals changed nothing');
 select is(pg_temp.where_is('EMC098'), 'gone', 'and added nothing');
 
@@ -194,18 +195,23 @@ update public.staff set active = true where id in (select id from who);
 select is(pg_temp.where_is('EMC099'), 'emc-yard/A1-1 needs_groom', 'none of those changed the car');
 select is(pg_temp.where_is('EMC096'), 'gone', 'or added one');
 
--- 5. Removing a car while a groomer is working on it: as today, the car goes and its job and history stay. ----------
+-- 5. Removing a car while a groomer is working on it: refused since Phase 36 (keep_job_cars in
+-- 20261223000100_jobs.sql). Once the job is over the car goes, and its job and history stay. --------------------------
 insert into public.cars (rego, make, colour) values ('EMC050', 'Toyota', 'White');
 insert into public.tasks (id, type, rego, created_by, assigned_to, status, started_at) values
   ('28170000-0000-4000-8000-0000000000b1', 'Groom car', 'EMC050', '28170000-0000-4000-8000-000000000002',
    '28170000-0000-4000-8000-000000000001', 'in_progress', now());
 insert into public.task_log (staff_id, action, task_id, rego) values
   ('28170000-0000-4000-8000-000000000001', 'claimed', '28170000-0000-4000-8000-0000000000b1', 'EMC050');
+select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.remove_car('EMC050')$$),
+  'P0001: EMC050 still has a job waiting. Finish or remove it first.', 'sales can''t remove a car that is on a job in progress');
+select is(pg_temp.where_is('EMC050'), 'unparked needs_groom', 'the car stays');
+update public.tasks set status = 'done', finished_at = now() where id = '28170000-0000-4000-8000-0000000000b1';
 select is(pg_temp.try_as('28170000-0000-4000-8000-000000000002', $$select public.remove_car('EMC050')$$), 'ok',
-  'sales removes a car that is on a job in progress');
+  'once the job is over, sales removes the car');
 select is(pg_temp.where_is('EMC050'), 'gone', 'the car is gone');
 select is((select status::text || ' ' || rego from public.tasks where id = '28170000-0000-4000-8000-0000000000b1'),
-  'in_progress EMC050', 'the job stays, in progress, with its rego');
+  'done EMC050', 'the job stays, with its rego');
 select is((select count(*)::int from public.task_log where task_id = '28170000-0000-4000-8000-0000000000b1' and action = 'claimed'), 1,
   'and its history stays');
 

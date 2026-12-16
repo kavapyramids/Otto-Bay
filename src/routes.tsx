@@ -12,13 +12,14 @@ import Staff from './pages/Staff.tsx'
 import YardEditor from './pages/YardEditor.tsx'
 import Yards from './pages/Yards.tsx'
 import { Navigate, type RouteObject } from 'react-router'
+import { isWorker } from './domain/permissions.ts'
 import { useApp } from './state.tsx'
 import { profileRoute } from './pages/profile/routes.tsx'
 
-/** Office is for the office roles; a groomer's page is My jobs, so a groomer who opens /office is sent there (Phase 35). */
+/** Office is for the office roles; a groomer's or mechanic's page is My jobs, so one who opens /office is sent there (Phase 35). */
 function OfficeOrJobs() {
   const { me } = useApp()
-  return me?.role === 'groomer' ? <Navigate to="/groomer" replace /> : <OfficeDashboard />
+  return me && isWorker(me) ? <Navigate to="/groomer" replace /> : <OfficeDashboard />
 }
 
 /** Every address in the app (the router in main.tsx, and the tests, use this one table). */

@@ -1,5 +1,6 @@
 import { Maximize2, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import type { ShownStatus } from '../domain/cars.ts'
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
 import { centerOn, clampView, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, stepZoom, type Fit, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
@@ -55,6 +56,8 @@ interface BayMapProps {
   choose?: Choose
   /** The Bay picker's map: as tall as its pop-up allows, and on a phone it takes all the height its column leaves (no fixed shape), with the zoom buttons in a row below the drawing so they never cover a bay. */
   tall?: boolean
+  /** The Map key's pick: cars whose shown status is another one are faded, so only these stand out. */
+  only?: ShownStatus | null
 }
 
 /**
@@ -64,7 +67,7 @@ interface BayMapProps {
  * One finger (or a mouse drag) pans the map at every zoom, a little past each edge (Phase 29); a plain wheel scrolls the page, and so
  * does a finger anywhere off the map (the Map page's box is kept well short of the screen's height).
  */
-export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false }: BayMapProps) {
+export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false, only = null }: BayMapProps) {
   const drawn = useMemo(() => drawLayout(slots, sections, !exact), [slots, sections, exact])
   const framed = useMemo(() => (frame ? drawLayout(frame.slots, frame.sections, !exact).bounds : null), [frame, exact])
   const bounds = framed ?? drawn.bounds
@@ -245,6 +248,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
             hintId={hintId}
             hinted={keysUsed}
             choose={choose}
+            only={only}
             onFocusBay={onFocusBay}
             onPickBay={onPickBay}
             onKeyBay={onKeyBay}

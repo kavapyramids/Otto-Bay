@@ -11,10 +11,13 @@ export const STAFF: Staff[] = [
   { id: 'rosie', name: 'Rosie', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'used_cars' },
   { id: 'martin', name: 'Martin', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'new_cars' },
   { id: 'tama', name: 'Tama', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'new_cars' },
-  { id: 'kiz', name: 'Kiz', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'service' },
+  // The Service department holds only mechanics and its department manager (owner, 16 Dec 2026).
+  { id: 'kiz', name: 'Kiz', role: 'mechanic', rank: 0, shiftStatus: 'on_shift', active: true, team: 'service' },
   { id: 'jean', name: 'Jean', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: 'used_cars' },
-  { id: 'eyad', name: 'Eyad', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true, team: 'groomers' },
-  { id: 'charlie', name: 'Charlie', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true, team: 'groomers' },
+  { id: 'eyad', name: 'Eyad', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true, team: null },
+  { id: 'charlie', name: 'Charlie', role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true, team: null },
+  { id: 'hemi', name: 'Hemi', role: 'mechanic', rank: 0, shiftStatus: 'on_shift', active: true, team: 'service' },
+  { id: 'priya', name: 'Priya', role: 'mechanic', rank: 0, shiftStatus: 'on_shift', active: true, team: 'service' },
 ]
 
 /**

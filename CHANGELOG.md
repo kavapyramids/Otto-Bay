@@ -9,7 +9,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Phase 35: Cars (built 16 Dec 2026, not live)
+### Phase 36: Jobs and departments (built 16 Dec 2026, not live)
+- **Not live yet.** Four migrations (`20261223000000_jobs_enum.sql`, `20261223000100_jobs.sql`, `20261223000200_departments.sql`, `20261223000300_job_history.sql`), redeploys of `send-alerts` and `manage-staff`, and a production deploy are still to do, after Phase 35, in the order in `docs/handoffs/phase-36.md`.
+- **New job types:** Fill tank (Half or Full), Move car (to a yard, the driver picks the bay on Finish, or to another place, with an optional car to bring back), and Service (one required "Job details" box). Customer pickup prep and the three old move types can't be sent any more; their old jobs keep their names.
+- **Car status follows the jobs:** nobody sets Needs groom or Ready by hand. A new status, Needs service. Being groomed, Being serviced, Being filled and On the move show while a job is in progress. A cancelled Groom or Service job puts the status back.
+- **Mechanics:** a new role, Mechanic, at a groomer's level, always in the Service department (which now holds only mechanics and its department manager). Mechanics have My jobs, Map, Cars and Calendar and the status dots. Service jobs go to Any mechanic or a named mechanic, Groom jobs to groomers, Move car, Fill tank and Other to either side. Everyone in Service who isn't its department manager becomes a mechanic. The Office board has mechanic lanes, Any mechanic and "Cars that need service".
+- **Departments:** New cars, Used cars and Service, separate from role. The team manager is now the department manager and adds and looks after the people in their own department: mechanics in Service, groomers and sales people in New cars and Used cars. Every job records the sender's department; Reports has a table of jobs by sending and receiving department.
+- **History and alerts on live:** History shows the new job lines (fuel, where a Move car went), and alerts name the car (Stock 40217 for a stock car) and where a Move car goes.
+- **Database review fixes:** cancelling jobs in any order gives the same status, jobs from before the release included; no car with an open job can be removed; one lock order for jobs and cars; text-direction marks are stripped from job text and alert titles.
+
+### Phase 35: Cars (live 16 Dec 2026)
 - **Not live yet.** Three migrations (`20261222000000_cars_enum.sql`, `20261222000100_cars.sql`, `20261222000200_remove_car_flags.sql`), a `send-alerts` redeploy and a production deploy are still to do, in the order in `docs/handoffs/phase-35.md`.
 - **Cars page:** a new Cars tab for everyone (Office, My jobs, Map, Cars, Calendar, Reports, Staff; a groomer has My jobs, Map, Cars, Calendar, and `/office` sends a groomer to My jobs). Every car on a yard or not in one, plus cars picked up in the last 30 days, with a search box, sortable headings, and columns each person chooses (kept on their account). A row opens the car on the Map, or its History once picked up. Add a car opens the car form in a panel.
 - **Car form:** one form for Add a car and Edit details: New or Used, Registered (off for a stock number), colour (type to filter, add a new one), make and model, body type, where, first note, and Set status (when adding). Sold and Unavailable are switches, set only by sales and the manager roles. A stock car is registered later by typing its rego.

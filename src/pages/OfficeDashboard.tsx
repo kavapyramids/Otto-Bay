@@ -9,6 +9,7 @@ import BoardLane from '../components/BoardLane.tsx'
 import Drawer from '../components/Drawer.tsx'
 import Fold from '../components/Fold.tsx'
 import JobDetails, { JOB_POPUP_TITLE } from '../components/JobDetails.tsx'
+import { PlateText } from '../components/CarField.tsx'
 import PriorityButtons from '../components/PriorityButtons.tsx'
 import TaskCard from '../components/TaskCard.tsx'
 import { BTN, BTN_DANGER, BTN_DANGER_FINAL, BTN_MAIN, BTN_QUIET_DANGER } from '../components/buttons.ts'
@@ -17,20 +18,24 @@ import TodayStrip from '../components/TodayStrip.tsx'
 import type { TaskDraft } from '../data/store.ts'
 import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import { activityLines, lineText } from '../domain/activity.ts'
+import { carsNeedingService } from '../domain/cars.ts'
 import { can, canCancel, canEdit, canRelease, canResetDemo, staffName } from '../domain/permissions.ts'
 import { defaultFor, doneToday, isBusy, type LockChoice, type TaskChanges } from '../domain/queue.ts'
 import { buildReport, todayJobs, todaySummary } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { urgency } from '../domain/urgency.ts'
-import { boardLanes, laneDay } from '../lib/lanes.ts'
+import { giveToGroup } from '../domain/forList.ts'
+import { boardLanes, laneDay, laneGroups, type Lane } from '../lib/lanes.ts'
 import StatusDot from '../components/StatusDot.tsx'
 import { focusJob as focusCard, jobCardId, useFocusJob } from '../lib/focus.ts'
 import { bookedMessage, cancelQuestion, lockQuestion, placeInUpNext, updatedMessage } from '../lib/status.ts'
 import { YARD_TZ, yardMidnight } from '../lib/time.ts'
 import { useMedia } from '../lib/useMedia.ts'
 import { useStatus } from '../lib/useStatus.ts'
+import { carPlace } from '../lib/slots.ts'
 import { useApp, useMe } from '../state.tsx'
 
+const laneKey = (l: Lane) => l.team ?? l.id ?? 'any'
 const BTN_44 = BTN.replace('px-4', 'px-3')
 const DANGER_44 = BTN_DANGER.replace('px-4', 'px-3')
 const DRAWER_SLOT = 'floating-action-slot'
@@ -109,7 +114,7 @@ export default function OfficeDashboard() {
   const done = doneToday(state.tasks, now)
   const flagged = state.tasks.filter((t) => t.flagged).sort((a, b) => Date.parse(b.finishedAt!) - Date.parse(a.finishedAt!))
   const flaggedToday = flagged.some((t) => Date.parse(t.finishedAt!) >= yardMidnight(now).getTime())
-  const groomers = state.staff.filter((s) => s.role === 'groomer' && s.active)
+  const workerOf = (t: Task) => (t.team === 'service' ? 'mechanic' : 'groomer')
   const nameOf = (id: string | null) => staffName(state.staff, id, 'Any groomer', me)
   const clock = (iso: string) => format(new TZDate(iso, YARD_TZ), 'h:mm aaa')
 
@@ -146,7 +151,7 @@ export default function OfficeDashboard() {
         const first = place === 0 ? (busy ? `It's next in ${name}'s queue.` : "It's up now.") : `It's number ${place + 1} in ${name}'s queue.`
         return `Sent to ${name}. ${first}`
       })
-      say(booked ?? msg ?? 'Sent to Any groomer. Any groomer can take it.')
+      say(booked ?? msg ?? (draft.team === 'service' ? 'Sent to Any mechanic. Any mechanic can take it.' : 'Sent to Any groomer. Any groomer can take it.'))
     }
     setPanel(null)
     return true
@@ -240,26 +245,34 @@ export default function OfficeDashboard() {
             >
               Put back in queue
             </button>
+            {/* The job stays in its queue: a mechanics' job goes to another mechanic or Any mechanic (owner, 16 Dec 2026). */}
             <select
-              aria-label={`Give ${jobName(t)} to another groomer`}
+              aria-label={`Give ${jobName(t)} to another ${workerOf(t)}`}
               value=""
               onChange={(e) => {
                 const to = e.target.value === 'any' ? null : e.target.value
-                setAsking({ id: t.id, text: `Give ${jobName(t)} to ${nameOf(to)}?`, yes: `Give to ${nameOf(to)}`, go: () => release(t, to, `Gave ${jobName(t)} to ${nameOf(to)}.`) })
+                const toName = to ? nameOf(to) : `Any ${workerOf(t)}`
+                setAsking({ id: t.id, text: `Give ${jobName(t)} to ${toName}?`, yes: `Give to ${toName}`, go: () => release(t, to, `Gave ${jobName(t)} to ${toName}.`) })
               }}
               className="min-h-11 w-auto max-w-full"
             >
               <option value="" disabled>
-                Give to another groomer
+                Give to another {workerOf(t)}
               </option>
-              {groomers
-                .filter((g) => g.id !== t.assignedTo)
-                .map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-              <option value="any">Any groomer</option>
+              {(() => {
+                const group = giveToGroup(t, state.staff)
+                return (
+                  group && (
+                    <optgroup label={group.title}>
+                      {group.choices.map((c) => (
+                        <option key={c.id ?? 'any'} value={c.person ? c.id! : 'any'}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )
+                )
+              })()}
             </select>
           </>
         )}
@@ -314,10 +327,10 @@ export default function OfficeDashboard() {
 
   const lane = (l: (typeof lanes)[number]) => {
     // From the lane's own done jobs, so a hidden or Off groomer who still holds a job isn't "0 done today". Any groomer has none: a job is a groomer's once started.
-    const day = laneDay(l, l.id ? doneToday(state.tasks, now, l.id).length : 0)
+    const day = laneDay(l, l.id ? doneToday(state.tasks, now, l.id).length : l.team ? doneToday(state.tasks, now).filter((t) => t.team === l.team).length : 0)
     return (
       <BoardLane
-        key={l.id ?? 'any'}
+        key={laneKey(l)}
         lane={l}
         day={day}
         column={columns}
@@ -331,26 +344,37 @@ export default function OfficeDashboard() {
     )
   }
 
-  const board = columns ? (
-    // Four or more columns scroll sideways inside this box, never the page. Focusable so a keyboard can scroll it.
-    <section aria-label="Jobs by groomer" data-tour="board" tabIndex={0} className="grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
-      {lanes.map(lane)}
-    </section>
-  ) : (
-    <section aria-label="Jobs by groomer" data-tour="board" className="grid grid-cols-[minmax(0,1fr)] gap-3">
-      {lanes.map((l) => (
-        <Fold
-          key={l.id ?? 'any'}
-          id={`office-lane-${l.id ?? 'any'}`}
-          person={me.id}
-          rounded="lg"
-          title={l.name}
-          level="h3"
-          summary={l.kind === 'any' ? `${l.queued.length} waiting` : <><StatusDot kind={l.kind} /> · {l.queued.length} up next</>}
-          defaultOpen={l.current.length > 0 || l.queued.some((t) => urgency(t, now).colour !== 'white')}
-        >
-          {lane(l)}
-        </Fold>
+  // Two groups under short headings (Groomers, Mechanics), each with its shared queue first. A group's columns scroll sideways
+  // inside their own row, never the page; on a phone each lane is a fold under its group's heading.
+  const board = (
+    <section aria-label="Jobs on the board" data-tour="board" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-5">
+      {laneGroups(lanes).map((g) => (
+        <div key={g.key} className="grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-3">
+          <h2 className="font-display text-2xl font-bold">{g.title}</h2>
+          {columns ? (
+            // Focusable so a keyboard can scroll it.
+            <div role="region" aria-label={`${g.title} lanes`} tabIndex={0} className="grid auto-cols-[minmax(15rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
+              {g.lanes.map(lane)}
+            </div>
+          ) : (
+            <div className="grid grid-cols-[minmax(0,1fr)] gap-3">
+              {g.lanes.map((l) => (
+                <Fold
+                  key={laneKey(l)}
+                  id={`office-lane-${laneKey(l)}`}
+                  person={me.id}
+                  rounded="lg"
+                  title={l.name}
+                  level="h3"
+                  summary={l.kind === 'any' ? `${l.queued.length} waiting` : <><StatusDot kind={l.kind} /> · {l.queued.length} up next</>}
+                  defaultOpen={l.current.length > 0 || l.queued.some((t) => urgency(t, now).colour !== 'white')}
+                >
+                  {lane(l)}
+                </Fold>
+              ))}
+            </div>
+          )}
+        </div>
       ))}
     </section>
   )
@@ -382,8 +406,13 @@ export default function OfficeDashboard() {
 
         <TodayStrip summary={summary} jobs={todayJobs(state.tasks, state.staff, now, me)} now={now} yesterday={yesterday} />
 
-        <h2 className="sr-only">Jobs by groomer</h2>
         {board}
+        <ServiceCars
+          rows={carsNeedingService(state.cars, state.tasks)}
+          columns={columns}
+          person={me.id}
+          onSend={canSend ? (rego) => setParams((p) => (p.set('rego', rego), p), { replace: true, preventScrollReset: true }) : undefined}
+        />
 
         {resetDemo && (
           <button type="button" onClick={reset} className={`${BTN_QUIET_DANGER} flex items-center gap-1 justify-self-start text-sm`}>
@@ -432,10 +461,10 @@ export default function OfficeDashboard() {
         <Drawer labelledBy={editing ? `edit-${editing.id}-heading` : 'new-task-heading'} onClose={closePanel}>
           {editing ? (
             // Re-keyed when someone else edits the job, so this form never saves over their change with old values.
-            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} editing={editing} busy={busy} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
+            <TaskForm key={editing.editedAt ?? 'new'} askFor={() => null} staff={state.staff} tasks={state.tasks} cars={state.cars} yards={state.yards} editing={editing} busy={busy} error={error} onCancel={closePanel} onSubmit={(draft) => save(editing, draft)} />
           ) : (
             // Re-keyed by the prefilled rego, so a new search result fills a fresh form.
-            <TaskForm key={prefill ?? ''} askFor={(id, day) => lockQuestion(state.staff, state.tasks, id, day, now)} staff={state.staff} tasks={state.tasks} cars={state.cars} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
+            <TaskForm key={prefill ?? ''} askFor={(id, day) => lockQuestion(state.staff, state.tasks, id, day, now)} staff={state.staff} tasks={state.tasks} cars={state.cars} yards={state.yards} onSubmit={create} defaultRego={prefill} assignedTo={defaultFor(state.staff)} busy={busy} error={error} />
           )}
         </Drawer>
       ) : null}
@@ -453,5 +482,35 @@ function CardGrid({ tasks, onOpen }: { tasks: Task[]; onOpen: (t: Task) => (e: M
         </li>
       ))}
     </ul>
+  )
+}
+
+/** "Cars that need service" under the board: every car on Needs service, its Service job's details, where it is and whether a Service job is waiting for it. */
+function ServiceCars({ rows, columns, person, onSend }: { rows: ReturnType<typeof carsNeedingService>; columns: boolean; person: string; onSend?: (rego: string) => void }) {
+  const { state } = useApp()
+  if (!rows.length) return null
+  return (
+    <Fold id="office-service-cars" person={person} rounded="lg" title="Cars that need service" count={rows.length} level="h3" defaultOpen={columns}>
+      <ul className="grid gap-2">
+        {rows.map(({ car, job }) => (
+          <li key={car.rego} className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-sm border border-line bg-surface px-3 py-2">
+            <PlateText car={car} />
+            <span className="grid min-w-0 flex-1 text-sm">
+              <span className="font-semibold">{job?.details || `${car.colour} ${car.make}`}</span>
+              <span className="text-ink-muted">
+                {carPlace(car, state.yards, state.slots)}. {job ? 'Service job waiting for the mechanics.' : 'No open job yet.'}
+              </span>
+            </span>
+            {!job && onSend && (
+              <button type="button" className={`${BTN_44} inline-flex items-center gap-1.5`} onClick={() => onSend(car.rego)}>
+                <Plus className="size-4" aria-hidden />
+                Send a job
+                <span className="sr-only"> for {car.rego}</span>
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Fold>
   )
 }

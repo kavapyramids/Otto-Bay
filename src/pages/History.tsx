@@ -9,11 +9,11 @@ import PageHead from '../components/PageHead.tsx'
 import PhotoThumbs from '../components/PhotoThumbs.tsx'
 import { BTN, RegoPlate } from '../components/TaskCard.tsx'
 import { CAR_ACTIONS, type LogEntry } from '../data/store.ts'
-import { carSummary, groupByDay, historyCsv, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
+import { carSummary, doerWord, groupByDay, historyCsv, historyLines, isOldType, sentFrom, KIND_LABEL, readFilters, toQuery, writeFilters, type HistoryFilters, type HistoryRow } from '../domain/history.ts'
 import { credentialLines } from '../domain/credentialLog.ts'
 import { layoutChangeLines, type LayoutChange } from '../domain/layoutHistory.ts'
-import { canExportHistory, canSeeSignInChanges, staffName, visibleStaff } from '../domain/permissions.ts'
-import { TASK_TYPES, type TaskType } from '../domain/types.ts'
+import { canExportHistory, canSeeSignInChanges, isWorker, staffName, visibleStaff } from '../domain/permissions.ts'
+import { OLD_TASK_TYPES, TASK_TYPES, type TaskType } from '../domain/types.ts'
 import { YARD_TZ } from '../lib/time.ts'
 import { words } from '../lib/words.ts'
 import { useApp, useMe } from '../state.tsx'
@@ -82,8 +82,8 @@ export default function History() {
   }
   const name = (id: string) => staffName(state.staff, id, 'Someone', me)
   const visible = visibleStaff(state.staff, me)
-  const askers = visible.filter((s) => s.role !== 'groomer')
-  const groomers = visible.filter((s) => s.role === 'groomer')
+  const askers = visible.filter((s) => !isWorker(s))
+  const groomers = visible.filter(isWorker)
 
   async function exportCsv() {
     // Every page of the filtered list, not just the ones on screen.
@@ -104,9 +104,9 @@ export default function History() {
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHead title="History" note="Every job, newest first.">
         <div className="flex flex-wrap gap-2">
-          <Link to={me.role === 'groomer' ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
+          <Link to={isWorker(me) ? '/groomer' : '/office'} className={`${BTN} flex min-h-11 items-center gap-2`}>
             <ArrowLeft className="size-4" aria-hidden />
-            {me.role === 'groomer' ? 'Back to My jobs' : 'Back to Office'}
+            {isWorker(me) ? 'Back to My jobs' : 'Back to Office'}
           </Link>
           {canExportHistory(me) && (
             <button
@@ -137,6 +137,12 @@ export default function History() {
             {TASK_TYPES.map((t) => (
               <option key={t}>{t}</option>
             ))}
+            {/* Retired types stay findable, under their own heading. */}
+            <optgroup label="Old job types">
+              {OLD_TASK_TYPES.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </optgroup>
           </select>
         </label>
         <label className="grid gap-1">
@@ -151,9 +157,9 @@ export default function History() {
           </select>
         </label>
         <label className="grid gap-1">
-          <span className="label">Groomer</span>
+          <span className="label">Person</span>
           <select value={draft.groomer ?? ''} onChange={(e) => set({ groomer: e.target.value || null })}>
-            <option value="">All groomers</option>
+            <option value="">Everyone</option>
             {groomers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -213,6 +219,7 @@ export default function History() {
                         <p className="flex flex-wrap items-center gap-2 text-sm">
                           <span className="font-mono text-ink-muted">{when(r.at)}</span>
                           <span className={`rounded-full border px-2 text-xs font-semibold ${r.kind === 'done' ? 'border-free text-free' : 'border-line text-ink-muted'}`}>{KIND_LABEL[r.kind]}</span>
+                          {isOldType(r.type) && <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">Old job type</span>}
                           {r.flagged && (
                             <span className="flex items-center gap-1 rounded-full border border-alert px-2 text-xs font-semibold text-alert">
                               <Flag className="size-3" aria-hidden />
@@ -226,9 +233,15 @@ export default function History() {
                         </p>
                         <p className="mt-1 text-sm text-ink-muted">
                           {r.kind === 'sorted_myself' ? `${name(r.askedBy)} sorted it themselves` : `Asked by ${name(r.askedBy)}`}
-                          {r.groomer && ` · Groomer ${name(r.groomer)}`}
+                          {r.groomer && ` · ${doerWord(r.type)} ${name(r.groomer)}`}
                           {r.details && ` · ${r.details}`}
                         </p>
+                        {sentFrom(r) && <p className="mt-1 text-sm text-ink-muted">{sentFrom(r)}</p>}
+                        {historyLines(r, state.yards).map((line) => (
+                          <p key={line} className="mt-1 text-sm">
+                            {line}
+                          </p>
+                        ))}
                         {r.note && <p className="mt-2 border-l-2 border-line pl-2 text-sm">“{r.note}”</p>}
                         {r.kind === 'done' && r.type && <PhotoThumbs task={{ id: r.id, type: r.type, rego: r.rego }} />}
                       </article>

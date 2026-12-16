@@ -10,7 +10,7 @@ it('tints each button by its priority and marks only the picked one', async () =
   const pick = vi.fn()
   render(<PriorityButtons label="Set priority" value="medium" onPick={pick} />)
   const high = screen.getByRole('button', { name: 'High' })
-  const med = screen.getByRole('button', { name: 'Med' })
+  const med = screen.getByRole('button', { name: 'Medium' })
   const low = screen.getByRole('button', { name: 'Low' })
   expect(high.className).toContain('bg-priority-high')
   expect(med.className).toContain('bg-priority-medium')

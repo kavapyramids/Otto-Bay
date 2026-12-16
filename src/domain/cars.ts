@@ -13,27 +13,57 @@ export const isRegistered = (car: Pick<Car, 'registered'>): boolean => car.regis
  * flags (Phase 35), shown here the way the map and lists showed them before, until the Map redesign (Phase 37) draws the
  * flags beside the status. Same Ready rule as finish_task in the database.
  */
-export type ShownStatus = CarStatus | 'being_groomed' | 'sold' | 'on_hold'
+export type ShownStatus = CarStatus | Doing | 'sold' | 'on_hold'
+
+/** Phase 36: what a job in progress shows on its car, read from the job like Being groomed. */
+type Doing = 'being_groomed' | 'being_serviced' | 'being_filled' | 'on_the_move'
 
 /** In the order the map key and the counts use. */
-export const SHOWN_STATUSES: ShownStatus[] = ['needs_groom', 'being_groomed', 'ready', 'sold', 'on_hold']
+export const SHOWN_STATUSES: ShownStatus[] = ['needs_groom', 'being_groomed', 'ready', 'needs_service', 'being_serviced', 'being_filled', 'on_the_move', 'sold', 'on_hold']
 
 export const STATUS_LABEL: Record<ShownStatus, string> = {
   needs_groom: 'Needs groom',
   being_groomed: 'Being groomed',
   ready: 'Ready',
+  needs_service: 'Needs service',
+  being_serviced: 'Being serviced',
+  being_filled: 'Being filled',
+  on_the_move: 'On the move',
   sold: 'Sold, awaiting pickup',
   on_hold: 'On hold',
 }
 
 const isGroom = (t: Task) => t.type === 'Groom car'
 
-/** Being groomed beats the flags (a groom is under way); then Sold, then Unavailable (shown as On hold); else the stored status. */
+/** The job in progress on this car (Phase 36), most important first: Service, Groom, Move car (either car), Fill tank. */
+export function doingNow(car: Car, tasks: Task[]): Doing | null {
+  const on = (t: Task) => t.status === 'in_progress' && (t.rego === car.rego || (t.type === 'Move car' && t.backRego === car.rego))
+  const going = tasks.filter(on)
+  const doing = (type: Task['type']) => going.some((t) => t.type === type)
+  return doing('Service') ? 'being_serviced' : doing('Groom car') ? 'being_groomed' : doing('Move car') ? 'on_the_move' : doing('Fill tank') ? 'being_filled' : null
+}
+
+/** A job in progress beats the flags (work is under way); then Sold, then Unavailable (shown as On hold); else the stored status. */
 export function shownStatus(car: Car, tasks: Task[]): ShownStatus {
-  const grooming = tasks.some((t) => isGroom(t) && t.status === 'in_progress' && t.rego === car.rego)
-  if (grooming) return 'being_groomed'
+  const doing = doingNow(car, tasks)
+  if (doing) return doing
   if (car.soldAt) return 'sold'
   return car.unavailable ? 'on_hold' : car.status
+}
+
+/** One row of the office board's "Cars that need service": the car and its open Service job, if there is one (null: nobody has sent it yet). */
+export interface ServiceCar {
+  car: Car
+  job: Task | null
+}
+
+/** Every car on the board that shows Needs service, by rego, each with its open Service job (Phase 36). */
+export function carsNeedingService(cars: Car[], tasks: Task[]): ServiceCar[] {
+  const open = (t: Task) => t.type === 'Service' && (t.status === 'queued' || t.status === 'in_progress')
+  return cars
+    .filter((c) => !c.pickedUpAt && shownStatus(c, tasks) === 'needs_service')
+    .sort((a, b) => a.rego.localeCompare(b.rego))
+    .map((car) => ({ car, job: tasks.find((t) => open(t) && t.rego === car.rego) ?? null }))
 }
 
 /** Finishing a Groom job makes the car Ready, sold or not, unless the groomer flagged a problem. A car that was picked up is never on the board. */
@@ -66,14 +96,8 @@ export function bayCountLine(slots: Slot[], cars: Car[]): string {
   return `${n(slots.length, 'bay')}, ${n(parked, 'car')}, ${slots.length - parked} free`
 }
 
-/**
- * A groomer's "Cleaned" button: a car needing a groom goes straight to Ready, without a job.
- * Who may press it is canSetCarStatus(staff, 'ready'): every role since 8 Dec 2026.
- */
-export const canMarkCleaned = (car: Car): boolean => car.status === 'needs_groom'
-
 /** The Map page's list by status: Ready first, because that is what the office asks most. */
-export const STATUS_ORDER: ShownStatus[] = ['ready', 'needs_groom', 'being_groomed', 'sold', 'on_hold']
+export const STATUS_ORDER: ShownStatus[] = ['ready', 'needs_service', 'being_serviced', 'needs_groom', 'being_groomed', 'being_filled', 'on_the_move', 'sold', 'on_hold']
 
 export type CarSort = 'status' | 'location'
 

@@ -10,7 +10,7 @@ import type { Staff as Person } from '../domain/types.ts'
 import { AppProvider } from '../state.tsx'
 import Staff from './Staff.tsx'
 
-/** Phase 34: the Staff page grouped by team, the Manage sheet's team picker, and a team manager's smaller view. */
+/** Phase 34, then Phase 36 (departments): the Staff page grouped by department, the Manage sheet's department picker, and a department manager's smaller view. */
 const instant = () => userEvent.setup({ delay: null })
 afterEach(cleanup)
 beforeEach(() => {
@@ -26,7 +26,8 @@ beforeEach(() => {
 const MIA: Person = { id: 'mia', name: 'Mia', role: 'team_manager', rank: 1, shiftStatus: 'on_shift', active: true, team: 'used_cars' }
 const ANA: Person = { id: 'ana', name: 'Ana', role: 'team_manager', rank: 1, shiftStatus: 'on_shift', active: true, team: 'new_cars' }
 const PAT: Person = { id: 'pat', name: 'Pat', role: 'sales', rank: 1, shiftStatus: 'on_shift', active: true, team: null }
-const staff = [...STAFF, MIA, ANA, PAT]
+const TIA: Person = { id: 'tia', name: 'Tia', role: 'team_manager', rank: 1, shiftStatus: 'on_shift', active: true, team: 'service' }
+const staff = [...STAFF, MIA, ANA, PAT, TIA]
 
 function backend(who: string, extra: Partial<DataStore> = {}): Backend {
   const state: AppState = { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }
@@ -44,52 +45,72 @@ const show = (who: string, extra?: Partial<DataStore>) =>
   )
 const headings = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
 
-describe('the manager view, grouped by team', () => {
-  it('shows the headings in order, with team managers named by team, and hides empty ones', async () => {
+describe('the manager view, grouped by department', () => {
+  it('shows the departments in order, with groomers and department managers under theirs, and says department, never team', async () => {
     show('tracy')
     await screen.findByRole('button', { name: 'Manage Rosie' })
-    expect(headings()).toEqual(['Used cars', 'New cars', 'Service team', 'Groomers', 'No team yet', 'Managers'])
+    expect(headings()).toEqual(['Used cars', 'New cars', 'Service', 'No department yet', 'Managers'])
     const used = screen.getByRole('heading', { name: 'Used cars' }).closest('section')!
-    expect(within(used).getByText('Used-car manager')).toBeTruthy()
-    expect(within(screen.getByRole('heading', { name: 'New cars' }).closest('section')!).getByText('New-car manager')).toBeTruthy()
-    expect(within(screen.getByRole('heading', { name: 'Service team' }).closest('section')!).getByText('Service')).toBeTruthy()
+    expect(within(used).getByText('Department manager')).toBeTruthy()
+    expect(within(screen.getByRole('heading', { name: 'New cars' }).closest('section')!).getByText('Department manager')).toBeTruthy()
+    expect(within(screen.getByRole('heading', { name: 'Service' }).closest('section')!).getAllByText('Mechanic')).toHaveLength(3)
+    const none = screen.getByRole('heading', { name: 'No department yet' }).closest('section')!
+    expect(within(none).getByText('Eyad')).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/\bteam\b/i)
   })
 
-  it('only groomers get a status word, and there is no Pick a team button', async () => {
+  it('only groomers and mechanics get a status word, and there is no Pick a team button', async () => {
     show('tracy')
     await screen.findByRole('button', { name: 'Manage Rosie' })
-    expect(screen.getAllByText(/^(Free|Busy|On a break|Off shift)$/)).toHaveLength(2)
+    expect(screen.getAllByText(/^(Free|Busy|On a break|Off shift)$/)).toHaveLength(5)
     expect(screen.queryByRole('button', { name: /Pick a team/ })).toBeNull()
   })
 
-  it('Change details has the team choice for someone with no team, and saves it through the store', async () => {
+  it('Change details has the department choice for someone with none, and saves it through the store', async () => {
     const setStaffTeam = vi.fn(async () => ({ staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }) as AppState)
     show('tracy', { setStaffTeam })
     await instant().click(await screen.findByRole('button', { name: 'Manage Pat' }))
     await instant().click(screen.getByRole('button', { name: 'Change Pat' }))
     const sheet = screen.getByRole('dialog', { name: 'Pat' })
-    await instant().selectOptions(within(sheet).getByLabelText('Team'), 'new_cars')
+    await instant().selectOptions(within(sheet).getByLabelText('Department'), 'new_cars')
     await instant().click(within(sheet).getByRole('button', { name: 'Save' }))
     expect(setStaffTeam).toHaveBeenCalledWith('tracy', 'pat', 'new_cars')
   })
 })
 
 describe('the Manage sheet', () => {
-  it('has a Team picker for sales people, and offers Team manager only to someone in new or used cars', async () => {
+  it('has a Department picker, and offers Department manager only to someone who has a department', async () => {
     show('tracy')
     await instant().click(await screen.findByRole('button', { name: 'Manage Rosie' }))
     await instant().click(screen.getByRole('button', { name: 'Change Rosie' }))
     const roles = [...screen.getByLabelText('Role').querySelectorAll('option')].map((o) => o.textContent)
-    expect(roles).toEqual(['Groomer', 'Sales', 'Team manager'])
-    expect([...screen.getByLabelText('Team').querySelectorAll('option')].map((o) => o.textContent)).toEqual(['No team yet', 'New cars', 'Used cars', 'Service team'])
+    expect(roles).toEqual(['Groomer', 'Mechanic', 'Sales', 'Department manager'])
+    expect([...screen.getByLabelText('Department').querySelectorAll('option')].map((o) => o.textContent)).toEqual(['No department yet', 'New cars', 'Used cars'])
   })
 
-  it('says why Team manager is missing for someone with no team or the service team', async () => {
+  it('shows Service as fixed text, with no Department picker, when the role is Mechanic', async () => {
+    show('tracy')
+    await instant().click(await screen.findByRole('button', { name: 'Manage Rosie' }))
+    await instant().click(screen.getByRole('button', { name: 'Change Rosie' }))
+    await instant().selectOptions(screen.getByLabelText('Role'), 'mechanic')
+    expect(screen.getByText('Department: Service')).toBeTruthy()
+    expect(screen.queryByLabelText('Department')).toBeNull()
+  })
+
+  it('shows the department choice for a groomer too, and says why Department manager is missing for someone with no department', async () => {
+    show('tracy')
+    await instant().click(await screen.findByRole('button', { name: 'Manage Eyad' }))
+    await instant().click(screen.getByRole('button', { name: 'Change Eyad' }))
+    expect([...screen.getByLabelText('Role').querySelectorAll('option')].map((o) => o.textContent)).not.toContain('Department manager')
+    expect(screen.getByText(/Pick a department first/)).toBeTruthy()
+    expect(screen.getByLabelText('Department')).toBeTruthy()
+  })
+
+  it('offers Department manager to someone in the Service department', async () => {
     show('tracy')
     await instant().click(await screen.findByRole('button', { name: 'Manage Kiz' }))
     await instant().click(screen.getByRole('button', { name: 'Change Kiz' }))
-    expect([...screen.getByLabelText('Role').querySelectorAll('option')].map((o) => o.textContent)).not.toContain('Team manager')
-    expect(screen.getByText(/Pick New cars or Used cars first/)).toBeTruthy()
+    expect([...screen.getByLabelText('Role').querySelectorAll('option')].map((o) => o.textContent)).toContain('Department manager')
   })
 
   it('saves a new team manager with the team first, then the role', async () => {
@@ -102,7 +123,7 @@ describe('the Manage sheet', () => {
     await instant().click(await screen.findByRole('button', { name: 'Manage Martin' }))
     await instant().click(screen.getByRole('button', { name: 'Change Martin' }))
     await instant().selectOptions(screen.getByLabelText('Role'), 'team_manager')
-    await instant().selectOptions(screen.getByLabelText('Team'), 'used_cars')
+    await instant().selectOptions(screen.getByLabelText('Department'), 'used_cars')
     await instant().click(screen.getByRole('button', { name: 'Save' }))
     expect(calls).toEqual(['team', 'role'])
   })
@@ -114,30 +135,71 @@ describe('the Manage sheet', () => {
     show('tracy', { setStaffTeam })
     await instant().click(await screen.findByRole('button', { name: 'Manage Pat' }))
     await instant().click(screen.getByRole('button', { name: 'Change Pat' }))
-    await instant().selectOptions(screen.getByLabelText('Team'), 'service')
+    await instant().selectOptions(screen.getByLabelText('Department'), 'used_cars')
     await instant().click(screen.getByRole('button', { name: 'Save' }))
     expect((await screen.findAllByRole('alert')).length).toBeGreaterThan(0)
   })
 })
 
-describe('the team manager view', () => {
-  it('names the team, lists only that team and themselves, and has no Add', async () => {
+describe('the department manager view', () => {
+  it('names the department, lists only that department and themselves, and has Add a person', async () => {
     show('mia')
     await screen.findByRole('button', { name: 'Manage Rosie' })
-    expect(headings()).toEqual(['Your team: Used cars'])
+    expect(headings()).toEqual(['Your department: Used cars'])
     expect(screen.getByText('Jean')).toBeTruthy()
     for (const gone of ['Martin', 'Kiz', 'Eyad', 'Tracy', 'RJ', 'Ana', 'Pat']) expect(screen.queryByText(gone)).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add a person' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Add a person' })).toBeTruthy()
+  })
+
+  it('adds a groomer or a sales person into their own department, with no department or other role to pick', async () => {
+    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] } as AppState, notice: null }))
+    show('mia', { addStaff })
+    await instant().click(await screen.findByRole('button', { name: 'Add a person' }))
+    const form = screen.getByRole('dialog', { name: 'Add a person' })
+    expect([...within(form).getByLabelText('Role').querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Groomer', 'Sales'])
+    expect(within(form).queryByLabelText('Department')).toBeNull()
+    expect(within(form).getByText('They join your department: Used cars.')).toBeTruthy()
+    await instant().type(within(form).getByLabelText('First name'), 'Zed')
+    await instant().type(within(form).getByLabelText('Work email'), 'zed@example.com')
+    await instant().click(within(form).getByRole('button', { name: 'Add' }))
+    expect(addStaff).toHaveBeenCalledWith('mia', { name: 'Zed', role: 'groomer', email: 'zed@example.com', team: 'used_cars' })
+  })
+
+  it('a branch manager adding a mechanic sees Service as fixed text and sends it', async () => {
+    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] } as AppState, notice: null }))
+    show('tracy', { addStaff })
+    await instant().click(await screen.findByRole('button', { name: 'Add a person' }))
+    const form = screen.getByRole('dialog', { name: 'Add a person' })
+    await instant().selectOptions(within(form).getByLabelText('Role'), 'mechanic')
+    expect(within(form).getByText('Department: Service')).toBeTruthy()
+    expect(within(form).queryByLabelText('Department')).toBeNull()
+    await instant().type(within(form).getByLabelText('First name'), 'Zed')
+    await instant().type(within(form).getByLabelText('Work email'), 'zed@example.com')
+    await instant().click(within(form).getByRole('button', { name: 'Add' }))
+    expect(addStaff).toHaveBeenCalledWith('tracy', { name: 'Zed', role: 'mechanic', email: 'zed@example.com', team: 'service' })
+  })
+
+  it('the Service department manager adds only a mechanic, into Service (owner, 16 Dec 2026)', async () => {
+    const addStaff = vi.fn(async () => ({ state: { staff, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] } as AppState, notice: null }))
+    show('tia', { addStaff })
+    await instant().click(await screen.findByRole('button', { name: 'Add a person' }))
+    const form = screen.getByRole('dialog', { name: 'Add a person' })
+    expect([...within(form).getByLabelText('Role').querySelectorAll('option')].map((o) => o.textContent)).toEqual(['Mechanic'])
+    expect(within(form).getByText('They join your department: Service.')).toBeTruthy()
+    await instant().type(within(form).getByLabelText('First name'), 'Zed')
+    await instant().type(within(form).getByLabelText('Work email'), 'zed@example.com')
+    await instant().click(within(form).getByRole('button', { name: 'Add' }))
+    expect(addStaff).toHaveBeenCalledWith('tia', { name: 'Zed', role: 'mechanic', email: 'zed@example.com', team: 'service' })
   })
 
   it('has no Manage on their own row', async () => {
     show('mia')
     await screen.findByRole('button', { name: 'Manage Rosie' })
     expect(screen.queryByRole('button', { name: 'Manage Mia' })).toBeNull()
-    expect(screen.getByText('Used-car manager')).toBeTruthy()
+    expect(screen.getByText('Department manager')).toBeTruthy()
   })
 
-  it('offers name, work email, Reset PIN, Reset password and Unlock, and no role, team or Turn off', async () => {
+  it('offers name, work email, Reset PIN, Reset password and Unlock, and no role, department or Turn off', async () => {
     show('mia')
     await instant().click(await screen.findByRole('button', { name: 'Manage Rosie' }))
     const sheet = screen.getByRole('dialog', { name: 'Rosie' })
@@ -155,6 +217,6 @@ describe('the team manager view', () => {
   it('a new-car manager sees New cars', async () => {
     show('ana')
     await screen.findByRole('button', { name: 'Manage Martin' })
-    expect(headings()).toEqual(['Your team: New cars'])
+    expect(headings()).toEqual(['Your department: New cars'])
   })
 })

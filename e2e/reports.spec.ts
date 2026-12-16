@@ -20,14 +20,14 @@ test('Tracy sees the week by default, switches to 30 days (remembered), and narr
 
   const range = page.getByRole('group', { name: 'Date range' })
   await expect(range.getByRole('button', { name: '7 days', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  const legend = page.getByRole('list', { name: 'Jobs finished by groomer' })
+  const legend = page.getByRole('list', { name: 'Jobs finished by person' })
   await expect(legend).toContainText('Eyad 39')
   await expect(legend).toContainText('Charlie 3')
   // Every chart has a name and a table behind it.
-  await expect(page.getByRole('img', { name: 'Jobs finished each day, by groomer' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Jobs finished each day, by person' })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Average job and average wait each day, in minutes' })).toBeVisible()
   await expect(page.getByRole('img', { name: 'Jobs started and finished in each hour of the day' })).toBeVisible()
-  await expect(page.getByRole('table', { name: 'Jobs finished each day, by groomer' })).toBeAttached()
+  await expect(page.getByRole('table', { name: 'Jobs finished each day, by person' })).toBeAttached()
   await expectNoSidewaysScroll(page)
 
   await range.getByRole('button', { name: '30 days' }).click()
@@ -37,12 +37,12 @@ test('Tracy sees the week by default, switches to 30 days (remembered), and narr
 
   await range.getByRole('button', { name: 'Today' }).click()
   await expect(legend).toContainText('Eyad 2')
-  await expect(page.getByRole('img', { name: 'Jobs finished each hour today, by groomer' })).toBeVisible()
+  await expect(page.getByRole('img', { name: 'Jobs finished each hour today, by person' })).toBeVisible()
 
   await range.getByRole('button', { name: '7 days', exact: true }).click()
-  await page.getByRole('combobox', { name: 'Groomer' }).selectOption({ label: 'Charlie' })
+  await page.getByRole('combobox', { name: 'Person' }).selectOption({ label: 'Charlie' })
   await expect(legend).toHaveText('Charlie 3')
-  const table = page.getByRole('region', { name: 'By groomer' })
+  const table = page.getByRole('region', { name: 'By person' })
   await expect(table.getByRole('row', { name: /Charlie/ })).toBeVisible()
   await expect(table.getByRole('row', { name: /Eyad/ })).toHaveCount(0)
   await expectNoSidewaysScroll(page)
@@ -63,4 +63,14 @@ test('sales staff are sent back to Office', async ({ page }) => {
   await signInAs(page, 'Rosie')
   await page.goto('/reports')
   await expect(page).toHaveURL(/\/office$/)
+})
+
+test('Reports lists the mechanics with the groomers, each tagged, and the filter says Everyone', async ({ page }) => {
+  await page.goto('/')
+  await signInAs(page, 'Tracy')
+  await page.goto('/reports')
+  const table = page.getByRole('region', { name: 'By person' })
+  await expect(table.getByRole('row', { name: /Eyad.*Groomer/ })).toBeVisible()
+  await expect(table.getByRole('row', { name: /Kiz.*Mechanic/ })).toBeVisible()
+  await expect(page.getByRole('combobox', { name: 'Person' }).locator('option').first()).toHaveText('Everyone')
 })

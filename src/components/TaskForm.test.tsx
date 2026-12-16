@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ADMIN, makeTask } from '../domain/fixtures.ts'
 import type { Task } from '../domain/types.ts'
-import { CARS, STAFF } from '../data/seed.ts'
+import { CARS, STAFF, YARDS } from '../data/seed.ts'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { addDays } from '../domain/calendar.ts'
 import { yardAt } from '../lib/time.ts'
@@ -25,7 +25,7 @@ function setup(isBusy: boolean) {
 describe('TaskForm one-job lock prompt', () => {
   it('sends straight away when Eyad is free', async () => {
     const { onSubmit, user } = setup(false)
-    await user.type(screen.getByLabelText('Rego'), 'gba101')
+    await user.type(screen.getByLabelText('Car'), 'gba101')
     await user.click(screen.getByRole('button', { name: 'Send to Eyad' }))
     expect(screen.queryByText(LOCK)).toBeNull()
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'Groom car', rego: 'GBA101', priority: null, assignedTo: 'eyad' }), undefined)
@@ -56,10 +56,10 @@ describe('TaskForm edit mode', () => {
     render(<TaskForm askFor={() => LOCK} {...common} onSubmit={onSubmit} editing={task} onCancel={() => {}} />)
     const user = userEvent.setup()
     expect(screen.getByRole('heading', { name: 'Change this job' })).toBeTruthy()
-    expect((screen.getByLabelText('Job') as HTMLSelectElement).disabled).toBe(true)
-    expect((screen.getByLabelText('Rego') as HTMLInputElement).value).toBe('GBA202')
+    expect(within(screen.getByRole('group', { name: 'Job' })).getAllByRole('button').map((b) => b.textContent)).toEqual(['Airport pickup'])
+    expect((screen.getByLabelText('Car') as HTMLInputElement).value).toBe('GBA202')
     expect((screen.getByLabelText('Time') as HTMLInputElement).value).toBe('15:30')
-    await user.selectOptions(screen.getByLabelText('Priority'), 'high')
+    await user.click(within(screen.getByRole('group', { name: 'Priority' })).getByRole('button', { name: 'High' }))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
     expect(screen.queryByText(LOCK)).toBeNull()
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ type: 'Airport pickup', details: 'Flight at 4', rego: 'GBA202', priority: 'high' }), undefined)
@@ -105,15 +105,13 @@ describe('TaskForm "For" list', () => {
   const forList = () => screen.getByRole('radiogroup', { name: 'For' })
   const radio = (name: RegExp) => screen.getByRole('radio', { name })
 
-  it('is a radio group: Any groomer first, then each active groomer, and sends to the pick', async () => {
+  const labels = () => within(forList()).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0].textContent)
+
+  it('is a radio group: Any groomer first, then each active groomer, and sends to the pick (a Groom job: groomers only)', async () => {
     const onSubmit = vi.fn(async () => true)
     render(<TaskForm askFor={() => null} {...common} assignedTo={null} onSubmit={onSubmit} />)
     const user = userEvent.setup()
-    expect(within(forList()).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0].textContent)).toEqual([
-      'Any groomerFirst free groomer takes it',
-      'EyadFree',
-      'CharlieFree',
-    ])
+    expect(labels()).toEqual(['Any groomerFirst free groomer takes it', 'EyadFree', 'CharlieFree'])
     expect((radio(/^Any groomer/) as HTMLInputElement).checked).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ assignedTo: null }), undefined)
@@ -216,6 +214,7 @@ describe('TaskForm booked day (Phase 14)', () => {
 
   it('an empty day sends scheduledFor null and the time works as today or tomorrow, as before', async () => {
     const { onSubmit, user } = setup()
+    fireEvent.change(screen.getByLabelText('Time kind'), { target: { value: 'doneBy' } })
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '14:00' } })
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     const draft = (onSubmit.mock.calls[0] as unknown[])[0] as { scheduledFor: string | null; doneBy: string | null }
@@ -318,5 +317,143 @@ describe('TaskForm booked day (Phase 14)', () => {
     fireEvent.change(screen.getByLabelText('Time'), { target: { value: '23:59' } })
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({ scheduledFor: today, startBy: yardAt(today, '23:59'), doneBy: null }), undefined)
+  })
+})
+
+describe('TaskForm job types (Phase 36)', () => {
+  const sendable = () => {
+    const onSubmit = vi.fn(async () => true)
+    render(<TaskForm askFor={() => null} {...common} yards={YARDS} assignedTo={null} onSubmit={onSubmit} />)
+    return { onSubmit, user: userEvent.setup() }
+  }
+  const job = (name: string) => screen.getByRole('button', { name })
+
+  it('has the five job buttons with Groom pressed to begin with', () => {
+    sendable()
+    const names = within(screen.getByRole('group', { name: 'Job' })).getAllByRole('button').map((b) => b.textContent)
+    expect(names).toEqual(['Groom', 'Fill tank', 'Move car', 'Service', 'Other'])
+    expect(job('Groom').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('Groom with "Fill the tank too" sends the fuel; without it sends none', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Groom car', fuel: null, team: 'groomers' }), undefined)
+    await user.click(screen.getByLabelText('Fill the tank too'))
+    await user.click(within(screen.getByRole('group', { name: 'How much fuel' })).getByRole('button', { name: 'Full' }))
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ fuel: 'full' }), undefined)
+  })
+
+  it('Fill tank sends Half or Full', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Fill tank'))
+    await user.click(within(screen.getByRole('group', { name: 'How much fuel' })).getByRole('button', { name: 'Half' }))
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Fill tank', fuel: 'half' }), undefined)
+  })
+
+  it('Service offers only the mechanics, has one Job details box, and goes to Any mechanic or a named mechanic', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Service'))
+    const names = within(screen.getByRole('radiogroup', { name: 'For' })).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0].textContent)
+    expect(names).toEqual(['Any mechanicFirst free mechanic takes it', 'KizFree', 'HemiFree', 'PriyaFree'])
+    expect(screen.queryByLabelText('Details')).toBeNull()
+    expect((screen.getByLabelText('Job details') as HTMLTextAreaElement).required).toBe(true)
+    await user.type(screen.getByLabelText('Job details'), 'Replace wiper blades')
+    await user.click(screen.getByRole('button', { name: 'Send to Any mechanic' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Service', team: 'service', assignedTo: null, details: 'Replace wiper blades' }), undefined)
+    // A sent job starts the form again, so pick Service again.
+    await user.click(job('Service'))
+    await user.click(screen.getByRole('radio', { name: /^Hemi/ }))
+    await user.type(screen.getByLabelText('Job details'), 'Oil')
+    await user.click(screen.getByRole('button', { name: 'Send to Hemi' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Service', team: 'service', assignedTo: 'hemi' }), undefined)
+  })
+
+  it('Move car, Fill tank and Other go to either side: groomers, then mechanics (owner, 16 Dec 2026)', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Other'))
+    const names = within(screen.getByRole('radiogroup', { name: 'For' })).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0].textContent?.replace(/Free|First free.*$/, ''))
+    expect(names).toEqual(['Any groomer', 'Eyad', 'Charlie', 'Any mechanic', 'Kiz', 'Hemi', 'Priya'])
+    await user.click(screen.getByRole('radio', { name: /^Kiz/ }))
+    await user.click(screen.getByRole('button', { name: 'Send to Kiz' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Other', team: 'service', assignedTo: 'kiz' }), undefined)
+    // Kiz picked, then Groom: Kiz can't take a Groom job, so the pick falls back to Any groomer.
+    await user.click(job('Other'))
+    await user.click(screen.getByRole('radio', { name: /^Kiz/ }))
+    await user.click(job('Groom'))
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Groom car', team: 'groomers', assignedTo: null }), undefined)
+  })
+
+  it('groups the For list under Groomers and Mechanics headings, and says so when a job type moves the choice', async () => {
+    const { user } = sendable()
+    await user.click(job('Other'))
+    const list = screen.getByRole('radiogroup', { name: 'For' })
+    expect(within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Groomers', 'Mechanics'])
+    await user.click(screen.getByRole('radio', { name: /^Kiz/ }))
+    expect(list.textContent).not.toContain('so this is now')
+    await user.click(job('Groom'))
+    expect(within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Groomers'])
+    expect(list.textContent).toContain('Groom jobs are for groomers, so this is now Any groomer.')
+    await user.click(job('Service'))
+    expect(within(list).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Mechanics'])
+    expect((screen.getByRole('radio', { name: /^Any mechanic/ }) as HTMLInputElement).checked).toBe(true)
+    expect(list.textContent).toContain('Service jobs are for mechanics, so this is now Any mechanic.')
+  })
+
+  it('shows the refusal for empty Job details beside the box', async () => {
+    render(<TaskForm askFor={() => null} {...common} yards={YARDS} assignedTo={null} onSubmit={async () => true} error="Say what needs doing in Job details." />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Service' }))
+    const box = screen.getByLabelText(/^Job details/)
+    expect(box.closest('label')?.textContent).toContain('Say what needs doing in Job details.')
+    expect(screen.getAllByText('Say what needs doing in Job details.')).toHaveLength(1)
+  })
+
+  it('Move car sends the yard, or Another place with its words, and an optional car to bring back', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Move car'))
+    await user.type(screen.getByLabelText('Car'), 'GBA101')
+    await user.selectOptions(screen.getByLabelText('To'), YARDS[0].id)
+    await user.click(screen.getByRole('button', { name: 'Add a car to bring back' }))
+    await user.type(screen.getAllByLabelText('Car')[1], 'gba202')
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Move car', rego: 'GBA101', moveToYard: YARDS[0].id, moveToPlace: null, backRego: 'GBA202' }), undefined)
+  })
+
+  it('Move car to Another place sends the words and no yard', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Move car'))
+    await user.type(screen.getByLabelText('Car'), 'GBA101')
+    await user.selectOptions(screen.getByLabelText('To'), 'other')
+    await user.type(screen.getByLabelText('Where'), 'the panel shop')
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ moveToYard: null, moveToPlace: 'the panel shop', backRego: null }), undefined)
+  })
+
+  it('shows the found car and what sending does to its status; Now saves no time', async () => {
+    const { onSubmit, user } = sendable()
+    await user.type(screen.getByLabelText('Car'), CARS[0].rego)
+    expect(screen.getByText(/when this is sent|already, so its status stays/)).toBeTruthy()
+    expect((screen.getByLabelText('Time') as HTMLInputElement).value).toBe('')
+    expect(screen.getByText('Now')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Now' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ startBy: null, doneBy: null }), undefined)
+  })
+
+  it('shows Pick Half or Full beside the Half and Full buttons, and nowhere else', async () => {
+    const user = userEvent.setup()
+    render(<TaskForm askFor={() => null} {...common} onSubmit={async () => false} error="Pick Half or Full." />)
+    await user.click(job('Fill tank'))
+    const group = screen.getByRole('group', { name: 'How much fuel' })
+    expect(group.parentElement?.textContent).toContain('Pick Half or Full.')
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+  })
+
+  it('shows the form error the store gave, as it is', () => {
+    render(<TaskForm askFor={() => null} {...common} onSubmit={async () => false} error="GBA101 already has a Groom job waiting." />)
+    expect(screen.getByRole('alert').textContent).toBe('GBA101 already has a Groom job waiting.')
   })
 })

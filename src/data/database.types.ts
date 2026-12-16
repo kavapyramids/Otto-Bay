@@ -105,14 +105,14 @@ isOneToOne: false
                   ]
                 },"cars": {
                   Row: {
-                    "body_type": string | null,"changed_at": string,"colour": string,"make": string,"new_or_used": string | null,"picked_up_at": string | null,"registered": boolean,"rego": string,"slot": string | null,"sold_at": string | null,"status": Database["public"]['Enums']["car_status"],"stock_no": string | null,"unavailable": boolean,"yard_id": string | null
+                    "away_note": string | null,"body_type": string | null,"changed_at": string,"colour": string,"make": string,"new_or_used": string | null,"picked_up_at": string | null,"registered": boolean,"rego": string,"slot": string | null,"sold_at": string | null,"status": Database["public"]['Enums']["car_status"],"stock_no": string | null,"unavailable": boolean,"yard_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "body_type"?: string | null,"changed_at"?: string,"colour": string,"make": string,"new_or_used"?: string | null,"picked_up_at"?: string | null,"registered"?: boolean,"rego": string,"slot"?: string | null,"sold_at"?: string | null,"status"?: Database["public"]['Enums']["car_status"],"stock_no"?: string | null,"unavailable"?: boolean,"yard_id"?: string | null
+                    "away_note"?: string | null,"body_type"?: string | null,"changed_at"?: string,"colour": string,"make": string,"new_or_used"?: string | null,"picked_up_at"?: string | null,"registered"?: boolean,"rego": string,"slot"?: string | null,"sold_at"?: string | null,"status"?: Database["public"]['Enums']["car_status"],"stock_no"?: string | null,"unavailable"?: boolean,"yard_id"?: string | null
                   }
                   Update: {
-                    "body_type"?: string | null,"changed_at"?: string,"colour"?: string,"make"?: string,"new_or_used"?: string | null,"picked_up_at"?: string | null,"registered"?: boolean,"rego"?: string,"slot"?: string | null,"sold_at"?: string | null,"status"?: Database["public"]['Enums']["car_status"],"stock_no"?: string | null,"unavailable"?: boolean,"yard_id"?: string | null
+                    "away_note"?: string | null,"body_type"?: string | null,"changed_at"?: string,"colour"?: string,"make"?: string,"new_or_used"?: string | null,"picked_up_at"?: string | null,"registered"?: boolean,"rego"?: string,"slot"?: string | null,"sold_at"?: string | null,"status"?: Database["public"]['Enums']["car_status"],"stock_no"?: string | null,"unavailable"?: boolean,"yard_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -375,14 +375,14 @@ isOneToOne: false
                   ]
                 },"tasks": {
                   Row: {
-                    "assigned_to": string | null,"created_at": string,"created_by": string,"details": string,"done_by": string | null,"edited_at": string | null,"finish_note": string | null,"finished_at": string | null,"flagged": boolean,"id": string,"priority": Database["public"]['Enums']["task_priority"] | null,"rego": string | null,"scheduled_for": string | null,"start_by": string | null,"started_at": string | null,"status": Database["public"]['Enums']["task_status"],"type": Database["public"]['Enums']["task_type"]
+                    "assigned_to": string | null,"back_rego": string | null,"back_to_place": string | null,"back_to_yard": string | null,"created_at": string,"created_by": string,"details": string,"done_by": string | null,"edited_at": string | null,"finish_note": string | null,"finished_at": string | null,"flagged": boolean,"fuel": string | null,"id": string,"move_to_place": string | null,"move_to_yard": string | null,"priority": Database["public"]['Enums']["task_priority"] | null,"rego": string | null,"scheduled_for": string | null,"sender_team": Database["public"]['Enums']["staff_team"] | null,"start_by": string | null,"started_at": string | null,"status": Database["public"]['Enums']["task_status"],"status_before": Database["public"]['Enums']["car_status"] | null,"team": Database["public"]['Enums']["staff_team"],"type": Database["public"]['Enums']["task_type"]
                   }
                   ComputedFields: never
                   Insert: {
-                    "assigned_to"?: string | null,"created_at"?: string,"created_by": string,"details"?: string,"done_by"?: string | null,"edited_at"?: string | null,"finish_note"?: string | null,"finished_at"?: string | null,"flagged"?: boolean,"id"?: string,"priority"?: Database["public"]['Enums']["task_priority"] | null,"rego"?: string | null,"scheduled_for"?: string | null,"start_by"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"type": Database["public"]['Enums']["task_type"]
+                    "assigned_to"?: string | null,"back_rego"?: string | null,"back_to_place"?: string | null,"back_to_yard"?: string | null,"created_at"?: string,"created_by": string,"details"?: string,"done_by"?: string | null,"edited_at"?: string | null,"finish_note"?: string | null,"finished_at"?: string | null,"flagged"?: boolean,"fuel"?: string | null,"id"?: string,"move_to_place"?: string | null,"move_to_yard"?: string | null,"priority"?: Database["public"]['Enums']["task_priority"] | null,"rego"?: string | null,"scheduled_for"?: string | null,"sender_team"?: Database["public"]['Enums']["staff_team"] | null,"start_by"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"status_before"?: Database["public"]['Enums']["car_status"] | null,"team"?: Database["public"]['Enums']["staff_team"],"type": Database["public"]['Enums']["task_type"]
                   }
                   Update: {
-                    "assigned_to"?: string | null,"created_at"?: string,"created_by"?: string,"details"?: string,"done_by"?: string | null,"edited_at"?: string | null,"finish_note"?: string | null,"finished_at"?: string | null,"flagged"?: boolean,"id"?: string,"priority"?: Database["public"]['Enums']["task_priority"] | null,"rego"?: string | null,"scheduled_for"?: string | null,"start_by"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"type"?: Database["public"]['Enums']["task_type"]
+                    "assigned_to"?: string | null,"back_rego"?: string | null,"back_to_place"?: string | null,"back_to_yard"?: string | null,"created_at"?: string,"created_by"?: string,"details"?: string,"done_by"?: string | null,"edited_at"?: string | null,"finish_note"?: string | null,"finished_at"?: string | null,"flagged"?: boolean,"fuel"?: string | null,"id"?: string,"move_to_place"?: string | null,"move_to_yard"?: string | null,"priority"?: Database["public"]['Enums']["task_priority"] | null,"rego"?: string | null,"scheduled_for"?: string | null,"sender_team"?: Database["public"]['Enums']["staff_team"] | null,"start_by"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"status_before"?: Database["public"]['Enums']["car_status"] | null,"team"?: Database["public"]['Enums']["staff_team"],"type"?: Database["public"]['Enums']["task_type"]
                   }
                   Relationships: [
                     {
@@ -392,10 +392,22 @@ isOneToOne: false
       referencedRelation: "staff"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "tasks_back_to_yard_fkey"
+      columns: ["back_to_yard"]
+isOneToOne: false
+      referencedRelation: "yards"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "tasks_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
       referencedRelation: "staff"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_move_to_yard_fkey"
+      columns: ["move_to_yard"]
+isOneToOne: false
+      referencedRelation: "yards"
       referencedColumns: ["id"]
     }
                   ]
@@ -444,7 +456,7 @@ isOneToOne: false
           Views: {
             "job_history": {
                   Row: {
-                    "asked_by": string | null,"assigned_to": string | null,"at": string | null,"details": string | null,"flagged": boolean | null,"id": string | null,"kind": string | null,"note": string | null,"rego": string | null,"type": Database["public"]['Enums']["task_type"] | null
+                    "asked_by": string | null,"assigned_to": string | null,"at": string | null,"back_rego": string | null,"back_to_place": string | null,"back_to_yard": string | null,"details": string | null,"flagged": boolean | null,"fuel": string | null,"id": string | null,"kind": string | null,"move_to_place": string | null,"move_to_yard": string | null,"moved": (string)[] | null,"note": string | null,"rego": string | null,"sender_team": Database["public"]['Enums']["staff_team"] | null,"team": Database["public"]['Enums']["staff_team"] | null,"type": Database["public"]['Enums']["task_type"] | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -501,12 +513,19 @@ isOneToOne: false
                            },
 "create_task":
 { Args: { "p_assigned_to"?: string,"p_choice"?: string,"p_details"?: string,"p_done_by"?: string,"p_priority"?: Database["public"]['Enums']["task_priority"],"p_rego"?: string,"p_scheduled_for"?: string,"p_start_by"?: string,"p_type": Database["public"]['Enums']["task_type"] }; Returns: string
+                           } |
+{ Args: { "p_assigned_to": string,"p_back_rego": string,"p_back_to_place": string,"p_back_to_yard": string,"p_choice": string,"p_details": string,"p_done_by": string,"p_fuel": string,"p_move_to_place": string,"p_move_to_yard": string,"p_priority": Database["public"]['Enums']["task_priority"],"p_rego": string,"p_scheduled_for": string,"p_start_by": string,"p_team": Database["public"]['Enums']["staff_team"],"p_type": Database["public"]['Enums']["task_type"] }; Returns: string
                            },
 "delete_car_note":
 { Args: { "p_note": string }; Returns: (string)[]
                            },
 "delete_task_photo":
 { Args: { "p_path": string }; Returns: (string)[]
+                           },
+"department_report":
+{ Args: { "p_from": string,"p_to": string }; Returns: {
+              "jobs": number,"receiver_team": Database["public"]['Enums']["staff_team"],"sender_team": Database["public"]['Enums']["staff_team"]
+            }[]
                            },
 "edit_car":
 { Args: { "p_body_type"?: string,"p_colour": string,"p_key": string,"p_make": string,"p_new_or_used"?: string,"p_note"?: string,"p_registered": boolean,"p_rego": string,"p_slot"?: string,"p_stock_no": string,"p_yard"?: string }; Returns: undefined
@@ -536,6 +555,8 @@ isOneToOne: false
                            },
 "finish_task":
 { Args: { "p_flagged"?: boolean,"p_note"?: string,"p_task": string }; Returns: undefined
+                           } |
+{ Args: { "p_back_slot": string,"p_flagged": boolean,"p_fuel": string,"p_note": string,"p_slot": string,"p_task": string }; Returns: undefined
                            },
 "issue_temp_password":
 { Args: { "p_email": string,"p_email_hash": string,"p_reissue": boolean,"p_secret": string,"p_staff": string }; Returns: string
@@ -688,6 +709,8 @@ isOneToOne: false
 { Args: { "p_assigned_to": string,"p_details": string,"p_done_by": string,"p_expected_edited_at": string,"p_priority": Database["public"]['Enums']["task_priority"],"p_rego": string,"p_start_by": string,"p_task": string }; Returns: undefined
                            } |
 { Args: { "p_assigned_to": string,"p_details": string,"p_done_by": string,"p_expected_edited_at": string,"p_priority": Database["public"]['Enums']["task_priority"],"p_rego": string,"p_scheduled_for": string,"p_start_by": string,"p_task": string }; Returns: undefined
+                           } |
+{ Args: { "p_assigned_to": string,"p_back_rego": string,"p_back_to_place": string,"p_back_to_yard": string,"p_details": string,"p_done_by": string,"p_expected_edited_at": string,"p_fuel": string,"p_move_to_place": string,"p_move_to_yard": string,"p_priority": Database["public"]['Enums']["task_priority"],"p_rego": string,"p_scheduled_for": string,"p_start_by": string,"p_task": string,"p_team": Database["public"]['Enums']["staff_team"] }; Returns: undefined
                            },
 "yard_layout_history":
 { Args: { "p_before"?: number,"p_limit"?: number }; Returns: {
@@ -696,7 +719,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "car_status": "needs_groom"|"ready"|"sold"|"on_hold","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed"|"setup_code"|"temp_password"|"password_set"|"sign_in_unlocked"|"car_moved"|"password_reset"|"email_changed"|"car_flag"|"car_picked_up"|"car_registered"|"colour_added","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin"|"team_manager","staff_team": "new_cars"|"used_cars"|"service"|"groomers","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"
+            "car_status": "needs_groom"|"ready"|"sold"|"on_hold"|"needs_service","facing": "gate"|"left"|"right","feedback_kind": "bug"|"idea"|"like","feedback_status": "received"|"working"|"fixed","log_action": "created"|"sorted_myself"|"started"|"finished"|"cancelled"|"car_saved"|"car_removed"|"edited"|"shift_changed"|"car_status"|"yard_edited"|"photo_added"|"staff_added"|"staff_changed"|"pin_reset"|"claimed"|"reassigned"|"released"|"code_sign_in"|"photo_removed"|"setup_code"|"temp_password"|"password_set"|"sign_in_unlocked"|"car_moved"|"password_reset"|"email_changed"|"car_flag"|"car_picked_up"|"car_registered"|"colour_added","shift_status": "on_shift"|"on_break"|"off","staff_role": "groomer"|"sales"|"manager"|"gm"|"admin"|"team_manager"|"mechanic","staff_team": "new_cars"|"used_cars"|"service"|"groomers","task_priority": "low"|"medium"|"high","task_status": "queued"|"in_progress"|"done"|"cancelled","task_type": "Groom car"|"Move to main yard"|"Move to storage yard"|"Drop off for work"|"Airport pickup"|"Customer pickup prep"|"Other"|"Fill tank"|"Move car"|"Service"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -816,7 +839,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "car_status": ["needs_groom", "ready", "sold", "on_hold"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed", "setup_code", "temp_password", "password_set", "sign_in_unlocked", "car_moved", "password_reset", "email_changed", "car_flag", "car_picked_up", "car_registered", "colour_added"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin", "team_manager"],"staff_team": ["new_cars", "used_cars", "service", "groomers"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other"]
+            "car_status": ["needs_groom", "ready", "sold", "on_hold", "needs_service"],"facing": ["gate", "left", "right"],"feedback_kind": ["bug", "idea", "like"],"feedback_status": ["received", "working", "fixed"],"log_action": ["created", "sorted_myself", "started", "finished", "cancelled", "car_saved", "car_removed", "edited", "shift_changed", "car_status", "yard_edited", "photo_added", "staff_added", "staff_changed", "pin_reset", "claimed", "reassigned", "released", "code_sign_in", "photo_removed", "setup_code", "temp_password", "password_set", "sign_in_unlocked", "car_moved", "password_reset", "email_changed", "car_flag", "car_picked_up", "car_registered", "colour_added"],"shift_status": ["on_shift", "on_break", "off"],"staff_role": ["groomer", "sales", "manager", "gm", "admin", "team_manager", "mechanic"],"staff_team": ["new_cars", "used_cars", "service", "groomers"],"task_priority": ["low", "medium", "high"],"task_status": ["queued", "in_progress", "done", "cancelled"],"task_type": ["Groom car", "Move to main yard", "Move to storage yard", "Drop off for work", "Airport pickup", "Customer pickup prep", "Other", "Fill tank", "Move car", "Service"]
           }
         }
 } as const

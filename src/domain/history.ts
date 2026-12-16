@@ -3,7 +3,9 @@ import { format, startOfMonth, subDays } from 'date-fns'
 import type { LogEntry } from '../data/store.ts'
 import { inYard, YARD_TZ } from '../lib/time.ts'
 import { staffName } from './permissions.ts'
-import { TASK_TYPES, type Staff, type Task, type TaskType } from './types.ts'
+import { DEPARTMENT_NAME } from './departments.ts'
+import { jobLines } from './jobs.ts'
+import { ALL_TASK_TYPES, OLD_TASK_TYPES, type Fuel, type Staff, type Task, type TaskType, type Yard } from './types.ts'
 
 /**
  * Job history (Phase 6): every finished, cancelled and "sorted it myself" job, newest first. The filtering rules
@@ -31,6 +33,10 @@ export interface HistoryRow {
   flagged: boolean
   details: string
   note: string | null
+  /** What the job carried (Phase 36), for the lines under the title: its queue, the sender's department, the tank and the move. */
+  job?: Pick<Task, 'team' | 'senderTeam' | 'fuel' | 'moveToYard' | 'moveToPlace' | 'backRego' | 'backToYard' | 'backToPlace'>
+  /** A finished Move car: where each car went, as the car_moved log says it ("Moorhouse, row 2, bay 4"), the car and then the one brought back. */
+  moved?: string[]
 }
 
 /** What the filter form holds, and the URL keeps. Dates are NZ days (yyyy-mm-dd). */
@@ -68,7 +74,7 @@ export function readFilters(params: URLSearchParams): HistoryFilters {
   return {
     from: day('from'),
     to: day('to'),
-    type: TASK_TYPES.includes(type as TaskType) ? (type as TaskType) : null,
+    type: ALL_TASK_TYPES.includes(type as TaskType) ? (type as TaskType) : null,
     askedBy: askedBy && ID.test(askedBy) ? askedBy : null,
     groomer: groomer && ID.test(groomer) ? groomer : null,
     rego: /^[A-Z0-9]{1,8}$/.test(rego) ? rego : null,
@@ -141,6 +147,8 @@ export function historyRows(tasks: Task[], log: LogEntry[], fullLog: LogEntry[] 
       flagged: t.flagged,
       details: t.details,
       note: t.finishNote,
+      job: { team: t.team ?? 'groomers', senderTeam: t.senderTeam ?? null, fuel: t.fuel, moveToYard: t.moveToYard, moveToPlace: t.moveToPlace, backRego: t.backRego, backToYard: t.backToYard, backToPlace: t.backToPlace },
+      moved: t.type === 'Move car' && t.status === 'done' ? movedWords(t, log) : undefined,
     }))
   const selfSorted = log
     .filter((e) => e.action === 'sorted_myself')
@@ -158,6 +166,35 @@ export function historyRows(tasks: Task[], log: LogEntry[], fullLog: LogEntry[] 
     }))
   return [...jobs, ...selfSorted].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
 }
+
+/** The car_moved notes a finished Move car left: the finisher's entries for its cars, at the time it finished. */
+function movedWords(t: Task, log: LogEntry[]): string[] {
+  const at = Date.parse(t.finishedAt!)
+  const noteOf = (rego: string | null) => log.find((e) => e.action === 'car_moved' && e.rego === rego && e.staffId === t.assignedTo && Math.abs(Date.parse(e.at) - at) <= 5000)?.note ?? ''
+  return [noteOf(t.rego), ...(t.backRego ? [noteOf(t.backRego)] : [])]
+}
+
+/** The word before the person on a row: the driver of a Move car, who did a Fill tank or Service, the groomer for the rest. */
+export const doerWord = (type: TaskType | null): string => (type === 'Move car' ? 'Driver' : type === 'Fill tank' || type === 'Service' ? 'Done by' : 'Groomer')
+
+/** A retired job type: its rows keep their old name and a small "Old job type" chip. */
+export const isOldType = (type: TaskType | null): boolean => (OLD_TASK_TYPES as readonly string[]).includes(type ?? '')
+
+/** The sentence lines under a history row's title: the tank, where a Move car went and what was brought back (a Service job's Job details are its details). */
+export function historyLines(r: HistoryRow, yards: Yard[]): string[] {
+  const j = r.job
+  if (!r.type || !j) return []
+  const done = r.kind === 'done'
+  const tank = (fuel: Fuel | null | undefined) => (done && fuel ? [`Tank filled, ${fuel}.`] : [])
+  if (r.type === 'Fill tank' || r.type === 'Groom car') return tank(j.fuel)
+  if (r.type !== 'Move car') return []
+  const [first, second] = r.moved ?? []
+  if (done && first) return [`To ${first}.${r.job?.backRego && second ? ` Brought ${j.backRego} back to ${second}.` : ''}`]
+  return jobLines({ ...j, type: r.type }, yards).map((l) => `${l}.`)
+}
+
+/** The quiet line for a job its sender's department is known for ("Sent from Used cars"), else null. */
+export const sentFrom = (r: HistoryRow): string | null => (r.job?.senderTeam ? `Sent from ${DEPARTMENT_NAME[r.job.senderTeam]}` : null)
 
 interface HistoryDay {
   /** "Today", "Yesterday", or "Wed 18 Nov" (the year too when it isn't this year). */

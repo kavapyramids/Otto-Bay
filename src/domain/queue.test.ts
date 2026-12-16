@@ -11,6 +11,7 @@ import {
   isBusy,
   moveQueuedToAny,
   nowTask,
+  workQueue,
   placeRequest,
   queueOrder,
   releaseTask,
@@ -53,7 +54,7 @@ describe('queueOrder (plan section 2)', () => {
   it('two sales Medium tasks: 2pm before 4pm before no time', () => {
     const tasks = [
       makeTask({ id: 'none', createdBy: 'tama', createdAt: '2026-11-24T08:00:00' }),
-      makeTask({ id: '4pm', createdBy: 'kiz', doneBy: '2026-11-24T16:00:00' }),
+      makeTask({ id: '4pm', createdBy: 'rosie', doneBy: '2026-11-24T16:00:00' }),
       makeTask({ id: '2pm', createdBy: 'jean', startBy: '2026-11-24T14:00:00' }),
     ]
     expect(ids(queueOrder(tasks, STAFF))).toEqual(['2pm', '4pm', 'none'])
@@ -498,5 +499,29 @@ describe('booked jobs (Phase 14): live from midnight at the yard on their day', 
     expect(editTask([booked], CREW, 'booked', changes, EVE, null)[0].scheduledFor).toBe('2026-11-29')
     expect(editTask([booked], CREW, 'booked', { ...changes, scheduledFor: '2026-12-01' }, EVE, null)[0].scheduledFor).toBe('2026-12-01')
     expect(editTask([booked], CREW, 'booked', { ...changes, scheduledFor: null }, EVE, null)[0].scheduledFor).toBeNull()
+  })
+})
+
+describe('workQueue: who sees which queue (Phase 36)', () => {
+  const staff = [...STAFF, ADMIN]
+  const tasks = [
+    makeTask({ id: 'g-any', assignedTo: null }),
+    makeTask({ id: 'g-eyad', assignedTo: 'eyad' }),
+    makeTask({ id: 's-1', type: 'Service', team: 'service', assignedTo: null, details: 'Wipers' }),
+  ]
+  const ids = (id: string) => workQueue(tasks, staff, id).map((t) => t.id)
+
+  it('gives a groomer the groomers jobs only', () => {
+    expect(ids('eyad')).toEqual(['g-any', 'g-eyad'])
+  })
+  it('gives a person in the Service department the Service team queue only', () => {
+    expect(ids('kiz')).toEqual(['s-1'])
+  })
+  it('gives the admin both, and a salesperson in another department neither', () => {
+    expect(ids(ADMIN.id)).toEqual(['g-any', 's-1'])
+    expect(ids('rosie')).toEqual([])
+  })
+  it('puts the Service team job on the Now card of the Service person', () => {
+    expect(nowTask(tasks, staff, 'kiz')?.id).toBe('s-1')
   })
 })

@@ -1,4 +1,4 @@
-import { STATUS_ORDER, carLabel, type ShownStatus } from './cars.ts'
+import { STATUS_ORDER, carLabel, doingNow, type ShownStatus } from './cars.ts'
 import type { Car, Task, Yard } from './types.ts'
 
 /** The Cars page's columns, in the order they are drawn (Phase 35). The same nine names the database accepts in set_car_columns. */
@@ -51,9 +51,8 @@ export interface SortContext {
 
 type Key = string | number | null
 
-/** The Status column: Being groomed while a groom is under way, else the stored status. Sold and Unavailable are flags, shown in Notes, not statuses here. */
-export const tableStatus = (car: Car, tasks: Task[]): ShownStatus =>
-  tasks.some((t) => t.type === 'Groom car' && t.status === 'in_progress' && t.rego === car.rego) ? 'being_groomed' : car.status
+/** The Status column: what a job in progress is doing to it (Being groomed and the rest), else the stored status. Sold and Unavailable are flags, shown in Notes, not statuses here. */
+export const tableStatus = (car: Car, tasks: Task[]): ShownStatus => doingNow(car, tasks) ?? car.status
 
 /** One car's value for a column. Null is blank: blanks always sort last, whichever way the column runs. */
 export function sortKey(car: Car, column: CarColumn, ctx: SortContext): Key {

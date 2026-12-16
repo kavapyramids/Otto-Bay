@@ -3,6 +3,7 @@ import { format, isSameDay } from 'date-fns'
 import { Flag, MapPin } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { jobLines } from '../domain/jobs.ts'
 import { nameIs, staffName } from '../domain/permissions.ts'
 import { isBooked } from '../domain/queue.ts'
 import type { Task } from '../domain/types.ts'
@@ -33,7 +34,7 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
   const when = (iso: string) => format(new TZDate(iso, YARD_TZ), isSameDay(new Date(iso), now) ? 'h:mm aaa' : 'EEE d MMM, h:mm aaa')
   const finished = task.status === 'done' || task.status === 'cancelled'
   const timed = timedLabel(task, now)
-  const forName = name(task.assignedTo, 'Any groomer')
+  const forName = name(task.assignedTo, task.team === 'service' ? 'Any mechanic' : 'Any groomer')
   // A job booked for a later day (opened from the Calendar) isn't waiting yet: its chip says the day, and there is no clock.
   const booked = task.status === 'queued' && task.scheduledFor !== null && isBooked(task, now)
 
@@ -42,6 +43,7 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
     task.status === 'done' ? ['Done by', forName] : task.status === 'in_progress' ? ['On it', nameIs(forName)] : ['For', forName],
     ...(task.startedAt ? [['Started', when(task.startedAt)] as [string, ReactNode]] : []),
     ...(task.finishedAt ? [[task.status === 'cancelled' ? 'Cancelled' : 'Finished', when(task.finishedAt)] as [string, ReactNode]] : []),
+    ...jobLines(task, state.yards).map((line) => ['Job', line] as [string, ReactNode]),
     ...(!finished && timed ? [['Time', timed] as [string, ReactNode]] : []),
     // "waiting 12 min" with no time set, else "due in 25 min" or "8 min overdue".
     ...(!finished && !booked ? [clockRow(urgency(task, now).label)] : []),

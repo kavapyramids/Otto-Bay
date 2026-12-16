@@ -5,6 +5,7 @@ import PageHead from '../components/PageHead.tsx'
 import { PasswordField } from '../components/PasswordField.tsx'
 import { BTN, BTN_MAIN, BTN_QUIET } from '../components/buttons.ts'
 import { CODE_LENGTH, CODE_NOT_SET_UP, CODE_SENT, USE_EMAIL, type SignInPerson } from '../data/backend.ts'
+import { isWorker } from '../domain/permissions.ts'
 import type { Role } from '../domain/types.ts'
 import { captchaOn } from '../lib/captcha.ts'
 import { PIN_LENGTH, SIGN_IN_PIN_MIN } from '../lib/pinLength.ts'
@@ -31,7 +32,7 @@ export default function Home() {
   // Forgot your password? saves the new password and signs in; its line shows once on the first screen (App shows it).
   const [notice, setNotice] = useState<string | null>(null)
   // A signed-out link (like the ready email's) comes back here after sign-in, but only to a path inside the app.
-  if (me) return <Navigate to={safeReturnPath(state?.from) ?? (me.role === 'groomer' ? '/groomer' : '/office')} replace state={notice ? { notice } : null} />
+  if (me) return <Navigate to={safeReturnPath(state?.from) ?? (isWorker(me) ? '/groomer' : '/office')} replace state={notice ? { notice } : null} />
   if (authKind === 'pin') return <SignIn onSaved={setNotice} />
   return demoSignIn ? <SignIn onNames={() => setDemoSignIn(false)} onSaved={setNotice} /> : <PickPerson onSignIn={() => setDemoSignIn(true)} />
 }
@@ -408,7 +409,8 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
 }
 
 const GROUPS: { title: string; roles: Role[] }[] = [
-  { title: 'Groomer', roles: ['groomer'] },
+  { title: 'Groomers', roles: ['groomer'] },
+  { title: 'Mechanics', roles: ['mechanic'] },
   { title: 'Office', roles: ['sales', 'team_manager'] },
   { title: 'Managers', roles: ['gm', 'manager'] },
   // Only there when the demo was opened with ?admin (see defaultBackend); a real or default demo list has no admin.

@@ -3,7 +3,7 @@ import { PRIORITY_TINT } from '../lib/priorityTint.ts'
 import { SEGMENT } from './buttons.ts'
 
 const PRIORITIES: Priority[] = ['high', 'medium', 'low']
-const PRIORITY_SHORT: Record<Priority, string> = { high: 'High', medium: 'Med', low: 'Low' }
+const PRIORITY_WORDS: Record<Priority, string> = { high: 'High', medium: 'Medium', low: 'Low' }
 
 /**
  * Tracy and RJ's one-tap priority on a queued card. Each button wears its priority tint (the same as the chip), so the
@@ -22,7 +22,7 @@ export default function PriorityButtons({ label, value, onPick }: { label: strin
           onClick={() => p !== value && onPick(p)}
           className={`${SEGMENT} ${PRIORITY_TINT[p]} min-w-11 px-2 text-sm text-ink ${p === value ? 'font-bold ring-2 ring-ink ring-inset' : 'hover:brightness-95'}`}
         >
-          {PRIORITY_SHORT[p]}
+          {PRIORITY_WORDS[p]}
         </button>
       ))}
     </div>

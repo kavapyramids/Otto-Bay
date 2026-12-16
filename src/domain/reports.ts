@@ -1,6 +1,6 @@
 import { format, subDays } from 'date-fns'
 import { inYard, lateMinutes, yardAt, yardHour, yardMidnight, DAY_FIRST_HOUR, DAY_LAST_HOUR } from '../lib/time.ts'
-import { isAdmin, staffName } from './permissions.ts'
+import { isAdmin, isWorker, staffName } from './permissions.ts'
 import { doneToday, isLive } from './queue.ts'
 import type { Priority, Staff, Task } from './types.ts'
 
@@ -13,7 +13,7 @@ const RANGE_DAYS: Record<ReportRange, number> = { today: 1, last7: 7, last30: 30
 /** The period before, in words. Today compares with yesterday up to the same time, so a morning isn't set against a whole day. */
 const BEFORE: Record<ReportRange, string> = { today: 'yesterday by this time', last7: 'the 7 days before', last30: 'the 30 days before' }
 
-/** The first three active groomers get their own chart colour; everyone else (a fourth groomer on, the admin, a hidden groomer) shares Other. */
+/** The first three active people who finish jobs (groomers, then mechanics) get their own chart colour; everyone else (a fourth person on, the admin, a hidden person) shares Other. */
 export const NAMED_SERIES = 3
 export const OTHER_SLOT = NAMED_SERIES
 
@@ -76,8 +76,11 @@ const share = (part: number, of: number) => (of ? Math.round((part / of) * 100) 
 /** "8 am", "12 pm", "5 pm". */
 export const hourWords = (hour: number): string => format(new Date(2026, 0, 1, hour), 'h aaa')
 
-/** Active groomers in board order: the filter's choices and the colour order. Never the admin (it isn't a groomer). */
-export const reportGroomers = (staff: Staff[]): Staff[] => staff.filter((s) => s.role === 'groomer' && s.active)
+/** Active people who finish jobs, groomers and mechanics together, in board order: the filter's choices and the colour order. Never the admin (owner, 16 Dec 2026). */
+export const reportPeople = (staff: Staff[]): Staff[] => {
+  const active = staff.filter((s) => isWorker(s) && s.active)
+  return [...active.filter((s) => s.role === 'groomer'), ...active.filter((s) => s.role === 'mechanic')]
+}
 
 /** One colour in the charts: a groomer, or Other. `slot` 0 to 2 is a named colour, 3 is Other. */
 export interface Series {
@@ -100,9 +103,11 @@ export interface Bucket {
   avgWaitMin: number | null
 }
 
-export interface GroomerRow {
+export interface PersonRow {
   id: string
   name: string
+  /** Their role, for the quiet tag in the table; null for someone no longer on the staff list. */
+  role: 'groomer' | 'mechanic' | null
   slot: number
   jobsDone: number
   avgJobMin: number | null
@@ -143,7 +148,7 @@ export interface Report {
   /** Jobs started and finished in each hour, 8 am to 6 pm only (a job outside it is left out of the chart, not the totals). */
   hours: { hour: number; started: number; finished: number }[]
   busiestStartHour: number | null
-  groomers: GroomerRow[]
+  people: PersonRow[]
   /** A blank priority counts as Medium, as the queue treats it. */
   priority: Record<Priority, number>
   late: number
@@ -173,7 +178,7 @@ export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, n
   const prev = doneSince(mine, rangeStart(range, prevNow).getTime(), prevNow.getTime())
 
   // Colour slots follow the groomer, not their rank, so the filter never repaints anyone.
-  const groomers = reportGroomers(staff)
+  const groomers = reportPeople(staff)
   const slotOf = (id: string | null) => {
     const i = groomers.findIndex((s) => s.id === id)
     return i >= 0 && i < NAMED_SERIES ? i : OTHER_SLOT
@@ -223,11 +228,13 @@ export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, n
 
   // Every active groomer is listed (even with no jobs), then anyone else with jobs here; never the admin (Phase 13).
   const others = [...new Set(done.map((t) => t.assignedTo))].filter((id): id is string => !!id && !groomers.some((s) => s.id === id) && !staff.some((s) => s.id === id && isAdmin(s)))
-  const rows = [...shown.map((s) => s.id), ...others].map((id): GroomerRow => {
+  const rows = [...shown.map((s) => s.id), ...others].map((id): PersonRow => {
     const theirs = done.filter((t) => t.assignedTo === id)
+    const role = staff.find((s) => s.id === id)?.role
     return {
       id,
       name: staffName(staff, id, 'Someone', viewer),
+      role: role === 'groomer' || role === 'mechanic' ? role : null,
       slot: slotOf(id),
       jobsDone: theirs.length,
       avgJobMin: average(theirs.map(work)),
@@ -267,7 +274,7 @@ export function buildReport(tasks: Task[], staff: Staff[], range: ReportRange, n
     buckets,
     hours,
     busiestStartHour: busiest?.hour ?? null,
-    groomers: rows,
+    people: rows,
     priority,
     late: done.filter((t) => lateMinutes(t.doneBy, t.finishedAt!) !== null).length,
     flagged: done.filter((t) => t.flagged).length,

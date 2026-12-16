@@ -69,7 +69,7 @@ export default function BoardLane({ lane, day, column, renderCurrent, renderQueu
           ))}
         </ol>
       ) : (
-        <p className="text-sm text-ink-muted">{lane.kind === 'any' ? 'Nothing waiting. Jobs for any groomer land here.' : `Nothing waiting. Jobs sent to ${lane.name} land here.`}</p>
+        <p className="text-sm text-ink-muted">{lane.kind === 'any' ? `Nothing waiting. Jobs for any ${lane.team ? 'mechanic' : 'groomer'} land here.` : `Nothing waiting. Jobs sent to ${lane.name} land here.`}</p>
       )}
     </section>
   )

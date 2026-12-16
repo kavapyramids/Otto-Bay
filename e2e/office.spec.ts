@@ -16,13 +16,13 @@ test("the Office page opens with Done today and Needs a look open and Recent act
   await signInAs(page, 'Tracy')
   await expect(page.getByRole('heading', { name: 'Office' })).toBeVisible()
 
-  // The right-hand column, top to bottom: Done today, Needs a look (flagged jobs), Recent activity. There is no Groomers section (people are added on the Staff page).
+  // The right-hand column, top to bottom: Done today, Needs a look (flagged jobs), Recent activity. The board has its own Groomers and Mechanics headings.
   const titles = await page.locator('aside details h2').allTextContents()
   expect(titles.map((t) => t.trim())).toEqual(['Done today', 'Needs a look', 'Recent activity'])
   expect(await isOpen(page, 'Done today')).toBe(true)
   expect(await isOpen(page, 'Needs a look')).toBe(true)
   expect(await isOpen(page, 'Recent activity')).toBe(false)
-  await expect(page.getByRole('heading', { name: 'Groomers', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('heading', { level: 2, name: /^(Groomers|Mechanics)$/ })).toHaveText(['Groomers', 'Mechanics'])
   await expect(page.getByRole('heading', { name: 'Flagged', exact: true })).toHaveCount(0)
   // The job chart is a drop-down.
   await expect(page.getByRole('button', { name: 'Show the day chart' })).toHaveAttribute('aria-expanded', 'false')
@@ -50,7 +50,7 @@ test("Today so far (Phase 32): the ring counts the cards on the board and Done t
   const ring = page.getByRole('img', { name: /jobs done today$/ })
   const [, done, total] = /^(\d+) of (\d+) jobs done today$/.exec((await ring.getAttribute('aria-label')) ?? '')!.map(Number)
   // Cards on the board (folded columns on a phone are still on the page) and in Done today.
-  const onBoard = await page.getByRole('region', { name: 'Jobs by groomer' }).locator('article').count()
+  const onBoard = await page.getByRole('region', { name: 'Jobs on the board' }).locator('article').count()
   const doneCards = await fold(page, 'Done today').locator('article').count()
   expect(total).toBeGreaterThan(0)
   expect(done).toBe(doneCards)
@@ -91,7 +91,7 @@ test('Send a job opens a panel: Escape closes it, focus returns, and the sent me
   await expect(button).toBeFocused()
 
   await button.click()
-  await panel.getByLabel('Rego').fill('GBX300')
+  await panel.getByLabel('Car', { exact: true }).fill('GBX300')
   await panel.getByRole('button', { name: /^Send to / }).click()
   await expect(panel).toHaveCount(0)
   await expect(page.getByRole('status')).toContainText('Sent to')
@@ -106,7 +106,7 @@ test('Send a job anyway from the search opens the panel while already on Office,
   await findRego(page, 'zz 9')
   await page.getByRole('link', { name: 'Send a job for ZZ9 anyway' }).click()
   const panel = page.getByRole('dialog', { name: 'Send a job' })
-  await expect(panel.getByLabel('Rego')).toHaveValue('ZZ9')
+  await expect(panel.getByLabel('Car', { exact: true })).toHaveValue('ZZ9')
 
   await page.keyboard.press('Escape')
   await expect(panel).toHaveCount(0)
@@ -181,4 +181,36 @@ test('a waiting card is slim and has no buttons of its own: tapping it opens a p
   await opens.click()
   await popup.getByRole('link', { name: 'Go to yard' }).click()
   await expect(page).toHaveURL(/\/yards\?car=GBA303/)
+})
+
+test('the board has a Groomers group and a Mechanics group, each with its shared queue first, and never widens the page', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto('/')
+  await signInAs(page, 'Tracy')
+  await expect(page.getByRole('heading', { name: 'Office' })).toBeVisible()
+  const names = (group: string) => page.getByRole('region', { name: `${group} lanes` }).getByRole('heading', { level: 3 }).allTextContents()
+  expect((await names('Groomers'))[0]).toBe('Any groomer')
+  expect((await names('Mechanics'))[0]).toBe('Any mechanic')
+  expect((await names('Mechanics')).length).toBeGreaterThan(1)
+  // A queue has no Free or Busy dot; a person's lane has.
+  await expect(page.getByRole('region', { name: 'Any groomer', exact: true }).getByText(/^(Free|Busy)$/)).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Any mechanic', exact: true }).getByText(/^(Free|Busy)$/)).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Kiz', exact: true }).getByText(/^(Free|Busy)$/)).toHaveCount(1)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+})
+
+test('on a phone the lanes stack under the Groomers and Mechanics headings', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('/')
+  await signInAs(page, 'Tracy')
+  await expect(page.getByRole('heading', { level: 2, name: /^(Groomers|Mechanics)$/ })).toHaveText(['Groomers', 'Mechanics'])
+  await expect(page.getByRole('heading', { level: 3, name: 'Any mechanic' })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+})
+
+test("the demo's sign-in list has a Mechanics group beside Groomers", async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 2, name: 'Mechanics' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Groomers' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Kiz/ })).toBeVisible()
 })

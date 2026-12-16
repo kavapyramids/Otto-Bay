@@ -2,7 +2,8 @@ import { format, isSameDay } from 'date-fns'
 import { Clock, Flag, MapPin } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import { Link } from 'react-router'
-import { nameIs, staffName } from '../domain/permissions.ts'
+import { jobLines } from '../domain/jobs.ts'
+import { isWorker, nameIs, staffName } from '../domain/permissions.ts'
 import { isBooked } from '../domain/queue.ts'
 import { urgency, type UrgencyColour } from '../domain/urgency.ts'
 import type { Task } from '../domain/types.ts'
@@ -12,6 +13,7 @@ import { carPlace } from '../lib/slots.ts'
 import { timedLabel } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
 import CarIcon from './CarIcon.tsx'
+import { JobIcon } from './JobTypeButtons.tsx'
 import PhotoThumbs from './PhotoThumbs.tsx'
 import PriorityChip from './PriorityChip.tsx'
 
@@ -39,11 +41,14 @@ export function EditedChip({ editedAt, tone = 'border-line text-ink-muted' }: { 
 /** Links to the car's bay on the Map page. */
 export function RegoPlate({ rego }: { rego: string }) {
   const { state } = useApp()
-  const plate = PLATE
-  if (!state.cars.some((c) => c.rego === rego)) return <span className={plate}>{rego}</span>
+  const car = state.cars.find((c) => c.rego === rego)
+  // A stock car has no rego yet: its plate is dashed and reads "Stock 40217".
+  const plate = car?.registered === false ? `${PLATE} border-dashed` : PLATE
+  const words = car?.registered === false ? `Stock ${rego}` : rego
+  if (!car) return <span className={plate}>{rego}</span>
   return (
     <Link to={`/yards?car=${encodeURIComponent(rego)}`} className={`${plate} hover:bg-ink hover:text-surface max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center`} title="Show on the yard map">
-      {rego}
+      {words}
     </Link>
   )
 }
@@ -85,11 +90,15 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
           {onOpen ? (
             // The button's tap area stretches over the whole card (after:inset-0); the plate, photos and buttons sit above it.
             <button type="button" onClick={onOpen} className="text-left after:absolute after:inset-0 after:cursor-pointer after:rounded-md">
+              <JobIcon type={task.type} className="mr-1.5 inline size-5 align-text-bottom" />
               {task.type}
               <span className="sr-only">{task.rego ? ` ${task.rego}` : ''}, show details</span>
             </button>
           ) : (
-            task.type
+            <>
+              <JobIcon type={task.type} className="mr-1.5 inline size-5 align-text-bottom" />
+              {task.type}
+            </>
           )}
         </Heading>
         <span className="flex gap-1">
@@ -105,7 +114,7 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
             <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">{bookedLabel(task.scheduledFor)}</span>
           )}
           {task.status === 'queued' && task.assignedTo === null && (
-            <span className="rounded-full border border-ink px-2 text-xs font-semibold">Any groomer</span>
+            <span className="rounded-full border border-ink px-2 text-xs font-semibold">{task.team === 'service' ? 'Any mechanic' : 'Any groomer'}</span>
           )}
           {!finished && <PriorityChip priority={task.priority} />}
         </span>
@@ -129,13 +138,18 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
       {task.details && <p className="mt-1">{task.details}</p>}
 
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted">
+        {jobLines(task, state.yards).map((line) => (
+          <li key={line} className="font-medium text-ink">
+            {line}
+          </li>
+        ))}
         {car && (
           <li className="flex items-center gap-1">
             <MapPin className="size-4" aria-hidden />
             {carPlace(car, state.yards, state.slots)}
           </li>
         )}
-        {task.status === 'queued' && forName && !hideFor && me.role !== 'groomer' && <li>For {forName}</li>}
+        {task.status === 'queued' && forName && !hideFor && !isWorker(me) && <li>For {forName}</li>}
         {task.status === 'in_progress' && forName && task.assignedTo !== me.id && <li>{nameIs(forName)} on it</li>}
         {!finished && timed && <li>{timed}</li>}
         {!finished && (

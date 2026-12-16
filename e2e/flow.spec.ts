@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { lane, openAccountMenu, openTab, pickFor, sendJob, switchPerson, unfold } from './helpers.ts'
+import { lane, openAccountMenu, openTab, pickFor, pickPriority, sendJob, switchPerson, unfold } from './helpers.ts'
 
 /** The pitch flow on one device: Rosie sends tasks, Eyad starts and finishes one with a flag, the board updates. */
 
@@ -57,13 +57,13 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await expect(page.getByRole('status')).toHaveText("Sent to Eyad. It's number 2 in Eyad's queue.")
 
   // 4. Rosie edits that job down to Low: it drops behind Jean's older Low job and shows "Edited".
-  const board = page.getByRole('region', { name: 'Jobs by groomer' })
+  const board = page.getByRole('region', { name: 'Jobs on the board' })
   // Tapping the card opens its pop-up; Edit is in there now, not on the card.
   await board.getByRole('article', { name: 'Groom car GBA414' }).getByRole('button', { name: /show details/ }).click()
   await page.getByRole('dialog', { name: 'Groom car' }).getByRole('button', { name: 'Edit' }).click()
   const edit = page.getByRole('form', { name: 'Change this job' })
   await edit.getByLabel('Details').fill('No rush, after lunch')
-  await edit.getByLabel('Priority').selectOption('low')
+  await pickPriority(edit, 'low')
   await edit.getByRole('button', { name: 'Save changes' }).click()
   await expect(page.getByRole('status')).toHaveText("Updated. It's now 3rd in Eyad's queue.")
   const edited = board.getByRole('article', { name: 'Groom car GBA414' })

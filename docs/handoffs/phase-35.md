@@ -524,3 +524,14 @@ Re-run alone: `flow.spec.ts:23` (both) and `yard-editor.spec.ts:272` passed; `ma
 (54 passed, 14 skipped by the spec) once the server was quiet. The commit after 0f76bf7 changes only this section.
 pgTAP after a clean `supabase db reset` at 32aaa9d (all three migrations): 20 files, 3313 checks, 0 not ok
 (`remove_car_flags.test.sql` 22).
+
+## Phase 35 done
+
+Merged as PR #58 (`d233fd3`) and live on 16 Dec 2026 (06:00 to 06:10 UTC, after the reminder window).
+
+- Step 0 on live, read-only: 46 cars; 15 to convert (12 On hold, 3 Sold); the three colour checks returned nothing.
+- Migrations applied through the Supabase MCP, each checked against the repo file's size and MD5 first: `cars_enum` (821 bytes), `cars` (49936 bytes), `remove_car_flags` (2803 bytes). Live's history rows hold the same text (same MD5s). Live now has 55 migrations.
+- After: 46 cars, none with a status other than Needs groom or Ready, 3 Sold, 12 Unavailable, 15 rows in `private.cars_converted_20261222` (all 15 became Needs groom: the history showed no groom before or after any was marked), 17 colours. The new and re-created car functions are owned by `postgres`, security definer, not callable signed out.
+- `send-alerts` redeployed from a clean checkout of `d233fd3`. Production deploy `dpl_HDV6DYQ6TxeJi8ti3owe1hphmDNd` of `main` at `d233fd3`.
+- Not verified: nobody signed in on live, so the Cars page, the flags and Picked up have not been used with a real login. A manager should look over the 15 flagged cars.
+- Still to do in a later phase: drop `private.old_status_conversion()` and `private.cars_converted_20261222`.

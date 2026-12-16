@@ -1,15 +1,13 @@
 import { useId, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
 import { draftOf, type CarDraft } from '../data/store.ts'
 import { BODY_TYPES, BODY_TYPE_LABEL, isBodyType } from '../domain/bodyType.ts'
 import { carLabel } from '../domain/cars.ts'
 import { CAR_NOTE_MAX } from '../domain/carNotes.ts'
-import { can, canSetCarFlag } from '../domain/permissions.ts'
+import { canSetCarFlag } from '../domain/permissions.ts'
 import type { Car, CarStatus, NewOrUsed } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
 import BayField from './BayField.tsx'
 import { Field, ColourField, NewOrUsedChoice, SwitchRow } from './CarFormBits.tsx'
-import { StatusTag } from './CarStatus.tsx'
 import { BTN, BTN_MAIN } from './buttons.ts'
 
 export interface CarFormProps {
@@ -155,17 +153,6 @@ export default function CarForm({ mode, car, start, onDone, onCancel, showError 
         </Field>
       ) : (
         <>
-          <div className="grid gap-1">
-            <span className="font-semibold text-sm">Status</span>
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-line bg-surface-alt py-1 pr-1 pl-3">
-              <StatusTag status={car!.status} />
-              {me && can(me, 'createTask') && (
-                <Link to={`/office?rego=${encodeURIComponent(car!.rego)}`} className={`${BTN} inline-flex items-center`}>
-                  Send a job
-                </Link>
-              )}
-            </div>
-          </div>
           <div>
             <SwitchRow label="Sold" on={!!car!.soldAt} disabled={!mayFlag || busy} describedBy={mayFlag ? undefined : flagNoteId} onChange={(on) => setFlag('sold', on)} />
             <SwitchRow label="Unavailable" on={!!car!.unavailable} disabled={!mayFlag || busy} describedBy={mayFlag ? undefined : flagNoteId} onChange={(on) => setFlag('unavailable', on)} />

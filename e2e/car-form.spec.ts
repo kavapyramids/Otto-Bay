@@ -129,15 +129,13 @@ test('a sold car is marked picked up after a question, and leaves the map', asyn
   await expect(map(page).getByRole('button', { name: /^GBA303, / })).toHaveCount(0)
 })
 
-test('the Needs groom and Ready pair sets the status, for a groomer too', async ({ page }) => {
+test('the Map pop-up shows the status but has no Needs groom and Ready pair: jobs change it (Phase 36)', async ({ page }) => {
   await openMap(page, 'Eyad')
   await openCar(page, /^GBA202, /)
-  const pair = page.getByRole('group', { name: 'Status of GBA202' })
-  await expect(pair.getByRole('button', { name: 'Needs groom' })).toHaveAttribute('aria-pressed', 'true')
-  await pair.getByRole('button', { name: 'Ready' }).click()
-  await expect(pair.getByRole('button', { name: 'Ready' })).toHaveAttribute('aria-pressed', 'true')
-  await pair.getByRole('button', { name: 'Needs groom' }).click()
-  await expect(pair.getByRole('button', { name: 'Needs groom' })).toHaveAttribute('aria-pressed', 'true')
+  const popup = page.getByRole('dialog', { name: /^GBA202, / })
+  const status = popup.getByRole('group', { name: 'Status of GBA202' })
+  await expect(status).toContainText('Needs groom')
+  await expect(status.getByRole('button')).toHaveCount(0)
 })
 
 test('on a phone the car panel is centred between the header and the tab bar, not a bottom sheet', async ({ page }) => {
