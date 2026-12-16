@@ -110,7 +110,7 @@ test('a booked job is in the Calendar, off the board, then lands on its day and 
   await openTab(page, 'My jobs')
   await expect(page.getByRole('region', { name: 'Now' }).getByText('GBZ901', { exact: true })).toBeVisible()
   await cardIn(page, 'GBZ901').getByRole('button', { name: "I'm on it" }).click()
-  await expect(cardIn(page, 'GBZ901').getByRole('button', { name: 'Finish' })).toBeVisible()
+  await expect(cardIn(page, 'GBZ901').getByRole('button', { name: 'Finish', exact: true })).toBeVisible()
 })
 
 test('a job booked at normal priority lands in Up next on its day', async ({ page }) => {
@@ -150,7 +150,7 @@ test('booking a later day for a busy groomer asks nothing, and the groomer going
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
-  await expect(cardIn(page, 'GBZ931').getByRole('button', { name: 'Finish' })).toBeVisible()
+  await expect(cardIn(page, 'GBZ931').getByRole('button', { name: 'Finish', exact: true })).toBeVisible()
 
   // Eyad is on a job: a job for him today asks, a job booked for next week does not.
   await signInAs(page, 'Rosie')

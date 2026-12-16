@@ -32,7 +32,7 @@ test('a job for Any groomer is taken with I\'m on it, finished, and the office s
   await expect(charlie).toContainText('GBX100')
 
   await signInAs(page, 'Charlie')
-  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('heading', { name: /^Done today/ })).toBeVisible()
 

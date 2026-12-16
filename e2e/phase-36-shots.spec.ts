@@ -35,7 +35,7 @@ const car = (form: Locator) => form.getByLabel('Car', { exact: true })
 
 /** Finish the Now card, picking a bay for each car of a Move car on the way. */
 async function finishNow(page: Page, stopAt?: string) {
-  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish', exact: true }).click()
   const fin = page.getByRole('dialog', { name: /^Finish/ })
   if (stopAt) return fin
   for (let i = 0; i < 3 && (await fin.getByRole('button', { name: 'Pick a bay' }).count()); i++) {
@@ -224,7 +224,7 @@ for (const scheme of ['light', 'dark'] as const)
       await workUntil(page, 'GBA101')
       await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).or(page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Start' })).first().click()
       await snap(page, base, 'my-jobs-groomer')
-      await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish' }).click()
+      await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish', exact: true }).click()
       const fin = page.getByRole('dialog', { name: /Finish: Move car/ })
       await snap(page, base, 'finish-a-bay-not-picked')
       await fin.getByRole('button', { name: 'Pick a bay' }).click()

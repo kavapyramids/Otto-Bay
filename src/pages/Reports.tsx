@@ -222,7 +222,7 @@ function PeopleTable({ rows }: { rows: PersonRow[] }) {
                 <i className="mr-2 inline-block size-[11px] rounded-[3px] align-[-1px]" style={{ background: SERIES_COLOUR[g.slot] }} />
                 {g.name}
                 {g.role && <span className="block text-xs font-normal text-ink-muted sm:ml-5">{g.role === 'mechanic' ? 'Mechanic' : 'Groomer'}</span>}
-                <span className="block text-xs font-normal text-ink-muted sm:ml-5">{handedOverWords(g)}</span>
+                <span className="block text-xs font-normal whitespace-normal text-ink-muted sm:ml-5">{handedOverWords(g)}</span>
               </th>
               <td className={td}>
                 <span className="mr-2.5 inline-block h-2 w-[84px] overflow-hidden rounded-sm bg-surface-alt align-middle max-sm:mr-1.5 max-sm:w-11" aria-hidden>

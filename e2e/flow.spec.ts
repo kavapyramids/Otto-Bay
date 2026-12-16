@@ -79,7 +79,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
 
   // 5. Eyad finishes the first with a note and a flag; Jean's job comes up next.
   await signInAs(page, 'Eyad')
-  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
   const dialog = page.getByRole('dialog')
   await dialog.getByLabel('Done. Anything to add? (optional)').fill('Car was in L-2, not L-1')
   await dialog.getByLabel(/Flag a problem/).check()
