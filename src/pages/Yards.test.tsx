@@ -137,7 +137,7 @@ describe('Yard at a glance and the status buttons (Phase 37)', () => {
 
   it('on a phone All cars comes first and the line says Tap', async () => {
     await show('phone')
-        expect(within(key()).getAllByRole('button')[0].getAttribute('aria-label')).toMatch(/^All cars/)
+    expect(within(key()).getAllByRole('button')[0].getAttribute('aria-label')).toMatch(/^All cars/)
     expect(screen.getByText('Tap a status to show those cars.')).toBeTruthy()
   })
 

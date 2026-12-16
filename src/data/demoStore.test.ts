@@ -4,7 +4,7 @@ import { TZDate } from '@date-fns/tz'
 import { format } from 'date-fns'
 import { YARD_TZ } from '../lib/time.ts'
 import sampleSql from '../../supabase/migrations/20261202000000_two_yards.sql?raw'
-import carsSql from '../../supabase/migrations/20261222000100_cars.sql?raw'
+import carsSql from '../../supabase/migrations/20261224000100_yard_blocks.sql?raw'
 import { doneToday, queueOrder } from '../domain/queue.ts'
 import { HISTORY_PAGE, historyRows } from '../domain/history.ts'
 import { addBay, layoutOf, removeBay } from '../domain/yards.ts'
@@ -77,9 +77,11 @@ describe('demo data', () => {
 
   it('parks every sample car in a real, unshared slot with a unique rego', async () => {
     const { cars, slots } = await store.load()
-    const places = cars.map((c) => `${c.yardId}/${c.slot}`)
+    const parked = cars.filter((c) => c.yardId) // two sample cars are away from any yard (Phase 37)
+    const places = parked.map((c) => `${c.yardId}/${c.slot}`)
     for (const place of places) expect(slots.some((s) => `${s.yardId}/${s.code}` === place)).toBe(true)
-    expect(new Set(places).size).toBe(cars.length)
+    expect(new Set(places).size).toBe(parked.length)
+    expect(cars.length - parked.length).toBe(2)
     expect(new Set(cars.map((c) => c.rego)).size).toBe(cars.length)
     for (const yard of ['moorhouse', 'st-david']) expect(slots.some((s) => s.yardId === yard)).toBe(true)
   })
@@ -116,11 +118,18 @@ describe('sample data (what a reset sets up)', () => {
   const nameOf = (id: string) => STAFF.find((s) => s.id === id)!.name
   const sqlText = (v: string | number | null) => (v === null ? 'null' : typeof v === 'number' ? String(v) : `'${v}'`)
 
-  it("today: two jobs done, Jean's low job queued for Eyad, one queued for Charlie, one for Any groomer, nothing in progress", async () => {
+  it("today: two jobs done, Jean's low job queued for Eyad, one queued for Charlie, one for Any groomer, and three in progress (Eyad and Charlie have none)", async () => {
     const { tasks } = await store.load()
     expect(doneToday(tasks, NOW).map((t) => t.rego)).toEqual(['GBA303', 'GBA101'])
     expect(tasks.filter((t) => t.status === 'queued').map((t) => [t.rego, t.assignedTo])).toEqual([['GBB404', 'eyad'], ['GBB616', 'charlie'], ['GBC838', null]])
-    expect(tasks.some((t) => t.status === 'in_progress')).toBe(false)
+    // One job each for Hemi (service), Kiz (fill tank) and Priya (move car). Groom jobs are not in progress: the e2e specs start Eyad and Charlie.
+    const going = tasks.filter((t) => t.status === 'in_progress')
+    expect(going.map((t) => [t.type, t.rego, t.assignedTo])).toEqual([
+      ['Service', 'GBD115', 'hemi'],
+      ['Fill tank', 'GBC318', 'kiz'],
+      ['Move car', 'GBC612', 'priya'],
+    ])
+    expect(new Set(going.map((t) => t.assignedTo)).size).toBe(going.length) // one job in progress per person
   })
 
   it("just after midnight, today's two finished jobs still land today, in order", async () => {
@@ -177,7 +186,7 @@ describe('sample data (what a reset sets up)', () => {
   it('every sample job is about a car in a yard, and cars sit in both yards', async () => {
     const { tasks, cars } = await store.load()
     for (const t of tasks) expect(cars.find((c) => c.rego === t.rego)?.yardId).toBeTruthy()
-    expect(new Set(cars.map((c) => c.yardId))).toEqual(new Set(['moorhouse', 'st-david']))
+    expect(new Set(cars.map((c) => c.yardId).filter(Boolean))).toEqual(new Set(['moorhouse', 'st-david']))
   })
 
   it("a fresh task from Rosie goes ahead of Jean's low job", async () => {
@@ -185,10 +194,14 @@ describe('sample data (what a reset sets up)', () => {
     expect(queueOrder(state.tasks.filter((t) => t.assignedTo === 'eyad'), state.staff)[0].id).toBe(taskId)
   })
 
-  it('the live reset (SQL migration) uses the same cars, jobs and log entries', () => {
-    // private.seed_cars() (the cars migration) holds each car's status, New or Used and flags; the stock cars are the demo's own.
-    for (const c of CARS) expect(carsSql).toContain(`('${c.rego}', '${c.make}', '${c.colour}', '${c.yardId}', '${c.slot}', '${c.status}', '${c.newOrUsed}', ${!!c.soldAt}, ${c.unavailable})`)
+  it('the live reset (SQL migration) uses the same cars, jobs and log entries', async () => {
+    // private.seed_cars() (the yard blocks migration) holds each car's status, New or Used, flags and away note; the stock cars are the demo's own.
+    for (const c of CARS)
+      expect(carsSql).toContain(`(${[c.rego, c.make, c.colour, c.yardId, c.slot, c.status, c.newOrUsed].map((v) => sqlText(v ?? null)).join(', ')}, ${!!c.soldAt}, ${c.unavailable}, ${sqlText(c.awayNote ?? null)})`)
     for (const rego of ['GBA101', 'GBA303', 'GBB404']) expect(sql).toContain(`'${rego}'`)
+    // The four jobs in progress (Phase 37) are in private.seed_tasks, made again in the yard blocks migration.
+    for (const t of (await store.load()).tasks.filter((t) => t.status === 'in_progress'))
+      expect(carsSql).toContain(`'${t.rego}', '${nameOf(t.createdBy)}'`)
     for (const [days, at, wait, work, type, priority, asker, rego, due, note] of [...HISTORY, ...CHARLIE_HISTORY])
       expect(sql).toContain(`(${[days, at, wait, work, type, priority, nameOf(asker), rego, due, note].map(sqlText).join(', ')})`)
     for (const [days, at, who, rego] of SORTED_MYSELF) expect(sql).toContain(`(${[days, at, nameOf(who), rego].map(sqlText).join(', ')})`)
@@ -646,11 +659,12 @@ describe('colours, columns and notes for the Cars page (Phase 35)', () => {
 describe('car status through the store', () => {
   const statusOf = (state: AppState, rego: string) => state.cars.find((c) => c.rego === rego)?.status
 
-  it('the sample cars have both stored statuses, two sold, one unavailable, New and Used, and stock cars', async () => {
+  it('the sample cars have all three stored statuses, two sold, two unavailable, New and Used, stock cars, and two away from any yard', async () => {
     const { cars } = await store.load()
-    expect(new Set(cars.map((c) => c.status))).toEqual(new Set(['needs_groom', 'ready']))
+    expect(new Set(cars.map((c) => c.status))).toEqual(new Set(['needs_groom', 'ready', 'needs_service']))
     expect(cars.filter((c) => c.soldAt).map((c) => c.rego)).toEqual(['GBA303', 'GBC727'])
-    expect(cars.filter((c) => c.unavailable).map((c) => c.rego)).toEqual(['GBA525'])
+    expect(cars.filter((c) => c.unavailable).map((c) => c.rego)).toEqual(['GBA525', 'GBE441'])
+    expect(cars.filter((c) => !c.yardId).map((c) => [c.rego, c.awayNote])).toEqual([['GBH404', 'Panel shop'], ['GBH515', 'Airport']])
     expect(new Set(cars.map((c) => c.newOrUsed))).toEqual(new Set(['new', 'used']))
     expect(cars.filter((c) => !c.registered).map((c) => c.rego)).toEqual(['40217', '40233'])
   })
@@ -665,6 +679,7 @@ describe('car status through the store', () => {
   })
 
   it('a Service job: Needs service, a mechanic takes it, then Needs groom (Phase 36)', async () => {
+    await store.cancelTask('tracy', 'today-8') // the sample has Kiz on a job in progress; free them for this test
     await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: ' ' })).rejects.toThrow('Say what needs doing in Job details.')
     await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: 'eyad', team: 'service', details: 'Oil' })).rejects.toThrow("Pick a mechanic who's on the board, or Any mechanic.")
     const sent = await store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: 'Brake pads' })
@@ -994,7 +1009,8 @@ describe('staff and PINs (Phase 7)', () => {
 
   it("the groomer can't be turned off while a job is in progress", async () => {
     const { tasks } = await store.load()
-    if (!tasks.some((t) => t.status === 'in_progress')) await store.startTask('eyad', 'today-3')
+    expect(tasks.some((t) => t.status === 'in_progress' && t.assignedTo === 'eyad')).toBe(false) // others have jobs in progress, Eyad has none
+    await store.startTask('eyad', 'today-3')
     await expect(store.setStaffActive('rj', 'eyad', false)).rejects.toThrow("Eyad has a job in progress. Try again once it's finished.")
   })
 
@@ -1548,6 +1564,7 @@ describe('database review fixes (Phase 36)', () => {
   })
 
   it('finishing one job leaves the other to bring the car back to what the finished one left', async () => {
+    await store.cancelTask('tracy', 'today-8') // the sample has Kiz on a job in progress; free them for this test
     const svc = await store.createTask('rosie', service)
     const groom = await store.createTask('rosie', { ...draft, rego: 'GBA101' })
     await store.claimTask('kiz', svc.taskId!)
@@ -1576,6 +1593,7 @@ describe('database review fixes (Phase 36)', () => {
   })
 
   it('a mechanic never leaves Service; hiding one moves their queued jobs to Any mechanic (owner, 16 Dec 2026)', async () => {
+    await store.cancelTask('tracy', 'today-7') // the sample has Hemi on a job in progress; free them for this test
     await expect(store.setStaffTeam('rj', 'kiz', 'used_cars')).rejects.toThrow('A mechanic is always in the Service department.')
     const named = await store.createTask('rosie', { ...service, assignedTo: 'hemi' })
     expect(byId(named.state, named.taskId!)).toMatchObject({ team: 'service', assignedTo: 'hemi' })

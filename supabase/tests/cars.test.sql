@@ -228,7 +228,7 @@ select is((select count(*)::int from conv where (old_status = 'sold') <> (sold_a
 -- The migration's own step, on these cars: no car lost, no rego changed.
 update public.cars c set status = v.new_status::public.car_status, sold_at = v.sold_at, unavailable = v.unavailable
 from conv v where c.rego = v.rego;
-alter table public.cars add constraint cars_status_kept check (status in ('needs_groom', 'ready'));
+alter table public.cars add constraint cars_status_kept check (status in ('needs_groom', 'ready', 'needs_service'));
 select is((select count(*)::int from public.cars where rego like 'CV%'), 13, 'all 13 cars are still there');
 select is(pg_temp.car('CVREADY'), 'unparked ready sold', 'CVREADY is Ready and Sold');
 select is(pg_temp.car('CVPROG'), 'unparked needs_groom unavailable', 'CVPROG is Needs groom and Unavailable');
@@ -633,9 +633,14 @@ select is(pg_temp.read_as('35000000-0000-4000-8000-000000000006',
 delete from public.cars where true;
 select private.seed_cars();
 select is((select string_agg(rego || case when sold_at is not null then ' sold' else '' end || case when unavailable then ' unavailable' else '' end,
-  ',' order by rego) from public.cars where sold_at is not null or unavailable), 'GBA303 sold,GBA525 unavailable,GBC727 sold',
+  ',' order by rego) from public.cars where sold_at is not null or unavailable), 'GBA303 sold,GBA525 unavailable,GBC727 sold,GBE441 unavailable',
   'the sample cars that were Sold or On hold have the flags');
 select is((select count(*)::int from public.cars where new_or_used is null), 0, 'and every sample car is New or Used');
+select is((select count(*)::int from public.cars where yard_id = 'moorhouse'), 10, 'Phase 37: Moorhouse has 10 sample cars (the demo adds two stock cars)');
+select is((select count(*)::int from public.cars where yard_id = 'st-david'), 8, 'and St David St has 8');
+select is((select string_agg(rego || ' ' || away_note, ',' order by rego) from public.cars where yard_id is null), 'GBH404 Panel shop,GBH515 Airport',
+  'and two cars are in no yard, each with an away note');
+select is((select count(*)::int from public.cars where slot is not null and yard_id is not null) , 18, 'every car with a yard is in a bay (18), none lost to a missing bay');
 
 select * from finish();
 rollback;
