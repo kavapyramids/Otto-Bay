@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { openTab, pickFor, pickPriority, switchPerson } from './helpers.ts'
 
-/** Phase 36: Finish for Move car and Fill tank, and the Service team's queue on My jobs (demo mode). */
+/** Phase 36: Finish for Move car and Fill tank, and the mechanics' queue on My jobs (demo mode). */
 
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
@@ -11,8 +11,9 @@ async function signInAs(page: Page, name: string) {
 async function send(page: Page, fill: (form: ReturnType<Page['getByRole']>) => Promise<void>, to: string) {
   await page.getByRole('button', { name: 'Send a job' }).first().click()
   const form = page.getByRole('form', { name: 'Send a job' })
-  await pickFor(form, to)
+  // The job type first: it decides who the For list offers (a Service job only the mechanics).
   await fill(form)
+  await pickFor(form, to)
   // High, so it is first in the queue, ahead of the sample jobs.
   await pickPriority(form, 'high')
   await form.getByRole('button', { name: `Send to ${to}` }).click()
@@ -87,7 +88,7 @@ test('Fill tank asks Filled to, starting on what was asked', async ({ page }) =>
   await expect(page.getByRole('status')).toContainText('Finished')
 })
 
-test('a person in the Service department sees the Service team queue on My jobs and works it', async ({ page }) => {
+test('a mechanic sees the Any mechanic queue on My jobs and works it', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await send(
@@ -95,15 +96,14 @@ test('a person in the Service department sees the Service team queue on My jobs 
     async (form) => {
       await form.getByRole('button', { name: 'Service', exact: true }).click()
       await form.getByLabel('Car', { exact: true }).fill('GBB616')
-      await form.getByLabel('What needs work').fill('Replace wiper blades')
+      await form.getByLabel('Job details').fill('Replace wiper blades')
     },
-    'Service team',
+    'Any mechanic',
   )
   await signInAs(page, 'Kiz')
   await openTab(page, 'My jobs')
   const now = page.getByRole('region', { name: 'Now' })
-  await expect(now).toContainText('What needs work: Replace wiper blades')
-  await expect(now).toContainText('Service team')
+  await expect(now).toContainText('Replace wiper blades')
   await now.getByRole('button', { name: "I'm on it" }).click()
   await expect(page.getByRole('status')).toContainText("You're on")
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish' }).click()

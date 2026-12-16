@@ -1,31 +1,31 @@
 import { expect, test, type Page } from '@playwright/test'
 import { lane, openHistory, openTab, pickFor, switchPerson, unfold } from './helpers.ts'
 
-/** Phase 36 (batch 2): the Office board's Service team lane and Cars that need service, History's old types, and Reports' department table (demo mode). */
+/** Phase 36 (batch 2): the Office board's Any mechanic lane and Cars that need service, History's old types, and Reports' department table (demo mode). */
 async function signInAs(page: Page, name: string) {
   await switchPerson(page)
   await page.getByRole('button', { name: new RegExp(`^${name}`) }).click()
 }
 
-test('a Service job shows in the Service team lane and under Cars that need service', async ({ page }) => {
+test('a Service job shows in the Any mechanic lane and under Cars that need service', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Rosie')
   await page.getByRole('button', { name: 'Send a job' }).first().click()
   const form = page.getByRole('form', { name: 'Send a job' })
   await form.getByRole('button', { name: 'Service', exact: true }).click()
   await form.getByLabel('Car', { exact: true }).fill('GBB404')
-  await form.getByLabel('What needs work').fill('Replace wiper blades')
-  await pickFor(form, 'Service team')
-  await form.getByRole('button', { name: 'Send to Service team' }).click()
-  await expect(page.getByRole('status')).toContainText('Sent to the Service team')
+  await form.getByLabel('Job details').fill('Replace wiper blades')
+  await pickFor(form, 'Any mechanic')
+  await form.getByRole('button', { name: 'Send to Any mechanic' }).click()
+  await expect(page.getByRole('status')).toContainText('Sent to Any mechanic')
 
   await signInAs(page, 'Tracy')
   await openTab(page, 'Office')
-  await expect(await lane(page, 'Service team')).toContainText('Replace wiper blades')
+  await expect(await lane(page, 'Any mechanic')).toContainText('Replace wiper blades')
   await unfold(page, 'Cars that need service')
   const cars = page.locator('details', { hasText: 'Cars that need service' })
   await expect(cars).toContainText('GBB404')
-  await expect(cars).toContainText('Service job waiting for the Service team.')
+  await expect(cars).toContainText('Service job waiting for the mechanics.')
 })
 
 test('History lists the old job types under their own heading', async ({ page }) => {

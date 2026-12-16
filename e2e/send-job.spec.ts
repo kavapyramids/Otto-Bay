@@ -14,11 +14,15 @@ async function openPanel(page: Page) {
   return page.getByRole('form', { name: 'Send a job' })
 }
 
-test('the panel has five job buttons, the Service team and a status line for the car found', async ({ page }) => {
+test('the panel has five job buttons, Any mechanic for jobs a mechanic can do, and a status line for the car found', async ({ page }) => {
   await signInAs(page, 'Rosie')
   const form = await openPanel(page)
   await expect(form.getByRole('group', { name: 'Job' }).getByRole('button')).toHaveText(['Groom', 'Fill tank', 'Move car', 'Service', 'Other'])
-  await expect(form.getByRole('radio', { name: /^Service team/ })).toBeVisible()
+  // Groom jobs are the groomers' only; Other can go to a mechanic too (owner, 16 Dec 2026).
+  await expect(form.getByRole('radio', { name: /^Any mechanic/ })).toHaveCount(0)
+  await form.getByRole('button', { name: 'Other', exact: true }).click()
+  await expect(form.getByRole('radio', { name: /^Any mechanic/ })).toBeVisible()
+  await form.getByRole('button', { name: 'Groom', exact: true }).click()
   await form.getByLabel('Car', { exact: true }).fill('GBA101')
   await expect(form.getByText('GBA101 becomes Needs groom when this is sent')).toBeVisible()
   await expect(form.getByLabel('Time', { exact: true })).toHaveValue('')
@@ -66,17 +70,17 @@ test('Move car needs a car on the list and a yard, and a car to bring back can b
   await expect(page.getByRole('status')).toContainText('Sent to Any groomer')
 })
 
-test('a Service job goes to the Service team and says what needs work', async ({ page }) => {
+test('a Service job goes to Any mechanic and needs its Job details', async ({ page }) => {
   await signInAs(page, 'Rosie')
   const form = await openPanel(page)
   await form.getByRole('button', { name: 'Service', exact: true }).click()
   await form.getByLabel('Car', { exact: true }).fill('GBB404')
-  await pickFor(form, 'Service team')
-  await form.getByRole('button', { name: 'Send to Service team' }).click()
-  await expect(form.getByRole('alert')).toHaveText('Say what needs work.')
-  await form.getByLabel('What needs work').fill('Replace wiper blades')
-  await form.getByRole('button', { name: 'Send to Service team' }).click()
-  await expect(page.getByRole('status')).toContainText('Sent to the Service team')
+  await expect(form.getByRole('radio', { name: /^Any groomer/ })).toHaveCount(0)
+  await expect(form.getByLabel('Job details')).toHaveAttribute('required', '')
+  await pickFor(form, 'Any mechanic')
+  await form.getByLabel('Job details').fill('Replace wiper blades')
+  await form.getByRole('button', { name: 'Send to Any mechanic' }).click()
+  await expect(page.getByRole('status')).toContainText('Sent to Any mechanic')
 })
 
 test('the car pop-up has Send a job and shows the open job, with the new statuses in the Map key', async ({ page }) => {
@@ -84,10 +88,10 @@ test('the car pop-up has Send a job and shows the open job, with the new statuse
   const form = await openPanel(page)
   await form.getByRole('button', { name: 'Service', exact: true }).click()
   await form.getByLabel('Car', { exact: true }).fill('GBB404')
-  await form.getByLabel('What needs work').fill('Replace wiper blades')
-  await pickFor(form, 'Service team')
-  await form.getByRole('button', { name: 'Send to Service team' }).click()
-  await expect(page.getByRole('status')).toContainText('Sent to the Service team')
+  await form.getByLabel('Job details').fill('Replace wiper blades')
+  await pickFor(form, 'Any mechanic')
+  await form.getByRole('button', { name: 'Send to Any mechanic' }).click()
+  await expect(page.getByRole('status')).toContainText('Sent to Any mechanic')
 
   await page.goto('/yards?car=GBB404')
   const popup = page.getByRole('dialog', { name: /GBB404/ })
