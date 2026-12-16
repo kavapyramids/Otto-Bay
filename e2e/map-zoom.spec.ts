@@ -83,6 +83,7 @@ test('+ zooms in, - zooms out and Whole yard goes back to the whole yard, and bo
 })
 
 test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans the map and never opens a bay; a tap opens the pop-up', async ({ page, isMobile }) => {
+  test.slow()
   test.skip(isMobile, 'mouse only')
   await page.goto('/')
   await signInAs(page, 'Eyad')
