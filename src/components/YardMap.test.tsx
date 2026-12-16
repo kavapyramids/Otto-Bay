@@ -132,11 +132,11 @@ describe('the yard map on every screen', () => {
     expect(bay('GBA101').querySelector('[data-match]')).toBeTruthy()
   })
 
-  it("a car's pop-up runs Status, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {
+  it("a car's pop-up runs Status, Notes and photos, Edit details (folded), then History and Remove car last (Phase 38)", async () => {
     open('/yards?yard=moorhouse&car=GBA202')
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
     const details = within(popup).getByRole('heading', { name: 'Edit details' }).closest('details')!
-    expect(details.open).toBe(true)
+    expect(details.open).toBe(false)
     for (const field of ['Make and model', 'Colour', 'Body type']) expect(details.contains(within(popup).getByLabelText(field))).toBe(true)
     expect(details.contains(within(popup).getByRole('group', { name: 'Where' }))).toBe(true)
     expect(details.contains(within(popup).getByRole('button', { name: 'Save' }))).toBe(true)
@@ -144,14 +144,14 @@ describe('the yard map on every screen', () => {
     expect(within(popup).getByRole('group', { name: 'Where' }).className).toContain('sm:col-span-2')
     const follows = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
     const status = within(popup).getByRole('group', { name: 'Status of GBA202' })
-    const notes = await within(popup).findByRole('heading', { name: 'Notes' })
+    const notes = await within(popup).findByRole('heading', { name: 'Notes and photos' })
     const history = within(popup).getByRole('link', { name: 'History' })
     const remove = within(popup).getByRole('button', { name: 'Remove car' })
     expect(details.contains(status)).toBe(false)
-    expect(follows(status, details)).toBe(true)
-    expect(follows(details, notes)).toBe(true)
+    expect(follows(status, notes)).toBe(true)
+    expect(follows(notes, details)).toBe(true)
     expect(details.contains(notes)).toBe(false)
-    expect(follows(notes, history)).toBe(true)
+    expect(follows(details, history)).toBe(true)
     expect(follows(history, remove)).toBe(true)
     // Remove car is the last control in the pop-up.
     const controls = [...popup.querySelectorAll('button, a[href], input, select')].filter((el) => el.closest('[aria-label="Close"]') === null)
@@ -264,7 +264,7 @@ describe('the car pop-up on the yard map', () => {
   it("shows a refused write inside the pop-up, where the page's banner is hidden", async () => {
     open('/yards?yard=moorhouse&car=GBA202', {}, 'rosie', { setCarFlag: async () => Promise.reject(new Error('That car is on hold.')) })
     const popup = await screen.findByRole('dialog', { name: 'GBA202, bay M1-2' })
-    await userEvent.setup({ delay: null }).click(within(popup).getByRole('switch', { name: 'Sold' }))
+    await userEvent.setup({ delay: null }).click(within(popup).getByRole('switch', { name: 'Unavailable' }))
     expect((await within(popup).findByText('That car is on hold.')).getAttribute('role')).toBe('alert')
   })
 })
