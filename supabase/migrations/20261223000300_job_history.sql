@@ -2,14 +2,15 @@
 -- tasks.sender_team). Pure ASCII. Not written to run twice. One transaction.
 --
 -- public.job_history gains the Phase 36 job fields, added at the end so every existing column keeps its place:
--- team (the queue: groomers or service), sender_team (the sender's department when it was sent), fuel (asked, and on a
--- finished job what the tank was filled to), work, move_to_yard, move_to_place, back_rego, back_to_yard, back_to_place,
--- and moved: on a finished Move car, where each car went as its car_moved log says it ("Moorhouse, row 2, bay 4", the
--- car and then the one brought back; '' when that log row can't be read). Everything else is exactly as
+-- team (the queue: groomers or service, the mechanics'), sender_team (the sender's department when it was sent), fuel
+-- (asked, and on a finished job what the tank was filled to), move_to_yard, move_to_place, back_rego, back_to_yard,
+-- back_to_place, and moved: on a finished Move car, where each car went as its car_moved log says it ("Moorhouse,
+-- row 2, bay 4", the car and then the one brought back; '' when that log row can't be read). Everything else is exactly as
 -- 20261215000000_admin_actions_hidden.sql: security_invoker, so the reader's row rules apply (task_log's restrictive
 -- "admin actions for admin" rule still hides the admin's "sorted it myself" rows, and the admin's car_moved rows, from
 -- everyone but an admin, as the app's seenBy does); create or replace keeps the grants (select for authenticated only).
--- The "sorted it myself" rows have null for every new column. moved finds a car's car_moved row by the job's car,
+-- A Service job's "Job details" are in details, as for every job. The "sorted it myself" rows have null for every
+-- new column. moved finds a car's car_moved row by the job's car,
 -- driver and finish time: finish_task writes both in one transaction, so its now() is the same in both.
 --
 -- Rollback (one transaction, after rolling back the app; before the rollback of 20261223000200_departments.sql):
@@ -40,7 +41,6 @@ create or replace view public.job_history with (security_invoker = true) as
     t.team,
     t.sender_team,
     t.fuel,
-    t.work,
     t.move_to_yard,
     t.move_to_place,
     t.back_rego,
@@ -71,7 +71,6 @@ create or replace view public.job_history with (security_invoker = true) as
     null::uuid,
     null::public.staff_team,
     null::public.staff_team,
-    null::text,
     null::text,
     null::text,
     null::text,

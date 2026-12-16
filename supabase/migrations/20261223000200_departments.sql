@@ -2,23 +2,31 @@
 -- applied first. Pure ASCII. Not written to run twice. Database names stay (staff_team, staff.team, team_manager);
 -- only the words people read say "department".
 --
--- 1. Departments are New cars, Used cars and Service, separate from role: a groomer, a sales person and a department
---    manager (role team_manager) can each be in any of the three, or (not a department manager) none yet. There is no
---    Groomers department any more: the enum keeps the value (one can't be dropped) but every write of it is refused
---    (22023), and every person whose team is 'groomers' gets none, to be set by hand on the Staff page. Branch
---    managers, general managers and the admin have none, as before.
--- 2. A department manager manages the groomers and sales people in their own department (never themselves): they add
---    them (into their own department only), rename them, set their work email, reset their PIN or password, unlock
---    their sign-in and turn them off or on. They never change a role or move anyone between departments; only a
---    branch manager, general manager or admin does (set_staff_team, update_staff), as before.
--- 3. Turning a login off, or a role change, waits while the person has a job in progress: groomers as before, and now
---    the service department too (private.works_any). So does a move into or out of Service that changes whether they
---    work the Service queue.
+-- 1. Departments are New cars, Used cars and Service. New cars and Used cars hold groomers, sales people and their
+--    department manager (role team_manager); Service holds only mechanics (role mechanic, always in Service) and its
+--    department manager. A groomer or sales person may have no department yet. There is no Groomers department any
+--    more: the enum keeps the value (one can't be dropped) but every write of it is refused (22023), and every person
+--    whose team is 'groomers' gets none, to be set by hand on the Staff page. Everyone else in Service who isn't its
+--    department manager becomes a mechanic (owner, 16 Dec 2026), and a queued groomers' job named for one of them goes
+--    to Any groomer. Branch managers, general managers and the admin have none, as before.
+-- 2. A department manager manages the people in their own department (never themselves): New cars and Used cars, the
+--    groomers and sales people; Service, the mechanics. They add them (into their own department only, only the roles
+--    it holds), rename them, set their work email, reset their PIN or password, unlock their sign-in and turn them off
+--    or on. They never change a role or move anyone between departments; only a branch manager, general manager or
+--    admin does (set_staff_team, update_staff), as before.
+-- 3. Turning a login off, or a role change, waits while the person has a job in progress (groomers and mechanics,
+--    private.works_any). Turning a mechanic off, or a role change, moves their queued jobs to Any mechanic, as for a
+--    groomer to Any groomer.
 -- 4. Every job records the sender's department when it was sent (tasks.sender_team, null for a sender with none), and
 --    public.department_report(from, to) counts jobs by sending and receiving department for Reports.
 -- 5. The refusal "You can only change people in your own team." now says "department": unlock_sign_in, clear_pin,
 --    make_temp_password and remove_password are re-created exactly as their latest definitions with only that word
 --    changed (as listed below each).
+-- 6. A mechanic may do what a groomer does with cars, the yard layout and job photos: add_car, add_colour, edit_car,
+--    mark_picked_up, remove_car, save_car, save_yard_layout, set_car_columns, add_task_photo and
+--    private.photo_upload_ok are re-created from their live definitions with only 'mechanic' added to the role list
+--    (the block at the end checks each list is there exactly once). Sold and Unavailable stay with sales and managers
+--    (private.sets_car_flags, unchanged).
 --
 -- Rollback (one transaction, before the rollback of 20261223000100_jobs.sql; proved on the dev stack, see the handoff):
 -- drop function public.department_report(date, date); drop trigger tasks_sender_team on public.tasks; drop function
@@ -27,14 +35,23 @@
 -- public.add_staff, public.update_staff, public.set_staff_team and public.unlock_sign_in from 20261221000100_teams.sql,
 -- public.make_temp_password and public.remove_password from 20261221000200_reset_and_own_email.sql (remove_password
 -- was made with create function there: write create or replace), public.clear_pin and public.set_staff_active from
--- 20261221000300_remove_reset_links.sql, and private.check_team from 20261223000100_jobs.sql; then
+-- 20261221000300_remove_reset_links.sql, and private.check_team from 20261223000100_jobs.sql; run section 6's block
+-- again with the two lists swapped (the mechanic lists back to the old ones); then
+--   update public.staff set role = 'sales', rank = private.rank_for('sales') where role = 'mechanic';
 --   update public.staff set team = 'groomers' where role = 'groomer';
 -- and add staff_team_fits_role back as in 20261223000100_jobs.sql; delete this migration's schema_migrations row.
+-- (The mechanics become sales people in Service, who could see the Service queue before; their old roles aren't kept,
+-- so write down step 0's list. A role value can't be dropped from the enum, so 'mechanic' stays unused.)
 -- Every function here is create or replace except department_report and fill_sender_team, so grants are kept.
 --
 -- Step 0 (read-only, before applying): who changes and what the jobs report would start from.
 --   select id, name, role, team from public.staff where team = 'groomers' order by name;  -- each becomes no department
 --   select count(*) from public.staff where team = 'groomers' and role <> 'groomer';     -- must be 0 (the old check)
+--   select id, name, role, active from public.staff where team = 'service' and role <> 'team_manager' order by name;
+--     -- each becomes a mechanic (groomers and sales people now in Service among them)
+--   select t.id, t.rego, s.name from public.tasks t join public.staff s on s.id = t.assigned_to
+--     where t.status = 'queued' and t.team = 'groomers' and s.team = 'service' and s.role <> 'team_manager';
+--     -- each goes to Any groomer
 
 -- Applied while people use the board: wait at most 5 seconds for a table lock, then fail (and apply again).
 set local lock_timeout = '5s';
@@ -55,10 +72,19 @@ end $$;
 
 update public.staff set team = null where team = 'groomers';
 
+-- Everyone else in Service becomes a mechanic; a groomers' job waiting with their name goes to Any groomer.
+update public.tasks t set assigned_to = null
+from public.staff s
+where s.id = t.assigned_to and t.status = 'queued' and t.team = 'groomers' and s.team = 'service'
+  and s.role <> 'team_manager';
+update public.staff set role = 'mechanic', rank = private.rank_for('mechanic')
+where team = 'service' and role <> 'team_manager';
+
 alter table public.staff add constraint staff_team_fits_role check (coalesce(team is distinct from 'groomers' and case role
   when 'team_manager' then team is not null
-  when 'groomer' then true
-  when 'sales' then true
+  when 'mechanic' then team = 'service'
+  when 'groomer' then team is distinct from 'service'
+  when 'sales' then team is distinct from 'service'
   else team is null end, false));
 
 -- Whether a department fits a role, with the words to show.
@@ -71,25 +97,33 @@ begin
   if p_role = 'team_manager' and p_team is null then
     raise exception 'A department manager needs a department: New cars, Used cars or Service.';
   end if;
-  if p_team is not null and p_role not in ('groomer', 'sales', 'team_manager') then
+  if p_role = 'mechanic' and p_team is distinct from 'service' then
+    raise exception 'A mechanic is always in the Service department.';
+  end if;
+  if p_team = 'service' and p_role in ('groomer', 'sales') then
+    raise exception 'The Service department is for mechanics and its department manager.';
+  end if;
+  if p_team is not null and p_role not in ('groomer', 'sales', 'mechanic', 'team_manager') then
     raise exception 'That department doesn''t fit their role.';
   end if;
 end $$;
 
--- 2. Who manages whom: a department manager, the groomers and sales people in their own department.
+-- 2. Who manages whom: a department manager, the people in their own department (the staff_team_fits_role check
+-- keeps groomers and sales people out of Service and mechanics in it).
 create or replace function private.manages(me public.staff, t public.staff) returns boolean
 language sql immutable set search_path = '' as $$
   select coalesce(t.role <> 'admin' and case me.role
     when 'gm' then true
     when 'admin' then true
-    when 'manager' then t.role in ('groomer', 'sales', 'team_manager')
-    when 'team_manager' then t.role in ('groomer', 'sales') and t.team = me.team and t.id <> me.id
+    when 'manager' then t.role in ('groomer', 'sales', 'mechanic', 'team_manager')
+    when 'team_manager' then t.role in ('groomer', 'sales', 'mechanic') and t.team = me.team and t.id <> me.id
     else false end, false);
 $$;
 
--- As 20261221000100_teams.sql, with a department manager's new limits: they add a groomer or sales person (add_staff
--- keeps it to their own department) and turn their own department's people off or on, never change a role. A job in
--- progress holds back turning off or a role change for everyone who works jobs (private.works_any), not only groomers.
+-- As 20261221000100_teams.sql, with a department manager's new limits: they add a groomer, sales person or mechanic
+-- (add_staff and check_team keep it to their own department and the roles it holds) and turn their own department's
+-- people off or on, never change a role. A job in progress holds back turning off or a role change for everyone who
+-- works jobs (private.works_any: groomers, mechanics and the admin).
 create or replace function private.check_staff_change(me public.staff, t public.staff, p_role public.staff_role, p_active boolean)
 returns void language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -101,7 +135,7 @@ begin
     raise exception 'This login is managed by KP Enterprise.' using errcode = '42501';
   end if;
   if me.role = 'team_manager' then
-    if (t.id is null and p_role not in ('groomer', 'sales')) or (t.id is not null and p_role is distinct from t.role) then
+    if (t.id is null and p_role not in ('groomer', 'sales', 'mechanic')) or (t.id is not null and p_role is distinct from t.role) then
       perform private.deny();
     end if;
     if t.id is not null and not private.manages(me, t) then
@@ -125,22 +159,24 @@ begin
   end if;
 end $$;
 
--- As 20261221000100_teams.sql, open to a department manager, who adds into their own department only.
+-- As 20261221000100_teams.sql, open to a department manager, who adds into their own department only. A mechanic is
+-- added into Service when no department is given.
 create or replace function public.add_staff(p_id uuid, p_login text, p_name text, p_role public.staff_role,
   p_team public.staff_team default null) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me public.staff := private.caller();
   v_name text := private.clean_name(p_name);
+  v_team public.staff_team := case when p_role = 'mechanic' then coalesce(p_team, 'service') else p_team end;
 begin
   if me.role not in ('manager', 'gm', 'admin', 'team_manager') then perform private.deny(); end if;
   perform private.lock_staff();
   me := private.caller();
   perform private.check_staff_change(me, null, p_role, true);
-  if me.role = 'team_manager' and p_team is distinct from me.team then
+  if me.role = 'team_manager' and v_team is distinct from me.team then
     raise exception 'You can only add people to your own department.';
   end if;
-  perform private.check_team(p_role, p_team);
+  perform private.check_team(p_role, v_team);
   if exists (select 1 from public.staff where login = p_login) then raise exception 'That login is taken.'; end if;
   if not exists (
     select 1 from auth.users
@@ -149,11 +185,13 @@ begin
     raise exception 'That login isn''t ready. Try adding them again.';
   end if;
   insert into public.staff (id, login, name, role, rank, team)
-  values (p_id, p_login, v_name, p_role, private.rank_for(p_role), p_team);
+  values (p_id, p_login, v_name, p_role, private.rank_for(p_role), v_team);
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'staff_added', p_id);
 end $$;
 
--- As 20261221000100_teams.sql: a groomer now keeps their department through a role change too.
+-- As 20261221000100_teams.sql: a groomer now keeps their department through a role change too, except Service, which
+-- is only for mechanics (a mechanic is always in Service). A groomer or mechanic whose role changes has their queued
+-- jobs moved to Any groomer or Any mechanic.
 create or replace function public.update_staff(p_staff uuid, p_name text, p_role public.staff_role) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -168,22 +206,24 @@ begin
   select * into t from public.staff where id = p_staff;
   if not found then raise exception 'Unknown staff member.'; end if;
   perform private.check_staff_change(me, t, p_role, t.active);
-  v_team := case when p_role in ('groomer', 'sales', 'team_manager') then t.team end;
+  v_team := case when p_role = 'mechanic' then 'service'
+                 when p_role = 'team_manager' or (p_role in ('groomer', 'sales') and t.team is distinct from 'service')
+                   then t.team end;
   perform private.check_team(p_role, v_team);
   update public.staff set name = v_name, role = p_role, rank = private.rank_for(p_role), team = v_team where id = p_staff;
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'staff_changed', p_staff);
-  if t.role = 'groomer' and t.active and p_role <> 'groomer' then
+  if t.role in ('groomer', 'mechanic') and t.active and p_role <> t.role then
     perform private.move_to_any(t.id, me.id, t.name || ' is no longer on the board');
   end if;
 end $$;
 
--- As 20261221000100_teams.sql: groomers have a department to choose too. Branch manager, general manager and admin only.
+-- As 20261221000100_teams.sql: groomers and mechanics have a department too. Branch manager, general manager and admin
+-- only. Which queue someone works comes from their role alone, so a move never waits for a job in progress.
 create or replace function public.set_staff_team(p_staff uuid, p_team public.staff_team) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   me public.staff := private.caller();
   t public.staff;
-  v_moved public.staff;
 begin
   if me.role not in ('manager', 'gm', 'admin') then perform private.deny(); end if;
   perform private.lock_staff();
@@ -192,24 +232,16 @@ begin
   select * into t from public.staff where id = p_staff;
   if not found then raise exception 'Unknown staff member.'; end if;
   perform private.check_staff_change(me, t, t.role, t.active);
-  if t.role not in ('groomer', 'sales', 'team_manager') then
-    raise exception 'Only groomers, sales people and department managers have a department.';
+  if t.role not in ('groomer', 'sales', 'mechanic', 'team_manager') then
+    raise exception 'Only groomers, sales people, mechanics and department managers have a department.';
   end if;
   perform private.check_team(t.role, p_team);
-  -- Moving into or out of Service changes whether they work the Service queue, so it waits for a job in progress, as
-  -- turning a login off does (check_staff_change). claim_task's lock on their row keeps a claim from slipping in.
-  v_moved := t;
-  v_moved.team := p_team;
-  if private.works_any(t) <> private.works_any(v_moved)
-     and exists (select 1 from public.tasks where status = 'in_progress' and assigned_to = t.id) then
-    raise exception '% has a job in progress. Try again once it''s finished.', t.name;
-  end if;
   update public.staff set team = p_team where id = p_staff;
   insert into public.task_log (staff_id, action, target_staff_id) values (me.id, 'staff_changed', p_staff);
 end $$;
 
 -- As 20261221000300_remove_reset_links.sql, open to a department manager (check_staff_change keeps them to their own
--- department's groomers and sales people). A department manager can't turn a feedback reader's login off or on (the
+-- department's people). A department manager can't turn a feedback reader's login off or on (the
 -- reader-logins refusal of clear_pin and the others); a branch or general manager still can, as before.
 create or replace function public.set_staff_active(p_staff uuid, p_active boolean) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -236,7 +268,7 @@ begin
   if not p_active then
     delete from private.pin_ok where staff_id = p_staff;
   end if;
-  if t.role = 'groomer' and t.active and not p_active then
+  if t.role in ('groomer', 'mechanic') and t.active and not p_active then
     perform private.move_to_any(t.id, me.id, t.name || ' is no longer on the board');
   end if;
 end $$;
@@ -450,7 +482,8 @@ revoke all on function private.fill_sender_team() from public, anon, authenticat
 
 -- Jobs sent between from and to (days at the yard, both included), cancelled ones left out, counted by the sending
 -- department (as recorded when sent) and the receiving one: the department of the person the job is for or who took
--- it, as they are now; for a job still in a queue, Service for the Service team's and none for Any groomer. Null is
+-- it, as they are now (a mechanic is always in Service); for a job still in a queue, Service for Any mechanic and none
+-- for Any groomer. Null is
 -- "no department". The branch manager, general manager and admin only, as the Reports page.
 create function public.department_report(p_from date, p_to date)
 returns table (sender_team public.staff_team, receiver_team public.staff_team, jobs integer)
@@ -472,3 +505,40 @@ begin
 end $$;
 revoke all on function public.department_report(date, date) from public, anon, service_role;
 grant execute on function public.department_report(date, date) to authenticated;
+
+-- 6. Mechanics do what groomers do with cars, the yard layout and job photos. -----------------------------------------
+-- Each function is re-created from its live definition with only 'mechanic' added to its role list; the list must be
+-- there exactly once, or nothing is changed. create or replace keeps the grants, security definer and search_path.
+do $$
+declare
+  f record;
+  v_def text;
+begin
+  for f in select * from (values
+    ('public.add_car(text,boolean,text,text,text,text,text,text,text,text,text)', 'all'),
+    ('public.add_colour(text,text)', 'all'),
+    ('public.edit_car(text,boolean,text,text,text,text,text,text,text,text,text)', 'all'),
+    ('public.mark_picked_up(text)', 'all'),
+    ('public.remove_car(text,text)', 'all'),
+    ('public.save_car(text,text,text,text,text,boolean,text,text)', 'all'),
+    ('public.save_yard_layout(text,text,jsonb,jsonb)', 'all'),
+    ('public.set_car_columns(text[])', 'all'),
+    ('public.add_task_photo(uuid,text)', 'workers'),
+    ('private.photo_upload_ok(text)', 'workers')
+  ) as x(fn, kind) loop
+    v_def := pg_get_functiondef(f.fn::regprocedure);
+    if f.kind = 'all' then
+      if array_length(string_to_array(v_def, '(''groomer'', ''sales'', ''team_manager'', ''manager'', ''gm'', ''admin'')'), 1) <> 2 then
+        raise exception 'The role list of % has changed. Nothing was applied.', f.fn;
+      end if;
+      v_def := replace(v_def, '(''groomer'', ''sales'', ''team_manager'', ''manager'', ''gm'', ''admin'')',
+        '(''groomer'', ''mechanic'', ''sales'', ''team_manager'', ''manager'', ''gm'', ''admin'')');
+    else
+      if array_length(string_to_array(v_def, '(''groomer'', ''admin'')'), 1) <> 2 then
+        raise exception 'The role list of % has changed. Nothing was applied.', f.fn;
+      end if;
+      v_def := replace(v_def, '(''groomer'', ''admin'')', '(''groomer'', ''mechanic'', ''admin'')');
+    end if;
+    execute v_def;
+  end loop;
+end $$;

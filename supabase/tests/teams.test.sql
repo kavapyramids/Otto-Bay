@@ -42,7 +42,7 @@ create function pg_temp.hx(p text) returns text language sql as $$ select encode
 create function pg_temp.sec(p text) returns text language sql as $$ select rpad(p, 43, 'x') $$;
 
 -- Test logins: 01 Gina (gm), 02 Tracy (manager), 03 Nate (team manager, new cars), 04 Una (team manager, used cars),
--- 05 Sid (sales, new cars), 06 Sue (sales, used cars), 07 Sam (sales, service), 08 Sal (sales, no team yet, like every
+-- 05 Sid (sales, new cars), 06 Sue (sales, used cars), 07 Sam (mechanic, service), 08 Sal (sales, no team yet, like every
 -- sales person on live today), 09 Rosie (groomer), 10 Kp (admin), 11 Max (a second manager), 12 Gwen (a second gm),
 -- 13 Ned (sales, new cars, turned off), 14 Rhea (sales, new cars, a feedback reader), 15 Sean (sales, new cars), 16 Sky
 -- (sales, new cars, a new hire with a work email and no password). Sid, Sue and Sean have a PIN and a password of
@@ -57,7 +57,7 @@ select pg_temp.id(n), 'tm' || lpad(n::text, 2, '0'), name, role::public.staff_ro
        active, team::public.staff_team
 from (values (1, 'Gina', 'gm', true, null), (2, 'Tracy', 'manager', true, null), (3, 'Nate', 'team_manager', true, 'new_cars'),
              (4, 'Una', 'team_manager', true, 'used_cars'), (5, 'Sid', 'sales', true, 'new_cars'),
-             (6, 'Sue', 'sales', true, 'used_cars'), (7, 'Sam', 'sales', true, 'service'), (8, 'Sal', 'sales', true, null),
+             (6, 'Sue', 'sales', true, 'used_cars'), (7, 'Sam', 'mechanic', true, 'service'), (8, 'Sal', 'sales', true, null),
              (9, 'Rosie', 'groomer', true, null), (10, 'Kp', 'admin', true, null), (11, 'Max', 'manager', true, null),
              (12, 'Gwen', 'gm', true, null), (13, 'Ned', 'sales', false, 'new_cars'), (14, 'Rhea', 'sales', true, 'new_cars'),
              (15, 'Sean', 'sales', true, 'new_cars'), (16, 'Sky', 'sales', true, 'new_cars')) v (n, name, role, active, team);
@@ -170,9 +170,10 @@ select is((select count(*)::int from public.task_log where staff_id = pg_temp.id
 
 -- Other teams, other roles, and themselves: the new words.
 create temp table other_team (n int, label text);
-insert into other_team values (6, 'sales in another team'), (7, 'the service team'), (8, 'sales with no team yet'),
+insert into other_team values (6, 'sales in another team'), (7, 'a mechanic'), (8, 'sales with no team yet'),
   (9, 'a groomer'), (4, 'another team manager'), (2, 'a branch manager'), (1, 'a general manager');
-select is(pg_temp.as_(3, format('select public.update_staff(%L, %L, %L)', pg_temp.id(o.n), 'Someone', 'sales')),
+select is(pg_temp.as_(3, format('select public.update_staff(%L, %L, %L)', pg_temp.id(o.n), 'Someone',
+            case o.n when 7 then 'mechanic' else 'sales' end)),
           'P0001: You can only change people in your own department.', 'a team manager can''t rename ' || o.label)
 from other_team o where o.n in (6, 7, 8);
 select is(pg_temp.as_(3, format('select public.set_work_email(%L, %L)', pg_temp.id(o.n), 'x' || o.n || '@example.com')),
@@ -239,9 +240,12 @@ select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_tem
           'a sales person with no team yet can still be changed');
 select is(pg_temp.as_(2, format('select public.set_work_email(%L, %L)', pg_temp.id(8), 'sally@example.com')), 'ok',
           'and can still have their work email set');
-select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(8), 'service')), 'ok',
-          'a branch manager puts a sales person in the service team');
-select is(pg_temp.team(8), 'service sales 1', 'Sally is in the service team');
+select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(8), 'service')),
+          'P0001: The Service department is for mechanics and its department manager.',
+          'a sales person can''t be put in Service (Phase 36, mechanics)');
+select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.id(8), 'used_cars')), 'ok',
+          'a branch manager puts a sales person in a team');
+select is(pg_temp.team(8), 'used_cars sales 1', 'Sally is in used cars');
 select is((select count(*)::int from public.task_log where staff_id = pg_temp.id(2) and action = 'staff_changed'
            and target_staff_id = pg_temp.id(8)), 3, 'each change is in the staff history');
 select is(pg_temp.as_(2, format('select public.set_staff_team(%L, null)', pg_temp.id(8))), 'ok',
@@ -272,9 +276,10 @@ select is(pg_temp.as_(2, format('select public.set_staff_team(%L, %L)', pg_temp.
 
 -- Roles and teams together.
 select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(7), 'Sam', 'team_manager')), 'ok',
-          'a service sales person can be made the service team''s manager (Phase 36)');
+          'a mechanic can be made the Service department''s manager (Phase 36)');
 select is(pg_temp.team(7), 'service team_manager 1', 'Sam keeps the service team');
-select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(7), 'Sam', 'sales')), 'ok', 'and back to sales');
+select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(7), 'Sam', 'mechanic')), 'ok', 'and back to mechanic');
+select is(pg_temp.team(7), 'service mechanic 0', 'still in Service');
 select is(pg_temp.as_(2, format('select public.update_staff(%L, %L, %L)', pg_temp.id(6), 'Sue', 'team_manager')), 'ok',
           'a branch manager makes a used-cars sales person a team manager');
 select is(pg_temp.team(6), 'used_cars team_manager 1', 'she keeps her team');

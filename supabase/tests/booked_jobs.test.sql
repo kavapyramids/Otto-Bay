@@ -210,10 +210,10 @@ select is(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format('select 
   'P0001: Someone just changed this job. Check it and try again.', 'the 8-argument update_task still checks for a stale edit');
 select is(to_regprocedure('public.update_task(uuid, text, text, public.task_priority, timestamptz, timestamptz, timestamptz)'), null,
   'the 7-argument update_task is dropped');
-select is(count(*)::int, 3, 'update_task has three versions left, with 8, 9 and (Phase 36) 17 arguments')
-from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs in (8, 9, 17);
+select is(count(*)::int, 3, 'update_task has three versions left, with 8, 9 and (Phase 36) 16 arguments')
+from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs in (8, 9, 16);
 select is(count(*)::int, 0, 'and no other update_task')
-from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs not in (8, 9, 17);
+from pg_proc where pronamespace = 'public'::regnamespace and proname = 'update_task' and pronargs not in (8, 9, 16);
 -- A 7-argument call, in place or with the 7 names as supabase-js sends them, finds no function: neither remaining
 -- version has a default, so it can't land on the 8- or 9-argument one by accident.
 select ok(pg_temp.try_as('bbbbbbbb-1400-4000-8000-000000000003', format('select public.update_task(%L, %L, null, null, null, null, null)',

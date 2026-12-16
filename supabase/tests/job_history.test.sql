@@ -33,14 +33,14 @@ create temp table job (name text primary key, id uuid);
 grant select on job to authenticated;
 create function pg_temp.j(p_name text) returns uuid language sql as $$ select id from job where name = p_name; $$;
 -- Sends a job with every argument of Phase 36 create_task and keeps its id under p_name. Returns 'ok' or the refusal.
-create function pg_temp.send(p_name text, n int, p_type text, p_rego text, p_team text default 'groomers',
-  p_fuel text default null, p_work text default null, p_yard text default null, p_place text default null,
+create function pg_temp.send(p_name text, n int, p_type text, p_rego text, p_team text default null,
+  p_fuel text default null, p_details text default 'History test', p_yard text default null, p_place text default null,
   p_back text default null, p_back_yard text default null, p_back_place text default null, p_choice text default null)
 returns text language plpgsql as $$
 declare
   v text := pg_temp.as_(n, format('select public.create_task(%L::public.task_type, %L, %L, null, null, null, %L, null, null, '
-    || '%L::public.staff_team, %L, %L, %L, %L, %L, %L, %L)', p_type, 'History test', p_rego, p_choice, p_team, p_fuel,
-    p_work, p_yard, p_place, p_back, p_back_yard, p_back_place));
+    || '%L::public.staff_team, %L, %L, %L, %L, %L, %L)', p_type, p_details, p_rego, p_choice, p_team, p_fuel,
+    p_yard, p_place, p_back, p_back_yard, p_back_place));
 begin
   if v ~ '^[0-9a-f-]{36}$' then insert into job values (p_name, v::uuid); return 'ok'; end if;
   return v;
@@ -53,10 +53,10 @@ create function pg_temp.finish(n int, p_name text, p_fuel text default null, p_s
   select pg_temp.as_(n, format('select public.finish_task(%L::uuid, null, false, %L, %L, %L)', pg_temp.j(p_name), p_fuel,
     p_slot, p_back_slot));
 $$;
--- A job's History row as reader n sees it: the new columns in one line ('-' for null), or 'no row'.
+-- A job's History row as reader n sees it: details and the new columns in one line ('-' for null), or 'no row'.
 create function pg_temp.row_as(n int, p_name text) returns text language sql as $$
   select coalesce(nullif(pg_temp.as_(n, format($q$select concat_ws(' | ', kind, coalesce(team::text, '-'),
-      coalesce(sender_team::text, '-'), coalesce(fuel, '-'), coalesce(work, '-'), coalesce(move_to_yard, '-'),
+      coalesce(sender_team::text, '-'), coalesce(fuel, '-'), details, coalesce(move_to_yard, '-'),
       coalesce(move_to_place, '-'), coalesce(back_rego, '-'), coalesce(back_to_yard, '-'), coalesce(back_to_place, '-'),
       coalesce(moved::text, '-')) from public.job_history where id = %L$q$, pg_temp.j(p_name)::text)), 'ok'), 'no row');
 $$;
@@ -65,7 +65,7 @@ insert into auth.users (id, email, created_at)
 select pg_temp.id(i), 'p36hist' || i || '@groomersbay.test', now() from generate_series(1, 8) i;
 insert into public.staff (id, login, name, role, rank, team)
 select pg_temp.id(i), 'p36hist' || i, n, r::public.staff_role, private.rank_for(r::public.staff_role), t::public.staff_team
-from (values (1, 'Gus', 'groomer', 'used_cars'), (2, 'Sal', 'sales', 'new_cars'), (3, 'Kiz', 'sales', 'service'),
+from (values (1, 'Gus', 'groomer', 'used_cars'), (2, 'Sal', 'sales', 'new_cars'), (3, 'Kiz', 'mechanic', 'service'),
              (4, 'Tia', 'team_manager', 'service'), (5, 'Manny', 'manager', null), (6, 'Gemma', 'gm', null),
              (7, 'Karlos', 'admin', null), (8, 'Gil', 'groomer', null)) s (i, n, r, t);
 insert into public.yards (id, name, sort) values ('p36h-one', 'History test one', 94), ('p36h-two', 'History test two', 93);
@@ -90,7 +90,7 @@ select matches(pg_temp.run(jsonb_build_object('role', 'anon'), 'anon', 'select c
   'a signed-out read is refused');
 select is((select string_agg(attname, ',' order by attnum) from pg_attribute
            where attrelid = 'public.job_history'::regclass and attnum > 0 and not attisdropped),
-  'id,kind,at,type,rego,asked_by,flagged,details,note,assigned_to,team,sender_team,fuel,work,move_to_yard,move_to_place,'
+  'id,kind,at,type,rego,asked_by,flagged,details,note,assigned_to,team,sender_team,fuel,move_to_yard,move_to_place,'
   || 'back_rego,back_to_yard,back_to_place,moved', 'the old columns keep their places; the new ones come after');
 
 -- 2. The jobs. --------------------------------------------------------------------------------------------------------
@@ -100,9 +100,9 @@ select is(pg_temp.finish(1, 'fill', p_fuel => 'full'), 'ok', 'and fills it to Fu
 select is(pg_temp.send('groom', 2, 'Groom car', 'H36C02', p_fuel => 'half'), 'ok', 'a Groom with the tank too');
 select is(pg_temp.claim(1, 'groom'), 'ok', 'taken');
 select is(pg_temp.finish(1, 'groom'), 'ok', 'finished with no level picked');
-select is(pg_temp.send('service', 2, 'Service', 'H36C03', 'service', p_work => 'Replace wiper blades'), 'ok',
-  'a Service job to the Service team');
-select is(pg_temp.claim(3, 'service'), 'ok', 'Kiz takes it');
+select is(pg_temp.send('service', 2, 'Service', 'H36C03', p_details => 'Replace wiper blades'), 'ok',
+  'a Service job to Any mechanic');
+select is(pg_temp.claim(3, 'service'), 'ok', 'Kiz, a mechanic, takes it');
 select is(pg_temp.finish(3, 'service'), 'ok', 'and finishes it');
 select is(pg_temp.send('move', 5, 'Move car', 'H36C04', p_yard => 'p36h-two', p_back => 'H36C05',
   p_back_place => 'Panel shop'), 'ok', 'Manny (no department) sends a Move car with a car to bring back');
@@ -117,23 +117,23 @@ select is(pg_temp.send('self-sal', 2, 'Other', 'H36S01', p_choice => 'self'), 'o
 select is(pg_temp.send('self-kp', 7, 'Other', 'H36S02', p_choice => 'self'), 'ok', 'and so does the admin');
 
 -- 3. The values each job type carries. --------------------------------------------------------------------------------
-select is(pg_temp.row_as(1, 'fill'), 'done | groomers | new_cars | full | - | - | - | - | - | - | -',
+select is(pg_temp.row_as(1, 'fill'), 'done | groomers | new_cars | full | History test | - | - | - | - | - | -',
   'Fill tank: the queue, the sender''s department and what the tank was filled to');
-select is(pg_temp.row_as(1, 'groom'), 'done | groomers | new_cars | half | - | - | - | - | - | - | -',
+select is(pg_temp.row_as(1, 'groom'), 'done | groomers | new_cars | half | History test | - | - | - | - | - | -',
   'Groom with the tank too: what was asked');
 select is(pg_temp.row_as(1, 'service'), 'done | service | new_cars | - | Replace wiper blades | - | - | - | - | - | -',
-  'Service: the Service team queue and what needed work');
+  'Service: the mechanics'' queue and its Job details');
 select is(pg_temp.row_as(1, 'move'),
-  'done | groomers | - | - | - | p36h-two | - | H36C05 | - | Panel shop | {"History test two, row 1, bay 3","Panel shop"}',
+  'done | groomers | - | - | History test | p36h-two | - | H36C05 | - | Panel shop | {"History test two, row 1, bay 3","Panel shop"}',
   'Move car: no department for the sender, both destinations, and where each car went (the bay Gus picked)');
-select is(pg_temp.row_as(1, 'gone'), 'cancelled | groomers | new_cars | - | - | p36h-two | - | - | - | - | -',
+select is(pg_temp.row_as(1, 'gone'), 'cancelled | groomers | new_cars | - | History test | p36h-two | - | - | - | - | -',
   'a cancelled Move car says where it was to go, and nothing moved');
-select is(pg_temp.row_as(7, 'kp'), 'done | groomers | new_cars | - | - | - | Car wash | - | - | - | {"Car wash"}',
+select is(pg_temp.row_as(7, 'kp'), 'done | groomers | new_cars | - | History test | - | Car wash | - | - | - | {"Car wash"}',
   'the admin reads where the car it drove went');
 
 -- 4. Each role reads it; the hidden admin's rows are hidden as before. ------------------------------------------------
 select is(pg_temp.as_(n, $$select count(*) from public.job_history where rego like 'H36C0%'$$), '6', label || ' reads every job')
-from (values (1, 'a groomer'), (8, 'a groomer with no department'), (2, 'sales'), (3, 'the Service department'),
+from (values (1, 'a groomer'), (8, 'a groomer with no department'), (2, 'sales'), (3, 'a mechanic'),
              (4, 'a department manager'), (5, 'a branch manager'), (6, 'the general manager'), (7, 'the admin')) v (n, label);
 select is(pg_temp.row_as(n, 'move'), pg_temp.row_as(1, 'move'), label || ' reads the same Move car row')
 from (values (2, 'sales'), (4, 'a department manager'), (6, 'the general manager'), (7, 'the admin')) v (n, label);
