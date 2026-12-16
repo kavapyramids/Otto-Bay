@@ -53,25 +53,29 @@ export default function GroomerDashboard() {
     avgJobMin: jobStats(done).avgJobMin,
   }
   const feed = activityLinesFor(state.log, state.tasks, state.staff, me.id, FEED_LINES)
-  // On the Now card only, so the queue order holds: their own queued job is started; an Any-groomer job is claimed (assigned to them and started).
+  // The Now card is the suggested job; with nothing in progress every Up next card has the same button, so they can pick another. Their own queued job is started; an Any-groomer job is claimed (assigned to them and started).
   const start = async (t: Task, write: Parameters<typeof act>[0], message: string) => {
     if (await act(write)) {
       say(`${message} ${title(t)}.`)
       focusJob(t.id)
     }
   }
-  const takeButton = (t: Task, className: string) =>
-    isGroomer &&
-    t.status === 'queued' &&
-    (t.assignedTo === null ? (
-      <button type="button" className={className} onClick={() => void start(t, (store) => store.claimTask(me.id, t.id), "You're on")}>
-        I'm on it
+  // `named` adds the job to the button's accessible name ("Start: Groom car GBA101"), for a card that isn't the Now card.
+  const takeButton = (t: Task, className: string, named = false) => {
+    if (!isGroomer || t.status !== 'queued' || (t.assignedTo !== null && t.assignedTo !== me.id)) return null
+    const claim = t.assignedTo === null
+    const words = claim ? "I'm on it" : 'Start'
+    return (
+      <button
+        type="button"
+        className={className}
+        aria-label={named ? `${words}: ${title(t)}` : undefined}
+        onClick={() => void start(t, (store) => (claim ? store.claimTask(me.id, t.id) : store.startTask(me.id, t.id)), claim ? "You're on" : 'Started')}
+      >
+        {words}
       </button>
-    ) : t.assignedTo === me.id ? (
-      <button type="button" className={className} onClick={() => void start(t, (store) => store.startTask(me.id, t.id), 'Started')}>
-        Start
-      </button>
-    ) : null)
+    )
+  }
 
   /** Runs a write; true when it went through (act counts a save whose refresh failed as through, so it isn't done twice). */
   async function wrote(write: (store: DataStore) => Promise<AppState>): Promise<boolean> {
@@ -175,7 +179,7 @@ export default function GroomerDashboard() {
             <ol className="space-y-3">
               {upNext.map((t) => (
                 <li key={t.id}>
-                  <TaskCard task={t} />
+                  <TaskCard task={t}>{current?.status !== 'in_progress' && takeButton(t, `${BTN} w-full`, true)}</TaskCard>
                 </li>
               ))}
             </ol>

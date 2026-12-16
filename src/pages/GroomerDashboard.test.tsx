@@ -131,3 +131,60 @@ describe('the Now card (Phase 32)', () => {
     expect(screen.queryByRole('button', { name: 'Finish' })).toBeNull()
   })
 })
+
+describe('choosing which job to start (Phase 37)', () => {
+  const job = (id: string, rego: string, over: Partial<Parameters<typeof makeTask>[0]> = {}) =>
+    makeTask({ id, rego, type: 'Groom car', ...over })
+  const shared1 = job('s1', 'GBS101', { assignedTo: null, createdAt: '2026-11-24T08:00:00' })
+  const shared2 = job('s2', 'GBS202', { assignedTo: null, createdAt: '2026-11-24T08:10:00' })
+  const own1 = job('o1', 'GBO101', { createdAt: '2026-11-24T08:20:00' })
+  const own2 = job('o2', 'GBO202', { createdAt: '2026-11-24T08:30:00' })
+
+  const renderAs = (tasks: AppState['tasks']) => {
+    const started = { ...BEFORE, tasks }
+    const startTask = vi.fn(async () => started)
+    const claimTask = vi.fn(async () => started)
+    const store = { load: async () => started, subscribe: () => () => {}, startTask, claimTask } as unknown as DataStore
+    const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb('eyad'), () => {}) } as unknown as Auth
+    render(
+      <AppProvider backend={{ source: 'supabase', store, auth }}>
+        <MemoryRouter>
+          <GroomerDashboard />
+        </MemoryRouter>
+      </AppProvider>,
+    )
+    return { startTask, claimTask }
+  }
+
+  it('starts their own job from Up next, not only the Now card', async () => {
+    const { startTask } = renderAs([own1, own2])
+    const user = userEvent.setup()
+    const next = await screen.findByRole('region', { name: /Up next/ })
+    await user.click(within(next).getByRole('button', { name: 'Start: Groom car GBO202' }))
+    expect(startTask).toHaveBeenCalledWith('eyad', 'o2')
+    expect(await screen.findByText('Started Groom car GBO202.')).toBeTruthy()
+  })
+
+  it("claims a shared job that isn't first with I'm on it", async () => {
+    const { claimTask } = renderAs([shared1, shared2, own1])
+    const user = userEvent.setup()
+    await user.click(await screen.findByRole('button', { name: "I'm on it: Groom car GBS202" }))
+    expect(claimTask).toHaveBeenCalledWith('eyad', 's2')
+  })
+
+  it('keeps the Now card as the main button, and the Up next buttons secondary and at least 44px tall', async () => {
+    renderAs([own1, own2])
+    const next = await screen.findByRole('button', { name: 'Start: Groom car GBO202' })
+    expect(next.className).toContain('min-h-11')
+    expect(next.className).not.toContain('bg-brand ')
+    const now = within(screen.getByRole('region', { name: 'Now' })).getByRole('button', { name: 'Start' })
+    expect(now.className).toContain('bg-brand ')
+  })
+
+  it('shows no Up next buttons while they have a job in progress', async () => {
+    renderAs([working, own1, own2])
+    await screen.findByRole('button', { name: 'Finish' })
+    expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^I'm on it/ })).toBeNull()
+  })
+})

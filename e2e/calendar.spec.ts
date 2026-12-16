@@ -149,7 +149,7 @@ test('booking a later day for a busy groomer asks nothing, and the groomer going
   await sendJob(page, 'GBZ931', 'Any groomer', 'high')
   await signInAs(page, 'Eyad')
   await openTab(page, 'My jobs')
-  await page.getByRole('button', { name: "I'm on it" }).click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
   await expect(cardIn(page, 'GBZ931').getByRole('button', { name: 'Finish' })).toBeVisible()
 
   // Eyad is on a job: a job for him today asks, a job booked for next week does not.

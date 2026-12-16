@@ -26,7 +26,7 @@ test('Tracy deletes a job photo and it is gone; Charlie and Rosie have no delete
   // Charlie finishes his job with a photo.
   await signInAs(page, 'Charlie')
   await openTab(page, 'My jobs')
-  await page.getByRole('button', { name: "I'm on it" }).click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
   await page.getByRole('button', { name: 'Finish' }).click()
   const finish = page.getByRole('dialog')
   await finish.getByLabel('Choose from gallery').setInputFiles({ name: 'scratch.png', mimeType: 'image/png', buffer: Buffer.from(PNG_1PX, 'base64') })

@@ -36,7 +36,7 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await expect(page).toHaveURL(/\/groomer$/)
   const now = page.getByRole('article', { name: 'Groom car GBA202' })
   await expect(now).toContainText('Waiting 0 min')
-  await page.getByRole('button', { name: "I'm on it" }).click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
   await expectNoSidewaysScroll(page)
 
   // The card says where the car is (plain text), and the rego plate links to its bay on the yard map.
