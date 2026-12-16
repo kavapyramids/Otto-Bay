@@ -43,6 +43,8 @@ export interface BaysProps {
   choose?: Choose
   /** The Map key's pick: other cars are faded. */
   only?: ShownStatus | null
+  /** Regos the Map's search matches: their bays are ringed. */
+  marked?: ReadonlySet<string>
 }
 
 /** Choosing a bay for the car `own` in the yard called `yard` (keep one identity: this layer is redrawn only when its inputs change). */
@@ -51,7 +53,7 @@ export interface Choose {
   own: string
 }
 
-function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, onFocusBay, onPickBay, onKeyBay, choose, only }: BaysProps) {
+function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, onFocusBay, onPickBay, onKeyBay, choose, only, marked }: BaysProps) {
   return (
     <>
       {drawn.bays.map((b, i) => {
@@ -128,6 +130,12 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
               >
                 {named ?? b.number}
               </text>
+            )}
+            {car && marked?.has(car.rego) && (
+              <g data-match aria-hidden pointerEvents="none" fill="none">
+                <rect x={x - 1.6} y={y - 1.6} width={w + 3.2} height={h + 3.2} rx={4.6} stroke="var(--lot-halo)" strokeWidth={4.6} />
+                <rect x={x - 1.6} y={y - 1.6} width={w + 3.2} height={h + 3.2} rx={4.6} stroke="var(--lot-select)" strokeWidth={2.6} />
+              </g>
             )}
             {car && shown && <StatusBadge status={shown} cx={x + w - 1.5} cy={y + 1.5} />}
             {yours && (

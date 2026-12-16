@@ -58,6 +58,8 @@ interface BayMapProps {
   tall?: boolean
   /** The Map key's pick: cars whose shown status is another one are faded, so only these stand out. */
   only?: ShownStatus | null
+  /** Regos the Map's search matches: their bays are ringed. */
+  marked?: ReadonlySet<string>
 }
 
 /**
@@ -67,7 +69,7 @@ interface BayMapProps {
  * One finger (or a mouse drag) pans the map at every zoom, a little past each edge (Phase 29); a plain wheel scrolls the page, and so
  * does a finger anywhere off the map (the Map page's box is kept well short of the screen's height).
  */
-export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false, only = null }: BayMapProps) {
+export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false, only = null, marked }: BayMapProps) {
   const drawn = useMemo(() => drawLayout(slots, sections, !exact), [slots, sections, exact])
   const framed = useMemo(() => (frame ? drawLayout(frame.slots, frame.sections, !exact).bounds : null), [frame, exact])
   const bounds = framed ?? drawn.bounds
@@ -218,7 +220,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
   )
 
   return (
-    <div className={fill ? 'relative size-full' : tall ? 'relative max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col' : 'relative'}>
+    <div className={fill ? 'relative size-full' : tall ? 'relative max-sm:flex max-sm:min-h-0 max-sm:flex-1 max-sm:flex-col' : 'relative lg:h-full'}>
       <p id={hintId} className="sr-only">
         Arrow keys move between bays. Home and End go to the first and last bay. {choose ? 'Enter or Space chooses a free bay.' : 'Enter or Space opens a bay.'}
       </p>
@@ -231,7 +233,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         className={
           fill
             ? 'relative size-full overflow-hidden bg-surface-alt select-none'
-            : `${tall ? 'max-h-[calc(100dvh-17rem)] max-sm:aspect-auto! max-sm:max-h-none max-sm:flex-1' : 'max-h-[calc(100dvh-26rem)] sm:max-h-[calc(100dvh-24rem)]'} min-h-48 w-full overflow-hidden rounded-md border border-line bg-surface-alt select-none`
+            : `${tall ? 'max-h-[calc(100dvh-17rem)] max-sm:aspect-auto! max-sm:max-h-none max-sm:flex-1' : 'max-h-[calc(100dvh-26rem)] sm:max-h-[calc(100dvh-24rem)] lg:aspect-auto! lg:h-full lg:max-h-none'} min-h-48 w-full overflow-hidden rounded-md border border-line bg-surface-alt select-none`
         }
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
@@ -249,6 +251,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
             hinted={keysUsed}
             choose={choose}
             only={only}
+            marked={marked}
             onFocusBay={onFocusBay}
             onPickBay={onPickBay}
             onKeyBay={onKeyBay}

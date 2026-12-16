@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
@@ -24,7 +25,7 @@ beforeEach(() => {
 })
 
 /** `named` names bays by code, `who` is the signed-in person. */
-function open(entry: string, named: Record<string, string> = {}, who = 'eyad', extra: Partial<DataStore> = {}) {
+function open(entry: string, named: Record<string, string> = {}, who = 'eyad', extra: Partial<DataStore> = {}, props: ComponentProps<typeof YardMap> = {}) {
   const slots = SLOTS.map((b) => (named[b.code] ? { ...b, name: named[b.code] } : b))
   let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots, cars: CARS, tasks: [], log: [], photos: [], goneCars: [], colours: [] }
   let changed: () => void = () => {}
@@ -40,7 +41,7 @@ function open(entry: string, named: Record<string, string> = {}, who = 'eyad', e
   render(
     <AppProvider backend={backend}>
       <MemoryRouter initialEntries={[entry]}>
-        <YardMap />
+        <YardMap {...props} />
       </MemoryRouter>
     </AppProvider>,
   )
@@ -100,43 +101,27 @@ describe('the yard map on every screen', () => {
     expect(scrolls.every((o) => o.behavior === behavior)).toBe(true)
   })
 
-  it('shows the yard bay and car count above the map, and Edit layout in the yard tabs row (Phase 30)', async () => {
+  it('puts Edit layout at the end of the yard tabs row (a pencil alone on a phone, still named Edit layout), with no count line above the map and no key under it', async () => {
     screenIs('wide')
     open('/yards?yard=moorhouse')
     await screen.findByRole('group', { name: 'Zoom the map' })
-    expect(screen.getByText(/^\d+ bays?, \d+ cars?, \d+ free$/)).toBeTruthy()
+    expect(screen.queryByText(/^\d+ bays?, \d+ cars?, \d+ free$/)).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Map key' })).toBeNull()
     const tabs = screen.getByRole('group', { name: 'Pick a yard' })
-    expect(tabs.parentElement?.contains(screen.getByRole('link', { name: 'Edit layout' }))).toBe(true)
+    const edit = screen.getByRole('link', { name: 'Edit layout' })
+    expect(tabs.parentElement?.contains(edit)).toBe(true)
+    expect(edit.textContent).toBe('Edit layout')
   })
 
-  it('shows the map key as a plain row under the map, not a fold, with no Key title and no per-yard car lines (Phase 31)', async () => {
-    open('/yards?yard=moorhouse')
-    await screen.findByRole('group', { name: 'Moorhouse yard map' })
-    const key = screen.getByRole('list', { name: 'Map key' })
-    expect(key.closest('details')).toBeNull()
-    expect(within(key).getByText('Ready')).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Key' })).toBeNull()
-    expect(screen.queryByRole('list', { name: 'Cars in each yard' })).toBeNull()
-  })
-
-  it('the Map key counts the cars of this yard per status, and a status shows only those cars', async () => {
-    const user = userEvent.setup()
-    open('/yards?yard=moorhouse')
+  it('fades the other cars on the map for a picked status, and rings the marked cars', async () => {
+    open('/yards?yard=moorhouse', {}, 'eyad', {}, { only: 'ready', marked: new Set(['GBA101']) })
     const map = await screen.findByRole('group', { name: 'Moorhouse yard map' })
-    const key = screen.getByRole('list', { name: 'Map key' })
-    const inYard = CARS.filter((c) => c.yardId === 'moorhouse')
-    const status = (c: (typeof CARS)[number]) => shownStatus(c, [])
-    const ready = inYard.filter((c) => status(c) === 'ready').length
-    const other = inYard.find((c) => status(c) !== 'ready')!
-    expect(within(key).getByRole('button', { name: new RegExp(`^Ready, ${ready} cars?$`) })).toBeTruthy()
     const bay = (rego: string) => [...map.querySelectorAll('[data-bay]')].find((b) => b.getAttribute('aria-label')?.startsWith(rego))!
-    expect(bay(other.rego).getAttribute('class')).not.toContain('opacity-25')
-    await user.click(within(key).getByRole('button', { name: /^Ready,/ }))
-    expect(within(key).getByRole('button', { name: /^Ready,/ }).getAttribute('aria-pressed')).toBe('true')
-    expect(screen.getByText(/Showing Ready only/)).toBeTruthy()
+    const other = CARS.find((c) => c.yardId === 'moorhouse' && shownStatus(c, []) !== 'ready')!
     expect(bay(other.rego).getAttribute('class')).toContain('opacity-25')
-    await user.click(screen.getByRole('button', { name: 'Show all cars' }))
-    expect(bay(other.rego).getAttribute('class')).not.toContain('opacity-25')
+    expect(bay('GBA101').getAttribute('class')).not.toContain('opacity-25')
+    expect(map.querySelectorAll('[data-match]')).toHaveLength(1)
+    expect(bay('GBA101').querySelector('[data-match]')).toBeTruthy()
   })
 
   it("a car's pop-up runs Status, Edit details (open), Notes, then History and Remove car last (Phase 30)", async () => {

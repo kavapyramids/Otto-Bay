@@ -1,26 +1,39 @@
 // @vitest-environment happy-dom
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { CARS, SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
-import { bayCountLine } from '../domain/cars.ts'
+import { parkedCount, shownStatus, STATUS_LABEL, STATUS_ORDER } from '../domain/cars.ts'
 import type { AppState, DataStore } from '../data/store.ts'
 import { AppProvider } from '../state.tsx'
 import Yards from './Yards.tsx'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
 beforeEach(() => {
   window.HTMLElement.prototype.scrollIntoView = () => {}
+  localStorage.clear()
 })
 
-function show() {
+/** Pretends the screen is a laptop, an iPad or a phone (what useMedia asks about width and pointer). */
+function screenIs(kind: 'laptop' | 'ipad' | 'phone') {
+  const px = { laptop: 1280, ipad: 820, phone: 375 }[kind]
+  vi.stubGlobal('matchMedia', (query: string) => {
+    const min = Number(/min-width: (\d+)px/.exec(query)?.[1] ?? NaN)
+    return { matches: query.includes('pointer: fine') ? kind === 'laptop' : Number.isNaN(min) ? false : px >= min, addEventListener: () => {}, removeEventListener: () => {} }
+  })
+}
+
+async function show(kind: 'laptop' | 'ipad' | 'phone' = 'laptop') {
+  screenIs(kind)
   const cars = [...CARS, { rego: 'GBZ900', make: 'Mazda 3', colour: 'Blue', yardId: null, slot: null, status: 'ready' as const }]
-  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars, tasks: [], log: [], photos: [], goneCars: [], colours: [] }
-  let changed = () => {}
+  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars, tasks: [], log: [], photos: [], goneCars: [], colours: [] }
   const auth = { kind: 'pin', watch: (cb: (id: string) => void) => (cb('eyad'), () => {}) } as unknown as Auth
-  const store = { load: async () => state, subscribe: (cb: () => void) => ((changed = cb), () => {}) } as unknown as DataStore
+  const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
     <AppProvider backend={backend}>
@@ -29,105 +42,172 @@ function show() {
       </MemoryRouter>
     </AppProvider>,
   )
-  // The yard loses every car: the next load has none.
-  return () => {
-    state = { ...state, cars: [] }
-    changed()
-  }
+  await screen.findByRole('region', { name: 'Yard at a glance' })
 }
 
-describe('the Map page car list (Phase 31)', () => {
-  beforeEach(() => localStorage.clear())
-  // The plate is the row's first part.
-  const plate = (row: HTMLElement) => row.querySelector('span')?.textContent
-  const regos = (name: RegExp) => within(screen.getByRole('region', { name })).getAllByRole('link').map(plate)
-  const all = () => screen.getAllByRole('region', { name: /, \d+ cars?$/ }).flatMap((r) => within(r).queryAllByRole('link')).map(plate)
+const everyCar = [...CARS, { rego: 'GBZ900' }].map((c) => c.rego).sort()
+const panel = (name: RegExp) => screen.getByRole('region', { name })
+const regosIn = (el: HTMLElement) => within(el).queryAllByRole('link').map((l) => l.querySelector('span')?.textContent)
 
-  it('opens By status: Ready first, then every other status, every car once, ordinary parked cars included', async () => {
-    show()
-    await screen.findByRole('region', { name: /^Ready, / })
-    expect(screen.getByRole('button', { name: 'By status' }).getAttribute('aria-pressed')).toBe('true')
-    const titles = screen.getAllByRole('heading', { level: 2, name: /, \d+ cars?$/ }).map((h) => h.textContent?.replace(/, \d+ cars?$/, ''))
-    expect(titles[0]).toBe('Ready')
-    expect(titles).toContain('Needs groom')
-    expect(regos(/^Ready, /)).toContain('GBZ900')
-    expect(regos(/^Ready, /)).toContain('GBA101')
-    // Every car once, across all the sections.
-    expect(all().sort()).toEqual([...CARS.map((c) => c.rego), 'GBZ900'].sort())
+describe('the location panels (Phase 37)', () => {
+  it('on a laptop: one open panel per yard in map order, then Not in a yard, headed with the car count, every car once', async () => {
+    await show()
+    const heads = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    const inYard = (id: string) => CARS.filter((c) => c.yardId === id).length
+    expect(heads.filter((h) => /, \d+ cars?$/.test(h!))).toEqual([`Moorhouse, ${inYard('moorhouse')} cars`, `St David St, ${inYard('st-david')} cars`, 'Not in a yard, 1 car'])
+    const all = YARDS.map((y) => panel(new RegExp(`^${y.name}, `))).concat(panel(/^Not in a yard, /)).flatMap(regosIn)
+    expect([...all].sort()).toEqual(everyCar)
+    // No fold buttons on a laptop: the panels are always open.
+    expect(screen.queryByRole('button', { name: /^Moorhouse/ })).toBeNull()
   })
 
-  it('By location: one section per yard, then Not in a yard, each row showing its status; the choice is remembered', async () => {
-    show()
-    await screen.findByRole('region', { name: /^Ready, / })
-    await userEvent.click(screen.getByRole('button', { name: 'By location' }))
-    const away = await screen.findByRole('region', { name: /^Not in a yard, / })
-    expect(screen.getByRole('region', { name: /^Moorhouse, / })).toBeTruthy()
-    expect(within(away).getByRole('link', { name: /GBZ900/ }).textContent).toContain('Ready')
-    expect(within(within(away).getByRole('link', { name: /GBZ900/ })).getByText('Ready').querySelector('svg')).toBeTruthy()
-    expect(all().sort()).toEqual([...CARS.map((c) => c.rego), 'GBZ900'].sort())
-    expect(screen.queryByRole('region', { name: /^Ready, / })).toBeNull()
+  it('each line reads plate, status icon named by its word, make and model, bay; sorted by bay; Not in a yard says None', async () => {
+    await show()
+    const moor = panel(/^Moorhouse, /)
+    const bays = within(moor).getAllByRole('link').map((l) => l.lastElementChild?.textContent)
+    expect(bays).toEqual([...bays].sort((a, b) => a!.localeCompare(b!, undefined, { numeric: true })))
+    const line = within(moor).getByRole('link', { name: /GBA101/ })
+    expect(line.textContent).toContain('Toyota RAV4')
+    expect(line.lastElementChild?.textContent).toBe('L-1')
+    const icon = within(line).getByRole('img', { name: 'Ready' })
+    expect(icon.getAttribute('title')).toBe('Ready')
+    expect(line.textContent).not.toContain('Ready')
+    expect(within(within(moor).getByRole('link', { name: /GBA303/ })).getByRole('img', { name: 'Sold, awaiting pickup' })).toBeTruthy()
+    const away = within(panel(/^Not in a yard, /)).getByRole('link', { name: /GBZ900/ })
+    expect(away.lastElementChild?.textContent).toBe('None')
+    expect(within(within(panel(/^St David St, /)).getByRole('link', { name: /GBA525/ })).getByRole('img', { name: 'Unavailable' })).toBeTruthy()
+    expect(screen.queryByText('On hold')).toBeNull()
+  })
 
-    cleanup()
-    show()
-    expect((await screen.findByRole('button', { name: 'By location' })).getAttribute('aria-pressed')).toBe('true')
-    expect(await screen.findByRole('region', { name: /^Not in a yard, / })).toBeTruthy()
+  it('a line opens the car on the map, in its own yard', async () => {
+    await show()
+    const link = within(panel(/^St David St, /)).getByRole('link', { name: /GBC727/ })
+    expect(link.getAttribute('href')).toBe('/yards?yard=st-david&car=GBC727')
+    expect(within(panel(/^Not in a yard, /)).getByRole('link', { name: /GBZ900/ }).getAttribute('href')).toBe('/yards?car=GBZ900')
+  })
+
+  it('on a phone the panels start shut with the free bays in the heading and the count beside it; a press opens one', async () => {
+    const user = userEvent.setup()
+    await show('phone')
+    const heading = screen.getByRole('button', { name: /^Moorhouse, \d+ free/ })
+    expect(heading.getAttribute('aria-expanded')).toBe('false')
+    expect(heading.textContent).toMatch(/^Moorhouse, \d+ free \d+ cars?$/)
+    expect(screen.queryByRole('link', { name: /GBA101/ })).toBeNull()
+    expect(screen.getByRole('button', { name: /^Not in a yard 1 car$/ })).toBeTruthy()
+    await user.click(heading)
+    expect(heading.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('link', { name: /GBA101/ })).toBeTruthy()
+    await user.click(heading)
+    expect(screen.queryByRole('link', { name: /GBA101/ })).toBeNull()
+  })
+
+  it('on an iPad the panels are open, with fold buttons', async () => {
+    await show('ipad')
+    const heading = screen.getByRole('button', { name: /^Moorhouse, \d+ free/ })
+    expect(heading.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByRole('link', { name: /GBA101/ })).toBeTruthy()
+  })
+
+  it('has no By status or By location switch and no key under the map', async () => {
+    await show()
+    expect(screen.queryByRole('group', { name: 'Sort the cars' })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Map key' })).toBeNull()
+    expect(localStorage.getItem('gb-map-sort')).toBeNull()
   })
 })
 
-describe('Yard at a glance (Phase 32)', () => {
-  beforeEach(() => localStorage.clear())
+describe('Yard at a glance and the status buttons (Phase 37)', () => {
+  const key = () => screen.getByRole('group', { name: 'Show cars by status' })
 
-  it('sits above the sort switch and writes out each yard\'s bays, every status count and the cars not in a yard, matching the lists', async () => {
-    show()
-    const card = await screen.findByRole('region', { name: 'Yard at a glance' })
-    // Above the sort switch, in the panel's order.
-    expect(card.compareDocumentPosition(screen.getByRole('group', { name: 'Sort the cars' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // Each yard: the same numbers as the line above the map.
+  it('lists each yard bar, then every status with its count over all cars (Not in a yard too), All cars last on a laptop', async () => {
+    await show()
+    const card = screen.getByRole('region', { name: 'Yard at a glance' })
     for (const y of YARDS) {
       const bays = SLOTS.filter((s) => s.yardId === y.id)
-      const [, used] = bayCountLine(bays, CARS.filter((c) => c.yardId === y.id)).match(/, (\d+) cars?,/)!
-      expect(within(card).getByText(`${used} of ${bays.length} bays used, ${bays.length - Number(used)} free`)).toBeTruthy()
+      const used = parkedCount(bays, CARS.filter((c) => c.yardId === y.id))
+      expect(within(card).getByText(`${bays.length - used} free of ${bays.length}`)).toBeTruthy()
     }
-    const all = CARS.length + 1
-    expect(within(card).getByRole('heading', { name: `${all} cars by status` })).toBeTruthy()
-    // The legend: each status's count is the size of its list below (By status).
-    const legend = within(card).getByRole('list', { name: 'Cars by status' })
-    for (const item of within(legend).getAllByRole('listitem')) {
-      const [, word, count] = item.textContent!.match(/^(.*?)(\d+)$/)!
-      expect(screen.getByRole('region', { name: `${word}, ${count} ${count === '1' ? 'car' : 'cars'}` })).toBeTruthy()
-    }
-    expect(within(card).getByText('1 not in a yard')).toBeTruthy()
+    const names = within(key()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    const cars = [...CARS, { rego: 'GBZ900', make: 'Mazda 3', colour: 'Blue', yardId: null, slot: null, status: 'ready' as const }]
+    const count = (s: string) => cars.filter((c) => shownStatus(c, []) === s).length
+    expect(names).toEqual([...STATUS_ORDER.map((s) => `${STATUS_LABEL[s]}, ${count(s)} ${count(s) === 1 ? 'car' : 'cars'}`), `All cars, ${cars.length} cars`])
+    expect(within(key()).getByRole('button', { name: /^All cars/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(card).getByText('Click a status to show those cars.')).toBeTruthy()
   })
 
-  it('a status in the legend opens a pop-up of exactly its cars from the list By status (a car not in a yard says so); closing it puts focus back', async () => {
-    const user = userEvent.setup()
-    show()
-    const card = await screen.findByRole('region', { name: 'Yard at a glance' })
-    const legend = within(card).getByRole('list', { name: 'Cars by status' })
-    // The legend runs in the list By status's order, Ready first.
-    const sections = screen.getAllByRole('heading', { level: 2, name: /, \d+ cars?$/ }).map((h) => h.textContent?.replace(/, \d+ cars?$/, ''))
-    expect(within(legend).getAllByRole('button').map((b) => b.getAttribute('aria-label')?.replace(/, \d+ cars?, show list$/, ''))).toEqual(sections)
-    const plates = (el: HTMLElement) => within(el).getAllByRole('link').map((row) => row.querySelector('span')?.textContent)
-    for (const word of sections) {
-      const listed = plates(screen.getByRole('region', { name: new RegExp(`^${word}, `) }))
-      const entry = within(legend).getByRole('button', { name: `${word}, ${listed.length} ${listed.length === 1 ? 'car' : 'cars'}, show list` })
-      await user.click(entry)
-      const popup = screen.getByRole('dialog', { name: `${word}, ${listed.length} ${listed.length === 1 ? 'car' : 'cars'}` })
-      expect(plates(popup)).toEqual(listed)
-      if (word === 'Ready') expect(within(popup).getByRole('link', { name: /GBZ900/ }).textContent).toContain('Not in a yard')
-      await user.click(within(popup).getByRole('button', { name: 'Close' }))
-      expect(screen.queryByRole('dialog')).toBeNull()
-      expect(document.activeElement).toBe(entry)
-    }
+  it('on a phone All cars comes first and the line says Tap', async () => {
+    await show('phone')
+        expect(within(key()).getAllByRole('button')[0].getAttribute('aria-label')).toMatch(/^All cars/)
+    expect(screen.getByText('Tap a status to show those cars.')).toBeTruthy()
   })
 
-  it('closes the status pop-up when its cars all disappear, instead of showing an empty list', async () => {
+  it('a status shows only its cars in the panels and fades the others on the map; counts stay; All cars brings everything back', async () => {
     const user = userEvent.setup()
-    const dropCars = show()
-    const card = await screen.findByRole('region', { name: 'Yard at a glance' })
-    await user.click(within(card).getByRole('button', { name: /^Ready, \d+ cars?, show list$/ }))
-    expect(screen.getByRole('dialog')).toBeTruthy()
-    await act(async () => dropCars())
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await show()
+    const before = within(key()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))
+    await user.click(within(key()).getByRole('button', { name: /^Ready, / }))
+    expect(within(key()).getByRole('button', { name: /^Ready, / }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(key()).getByRole('button', { name: /^All cars/ }).getAttribute('aria-pressed')).toBe('false')
+    const shown = [...YARDS.map((y) => panel(new RegExp(`^${y.name}, `))), panel(/^Not in a yard, /)].flatMap(regosIn).sort()
+    expect(shown).toEqual([...CARS.filter((c) => shownStatus(c, []) === 'ready').map((c) => c.rego), 'GBZ900'].sort())
+    expect(within(key()).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(before)
+    const map = screen.getByRole('group', { name: 'Moorhouse yard map' })
+    expect(map.querySelector('[data-bay][aria-label^="GBA202"]')?.getAttribute('class')).toContain('opacity-25')
+    // A second press on the same status, or All cars, clears it, and it never leaves the page.
+    await user.click(within(key()).getByRole('button', { name: /^All cars/ }))
+    expect(within(key()).getByRole('button', { name: /^All cars/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(map.querySelector('[data-bay][aria-label^="GBA202"]')?.getAttribute('class')).not.toContain('opacity-25')
+    expect(regosIn(panel(/^Moorhouse, /))).toContain('GBA202')
+  })
+
+  it('has no status pop-up', async () => {
+    const user = userEvent.setup()
+    await show()
+    await user.click(within(key()).getByRole('button', { name: /^Ready, / }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('explains the pin on a car, for a signed-in person', async () => {
+    await show()
+    expect(screen.getByText('Pin on a car: your job')).toBeTruthy()
   })
 })
+
+describe('search on the Map (Phase 37)', () => {
+  const box = () => screen.getByRole('searchbox', { name: 'Find a car by rego or stock number' })
+
+  it('filters the panels as you type and rings the matches on the map', async () => {
+    const user = userEvent.setup()
+    await show()
+    await user.type(box(), 'gba2')
+    expect(regosIn(panel(/^Moorhouse, /))).toEqual(['GBA202'])
+    expect(regosIn(panel(/^St David St, /))).toEqual([])
+    expect(within(panel(/^St David St, /)).getByText('None.')).toBeTruthy()
+    const map = screen.getByRole('group', { name: 'Moorhouse yard map' })
+    expect(map.querySelectorAll('[data-match]')).toHaveLength(1)
+    expect(map.querySelector('[data-bay][aria-label^="GBA202"] [data-match]')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Clear the search' }))
+    expect(map.querySelectorAll('[data-match]')).toHaveLength(0)
+    expect(regosIn(panel(/^Moorhouse, /))).toContain('GBA101')
+  })
+
+  it('lists matches under the box; picking one opens that car in its own yard and clears the search', async () => {
+    const user = userEvent.setup()
+    await show()
+    await user.type(screen.getByRole('searchbox'), 'GBC7')
+    const pick = within(screen.getByRole('list', { name: 'Matching cars' })).getByRole('link', { name: /GBC727/ })
+    expect(pick.getAttribute('href')).toBe('/yards?yard=st-david&car=GBC727')
+    await user.click(pick)
+    expect((box() as HTMLInputElement).value).toBe('')
+  })
+
+  it('a stock number is found too, and a miss is one plain line instead of the panels', async () => {
+    const user = userEvent.setup()
+    await show()
+    await user.type(screen.getByRole('searchbox'), 'zz 9')
+    expect(screen.getByRole('status').textContent).toBe('No car matches zz 9.')
+    expect(screen.queryByRole('region', { name: /^Moorhouse, / })).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Matching cars' })).toBeNull()
+  })
+})
+

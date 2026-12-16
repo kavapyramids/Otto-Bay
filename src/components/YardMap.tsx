@@ -1,7 +1,7 @@
-import { MapPin, Pencil, Send, Trash2 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Pencil, Send, Trash2 } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { SHOWN_STATUSES, STATUS_LABEL, bayCountLine, carLabel, shownStatus, yardGlance, type ShownStatus } from '../domain/cars.ts'
+import { carLabel, shownStatus, type ShownStatus } from '../domain/cars.ts'
 import { isLive } from '../domain/queue.ts'
 import { can, canEditYards } from '../domain/permissions.ts'
 import type { Car, Slot } from '../domain/types.ts'
@@ -21,6 +21,15 @@ import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER, tab } from './buttons.ts'
 /** Scrolls glide unless the person asked their device for reduced motion. */
 const glide = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth')
 
+interface YardMapProps {
+  /** The status the person picked: other cars fade on the map. */
+  only?: ShownStatus | null
+  /** Regos the search matches: their bays are ringed. */
+  marked?: ReadonlySet<string>
+  /** The rest of the page, placed in the map's grid (Yards.tsx): Yard at a glance, search and the location panels. */
+  children?: ReactNode
+}
+
 /**
  * The yard maps: one tab per yard, bays drawn from the slots and filled with the car's paint colour.
  * The drawn map fills the tab and zooms (BayMap).
@@ -28,7 +37,7 @@ const glide = (): ScrollBehavior => (window.matchMedia('(prefers-reduced-motion:
  * form for a taken one. The page never scrolls sideways.
  * Which yard and bay are picked lives in the URL (?yard, ?car, ?slot), so any rego link can open it.
  */
-export default function YardMap() {
+export default function YardMap({ only = null, marked, children }: YardMapProps) {
   const { state, me, error, clearError } = useApp()
   const [params, setParams] = useSearchParams()
   const ref = useRef<HTMLElement>(null)
@@ -39,8 +48,6 @@ export default function YardMap() {
   const slots = useMemo(() => state.slots.filter((s) => s.yardId === yardId), [state.slots, yardId])
   const sections = useMemo(() => state.sections.filter((s) => s.yardId === yardId), [state.sections, yardId])
   const yardName = state.yards.find((y) => y.id === yardId)?.name
-  // The Map key's pick: one status, or null for every car. It follows the person to another yard tab.
-  const [only, setOnly] = useState<ShownStatus | null>(null)
 
   // A link from search lands on the car: the top of the section.
   useEffect(() => {
@@ -78,10 +85,11 @@ export default function YardMap() {
       )}
     </Drawer>
   )
+  // The pencil alone on a phone (its name is still Edit layout); the word beside it from sm up.
   const editLink = me && canEditYards(me) && (
-    <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} className={`${BTN_QUIET} inline-flex items-center gap-2`}>
+    <Link to={`/yards/edit?yard=${encodeURIComponent(yardId)}`} aria-label="Edit layout" className={`${BTN_QUIET} inline-flex items-center gap-2 max-sm:min-w-11 max-sm:justify-center`}>
       <Pencil className="size-4" aria-hidden />
-      Edit layout
+      <span className="max-sm:hidden">Edit layout</span>
     </Link>
   )
   const hint = <p className="text-sm text-ink-muted">Tap a bay to add, move or remove a car.</p>
@@ -92,14 +100,14 @@ export default function YardMap() {
         Yards
       </h2>
       <div className="flex items-end justify-between gap-2 border-b border-line">
-        <div role="group" aria-label="Pick a yard" className="flex gap-1">
+        <div role="group" aria-label="Pick a yard" className="flex gap-1 overflow-x-auto">
           {state.yards.map((y) => (
             <button
               key={y.id}
               type="button"
               aria-pressed={y.id === yardId}
               onClick={() => pick({ yard: y.id })}
-              className={`${tab(y.id === yardId)} -mb-px py-2 max-sm:px-2.5`}
+              className={`${tab(y.id === yardId)} -mb-px shrink-0 py-2 max-sm:px-2.5`}
             >
               {y.name}
             </button>
@@ -108,18 +116,21 @@ export default function YardMap() {
         {editLink}
       </div>
 
-      {slots.length === 0 ? (
-        <p className="rounded-md border border-line bg-surface-alt p-4 text-ink-muted">No bays in this yard yet.</p>
-      ) : (
-        <>
-          <p className="text-ink-muted">{bayCountLine(slots, state.cars.filter((c) => c.yardId === yardId))}</p>
-          <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} only={only} />
-        </>
-      )}
-
-      {!selected && hint}
-
-      <MapKey cars={state.cars.filter((c) => c.yardId === yardId)} only={only} onOnly={setOnly} />
+      {/* One grid: on a laptop the map (as tall as Yard at a glance beside it) with the search under it, the panels across the bottom;
+          on a phone everything stacks in the order it is given. */}
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px] lg:grid-rows-[minmax(24rem,1fr)_auto_auto] lg:gap-x-6 lg:gap-y-3 [&>*]:min-w-0">
+        <div className="space-y-3 lg:col-start-1 lg:row-start-1 lg:flex lg:min-h-0 lg:flex-col lg:space-y-0 lg:gap-3">
+          {slots.length === 0 ? (
+            <p className="rounded-md border border-line bg-surface-alt p-4 text-ink-muted">No bays in this yard yet.</p>
+          ) : (
+            <div className="lg:min-h-0 lg:flex-1">
+              <BayMap key={yardId} slots={slots} sections={sections} mine={me?.id} cars={state.cars} tasks={state.tasks} label={`${yardName} yard map`} picked={focusSlot} onPick={onPick} only={only} marked={marked} />
+            </div>
+          )}
+          {!selected && hint}
+        </div>
+        {children}
+      </div>
 
       {popup}
     </section>
@@ -137,55 +148,6 @@ function EmptyBay({ slot, onAdded, onMoved }: { slot: Slot; onAdded: (car: Car) 
       ) : (
         <MoveCarPicker slot={slot} titleId={POPUP_TITLE} onMoved={onMoved} />
       )}
-    </div>
-  )
-}
-
-/**
- * Under the map: what each badge means, with how many cars in this yard have it (counted by yardGlance, like Yard at a glance). A
- * status is a button: it shows only those cars on the map (the others fade) and a second press, or Show all cars, brings them back.
- * Which cars are where is in the list beside the map.
- */
-function MapKey({ cars, only, onOnly }: { cars: Car[]; only: ShownStatus | null; onOnly: (s: ShownStatus | null) => void }) {
-  const { state, me } = useApp()
-  const counts = new Map(yardGlance(cars, state.tasks, state.yards, state.slots).statuses.map((s) => [s.status, s.count]))
-  const n = (c: number) => `${c} ${c === 1 ? 'car' : 'cars'}`
-  return (
-    <div className="space-y-1.5">
-      <ul aria-label="Map key" className="flex flex-wrap gap-x-1 gap-y-1 text-sm">
-        {SHOWN_STATUSES.map((s) => (
-          <li key={s}>
-            <button
-              type="button"
-              aria-pressed={only === s}
-              aria-label={`${STATUS_LABEL[s]}, ${n(counts.get(s) ?? 0)}`}
-              onClick={() => onOnly(only === s ? null : s)}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-sm px-2 hover:bg-surface-alt ${only === s ? 'bg-brand-tint ring-2 ring-ink ring-inset' : ''}`}
-            >
-              <StatusTag status={s} />
-              <span className="font-semibold tabular-nums">{counts.get(s) ?? 0}</span>
-            </button>
-          </li>
-        ))}
-        {me && (
-          <li className="inline-flex min-h-11 items-center gap-1 px-2 font-semibold text-brand-text">
-            <MapPin className="size-4 shrink-0" aria-hidden />
-            Your job
-          </li>
-        )}
-      </ul>
-      <p className="text-sm text-ink-muted">
-        {only ? (
-          <>
-            Showing {STATUS_LABEL[only]} only.{' '}
-            <button type="button" onClick={() => onOnly(null)} className="font-semibold text-brand-text underline">
-              Show all cars
-            </button>
-          </>
-        ) : (
-          'Tap a status to show only those cars.'
-        )}
-      </p>
     </div>
   )
 }

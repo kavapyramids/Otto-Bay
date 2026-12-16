@@ -1,54 +1,48 @@
-import { ChevronRight } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Car as CarIcon, ChevronDown, MapPin, Search, X } from 'lucide-react'
+import { useId, useState } from 'react'
 import { Link } from 'react-router'
-import CarIcon from '../components/CarIcon.tsx'
-import Drawer from '../components/Drawer.tsx'
+import { CarPlate } from '../components/CarPlate.tsx'
+import { StatusMark, StatusTag } from '../components/CarStatus.tsx'
 import PageHead from '../components/PageHead.tsx'
-import { StatusBar, StatusTag } from '../components/CarStatus.tsx'
-import { PLATE } from '../components/TaskCard.tsx'
 import YardMap from '../components/YardMap.tsx'
 import { segment } from '../components/buttons.ts'
-import { carGroups, shownStatus, STATUS_LABEL, yardGlance, type CarSort, type ShownStatus } from '../domain/cars.ts'
-import { carPlace } from '../lib/slots.ts'
+import { STATUS_LABEL, shownStatus, yardGlance, type ShownStatus } from '../domain/cars.ts'
+import { isSearching, locationPanels, searchMatches, type Panel } from '../domain/mapPanels.ts'
+import { findCars } from '../lib/search.ts'
+import { useMedia } from '../lib/useMedia.ts'
 import type { Car } from '../domain/types.ts'
 import { useApp } from '../state.tsx'
 
-/** By status or By location, per person per device, like a fold's open or closed. */
-const SORT_KEY = 'gb-map-sort'
+/** Matches listed under the search box; the panels below show all of them. */
+const PICK_LIMIT = 5
+const n = (count: number) => `${count} ${count === 1 ? 'car' : 'cars'}`
 
-function readSort(person: string | undefined): CarSort {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(SORT_KEY) ?? '{}')
-    return saved && typeof saved === 'object' && (saved as Record<string, unknown>)[person ?? ''] === 'location' ? 'location' : 'status'
-  } catch {
-    return 'status'
-  }
-}
-
-function saveSort(person: string | undefined, sort: CarSort): void {
-  try {
-    const saved: unknown = JSON.parse(localStorage.getItem(SORT_KEY) ?? '{}')
-    localStorage.setItem(SORT_KEY, JSON.stringify({ ...(saved && typeof saved === 'object' ? saved : {}), [person ?? '']: sort }))
-  } catch {
-    // Private browsing or a full disk: the switch still works, it just forgets next time.
-  }
-}
-
-/** The Map tab: the yard maps and every car (under the map on a phone, beside it on a computer), by status or by location. Every rego link in the app opens here (`/yards?car=GBA101`). */
+/**
+ * The Map tab (Phase 37): yard tabs and the map, Yard at a glance beside it (on a laptop), a search under the map, and one panel
+ * per yard, then Not in a yard, across the bottom. A status picked in the key shows only those cars in the panels and fades the
+ * others on the map; the search filters the panels as you type and rings its matches on the map. Every rego link in the app
+ * opens here (`/yards?car=GBA101`).
+ */
 export default function Yards() {
+  const { state } = useApp()
+  const [only, setOnly] = useState<ShownStatus | null>(null)
+  const [query, setQuery] = useState('')
+  const matches = searchMatches(state.cars, query)
+  const marked = new Set(matches.map((c) => c.rego))
   return (
     <div className="mx-auto max-w-6xl space-y-6">
       <PageHead quiet title="Map" />
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
-        <YardMap />
-        <CarLists />
-      </div>
+      <YardMap only={only} marked={marked}>
+        <Glance only={only} onOnly={setOnly} />
+        <SearchBox query={query} onQuery={setQuery} found={matches.length > 0} />
+        <Panels only={only} query={query} found={matches.length > 0} />
+      </YardMap>
     </div>
   )
 }
 
-/** One car row that opens the car on the map: plate, where it is, its colour and make, and (`status`) its status. */
-function CarRow({ car, status, onOpen }: { car: Car; status?: boolean; onOpen?: () => void }) {
+/** One car line: plate, status icon (named by the status word), make and model, and its bay last. It opens the car on the map. */
+function CarLine({ car, onOpen }: { car: Car; onOpen?: () => void }) {
   const { state } = useApp()
   return (
     <li>
@@ -57,75 +51,56 @@ function CarRow({ car, status, onOpen }: { car: Car; status?: boolean; onOpen?: 
         replace
         preventScrollReset
         onClick={onOpen}
-        className="flex min-h-[52px] items-center gap-3 px-3 py-2 hover:bg-surface-alt"
+        className="grid min-h-11 grid-cols-[8.5rem_auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 hover:bg-surface-alt"
       >
-        {/* The plate drawn plainly: the whole row is already the link. */}
-        <span className={PLATE}>{car.rego}</span>
-        <span className="grid min-w-0 flex-1">
-          <span className="truncate font-semibold">{carPlace(car, state.yards, state.slots)}</span>
-          <span className="inline-flex items-center gap-1.5 text-sm text-ink-muted">
-            <CarIcon car={car} size={20} decorative />
-            {car.colour} {car.make}
-          </span>
-          {status && <StatusTag status={shownStatus(car, state.tasks)} />}
+        <CarPlate car={car} />
+        <StatusMark status={shownStatus(car, state.tasks)} />
+        <span className="min-w-0 break-words">
+          {car.make}
+          {!car.yardId && car.awayNote && <span className="block text-sm text-ink-muted">Away: {car.awayNote}</span>}
         </span>
-        <ChevronRight className="size-5 shrink-0 text-ink-muted" aria-hidden />
+        <span className="font-mono text-sm font-semibold">{car.slot ?? 'None'}</span>
       </Link>
     </li>
   )
 }
 
-/** A labelled card of car rows ("Ready, 3 cars"). */
-function CarList({ id, title, cars, status }: { id: string; title: string; cars: Car[]; status?: boolean }) {
-  return (
-    <section aria-labelledby={id} className="space-y-2">
-      <h2 id={id} className="label">
-        {title}, {cars.length} {cars.length === 1 ? 'car' : 'cars'}
-      </h2>
-      <ul className="divide-y divide-line rounded-md border border-line bg-surface">
-        {cars.map((c) => (
-          <CarRow key={c.rego} car={c} status={status} />
-        ))}
-      </ul>
-    </section>
-  )
-}
-
 /**
- * "Yard at a glance" (Phase 32), at the top of the panel: a thin bar per yard of bays used out of all its bays, then
- * every car split by status in one bar, with a legend naming each status and its count, and the cars not in a yard.
- * Counted by yardGlance, with the same rules as the lists below and the line above the map. Every bar has its numbers
- * written beside it, so nothing is told by colour alone.
+ * "Yard at a glance" on a laptop: a bar per yard, then the key. The key is the status buttons with their counts (all the cars on the
+ * board, whatever is picked) and All cars; on a phone it is the strip under the map (All cars first), on an iPad a wrapped row.
  */
-function YardAtAGlance() {
-  const { state } = useApp()
-  // The status whose cars the pop-up lists (a tap on its legend entry or its part of the bar), or closed.
-  const [open, setOpen] = useState<ShownStatus | null>(null)
-  // The status the pop-up was closed from (not by opening a car): once it is closed, focus goes back to that legend entry.
-  const closedFrom = useRef<ShownStatus | null>(null)
-  useEffect(() => {
-    if (open !== null || !closedFrom.current) return
-    document.getElementById(`glance-${closedFrom.current}`)?.focus()
-    closedFrom.current = null
-  }, [open])
+function Glance({ only, onOnly }: { only: ShownStatus | null; onOnly: (s: ShownStatus | null) => void }) {
+  const { state, me } = useApp()
+  const wide = useMedia('(min-width: 640px)')
+  const mouse = useMedia('(pointer: fine)')
   const g = yardGlance(state.cars, state.tasks, state.yards, state.slots)
-  if (g.yards.length === 0 && g.cars === 0) return null
-  const cars = open ? (carGroups(state.cars, state.tasks, state.yards, 'status').find((x) => x.id === open)?.cars ?? []) : []
-  // Its cars all went away while it was open: close it rather than show an empty list (set during render, like Calendar's vanished job).
-  if (open && cars.length === 0) setOpen(null)
-  const n = (count: number) => `${count} ${count === 1 ? 'car' : 'cars'}`
+  const all = (
+    <button key="all" type="button" aria-pressed={only === null} aria-label={`All cars, ${n(state.cars.length)}`} onClick={() => onOnly(null)} className={keyButton(only === null)}>
+      <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
+        <CarIcon className="size-4 shrink-0" aria-hidden />
+        All cars
+      </span>
+      <span className="font-semibold tabular-nums">{state.cars.length}</span>
+    </button>
+  )
+  const keys = g.statuses.map((s) => (
+    <button key={s.status} type="button" aria-pressed={only === s.status} aria-label={`${STATUS_LABEL[s.status]}, ${n(s.count)}`} onClick={() => onOnly(only === s.status ? null : s.status)} className={keyButton(only === s.status)}>
+      <StatusTag status={s.status} />
+      <span className="font-semibold tabular-nums">{s.count}</span>
+    </button>
+  ))
   return (
-    <section aria-labelledby="glance-heading" className="space-y-3 rounded-md border border-line bg-surface p-4">
-      <h2 id="glance-heading" className="font-display text-lg font-bold">
+    <section aria-labelledby="glance-heading" className="min-w-0 space-y-3 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:rounded-md lg:border lg:border-line lg:bg-surface lg:p-4">
+      <h2 id="glance-heading" className="font-display text-lg font-bold max-lg:hidden">
         Yard at a glance
       </h2>
       {g.yards.length > 0 && (
-        <ul className="space-y-3">
+        <ul className="space-y-3 max-lg:hidden">
           {g.yards.map((y) => (
             <li key={y.id} className="space-y-1.5">
               <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                 <span className="font-semibold">{y.name}</span>
-                <span className="text-ink-muted">{y.total === 0 ? 'No bays yet' : `${y.used} of ${y.total} bays used, ${y.total - y.used} free`}</span>
+                <span className="text-ink-muted">{y.total === 0 ? 'No bays yet' : `${y.total - y.used} free of ${y.total}`}</span>
               </p>
               <span aria-hidden className="block h-2.5 overflow-hidden rounded-[2px] border border-line bg-surface-alt">
                 <span className="block h-full bg-ink" style={{ width: `${y.total ? (100 * y.used) / y.total : 0}%` }} />
@@ -134,80 +109,111 @@ function YardAtAGlance() {
           ))}
         </ul>
       )}
-      {g.cars > 0 && (
-        <div className="space-y-2">
-          <h3 className="text-sm font-semibold">
-            {g.cars} {g.cars === 1 ? 'car' : 'cars'} by status
-          </h3>
-          <StatusBar parts={g.statuses} onPick={setOpen} />
-          <ul aria-label="Cars by status" className="flex flex-wrap gap-x-1 gap-y-1">
-            {g.statuses.map((s) => (
-              <li key={s.status}>
-                <button
-                  type="button"
-                  id={`glance-${s.status}`}
-                  aria-label={`${STATUS_LABEL[s.status]}, ${n(s.count)}, show list`}
-                  onClick={() => setOpen(s.status)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-sm px-2 hover:bg-surface-alt"
-                >
-                  <StatusTag status={s.status} />
-                  <span className="text-sm font-semibold tabular-nums">{s.count}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          {g.away > 0 && <p className="text-sm text-ink-muted">{g.away} not in a yard</p>}
-        </div>
-      )}
-      {/* The cars with that status, the same rows (and order) as its list By status. A row opens the car on the map, so the pop-up
-          steps aside; closing it any other way puts focus back on the status's legend entry. */}
-      {open && (
-        <Drawer
-          look="popup"
-          labelledBy="status-cars-title"
-          onClose={() => {
-            closedFrom.current = open
-            setOpen(null)
-          }}
-        >
-          <h2 id="status-cars-title" className="pr-12 font-display text-lg font-bold">
-            {STATUS_LABEL[open]}, {n(cars.length)}
-          </h2>
-          <ul aria-label={`${STATUS_LABEL[open]} cars`} className="mt-3 divide-y divide-line rounded-md border border-line bg-surface">
-            {cars.map((c) => (
-              <CarRow key={c.rego} car={c} onOpen={() => setOpen(null)} />
-            ))}
-          </ul>
-        </Drawer>
+      {/* All cars is first only on a phone, where it is the way back from the strip's far end. */}
+      <div role="group" aria-label="Show cars by status" className="flex gap-2 overflow-x-auto sm:flex-wrap sm:overflow-visible lg:flex-col lg:gap-1.5">
+        {wide ? [...keys, all] : [all, ...keys]}
+      </div>
+      <p className="text-sm text-ink-muted">{mouse ? 'Click' : 'Tap'} a status to show those cars.</p>
+      {me && (
+        <p className="flex items-center gap-1.5 text-sm text-ink-muted">
+          <MapPin className="size-4 shrink-0 text-brand-text" aria-hidden />
+          Pin on a car: your job
+        </p>
       )}
     </section>
   )
 }
 
-/** The one place the car lists live: every car once, by status (Ready first) or by location (each yard, then Not in a yard). */
-function CarLists() {
-  const { state, me } = useApp()
-  const [sort, setSort] = useState<CarSort>(() => readSort(me?.id))
-  const choose = (next: CarSort) => {
-    setSort(next)
-    saveSort(me?.id, next)
-  }
-  const groups = carGroups(state.cars, state.tasks, state.yards, sort)
+/** A status button: a boxed chip on a phone, a full-width row on a laptop; the picked one has the teal line. */
+const keyButton = (picked: boolean) => `${segment(picked, true)} flex shrink-0 items-center gap-2 px-3 lg:w-full lg:justify-between`
+
+/** The search box under the map. Matches are listed under it (a pick opens that car, in its yard); the panels filter as you type. */
+function SearchBox({ query, onQuery, found }: { query: string; onQuery: (q: string) => void; found: boolean }) {
+  const { state } = useApp()
+  const id = useId()
+  const picks = findCars(state.cars, query, PICK_LIMIT)
   return (
-    <div className="space-y-4">
-      <YardAtAGlance />
-      <div role="group" aria-label="Sort the cars" className="grid grid-cols-2 overflow-hidden rounded-sm border border-line">
-        {(['status', 'location'] as const).map((s) => (
-          <button key={s} type="button" aria-pressed={sort === s} onClick={() => choose(s)} className={`${segment(sort === s)} px-3 text-sm`}>
-            {s === 'status' ? 'By status' : 'By location'}
+    <div className="space-y-2 lg:col-start-1 lg:row-start-2">
+      <div className="relative">
+        <label htmlFor={id} className="sr-only">
+          Find a car by rego or stock number
+        </label>
+        <Search className="pointer-events-none absolute top-3 left-3 size-5 text-ink-muted" aria-hidden />
+        <input id={id} type="search" value={query} autoComplete="off" placeholder="Rego or stock number" onChange={(e) => onQuery(e.target.value)} className="min-h-11 w-full pr-11 pl-10 [&::-webkit-search-cancel-button]:hidden" />
+        {query && (
+          <button type="button" aria-label="Clear the search" onClick={() => onQuery('')} className="absolute top-0 right-0 grid size-11 place-items-center text-ink-muted hover:text-ink">
+            <X className="size-5" aria-hidden />
           </button>
-        ))}
+        )}
       </div>
-      {groups.length === 0 && <p className="text-sm text-ink-muted">No cars yet.</p>}
-      {/* By location, each row shows its status; by status, the section already says it. */}
-      {groups.map((g) => (
-        <CarList key={g.id} id={`cars-${g.id}`} title={g.title} cars={g.cars} status={sort === 'location'} />
+      {isSearching(query) && found && (
+        <ul aria-label="Matching cars" className="divide-y divide-line rounded-md border border-line bg-surface">
+          {picks.map((c) => (
+            <CarLine key={c.rego} car={c} onOpen={() => onQuery('')} />
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+/** One location panel per yard, then Not in a yard: three across on a laptop, two on an iPad (Not in a yard full width), stacked and folded on a phone. */
+function Panels({ only, query, found }: { only: ShownStatus | null; query: string; found: boolean }) {
+  const { state } = useApp()
+  const laptop = useMedia('(min-width: 1024px)')
+  const wide = useMedia('(min-width: 640px)')
+  // Each panel's choice, kept as the ones that differ from how a panel starts: open on iPad and laptop, shut on a phone (open while a status or search is on, so its result shows).
+  const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set())
+  const startsOpen = wide || only !== null || isSearching(query)
+  const flip = (id: string) => setFlipped((f) => new Set(f.has(id) ? [...f].filter((x) => x !== id) : [...f, id]))
+  if (isSearching(query) && !found) {
+    return (
+      <p role="status" className="rounded-md border border-line bg-surface p-4 lg:col-span-2 lg:row-start-3">
+        No car matches <b>{query.trim()}</b>.
+      </p>
+    )
+  }
+  return (
+    <div className="grid items-start gap-3 sm:grid-cols-2 lg:col-span-2 lg:row-start-3 lg:grid-cols-3">
+      {locationPanels(state.cars, state.tasks, state.yards, state.slots, only, query).map((p) => (
+        <PanelBox key={p.id} p={p} laptop={laptop} open={laptop || startsOpen !== flipped.has(p.id)} onToggle={() => flip(p.id)} filtered={only !== null || isSearching(query)} />
       ))}
     </div>
+  )
+}
+
+function PanelBox({ p, laptop, open, onToggle, filtered }: { p: Panel; laptop: boolean; open: boolean; onToggle: () => void; filtered: boolean }) {
+  const id = useId()
+  const away = p.id === 'none'
+  const empty = !p.hasBays ? 'No bays yet. Add bays in Edit layout.' : filtered ? 'None.' : away ? 'No cars outside a yard.' : 'No cars.'
+  return (
+    <section aria-labelledby={`${id}-h`} className={`min-w-0 rounded-md border border-line bg-surface ${away ? 'sm:col-span-2 lg:col-span-1' : ''}`}>
+      <h2 id={`${id}-h`} className="font-display text-base font-bold">
+        {laptop ? (
+          <span className="block px-3 py-3">
+            {p.title}, {n(p.cars.length)}
+          </span>
+        ) : (
+          <button type="button" aria-expanded={open} aria-controls={`${id}-rows`} onClick={onToggle} className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left">
+            <span className="min-w-0 flex-1">{p.free === null ? p.title : `${p.title}, ${p.free} free`}</span>{' '}
+            <span className="text-sm font-normal text-ink-muted">{n(p.cars.length)}</span>
+            <ChevronDown className={`size-5 shrink-0 text-ink-muted ${open ? 'rotate-180' : ''}`} aria-hidden />
+          </button>
+        )}
+      </h2>
+      {open && (
+        <div id={`${id}-rows`} className="border-t border-line">
+          {p.cars.length === 0 ? (
+            <p className="px-3 py-3 text-sm text-ink-muted">{empty}</p>
+          ) : (
+            <ul className="divide-y divide-line">
+              {p.cars.map((c) => (
+                <CarLine key={c.rego} car={c} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
   )
 }
