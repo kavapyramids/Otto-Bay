@@ -172,8 +172,17 @@ export function useHoldDrag<G, E>(rules: HoldRules<G, E>, pan?: RefObject<((dfx:
     const el = wrap.current
     if (!el) return
     const hold = (e: TouchEvent) => press.current?.live && e.cancelable && e.preventDefault()
+    // Let go off the map before the lift: the map never hears that, so the hold would lift it with nothing pressed.
+    const release = (e: globalThis.PointerEvent) => {
+      const p = press.current
+      if (p && !p.live && p.pointerId === e.pointerId) stop()
+    }
     el.addEventListener('touchmove', hold, { passive: false })
-    return () => el.removeEventListener('touchmove', hold)
+    window.addEventListener('pointerup', release)
+    return () => {
+      el.removeEventListener('touchmove', hold)
+      window.removeEventListener('pointerup', release)
+    }
   }, [])
 
   const lift = (p: Press<G, E>) => {

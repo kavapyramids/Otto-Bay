@@ -36,6 +36,19 @@ describe('a mouse press that never heard its pointerup (Phase 28)', () => {
     expect(screen.getByRole('status').textContent).toBe('dragging')
   })
 
+  it('let go off the map before the hold is over: nothing lifts (Phase 37)', () => {
+    vi.useFakeTimers()
+    try {
+      render(<Harness onDrop={vi.fn()} />)
+      fireEvent.pointerDown(screen.getByText('grab'), { pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 10 })
+      fireEvent.pointerUp(document.body, { pointerId: 1, pointerType: 'touch' })
+      act(() => void vi.advanceTimersByTime(1000))
+      expect(screen.getByRole('status').textContent).toBe('idle')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('marks the wrapper with data-held from the lift to the drop (the end-to-end drags wait on it)', () => {
     const { container } = render(<Harness onDrop={vi.fn()} />)
     const grab = screen.getByText('grab')

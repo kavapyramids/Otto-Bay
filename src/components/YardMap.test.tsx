@@ -492,6 +492,15 @@ describe('moving a car on the map (Phase 37)', () => {
     expect(yard.moves).toHaveLength(0)
   })
 
+  it('closing the question while the move is saving does not say it was not moved', async () => {
+    await startMove('rosie', { moveCar: () => new Promise(() => {}) })
+    await userEvent.click(screen.getByRole('button', { name: 'Moorhouse, middle row 2, bay 1, free' }))
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Move' }))
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(screen.queryByText('GBA202 was not moved.')).toBeNull()
+  })
+
   it('a refused move keeps asking for a bay, with focus on the banner', async () => {
     await startMove('eyad', { moveCar: async () => Promise.reject(new Error('GBA202 has moved since. Look again.')) })
     await userEvent.click(screen.getByRole('button', { name: 'Moorhouse, middle row 2, bay 1, free' }))

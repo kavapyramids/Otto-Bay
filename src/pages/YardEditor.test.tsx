@@ -16,11 +16,15 @@ beforeEach(() => {
 })
 
 const save = vi.fn()
+/** Another device saves: the screen reloads with the state this returns. Set by setup. */
+let elsewhere: (next: (s: AppState) => AppState) => void
 
 async function setup(who: string, at = '/yards/edit?yard=moorhouse', reload?: (saved: YardLayout, state: AppState) => AppState) {
   save.mockReset()
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
-  const store = { load: async () => state, subscribe: () => () => {}, saveYardLayout: async (id: string, layout: YardLayout) => (save(id, layout), reload ? reload(layout, state) : state) } as unknown as DataStore
+  let changed = () => {}
+  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  const store = { load: async () => state, subscribe: (cb: () => void) => ((changed = cb), () => {}), saveYardLayout: async (id: string, layout: YardLayout) => (save(id, layout), reload ? reload(layout, state) : state) } as unknown as DataStore
+  elsewhere = (next) => ((state = next(state)), changed())
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store, auth }
   const router = createMemoryRouter(
@@ -283,6 +287,41 @@ describe('YardEditor (Phase 25)', () => {
     await user.click(screen.getByRole('link', { name: 'Close' }))
     expect(await screen.findByText('The map tab')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/yards')
+  })
+
+  describe('someone else saves the yard while it is open here (Phase 37)', () => {
+    const WARNING = /^Someone else saved this yard/
+    const theirBlock = (s: AppState): AppState => ({ ...s, blocks: [{ id: 'b1', yardId: 'moorhouse', kind: 'building', name: 'Workshop', x: 0, y: 400, w: 80, h: 40 }] })
+    const saveButton = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+
+    it('an untouched editor takes their layout: nothing to save, no warning, and a later save keeps their block', async () => {
+      const user = userEvent.setup()
+      await setup('tracy')
+      elsewhere(theirBlock)
+      expect(await screen.findByRole('button', { name: /^Workshop/ })).toBeTruthy()
+      expect(saveButton().disabled).toBe(true)
+      expect(screen.queryByText(WARNING)).toBeNull()
+      await user.click(middle())
+      await moreRows(user)
+      await user.click(saveButton())
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect((save.mock.calls[0][1] as YardLayout).blocks.map((b) => b.name)).toEqual(['Workshop'])
+    })
+
+    it('an edited one keeps the edit and warns; undoing the edit takes their layout', async () => {
+      const user = userEvent.setup()
+      await setup('tracy')
+      await user.click(middle())
+      await moreRows(user)
+      elsewhere(theirBlock)
+      expect(await screen.findByText(WARNING)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /^Workshop/ })).toBeNull()
+      expect(saveButton().disabled).toBe(false)
+      await user.click(screen.getByRole('button', { name: 'Undo' }))
+      expect(await screen.findByRole('button', { name: /^Workshop/ })).toBeTruthy()
+      expect(screen.queryByText(WARNING)).toBeNull()
+      expect(saveButton().disabled).toBe(true)
+    })
   })
 
   it('the yard chip name holds its visible words', async () => {

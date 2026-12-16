@@ -74,7 +74,8 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const { state, act, busy } = useApp()
   const me = useMe()
   const navigate = useNavigate()
-  // ponytail: the draft is taken once; a save from another device while editing is overwritten by this one.
+  // ponytail: a save from another device while editing is warned about (stale, below), not merged. Two saves in the same moment still
+  // go to the last one; closing that needs a version check in save_yard_layout.
   // Settled (Phase 28): stored exactly where the map draws it, so the editor can draw it as stored and a drop stays where it lands.
   const [draft, setDraft] = useState<YardLayout>(() => settle(layoutOf(state, yardId)))
   const [past, setPast] = useState<YardLayout[]>([])
@@ -102,6 +103,8 @@ function LayoutEditor({ yardId }: { yardId: string }) {
 
   // Compared settled too, so opening the editor on a yard with wide gaps is not an unsaved change.
   const saved = useMemo(() => settle(layoutOf({ yards: state.yards, sections: state.sections, slots: state.slots, blocks: state.blocks }, yardId)), [state.yards, state.sections, state.slots, state.blocks, yardId])
+  // The saved layout this draft started from; null straight after our own save, which makes the one saved now the start.
+  const [base, setBase] = useState<YardLayout | null>(saved)
   const problem = layoutProblem(draft, state.cars)
   const changed = !sameLayout(draft, saved)
   const section = draft.sections.find((s) => s.id === selected) ?? null
@@ -188,8 +191,10 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     const settled = settle(draft)
     setDraft(settled)
     setFitTo(null)
-    if (await act((store) => store.saveYardLayout(me.id, settled))) setNotice({ text: 'Saved. The map is updated for everyone.' })
-    else setDraft(before)
+    if (await act((store) => store.saveYardLayout(me.id, settled))) {
+      setBase(null)
+      setNotice({ text: 'Saved. The map is updated for everyone.' })
+    } else setDraft(before)
   }
   /** A move or a resize: kept (one undo step) and said, or refused in the notice with the section or block left where it was. */
   const keep = (edit: Edit | null, id: string) => {
@@ -211,6 +216,20 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     },
     pan,
   )
+  // Someone else saved this yard while it was open here. An untouched draft takes theirs (never mid-drag: the drop is worked out from the
+  // draft it began on); a changed one is kept, with a warning that Save would replace theirs.
+  const moved = base !== null && !busy && !sameLayout(saved, base)
+  const untouched = moved && (sameLayout(draft, base) || sameLayout(draft, saved))
+  const stale = moved && !untouched
+  if (base === null) setBase(saved)
+  else if (untouched && !drag) {
+    setBase(saved)
+    setDraft(saved)
+    setPast([])
+    setFitTo(null)
+    setNotice(null)
+    if ((selected && !thingIn(saved, selected)) || (pickedBay && !saved.slots.some((b) => b.code === pickedBay))) pick(null)
+  }
   useEffect(() => {
     if (!focusBlock.current) return
     wrap.current?.querySelector<SVGGElement>(`[data-block="${focusBlock.current}"]`)?.focus({ preventScroll: true })
@@ -323,22 +342,29 @@ function LayoutEditor({ yardId }: { yardId: string }) {
               </p>
             </div>
           )}
-          {!readout && (problem || notice) && (
-            <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
-              <p
-                role={problem ? 'alert' : 'status'}
-                className={`pointer-events-auto max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold ${problem && !notice ? 'border-alert text-alert' : 'border-line'}`}
-              >
-                {notice?.text ?? problem}
-                {notice?.rego && (
-                  <>
-                    {' '}
-                    <Link to={`/yards?yard=${encodeURIComponent(yardId)}&car=${encodeURIComponent(notice.rego)}`} className="underline">
-                      Open {notice.rego}
-                    </Link>
-                  </>
-                )}
-              </p>
+          {!readout && (stale || problem || notice) && (
+            <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-center gap-2">
+              {stale && (
+                <p role="alert" className="pointer-events-auto max-w-lg rounded-md border border-alert bg-surface px-3 py-2 font-semibold text-alert">
+                  Someone else saved this yard while you were editing. Save replaces their changes. To keep theirs, close without saving.
+                </p>
+              )}
+              {(problem || notice) && (
+                <p
+                  role={problem ? 'alert' : 'status'}
+                  className={`pointer-events-auto max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold ${problem && !notice ? 'border-alert text-alert' : 'border-line'}`}
+                >
+                  {notice?.text ?? problem}
+                  {notice?.rego && (
+                    <>
+                      {' '}
+                      <Link to={`/yards?yard=${encodeURIComponent(yardId)}&car=${encodeURIComponent(notice.rego)}`} className="underline">
+                        Open {notice.rego}
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
             </div>
           )}
         </div>

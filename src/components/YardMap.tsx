@@ -57,7 +57,7 @@ interface YardMapProps {
  * either yard (?move=REGO, so the yard tabs keep it and any other link ends it); or press, hold and drag it to a bay in this yard.
  */
 export default function YardMap({ only = null, marked, children }: YardMapProps) {
-  const { state, me, act, error, clearError } = useApp()
+  const { state, me, act, busy, error, clearError } = useApp()
   const [params, setParams] = useSearchParams()
   const ref = useRef<HTMLElement>(null)
   const focusRego = params.get('car')
@@ -127,7 +127,8 @@ export default function YardMap({ only = null, marked, children }: YardMapProps)
   const cancelAsk = () => {
     if (!asking) return
     focusNext.current = moving ? asking.to.code : (asking.car.slot ?? '')
-    setSaid(`${carLabel(asking.car)} was not moved.`)
+    // Closed while the move is saving: it still goes through, and confirmMove says so.
+    if (!busy) setSaid(`${carLabel(asking.car)} was not moved.`)
     setAsking(null)
   }
   async function confirmMove() {
