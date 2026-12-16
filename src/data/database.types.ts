@@ -562,12 +562,12 @@ isOneToOne: false
                            },
 "car_panel_latest":
 { Args: Record<PropertyKey, never>; Returns: {
-              "at": string | null,"author_name": string | null,"body": string | null,"job_type": Database["public"]['Enums']["task_type"] | null,"photo_bucket": string | null,"photo_count": number,"photo_path": string | null,"rego": string,"source": string | null
+              "at": string,"author_name": string,"body": string,"job_type": Database["public"]['Enums']["task_type"],"photo_bucket": string,"photo_count": number,"photo_path": string,"rego": string,"source": string
             }[]
                            },
 "car_panel_notes":
 { Args: { "p_rego": string }; Returns: {
-              "at": string,"author_name": string,"body": string | null,"id": string,"job_id": string | null,"job_type": Database["public"]['Enums']["task_type"] | null,"mine": boolean,"photo_added_by": (string)[],"photo_paths": (string)[],"source": string
+              "at": string,"author_name": string,"body": string,"id": string,"job_id": string,"job_type": Database["public"]['Enums']["task_type"],"mine": boolean,"photo_added_by": (string)[],"photo_paths": (string)[],"source": string
             }[]
                            },
 "claim_reminders":
@@ -626,20 +626,20 @@ isOneToOne: false
                            } |
 { Args: { "p_back_slot": string,"p_flagged": boolean,"p_fuel": string,"p_note": string,"p_slot": string,"p_task": string }; Returns: undefined
                            },
+"hand_over":
+{ Args: { "p_note": string,"p_task": string,"p_to": string }; Returns: undefined
+                           },
 "issue_temp_password":
 { Args: { "p_email": string,"p_email_hash": string,"p_reissue": boolean,"p_secret": string,"p_staff": string }; Returns: string
                            },
 "make_temp_password":
 { Args: { "p_email_hash": string,"p_kind": string,"p_secret": string,"p_staff": string }; Returns: string
                            },
-"mark_feedback_seen":
-{ Args: Record<PropertyKey, never>; Returns: undefined
-                           },
-"hand_over":
-{ Args: { "p_note": string,"p_task": string,"p_to": string }; Returns: undefined
-                           },
 "mark_already_groomed":
 { Args: { "p_rego": string }; Returns: undefined
+                           },
+"mark_feedback_seen":
+{ Args: Record<PropertyKey, never>; Returns: undefined
                            },
 "mark_picked_up":
 { Args: { "p_rego": string }; Returns: undefined
@@ -724,11 +724,11 @@ isOneToOne: false
 "save_car":
 { Args: { "p_body_type"?: string,"p_colour": string,"p_is_new"?: boolean,"p_make": string,"p_note"?: string,"p_rego": string,"p_slot"?: string,"p_yard"?: string }; Returns: undefined
                            },
-"save_push_subscription":
-{ Args: { "p_auth": string,"p_device"?: string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
-                           },
 "save_car_details":
 { Args: { "p_body_type": string,"p_colour": string,"p_key": string,"p_make": string,"p_new_or_used": string,"p_registered": boolean,"p_rego": string,"p_stock_no": string }; Returns: undefined
+                           },
+"save_push_subscription":
+{ Args: { "p_auth": string,"p_device"?: string,"p_endpoint": string,"p_p256dh": string }; Returns: undefined
                            },
 "save_yard_layout":
 { Args: { "p_name": string,"p_sections": Json,"p_slots": Json,"p_yard": string }; Returns: undefined
