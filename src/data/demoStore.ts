@@ -109,7 +109,7 @@ interface StoredCarNote {
 type StorageLike = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
 
 function seedState(now: Date): Omit<AppState, 'photos'> {
-  return { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: [...CARS, ...STOCK_CARS], goneCars: [], colours: COLOURS, tasks: [...olderHistory(now), ...sampleTasks(now)], log: sampleLog(now) }
+  return { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: [...CARS, ...STOCK_CARS], blocks: [], goneCars: [], colours: COLOURS, tasks: [...olderHistory(now), ...sampleTasks(now)], log: sampleLog(now) }
 }
 
 /**
@@ -172,10 +172,11 @@ export function createDemoStore(
       try {
         const state = JSON.parse(raw) as AppState
         // Demo data saved before Phase 14 has no booked day: a missing one reads as null (ready now). Before Phase 36
-        // groomers were in the Groomers team, which is gone: they have no department, as the migration leaves them.
+        // groomers were in the Groomers team, which is gone: they have no department, as the migration leaves them. Before Phase 37
+        // there were no blocks.
         if (Array.isArray(state.tasks) && Array.isArray(state.staff)) {
           const staff = state.staff.map((s) => (s.team === 'groomers' ? { ...s, team: null } : s))
-          return withAdminOnlyIfAsked(normaliseCars({ ...state, staff, tasks: state.tasks.map((t) => ({ ...t, scheduledFor: t.scheduledFor ?? null })), photos }))
+          return withAdminOnlyIfAsked(normaliseCars({ ...state, blocks: state.blocks ?? [], staff, tasks: state.tasks.map((t) => ({ ...t, scheduledFor: t.scheduledFor ?? null })), photos }))
         }
       } catch {
         // Deliberate: unreadable demo data falls back to the seed, the same as pressing reset.
@@ -601,12 +602,13 @@ export function createDemoStore(
       return write(withLog(next, staffId, 'car_saved', { rego: k.key, at }))
     },
 
-    async editCar(staffId, key, draft) {
+    async editCar(staffId, key, given) {
       const state = read()
       const me = actor(state, staffId)
       allow(can(me, 'editCars'))
-      blankMake(draft)
+      blankMake(given)
       const car = boardCar(state, key)
+      const draft = given.samePlace ? { ...given, yardId: car.yardId, slot: car.slot } : given
       const registering = car.registered === false && draft.registered
       let k: ReturnType<typeof carKey>
       if (car.registered !== false) {
@@ -653,6 +655,20 @@ export function createDemoStore(
         next = withLog(next, staffId, moved ? 'car_moved' : 'car_saved', { rego: k.key, note, at })
       }
       return write(next)
+    },
+
+    async moveCar(staffId, rego, from, to) {
+      const state = read()
+      allow(can(actor(state, staffId), 'editCars'))
+      const car = boardCar(state, rego)
+      if (car.yardId !== from.yardId || car.slot !== from.slot) throw new Error(`${carLabel(car)} has moved since. Look again.`)
+      if (car.yardId === to.yardId && car.slot === to.slot) return state
+      const at = now().toISOString()
+      const moved: Car = { ...car, yardId: to.yardId, slot: to.slot, changedAt: at, awayNote: to.yardId ? null : (car.awayNote ?? null) }
+      checkParking(state, moved)
+      const cars = state.cars.map((c) => (c === car ? moved : c))
+      const note = to.yardId ? carPlace(moved, state.yards, state.slots).slice(0, 200) : null
+      return write(withLog({ ...state, cars }, staffId, to.yardId ? 'car_moved' : 'car_saved', { rego: car.rego, note, at }))
     },
 
     async setCarFlag(staffId, rego, flag, on) {
@@ -739,6 +755,8 @@ export function createDemoStore(
       if (!state.yards.some((y) => y.id === layout.yardId)) throw new Error(`Unknown yard: ${layout.yardId}`)
       const problem = layoutProblem(layout, state.cars)
       if (problem) throw new Error(problem)
+      // An id another yard's block has is refused, as the database does.
+      if (state.blocks.some((b) => b.yardId !== layout.yardId && layout.blocks.some((n) => n.id === b.id))) throw new Error('That layout is not valid.')
       const others = <T extends { yardId: string }>(rows: T[]) => rows.filter((r) => r.yardId !== layout.yardId)
       // Every row is stamped with this yard, so a layout can never write into another yard.
       const next: AppState = {
@@ -749,6 +767,10 @@ export function createDemoStore(
         slots: [...others(state.slots), ...layout.slots.map(({ name, ...s }) => {
           const clean = cleanBayName(name)
           return { ...s, yardId: layout.yardId, ...(clean ? { name: clean } : {}) }
+        })],
+        blocks: [...others(state.blocks), ...layout.blocks.map(({ name, ...b }) => {
+          const clean = cleanBayName(name)
+          return { ...b, yardId: layout.yardId, ...(clean ? { name: clean } : {}) }
         })],
       }
       // Every save is logged, as save_yard_layout does; one that changed something keeps the yard before and after.

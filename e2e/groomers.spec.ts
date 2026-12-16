@@ -24,7 +24,7 @@ test('a job for Any groomer is taken with I\'m on it, finished, and the office s
 
   await signInAs(page, 'Charlie')
   await expect(card(page, 'Groom car GBX100')).toBeVisible()
-  await page.getByRole('button', { name: "I'm on it" }).click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
 
   await signInAs(page, 'Rosie')
   const charlie = await lane(page, 'Charlie')
@@ -69,7 +69,7 @@ test('the For picker puts a job in that groomer\'s Up next, and editing For move
 test('a manager hides a groomer on the Staff page: refused mid-job, then their queued jobs move to Any groomer', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Charlie')
-  await page.getByRole('button', { name: "I'm on it" }).click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
 
   await signInAs(page, 'Tracy')
   await expect(await lane(page, 'Charlie')).toContainText('Busy')
@@ -103,7 +103,7 @@ test('a manager hides a groomer on the Staff page: refused mid-job, then their q
 test('a manager puts an in-progress job back in the queue, then gives it to another groomer', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
-  await page.getByRole('button', { name: "I'm on it" }).click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
 
   await signInAs(page, 'Tracy')
   const job = (name = 'Groom car GBC838') => board(page).getByRole('article', { name })
@@ -116,7 +116,7 @@ test('a manager puts an in-progress job back in the queue, then gives it to anot
   await expect(job().getByRole('button', { name: 'Put back in queue' })).toHaveCount(0)
 
   await signInAs(page, 'Eyad')
-  await page.getByRole('button', { name: 'Start' }).click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Start' }).click()
   await signInAs(page, 'Tracy')
   await board(page).getByLabel('Give Groom car GBC838 to another groomer').selectOption({ label: 'Charlie' })
   await job().getByRole('button', { name: 'Give to Charlie' }).click()

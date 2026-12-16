@@ -86,6 +86,7 @@ function BayPicker({ place, own, onlyYard, onChoose, onClose }: { place: Place |
   const yard = state.yards.find((y) => y.id === yardId)
   const slots = useMemo(() => state.slots.filter((s) => s.yardId === yardId), [state.slots, yardId])
   const sections = useMemo(() => state.sections.filter((s) => s.yardId === yardId), [state.sections, yardId])
+  const blocks = useMemo(() => state.blocks.filter((b) => b.yardId === yardId), [state.blocks, yardId])
   const choose = useMemo(() => ({ yard: yard?.name ?? yardId, own }), [yard, yardId, own])
   const freeFor = (yId: string) => state.slots.filter((s) => s.yardId === yId && !state.cars.some((c) => c.rego !== own && c.yardId === yId && c.slot === s.code))
 
@@ -112,6 +113,7 @@ function BayPicker({ place, own, onlyYard, onChoose, onClose }: { place: Place |
             key={yardId}
             slots={slots}
             sections={sections}
+            blocks={blocks}
             cars={state.cars}
             tasks={state.tasks}
             label={`${choose.yard} yard map, choose a bay`}

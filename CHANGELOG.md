@@ -9,8 +9,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Phase 36: Jobs and departments (built 16 Dec 2026, not live)
-- **Not live yet.** Four migrations (`20261223000000_jobs_enum.sql`, `20261223000100_jobs.sql`, `20261223000200_departments.sql`, `20261223000300_job_history.sql`), redeploys of `send-alerts` and `manage-staff`, and a production deploy are still to do, after Phase 35, in the order in `docs/handoffs/phase-36.md`.
+### Phase 37: Map (built 16 Dec 2026, not live)
+- **Not live yet.** Two migrations (`20261224000000_move_car.sql`, then `20261224000100_yard_blocks.sql`) go on before the app is deployed: the new app will not load without the blocks table. No Edge Function changes. Steps and rollback are in `docs/handoffs/phase-37.md`; the app can be rolled back on its own.
+- **Map page:** Yard at a glance has the status buttons (with counts, and All cars); picking one shows only those cars in the panels and fades the others on the map. Search under the map filters the panels as you type, rings matches on the map, and picking one jumps to that car. One panel per yard, then Not in a yard (three across on a laptop, folded on a phone), each line a plate, a status icon, the make and model, and the bay. The status bar and key under the map and the By status / By location sort are gone.
+- **Move a car:** Move in the car's pop-up, then a free bay, or press, hold and drag the car. Both ask "Move GBA202 from M1-2 to R1-4?" before anything is saved. A taken bay refuses and the car goes back. The new `move_car` refuses if the car has moved since the screen was drawn, changes only the car's place, and logs one "car moved".
+- **Car form keeps the bay:** saving a car's details leaves its bay as it is now unless the person changed it, so a move made while the form was open is not undone (a move landing in the last fraction of a second before the save still is; closing that needs a later migration).
+- **Start on every waiting job:** with nothing in progress, a groomer can start any job under Up next, not only the top one.
+- **Blocks:** Road, Footpath, Building and Fence in the yard editor, each a box you place, move and stretch, with an optional name of up to 20 characters, drawn under the bays on the Map. New table `yard_blocks` and a 5-argument `save_yard_layout`; the old 4-argument one still works and leaves blocks alone.
+- **Edit layout:** if someone else saves the same yard while it is open, an untouched editor takes their layout and an edited one warns before Save replaces it.
+- **Zoom buttons on a phone** sit in a row under the Map, so they cover no bay.
+- **Sample data (local and test copies only):** 20 cars across both yards, mixed makes, nearly every status.
+- **Tests:** drag tests wait on a `data-held` marker, not on fixed sleeps. Full test results are in `docs/handoffs/phase-37.md`.
+- **Not tried yet:** moves and blocks against a real database through the app, on a real phone, or with a screen reader.
+
+### Phase 36: Jobs and departments (live 16 Dec 2026)
+- **Live (16 Dec 2026):** merged as PR #59 (`96e151a`). Four migrations (`20261223000000_jobs_enum.sql`, `20261223000100_jobs.sql`, `20261223000200_departments.sql`, `20261223000300_job_history.sql`), redeploys of `send-alerts` and `manage-staff`, and a production deploy, after Phase 35, in the order in `docs/handoffs/phase-36.md`. Putting each groomer in a department on the Staff page is a step after release.
 - **New job types:** Fill tank (Half or Full), Move car (to a yard, the driver picks the bay on Finish, or to another place, with an optional car to bring back), and Service (one required "Job details" box). Customer pickup prep and the three old move types can't be sent any more; their old jobs keep their names.
 - **Car status follows the jobs:** nobody sets Needs groom or Ready by hand. A new status, Needs service. Being groomed, Being serviced, Being filled and On the move show while a job is in progress. A cancelled Groom or Service job puts the status back.
 - **Mechanics:** a new role, Mechanic, at a groomer's level, always in the Service department (which now holds only mechanics and its department manager). Mechanics have My jobs, Map, Cars and Calendar and the status dots. Service jobs go to Any mechanic or a named mechanic, Groom jobs to groomers, Move car, Fill tank and Other to either side. Everyone in Service who isn't its department manager becomes a mechanic. The Office board has mechanic lanes, Any mechanic and "Cars that need service".
@@ -19,7 +32,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Database review fixes:** cancelling jobs in any order gives the same status, jobs from before the release included; no car with an open job can be removed; one lock order for jobs and cars; text-direction marks are stripped from job text and alert titles.
 
 ### Phase 35: Cars (live 16 Dec 2026)
-- **Not live yet.** Three migrations (`20261222000000_cars_enum.sql`, `20261222000100_cars.sql`, `20261222000200_remove_car_flags.sql`), a `send-alerts` redeploy and a production deploy are still to do, in the order in `docs/handoffs/phase-35.md`.
+- **Live (16 Dec 2026):** merged as PR #58 (`d233fd3`). Three migrations (`20261222000000_cars_enum.sql`, `20261222000100_cars.sql`, `20261222000200_remove_car_flags.sql`), a `send-alerts` redeploy and a production deploy, in the order in `docs/handoffs/phase-35.md`.
 - **Cars page:** a new Cars tab for everyone (Office, My jobs, Map, Cars, Calendar, Reports, Staff; a groomer has My jobs, Map, Cars, Calendar, and `/office` sends a groomer to My jobs). Every car on a yard or not in one, plus cars picked up in the last 30 days, with a search box, sortable headings, and columns each person chooses (kept on their account). A row opens the car on the Map, or its History once picked up. Add a car opens the car form in a panel.
 - **Car form:** one form for Add a car and Edit details: New or Used, Registered (off for a stock number), colour (type to filter, add a new one), make and model, body type, where, first note, and Set status (when adding). Sold and Unavailable are switches, set only by sales and the manager roles. A stock car is registered later by typing its rego.
 - **Car pop-up on the Map:** Sold and Unavailable tags beside the status, a Needs groom / Ready pair, Edit details, Notes, History, and Picked up on a sold car (Remove car on an unsold one). On a phone the pop-up and the form sit centred between the header and the tab bar.

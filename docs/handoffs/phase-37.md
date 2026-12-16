@@ -1,6 +1,6 @@
 # Phase 37: Map
 
-Handoff for a new session. Written 16 Dec 2026 at the end of the session that built Phases 33 to 36. Nothing in Phase 37 is built yet. The owner approved the mock-up with one change (section 0, item 11).
+Handoff for a new session. Written 16 Dec 2026 at the end of the session that built Phases 33 to 36. Built since: see "Phase 37 done" at the bottom, which wins over the plan above it. The owner approved the mock-up with one change (section 0, item 11).
 
 Read first, in this order: `CLAUDE.md`, this file, `docs/handoffs/session-notes.md`, `docs/handoffs/phase-36.md` (what the Map and car pop-up look like now). The approved mock-up is `docs/handoffs/mockups/phase-37.html` (open it in a browser; it has a state switcher per section and a light/dark toggle). The same page is the owner's private artifact "Ottobay designs: Phase 37 Map".
 
@@ -107,3 +107,75 @@ Left out: free gaps; swapping two cars; undo after a move; multi-car moves; rota
 
 ## 6. Not determinable from the repo
 The owner's paper sketch; whether the car-drawing touch-up was ever done; phone versus iPad use on the Map; "Click" versus "Tap" in the one line on touch screens.
+
+## Phase 37 done (built 16 Dec 2026; not merged, not live)
+
+Built on branch `phase-37`. **Not merged and not live.** Nothing has been applied to live. Pictures are in `docs/handoffs/screens/phase-37/` (Map at 1280, 820 and 375; light and dark; status, search, moving a car, and the blocks in the editor and on the Map). Mock-ups: `docs/handoffs/mockups/phase-37.html` (approved) and `phase-37-panels.html` (the panels as Karlos's item 11 asked).
+
+**Test results** (dev server, `6ebff8a`, the last code change; docs only after it): typecheck and build pass; lint 0 errors, 7 warnings; unit 1988 of 1988; end-to-end 366 passed, 82 skipped, 0 failed. Database tests (pgTAP) 4131 checks in 25 files, 0 failing, at `3dd6c6a` (no migration changed after it). Map drag tests also passed 330 of 330 with the CPU slowed 6 times.
+
+### What was built
+
+- **Map page** (`src/pages/Yards.tsx`, `src/domain/mapPanels.ts`): yard tabs and the map; Yard at a glance beside it on a laptop, with the status buttons (the old key, with counts, plus All cars); a search under the map; one location panel per yard, then Not in a yard. Picking a status shows only those cars in the panels and fades the others on the map. Search filters the panels as you type, rings its matches on the map, and picking a match jumps to that car and opens it. Panel lines are sorted by bay and read: plate, status icon (named by the status word), make and model, bay. On a laptop the panels sit three across with their cars counted ("Moorhouse, 12 cars"); on a phone they are stacked and folded with the free bays in the heading ("Moorhouse, 10 free"). The old status bar under the map, the key under the map and the By status / By location sort are gone.
+- **Moving a car, two ways** (`src/components/MoveCar.tsx`, `useHoldDrag.ts`, `YardMap.tsx`): Move in the car's pop-up, then a free bay, then Move in a question; or press, hold (400 ms) and drag the car. Both end in the same question, "Move GBA202 from M1-2 to R1-4?" (it names both yards when they differ), and both call the new `moveCar` in each store and `public.move_car` in the database. A taken bay refuses and the car goes back; there is no swapping. Another yard or out of a yard is done with Move, by switching the yard tab and tapping a bay; a drag stays inside the yard on screen.
+- **`move_car`** (`20261224000000_move_car.sql`): anyone signed in, mechanics included. It locks the car and refuses if the car is not where the screen said ("GBA202 has moved since. Look again.", or "has been picked up"), if the bay is taken ("Slot % was just taken. Pick another bay.") or has gone from the map. It writes only the yard, bay and changed time, never status, flags or jobs, and logs one "car moved" row (a "car saved" row when the car leaves a yard, as `edit_car` does). A move to where the car already is writes and logs nothing.
+- **A car's form keeps its current bay** unless the person changed it (`samePlace` in `CarForm.tsx`; the Supabase store reads the bay just before `edit_car`), so saving a car's details no longer undoes a move made since the form opened.
+- **Start on every waiting job** (`GroomerDashboard.tsx`): with nothing in progress, every Up next card has Start (or I'm on it for an Any groomer job), so a groomer can pick the job to do first. With a job in progress nothing changes.
+- **Blocks** (`20261224000100_yard_blocks.sql`, `src/domain/blocks.ts`, `BlockArt.tsx`, `BlockControls.tsx`, `YardEditor.tsx`): Road, Footpath, Building and Fence, each a box you place, move and stretch (a fence is a thin box; nothing turns). Any block can have a name of up to 20 characters. The editor has an Add palette on the left (a row along the bottom on a phone); selecting a block opens its Name, Width and Height and Remove block. On the Map they are drawn under the bays, each kind by its own shape and pattern (a dashed centre line, paving, a roof, posts), in both lot themes. Sections may sit on top of blocks.
+- **Sample data** (local stack and test copies only): 20 cars across both yards (the 11 from before unchanged, 9 added: every status, mixed makes, free bays left, two in no yard with an away note) and three more jobs in progress, so Being serviced, Being filled and On the move show. Being groomed does not until someone starts a Groom job: Eyad and Charlie are kept free, because many tests start jobs as them. The demo store has the same 20 plus its 2 stock cars.
+- **Drag tests made reliable:** the map's box carries `data-held` while something is lifted, and `dragOnMap` in `e2e/helpers.ts` waits on it and on end states, not on fixed sleeps. `e2e/map-sort.spec.ts` is gone; new specs are `map-panels`, `move-car` and `yard-blocks`; new pgTAP files are `move_car.test.sql` and `yard_blocks.test.sql`.
+
+- **Someone else's layout save is no longer silently replaced** (`YardEditor.tsx`): an editor nobody has touched takes the newer layout by itself; one with changes keeps them and says "Someone else saved this yard while you were editing. Save replaces their changes. To keep theirs, close without saving."
+- **Zoom buttons on a phone** sit in a row under the Map, clear of every bay, as the bay picker already had them.
+
+### The database
+
+- `public.yard_blocks` (id, yard, kind, name, x, y, w, h): staff can read it, nobody writes it except through `save_yard_layout`. A block is at least 4 by 4 and inside the same -10000 to 10000 square as sections.
+- A new 5-argument `save_yard_layout(..., p_blocks)` saves the yard through the old 4-argument one, then replaces the yard's blocks. At most 200 blocks; a null list is refused, so a bad call can never wipe a yard's blocks. **The 4-argument function is not changed**, so the app from before this release still saves layouts and leaves blocks alone (checked in the SQL: the new function only calls it, and the old one never reads or writes `yard_blocks`).
+- The layout history snapshot gains a `blocks` list; a history row from before it has no such key and reads as no blocks.
+- `private.seed_cars()` and `private.seed_tasks()` are made again with the new sample data. Nothing calls them on live, and nothing in either migration inserts, changes or deletes a car, yard, section, bay or job on live.
+- No Edge Function changed (`git diff 96e151a..HEAD -- supabase/functions` is empty), so no function is redeployed.
+
+### Decisions
+
+- The app reads every yard's blocks in pages when it loads, and **refuses to load if that read fails** (the same as any other table). On purpose: a layout save replaces a yard's blocks, so a short or failed read would let the next save delete the rest. It also means the new app must not be deployed before the migrations.
+- Blocks are drawing only. Nothing stops two blocks, or a block and a bay, overlapping.
+- All cars in the key clears the status pick (it does not open the Cars page, which section 1 of this file said). It is the last button on a laptop and the first on a phone.
+- The one line under the key says "Click" for a mouse and "Tap" for a touch screen.
+- Pick-a-bay mode fades and hatches taken bays; a held car turns to face the bay it is over; the readout says "Drop in R1-4" or "Drop on a free bay"; with reduced motion the lifted look is a thicker ring instead of scaling.
+- Edit layout is a pencil alone on a phone and the word beside it from `sm` up. A car in Not in a yard shows "None" for its bay, with the away note under the make.
+- Block size is two plain numbers, Width and Height, with one line of help ("Whole numbers, 4 or more. A bay is 26 by 44.").
+
+### What differs from the approved mock-up
+
+- The first mock-up (`phase-37.html`) still showed the panels stacked with a status column. As Karlos asked (section 0, item 11) they are built three across with the status as an icon only, beside the make and model, and the bay last; `phase-37-panels.html` shows that.
+- The mock-up's cars and ground were simplified; the build uses the real car drawing and `LotGround`. Nothing in the mock-up was draggable.
+- The mock-up's key wording ("Sold, awaiting pickup", "Unavailable") was not compared with the Map key as built; the build keeps the Map key's own words from Phase 36.
+- The "still open" choices in section 0 were all built on the mock-up's own answer (listed under Decisions) and have not been confirmed by Karlos.
+
+### What is not verified
+
+- Moves and blocks have **not been tried against a real database through the app**, **not on a real phone** (the hold-then-drag has only run in Playwright and the CPU-throttled browser) and **not with a screen reader**. The database rules have pgTAP files, and the tap path is the keyboard and screen-reader path, but nobody has listened to it.
+- Both migrations are on the dev server's test copy (applied by `livelike.sh refresh`, 16 Dec 2026), so neither file may be edited in place any more. The copy needs a `reset` to show the new sample cars.
+- The first-time tour was not updated for the Map changes.
+
+### Known limits
+
+- **A move that lands in the fraction of a second between a car form's read of the bay and its save is undone.** `edit_car` always writes the bay, so the store reads it just before the save, which narrows the gap to one round trip but does not close it. Closing it needs `edit_car` to take "leave the bay alone", which is a migration; suggested for Phase 38 (it is not in `phase-38.md` yet).
+- **Two people who save the same yard's layout at almost the same moment:** the last save wins, with no warning. Closing it needs a version check in `save_yard_layout`, a migration.
+- **Old tabs and blocks:** an editor still open on the Phase 36 app does not know about blocks, so a save from it can close up the gap a road sits in (drawing only; no block, bay or car is lost).
+
+### Live steps, in order (each with Karlos's OK; CLI or MCP, never the SQL editor)
+
+Phase 36 is already live. Live has real data, so everything below is read-only checks and the two approved migrations. Nothing here adds, changes or removes a car, layout or block by hand.
+
+0. **Read-only checks.** Run the step 0 query in each migration's header. All must be true: for `move_car`, the function is free, the helpers exist and the `mechanic` role exists; for `yard_blocks`, the table is free, there is exactly one `save_yard_layout`, it already names `mechanic`, and `private.yard_snapshot(text)` exists. Write down the live car count.
+1. **Apply `20261224000000_move_car.sql`** on its own. It adds one function. The Phase 36 app is unaffected.
+2. **Apply `20261224000100_yard_blocks.sql`.** It waits at most 5 seconds for a lock and then fails, so apply it again if it does. The Phase 36 app is unaffected: it saves layouts through the 4-argument function and never reads blocks.
+3. **Deploy the app**: a production deployment of `main` through the Vercel API, as `CLAUDE.md` says. Only after steps 1 and 2, because the new app will not load without the blocks table. No function is redeployed. Ask everyone to refresh tabs that were left open.
+4. **Post-checks, read-only:** `/`, `/office` and `/groomer` load; `list_migrations` shows the two new versions; `to_regclass('public.yard_blocks')` is not null and it holds 0 rows; the car count is what step 0 wrote down. Not `check-live.mjs` (it resets the board). Do not try a move or a block on live: they would be real data.
+
+### Rollback
+
+- **The app can be rolled back on its own** (promote the previous production deployment). Both migrations only add, and the Phase 36 app does not use them: its 4-argument layout save still works and leaves blocks alone, and it ignores the `blocks` key in history rows. Do this first if anything is wrong, and avoid editing layouts while it is rolled back if blocks exist (see "Old tabs and blocks").
+- **To remove the database changes**, after rolling the app back: each migration's header has the steps. For `yard_blocks`, in one transaction: drop the 5-argument `save_yard_layout`, put `private.yard_snapshot` back to its `20261216000000_bay_names.sql` body, drop the table (every block is lost), and delete its row from `supabase_migrations.schema_migrations`. For `move_car`: drop `public.move_car` and delete its row. Cars stay where they were moved, and the log rows stay.

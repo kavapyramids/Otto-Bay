@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { carLabel } from '../domain/cars.ts'
-import { draftOf } from '../data/store.ts'
 import type { Car, Slot } from '../domain/types.ts'
 import { findCars, tidyRego } from '../lib/search.ts'
 import { bayLabel, bayTitle, carPlace } from '../lib/slots.ts'
@@ -38,8 +37,8 @@ export function BayChoice({ mode, onChange }: { mode: 'new' | 'move'; onChange: 
 }
 
 /**
- * "Move a car here": every car on the board, searchable by rego, then a plain confirm line. Saves through the same editCar call as the
- * Bay box on a car's own form, with only its yard and bay changed (the store and save_car keep the status, and the rules are theirs).
+ * "Move a car here": every car on the board, searchable by rego, then a plain confirm line. Saves through moveCar, from the bay the
+ * confirm line names: if the car has moved since it was picked, the move is refused and the list shows where it is now.
  */
 export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
   const { state, me, act, busy } = useApp()
@@ -66,14 +65,13 @@ export default function MoveCarPicker({ slot, onMoved, titleId }: Props) {
   async function move(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!picked || !me) return
-    // The car as the board has it now (someone may have changed or removed it since it was picked): only its yard and bay change.
-    const current = state.cars.find((c) => c.rego === picked.rego)
-    if (!current) {
+    if (!state.cars.some((c) => c.rego === picked.rego)) {
       setGone(true)
       return setPicked(null)
     }
-    const draft = { ...draftOf(current), yardId: slot.yardId, slot: slot.code }
-    if (await act((store) => store.editCar(me.id, current.rego, draft))) onMoved()
+    const from = { yardId: picked.yardId, slot: picked.slot }
+    if (await act((store) => store.moveCar(me.id, picked.rego, from, { yardId: slot.yardId, slot: slot.code }))) onMoved()
+    else setPicked(null)
   }
 
   const heading = (

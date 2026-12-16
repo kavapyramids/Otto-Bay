@@ -1,4 +1,5 @@
 import type { Slot } from '../domain/types.ts'
+import type { Rect } from './mapDraw.ts'
 
 export type BayKey = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight' | 'Home' | 'End'
 
@@ -9,6 +10,22 @@ const SHORT = 26
 const LEVEL = 0.5
 /** Sideways drift counts this much more than distance ahead, so "down" prefers the bay underneath over a nearer one off to the side. */
 const SIDEWAYS_COST = 2
+
+/** A point this close to a bay (map units, about half an aisle) counts as over it. Tune it here if drops feel too grabby or too fussy on a real phone. */
+export const SNAP_REACH = 12
+
+/** The bay a carried car would drop in: the one the point is in (its number and lines too), else the nearest within SNAP_REACH, else none. */
+export function snapBay<B extends Rect>(bays: B[], at: { x: number; y: number }): B | null {
+  let best: B | null = null
+  let nearest = SNAP_REACH
+  for (const b of bays) {
+    const away = Math.hypot(Math.max(b.x - at.x, 0, at.x - b.x - b.w), Math.max(b.y - at.y, 0, at.y - b.y - b.h))
+    if (away > nearest || (best && away === nearest)) continue
+    best = b
+    nearest = away
+  }
+  return best
+}
 
 const centre = (s: Slot) => ({ x: s.x + (s.vertical ? SHORT : LONG) / 2, y: s.y + (s.vertical ? LONG : SHORT) / 2 })
 

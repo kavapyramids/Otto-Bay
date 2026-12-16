@@ -16,11 +16,15 @@ beforeEach(() => {
 })
 
 const save = vi.fn()
+/** Another device saves: the screen reloads with the state this returns. Set by setup. */
+let elsewhere: (next: (s: AppState) => AppState) => void
 
 async function setup(who: string, at = '/yards/edit?yard=moorhouse', reload?: (saved: YardLayout, state: AppState) => AppState) {
   save.mockReset()
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], goneCars: [], colours: [] }
-  const store = { load: async () => state, subscribe: () => () => {}, saveYardLayout: async (id: string, layout: YardLayout) => (save(id, layout), reload ? reload(layout, state) : state) } as unknown as DataStore
+  let changed = () => {}
+  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  const store = { load: async () => state, subscribe: (cb: () => void) => ((changed = cb), () => {}), saveYardLayout: async (id: string, layout: YardLayout) => (save(id, layout), reload ? reload(layout, state) : state) } as unknown as DataStore
+  elsewhere = (next) => ((state = next(state)), changed())
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store, auth }
   const router = createMemoryRouter(
@@ -52,12 +56,12 @@ const moreRows = (user: ReturnType<typeof userEvent.setup>) => press(user, middl
 describe('YardEditor (Phase 25)', () => {
   it('sales may edit the layout too (Phase 28)', async () => {
     await setup('rosie')
-    expect(screen.getByText(/Tap a section on the map to edit it/)).toBeTruthy()
+    expect(screen.getByText(/a block or a section to edit it/)).toBeTruthy()
   })
 
   it('idle: a hint and Add section, no section controls', async () => {
     await setup('tracy')
-    expect(screen.getByText(/Tap a section on the map to edit it/)).toBeTruthy()
+    expect(screen.getByText(/a block or a section to edit it/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Add section' })).toBeTruthy()
     expect(screen.queryByText('Size')).toBeNull()
   })
@@ -91,7 +95,7 @@ describe('YardEditor (Phase 25)', () => {
 
   it('idle: just the one-line hint (Phase 30)', async () => {
     await setup('tracy')
-    expect(screen.getByText('Tap a section on the map to edit it.')).toBeTruthy()
+    expect(screen.getByText(/a block or a section to edit it/)).toBeTruthy()
     expect(screen.queryByText(/Big empty gaps/)).toBeNull()
   })
 
@@ -165,7 +169,7 @@ describe('YardEditor (Phase 25)', () => {
     await user.click(middle())
     await user.click(document.querySelector('[data-map] svg')!)
     expect(middle().getAttribute('aria-pressed')).toBe('false')
-    expect(screen.getByText(/Tap a section on the map to edit it/)).toBeTruthy()
+    expect(screen.getByText(/a block or a section to edit it/)).toBeTruthy()
   })
 
   it('a tap on a section, a bay or Add section does not put the selection down', async () => {
@@ -175,7 +179,7 @@ describe('YardEditor (Phase 25)', () => {
     await user.click(middle())
     expect(middle().getAttribute('aria-pressed')).toBe('true')
     await user.click(document.querySelector('[data-bay]')!)
-    expect(screen.queryByText(/Tap a section on the map to edit it/)).toBeNull()
+    expect(screen.queryByText(/a block or a section to edit it/)).toBeNull()
   })
 
   it('Escape on the map puts the selected section down', async () => {
@@ -184,7 +188,7 @@ describe('YardEditor (Phase 25)', () => {
     await user.click(middle())
     await press(user, middle(), '{Escape}')
     expect(middle().getAttribute('aria-pressed')).toBe('false')
-    expect(screen.getByText(/Tap a section on the map to edit it/)).toBeTruthy()
+    expect(screen.getByText(/a block or a section to edit it/)).toBeTruthy()
   })
 
   it('a change that would strand a car is refused, with a link to the car', async () => {
@@ -283,6 +287,41 @@ describe('YardEditor (Phase 25)', () => {
     await user.click(screen.getByRole('link', { name: 'Close' }))
     expect(await screen.findByText('The map tab')).toBeTruthy()
     expect(router.state.location.pathname).toBe('/yards')
+  })
+
+  describe('someone else saves the yard while it is open here (Phase 37)', () => {
+    const WARNING = /^Someone else saved this yard/
+    const theirBlock = (s: AppState): AppState => ({ ...s, blocks: [{ id: 'b1', yardId: 'moorhouse', kind: 'building', name: 'Workshop', x: 0, y: 400, w: 80, h: 40 }] })
+    const saveButton = () => screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement
+
+    it('an untouched editor takes their layout: nothing to save, no warning, and a later save keeps their block', async () => {
+      const user = userEvent.setup()
+      await setup('tracy')
+      elsewhere(theirBlock)
+      expect(await screen.findByRole('button', { name: /^Workshop/ })).toBeTruthy()
+      expect(saveButton().disabled).toBe(true)
+      expect(screen.queryByText(WARNING)).toBeNull()
+      await user.click(middle())
+      await moreRows(user)
+      await user.click(saveButton())
+      await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
+      expect((save.mock.calls[0][1] as YardLayout).blocks.map((b) => b.name)).toEqual(['Workshop'])
+    })
+
+    it('an edited one keeps the edit and warns; undoing the edit takes their layout', async () => {
+      const user = userEvent.setup()
+      await setup('tracy')
+      await user.click(middle())
+      await moreRows(user)
+      elsewhere(theirBlock)
+      expect(await screen.findByText(WARNING)).toBeTruthy()
+      expect(screen.queryByRole('button', { name: /^Workshop/ })).toBeNull()
+      expect(saveButton().disabled).toBe(false)
+      await user.click(screen.getByRole('button', { name: 'Undo' }))
+      expect(await screen.findByRole('button', { name: /^Workshop/ })).toBeTruthy()
+      expect(screen.queryByText(WARNING)).toBeNull()
+      expect(saveButton().disabled).toBe(true)
+    })
   })
 
   it('the yard chip name holds its visible words', async () => {
@@ -432,5 +471,81 @@ describe('YardEditor (Phase 25)', () => {
     await waitFor(() => expect(save).toHaveBeenCalledTimes(1))
     const layout = save.mock.calls[0][1] as YardLayout
     expect(layout.slots.find((b) => b.code === 'M2-1')?.name).toBe('Wash')
+  })
+})
+
+describe('blocks in the editor (Phase 37)', () => {
+  const add = (kind: string) => screen.getByRole('button', { name: `Add ${kind}` })
+  const block = (name: RegExp | string) => screen.getByRole('button', { name })
+  const sent = (): YardLayout => save.mock.calls[0][1]
+
+  it('each palette button adds its block, picked, focused and with its controls open', async () => {
+    const user = userEvent.setup()
+    await setup('eyad')
+    for (const [kind, size] of [['road', '160 by 32'], ['footpath', '160 by 12'], ['building', '80 by 56'], ['fence', '160 by 4']]) {
+      await user.click(add(kind))
+      const added = block(new RegExp(`^${kind} block, ${size}$`, 'i'))
+      expect(added.getAttribute('aria-pressed')).toBe('true')
+      expect(document.activeElement).toBe(added)
+    }
+    const panel = within(screen.getByRole('region', { name: 'Block controls' }))
+    expect(panel.getByRole('heading', { name: 'Fence' })).toBeTruthy()
+    expect((panel.getByLabelText('Width') as HTMLInputElement).value).toBe('160')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(sent().blocks.map((b) => b.kind)).toEqual(['road', 'footpath', 'building', 'fence'])
+    expect(new Set(sent().blocks.map((b) => b.id)).size).toBe(4)
+    for (const b of sent().blocks) expect([b.x, b.y, b.w, b.h].every(Number.isInteger)).toBe(true)
+  })
+
+  it('arrows move it, Shift and an arrow stretches it, and each is said and is one Undo', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(add('road'))
+    await user.keyboard('{ArrowRight}')
+    expect(said()).toBe('Road moved.')
+    await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
+    expect(said()).toBe('Road is now 160 by 36.')
+    expect(block('Road block, 160 by 36')).toBeTruthy()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(block('Road block, 160 by 32')).toBeTruthy()
+  })
+
+  it('names and sizes by typing: half-typed or bad numbers change nothing, and leaving the box puts the size back', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(add('building'))
+    await user.type(screen.getByLabelText('Name'), 'Workshop')
+    expect(block('Workshop, Building block, 80 by 56')).toBeTruthy()
+    const width = screen.getByLabelText('Width') as HTMLInputElement
+    await user.clear(width)
+    expect(block('Workshop, Building block, 80 by 56')).toBeTruthy()
+    await user.type(width, '3')
+    expect(width.getAttribute('aria-invalid')).toBe('true')
+    await user.tab()
+    expect(width.value).toBe('80')
+    await user.clear(width)
+    await user.type(width, '120')
+    expect(block('Workshop, Building block, 120 by 56')).toBeTruthy()
+  })
+
+  it('Remove block takes it off, Undo brings it back, and the yard is then as saved', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(add('fence'))
+    await user.click(screen.getByRole('button', { name: 'Remove block' }))
+    expect(screen.queryByRole('button', { name: /Fence block/ })).toBeNull()
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(block('Fence block, 160 by 4')).toBeTruthy()
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  it('a block with characters the database refuses cannot be saved', async () => {
+    const user = userEvent.setup()
+    await setup('tracy')
+    await user.click(add('road'))
+    await user.type(screen.getByLabelText('Name'), 'Gate #1')
+    expect(screen.getByRole('alert').textContent).toBe('Block names can only have letters, numbers, spaces and hyphens.')
+    expect((screen.getByRole('button', { name: 'Save' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })

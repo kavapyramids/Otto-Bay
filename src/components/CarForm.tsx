@@ -77,6 +77,8 @@ export default function CarForm({ mode, car, start, onDone, onCancel, showError 
       bodyType: isBodyType(bodyType) ? bodyType : null,
       status: isAdd ? (status ?? 'needs_groom') : undefined,
     }
+    // A place the person left alone stays out of the save: the car keeps the bay it has now, not the one this form opened with.
+    const samePlace = !isAdd && draft.yardId === base.yardId && draft.slot === base.slot
     const key = registered ? draft.rego : draft.stockNo
     const note = text('note')
     // ponytail: the first note goes in the same write as the car, so a refused note (too long, the daily limit) leaves the form open with the car already
@@ -87,8 +89,9 @@ export default function CarForm({ mode, car, start, onDone, onCancel, showError 
           if (note) await store.addCarNote(me.id, key, note)
           return next
         })
-      : await act((store) => store.editCar(me.id, car!.rego, draft))
+      : await act((store) => store.editCar(me.id, car!.rego, samePlace ? { ...draft, samePlace } : draft))
     if (!saved) return
+    const place = (samePlace && saved.cars.find((c) => c.rego === key)) || draft
     const prev = isAdd ? ({ status: draft.status ?? 'needs_groom' } as Car) : car!
     onDone({
       ...prev,
@@ -98,8 +101,8 @@ export default function CarForm({ mode, car, start, onDone, onCancel, showError 
       newOrUsed: age ?? prev.newOrUsed ?? null,
       make: draft.make,
       colour,
-      yardId: draft.yardId,
-      slot: draft.slot,
+      yardId: place.yardId,
+      slot: place.slot,
       bodyType: draft.bodyType,
     })
   }

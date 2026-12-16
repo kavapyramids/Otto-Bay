@@ -6,11 +6,12 @@ import { SECTIONS, SLOTS } from '../data/seed.ts'
 import { layoutOf } from '../domain/yards.ts'
 import type { View } from '../lib/mapZoom.ts'
 import { useMapGestures } from './useMapGestures.ts'
-import { HOLD_MS, useSectionDrag } from './useSectionDrag.ts'
+import { HOLD_MS } from './useHoldDrag.ts'
+import { useSectionDrag } from './useSectionDrag.ts'
 
 afterEach(cleanup)
 
-const draft = layoutOf({ yards: [], sections: SECTIONS, slots: SLOTS }, 'moorhouse')
+const draft = layoutOf({ yards: [], sections: SECTIONS, slots: SLOTS, blocks: [] }, 'moorhouse')
 const section = draft.sections[0].id
 
 function Harness({ onDrop }: { onDrop: () => void }) {
@@ -33,6 +34,32 @@ describe('a mouse press that never heard its pointerup (Phase 28)', () => {
     fireEvent.pointerDown(grab, { ...at, clientX: 10, clientY: 10 })
     fireEvent.pointerMove(grab, { ...at, clientX: 60, clientY: 10 })
     expect(screen.getByRole('status').textContent).toBe('dragging')
+  })
+
+  it('let go off the map before the hold is over: nothing lifts (Phase 37)', () => {
+    vi.useFakeTimers()
+    try {
+      render(<Harness onDrop={vi.fn()} />)
+      fireEvent.pointerDown(screen.getByText('grab'), { pointerId: 1, pointerType: 'touch', clientX: 10, clientY: 10 })
+      fireEvent.pointerUp(document.body, { pointerId: 1, pointerType: 'touch' })
+      act(() => void vi.advanceTimersByTime(1000))
+      expect(screen.getByRole('status').textContent).toBe('idle')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('marks the wrapper with data-held from the lift to the drop (the end-to-end drags wait on it)', () => {
+    const { container } = render(<Harness onDrop={vi.fn()} />)
+    const grab = screen.getByText('grab')
+    const at = { pointerId: 1, pointerType: 'mouse', button: 0, clientY: 10 }
+    const held = () => container.querySelector('[data-held]')
+    fireEvent.pointerDown(grab, { ...at, clientX: 10 })
+    expect(held()).toBeNull()
+    fireEvent.pointerMove(grab, { ...at, clientX: 60 })
+    expect(held()).not.toBeNull()
+    fireEvent.pointerUp(grab, { ...at, clientX: 60 })
+    expect(held()).toBeNull()
   })
 })
 

@@ -128,6 +128,22 @@ export interface Section {
   y: number
 }
 
+/** What a block on the yard map is (Phase 37). */
+export type BlockKind = 'road' | 'footpath' | 'building' | 'fence'
+
+/** A road, footpath, building or fence drawn under the bays: a plain box, drawing only, so it never stops a section or a car. */
+export interface YardBlock {
+  id: string
+  yardId: string
+  kind: BlockKind
+  /** Top-left corner and size, whole map grid units. */
+  x: number
+  y: number
+  w: number
+  h: number
+  name?: string
+}
+
 /**
  * The work status a car is stored with: Needs groom, Ready and (Phase 36) Needs service. Being groomed, Being serviced,
  * Being filled and On the move aren't stored: they come from the job in progress (domain/cars.ts). Sold and Unavailable

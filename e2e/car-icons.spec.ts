@@ -21,14 +21,14 @@ test('a job card shows the car icon beside its colour and make', async ({ page }
   await expect(card.locator(ICON).first()).toHaveAttribute('aria-hidden', 'true')
 })
 
-test('the Ready list shows the icon with "colour make" in words', async ({ page }) => {
+test('a Map panel line names the make and model and the status icon in words', async ({ page }) => {
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
-  const ready = page.getByRole('region', { name: /^Ready, / })
-  const row = ready.getByRole('listitem').filter({ hasText: 'GBA101' })
-  await expect(row).toContainText('White Toyota RAV4')
-  await expect(row.locator('svg[data-shape="suv"]')).toBeVisible()
+  await page.getByRole('group', { name: 'Show cars by status' }).getByRole('button', { name: /^Ready, / }).click()
+  const row = page.getByRole('region', { name: /^Moorhouse, / }).getByRole('listitem').filter({ hasText: 'GBA101' })
+  await expect(row).toContainText('Toyota RAV4')
+  await expect(row.getByRole('img', { name: 'Ready' })).toBeVisible()
 })
 
 test('an occupied bay draws the car from above with its rego on it, and the bay stays one button', async ({ page }) => {

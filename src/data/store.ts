@@ -1,5 +1,5 @@
 import type { FinishDetails, JobChanges, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { BodyType, Car, CarStatus, Colour, NewOrUsed, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard } from '../domain/types.ts'
+import type { BodyType, Car, CarStatus, Colour, NewOrUsed, Role, Section, ShiftStatus, Slot, Staff, Task, TaskPhoto, Team, Yard, YardBlock } from '../domain/types.ts'
 import type { HistoryQuery, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { FeedbackItem, FeedbackKind, FeedbackStatus } from '../domain/feedback.ts'
@@ -19,6 +19,8 @@ export interface AppState {
   yards: Yard[]
   sections: Section[]
   slots: Slot[]
+  /** Roads, footpaths, buildings and fences (Phase 37). A load that can't read them fails: a save from an empty list would clear them. */
+  blocks: YardBlock[]
   /** The cars on the board: not picked up (Phase 35). */
   cars: Car[]
   /** Sold cars picked up in the last 30 days, for the Cars page. Older ones stay in the database and are left out. */
@@ -48,7 +50,12 @@ export interface CarDraft {
   slot: string | null
   /** Add only: Needs groom or Ready (default Needs groom). An edit never changes the status. */
   status?: CarStatus
+  /** Edit only: the person left the place alone, so the car stays where it is now, even if someone moved it while the form was open. */
+  samePlace?: boolean
 }
+
+/** Where a car is: a yard and a bay in it, or both null for not in a yard. */
+export type Place = Pick<Car, 'yardId' | 'slot'>
 
 /** What the car form holds for a car as it is now: the starting point of an edit, so only the fields that change differ. A stock car sends no rego (its key is its stock number). */
 export const draftOf = (car: Car): CarDraft => ({
@@ -232,6 +239,11 @@ export interface DataStore {
    * is never unparked or put back to the guessed icon by accident. Never changes the status or the flags.
    */
   editCar(staffId: string, key: string, draft: CarDraft): Promise<AppState>
+  /**
+   * Moves a car, and nothing else about it (Phase 37, public.move_car). Anyone signed in. `from` is where the screen showed the
+   * car: if it has been moved since, the move is refused. A taken bay is refused, never swapped.
+   */
+  moveCar(staffId: string, rego: string, from: Place, to: Place): Promise<AppState>
   /** Sold or Unavailable on or off (canSetCarFlag; the database refuses a groomer). Logged as car_flag when it changes. */
   setCarFlag(staffId: string, rego: string, flag: CarFlag, on: boolean): Promise<AppState>
   /** A sold car leaves the yard (anyone can). Its bay is freed; it stays on the Cars page for 30 days. Logged as car_picked_up. */
@@ -247,7 +259,7 @@ export interface DataStore {
   /** Each car's newest note, for the Cars page's Notes column: the cars on the board and those picked up in the last 30 days. */
   carNotesLatest(staffId: string): Promise<{ rego: string; body: string; at: string }[]>
   /**
-   * Any staff member saves one yard's name, sections and bays (with their names) as one batch (canEditYards, layoutProblem).
+   * Any staff member saves one yard's name, sections, bays (with their names) and blocks as one batch (canEditYards, layoutProblem).
    * Refuses to remove a bay with a car in it. Logged as yard_edited.
    */
   saveYardLayout(staffId: string, layout: YardLayout): Promise<AppState>

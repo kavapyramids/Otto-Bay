@@ -79,7 +79,7 @@ test("after I'm on it and Finish, keyboard focus goes to the job card, then to t
 
   // I'm on it turns the Now card's button into Finish, so the button the person pressed is gone: focus lands on the card.
   const now = page.getByRole('region', { name: 'Now' }).getByRole('article')
-  await page.getByRole('button', { name: "I'm on it" }).click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
   await expect(page.getByRole('status')).toContainText("You're on")
   await expect(now).toBeFocused()
   // The job on the go is the dark panel: how long they have been on it, and Finish as its one button.

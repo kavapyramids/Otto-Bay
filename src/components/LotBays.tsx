@@ -43,6 +43,10 @@ export interface BaysProps {
   choose?: Choose
   /** The Map key's pick: other cars are faded. */
   only?: ShownStatus | null
+  /** Regos the Map's search matches: their bays are ringed. */
+  marked?: ReadonlySet<string>
+  /** The car being carried: hidden here, never unmounted (a finger's touch ends if what it started on goes). */
+  lifted?: string | null
 }
 
 /** Choosing a bay for the car `own` in the yard called `yard` (keep one identity: this layer is redrawn only when its inputs change). */
@@ -51,7 +55,43 @@ export interface Choose {
   own: string
 }
 
-function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, onFocusBay, onPickBay, onKeyBay, choose, only }: BaysProps) {
+/** A car from above in its own paint with its rego on it, centred on (x, y); `turned` is nose-in. Also the car being carried (MoveCar.tsx). */
+export function CarTop({ car, x, y, turned }: { car: Car; x: number; y: number; turned: boolean }) {
+  const ink = paint(car.colour)
+  const transform = `translate(${x} ${y})${turned ? ' rotate(-90)' : ''}`
+  return (
+    <g className="pointer-events-none">
+      <use
+        href="#carBody"
+        transform={transform}
+        style={
+          {
+            '--car-paint': softPaint(ink.fill),
+            '--car-edge': ink.light ? 'var(--lot-edge-on-light)' : 'var(--lot-edge-on-dark)',
+            '--car-glass': ink.light ? 0.24 : 0.4,
+          } as CSSProperties
+        }
+      />
+      <text
+        transform={transform}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={Math.min(REGO_MAX, REGO_FIT / (0.6 * car.rego.length))}
+        fontWeight={600}
+        className="font-mono lot-rego"
+        fill="var(--lot-name)"
+        stroke="var(--lot-slab)"
+        strokeWidth={2.6}
+        paintOrder="stroke"
+        strokeLinejoin="round"
+      >
+        {car.rego}
+      </text>
+    </g>
+  )
+}
+
+function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, onFocusBay, onPickBay, onKeyBay, choose, only, marked, lifted }: BaysProps) {
   return (
     <>
       {drawn.bays.map((b, i) => {
@@ -65,7 +105,6 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
           : car
           ? `${carLabel(car)}, ${carIconName(car)}, ${bayLabel(slot, true)}, ${STATUS_LABEL[shown!]}${yours ? ', your job' : ''}`
           : `Empty, ${bayLabel(slot, true)}`
-        const ink = car ? paint(car.colour) : null
         const faded = !!only && !!shown && shown !== only
         const named = cleanBayName(slot.name)
         return (
@@ -81,41 +120,16 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
             aria-pressed={slot.code === picked}
             aria-disabled={has === 'taken' || undefined}
             aria-describedby={i === stop && !hinted ? hintId : undefined}
-            className={`${has === 'taken' ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${faded ? 'opacity-25' : ''} outline-none [&:focus-visible>rect]:stroke-(--lot-name) [&:focus-visible>rect]:stroke-[3px]`}
+            className={`${has === 'taken' ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'} ${car && car.rego === lifted ? '[&>:not(rect)]:opacity-0' : faded ? 'opacity-25' : ''} outline-none [&:focus-visible>rect]:stroke-(--lot-name) [&:focus-visible>rect]:stroke-[3px]`}
             onClick={() => onPickBay(i)}
             onKeyDown={(e) => onKeyBay(e, i)}
           >
             {/* The whole bay and its painted lines are the target, so a tap on a line still lands on a bay. */}
             <rect x={x - 1} y={y - 1} width={w + 2} height={h + 2} rx={3} fill="transparent" />
-            {car && ink ? (
-              <g className="pointer-events-none">
-                <use
-                  href="#carBody"
-                  transform={`translate(${x + w / 2} ${y + h / 2})${slot.vertical ? ' rotate(-90)' : ''}`}
-                  style={
-                    {
-                      '--car-paint': softPaint(ink.fill),
-                      '--car-edge': ink.light ? 'var(--lot-edge-on-light)' : 'var(--lot-edge-on-dark)',
-                      '--car-glass': ink.light ? 0.24 : 0.4,
-                    } as CSSProperties
-                  }
-                />
-                <text
-                  transform={`translate(${x + w / 2} ${y + h / 2})${slot.vertical ? ' rotate(-90)' : ''}`}
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  fontSize={Math.min(REGO_MAX, REGO_FIT / (0.6 * car.rego.length))}
-                  fontWeight={600}
-                  className="font-mono lot-rego"
-                  fill="var(--lot-name)"
-                  stroke="var(--lot-slab)"
-                  strokeWidth={2.6}
-                  paintOrder="stroke"
-                  strokeLinejoin="round"
-                >
-                  {car.rego}
-                </text>
-              </g>
+            {has === 'free' && <rect x={x} y={y} width={w} height={h} rx={2} fill="var(--lot-select)" fillOpacity={0.2} stroke="var(--lot-select)" strokeWidth={2} pointerEvents="none" />}
+            {has === 'taken' && <rect x={x} y={y} width={w} height={h} fill="url(#lotTaken)" fillOpacity={0.45} pointerEvents="none" />}
+            {car ? (
+              <CarTop car={car} x={x + w / 2} y={y + h / 2} turned={slot.vertical} />
             ) : (
               <text
                 transform={`translate(${x + w / 2} ${y + h / 2 + 0.6})${named && slot.vertical ? ' rotate(-90)' : ''}`}
@@ -124,10 +138,16 @@ function Bays({ drawn, parked, tasks, mineRegos, picked, stop, hintId, hinted, o
                 fontSize={named ? Math.min(12, (Math.max(w, h) - NAME_PAD) / (NAME_EM * named.length)) : 12}
                 fontWeight={600}
                 className="font-display lot-text pointer-events-none"
-                fill="var(--lot-label)"
+                fill={has ? 'var(--lot-name)' : 'var(--lot-label)'}
               >
                 {named ?? b.number}
               </text>
+            )}
+            {car && marked?.has(car.rego) && (
+              <g data-match aria-hidden pointerEvents="none" fill="none">
+                <rect x={x - 1.6} y={y - 1.6} width={w + 3.2} height={h + 3.2} rx={4.6} stroke="var(--lot-halo)" strokeWidth={4.6} />
+                <rect x={x - 1.6} y={y - 1.6} width={w + 3.2} height={h + 3.2} rx={4.6} stroke="var(--lot-select)" strokeWidth={2.6} />
+              </g>
             )}
             {car && shown && <StatusBadge status={shown} cx={x + w - 1.5} cy={y + 1.5} />}
             {yours && (

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STATUS_ORDER, bayCountLine, carsNeedingService, carGroups, carLabel, readyAfterFinish, shownStatus, splitCars, yardGlance } from './cars.ts'
+import { STATUS_LABEL, STATUS_ORDER, carsNeedingService, carLabel, readyAfterFinish, shownStatus, splitCars, yardGlance } from './cars.ts'
 import { makeTask } from './fixtures.ts'
 import type { Car } from './types.ts'
 
@@ -46,69 +46,7 @@ describe('car status (handoff Phase 5, task 2)', () => {
   })
 })
 
-describe('carGroups (the Map page list, Phase 31)', () => {
-  const yards = [
-    { id: 'st-david', name: 'St David St' },
-    { id: 'moorhouse', name: 'Moorhouse' },
-  ]
-  const cars = [
-    car({ rego: 'MOOR1', yardId: 'moorhouse', slot: 'M1-1', status: 'ready' }),
-    car({ rego: 'MAIN10', slot: 'M1-10', status: 'ready' }),
-    car({ rego: 'MAIN2', slot: 'M1-2', status: 'ready' }),
-    car({ rego: 'LOOSE', yardId: null, slot: null, status: 'ready' }),
-    car({ rego: 'DIRTY', slot: 'M1-3' }),
-    car({ rego: 'SOLD', slot: 'M1-4', soldAt: '2026-12-01T00:00:00Z' }),
-    car({ rego: 'HELD', yardId: null, slot: null, unavailable: true }),
-  ]
-  const shape = (by: 'status' | 'location', tasks = [makeTask({ rego: 'NONE' })]) => carGroups(cars, tasks, yards, by).map((g) => [g.title, g.cars.map((c) => c.rego)])
-
-  it('by status: Ready first, then the others in a fixed order, every car once (parked ones too), empty statuses left out', () => {
-    expect(shape('status')).toEqual([
-      ['Ready', ['MAIN2', 'MAIN10', 'MOOR1', 'LOOSE']],
-      ['Needs groom', ['DIRTY']],
-      ['Sold, awaiting pickup', ['SOLD']],
-      ['On hold', ['HELD']],
-    ])
-  })
-
-  it('by status: a Ready car being groomed again sits under Being groomed', () => {
-    const groups = carGroups(cars, [makeTask({ rego: 'MAIN2', status: 'in_progress' })], yards, 'status')
-    expect(groups.find((g) => g.id === 'being_groomed')?.cars.map((c) => c.rego)).toEqual(['MAIN2'])
-    expect(groups.find((g) => g.id === 'ready')?.cars.map((c) => c.rego)).not.toContain('MAIN2')
-  })
-
-  it('by location: each yard in map order, then Not in a yard, every car once', () => {
-    expect(shape('location')).toEqual([
-      ['St David St', ['MAIN2', 'DIRTY', 'SOLD', 'MAIN10']],
-      ['Moorhouse', ['MOOR1']],
-      ['Not in a yard', ['LOOSE', 'HELD']],
-    ])
-    const all = carGroups(cars, [], yards, 'location').flatMap((g) => g.cars)
-    expect(all).toHaveLength(cars.length)
-  })
-
-  it('by status: a car in a yard we do not know sorts after the cars in real yards', () => {
-    const odd = car({ rego: 'ODD', yardId: 'gone', slot: 'M1-1', status: 'ready' })
-    const got = carGroups([odd, ...cars], [], yards, 'status').find((g) => g.id === 'ready')!.cars.map((c) => c.rego)
-    expect(got.slice(0, 3)).toEqual(['MAIN2', 'MAIN10', 'MOOR1'])
-    expect(got.slice(3).sort()).toEqual(['LOOSE', 'ODD'])
-  })
-})
-
-describe('bayCountLine (the count on the Map tab)', () => {
-  const bay = (code: string) => ({ yardId: 'st-david', code, x: 0, y: 0, vertical: false, sectionId: null })
-  const bays = [bay('M1-1'), bay('M1-2'), bay('M1-3')]
-  it('counts bays, parked cars and free bays', () => {
-    expect(bayCountLine(bays, [car({ slot: 'M1-2' })])).toBe('3 bays, 1 car, 2 free')
-    expect(bayCountLine(bays, [car({ slot: 'M1-1' }), car({ rego: 'B', slot: 'M1-3' })])).toBe('3 bays, 2 cars, 1 free')
-  })
-  it('ignores cars that are not in one of these bays, and reads 1 bay and 0 free', () => {
-    expect(bayCountLine([bay('M1-1')], [car({ slot: 'M1-1' }), car({ rego: 'B', slot: 'Z9' }), car({ rego: 'C', slot: null })])).toBe('1 bay, 1 car, 0 free')
-    expect(bayCountLine([], [])).toBe('0 bays, 0 cars, 0 free')
-  })
-})
-
-describe('yardGlance (the Map panel, Phase 32): its numbers agree with the lists and the line above the map', () => {
+describe('yardGlance (the Map page): the yard bars and the status counts', () => {
   const yards = [
     { id: 'st-david', name: 'St David St' },
     { id: 'moorhouse', name: 'Moorhouse' },
@@ -126,26 +64,20 @@ describe('yardGlance (the Map panel, Phase 32): its numbers agree with the lists
   const tasks = [makeTask({ rego: 'B', status: 'in_progress' })]
   const glance = yardGlance(cars, tasks, yards, slots)
 
-  it("counts each status as the list By status does, in that list's order (Ready first)", () => {
-    const byStatus = carGroups(cars, tasks, yards, 'status')
-    expect(glance.statuses).toEqual(STATUS_ORDER.flatMap((s) => {
-      const g = byStatus.find((x) => x.id === s)
-      return g ? [{ status: s, count: g.cars.length }] : []
-    }))
-    expect(glance.statuses.reduce((n, s) => n + s.count, 0)).toBe(glance.cars)
-    expect(glance.cars).toBe(cars.length)
+  it('counts every status in the one status order (Ready first), zeros kept, over every car including Not in a yard', () => {
+    expect(glance.statuses.map((s) => s.status)).toEqual(STATUS_ORDER)
+    expect(glance.statuses.reduce((n, s) => n + s.count, 0)).toBe(cars.length)
+    expect(glance.statuses.find((s) => s.status === 'being_groomed')?.count).toBe(1)
+    expect(glance.statuses.find((s) => s.status === 'ready')?.count).toBe(2)
+    expect(glance.statuses.find((s) => s.status === 'being_filled')?.count).toBe(0)
   })
 
-  it('counts not in a yard as the list By location does', () => {
-    expect(glance.away).toBe(carGroups(cars, tasks, yards, 'location').find((g) => g.id === 'none')?.cars.length)
-    expect(glance.away).toBe(2)
+  it('calls the Unavailable flag Unavailable, never On hold', () => {
+    expect(STATUS_LABEL.on_hold).toBe('Unavailable')
+    expect(Object.values(STATUS_LABEL)).not.toContain('On hold')
   })
 
-  it("counts each yard's used bays as the line above the map does", () => {
-    for (const y of glance.yards) {
-      const bays = slots.filter((s) => s.yardId === y.id)
-      expect(bayCountLine(bays, cars.filter((c) => c.yardId === y.id))).toBe(`${y.total} ${y.total === 1 ? 'bay' : 'bays'}, ${y.used} ${y.used === 1 ? 'car' : 'cars'}, ${y.total - y.used} free`)
-    }
+  it("counts each yard's used bays: only cars in one of its bays", () => {
     expect(glance.yards).toEqual([
       { id: 'st-david', name: 'St David St', used: 2, total: 3 },
       { id: 'moorhouse', name: 'Moorhouse', used: 1, total: 1 },

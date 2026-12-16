@@ -103,21 +103,10 @@ test('the car pop-up has Send a job and shows the open job, with the new statuse
   await expect(page.getByRole('form', { name: 'Send a job' }).getByLabel('Car', { exact: true })).toHaveValue('GBB404')
 })
 
-test('the Map key names every status', async ({ page }) => {
+test('the status buttons name every status, All cars last', async ({ page }) => {
   await signInAs(page, 'Rosie')
   await page.goto('/yards')
-  const key = page.getByRole('list', { name: 'Map key' })
-  for (const s of ['Needs groom', 'Being groomed', 'Ready', 'Needs service', 'Being serviced', 'Being filled', 'On the move']) await expect(key).toContainText(s)
-})
-
-test('a status in the Map key shows only those cars, and Show all cars brings the rest back', async ({ page }) => {
-  await signInAs(page, 'Rosie')
-  await page.goto('/yards')
-  const key = page.getByRole('list', { name: 'Map key' })
-  const ready = key.getByRole('button', { name: /^Ready,/ })
-  await ready.click()
-  await expect(ready).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.getByText('Showing Ready only.')).toBeVisible()
-  await page.getByRole('button', { name: 'Show all cars' }).click()
-  await expect(ready).toHaveAttribute('aria-pressed', 'false')
+  const key = page.getByRole('group', { name: 'Show cars by status' })
+  for (const s of ['Needs groom', 'Being groomed', 'Ready', 'Needs service', 'Being serviced', 'Being filled', 'On the move', 'Unavailable']) await expect(key).toContainText(s)
+  await expect(key).not.toContainText('On hold')
 })

@@ -12,7 +12,7 @@ import Header from './Header.tsx'
 afterEach(cleanup)
 
 function renderHeader(who: string, tasks: AppState['tasks'] = []) {
-  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [], goneCars: [], colours: [] }
+  const state: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks, log: [], photos: [], blocks: [], goneCars: [], colours: [] }
   const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const backend: Backend = { source: 'supabase', store, auth }

@@ -1,17 +1,19 @@
-import { ChevronDown, ChevronUp, Plus, Undo2, X } from 'lucide-react'
+import { ChevronDown, ChevronUp, Undo2, X } from 'lucide-react'
 import { useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { useMedia } from '../lib/useMedia.ts'
 import { Link, Navigate, useBlocker, useNavigate, useSearchParams } from 'react-router'
 import BayMap from '../components/BayMap.tsx'
+import BlockControls, { AddPalette } from '../components/BlockControls.tsx'
 import Drawer from '../components/Drawer.tsx'
 import SectionControls, { type Apply } from '../components/SectionControls.tsx'
-import SectionOutlines, { SizeHandles, type ArrowKey } from '../components/SectionOutlines.tsx'
+import SectionOutlines, { BlockOutlines, SizeHandles, type ArrowKey } from '../components/SectionOutlines.tsx'
 import { BTN, BTN_ICON, BTN_MAIN } from '../components/buttons.ts'
 import YardMenu from '../components/YardMenu.tsx'
 import { useSectionDrag, type Drag } from '../components/useSectionDrag.ts'
 import { canEditYards } from '../domain/permissions.ts'
-import { MOVE_STEP, moveSection, newSection, resizeField, resizeSection, sectionSummary, settle, sizeWords, type Edit } from '../domain/yardEdit.ts'
-import type { Section } from '../domain/types.ts'
+import { BLOCK_STEP, MOVE_STEP, moveBlock, moveSection, newBlock, newSection, resizeBlock, resizeField, resizeSection, sectionSummary, setBlock, settle, sizeWords, type Edit } from '../domain/yardEdit.ts'
+import { blockSize, blockTitle, KIND_WORDS, MAX_BLOCKS, TOO_MANY_BLOCKS } from '../domain/blocks.ts'
+import type { BlockKind } from '../domain/types.ts'
 import { layoutOf, layoutProblem, moveFirst, sameLayout, setSection, strandedCar, type YardLayout } from '../domain/yards.ts'
 import type { Drawn } from '../lib/mapDraw.ts'
 import type { Fit, View } from '../lib/mapZoom.ts'
@@ -51,19 +53,29 @@ export default function YardEditor() {
   return <LayoutEditor key={yardId} yardId={yardId} />
 }
 
-/** The words over the map while a section is held: why a drop is refused, the new size, or (before it has moved) what to do. */
-function readoutFor(drag: Drag | null, section: Section | undefined): string | null {
-  if (!drag || !section) return null
+/** The section or block with this id: what to call it, where it is and its size in words. */
+function thingIn(layout: YardLayout, id: string): { title: string; size: string; at: string } | null {
+  const s = layout.sections.find((x) => x.id === id)
+  if (s) return { title: s.name, size: sizeWords(s), at: `${s.x},${s.y}` }
+  const b = layout.blocks.find((x) => x.id === id)
+  return b ? { title: blockTitle(b), size: blockSize(b), at: `${b.x},${b.y}` } : null
+}
+
+/** The words over the map while a section or block is held: why a drop is refused, the new size, or (before it has moved) what to do. */
+function readoutFor(drag: Drag | null, shown: YardLayout): string | null {
+  const thing = drag && thingIn(shown, drag.grab.id)
+  if (!thing) return null
   if (drag.edit?.problem) return drag.edit.problem
-  if (drag.grab.kind === 'resize') return sizeWords(section)
-  return drag.edit ? null : `Drag ${section.name} to move it.`
+  if (drag.grab.kind === 'resize') return thing.size
+  return drag.edit ? null : `Drag ${thing.title} to move it.`
 }
 
 function LayoutEditor({ yardId }: { yardId: string }) {
   const { state, act, busy } = useApp()
   const me = useMe()
   const navigate = useNavigate()
-  // ponytail: the draft is taken once; a save from another device while editing is overwritten by this one.
+  // ponytail: a save from another device while editing is warned about (stale, below), not merged. Two saves in the same moment still
+  // go to the last one; closing that needs a version check in save_yard_layout.
   // Settled (Phase 28): stored exactly where the map draws it, so the editor can draw it as stored and a drop stays where it lands.
   const [draft, setDraft] = useState<YardLayout>(() => settle(layoutOf(state, yardId)))
   const [past, setPast] = useState<YardLayout[]>([])
@@ -81,18 +93,23 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   const toggle = useRef<HTMLButtonElement>(null)
   // Add section puts focus in the new section's Name box once its controls are on screen.
   const focusName = useRef(false)
-  // A removed section hands focus to Add section once it is on screen (on a phone it comes back with the empty sheet).
+  // A new block takes focus on the map, so the arrow keys place it straight away (and no keyboard pops up on a phone).
+  const focusBlock = useRef<string | null>(null)
+  // A removed section or block hands focus to Add section.
   const focusAdd = useRef(false)
   // What the arrow keys and drops did, for screen readers (polite).
   const [said, setSaid] = useState('')
   const keysHintId = useId()
 
   // Compared settled too, so opening the editor on a yard with wide gaps is not an unsaved change.
-  const saved = useMemo(() => settle(layoutOf({ yards: state.yards, sections: state.sections, slots: state.slots }, yardId)), [state.yards, state.sections, state.slots, yardId])
+  const saved = useMemo(() => settle(layoutOf({ yards: state.yards, sections: state.sections, slots: state.slots, blocks: state.blocks }, yardId)), [state.yards, state.sections, state.slots, state.blocks, yardId])
+  // The saved layout this draft started from; null straight after our own save, which makes the one saved now the start.
+  const [base, setBase] = useState<YardLayout | null>(saved)
   const problem = layoutProblem(draft, state.cars)
   const changed = !sameLayout(draft, saved)
   const section = draft.sections.find((s) => s.id === selected) ?? null
-  // A computer keeps Add section over the map; a phone shows it in the empty sheet, so it never sits on the lot.
+  const block = draft.blocks.find((b) => b.id === selected) ?? null
+  // What can be added: a column left of the map on a computer, a row under it on a phone.
   const wide = useMedia('(min-width: 1024px)')
 
   // Leaving with unsaved changes asks first: Close, a yard switch and the back button (the router), a closed tab (the browser).
@@ -115,7 +132,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
   })
 
   const keepPicks = (next: YardLayout) => {
-    if (selected && !next.sections.some((s) => s.id === selected)) {
+    if (selected && !thingIn(next, selected)) {
       setSelected(null)
       setOpen(false)
       focusAdd.current = true
@@ -151,8 +168,18 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     setOpen(true)
     focusName.current = true
   }
+  function addBlock(kind: BlockKind) {
+    if (draft.blocks.length >= MAX_BLOCKS) return setNotice({ text: TOO_MANY_BLOCKS })
+    const b = newBlock(draft, kind, newId())
+    apply(setBlock(draft, b))
+    setSelected(b.id)
+    setPickedBay(null)
+    setOpen(true)
+    setSaid(`${KIND_WORDS[kind]} added.`)
+    focusBlock.current = b.id
+  }
   const pick = (id: string | null, bay: string | null = null) => {
-    // On a phone the sheet opens by itself when a section is picked (it can still be folded away), and folds when nothing is.
+    // On a phone the sheet opens by itself when a section or block is picked (it can still be folded away), and folds when nothing is.
     setOpen(id !== null)
     setSelected(id)
     setPickedBay(bay)
@@ -164,19 +191,20 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     const settled = settle(draft)
     setDraft(settled)
     setFitTo(null)
-    if (await act((store) => store.saveYardLayout(me.id, settled))) setNotice({ text: 'Saved. The map is updated for everyone.' })
-    else setDraft(before)
+    if (await act((store) => store.saveYardLayout(me.id, settled))) {
+      setBase(null)
+      setNotice({ text: 'Saved. The map is updated for everyone.' })
+    } else setDraft(before)
   }
-  /** A move or a resize: kept (one undo step) and said, or refused in the notice with the section left where it was. */
+  /** A move or a resize: kept (one undo step) and said, or refused in the notice with the section or block left where it was. */
   const keep = (edit: Edit | null, id: string) => {
     if (!edit) return
     if (edit.problem) return setNotice({ text: edit.problem, rego: edit.rego })
     apply(edit.layout)
-    const s = edit.layout.sections.find((x) => x.id === id)!
-    const was = draft.sections.find((x) => x.id === id)!
-    setSaid(s.x !== was.x || s.y !== was.y ? `${s.name} moved.` : `${s.name} is now ${sizeWords(s)}.`)
+    const now = thingIn(edit.layout, id)!
+    setSaid(now.at !== thingIn(draft, id)!.at ? `${now.title} moved.` : `${now.title} is now ${now.size}.`)
   }
-  // A drop picks the section (its controls show by themselves on a phone), then keeps or refuses the change.
+  // A drop picks the section or block (its controls show by themselves on a phone), then keeps or refuses the change.
   const { drag, wrap, handlers } = useSectionDrag(
     draft,
     state.cars,
@@ -188,32 +216,58 @@ function LayoutEditor({ yardId }: { yardId: string }) {
     },
     pan,
   )
-  // A tap or click on the empty map (not a section, bay or handle) puts the selection down. A pan is not a tap: its click never gets here.
+  // Someone else saved this yard while it was open here. An untouched draft takes theirs (never mid-drag: the drop is worked out from the
+  // draft it began on); a changed one is kept, with a warning that Save would replace theirs.
+  const moved = base !== null && !busy && !sameLayout(saved, base)
+  const untouched = moved && (sameLayout(draft, base) || sameLayout(draft, saved))
+  const stale = moved && !untouched
+  if (base === null) setBase(saved)
+  else if (untouched && !drag) {
+    setBase(saved)
+    setDraft(saved)
+    setPast([])
+    setFitTo(null)
+    setNotice(null)
+    if ((selected && !thingIn(saved, selected)) || (pickedBay && !saved.slots.some((b) => b.code === pickedBay))) pick(null)
+  }
+  useEffect(() => {
+    if (!focusBlock.current) return
+    wrap.current?.querySelector<SVGGElement>(`[data-block="${focusBlock.current}"]`)?.focus({ preventScroll: true })
+    focusBlock.current = null
+  })
+  // A tap or click on the empty map (not a section, block, bay or handle) puts the selection down. A pan is not a tap: its click never gets here.
   const onMapClick = (e: MouseEvent<HTMLDivElement>) => {
     const t = e.target
-    if (!(t instanceof Element) || !t.closest('[data-map]') || t.closest('[data-section], [data-bay], [data-handle]')) return
+    if (!(t instanceof Element) || !t.closest('[data-map]') || t.closest('[data-section], [data-block], [data-bay], [data-handle]')) return
     if (selected || pickedBay) pick(null)
   }
   const onArrow = (id: string, key: ArrowKey, shift: boolean) => {
-    const s = draft.sections.find((x) => x.id === id)
-    if (!s) return
     const across = key === 'ArrowLeft' || key === 'ArrowRight'
     const sign = key === 'ArrowLeft' || key === 'ArrowUp' ? -1 : 1
-    if (!shift) return keep(moveSection(draft, id, across ? sign * MOVE_STEP : 0, across ? 0 : sign * MOVE_STEP), id)
     const axis = across ? 'x' : 'y'
+    const s = draft.sections.find((x) => x.id === id)
+    if (!s) {
+      const by = sign * BLOCK_STEP
+      return keep(shift ? resizeBlock(draft, id, axis, by) : moveBlock(draft, id, across ? by : 0, across ? 0 : by), id)
+    }
+    if (!shift) return keep(moveSection(draft, id, across ? sign * MOVE_STEP : 0, across ? 0 : sign * MOVE_STEP), id)
     keep(resizeSection(draft, id, axis, s[resizeField(s, axis)] + sign, state.cars), id)
   }
-  // While a drag is live the map shows where the section would land; the view keeps fitting the draft, so nothing rescales underfoot.
+  // While a drag is live the map shows where the section or block would land; the view keeps fitting the draft, so nothing rescales underfoot.
   const shown = drag?.edit?.layout ?? draft
   const held = drag ? { id: drag.grab.id, refused: Boolean(drag.edit?.problem) } : null
-  const heldSection = drag ? shown.sections.find((x) => x.id === drag.grab.id) : undefined
-  const readout = readoutFor(drag, heldSection)
-  const outlines = (drawn: Drawn, fit: Fit) => (
-    <SectionOutlines drawn={drawn} fit={fit} selected={selected} onSelect={(id) => pick(id)} held={held} onArrow={onArrow} keysHintId={keysHintId} />
+  const readout = readoutFor(drag, shown)
+  const outline = { selected, onSelect: (id: string) => pick(id), held, onArrow }
+  const outlines = (drawn: Drawn, fit: Fit, px: number) => (
+    <>
+      <SectionOutlines drawn={drawn} fit={fit} keysHintId={keysHintId} {...outline} />
+      <BlockOutlines drawn={drawn} px={px} keysHintId={`${keysHintId}-block`} {...outline} />
+    </>
   )
-  // The handles of the selected section (or the one being resized); hidden while a whole section is dragged.
+  const palette = <AddPalette wide={wide} onBlock={addBlock} onSection={addSection} sectionRef={addButton} />
+  // The handles of the selected section or block (or the one being resized); hidden while a whole one is dragged.
   const handles = (drawn: Drawn, view: View) =>
-    drag?.grab.kind === 'move' ? null : <SizeHandles drawn={drawn} sectionId={drag?.grab.id ?? selected} view={view} />
+    drag?.grab.kind === 'move' ? null : <SizeHandles drawn={drawn} pickedId={drag?.grab.id ?? selected} view={view} />
 
   return (
     <div className="flex h-dvh flex-col bg-surface">
@@ -239,6 +293,7 @@ function LayoutEditor({ yardId }: { yardId: string }) {
       </header>
 
       <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+        {wide && palette}
         <div
           ref={wrap}
           {...handlers}
@@ -247,20 +302,24 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           onKeyDown={(e) => {
             if (e.key === 'Escape' && (selected || pickedBay)) pick(null)
           }}
-          className="relative min-h-0 flex-1 [-webkit-touch-callout:none]"
+          className="relative min-h-0 min-w-0 flex-1 [-webkit-touch-callout:none]"
         >
           <p id={keysHintId} className="sr-only">
             Arrow keys move the section one bay. Shift and an arrow key changes its size.
           </p>
+          <p id={`${keysHintId}-block`} className="sr-only">
+            Arrow keys move the block. Shift and an arrow key stretches it.
+          </p>
           <p aria-live="polite" className="sr-only">
             {said}
           </p>
-          {draft.slots.length ? (
+          {draft.slots.length || draft.blocks.length ? (
             <BayMap
               fill
               exact
               slots={shown.slots}
               sections={shown.sections}
+              blocks={shown.blocks}
               frame={fitTo ?? (drag ? draft : undefined)}
               roam
               panRef={pan}
@@ -283,34 +342,36 @@ function LayoutEditor({ yardId }: { yardId: string }) {
               </p>
             </div>
           )}
-          {!readout && (problem || notice) && (
-            <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
-              <p
-                role={problem ? 'alert' : 'status'}
-                className={`pointer-events-auto max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold ${problem && !notice ? 'border-alert text-alert' : 'border-line'}`}
-              >
-                {notice?.text ?? problem}
-                {notice?.rego && (
-                  <>
-                    {' '}
-                    <Link to={`/yards?yard=${encodeURIComponent(yardId)}&car=${encodeURIComponent(notice.rego)}`} className="underline">
-                      Open {notice.rego}
-                    </Link>
-                  </>
-                )}
-              </p>
+          {!readout && (stale || problem || notice) && (
+            <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex flex-col items-center gap-2">
+              {stale && (
+                <p role="alert" className="pointer-events-auto max-w-lg rounded-md border border-alert bg-surface px-3 py-2 font-semibold text-alert">
+                  Someone else saved this yard while you were editing. Save replaces their changes. To keep theirs, close without saving.
+                </p>
+              )}
+              {(problem || notice) && (
+                <p
+                  role={problem ? 'alert' : 'status'}
+                  className={`pointer-events-auto max-w-lg rounded-md border bg-surface px-3 py-2 font-semibold ${problem && !notice ? 'border-alert text-alert' : 'border-line'}`}
+                >
+                  {notice?.text ?? problem}
+                  {notice?.rego && (
+                    <>
+                      {' '}
+                      <Link to={`/yards?yard=${encodeURIComponent(yardId)}&car=${encodeURIComponent(notice.rego)}`} className="underline">
+                        Open {notice.rego}
+                      </Link>
+                    </>
+                  )}
+                </p>
+              )}
             </div>
           )}
-          {wide && (
-            <button ref={addButton} type="button" onClick={addSection} className={`${BTN} absolute bottom-4 left-4 flex items-center gap-2`}>
-              <Plus className="size-5" aria-hidden />
-              Add section
-            </button>
-          )}
         </div>
+        {!wide && palette}
 
         <section
-          aria-label="Section controls"
+          aria-label={block ? 'Block controls' : 'Section controls'}
           onKeyDown={(e) => {
             if (e.key === 'Escape' && open) {
               setOpen(false)
@@ -319,20 +380,20 @@ function LayoutEditor({ yardId }: { yardId: string }) {
           }}
           className="max-h-[60dvh] shrink-0 overflow-y-auto rounded-t-lg border-t border-line bg-surface px-4 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] lg:max-h-none lg:w-95 lg:rounded-none lg:border-t-0 lg:border-l lg:pt-4"
         >
-          {section ? (
+          {section || block ? (
             <div className="grid gap-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="label">Section</p>
-                  <h2 className="truncate font-display text-xl leading-[26px] font-semibold lg:text-[28px] lg:leading-8">{section.name || 'Unnamed section'}</h2>
-                  <p className="text-ink-muted">{sectionSummary(section)}</p>
+                  <p className="label">{block ? 'Selected block' : 'Section'}</p>
+                  <h2 className="truncate font-display text-xl leading-[26px] font-semibold lg:text-[28px] lg:leading-8">{block ? KIND_WORDS[block.kind] : section?.name || 'Unnamed section'}</h2>
+                  {section && <p className="text-ink-muted">{sectionSummary(section)}</p>}
                 </div>
                 <button
                   ref={toggle}
                   type="button"
                   aria-expanded={open}
                   aria-controls="section-controls"
-                  aria-label={open ? 'Hide section controls' : 'Show section controls'}
+                  aria-label={`${open ? 'Hide' : 'Show'} ${block ? 'block' : 'section'} controls`}
                   onClick={() => setOpen(!open)}
                   className={`${BTN_ICON} lg:hidden`}
                 >
@@ -340,19 +401,12 @@ function LayoutEditor({ yardId }: { yardId: string }) {
                 </button>
               </div>
               <div id="section-controls" className={open ? '' : 'max-lg:hidden'}>
-                <SectionControls section={section} draft={draft} apply={apply} pickedBay={pickedBay} nameRef={nameInput} />
+                {block && <BlockControls key={block.id} block={block} draft={draft} apply={apply} />}
+                {section && <SectionControls section={section} draft={draft} apply={apply} pickedBay={pickedBay} nameRef={nameInput} />}
               </div>
             </div>
           ) : (
-            <div className="grid gap-3">
-              <p className="flex min-h-11 items-center text-ink-muted">Tap a section on the map to edit it.</p>
-              {!wide && (
-                <button ref={addButton} type="button" onClick={addSection} className={`${BTN_MAIN} flex w-full items-center justify-center gap-2`}>
-                  <Plus className="size-5" aria-hidden />
-                  Add section
-                </button>
-              )}
-            </div>
+            <p className="flex min-h-11 items-center text-ink-muted">{wide ? 'Click' : 'Tap'} a block or a section to edit it.</p>
           )}
         </section>
       </div>

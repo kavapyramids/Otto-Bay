@@ -50,24 +50,28 @@ test('Rosie sets a car unavailable and sold (a groomer cannot), and the car list
   await page.keyboard.press('Escape')
   await signInAs(page, 'Rosie')
   await openTab(page, 'Map')
-  // Phase 31: the list beside the map is by status, so a car moves section when its status changes.
-  const section = (title: string) => page.getByRole('region', { name: new RegExp(`^${title}, \\d+ cars?$`) })
-  await expect(section('Needs groom').getByRole('link', { name: /^GBA202/ })).toBeVisible()
-  await expect(section('On hold').getByRole('link', { name: /^GBA202/ })).toHaveCount(0)
+  // Phase 37: a status picked in the key shows only those cars in the panels under the map, so a car moves when its status changes.
+  const pick = (status: string) => page.getByRole('group', { name: 'Show cars by status' }).getByRole('button', { name: new RegExp(`^${status}, \\d+ cars?$`) }).click()
+  const line = page.getByRole('region', { name: /^Moorhouse, / }).getByRole('link', { name: /^GBA202/ })
+  await pick('Needs groom')
+  await expect(line).toBeVisible()
+  await pick('Unavailable')
+  await expect(line).toHaveCount(0)
 
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
   await page.getByRole('switch', { name: 'Unavailable' }).check()
-  await expect(section('On hold').getByRole('link', { name: /^GBA202/ })).toBeVisible()
-  await expect(section('Needs groom').getByRole('link', { name: /^GBA202/ })).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, On hold' })).toBeVisible()
+  await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, Unavailable' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
   // Sold is a flag beside Unavailable, and wins on the Map: Rosie marks it sold too.
   await page.getByRole('switch', { name: 'Sold' }).check()
   await page.keyboard.press('Escape')
-  await expect(section('Sold, awaiting pickup').getByRole('link', { name: /^GBA202/ })).toBeVisible()
-  await expect(section('On hold').getByRole('link', { name: /^GBA202/ })).toHaveCount(0)
+  await pick('Sold, awaiting pickup')
+  await expect(line).toBeVisible()
+  await expect(line.getByRole('img', { name: 'Sold, awaiting pickup' })).toBeVisible()
+  await pick('Unavailable')
+  await expect(line).toHaveCount(0)
 })
 
 test('Eyad hears about a new job from another tab; Rosie hears once, when the groom makes the car Ready', async ({ context }) => {

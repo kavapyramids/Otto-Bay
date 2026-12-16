@@ -17,6 +17,7 @@ const STATE: AppState = {
   yards: [],
   sections: [],
   slots: [],
+  blocks: [],
   cars: [], goneCars: [], colours: [],
   tasks: [],
   log: [],

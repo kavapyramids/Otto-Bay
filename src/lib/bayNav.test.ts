@@ -1,11 +1,26 @@
 import { describe, expect, it } from 'vitest'
 import type { Slot } from '../domain/types.ts'
-import { nextBayIndex } from './bayNav.ts'
+import { nextBayIndex, SNAP_REACH, snapBay } from './bayNav.ts'
 
 const bay = (code: string, x: number, y: number, vertical = false, sectionId: string | null = 'main'): Slot => ({ yardId: 'y', code, x, y, vertical, sectionId })
 
 /** Two rows of three bays (44 wide, 26 tall), 50 apart across and 30 apart down. Indexes: 0 1 2 / 3 4 5. */
 const grid = [bay('M1-1', 0, 0), bay('M1-2', 50, 0), bay('M1-3', 100, 0), bay('M2-1', 0, 30), bay('M2-2', 50, 30), bay('M2-3', 100, 30)]
+
+describe('snapBay (Phase 37)', () => {
+  const [a, b] = [{ x: 0, y: 0, w: 26, h: 44 }, { x: 28, y: 0, w: 26, h: 44 }]
+  it('takes the bay the point is in, whatever is in it', () => {
+    expect(snapBay([a, b], { x: 13, y: 40 })).toBe(a)
+    expect(snapBay([a, b], { x: 53, y: 1 })).toBe(b)
+  })
+  it('takes the nearest bay when the point is just off it, and none further away', () => {
+    expect(snapBay([a, b], { x: 26.5, y: 10 })).toBe(a)
+    expect(snapBay([a, b], { x: 27.5, y: 10 })).toBe(b)
+    expect(snapBay([a, b], { x: 40, y: 44 + SNAP_REACH })).toBe(b)
+    expect(snapBay([a, b], { x: 40, y: 45 + SNAP_REACH })).toBeNull()
+    expect(snapBay([], { x: 0, y: 0 })).toBeNull()
+  })
+})
 
 describe('nextBayIndex', () => {
   it('moves to the nearest bay in the direction of the arrow', () => {

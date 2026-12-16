@@ -552,3 +552,27 @@ at 1280 wide (laptop) and 375 wide (phone), light, and dark for the board, Send 
 - Staff: `*-staff-branch-manager`, `*-staff-department-manager` (Used cars), `*-staff-service-manager` and `-add`, `*-staff-change-details-mechanic`, `*-staff-change-details-department`.
 - Reports: `*-reports-by-person`, `*-reports-departments`. History: `*-history`.
 - Tour: `*-tour-board`. Finish dialogs `finish-a` to `finish-f`, Map key, car pop-up as before.
+
+## Phase 36 done
+
+Merged as PR #59 (`96e151a`, 16 Dec 2026 at 19:13 NZ) and live on 16 Dec 2026 (NZ). It went on after Phase 35 (live earlier the same day), in the order of section 7.
+
+Production deployment `dpl_EtFJMR4XbF3vzzybxbFGqWSHQFxN` from `96e151a`; the one before it, for a rollback, is `dpl_HDV6DYQ6TxeJi8ti3owe1hphmDNd`. The function version numbers were not written down.
+
+What went live (the plan in section 7; the detail is in sections 6 and the notes above):
+
+- Four migrations: `20261223000000_jobs_enum.sql`, `20261223000100_jobs.sql`, `20261223000200_departments.sql` and `20261223000300_job_history.sql`.
+- `send-alerts` and `manage-staff` redeployed (`forgot-pin` and `pin-sign-in` were not), and a production deploy of `main` through the Vercel API.
+- New job types (Fill tank, Move car, Service), a car's status following its jobs, the Mechanic role, and the three departments (New cars, Used cars and Service) with department managers, as in the notes above.
+
+Left for Tracy or RJ after release (section 7, step 8): put each groomer in a department on the Staff page. Until then they sit under "No department yet" and still take Any groomer jobs.
+
+Known gaps and choices carried forward (all written up above):
+
+- The database stores finish notes without stripping text-direction marks (alerts strip them); a later migration can wrap them in `private.clean_job_text`.
+- Giving a Move car, Fill tank or Other job across to the other side from the Office is not possible, because `release_task` keeps the job's queue. Sending one to either side works.
+- A sales person converted to a mechanic can still cancel queued jobs they sent before the conversion.
+- Reports "By person" lists groomers then mechanics; `todaySummary().groomers` still lists groomers only.
+- The first-time tour's board step: on a laptop the ring's bottom edge crosses the "Mechanics" heading. Left as it was.
+- Phase 37 changes the Map and adds Start on every waiting job on My jobs; see `phase-37.md`.
+

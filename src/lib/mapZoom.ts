@@ -87,6 +87,15 @@ export function panBy(v: View, fit: Fit, dfx: number, dfy: number): View {
   return clampView({ ...v, x: v.x + dfx * v.w, y: v.y + dfy * v.h }, fit)
 }
 
+/** Edge auto-pan on the Map page: panBy that stops at the whole yard's edges, so at Fit a carried car never drags the map along. */
+export function carryPan(v: View, fit: Fit, dfx: number, dfy: number): View {
+  const step = (d: number, start: number, size: number, lo: number, whole: number) =>
+    d > 0 ? Math.min(d * size, Math.max(0, lo + whole - size - start)) : Math.max(d * size, Math.min(0, lo - start))
+  const dx = step(dfx, v.x, v.w, fit.x, fit.w)
+  const dy = step(dfy, v.y, v.h, fit.y, fit.h)
+  return dx || dy ? { ...v, x: v.x + dx, y: v.y + dy } : v
+}
+
 /** Puts the yard point (px, py) at (fx, fy) of the box, zooming in to at least `minZoom` (never out). */
 export function centerOn(v: View, fit: Fit, px: number, py: number, fx: number, fy: number, minZoom: number): View {
   const w = Math.min(v.w, fit.w / minZoom)

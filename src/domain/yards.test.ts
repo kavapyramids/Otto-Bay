@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest'
 import { CARS, SECTIONS, SLOTS, YARDS } from '../data/seed.ts'
 import { canEditYards } from './permissions.ts'
-import type { Car, Section, Staff } from './types.ts'
+import type { Car, Section, Staff, YardBlock } from './types.ts'
 import { place } from './bayCode.ts'
 import { addBay, cleanBayName, layoutOf, layoutProblem, overlappingSections, removeBay, removeSection, sameLayout, sectionBays, sectionAreas, sectionRect, setBayName, setSection, type YardLayout } from './yards.ts'
 
 const fence: Section = { id: 's-l', yardId: 'moorhouse', name: 'Left fence', prefix: 'L', rows: 1, bays: 3, facing: 'left', x: 14, y: 30 }
 const middle: Section = { id: 's-m', yardId: 'moorhouse', name: 'Middle rows', prefix: 'M', rows: 2, bays: 2, facing: 'gate', x: 110, y: 60 }
+const road: YardBlock = { id: 'b1', yardId: 'moorhouse', kind: 'road', x: 14, y: 300, w: 160, h: 32 }
 const layout = (): YardLayout => ({
   yardId: 'moorhouse',
   name: 'Moorhouse',
   sections: [fence, middle],
   slots: [...sectionBays(fence), ...sectionBays(middle)],
+  blocks: [],
 })
 const parked = (rego: string, slot: string): Car => ({ rego, make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot, status: 'ready' })
 const codes = (l: YardLayout) => l.slots.map((s) => s.code)
@@ -54,7 +56,7 @@ describe('sections make bays (Phase 6, task 1)', () => {
     expect(SLOTS.find((s) => s.yardId === 'moorhouse' && s.code === 'R2-5')).toMatchObject({ x: 390, y: 278, vertical: false })
     expect(SLOTS.find((s) => s.yardId === 'moorhouse' && s.code === 'M2-4')).toMatchObject({ x: 230, y: 210, vertical: true })
     expect(SECTIONS.some((s) => s.yardId === 'st-david' && s.prefix === 'L')).toBe(false)
-    for (const car of CARS) expect(SLOTS.some((s) => s.yardId === car.yardId && s.code === car.slot)).toBe(true)
+    for (const car of CARS.filter((c) => c.yardId)) expect(SLOTS.some((s) => s.yardId === car.yardId && s.code === car.slot)).toBe(true)
   })
 })
 
@@ -120,8 +122,8 @@ describe('editing a layout', () => {
   })
 
   it('layoutOf picks one yard out of the whole state', () => {
-    const l = layoutOf({ yards: [{ id: 'moorhouse', name: 'Moorhouse' }], sections: [fence, { ...middle, yardId: 'other' }], slots: sectionBays(fence) }, 'moorhouse')
-    expect(l).toEqual({ yardId: 'moorhouse', name: 'Moorhouse', sections: [fence], slots: sectionBays(fence) })
+    const l = layoutOf({ yards: [{ id: 'moorhouse', name: 'Moorhouse' }], sections: [fence, { ...middle, yardId: 'other' }], slots: sectionBays(fence), blocks: [road, { ...road, id: 'b2', yardId: 'other' }] }, 'moorhouse')
+    expect(l).toEqual({ yardId: 'moorhouse', name: 'Moorhouse', sections: [fence], slots: sectionBays(fence), blocks: [road] })
   })
 })
 
@@ -424,7 +426,7 @@ describe('bay names (Phase 28): a label only, the code stays the bay', () => {
 })
 
 describe('setBayName (Phase 28)', () => {
-  const layout = layoutOf({ yards: YARDS, sections: SECTIONS, slots: SLOTS }, 'moorhouse')
+  const layout = layoutOf({ yards: YARDS, sections: SECTIONS, slots: SLOTS, blocks: [] }, 'moorhouse')
 
   it('names one bay and leaves the rest alone; empty takes the name off', () => {
     const named = setBayName(layout, 'M1-3', 'Wash')
@@ -437,5 +439,47 @@ describe('setBayName (Phase 28)', () => {
 
   it('keeps what was typed (a trailing space is cleaned when saved, not while typing)', () => {
     expect(setBayName(layout, 'M1-3', 'Wash ').slots.find((b) => b.code === 'M1-3')?.name).toBe('Wash ')
+  })
+})
+
+describe('blocks: roads, footpaths, buildings and fences (Phase 37)', () => {
+  const withBlocks = (...blocks: YardBlock[]): YardLayout => ({ ...layout(), blocks })
+  const problem = (over: Partial<YardBlock>) => layoutProblem(withBlocks({ ...road, ...over }), [])
+
+  it('a block may sit under the bays: nothing about where it is stops a save', () => {
+    expect(layoutProblem(withBlocks({ ...road, x: 100, y: 50, w: 300, h: 200 }), [])).toBeNull()
+  })
+
+  it("refuses what save_yard_layout refuses, in the same words", () => {
+    expect(problem({ h: 4 })).toBeNull()
+    expect(problem({ h: 3 })).toBe('A block is too small.')
+    expect(problem({ x: -10000, y: 9968 })).toBeNull()
+    expect(problem({ x: -10001 })).toBe('A block is too far out.')
+    expect(problem({ y: 9969 })).toBe('A block is too far out.')
+    expect(problem({ name: 'Workshop and wash bay' })).toBe('A block name can be at most 20 characters.')
+    expect(problem({ name: 'Main road!' })).toBe('Block names can only have letters, numbers, spaces and hyphens.')
+    expect(problem({ name: ' K\u0101inga 2 ' })).toBeNull()
+    // Blank is no name.
+    expect(problem({ name: '   ' })).toBeNull()
+  })
+
+  it('refuses a fraction, an unknown kind and an id used twice: the database would say nothing helpful', () => {
+    expect(problem({ x: 1.5 })).toBe('That layout is not valid.')
+    expect(problem({ kind: 'pond' as YardBlock['kind'] })).toBe('That layout is not valid.')
+    expect(layoutProblem(withBlocks(road, road), [])).toBe('That layout is not valid.')
+  })
+
+  it('refuses more than 200 before anything else, and other problems come before a block one', () => {
+    const many = Array.from({ length: 201 }, (_, i) => ({ ...road, id: `b${i}` }))
+    expect(layoutProblem({ ...withBlocks(...many), name: '' }, [])).toBe('A yard can have at most 200 blocks.')
+    expect(layoutProblem(withBlocks(...many.slice(1)), [])).toBeNull()
+    expect(layoutProblem({ ...withBlocks({ ...road, w: 1 }), name: '' }, [])).toBe('Give the yard a name.')
+  })
+
+  it('sameLayout sees a block added, moved, stretched or named, and ignores their order and a blank name', () => {
+    const path: YardBlock = { ...road, id: 'b0', kind: 'footpath' }
+    expect(sameLayout(withBlocks(road, path), withBlocks(path, road))).toBe(true)
+    expect(sameLayout(withBlocks(road), withBlocks({ ...road, name: ' ' }))).toBe(true)
+    for (const changed of [withBlocks(), withBlocks({ ...road, x: 18 }), withBlocks({ ...road, w: 164 }), withBlocks({ ...road, name: 'Drive' })]) expect(sameLayout(withBlocks(road), changed)).toBe(false)
   })
 })

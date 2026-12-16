@@ -20,7 +20,7 @@ const TICK_MS = 30_000
 const PUSH_OFF_WAIT_MS = 3000
 /** Shown when a second change is tapped before the first one has finished. */
 export const BUSY_WORDS = 'Still saving the last change.'
-const EMPTY: AppState = { staff: [], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], goneCars: [], colours: [] }
+const EMPTY: AppState = { staff: [], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
 
 interface AppContextValue {
   state: AppState

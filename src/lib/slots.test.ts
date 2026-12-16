@@ -1,13 +1,26 @@
 import { describe, expect, it } from 'vitest'
-import { YARDS } from '../data/seed.ts'
+import { CARS, YARDS } from '../data/seed.ts'
 import type { Slot } from '../domain/types.ts'
-import { bayLabel, bayTitle, carPlace, slotLabel } from './slots.ts'
+import { bayLabel, bayTitle, carPlace, moveQuestion, slotLabel } from './slots.ts'
 
 describe('slotLabel', () => {
   it('spells out the slot codes from the v0.1.0 scheme', () => {
     expect(slotLabel('L-3')).toBe('fence, bay 3')
     expect(slotLabel('M1-2')).toBe('middle row 1, bay 2')
     expect(slotLabel('R2-4')).toBe('row 2, bay 4')
+  })
+})
+
+describe('moveQuestion (Phase 37)', () => {
+  const bay = (yardId: string, code: string, name?: string) => ({ yardId, code, name, x: 0, y: 0, vertical: true, sectionId: null }) as Slot
+  const car = { ...CARS[0], rego: 'GBA202', yardId: 'moorhouse', slot: 'M1-2' }
+  it('names the bays, and both yards only when the yard changes', () => {
+    expect(moveQuestion(car, bay('moorhouse', 'R1-5'), YARDS, [])).toBe('Move GBA202 from M1-2 to R1-5?')
+    expect(moveQuestion(car, bay('st-david', 'M1-2'), YARDS, [])).toBe('Move GBA202 from Moorhouse M1-2 to St David St M1-2?')
+  })
+  it("uses a bay's own name, and says where a car outside the yards is going", () => {
+    expect(moveQuestion(car, bay('moorhouse', 'M1-3', 'Wash'), YARDS, [])).toBe('Move GBA202 from M1-2 to Wash (M1-3)?')
+    expect(moveQuestion({ ...car, yardId: null, slot: null }, bay('st-david', 'M1-2'), YARDS, [])).toBe('Move GBA202 to St David St M1-2?')
   })
 })
 

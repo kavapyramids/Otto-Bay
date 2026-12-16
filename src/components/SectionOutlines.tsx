@@ -1,4 +1,6 @@
 import type { KeyboardEvent } from 'react'
+import { blockSize, KIND_WORDS } from '../domain/blocks.ts'
+import type { YardBlock } from '../domain/types.ts'
 import { sectionSummary } from '../domain/yardEdit.ts'
 import { BAY_PITCH, NAME_CHAR, type Drawn } from '../lib/mapDraw.ts'
 import type { Fit, View } from '../lib/mapZoom.ts'
@@ -30,9 +32,11 @@ const ARROW_KEYS: string[] = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']
 const PAD = 5
 const TAGS_PAD = 16
 
-export default function SectionOutlines({ drawn, fit, selected, onSelect, held = null, onArrow, keysHintId }: Props) {
-  const room = fit.room ?? 0
-  const key = (id: string) => (e: KeyboardEvent<SVGGElement>) => {
+/** The keys on a section or a block: Enter or Space picks it; on the picked one, arrows move it and Shift with an arrow changes its size. */
+const keysOf =
+  ({ selected, onSelect, onArrow }: Pick<Props, 'selected' | 'onSelect' | 'onArrow'>) =>
+  (id: string) =>
+  (e: KeyboardEvent<SVGGElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       onSelect(id)
@@ -42,6 +46,10 @@ export default function SectionOutlines({ drawn, fit, selected, onSelect, held =
       onArrow(id, e.key as ArrowKey, e.shiftKey)
     }
   }
+
+export default function SectionOutlines({ drawn, fit, selected, onSelect, held = null, onArrow, keysHintId }: Props) {
+  const room = fit.room ?? 0
+  const key = keysOf({ selected, onSelect, onArrow })
   return (
     <g>
       <pattern id="editGrid" width={BAY_PITCH} height={BAY_PITCH} patternUnits="userSpaceOnUse">
@@ -92,28 +100,83 @@ export default function SectionOutlines({ drawn, fit, selected, onSelect, held =
   )
 }
 
-/** A size handle is this many screen pixels square, at any zoom (WCAG target size, and a thumb). */
+/** A size handle is this many screen pixels square, at any zoom (WCAG target size, and a thumb); a block's own target is at least that each way. */
 const HANDLE_PX = 44
+/** The picked block's outline sits this far outside it. */
+const BLOCK_PAD = 3
+
+/**
+ * The editor's blocks (Phase 37): the ground draws them, this puts a button over each. It is over the section outlines, so a block is
+ * never hidden by a section's empty ground, and under the bays, which keep picking their section. A thin one (a fence) takes presses
+ * from a wider box, 44 px on screen at `px` px a map unit.
+ */
+export function BlockOutlines({ drawn, px, selected, onSelect, held = null, onArrow, keysHintId }: Omit<Props, 'fit'> & { px: number }) {
+  const key = keysOf({ selected, onSelect, onArrow })
+  const least = HANDLE_PX / px
+  const grown = (b: YardBlock) => {
+    const gx = Math.max(0, least - b.w) / 2
+    const gy = Math.max(0, least - b.h) / 2
+    return { x: b.x - gx, y: b.y - gy, width: b.w + 2 * gx, height: b.h + 2 * gy }
+  }
+  return drawn.yardBlocks.map((b) => {
+    const lifted = b.id === held?.id
+    const on = b.id === selected || lifted
+    const refused = lifted && held?.refused
+    const name = b.name?.trim()
+    const outline = { x: b.x - BLOCK_PAD, y: b.y - BLOCK_PAD, width: b.w + 2 * BLOCK_PAD, height: b.h + 2 * BLOCK_PAD, rx: 3 }
+    return (
+      <g
+        key={b.id}
+        data-block={b.id}
+        role="button"
+        tabIndex={0}
+        aria-pressed={b.id === selected}
+        aria-label={`${name ? `${name}, ` : ''}${KIND_WORDS[b.kind]} block, ${blockSize(b)}`}
+        aria-describedby={b.id === selected ? keysHintId : undefined}
+        onClick={() => onSelect(b.id)}
+        onKeyDown={key(b.id)}
+        className="cursor-pointer outline-none [&:focus-visible_.hit]:stroke-(--lot-name) [&:focus-visible_.hit]:stroke-[3px]"
+      >
+        <rect {...grown(b)} fill="transparent" />
+        {on && <rect {...outline} fill="none" stroke="var(--lot-halo)" strokeWidth={lifted ? 7 : 5} />}
+        <rect
+          {...outline}
+          className={`hit ${on ? 'section-hit on' : ''}`}
+          fill={refused ? 'var(--color-alert)' : on ? 'var(--lot-select)' : 'transparent'}
+          fillOpacity={on ? (lifted ? 0.26 : 0.16) : 1}
+          stroke={refused ? 'var(--color-alert)' : on ? 'var(--lot-select)' : 'none'}
+          strokeWidth={lifted ? 4 : 2.6}
+          strokeDasharray={refused ? '7 4' : undefined}
+        />
+      </g>
+    )
+  })
+}
 
 /**
  * The selected section's two size handles (Phase 28), over the map: one on the end of its rows (x) and one on its bottom (y).
+ * A block's (Phase 37) sit wholly outside it, so a small or thin block still has room to be pressed and dragged.
  * Plain boxes over the map's box, placed in % of the view, so each is 44 px on screen at any zoom, with a smaller pill inside.
  * Pointer only: the keyboard uses Shift and the arrow keys on the section, so the handles are hidden from screen readers.
  */
-export function SizeHandles({ drawn, sectionId, view }: { drawn: Drawn; sectionId: string | null; view: View }) {
-  const b = drawn.blocks.find((x) => x.key === sectionId)
-  if (!b?.section) return null
+export function SizeHandles({ drawn, pickedId, view }: { drawn: Drawn; pickedId: string | null; view: View }) {
+  const block = drawn.yardBlocks.find((x) => x.id === pickedId)
+  const b = block ?? drawn.blocks.find((x) => x.key === pickedId && x.section)
+  if (!b) return null
+  const pad = block ? BLOCK_PAD : PAD
+  const place = (axis: string) =>
+    !block ? '-translate-x-1/2 -translate-y-1/2 place-items-center' : axis === 'x' ? '-translate-y-1/2 items-center justify-items-start' : '-translate-x-1/2 items-start justify-items-center'
   const spots = [
-    { axis: 'x', cx: b.x + b.w + PAD, cy: b.y + b.h / 2, pill: 'h-8 w-4', cursor: 'cursor-ew-resize' },
-    { axis: 'y', cx: b.x + b.w / 2, cy: b.y + b.h + PAD, pill: 'h-4 w-8', cursor: 'cursor-ns-resize' },
+    { axis: 'x', cx: b.x + b.w + pad, cy: b.y + b.h / 2, pill: 'h-8 w-4', cursor: 'cursor-ew-resize' },
+    { axis: 'y', cx: b.x + b.w / 2, cy: b.y + b.h + pad, pill: 'h-4 w-8', cursor: 'cursor-ns-resize' },
   ]
   return spots.map(({ axis, cx, cy, pill, cursor }) => (
     <div
       key={axis}
       aria-hidden
       data-handle={axis}
-      data-for={b.key}
-      className={`absolute grid -translate-x-1/2 -translate-y-1/2 touch-none place-items-center ${cursor}`}
+      data-for={pickedId}
+      className={`absolute grid touch-none ${place(axis)} ${cursor}`}
       style={{ left: `${((cx - view.x) / view.w) * 100}%`, top: `${((cy - view.y) / view.h) * 100}%`, width: HANDLE_PX, height: HANDLE_PX }}
     >
       <span className={`${pill} rounded-full border-2 border-(--lot-halo) bg-(--lot-select)`} />

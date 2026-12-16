@@ -149,6 +149,18 @@ function edit(rego: string, who: string, store: Record<string, unknown> = {}) {
 }
 
 describe('Edit a car', () => {
+  it('says the place was left alone, and opens the car where it is now if someone moved it meanwhile (Phase 37)', async () => {
+    const moved = { ...STATE, cars: STATE.cars.map((c) => (c.rego === 'GBA202' ? { ...c, yardId: 'st-david', slot: 'M1-2' } : c)) }
+    const sent: CarDraft[] = []
+    const { onDone } = edit('GBA202', 'rosie', { editCar: async (_i: string, _k: string, d: CarDraft) => (sent.push(d), moved) })
+    const u = user()
+    await u.type(await screen.findByLabelText('Make and model'), ' X')
+    await u.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onDone).toHaveBeenCalled())
+    expect(sent[0].samePlace).toBe(true)
+    expect(onDone.mock.calls[0][0]).toMatchObject({ yardId: 'st-david', slot: 'M1-2' })
+  })
+
   it('has no status picker and no Send a job link: the status and the one Send a job live above, in the pop-up', async () => {
     edit('GBA202', 'rosie')
     await screen.findByLabelText('Make and model')

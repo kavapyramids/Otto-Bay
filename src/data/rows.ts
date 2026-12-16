@@ -1,11 +1,11 @@
 import { isBodyType } from '../domain/bodyType.ts'
 import type { FinishDetails, LockChoice, TaskChanges } from '../domain/queue.ts'
-import type { Car, CarStatus, Colour, Fuel, JobTeam, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard } from '../domain/types.ts'
+import type { BlockKind, Car, CarStatus, Colour, Fuel, JobTeam, Section, Slot, Staff, Task, TaskPhoto, TaskType, Yard, YardBlock } from '../domain/types.ts'
 import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { Database } from './database.types.ts'
-import type { CarDraft, LogEntry, TaskDraft } from './store.ts'
+import type { CarDraft, LogEntry, Place, TaskDraft } from './store.ts'
 
 /** The one place database rows (snake_case) turn into the app's shapes (camelCase), and back into function arguments. */
 
@@ -78,13 +78,28 @@ export const toSection = (r: Row<'sections'>): Section => ({
   y: r.y,
 })
 
+export const toBlock = (r: Row<'yard_blocks'>): YardBlock => ({
+  id: r.id,
+  yardId: r.yard_id,
+  kind: r.kind as BlockKind,
+  x: r.x,
+  y: r.y,
+  w: r.w,
+  h: r.h,
+  ...(r.name ? { name: r.name } : {}),
+})
+
+// save_yard_layout has two overloads: 4 arguments for tabs on an older app (they leave the blocks alone), and Phase 37's 5.
+type SaveLayoutArgs = Extract<Args<'save_yard_layout'>, { p_blocks: unknown }>
+
 /** The yard id comes from the layout, never from a row, so a save can only touch that yard (the function checks too). */
-export function saveYardLayoutArgs(layout: YardLayout): Args<'save_yard_layout'> {
+export function saveYardLayoutArgs(layout: YardLayout): SaveLayoutArgs {
   return {
     p_yard: layout.yardId,
     p_name: layout.name,
     p_sections: layout.sections.map((s) => ({ id: s.id, name: s.name, prefix: s.prefix, row_count: s.rows, bays_per_row: s.bays, facing: s.facing, x: s.x, y: s.y })),
     p_slots: layout.slots.map((s) => ({ code: s.code, x: s.x, y: s.y, vertical: s.vertical, section_id: s.sectionId, name: s.name ?? null })),
+    p_blocks: layout.blocks.map((b) => ({ id: b.id, kind: b.kind, name: b.name ?? null, x: b.x, y: b.y, w: b.w, h: b.h })),
   }
 }
 
@@ -243,6 +258,17 @@ export function addCarArgs(d: CarDraft): Args<'add_car'> {
     p_status: d.status ?? 'needs_groom',
     p_body_type: (d.bodyType ?? null) as string,
     ...(d.yardId && d.slot && { p_yard: d.yardId, p_slot: d.slot }),
+  }
+}
+
+/** move_car arguments. Null yard and bay together mean "not in a yard" (the generated type has no nulls, hence the casts). */
+export function moveCarArgs(rego: string, from: Place, to: Place): Args<'move_car'> {
+  return {
+    p_rego: rego,
+    p_from_yard: from.yardId as string,
+    p_from_slot: from.slot as string,
+    p_yard: to.yardId as string,
+    p_slot: to.slot as string,
   }
 }
 

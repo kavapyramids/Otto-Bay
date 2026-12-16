@@ -24,7 +24,7 @@ async function send(page: Page, fill: (form: ReturnType<Page['getByRole']>) => P
 async function workUntil(page: Page, text: string) {
   const now = page.getByRole('region', { name: 'Now' })
   for (let i = 0; i < 6 && !(await now.getByText(text).count()); i++) {
-    await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
+    await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).or(page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Start' })).first().click()
     await now.getByRole('button', { name: 'Finish' }).click()
     await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
     await expect(page.getByRole('status')).toContainText('Finished')
@@ -45,7 +45,7 @@ test('a Move car asks the driver for the bay on Finish, and puts the car there',
   )
   await signInAs(page, 'Charlie')
   await workUntil(page, 'GBA101')
-  await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).or(page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Start' })).first().click()
   const now = page.getByRole('region', { name: 'Now' })
   await expect(now).toContainText('To St David St')
   await now.getByRole('button', { name: 'Finish' }).click()
@@ -78,7 +78,7 @@ test('Fill tank asks Filled to, starting on what was asked', async ({ page }) =>
   )
   await signInAs(page, 'Charlie')
   await workUntil(page, 'GBB505')
-  await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
+  await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).or(page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Start' })).first().click()
   await expect(page.getByRole('region', { name: 'Now' })).toContainText('Fill to Half')
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: 'Finish' }).click()
   const dialog = page.getByRole('dialog', { name: /Finish: Fill tank GBB505/ })
@@ -103,6 +103,11 @@ test('a mechanic sees the Any mechanic queue on My jobs and works it', async ({ 
   await signInAs(page, 'Kiz')
   await openTab(page, 'My jobs')
   const now = page.getByRole('region', { name: 'Now' })
+  // The sample data has Kiz filling a tank (Phase 37): finish that, and the Any mechanic job is next.
+  await expect(now).toContainText('Fill tank')
+  await now.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByRole('status')).toContainText('Finished')
   await expect(now).toContainText('Replace wiper blades')
   await now.getByRole('button', { name: "I'm on it" }).click()
   await expect(page.getByRole('status')).toContainText("You're on")
