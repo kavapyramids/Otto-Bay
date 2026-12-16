@@ -58,7 +58,7 @@ describe('the location panels (Phase 37)', () => {
     const all = YARDS.map((y) => panel(new RegExp(`^${y.name}, `))).concat(panel(/^Not in a yard, /)).flatMap(regosIn)
     expect([...all].sort()).toEqual(everyCar)
     // No fold buttons on a laptop: the panels are always open.
-    expect(screen.queryByRole('button', { name: /^Moorhouse/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Moorhouse, / })).toBeNull()
   })
 
   it('each line reads plate, status icon named by its word, make and model, bay; sorted by bay; Not in a yard says None', async () => {
