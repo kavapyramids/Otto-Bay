@@ -198,7 +198,7 @@ for (const scheme of ['light', 'dark'] as const)
 
       await openTab(page, 'Map')
       await snap(page, base, 'map-key')
-      await page.getByRole('list', { name: 'Map key' }).getByRole('button', { name: /, [1-9]\d* cars?$/ }).first().click()
+      await page.getByRole('group', { name: 'Show cars by status' }).getByRole('button', { name: /, [1-9]\d* cars?$/ }).first().click()
       await snap(page, base, 'map-key-filtered')
       await page.goto('/yards?car=GBB404')
       await expect(dialog(page)).toBeVisible()
