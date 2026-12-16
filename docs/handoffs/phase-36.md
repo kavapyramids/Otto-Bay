@@ -557,7 +557,7 @@ at 1280 wide (laptop) and 375 wide (phone), light, and dark for the board, Send 
 
 Merged as PR #59 (`96e151a`, 16 Dec 2026 at 19:13 NZ) and live on 16 Dec 2026 (NZ). It went on after Phase 35 (live earlier the same day), in the order of section 7.
 
-**LIVE DETAILS: to be filled in.** The function versions, the production deployment id and the read-only post-check results are not written down in the repo; add them from the session that ran the steps.
+Production deployment `dpl_EtFJMR4XbF3vzzybxbFGqWSHQFxN` from `96e151a`; the one before it, for a rollback, is `dpl_HDV6DYQ6TxeJi8ti3owe1hphmDNd`. The function version numbers were not written down.
 
 What went live (the plan in section 7; the detail is in sections 6 and the notes above):
 

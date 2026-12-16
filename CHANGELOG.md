@@ -16,9 +16,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Car form keeps the bay:** saving a car's details leaves its bay as it is now unless the person changed it, so a move made while the form was open is not undone (a move landing in the last fraction of a second before the save still is; closing that needs a later migration).
 - **Start on every waiting job:** with nothing in progress, a groomer can start any job under Up next, not only the top one.
 - **Blocks:** Road, Footpath, Building and Fence in the yard editor, each a box you place, move and stretch, with an optional name of up to 20 characters, drawn under the bays on the Map. New table `yard_blocks` and a 5-argument `save_yard_layout`; the old 4-argument one still works and leaves blocks alone.
-- **Sample data (local and test copies only):** 20 cars across both yards, every status, mixed makes.
+- **Edit layout:** if someone else saves the same yard while it is open, an untouched editor takes their layout and an edited one warns before Save replaces it.
+- **Zoom buttons on a phone** sit in a row under the Map, so they cover no bay.
+- **Sample data (local and test copies only):** 20 cars across both yards, mixed makes, nearly every status.
 - **Tests:** drag tests wait on a `data-held` marker, not on fixed sleeps. Full test results are in `docs/handoffs/phase-37.md`.
-- **Not tried yet:** moves and blocks against a real database through the app, on a real phone, or with a screen reader. On phones the zoom buttons cover some right-hand bays.
+- **Not tried yet:** moves and blocks against a real database through the app, on a real phone, or with a screen reader.
 
 ### Phase 36: Jobs and departments (live 16 Dec 2026)
 - **Live (16 Dec 2026):** merged as PR #59 (`96e151a`). Four migrations (`20261223000000_jobs_enum.sql`, `20261223000100_jobs.sql`, `20261223000200_departments.sql`, `20261223000300_job_history.sql`), redeploys of `send-alerts` and `manage-staff`, and a production deploy, after Phase 35, in the order in `docs/handoffs/phase-36.md`. Putting each groomer in a department on the Staff page is a step after release.
