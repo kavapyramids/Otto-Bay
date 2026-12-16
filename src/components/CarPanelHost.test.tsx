@@ -3,6 +3,7 @@ import { cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useLocation } from 'react-router'
+import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import type { DataStore } from '../data/store.ts'
 import { BASE_STATE, fakeDialogs, renderAs } from './carTestKit.tsx'
 import { CarPanelProvider } from './CarPanelHost.tsx'
@@ -73,6 +74,15 @@ describe('the car panel from any page (Phase 38)', () => {
     expect(markSold).not.toHaveBeenCalled()
     await user.click(within(ask).getByRole('button', { name: 'Mark as sold' }))
     await waitFor(() => expect(markSold).toHaveBeenCalledWith('tracy', 'GBA202', true, null))
+    expect(await screen.findByText(/final Groom job is sent/)).toBeTruthy()
+  })
+
+  it('still says the Groom job was sent when the board could not reload after the save', async () => {
+    const user = userEvent.setup()
+    open('tracy', { markSold: async () => Promise.reject(new SavedNotRefreshed({ taskId: 't1' })) })
+    await user.click(await screen.findByRole('button', { name: 'Open GBA202' }))
+    await user.click(within(await screen.findByRole('dialog', { name: /GBA202/ })).getByRole('switch', { name: 'Sold' }))
+    await user.click(within(await screen.findByRole('dialog', { name: 'Mark as sold' })).getByRole('button', { name: 'Mark as sold' }))
     expect(await screen.findByText(/final Groom job is sent/)).toBeTruthy()
   })
 

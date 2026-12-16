@@ -49,7 +49,8 @@ export function HandoverNote({ task, className = 'text-sm' }: { task: Task; clas
   return (
     <div className={`grid gap-0.5 ${className}`}>
       <p className="font-semibold">From {from}</p>
-      {h.note && <p>{h.note}</p>}
+      {/* A manager may hand over someone else's job: the note is then the manager's, so it says so. */}
+      {h.note && <p>{h.byId === h.fromId ? h.note : `${staffName(state.staff, h.byId, 'Someone', me)}: ${h.note}`}</p>}
       {waiting && isWorker(me) && <p className="opacity-80">Your time starts when you tap Start.</p>}
     </div>
   )

@@ -83,6 +83,14 @@ describe("Can't finish (Phase 38)", () => {
     expect((await within(dialog).findByRole('alert')).textContent).toBe('That job is already theirs.')
   })
 
+  it("names the manager on a note they wrote when handing over someone else's job", async () => {
+    const handover: Handover = { taskId: 'next', byId: 'tracy', fromId: 'charlie', toId: 'eyad', startedAt: NOW, at: NOW, note: 'Outside still to wash' }
+    open({ tasks: [waiting], handovers: [handover] })
+    const card = await screen.findByRole('article', { name: 'Groom car QWE509' })
+    expect(card.textContent).toContain('From Charlie')
+    expect(card.textContent).toContain('Tracy: Outside still to wash')
+  })
+
   it('shows a handed over job as Part done, from whom, with the note and when their time starts', async () => {
     const handover: Handover = { taskId: 'next', byId: 'charlie', fromId: 'charlie', toId: 'eyad', startedAt: NOW, at: NOW, note: 'Outside still to wash' }
     open({ tasks: [waiting], handovers: [handover] })

@@ -2,6 +2,7 @@ import { TZDate } from '@date-fns/tz'
 import { addDays, format } from 'date-fns'
 import { useState } from 'react'
 import { carLabel, shownStatus } from '../domain/cars.ts'
+import { SavedNotRefreshed } from '../data/supabaseStore.ts'
 import type { Car } from '../domain/types.ts'
 import { YARD_TZ, yardAt } from '../lib/time.ts'
 import { useApp } from '../state.tsx'
@@ -34,9 +35,15 @@ export default function MarkSoldDialog({ car, onSold, onClose }: { car: Car; onS
     setProblem(null)
     let taskId: string | null = null
     const saved = await act(async (store) => {
-      const result = await store.markSold(me.id, car.rego, send, doneBy)
-      taskId = result.taskId
-      return result.state
+      try {
+        const result = await store.markSold(me.id, car.rego, send, doneBy)
+        taskId = result.taskId
+        return result.state
+      } catch (e) {
+        // Saved, but the board didn't reload: the job may still have been sent.
+        if (e instanceof SavedNotRefreshed) taskId = e.saved.taskId ?? null
+        throw e
+      }
     })
     if (!saved) return
     onSold(taskId ? `${label} is marked as sold. Its final Groom job is sent.` : `${label} is marked as sold.`)

@@ -774,7 +774,7 @@ export function createDemoStore(
       if (!car.soldAt) throw new Error('Only a sold car can be picked up.')
       checkNoJobs(state, car)
       const at = now().toISOString()
-      const gone: Car = { ...car, pickedUpAt: at, yardId: null, slot: null, changedAt: at }
+      const gone: Car = { ...car, pickedUpAt: at, yardId: null, slot: null, soldFrom: null, changedAt: at }
       const next = { ...state, cars: state.cars.filter((c) => c !== car), goneCars: [...state.goneCars, gone] }
       return write(withLog(next, staffId, 'car_picked_up', { rego: car.rego, at }))
     },

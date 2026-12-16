@@ -210,6 +210,14 @@ select is(pg_temp.as_(6, $$select public.add_car('P38C01', true, '', 'used', 'Te
 select is(pg_temp.car('P38C01'), 'needs_groom', 'with no old status kept');
 select is(pg_temp.as_(3, $$select public.set_car_status('P38C05', 'sold')$$), 'ok', 'an old app''s Sold');
 select is(pg_temp.car('P38C05'), 'needs_groom sold from ready', 'does the same');
+-- Sold from Ready, picked up without its final groom, then brought back by a groomer (who can't take Sold off): taking Sold
+-- off later doesn't call it groomed.
+select is(pg_temp.as_(6, $$select public.mark_picked_up('P38C05')$$), 'ok', 'picked up, not groomed');
+select is((select sold_from::text from public.cars where rego = 'P38C05'), null, 'the old status goes with it');
+select is(pg_temp.as_(1, $$select public.add_car('P38C05', true, '', 'used', 'Test car', 'Red', 'needs_groom')$$), 'ok', 'a groomer brings it back');
+select is(pg_temp.car('P38C05'), 'needs_groom sold', 'still sold');
+select is(pg_temp.sold(3, 'P38C05', false), 'ok', 'not sold after all');
+select is(pg_temp.car('P38C05'), 'needs_groom', 'and it still needs its groom');
 select is(pg_temp.anon($$select public.mark_sold('P38C05', true, null)$$), '42501: permission denied for function mark_sold', 'not signed in: no');
 select is(pg_temp.anon($$select public.mark_already_groomed('P38C05')$$), '42501: permission denied for function mark_already_groomed', 'nor this');
 
