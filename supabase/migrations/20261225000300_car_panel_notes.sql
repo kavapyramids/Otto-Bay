@@ -56,7 +56,7 @@ create view private.car_panel as
   where t.status = 'done' and t.rego is not null
     and (t.finish_note is not null or exists (select 1 from public.task_photos p where p.task_id = t.id))
   union all
-  select t.rego, 'handover', t.id, t.id, t.type, h.note, h.by_id, h.at
+  select t.rego, 'handover', h.id, t.id, t.type, h.note, h.by_id, h.at
   from public.task_handovers h
   join public.tasks t on t.id = h.task_id
   where h.note is not null and t.rego is not null;

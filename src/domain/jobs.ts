@@ -28,6 +28,9 @@ export type JobFieldsDraft = Partial<{ [K in keyof JobFields]: string | null }>
 /** "Groom" for Groom car in words, the rest by their type. */
 export const jobKind = (type: TaskType): string => (type === 'Groom car' ? 'Groom' : type)
 
+/** The jobs a groomer or a mechanic can do (Phase 38): handed over or put back, they go to either team. Same as private.either_team_type. */
+export const eitherTeamType = (type: TaskType): boolean => type === 'Move car' || type === 'Fill tank' || type === 'Other'
+
 const isOpen = (t: Task) => t.status === 'queued' || t.status === 'in_progress'
 /** Text-direction controls (U+202A to U+202E, U+2066 to U+2069), taken out of what people type (review L-C). */
 const BIDI_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g
@@ -106,9 +109,12 @@ export function statusBeforeOnSend(type: TaskType, car: Car | undefined, tasks: 
   return tasks.find((t) => isOpen(t) && keepsStatus(t.type) && t.rego === car.rego && t.statusBefore)?.statusBefore ?? car.status
 }
 
+/** What a car goes back to when its service is done (Phase 38): the status from before it, or Needs groom when that isn't known. */
+const beforeService = (before: CarStatus | null | undefined): CarStatus => (before && before !== 'needs_service' ? before : 'needs_groom')
+
 /**
  * After a Groom or Service job finishes (flagged or not), what the car's other open Groom or Service jobs hold as the
- * status to bring back: what the finished job alone leaves. Returns `tasks` with those rows updated (M1). Every one of
+ * status to bring back: what the finished job alone leaves (Service: the status from before it, Phase 38). Returns `tasks` with those rows updated (M1). Every one of
  * them, a job from before Phase 36 with none saved included; only a flagged Groom job that saved none can't say, so the
  * other job keeps its own (review L-B, as finish_task).
  */
@@ -116,7 +122,7 @@ export function afterFinishStatusBefore(tasks: Task[], task: Task): Task[] {
   if (!keepsStatus(task.type)) return tasks
   const before = task.statusBefore ?? null
   const left = (own: CarStatus | null): CarStatus | null => {
-    if (!task.flagged) return task.type === 'Service' ? 'needs_groom' : 'ready'
+    if (!task.flagged) return task.type === 'Service' ? beforeService(own ?? before) : 'ready'
     if (task.type === 'Service') return 'needs_service'
     if (before === null) return own
     return before === 'ready' ? 'needs_groom' : before
@@ -149,15 +155,34 @@ export function statusOnSend(type: TaskType, car: Car | undefined): CarStatus | 
 }
 
 /**
- * Finishing (unflagged): Service makes the car Needs groom; Groom makes it Ready, unless a Service job for it is still open.
+ * Finishing (unflagged): Service puts back the status from before it (Needs groom while a Groom job is open; Phase 38);
+ * Groom makes it Ready, unless a Service job for it is still open.
  * A flagged finish, and every other type, changes nothing (Move car moves the car: moveTargets).
  */
 export function statusOnFinish(task: Task, car: Car | undefined, tasks: Task[]): CarStatus | null {
   if (task.flagged) return null
-  if (task.type === 'Service') return change(car, 'needs_groom')
+  const open = (type: TaskType) => tasks.some((t) => isOpen(t) && t.id !== task.id && t.type === type && t.rego === task.rego)
+  if (task.type === 'Service') return change(car, open('Groom car') ? 'needs_groom' : beforeService(task.statusBefore))
   if (task.type !== 'Groom car') return null
-  const service = tasks.some((t) => isOpen(t) && t.id !== task.id && t.type === 'Service' && t.rego === task.rego)
-  return service ? null : change(car, 'ready')
+  return open('Service') ? null : change(car, 'ready')
+}
+
+/**
+ * Switching Sold on or off (Phase 38, as set_car_flag): on, the car needs its final groom and the status it had is
+ * remembered; off, that status comes back unless the car was groomed since. An open Groom or Service job keeps showing
+ * its own status and brings back the new one. Returns the jobs, the car's status and what to remember.
+ */
+export function soldChange(tasks: Task[], car: Car, on: boolean): { tasks: Task[]; status: CarStatus; soldFrom: CarStatus | null } {
+  const holds = (t: Task) => isOpen(t) && keepsStatus(t.type) && t.rego === car.rego
+  const soldFrom = on ? (tasks.find((t) => holds(t) && t.statusBefore)?.statusBefore ?? car.status) : null
+  const own = on ? 'needs_groom' : car.soldFrom
+  if (!own) return { tasks, status: car.status, soldFrom }
+  const open = (type: TaskType) => tasks.some((t) => holds(t) && t.type === type)
+  return {
+    tasks: tasks.map((t) => (holds(t) ? { ...t, statusBefore: own } : t)),
+    status: open('Service') ? 'needs_service' : open('Groom car') ? 'needs_groom' : own,
+    soldFrom,
+  }
 }
 
 /** Cancelling a Groom or Service job: an open Service job wins, then an open Groom job, else the status saved when it was sent. */
@@ -204,7 +229,7 @@ export function sendEffect(type: TaskType, car: Car | undefined): string {
   if (type === 'Other') return "Other jobs do not change the car's status."
   if (!car) return 'No status will change.'
   if (type === 'Move car') return 'The car shows On the move while the job is under way. Its status does not change.'
-  if (type === 'Service') return `${name} becomes Needs service when this is sent, Being serviced while it is under way, and Needs groom when it is finished.`
+  if (type === 'Service') return `${name} becomes Needs service when this is sent, Being serviced while it is under way, and ${STATUS_LABEL[beforeService(car.status)]} again when it is finished.`
   if (car.status === 'ready') return `${name} becomes Needs groom when this is sent, and Ready when the job is finished.`
   return `${name} is ${STATUS_LABEL[car.status]} already, so its status stays. It becomes Ready when the groom is finished.`
 }

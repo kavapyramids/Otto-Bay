@@ -86,11 +86,29 @@ export interface Task {
   statusBefore?: CarStatus | null
   /** The sender's department when the job was sent (Phase 36), for the Reports table. Null: none, or a job from before. */
   senderTeam?: Team | null
+  /** Phase 38: paused since (still `queued`, `startedAt` kept, always someone's). Missing or null: not paused. */
+  pausedAt?: string | null
+  /** Phase 38: handed over or put back to Any, for groomers and mechanics both (Move car, Fill tank, Other). */
+  eitherTeam?: boolean
+}
+
+/** A started job given to someone else (Phase 38). `fromId` was on it since `startedAt`; `byId` tapped Hand over. */
+export interface Handover {
+  taskId: string
+  byId: string
+  fromId: string
+  /** Null: handed to Any. */
+  toId: string | null
+  startedAt: string
+  at: string
+  note: string | null
 }
 
 export interface Yard {
   id: string
   name: string
+  /** Phase 38: goes up with every saved layout change, so the editor can tell the yard was saved since it opened. */
+  version?: number
 }
 
 export interface Slot {
@@ -184,6 +202,8 @@ export interface Car {
   changedAt?: string
   /** Phase 36: where a car went that isn't a yard ("the panel shop"), as typed; null once it has a bay again. */
   awayNote?: string | null
+  /** Phase 38: a sold car's own status from before it was sold, until it is groomed. Null or missing: nothing to bring back. */
+  soldFrom?: CarStatus | null
 }
 
 /** A colour anyone can pick for a car (Phase 35): its name and the paint it is drawn with (a PAINT name in lib/paint.ts). */

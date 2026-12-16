@@ -10,9 +10,10 @@ export const isRegistered = (car: Pick<Car, 'registered'>): boolean => car.regis
 /**
  * What a car on the yard maps shows as its status. Two statuses are stored (Needs groom, Ready); "Being groomed" is read
  * from the job in progress so it can't go stale when a job is cancelled; Sold and Unavailable (stored as on_hold) are the Sold and
- * Unavailable flags (Phase 35). Same Ready rule as finish_task in the database.
+ * Unavailable flags (Phase 35). Same Ready rule as finish_task in the database. Phase 38: a sold car is either waiting for
+ * its final groom ('sold_needs_groom') or groomed ('sold'); both follow from the Sold flag and the stored status.
  */
-export type ShownStatus = CarStatus | Doing | 'sold' | 'on_hold'
+export type ShownStatus = CarStatus | Doing | 'sold_needs_groom' | 'sold' | 'on_hold'
 
 /** Phase 36: what a job in progress shows on its car, read from the job like Being groomed. */
 type Doing = 'being_groomed' | 'being_serviced' | 'being_filled' | 'on_the_move'
@@ -25,7 +26,8 @@ export const STATUS_LABEL: Record<ShownStatus, string> = {
   being_serviced: 'Being serviced',
   being_filled: 'Being filled',
   on_the_move: 'On the move',
-  sold: 'Sold, awaiting pickup',
+  sold_needs_groom: 'Sold, needs groom',
+  sold: 'Sold, ready for pickup',
   on_hold: 'Unavailable',
 }
 
@@ -39,11 +41,14 @@ export function doingNow(car: Car, tasks: Task[]): Doing | null {
   return doing('Service') ? 'being_serviced' : doing('Groom car') ? 'being_groomed' : doing('Move car') ? 'on_the_move' : doing('Fill tank') ? 'being_filled' : null
 }
 
+/** A sold car's stage (Phase 38): waiting for its final groom, groomed, or Needs service while that is still to do. */
+const soldStage = (car: Car): ShownStatus => (car.status === 'ready' ? 'sold' : car.status === 'needs_groom' ? 'sold_needs_groom' : car.status)
+
 /** A job in progress beats the flags (work is under way); then Sold, then Unavailable (shown as Unavailable); else the stored status. */
 export function shownStatus(car: Car, tasks: Task[]): ShownStatus {
   const doing = doingNow(car, tasks)
   if (doing) return doing
-  if (car.soldAt) return 'sold'
+  if (car.soldAt) return soldStage(car)
   return car.unavailable ? 'on_hold' : car.status
 }
 
@@ -86,7 +91,7 @@ export function parkedCount(slots: Slot[], cars: Car[]): number {
 }
 
 /** The one status order everywhere (the Map key and counts, the Cars page sort): Ready first, because that is what the office asks most. */
-export const STATUS_ORDER: ShownStatus[] = ['ready', 'needs_service', 'being_serviced', 'needs_groom', 'being_groomed', 'being_filled', 'on_the_move', 'sold', 'on_hold']
+export const STATUS_ORDER: ShownStatus[] = ['ready', 'needs_service', 'being_serviced', 'needs_groom', 'being_groomed', 'being_filled', 'on_the_move', 'sold_needs_groom', 'sold', 'on_hold']
 
 /** No yard, or a yard we don't know: the "Not in a yard" list. */
 export const notInAYard = (c: Car, yards: Yard[]): boolean => c.yardId === null || !yards.some((y) => y.id === c.yardId)
