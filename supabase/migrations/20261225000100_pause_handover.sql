@@ -63,7 +63,7 @@ comment on column public.tasks.paused_at is 'Phase 38: set while a started job w
 comment on column public.tasks.either_team is 'Phase 38: handed over or put back to Any, for groomers and mechanics both.';
 
 create table public.task_handovers (
-  id bigint generated always as identity primary key,
+  id uuid primary key default gen_random_uuid(),
   task_id uuid not null references public.tasks (id) on delete cascade,
   by_id uuid not null references public.staff (id),
   from_id uuid not null references public.staff (id),

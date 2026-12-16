@@ -131,6 +131,8 @@ select is(pg_temp.as_(1, $$select id::text || ' ' || photo_paths[1] from public.
   pg_temp.id(101) || ' ' || pg_temp.id(101) || '/' || pg_temp.id(102) || '.jpg', 'a car note''s own id, to delete it by');
 select is(pg_temp.as_(1, $$select string_agg(distinct job_id::text, ',') from public.car_panel_notes('P38C01') where source = 'handover'$$),
   pg_temp.j('g')::text, 'a handover note says which job');
+select is(pg_temp.as_(1, $$select string_agg(id::text, ',') from public.car_panel_notes('P38C01') where source = 'handover'$$),
+  (select id::text from public.task_handovers where task_id = pg_temp.j('g')), 'its id is the handover''s own, so two of one job stay apart');
 select is(pg_temp.seen(1, 'P38C02'), 'ok', 'a car with none has none');
 
 -- The Cars page: one row a car. ----------------------------------------------------------------------------------------
