@@ -9,8 +9,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Phase 37: Map (built 16 Dec 2026, not live)
-- **Not live yet.** Two migrations (`20261224000000_move_car.sql`, then `20261224000100_yard_blocks.sql`) go on before the app is deployed: the new app will not load without the blocks table. No Edge Function changes. Steps and rollback are in `docs/handoffs/phase-37.md`; the app can be rolled back on its own.
+### Phase 37: Map (live 16 Dec 2026, 11:57 to 11:59 UTC; 17 Dec NZ)
+- **Live** (PR #60, `main` at `445167a`). Two migrations (`20261224000000_move_car.sql`, then `20261224000100_yard_blocks.sql`) went on before the app, because the new app will not load without the blocks table. No Edge Function changes. Steps and rollback are in `docs/handoffs/phase-37.md`; the app can be rolled back on its own.
 - **Map page:** Yard at a glance has the status buttons (with counts, and All cars); picking one shows only those cars in the panels and fades the others on the map. Search under the map filters the panels as you type, rings matches on the map, and picking one jumps to that car. One panel per yard, then Not in a yard (three across on a laptop, folded on a phone), each line a plate, a status icon, the make and model, and the bay. The status bar and key under the map and the By status / By location sort are gone.
 - **Move a car:** Move in the car's pop-up, then a free bay, or press, hold and drag the car. Both ask "Move GBA202 from M1-2 to R1-4?" before anything is saved. A taken bay refuses and the car goes back. The new `move_car` refuses if the car has moved since the screen was drawn, changes only the car's place, and logs one "car moved".
 - **Car form keeps the bay:** saving a car's details leaves its bay as it is now unless the person changed it, so a move made while the form was open is not undone (a move landing in the last fraction of a second before the save still is; closing that needs a later migration).
