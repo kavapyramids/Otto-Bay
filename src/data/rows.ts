@@ -5,7 +5,7 @@ import type { HistoryKind, HistoryRow } from '../domain/history.ts'
 import type { YardLayout } from '../domain/yards.ts'
 import type { LayoutChange, LayoutSnapshot } from '../domain/layoutHistory.ts'
 import type { Database } from './database.types.ts'
-import type { CarDraft, LogEntry, TaskDraft } from './store.ts'
+import type { CarDraft, LogEntry, Place, TaskDraft } from './store.ts'
 
 /** The one place database rows (snake_case) turn into the app's shapes (camelCase), and back into function arguments. */
 
@@ -243,6 +243,17 @@ export function addCarArgs(d: CarDraft): Args<'add_car'> {
     p_status: d.status ?? 'needs_groom',
     p_body_type: (d.bodyType ?? null) as string,
     ...(d.yardId && d.slot && { p_yard: d.yardId, p_slot: d.slot }),
+  }
+}
+
+/** move_car arguments. Null yard and bay together mean "not in a yard" (the generated type has no nulls, hence the casts). */
+export function moveCarArgs(rego: string, from: Place, to: Place): Args<'move_car'> {
+  return {
+    p_rego: rego,
+    p_from_yard: from.yardId as string,
+    p_from_slot: from.slot as string,
+    p_yard: to.yardId as string,
+    p_slot: to.slot as string,
   }
 }
 

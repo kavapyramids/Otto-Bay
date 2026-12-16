@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, saveYardLayoutArgs, toCar, toColour, toHistoryRow, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, moveCarArgs, saveYardLayoutArgs, toCar, toColour, toHistoryRow, toLog, toSection, toSlot, toStaff, toTask, updateTaskArgs } from './rows.ts'
 import { historyRows } from '../domain/history.ts'
 import { makeTask } from '../domain/fixtures.ts'
 import type { LogEntry } from './store.ts'
@@ -215,6 +215,13 @@ describe('app shapes to function arguments', () => {
     expect(args).not.toHaveProperty('p_new_or_used')
     expect(editCarArgs('GBA101', draft).p_new_or_used).toBe('used')
     expect(editCarArgs('GBA101', draft)).toHaveProperty('p_body_type', null)
+  })
+})
+
+describe('move_car arguments (Phase 37)', () => {
+  it('sends where the car was seen and where it goes, with nulls for not in a yard', () => {
+    expect(moveCarArgs('GBA202', { yardId: 'moorhouse', slot: 'M1-2' }, { yardId: 'st-david', slot: 'M1-2' })).toEqual({ p_rego: 'GBA202', p_from_yard: 'moorhouse', p_from_slot: 'M1-2', p_yard: 'st-david', p_slot: 'M1-2' })
+    expect(moveCarArgs('GBH404', { yardId: null, slot: null }, { yardId: 'st-david', slot: 'M1-2' })).toMatchObject({ p_from_yard: null, p_from_slot: null })
   })
 })
 

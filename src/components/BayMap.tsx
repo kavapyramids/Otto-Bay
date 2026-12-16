@@ -2,7 +2,7 @@ import { Maximize2, Minus, Plus } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import type { ShownStatus } from '../domain/cars.ts'
 import type { Car, Section, Slot, Task } from '../domain/types.ts'
-import { centerOn, clampView, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, stepZoom, type Fit, type View } from '../lib/mapZoom.ts'
+import { carryPan, centerOn, clampView, fitView, fitViewAbove, isFit, isZoomed, MAX_ZOOM, panBy, ROOM, showsRect, stepZoom, type Fit, type View } from '../lib/mapZoom.ts'
 import { nextBayIndex, type BayKey } from '../lib/bayNav.ts'
 import { bayState } from '../lib/slots.ts'
 import { drawLayout, type Drawn } from '../lib/mapDraw.ts'
@@ -48,7 +48,7 @@ interface BayMapProps {
   frame?: { slots: Slot[]; sections: Section[] }
   /** The layout editor (Phase 28): the view can go past the yard's edges into spare room (ROOM), to drag sections clear of the others. */
   roam?: boolean
-  /** Filled with a way to pan the view by a share of its size, for the editor's edge auto-pan while a section is carried. */
+  /** Filled with a way to pan the view by a share of its size, for the edge auto-pan while a section or a car is carried (on the Map it stops at the yard's edges). */
   panRef?: RefObject<((dfx: number, dfy: number) => void) | null>
   /** "Whole yard" was pressed (the editor then fits the layout as it is now). */
   onWholeYard?: () => void
@@ -60,6 +60,8 @@ interface BayMapProps {
   only?: ShownStatus | null
   /** Regos the Map's search matches: their bays are ringed. */
   marked?: ReadonlySet<string>
+  /** The car being carried: it is drawn by the overlay, so its bay shows none. */
+  lifted?: string | null
 }
 
 /**
@@ -69,7 +71,7 @@ interface BayMapProps {
  * One finger (or a mouse drag) pans the map at every zoom, a little past each edge (Phase 29); a plain wheel scrolls the page, and so
  * does a finger anywhere off the map (the Map page's box is kept well short of the screen's height).
  */
-export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false, only = null, marked }: BayMapProps) {
+export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, mine = null, label, picked, onPick, fill = false, underlay, overlay, exact = false, frame, roam = false, panRef, onWholeYard, choose, tall = false, only = null, marked, lifted = null }: BayMapProps) {
   const drawn = useMemo(() => drawLayout(slots, sections, !exact), [slots, sections, exact])
   const framed = useMemo(() => (frame ? drawLayout(frame.slots, frame.sections, !exact).bounds : null), [frame, exact])
   const bounds = framed ?? drawn.bounds
@@ -123,8 +125,8 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
 
   const gestures = useMapGestures(box, fit, update)
   useEffect(() => {
-    if (panRef) panRef.current = (dfx, dfy) => update((v) => panBy(v, fit, dfx, dfy))
-  }, [panRef, update, fit])
+    if (panRef) panRef.current = (dfx, dfy) => update((v) => (roam ? panBy : carryPan)(v, fit, dfx, dfy))
+  }, [panRef, update, fit, roam])
 
   // A bay picked by a search link is panned into view if it is off screen (never zoomed). A tap is on a bay already in view.
   const latest = useRef({ drawn, update, fit })
@@ -233,7 +235,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
         className={
           fill
             ? 'relative size-full overflow-hidden bg-surface-alt select-none'
-            : `${tall ? 'max-h-[calc(100dvh-17rem)] max-sm:aspect-auto! max-sm:max-h-none max-sm:flex-1' : 'max-h-[calc(100dvh-26rem)] sm:max-h-[calc(100dvh-24rem)] lg:aspect-auto! lg:h-full lg:max-h-none'} min-h-48 w-full overflow-hidden rounded-md border border-line bg-surface-alt select-none`
+            : `${tall ? 'max-h-[calc(100dvh-17rem)] max-sm:aspect-auto! max-sm:max-h-none max-sm:flex-1' : 'max-h-[calc(100dvh-26rem)] sm:max-h-[calc(100dvh-24rem)] lg:aspect-auto! lg:h-full lg:max-h-none'} relative min-h-48 w-full overflow-hidden rounded-md border border-line bg-surface-alt select-none`
         }
       >
         <svg viewBox={`${current.x} ${current.y} ${current.w} ${current.h}`} className="block size-full" role="group" aria-label={label} aria-describedby={hintId}>
@@ -252,6 +254,7 @@ export default function BayMap({ slots, sections = NO_SECTIONS, cars, tasks, min
             choose={choose}
             only={only}
             marked={marked}
+            lifted={lifted}
             onFocusBay={onFocusBay}
             onPickBay={onPickBay}
             onKeyBay={onKeyBay}

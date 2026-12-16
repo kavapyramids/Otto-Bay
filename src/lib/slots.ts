@@ -1,3 +1,4 @@
+import { carLabel } from '../domain/cars.ts'
 import type { Car, Slot, Yard } from '../domain/types.ts'
 import { cleanBayName } from '../domain/yards.ts'
 
@@ -19,8 +20,11 @@ export function bayLabel(slot: Named, withCode = false): string {
   return !name ? slotLabel(slot.code) : withCode ? `${name} (${slot.code})` : name
 }
 
+/** A bay by its code, for short lines on the map: "R1-4", or "Wash (M1-3)" when the bay has a name. */
+export const bayCode = (slot: Named): string => (cleanBayName(slot.name) ? bayLabel(slot, true) : slot.code)
+
 /** A pop-up title's bay: "bay M1-3", or "Wash (M1-3)" when the bay has a name. */
-export const bayTitle = (slot: Named): string => (cleanBayName(slot.name) ? bayLabel(slot, true) : `bay ${slot.code}`)
+export const bayTitle = (slot: Named): string => (cleanBayName(slot.name) ? bayCode(slot) : `bay ${slot.code}`)
 
 /** Where a car is parked, e.g. "Moorhouse, row 2, bay 4". Give the slots to use a bay's name: "Moorhouse, Wash (M1-3)". */
 export function carPlace(car: Pick<Car, 'yardId' | 'slot'> & { awayNote?: string | null }, yards: Yard[], slots: Slot[] = []): string {
@@ -28,6 +32,15 @@ export function carPlace(car: Pick<Car, 'yardId' | 'slot'> & { awayNote?: string
   const yard = yards.find((y) => y.id === car.yardId)?.name ?? car.yardId
   const slot = slots.find((s) => s.yardId === car.yardId && s.code === car.slot)
   return `${yard}, ${slot ? bayLabel(slot, true) : slotLabel(car.slot)}`
+}
+
+/** The question before a car moves on the map. Both yards are named only when the car changes yard. */
+export function moveQuestion(car: Pick<Car, 'rego' | 'registered' | 'yardId' | 'slot'>, to: Slot, yards: Yard[], slots: Slot[]): string {
+  const same = car.yardId === to.yardId
+  const bay = (yardId: string, slot: Named) => `${same ? '' : `${yards.find((y) => y.id === yardId)?.name ?? yardId} `}${bayCode(slot)}`
+  if (!car.yardId || !car.slot) return `Move ${carLabel(car)} to ${bay(to.yardId, to)}?`
+  const from = slots.find((s) => s.yardId === car.yardId && s.code === car.slot) ?? { code: car.slot }
+  return `Move ${carLabel(car)} from ${bay(car.yardId, from)} to ${bay(to.yardId, to)}?`
 }
 
 /**

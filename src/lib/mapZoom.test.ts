@@ -2,10 +2,22 @@ import { describe, expect, it } from 'vitest'
 import type { Section } from '../domain/types.ts'
 import { sectionBays } from '../domain/yards.ts'
 import { drawLayout } from './mapDraw.ts'
-import { EDGE_BAND, EDGE_SLACK, MAX_ZOOM, ROOM, centerOn, clampView, edgePush, fitView, fitViewAbove, isFit, isZoomed, panBy, showsRect, stepZoom, wheelZooms, zoomAt, type Fit, type View } from './mapZoom.ts'
+import { EDGE_BAND, EDGE_SLACK, MAX_ZOOM, ROOM, carryPan, centerOn, clampView, edgePush, fitView, fitViewAbove, isFit, isZoomed, panBy, showsRect, stepZoom, wheelZooms, zoomAt, type Fit, type View } from './mapZoom.ts'
 
 const content: View = { x: 0, y: 0, w: 200, h: 100 }
 const zoomOf = (v: View, fit: View) => fit.w / v.w
+
+describe('carryPan (a car carried to the edge of the Map, Phase 37)', () => {
+  const fit: Fit = { ...content }
+  it('stays still at Fit, so the view never creeps', () => {
+    expect(carryPan(fit, fit, 0.5, -0.5)).toBe(fit)
+  })
+  it("pans a zoomed view and stops at the yard's edge", () => {
+    const v = { x: 80, y: 20, w: 100, h: 50 }
+    expect(carryPan(v, fit, 0.1, 0)).toEqual({ ...v, x: 90 })
+    expect(carryPan(v, fit, 0.9, -0.9)).toEqual({ ...v, x: 100, y: 0 })
+  })
+})
 
 describe('fitView', () => {
   it('grows the short side so the whole yard shows in a box of that shape', () => {

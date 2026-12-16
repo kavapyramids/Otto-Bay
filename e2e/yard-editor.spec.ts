@@ -374,7 +374,7 @@ test('sales can add a car and open the layout editor; Eyad can lay out a yard', 
   await signInAs(page, 'Rosie')
   await openTab(page, 'Map')
   await expect(page.getByRole('heading', { name: 'Yards' })).toBeVisible()
-  await expect(page.getByText('Tap a bay to add, move or remove a car.')).toBeVisible()
+  await expect(page.getByText(/^(Tap|Click) a bay to add, move or remove a car\.$/)).toBeVisible()
   // A free bay opens the add-a-car form for sales, as for everyone.
   await page.getByRole('group', { name: 'Moorhouse yard map' }).getByRole('button', { name: /^Empty, / }).first().click()
   const popup = page.getByRole('dialog')

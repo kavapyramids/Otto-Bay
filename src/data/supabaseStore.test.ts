@@ -3,7 +3,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js'
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_ALERT_SETTINGS } from '../../supabase/functions/_shared/alertRules.ts'
 import { SOMETHING_WENT_WRONG } from '../lib/words.ts'
-import { TempPasswordLive } from './store.ts'
+import { TempPasswordLive, type CarDraft } from './store.ts'
 import { carsLoadFilter, createSupabaseStore, functionError, readAllPages, SavedNotRefreshed } from './supabaseStore.ts'
 
 /** Just enough of the Supabase client to watch channels being opened and closed. */
@@ -38,6 +38,26 @@ describe('supabaseStore.subscribe', () => {
     const ch = { on: (_: string, filter: unknown) => (listens.push(filter), ch), subscribe: () => ch }
     createSupabaseStore({ channel: () => ch, removeChannel: async () => {} } as never).subscribe(() => {})
     expect(listens).toEqual([{ event: 'INSERT', schema: 'public', table: 'board_pings' }])
+  })
+})
+
+describe('supabaseStore.editCar and where the car is (Phase 37)', () => {
+  const draft = { registered: true, rego: 'GBA202', stockNo: '', newOrUsed: null, make: 'Toyota Aqua', colour: 'Blue', bodyType: null, yardId: 'moorhouse', slot: 'M1-2' }
+  /** Someone moved the car to St David St since the form opened. The reload after a save fails, which is not what is tested. */
+  const save = async (d: CarDraft) => {
+    const sent: unknown[] = []
+    const row = { select: () => row, eq: () => row, maybeSingle: async () => ({ data: { yard_id: 'st-david', slot: 'R1-1' }, error: null }) }
+    const db = { from: () => row, rpc: async (name: string, args: object) => (sent.push([name, args]), { data: null, error: null }) }
+    await createSupabaseStore(db as never).editCar('eyad', 'GBA202', d).catch((e) => expect(e).toBeInstanceOf(SavedNotRefreshed))
+    return sent
+  }
+
+  it('keeps the car where it is now when the form left the place alone', async () => {
+    expect(await save({ ...draft, samePlace: true })).toEqual([['edit_car', expect.objectContaining({ p_yard: 'st-david', p_slot: 'R1-1', p_colour: 'Blue' })]])
+  })
+
+  it('sends the bay picked in the form when the person changed it', async () => {
+    expect(await save(draft)).toEqual([['edit_car', expect.objectContaining({ p_yard: 'moorhouse', p_slot: 'M1-2' })]])
   })
 })
 

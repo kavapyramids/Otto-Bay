@@ -1397,6 +1397,36 @@ describe('more than one groomer (Phase 8)', () => {
     expect(history.map((e) => e.action)).toEqual(['car_removed', 'car_moved', 'car_saved', 'car_saved', 'car_moved'])
   })
 
+  it('moveCar changes only the place and logs where the car went (Phase 37)', async () => {
+    const before = carOf(await store.load(), 'GBA101')
+    const state = await store.moveCar('rosie', 'GBA101', { yardId: before.yardId, slot: before.slot }, { yardId: 'st-david', slot: 'M1-2' })
+    expect(carOf(state, 'GBA101')).toEqual({ ...before, yardId: 'st-david', slot: 'M1-2', awayNote: null, changedAt: expect.any(String) })
+    expect(lastLog(state)).toMatchObject({ action: 'car_moved', rego: 'GBA101', by: 'rosie', note: 'St David St, middle row 1, bay 2' })
+    // The same place again is no move: nothing is written or logged.
+    const again = await store.moveCar('rosie', 'GBA101', { yardId: 'st-david', slot: 'M1-2' }, { yardId: 'st-david', slot: 'M1-2' })
+    expect(again.log).toHaveLength(state.log.length)
+  })
+
+  it("moveCar refuses in the database's words, and the car stays put (Phase 37)", async () => {
+    const at = { yardId: CARS[0].yardId, slot: CARS[0].slot }
+    const to = (yardId: string | null, slot: string | null) => store.moveCar('eyad', 'GBA101', at, { yardId, slot })
+    const taken = CARS.find((c) => c.rego === 'GBA202')!
+    await expect(to(taken.yardId, taken.slot)).rejects.toThrow(`Slot ${taken.slot} is taken by GBA202.`)
+    await expect(to('moorhouse', 'Z9-9')).rejects.toThrow('No slot Z9-9 in yard moorhouse.')
+    await expect(to('moorhouse', null)).rejects.toThrow('A parked car needs both a yard and a slot.')
+    await expect(store.moveCar('eyad', 'ZZZ999', at, { yardId: 'st-david', slot: 'M1-2' })).rejects.toThrow('Unknown car: ZZZ999')
+    await to('st-david', 'M1-2')
+    await expect(to('moorhouse', 'M2-1')).rejects.toThrow('GBA101 has moved since. Look again.')
+    expect(carOf(await store.load(), 'GBA101')).toMatchObject({ yardId: 'st-david', slot: 'M1-2' })
+  })
+
+  it('an edit that left the place alone never moves the car back (Phase 37)', async () => {
+    const form = { ...draftOf(CARS[0]), make: 'Toyota Yaris GR', samePlace: true }
+    await store.moveCar('rosie', 'GBA101', { yardId: CARS[0].yardId, slot: CARS[0].slot }, { yardId: 'st-david', slot: 'M1-2' })
+    const state = await store.editCar('eyad', 'GBA101', form)
+    expect(carOf(state, 'GBA101')).toMatchObject({ make: 'Toyota Yaris GR', yardId: 'st-david', slot: 'M1-2' })
+  })
+
   it('a new car is car_saved even when it goes straight into a bay', async () => {
     const state = await store.addCar('eyad', carDraft({ rego: 'TST102', make: 'Toyota Yaris', colour: 'Red', yardId: 'st-david', slot: 'M1-2' }))
     expect(lastLog(state)).toMatchObject({ action: 'car_saved', rego: 'TST102', note: null })

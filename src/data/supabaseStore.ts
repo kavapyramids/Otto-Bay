@@ -9,8 +9,8 @@ import { rangeStart } from '../domain/reports.ts'
 import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
-import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toColour, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
-import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile } from './store.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, moveCarArgs, saveYardLayoutArgs, updateTaskArgs, toCar, toColour, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile, type Place } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
 const RELOAD_DELAY_MS = 250
@@ -238,7 +238,20 @@ export function createSupabaseStore(db: Db): DataStore {
     },
 
     async editCar(_staffId, key, draft) {
-      check(await db.rpc('edit_car', editCarArgs(key, draft)))
+      let place: Place = draft
+      if (draft.samePlace) {
+        // edit_car always writes the bay, so it is asked for just before the save, not taken from a form that may be minutes old.
+        // ponytail: a move landing between this read and the save (one round trip) is still undone; closing that needs edit_car to
+        // take "leave the bay alone", a migration.
+        const now = check(await db.from('cars').select('yard_id, slot').eq('rego', key).maybeSingle())
+        if (now) place = { yardId: now.yard_id, slot: now.slot }
+      }
+      check(await db.rpc('edit_car', editCarArgs(key, { ...draft, yardId: place.yardId, slot: place.slot })))
+      return refreshed()
+    },
+
+    async moveCar(_staffId, rego, from, to) {
+      check(await db.rpc('move_car', moveCarArgs(rego, from, to)))
       return refreshed()
     },
 

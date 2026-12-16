@@ -48,7 +48,12 @@ export interface CarDraft {
   slot: string | null
   /** Add only: Needs groom or Ready (default Needs groom). An edit never changes the status. */
   status?: CarStatus
+  /** Edit only: the person left the place alone, so the car stays where it is now, even if someone moved it while the form was open. */
+  samePlace?: boolean
 }
+
+/** Where a car is: a yard and a bay in it, or both null for not in a yard. */
+export type Place = Pick<Car, 'yardId' | 'slot'>
 
 /** What the car form holds for a car as it is now: the starting point of an edit, so only the fields that change differ. A stock car sends no rego (its key is its stock number). */
 export const draftOf = (car: Car): CarDraft => ({
@@ -232,6 +237,11 @@ export interface DataStore {
    * is never unparked or put back to the guessed icon by accident. Never changes the status or the flags.
    */
   editCar(staffId: string, key: string, draft: CarDraft): Promise<AppState>
+  /**
+   * Moves a car, and nothing else about it (Phase 37, public.move_car). Anyone signed in. `from` is where the screen showed the
+   * car: if it has been moved since, the move is refused. A taken bay is refused, never swapped.
+   */
+  moveCar(staffId: string, rego: string, from: Place, to: Place): Promise<AppState>
   /** Sold or Unavailable on or off (canSetCarFlag; the database refuses a groomer). Logged as car_flag when it changes. */
   setCarFlag(staffId: string, rego: string, flag: CarFlag, on: boolean): Promise<AppState>
   /** A sold car leaves the yard (anyone can). Its bay is freed; it stays on the Cars page for 30 days. Logged as car_picked_up. */

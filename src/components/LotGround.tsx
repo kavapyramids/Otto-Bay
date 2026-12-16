@@ -38,6 +38,10 @@ export function LotDefs() {
       {tile('lotPatchLight', 'lotPatchLightF', 240)}
       {tile('lotPatchDark', 'lotPatchDarkF', 240)}
       {tile('lotWearTile', 'lotWearF', 96)}
+      {/* Taken bays while a bay is being picked: hatched, so they differ by pattern as well as by fading. */}
+      <pattern id="lotTaken" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+        <path d="M0 0V6" stroke="var(--lot-name)" strokeWidth="2" />
+      </pattern>
       <radialGradient id="lotOil">
         <stop offset="0" stopColor="#05090c" stopOpacity="0.4" />
         <stop offset="0.6" stopColor="#05090c" stopOpacity="0.16" />

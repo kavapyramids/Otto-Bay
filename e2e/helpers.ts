@@ -103,6 +103,7 @@ export async function mapSettled(page: Page) {
  * Drags on the map from one point to another: a mouse, or with `touch` a finger (real touches through the DevTools protocol).
  * `grab` is what the pointer goes down on:
  * - 'hold': something a resting finger lifts. The finger rests until the map says it is held (`data-held`), never for a fixed time;
+ * - 'rest': the same, but a mouse has to rest on it too (a car on the Map; a mouse lifts a section as it moves);
  * - 'handle': a size handle, which is held as soon as it moves;
  * - 'pan': nothing that lifts (the ground, or a swipe too quick to lift).
  * The waits last as long as the test has (give a drag test `test.slow()`). `mid` runs before the pointer lifts. Returns once nothing is held; a pan is drawn a frame later, so poll for where it ends up.
@@ -112,7 +113,7 @@ export async function dragOnMap(
   touch: boolean,
   from: Point,
   to: Point,
-  { grab = 'hold', steps = 12, mid }: { grab?: 'hold' | 'handle' | 'pan'; steps?: number; mid?: () => Promise<void> } = {},
+  { grab = 'hold', steps = 12, mid }: { grab?: 'hold' | 'rest' | 'handle' | 'pan'; steps?: number; mid?: () => Promise<void> } = {},
 ) {
   const held = page.locator('[data-held]')
   const cdp = touch ? await page.context().newCDPSession(page) : null
@@ -122,7 +123,7 @@ export async function dragOnMap(
     await page.mouse.move(from.x, from.y)
     await page.mouse.down()
   }
-  if (touch && grab === 'hold') await held.waitFor()
+  if (grab === 'rest' || (touch && grab === 'hold')) await held.waitFor()
   for (let i = 1; i <= steps; i++) {
     const p = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }
     if (touch) await finger('touchMove', p)

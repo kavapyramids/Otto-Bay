@@ -601,12 +601,13 @@ export function createDemoStore(
       return write(withLog(next, staffId, 'car_saved', { rego: k.key, at }))
     },
 
-    async editCar(staffId, key, draft) {
+    async editCar(staffId, key, given) {
       const state = read()
       const me = actor(state, staffId)
       allow(can(me, 'editCars'))
-      blankMake(draft)
+      blankMake(given)
       const car = boardCar(state, key)
+      const draft = given.samePlace ? { ...given, yardId: car.yardId, slot: car.slot } : given
       const registering = car.registered === false && draft.registered
       let k: ReturnType<typeof carKey>
       if (car.registered !== false) {
@@ -653,6 +654,20 @@ export function createDemoStore(
         next = withLog(next, staffId, moved ? 'car_moved' : 'car_saved', { rego: k.key, note, at })
       }
       return write(next)
+    },
+
+    async moveCar(staffId, rego, from, to) {
+      const state = read()
+      allow(can(actor(state, staffId), 'editCars'))
+      const car = boardCar(state, rego)
+      if (car.yardId !== from.yardId || car.slot !== from.slot) throw new Error(`${carLabel(car)} has moved since. Look again.`)
+      if (car.yardId === to.yardId && car.slot === to.slot) return state
+      const at = now().toISOString()
+      const moved: Car = { ...car, yardId: to.yardId, slot: to.slot, changedAt: at, awayNote: to.yardId ? null : (car.awayNote ?? null) }
+      checkParking(state, moved)
+      const cars = state.cars.map((c) => (c === car ? moved : c))
+      const note = to.yardId ? carPlace(moved, state.yards, state.slots).slice(0, 200) : null
+      return write(withLog({ ...state, cars }, staffId, to.yardId ? 'car_moved' : 'car_saved', { rego: car.rego, note, at }))
     },
 
     async setCarFlag(staffId, rego, flag, on) {

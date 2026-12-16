@@ -6,7 +6,8 @@ import { SECTIONS, SLOTS } from '../data/seed.ts'
 import { layoutOf } from '../domain/yards.ts'
 import type { View } from '../lib/mapZoom.ts'
 import { useMapGestures } from './useMapGestures.ts'
-import { HOLD_MS, useSectionDrag } from './useSectionDrag.ts'
+import { HOLD_MS } from './useHoldDrag.ts'
+import { useSectionDrag } from './useSectionDrag.ts'
 
 afterEach(cleanup)
 
