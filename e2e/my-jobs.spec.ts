@@ -84,11 +84,11 @@ test("after I'm on it and Finish, keyboard focus goes to the job card, then to t
   await expect(now).toBeFocused()
   // The job on the go is the dark panel: how long they have been on it, and Finish as its one button.
   await expect(now).toContainText(/On it for \d+ min/)
-  await expect(now.getByRole('button')).toHaveText(['Finish'])
+  await expect(now.getByRole('button')).toHaveText(['Finish', /^Can't finish/])
   await expectNoSidewaysScroll(page)
 
   // Finish moves the job to Done today, which is folded, so focus goes to the heading.
-  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('status')).toContainText('Finished')
   await expect(title).toBeFocused()

@@ -3,6 +3,7 @@ import { format, isSameDay } from 'date-fns'
 import { Flag, MapPin } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { anyWords } from '../domain/forList.ts'
 import { jobLines } from '../domain/jobs.ts'
 import { nameIs, staffName } from '../domain/permissions.ts'
 import { isBooked } from '../domain/queue.ts'
@@ -16,6 +17,7 @@ import { BTN_QUIET } from './buttons.ts'
 import CarIcon from './CarIcon.tsx'
 import CarNotes from './CarNotes.tsx'
 import PhotoThumbs from './PhotoThumbs.tsx'
+import { HandoverNote, JobMarks } from './HandoverBits.tsx'
 import PriorityChip from './PriorityChip.tsx'
 import { RegoPlate } from './TaskCard.tsx'
 
@@ -35,13 +37,13 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
   const when = (iso: string) => format(new TZDate(iso, YARD_TZ), isSameDay(new Date(iso), now) ? 'h:mm aaa' : 'EEE d MMM, h:mm aaa')
   const finished = task.status === 'done' || task.status === 'cancelled'
   const timed = timedLabel(task, now)
-  const forName = name(task.assignedTo, task.team === 'service' ? 'Any mechanic' : 'Any groomer')
+  const forName = name(task.assignedTo, anyWords(task))
   // A job booked for a later day (opened from the Calendar) isn't waiting yet: its chip says the day, and there is no clock.
   const booked = task.status === 'queued' && task.scheduledFor !== null && isBooked(task, now)
 
   const rows: [string, ReactNode][] = [
     ['Asked by', `${name(task.createdBy, 'Someone')}, ${when(task.createdAt)}`],
-    task.status === 'done' ? ['Done by', forName] : task.status === 'in_progress' ? ['On it', nameIs(forName)] : ['For', forName],
+    task.status === 'done' ? ['Done by', forName] : task.status === 'in_progress' ? ['On it', nameIs(forName)] : task.pausedAt ? ['Paused', `Still ${forName}'s since ${when(task.pausedAt)}`] : ['For', forName],
     ...(task.startedAt ? [['Started', when(task.startedAt)] as [string, ReactNode]] : []),
     ...(task.finishedAt ? [[task.status === 'cancelled' ? 'Cancelled' : 'Finished', when(task.finishedAt)] as [string, ReactNode]] : []),
     ...jobLines(task, state.yards).map((line) => ['Job', line] as [string, ReactNode]),
@@ -59,6 +61,7 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
         </h2>
         <p className="flex flex-wrap gap-1">
           {!finished && <PriorityChip priority={task.priority} />}
+          <JobMarks task={task} />
           {task.flagged && (
             <span className="flex items-center gap-1 rounded-full border border-alert px-2 text-xs font-semibold text-alert">
               <Flag className="size-3" aria-hidden />
@@ -98,6 +101,7 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
       )}
 
       {task.details && <p>{task.details}</p>}
+      <HandoverNote task={task} />
 
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
         {rows.map(([label, value]) => (

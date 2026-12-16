@@ -18,7 +18,7 @@ test('the admin has seven tabs, works an Any groomer job, and no manager can see
   // Claims the Any groomer job and finishes it like a groomer.
   await openTab(page, 'My jobs')
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
-  await page.getByRole('button', { name: 'Finish' }).click()
+  await page.getByRole('button', { name: 'Finish', exact: true }).click()
   await page.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   await expect(page.getByRole('heading', { name: /^Done today/ })).toBeVisible()
 

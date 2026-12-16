@@ -92,7 +92,7 @@ describe('the Now card (Phase 32)', () => {
     )
   }
 
-  it('a job on the go is the dark panel: the rego, how long they have been on it, and one Finish button', async () => {
+  it('a job on the go is the dark panel: the rego, how long they have been on it, Finish and Can\'t finish buttons', async () => {
     const startedAt = new Date(Date.now() - 25 * 60_000).toISOString()
     renderAs({ ...BEFORE, tasks: [{ ...working, startedAt, details: 'Tyres and glass too.' }] })
     const now = await screen.findByRole('region', { name: 'Now' })
@@ -100,7 +100,7 @@ describe('the Now card (Phase 32)', () => {
     expect(card.className).toContain('bg-panel-inverse')
     expect(card.textContent).toContain('On it for 25 min')
     expect(card.textContent).toContain('Tyres and glass too.')
-    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Finish'])
+    expect(within(card).getAllByRole('button').map((b) => b.textContent)).toEqual(['Finish', "Can't finish: Groom car GBA101"])
     // Your day counts it as on the go.
     expect(screen.getAllByRole('img', { name: '0 of 1 jobs done today' }).length).toBeGreaterThan(0)
   })
@@ -181,10 +181,9 @@ describe('choosing which job to start (Phase 37)', () => {
     expect(now.className).toContain('bg-brand ')
   })
 
-  it('shows no Up next buttons while they have a job in progress', async () => {
+  it('keeps the Up next buttons while they have a job in progress: starting one pauses the job on the go (Phase 38)', async () => {
     renderAs([working, own1, own2])
     await screen.findByRole('button', { name: 'Finish' })
-    expect(screen.queryByRole('button', { name: /^Start/ })).toBeNull()
-    expect(screen.queryByRole('button', { name: /^I'm on it/ })).toBeNull()
+    expect(screen.getAllByRole('button', { name: /^Start/ }).length).toBe(2)
   })
 })

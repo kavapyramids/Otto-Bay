@@ -5,15 +5,16 @@ import { Link } from 'react-router'
 import ActivityFeed from '../components/ActivityFeed.tsx'
 import FinishDialog from '../components/FinishDialog.tsx'
 import Fold from '../components/Fold.tsx'
-import NowCard, { NOW_BUTTON } from '../components/NowCard.tsx'
+import HandOverDialog from '../components/HandOverDialog.tsx'
+import NowCard, { NOW_BUTTON, NOW_QUIET } from '../components/NowCard.tsx'
 import PageHead from '../components/PageHead.tsx'
 import TaskCard, { BTN, BTN_MAIN } from '../components/TaskCard.tsx'
 import YourDay from '../components/YourDay.tsx'
 import type { AppState, DataStore } from '../data/store.ts'
 import { activityLinesFor } from '../domain/activity.ts'
 import { moveStops } from '../domain/jobs.ts'
-import { can } from '../domain/permissions.ts'
-import { doneToday, nowTask, workQueue as queue, type FinishDetails } from '../domain/queue.ts'
+import { can, canHandOver } from '../domain/permissions.ts'
+import { doneToday, jobOnTheGo, nowTask, workQueue as queue, type FinishDetails } from '../domain/queue.ts'
 import { jobStats } from '../domain/reports.ts'
 import type { Task } from '../domain/types.ts'
 import { useFocusJob } from '../lib/focus.ts'
@@ -29,11 +30,13 @@ interface PendingPhotos {
 }
 
 const title = (t: Task) => `${t.type}${t.rego ? ` ${t.rego}` : ''}`
+/** A job in a sentence: its rego, or its type for a job with no car ("GBA202 paused. You're on Move car."). */
+const short = (t: Task) => t.rego ?? t.type
 const FEED_LINES = 6
 
 /** A groomer's page (My jobs), phone-first: Now (the dark panel while a job is on the go), Your day, Up next, then Done today and Recent activity; on a laptop the last two and Your day are a right-hand column. */
 export default function GroomerDashboard() {
-  const { state, now, act, busy, error, authKind } = useApp()
+  const { state, now, act, busy, error, clearError, authKind } = useApp()
   const me = useMe()
   const [said, say] = useStatus()
   const focusJob = useFocusJob()
@@ -41,22 +44,30 @@ export default function GroomerDashboard() {
   const [finishingId, setFinishingId] = useState<string | null>(null)
   // A finished job whose photos haven't all gone up: the dialog stays on "Retry photos" so none are lost silently.
   const [pending, setPending] = useState<PendingPhotos | null>(null)
+  // The id of the job being handed over (Can't finish), so the dialog never reopens on a different one.
+  const [handingId, setHandingId] = useState<string | null>(null)
+  const handing = state.tasks.find((t) => t.id === handingId && canHandOver(me, t))
   const current = nowTask(state.tasks, state.staff, me.id, now)
-  const upNext = queue(state.tasks, state.staff, me.id, now).filter((t) => t.id !== current?.id)
+  const rest = queue(state.tasks, state.staff, me.id, now).filter((t) => t.id !== current?.id)
+  // Their paused jobs (Phase 38) sit under Now; every other waiting job is Up next.
+  const paused = rest.filter((t) => t.pausedAt)
+  const upNext = rest.filter((t) => !t.pausedAt)
   const done = doneToday(state.tasks, now, me.id)
   const isGroomer = can(me, 'startTask')
   const day = {
     done: done.length,
     onTheGo: current?.status === 'in_progress' ? 1 : 0,
     // Everything queued for them or for Any groomer, the Now card included.
-    waiting: upNext.length + (current?.status === 'queued' ? 1 : 0),
+    waiting: upNext.length + paused.length + (current?.status === 'queued' ? 1 : 0),
     avgJobMin: jobStats(done).avgJobMin,
   }
   const feed = activityLinesFor(state.log, state.tasks, state.staff, me.id, FEED_LINES)
   // The Now card is the suggested job; with nothing in progress every Up next card has the same button, so they can pick another. Their own queued job is started; an Any-groomer job is claimed (assigned to them and started).
   const start = async (t: Task, write: Parameters<typeof act>[0], message: string) => {
+    // Starting another job pauses the one on the go without a question; the line says so (Phase 38).
+    const other = jobOnTheGo(state.tasks, me.id)
     if (await act(write)) {
-      say(`${message} ${title(t)}.`)
+      say(other && other.id !== t.id ? `${short(other)} paused. You're on ${short(t)}.` : `${message} ${title(t)}.`)
       focusJob(t.id)
     }
   }
@@ -64,17 +75,35 @@ export default function GroomerDashboard() {
   const takeButton = (t: Task, className: string, named = false) => {
     if (!isGroomer || t.status !== 'queued' || (t.assignedTo !== null && t.assignedTo !== me.id)) return null
     const claim = t.assignedTo === null
-    const words = claim ? "I'm on it" : 'Start'
+    const words = claim ? "I'm on it" : t.pausedAt ? 'Resume' : 'Start'
     return (
       <button
         type="button"
         className={className}
         aria-label={named ? `${words}: ${title(t)}` : undefined}
-        onClick={() => void start(t, (store) => (claim ? store.claimTask(me.id, t.id) : store.startTask(me.id, t.id)), claim ? "You're on" : 'Started')}
+        onClick={() => void start(t, (store) => (claim ? store.claimTask(me.id, t.id) : store.startTask(me.id, t.id)), claim ? "You're on" : t.pausedAt ? 'Resumed' : 'Started')}
       >
         {words}
       </button>
     )
+  }
+
+  // Can't finish: on a job in progress or paused (both are started, canHandOver's call).
+  const cantFinish = (t: Task, className: string) =>
+    canHandOver(me, t) && (
+      <button type="button" className={className} onClick={() => (clearError(), setHandingId(t.id))}>
+        Can't finish<span className="sr-only">: {title(t)}</span>
+      </button>
+    )
+
+  async function handOver(to: string | null, note: string | null) {
+    if (!handing) return
+    const t = handing
+    if (!(await act((store) => store.handOverTask(me.id, t.id, to, note)))) return
+    const who = to ? (state.staff.find((s) => s.id === to)?.name ?? 'them') : 'anyone free'
+    setHandingId(null)
+    say(`Handed over ${title(t)} to ${who}.`)
+    focusJob(null)
   }
 
   /** Runs a write; true when it went through (act counts a save whose refresh failed as through, so it isn't done twice). */
@@ -151,6 +180,7 @@ export default function GroomerDashboard() {
                   Finish
                 </button>
               )}
+              {cantFinish(current, NOW_QUIET)}
             </NowCard>
           ) : (
             <>
@@ -160,6 +190,7 @@ export default function GroomerDashboard() {
               {current ? (
                 <TaskCard task={current} big>
                   {takeButton(current, `${BTN_MAIN} min-h-12 w-full text-lg`)}
+                  {cantFinish(current, `${BTN} w-full`)}
                 </TaskCard>
               ) : (
                 <p className="rounded-lg border border-line bg-surface p-4 font-display text-xl">Nothing waiting. Nice.</p>
@@ -171,6 +202,24 @@ export default function GroomerDashboard() {
         {/* Phones: Your day sits under Now. Laptops have it in the right-hand column, under Done today. */}
         {isGroomer && <YourDay {...day} className="lg:hidden" />}
 
+        {paused.length > 0 && (
+          <section aria-labelledby="paused-heading" className="space-y-3">
+            <h2 id="paused-heading" className="label">
+              Paused ({paused.length})
+            </h2>
+            <ul className="space-y-3">
+              {paused.map((t) => (
+                <li key={t.id}>
+                  <TaskCard task={t}>
+                    {takeButton(t, `${BTN_MAIN} w-full`, true)}
+                    {cantFinish(t, `${BTN} w-full`)}
+                  </TaskCard>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+
         <section aria-labelledby="next-heading" className="space-y-3">
           <h2 id="next-heading" className="label">
             Up next ({upNext.length})
@@ -179,7 +228,7 @@ export default function GroomerDashboard() {
             <ol className="space-y-3">
               {upNext.map((t) => (
                 <li key={t.id}>
-                  <TaskCard task={t}>{current?.status !== 'in_progress' && takeButton(t, `${BTN} w-full`, true)}</TaskCard>
+                  <TaskCard task={t}>{takeButton(t, `${BTN} w-full`, true)}</TaskCard>
                 </li>
               ))}
             </ol>
@@ -215,6 +264,8 @@ export default function GroomerDashboard() {
           <ActivityFeed now={now} lines={feed} bare />
         </Fold>
       </aside>
+
+      {handing && <HandOverDialog task={handing} title={title(handing)} staff={state.staff} tasks={state.tasks} error={error} busy={busy} onDone={(to, note) => void handOver(to, note)} onClose={() => setHandingId(null)} />}
 
       {/* Closes by itself if the task is cancelled or finished from another tab meanwhile. */}
       {(pending || (current?.id === finishingId && current.status === 'in_progress')) && (

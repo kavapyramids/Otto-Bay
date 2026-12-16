@@ -3,6 +3,7 @@ import { Clock, Flag, MapPin } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
 import { useContext } from 'react'
 import { Link } from 'react-router'
+import { anyWords } from '../domain/forList.ts'
 import { jobLines } from '../domain/jobs.ts'
 import { isWorker, nameIs, staffName } from '../domain/permissions.ts'
 import { isBooked } from '../domain/queue.ts'
@@ -17,6 +18,7 @@ import { InCarPanel, useOpenCar } from './carPanelContext.ts'
 import CarIcon from './CarIcon.tsx'
 import { JobIcon } from './JobTypeButtons.tsx'
 import PhotoThumbs from './PhotoThumbs.tsx'
+import { HandoverNote, JobMarks } from './HandoverBits.tsx'
 import PriorityChip from './PriorityChip.tsx'
 
 /** Card colours from the brand guide's time-warning table. The countdown is always written out too. */
@@ -125,8 +127,9 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
             <span className="rounded-full border border-line px-2 text-xs font-semibold text-ink-muted">{bookedLabel(task.scheduledFor)}</span>
           )}
           {task.status === 'queued' && task.assignedTo === null && (
-            <span className="rounded-full border border-ink px-2 text-xs font-semibold">{task.team === 'service' ? 'Any mechanic' : 'Any groomer'}</span>
+            <span className="rounded-full border border-ink px-2 text-xs font-semibold">{anyWords(task)}</span>
           )}
+          <JobMarks task={task} />
           {!finished && <PriorityChip priority={task.priority} />}
         </span>
       </div>
@@ -147,6 +150,9 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
         </p>
       )}
       {task.details && <p className="mt-1">{task.details}</p>}
+      <div className="mt-2 empty:hidden">
+        <HandoverNote task={task} />
+      </div>
 
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted">
         {jobLines(task, state.yards).map((line) => (
@@ -160,7 +166,10 @@ export default function TaskCard({ task, big = false, current = false, hideFor =
             {carPlace(car, state.yards, state.slots)}
           </li>
         )}
-        {task.status === 'queued' && forName && !hideFor && !isWorker(me) && <li>For {forName}</li>}
+        {task.status === 'queued' && task.pausedAt && forName && (
+          <li className="font-medium text-ink">{task.assignedTo === me.id ? 'Still yours. The clock keeps running while it is paused.' : `Paused. Still ${forName}'s.`}</li>
+        )}
+        {task.status === 'queued' && !task.pausedAt && forName && !hideFor && !isWorker(me) && <li>For {forName}</li>}
         {task.status === 'in_progress' && forName && task.assignedTo !== me.id && <li>{nameIs(forName)} on it</li>}
         {!finished && timed && <li>{timed}</li>}
         {!finished && (

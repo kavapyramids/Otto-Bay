@@ -96,9 +96,9 @@ test('Eyad hears about a new job from another tab; Rosie hears once, when the gr
   await groomer.getByRole('article', { name: 'Groom car GBA202' }).getByRole('button', { name: "I'm on it" }).click()
   const toasts = office.locator('[aria-live="polite"]')
   // Phase 33: taking or starting a job no longer alerts the asker.
-  await expect(groomer.getByRole('button', { name: 'Finish' })).toBeVisible()
+  await expect(groomer.getByRole('button', { name: 'Finish', exact: true })).toBeVisible()
   await expect(toasts.getByText(/GBA202/)).toHaveCount(0)
-  await groomer.getByRole('button', { name: 'Finish' }).click()
+  await groomer.getByRole('button', { name: 'Finish', exact: true }).click()
   await groomer.getByRole('dialog').getByRole('button', { name: 'Done' }).click()
   // The groom made the car Ready: one alert, "GBA202 is ready", never also "Eyad finished ...".
   await expect(toasts.getByText('GBA202 is ready')).toBeVisible()

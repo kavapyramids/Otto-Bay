@@ -13,6 +13,7 @@ import { useApp } from '../state.tsx'
 import CarIcon from './CarIcon.tsx'
 import { JobIcon } from './JobTypeButtons.tsx'
 import PriorityChip from './PriorityChip.tsx'
+import { HandoverNote, JobMarks } from './HandoverBits.tsx'
 import { EditedChip } from './TaskCard.tsx'
 
 /** The time warning on the inverted panel: the panel's own red and amber, the words always written out. */
@@ -26,6 +27,10 @@ const DUE_TEXT: Record<UrgencyColour, string> = {
 /** The Finish button on the panel: the panel's teal, so it stands out in both themes. */
 export const NOW_BUTTON =
   'min-h-13 w-full rounded-sm bg-panel-inverse-accent px-4 py-2 text-lg font-semibold text-panel-inverse-on-accent hover:brightness-110 focus-visible:outline-panel-inverse-accent disabled:cursor-not-allowed disabled:opacity-45'
+
+/** Can't finish on the panel: an outline in the panel's own colours, as tall as a Finish button's half. */
+export const NOW_QUIET =
+  'min-h-11 w-full rounded-sm border border-panel-inverse-line px-4 py-2 font-semibold text-panel-inverse-ink hover:border-panel-inverse-ink focus-visible:outline-panel-inverse-accent disabled:cursor-not-allowed disabled:opacity-45'
 
 /**
  * The job a groomer is on (My jobs, Phase 32): the inverted panel at the top of the page with the rego, the car, where it is,
@@ -51,6 +56,7 @@ export default function NowCard({ task, headingId, children }: { task: Task; hea
         </h2>
         <span className="flex gap-1">
           {task.editedAt && <EditedChip editedAt={task.editedAt} tone="border-panel-inverse-line text-panel-inverse-muted" />}
+          <JobMarks task={task} tone={{ partDone: 'border-panel-inverse-accent text-panel-inverse-accent' }} />
           <PriorityChip priority={task.priority} />
         </span>
       </div>
@@ -105,6 +111,7 @@ export default function NowCard({ task, headingId, children }: { task: Task; hea
           </li>
         )}
       </ul>
+      <HandoverNote task={task} className="text-sm text-panel-inverse-muted" />
       {task.details && <p className="border-t border-panel-inverse-line pt-3 text-panel-inverse-muted">{task.details}</p>}
       {children}
     </article>

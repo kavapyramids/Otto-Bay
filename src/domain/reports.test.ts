@@ -328,6 +328,15 @@ describe('today at the yard (Phase 9)', () => {
     expect(rows[3].finishedAt).toBeNull()
   })
 
+  it('a paused job is counted and listed as paused, not waiting (Phase 38)', () => {
+    const held = makeTask({ id: 'held', rego: 'GBB505', createdAt: '2026-11-25T12:30:00', startedAt: '2026-11-25T12:40:00', pausedAt: '2026-11-25T12:50:00' })
+    const all = [...tasks, held]
+    expect(todaySummary(all, STAFF, NOW)).toMatchObject({ onTheGo: 1, paused: 1, waiting: 2 })
+    expect(todayJobs(all, STAFF, NOW).find((r) => r.id === 'held')).toMatchObject({ paused: true, status: 'waiting' })
+    expect(todayJobs(all, STAFF, NOW).filter((r) => r.paused)).toHaveLength(1)
+    expect(todayRing(todaySummary(all, STAFF, NOW)).total).toBe(7)
+  })
+
   it('late is the same everywhere: seconds past Done by is "1 min late", not on time', () => {
     const by = new Date('2026-11-25T09:00:00').toISOString()
     const seconds = done('2026-11-25T08:00:00', 10, 50, { id: 's', doneBy: by, finishedAt: new Date('2026-11-25T09:00:30').toISOString() })
