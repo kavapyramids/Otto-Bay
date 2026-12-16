@@ -15,7 +15,7 @@ test('the Cars page sorts by a heading, reverses, and opens a car on the Map', a
   await openTab(page, 'Cars')
   await expect(page).toHaveURL(/\/cars$/)
   const table = page.getByRole('table')
-  await expect(table.getByRole('columnheader')).toHaveText(['Rego', 'Stock number', 'Colour', 'Make and model', 'Body type', 'Status', 'Notes', 'Where', 'Last change'])
+  await expect(table.getByRole('columnheader')).toHaveText(['Rego', 'Stock number', 'Colour', 'Make and model', 'Body type', 'Status', 'Notes', 'Photo', 'Where', 'Last change'])
   const colour = table.getByRole('columnheader', { name: 'Colour' })
   await colour.getByRole('button').click()
   await expect(colour).toHaveAttribute('aria-sort', 'ascending')

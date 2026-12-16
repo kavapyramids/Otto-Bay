@@ -165,3 +165,9 @@ export async function openProfilePage(page: Page, name: string) {
   await page.locator('#account-menu').getByRole('link', { name: 'Profile' }).click()
   await page.getByRole('navigation', { name: 'Profile' }).getByRole('link', { name: new RegExp(`^${name}`) }).click()
 }
+
+/** Phase 38: a car's Edit details starts folded, on the Map too. Opens it if it is shut (a second call leaves it open). */
+export async function openEditDetails(scope: Page | Locator) {
+  const details = scope.locator('details').filter({ has: scope.getByRole('heading', { name: 'Edit details' }) })
+  if (!(await details.evaluate((el) => (el as HTMLDetailsElement).open))) await details.locator('summary').first().click()
+}

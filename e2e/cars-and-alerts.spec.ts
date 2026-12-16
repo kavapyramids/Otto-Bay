@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { findRego, openTab, sendJob, switchPerson } from './helpers.ts'
+import { findRego, openEditDetails, openTab, sendJob, switchPerson } from './helpers.ts'
 
 /** Phase 5: rego search, car status on the yard maps, and live alerts between two people. */
 
@@ -45,6 +45,7 @@ test('Rosie sets a car unavailable and sold (a groomer cannot), and the car list
   // Phase 35: Sold and Unavailable are switches only sales and managers can flip, so the groomer's are greyed.
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
+  await openEditDetails(page.getByRole('dialog'))
   await expect(page.getByRole('switch', { name: 'Sold' })).toBeDisabled()
   await expect(page.getByRole('switch', { name: 'Unavailable' })).toBeDisabled()
   await page.keyboard.press('Escape')
@@ -60,12 +61,15 @@ test('Rosie sets a car unavailable and sold (a groomer cannot), and the car list
 
   await findRego(page, 'GBA202')
   await results(page).getByRole('link', { name: /GBA202/ }).click()
+  await openEditDetails(page.getByRole('dialog'))
   await page.getByRole('switch', { name: 'Unavailable' }).check()
   await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2, Unavailable' })).toBeVisible()
   await expectNoSidewaysScroll(page)
 
   // Sold is a flag beside Unavailable, and wins on the Map: Rosie marks it sold too.
-  await page.getByRole('switch', { name: 'Sold' }).check()
+  await page.getByRole('switch', { name: 'Sold' }).click()
+  await page.getByRole('dialog', { name: 'Mark as sold' }).getByRole('button', { name: 'Mark as sold' }).click()
+  await expect(page.getByRole('dialog', { name: 'Mark as sold' })).toHaveCount(0)
   await page.keyboard.press('Escape')
   await pick('Sold, needs groom')
   await expect(line).toBeVisible()

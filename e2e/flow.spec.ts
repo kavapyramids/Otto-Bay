@@ -39,9 +39,10 @@ test('office sends a job, edits another, Eyad finishes one with a flag, the boar
   await page.getByRole('region', { name: 'Now' }).getByRole('button', { name: "I'm on it" }).click()
   await expectNoSidewaysScroll(page)
 
-  // The card says where the car is (plain text), and the rego plate links to its bay on the yard map.
+  // The card says where the car is (plain text), and the rego plate opens the car's panel, which links to its bay on the yard map (Phase 38).
   await expect(now).toContainText('Moorhouse, middle row 1, bay 2')
-  await now.getByRole('link', { name: 'GBA202' }).click()
+  await now.getByRole('button', { name: 'GBA202' }).click()
+  await page.getByRole('dialog', { name: /^GBA202/ }).getByRole('link', { name: 'See on Map' }).click()
   await expect(page.getByRole('button', { name: 'Moorhouse', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('button', { name: 'GBA202, Red hatch, middle row 1, bay 2' })).toHaveAttribute('aria-pressed', 'true')
 
