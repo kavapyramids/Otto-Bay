@@ -268,8 +268,12 @@ for (const scheme of ['light', 'dark'] as const)
       await unfold(page, 'Cars that need service')
       await page.screenshot({ path: `${base}-board.png`, fullPage: true })
       // The Mechanics group scrolls sideways inside its own row on a laptop: scroll it to the end.
-      await page.getByRole('region', { name: 'Mechanics lanes' }).evaluate((el) => (el.scrollLeft = el.scrollWidth))
-      await page.screenshot({ path: `${base}-board-service-lane.png` })
+      // On a phone the lanes are folds under the headings, so there is nothing to scroll.
+      const mechLanes = page.getByRole('region', { name: 'Mechanics lanes' })
+      if (await mechLanes.count()) {
+        await mechLanes.evaluate((el) => (el.scrollLeft = el.scrollWidth))
+        await page.screenshot({ path: `${base}-board-service-lane.png` })
+      }
       await signInAs(page, 'Charlie')
       await workUntil(page, 'GBB505')
       await page.getByRole('button', { name: "I'm on it" }).or(page.getByRole('button', { name: 'Start' })).first().click()
@@ -286,6 +290,8 @@ for (const scheme of ['light', 'dark'] as const)
       await page.screenshot({ path: `${base}-history.png` })
       await page.goto('/reports')
       await page.screenshot({ path: `${base}-reports-departments.png`, fullPage: true })
+      await page.getByRole('region', { name: 'By person' }).scrollIntoViewIfNeeded()
+      await page.screenshot({ path: `${base}-reports-by-person.png` })
       await page.goto('/staff')
       await page.screenshot({ path: `${base}-staff-branch-manager.png`, fullPage: true })
       await page.getByRole('button', { name: 'Manage Eyad' }).click()

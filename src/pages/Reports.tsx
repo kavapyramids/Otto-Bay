@@ -14,7 +14,7 @@ import { RegoPlate } from '../components/TaskCard.tsx'
 import { addDays } from '../domain/calendar.ts'
 import { DEPARTMENT_NAME, departmentTable, type DepartmentCount } from '../domain/departments.ts'
 import { can } from '../domain/permissions.ts'
-import { beforeWords, buildReport, hourWords, RANGE_LABELS, reportGroomers, type GroomerRow, type Report, type ReportRange } from '../domain/reports.ts'
+import { beforeWords, buildReport, hourWords, RANGE_LABELS, reportPeople, type PersonRow, type Report, type ReportRange } from '../domain/reports.ts'
 import type { Priority, Task } from '../domain/types.ts'
 import { yardDate } from '../../supabase/functions/_shared/alertRules.ts'
 import { inYard } from '../lib/time.ts'
@@ -47,7 +47,7 @@ function saveRange(person: string, range: ReportRange): void {
 const CARD = 'min-w-0 rounded-lg border border-line bg-surface p-4'
 const minWords = (min: number | null) => (min === null ? 'None yet' : `${min} min`)
 
-/** Tracy and RJ's reports (rebuilt in Phase 32): how the groomers' day, week or month is going. All the maths is in src/domain/reports.ts. */
+/** Tracy and RJ's reports (rebuilt in Phase 32): how the day, week or month is going for the groomers and mechanics. All the maths is in src/domain/reports.ts. */
 export default function Reports() {
   const { state, now } = useApp()
   const me = useMe()
@@ -56,8 +56,8 @@ export default function Reports() {
   const [pick, setPick] = useState('')
   if (!can(me, 'viewReports')) return <Navigate to="/office" replace />
 
-  const groomers = reportGroomers(state.staff)
-  // A groomer who has since been hidden falls back to everyone.
+  const groomers = reportPeople(state.staff)
+  // Someone who has since been hidden falls back to everyone.
   const groomerId = groomers.some((s) => s.id === pick) ? pick : null
   const r = buildReport(state.tasks, state.staff, range, now, groomerId, me)
   const unit = range === 'today' ? 'Hour' : 'Day'
@@ -91,8 +91,8 @@ export default function Reports() {
               </button>
             ))}
           </div>
-          <select aria-label="Groomer" value={groomerId ?? ''} onChange={(e) => setPick(e.target.value)} className="text-sm">
-            <option value="">All groomers</option>
+          <select aria-label="Person" value={groomerId ?? ''} onChange={(e) => setPick(e.target.value)} className="text-sm">
+            <option value="">Everyone</option>
             {groomers.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
@@ -131,7 +131,7 @@ export default function Reports() {
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
-        <GroomerTable rows={r.groomers} />
+        <PeopleTable rows={r.people} />
         <Problems r={r} range={range} />
       </div>
       <DepartmentJobs />
@@ -152,7 +152,7 @@ function Headline({ r, range, phone, unit }: { r: Report; range: ReportRange; ph
           <Arrow dir={r.jobsChange.dir} />
           {r.jobsChange.words}
         </p>
-        <ul aria-label="Jobs finished by groomer" className="mt-auto flex flex-wrap gap-x-3.5 gap-y-1.5 pt-1 text-sm sm:flex-col sm:pt-0 sm:pb-[30px]">
+        <ul aria-label="Jobs finished by person" className="mt-auto flex flex-wrap gap-x-3.5 gap-y-1.5 pt-1 text-sm sm:flex-col sm:pt-0 sm:pb-[30px]">
           {r.series.map((s) => (
             <li key={s.id} className="flex items-center gap-2">
               <i className="size-3 rounded-[3px]" style={{ background: PANEL_SERIES_COLOUR[s.slot] }} />
@@ -162,7 +162,7 @@ function Headline({ r, range, phone, unit }: { r: Report; range: ReportRange; ph
         </ul>
       </div>
       <div className="min-w-0">
-        <StackedColumns buckets={r.buckets} series={r.series} phone={phone} unit={unit} label={`Jobs finished each ${unit.toLowerCase()}${range === 'today' ? ' today' : ''}, by groomer`} />
+        <StackedColumns buckets={r.buckets} series={r.series} phone={phone} unit={unit} label={`Jobs finished each ${unit.toLowerCase()}${range === 'today' ? ' today' : ''}, by person`} />
       </div>
     </section>
   )
@@ -183,20 +183,20 @@ function OnTime({ r, phone }: { r: Report; phone: boolean }) {
   )
 }
 
-function GroomerTable({ rows }: { rows: GroomerRow[] }) {
+function PeopleTable({ rows }: { rows: PersonRow[] }) {
   const most = Math.max(1, ...rows.map((g) => g.jobsDone))
   const th = 'px-2 py-2.5 text-left font-semibold whitespace-nowrap max-sm:px-1.5 max-sm:whitespace-normal'
   const td = 'border-t border-line px-2 py-2.5 whitespace-nowrap tabular-nums max-sm:px-1.5'
   return (
-    <section aria-labelledby="groomers-h" className={CARD}>
-      <h2 id="groomers-h" className="font-display text-lg font-semibold">
-        By groomer
+    <section aria-labelledby="people-h" className={CARD}>
+      <h2 id="people-h" className="font-display text-lg font-semibold">
+        By person
       </h2>
       <table className="mt-2.5 w-full border-collapse text-sm">
         <thead className="text-[12.5px] text-ink-muted max-sm:text-xs">
           <tr>
             <th scope="col" className={th}>
-              Groomer
+              Person
             </th>
             <th scope="col" className={th}>
               Jobs finished
@@ -221,6 +221,7 @@ function GroomerTable({ rows }: { rows: GroomerRow[] }) {
               <th scope="row" className={`${td} text-left font-display text-[15px] font-semibold`}>
                 <i className="mr-2 inline-block size-[11px] rounded-[3px] align-[-1px]" style={{ background: SERIES_COLOUR[g.slot] }} />
                 {g.name}
+                {g.role && <span className="ml-2 text-xs font-normal text-ink-muted">{g.role === 'mechanic' ? 'Mechanic' : 'Groomer'}</span>}
               </th>
               <td className={td}>
                 <span className="mr-2.5 inline-block h-2 w-[84px] overflow-hidden rounded-sm bg-surface-alt align-middle max-sm:mr-1.5 max-sm:w-11" aria-hidden>
