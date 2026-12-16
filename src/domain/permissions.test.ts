@@ -29,7 +29,7 @@ describe('who can do what (plan section 4, role rules)', () => {
     for (const person of [eyad, ...office]) expect(can(person, 'editCars')).toBe(true)
   })
 
-  it('only groomers claim an Any-groomer job, and mechanics work the mechanics' queue (owner, 16 Dec 2026)', () => {
+  it("only groomers claim an Any-groomer job, and mechanics work the mechanics' queue (owner, 16 Dec 2026)", () => {
     expect(can(eyad, 'claimTask')).toBe(true)
     for (const person of office.filter((p) => p.team !== 'service')) expect(can(person, 'claimTask')).toBe(false)
     expect(can(who('kiz'), 'claimTask')).toBe(true)
