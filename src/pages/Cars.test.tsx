@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { SECTIONS, SLOTS, STAFF, YARDS } from '../data/seed.ts'
 import type { AppState, DataStore } from '../data/store.ts'
+import type { CarLatest, CarPanelNote } from '../domain/carNotes.ts'
 import { COLUMN_LABEL, CAR_COLUMNS } from '../domain/carsTable.ts'
 import type { Car } from '../domain/types.ts'
 import { carPlace } from '../lib/slots.ts'
@@ -32,16 +33,25 @@ function Where() {
   return <p data-testid="where">{l.pathname + l.search}</p>
 }
 
+const LATEST: CarLatest[] = [
+  { rego: 'GBA101', source: 'handover', jobType: 'Groom car', body: 'Keys are at the front desk.', authorName: 'Eyad', at: '2026-12-15T09:10:00+13:00', photoPath: 'j1/new.jpg', photoBucket: 'job-photos', photoCount: 3 },
+  // A car with a photo and no note: Notes stays blank, the Photo cell still shows.
+  { rego: 'GBA106', source: null, jobType: null, body: null, authorName: null, at: null, photoPath: 'n1/a.jpg', photoBucket: 'car-note-photos', photoCount: 1 },
+]
+const PANEL: CarPanelNote[] = ['j1/new.jpg', 'j1/old.jpg'].map((path, i) => ({ source: 'finish', id: `j${i}`, jobId: `j${i}`, jobType: 'Groom car', body: null, authorName: 'Eyad', mine: false, at: '2026-12-1' + (5 - i) + 'T09:00:00+13:00', photoPaths: [path], photoAddedBy: ['Eyad'] }))
+
 interface Opts {
+  who?: string
+  markAlreadyGroomed?: (staffId: string, rego: string) => Promise<AppState>
   wide?: boolean
   saved?: string[] | null
   setCarColumns?: (staffId: string, cols: string[]) => Promise<void>
 }
 
-function open({ wide = true, saved = null, setCarColumns = async () => {} }: Opts = {}) {
+function open({ who = 'rosie', markAlreadyGroomed, wide = true, saved = null, setCarColumns = async () => {} }: Opts = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: wide && query.includes('min-width'), addEventListener: () => {}, removeEventListener: () => {} }))
   const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: GONE, handovers: [], colours: [] }
-  const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb('rosie'), () => {}) } as unknown as Auth
+  const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth
   const calls: string[][] = []
   const store = {
     load: async () => state,
@@ -51,7 +61,11 @@ function open({ wide = true, saved = null, setCarColumns = async () => {} }: Opt
       await setCarColumns(id, cols)
       calls.push(cols)
     },
-    carNotesLatest: async () => [{ rego: 'GBA101', body: 'Keys are at the front desk.', at: '2026-12-15T09:10:00+13:00' }],
+    carPanelLatest: async () => LATEST,
+    carPanelNotes: async () => PANEL,
+    photoUrls: async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://signed/${p}`])),
+    carNotePhotoUrls: async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://signed/${p}`])),
+    markAlreadyGroomed: markAlreadyGroomed ?? (async () => state),
   } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }
   render(
@@ -105,11 +119,57 @@ describe('the Cars table', () => {
     open()
     const rows = await screen.findAllByRole('row')
     const notes = (rego: RegExp) => within(rows.find((r) => rego.test(r.textContent ?? '')) as HTMLElement).getAllByRole('cell')[6]?.textContent
-    expect(notes(/GBA101/)).toBe('Keys are at the front desk.')
+    expect(notes(/GBA101/)).toBe('Keys are at the front desk.Handed over, Eyad')
     expect(notes(/GBA104/)).toBe('SoldSold 12 Dec, waiting for pickup')
     expect(notes(/GBA106/)).toBe('Unavailable')
     expect(notes(/GBA115/)).toBe('SoldSold 3 Dec')
     expect(notes(/Stock40217/)).toContain('None')
+  })
+
+  it('shows a small preview of the newest photo with a count, and the Photo heading does not sort', async () => {
+    open()
+    const rows = await screen.findAllByRole('row')
+    const photo = (rego: RegExp) => within(rows.find((r) => rego.test(r.textContent ?? '')) as HTMLElement).getAllByRole('cell')[7] as HTMLElement
+    expect(within(photo(/GBA101/)).getByRole('button', { name: 'Open 3 photos of GBA101' }).textContent).toBe('3')
+    expect(within(photo(/GBA106/)).getByRole('button', { name: 'Open the photo of GBA106' })).toBeTruthy()
+    expect(photo(/GBA104/).textContent).toContain('None')
+    expect(within(screen.getByRole('columnheader', { name: 'Photo' })).queryByRole('button')).toBeNull()
+  })
+
+  it('opens the car\'s photos from a tap on its photo, not its panel, and gives focus back', async () => {
+    const user = userEvent.setup()
+    open()
+    const button = await screen.findByRole('button', { name: 'Open 3 photos of GBA101' })
+    await user.click(button)
+    const viewer = await screen.findByRole('dialog', { name: 'GBA101, photo 1 of 2' })
+    expect(screen.getByTestId('where').textContent).toBe('/cars')
+    expect(within(viewer).getByText('From a Groom job, Eyad')).toBeTruthy()
+    await user.click(within(viewer).getByRole('button', { name: 'Next' }))
+    expect(await screen.findByRole('dialog', { name: 'GBA101, photo 2 of 2' })).toBeTruthy()
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(button)
+  })
+
+  it('offers Already groomed to managers only, on a car that needs its groom, and asks before it changes anything', async () => {
+    const user = userEvent.setup()
+    const markAlreadyGroomed = vi.fn(async () => ({}) as AppState)
+    open({ who: 'tracy', markAlreadyGroomed })
+    const buttons = await screen.findAllByRole('button', { name: /^Already groomed:/ })
+    // GBA104 is ready, GBA115 has been picked up: neither is offered.
+    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual(['Already groomed: GBA101', 'Already groomed: GBA106', 'Already groomed: Stock 40217'])
+    await user.click(buttons[0] as HTMLElement)
+    const ask = await screen.findByRole('dialog', { name: 'Already groomed?' })
+    expect(within(ask).getByText(/has had its arrival groom/)).toBeTruthy()
+    expect(markAlreadyGroomed).not.toHaveBeenCalled()
+    await user.click(within(ask).getByRole('button', { name: 'Yes, already groomed' }))
+    await waitFor(() => expect(markAlreadyGroomed).toHaveBeenCalledWith('tracy', 'GBA101'))
+  })
+
+  it('does not offer Already groomed to sales', async () => {
+    open()
+    await screen.findByRole('table')
+    expect(screen.queryByRole('button', { name: /^Already groomed:/ })).toBeNull()
   })
 
   it('sorts when a heading is clicked and reverses on the second click, with aria-sort on the heading', async () => {

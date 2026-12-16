@@ -27,6 +27,7 @@ export function renderApp(entry: InitialEntry, who: string | null = null) {
     myProfile: async () => ({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }),
     carColumns: async () => null,
     carNotesLatest: async () => [],
+    carPanelLatest: async () => [],
     canReadFeedback: async () => false,
     myFeedback: async () => [],
   } as unknown as DataStore

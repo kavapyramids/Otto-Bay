@@ -4,7 +4,8 @@ import { YARD_TZ } from '../lib/time.ts'
 import { tidyRego } from '../lib/search.ts'
 import { carPlace } from '../lib/slots.ts'
 import { sortCars, type SortContext } from './carsTable.ts'
-import type { Car, Slot, Yard } from './types.ts'
+import { canMarkGroomed } from './permissions.ts'
+import type { Car, Slot, Staff, Task, Yard } from './types.ts'
 
 const day = (iso: string) => format(new TZDate(iso, YARD_TZ), 'd MMM')
 
@@ -56,4 +57,10 @@ export function defaultOrder(cars: Car[], gone: Car[], ctx: SortContext): Car[] 
 export function matchesSearch(car: Car, query: string): boolean {
   const q = tidyRego(query)
   return !q || car.rego.includes(q) || !!car.stockNo?.includes(q)
+}
+
+/** Whether to offer Already groomed on a car (Phase 38): department managers and up, a car on the yard that still needs its groom and has no Groom job waiting. The database decides again. */
+export function groomedOffered(car: Car, tasks: Task[], staff: Staff): boolean {
+  const waiting = tasks.some((t) => t.rego === car.rego && t.type === 'Groom car' && (t.status === 'queued' || t.status === 'in_progress'))
+  return canMarkGroomed(staff) && !car.pickedUpAt && car.status === 'needs_groom' && !waiting
 }
