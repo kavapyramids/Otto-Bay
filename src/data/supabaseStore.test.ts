@@ -368,10 +368,10 @@ describe('the cars load (Phase 35)', () => {
 describe('supabaseStore.load and the yard blocks (Phase 37)', () => {
   type Reply = { data: unknown[] | null; error: { code?: string; message: string } | null }
   /** Every table is empty except yard_blocks, whose pages come from `blocks`. */
-  const load = (blocks: (from: number, to: number) => Reply) => {
+  const load = (blocks: (from: number, to: number) => Reply, handovers: Reply = { data: [], error: null }) => {
     const none: Reply = { data: [], error: null }
     const query = (table: string) => {
-      const q: Record<string, unknown> = { then: (done: (r: Reply) => unknown) => Promise.resolve(none).then(done) }
+      const q: Record<string, unknown> = { then: (done: (r: Reply) => unknown) => Promise.resolve(table === 'task_handovers' ? handovers : none).then(done) }
       for (const m of ['select', 'order', 'or', 'gte']) q[m] = () => q
       q.range = async (from: number, to: number) => (table === 'yard_blocks' ? blocks(from, to) : none)
       return q
@@ -383,6 +383,11 @@ describe('supabaseStore.load and the yard blocks (Phase 37)', () => {
   it('reads every page of them', async () => {
     const rows = Array.from({ length: 1001 }, (_, i) => row(i))
     expect((await load((from, to) => ({ data: rows.slice(from, to + 1), error: null }))).blocks).toHaveLength(1001)
+  })
+
+  it('still loads when the handovers cannot be read (Phase 38): they only add "Part done" and a line on Reports', async () => {
+    const state = await load(() => ({ data: [], error: null }), { data: null, error: { code: '42P01', message: 'relation does not exist' } })
+    expect(state.handovers).toEqual([])
   })
 
   it('fails when they cannot be read, so an empty list never stands in for them and the next save cannot clear the yard', async () => {
