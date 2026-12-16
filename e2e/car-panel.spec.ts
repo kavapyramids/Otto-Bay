@@ -28,7 +28,7 @@ test('a car opens over the Cars page, Edit details starts folded, and closing le
   await signInAs(page, 'Tracy')
   const panel = await openFromCars(page)
   await expect(page).toHaveURL(/\/cars$/)
-  await expect(panel.locator('details').filter({ has: panel.getByRole('heading', { name: 'Edit details' }) })).not.toHaveAttribute('open', '')
+  await expect(panel.locator('details').filter({ hasText: 'Edit details' }).first()).not.toHaveAttribute('open', '')
   await expect(panel.getByRole('link', { name: 'See on Map' })).toBeVisible()
   await expectNoSidewaysScroll(page)
   await page.keyboard.press('Escape')

@@ -8,7 +8,7 @@ async function signInAs(page: Page, name: string) {
 
 const tabs = (page: Page) => page.getByRole('navigation', { name: 'Dashboards' }).getByRole('link')
 
-test('the Cars page sorts by a heading, reverses, and opens a car on the Map', async ({ page }) => {
+test('the Cars page sorts by a heading, reverses, and opens a car in its panel', async ({ page }) => {
   test.skip(test.info().project.name !== 'desktop')
   await page.goto('/')
   await signInAs(page, 'Tracy')
@@ -24,7 +24,12 @@ test('the Cars page sorts by a heading, reverses, and opens a car on the Map', a
   const first = table.getByRole('row').nth(1)
   const rego = (await first.getByRole('cell').first().textContent())?.replace(/^Stock/, '') ?? ''
   await first.click()
-  await expect(page).toHaveURL(new RegExp(`/yards\\?car=${rego}`))
+  // Phase 38: a row opens the car's panel over the Cars page; See on Map goes to the bay.
+  const panel = page.getByRole('dialog')
+  await expect(panel).toBeVisible()
+  await expect(page).toHaveURL(/\/cars$/)
+  await panel.getByRole('link', { name: 'See on Map' }).click()
+  await expect(page).toHaveURL(new RegExp(`/yards\\?.*car=${rego}`))
 })
 
 test('the columns a person chooses are still chosen after a reload', async ({ page }) => {

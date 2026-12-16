@@ -43,7 +43,8 @@ test('a groomer and a sales person add notes, a manager deletes one, a groomer c
   // 1. Eyad (groomer) adds a note with a photo to a car on the Map.
   await signInAs(page, 'Eyad')
   const mine = await openCar(page, 'GBA101')
-  await expect(mine.getByText('No notes for this car.')).toBeVisible()
+  // Phase 38: the list also holds the sample jobs' notes, so what matters is that no car note is there yet.
+  await expect(mine.getByRole('listitem').filter({ hasText: 'Car note' })).toHaveCount(0)
   const form = await addNote(mine, 'Dent on rear door', true)
   await expectNoSidewaysScroll(page)
   await form.getByRole('button', { name: 'Save note' }).click()
@@ -128,6 +129,6 @@ test("searching one car and then another in History never shows the first car's 
   await expect(page.getByRole('region', { name: 'Notes and photos', exact: true }).getByText('Dent on rear door')).toBeVisible()
   await rego.fill('GBA202')
   await expect(page.getByRole('region', { name: 'History of GBA202' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Notes and photos', exact: true }).getByText('No notes for this car.')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Notes and photos', exact: true }).getByRole('listitem').filter({ hasText: 'Car note' })).toHaveCount(0)
   await expect(page.getByText('Dent on rear door')).toHaveCount(0)
 })
