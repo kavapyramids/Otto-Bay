@@ -23,6 +23,8 @@ export interface CarFormProps {
   onCancel: () => void
   /** Show the refusal inside the form (default). A host that shows `useApp().error` itself passes false. */
   showError?: boolean
+  /** Edit: Sold was switched on. The host asks about the final Groom job (Mark as sold) instead of the form saving the flag at once. */
+  onSell?: () => void
 }
 
 const STATUSES: { value: CarStatus; label: string }[] = [
@@ -37,7 +39,7 @@ const STATUSES: { value: CarStatus; label: string }[] = [
  * Registered on and typing the rego, and a registered car's rego stays as it is.
  * Inputs the form can check itself fail with the database's words; everything else goes to the store and shows what it refuses with.
  */
-export default function CarForm({ mode, car, start, onDone, onCancel, showError = true }: CarFormProps) {
+export default function CarForm({ mode, car, start, onDone, onCancel, showError = true, onSell }: CarFormProps) {
   const { me, act, busy, error } = useApp()
   const isAdd = mode === 'add'
   const base: CarDraft = isAdd
@@ -107,7 +109,7 @@ export default function CarForm({ mode, car, start, onDone, onCancel, showError 
     })
   }
 
-  const setFlag = (flag: 'sold' | 'unavailable', on: boolean) => void act((store) => store.setCarFlag(me!.id, car!.rego, flag, on))
+  const setFlag = (flag: 'sold' | 'unavailable', on: boolean) => (flag === 'sold' && on && onSell ? onSell() : void act((store) => store.setCarFlag(me!.id, car!.rego, flag, on)))
   const words = problem?.words ?? (showError ? error : null)
 
   return (

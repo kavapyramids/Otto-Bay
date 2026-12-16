@@ -12,6 +12,7 @@ import CarIcon from './CarIcon.tsx'
 import { InCarPanel } from './carPanelContext.ts'
 import CarNotes from './CarNotes.tsx'
 import { StatusTag } from './CarStatus.tsx'
+import MarkSoldDialog from './MarkSoldDialog.tsx'
 import Fold from './Fold.tsx'
 import TaskCard from './TaskCard.tsx'
 import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER } from './buttons.ts'
@@ -38,6 +39,8 @@ interface CarPanelProps {
 export default function CarPanel({ car, onMove, onSaved, onLeave }: CarPanelProps) {
   const { state, me, act, busy, now } = useApp()
   const [confirming, setConfirming] = useState(false)
+  const [selling, setSelling] = useState(false)
+  const [said, setSaid] = useState('')
   const shown = shownStatus(car, state.tasks)
   const label = carLabel(car)
   const sold = !!car.soldAt
@@ -102,11 +105,15 @@ export default function CarPanel({ car, onMove, onSaved, onLeave }: CarPanelProp
             </Link>
           )}
         </div>
+        <p role="status" className="font-semibold empty:hidden">
+          {said}
+        </p>
         <CarNotes rego={car.rego} inYard />
         <Fold id="car-edit" person={me?.id} title="Edit details" level="h3">
           {/* Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change. */}
-          <CarForm key={[car.rego, car.yardId, car.slot, car.colour, car.make, car.bodyType, car.newOrUsed, car.registered].join('|')} mode="edit" car={car} onDone={onSaved} onCancel={onLeave} showError={false} />
+          <CarForm key={[car.rego, car.yardId, car.slot, car.colour, car.make, car.bodyType, car.newOrUsed, car.registered].join('|')} mode="edit" car={car} onDone={onSaved} onCancel={onLeave} showError={false} onSell={() => setSelling(true)} />
         </Fold>
+        {selling && <MarkSoldDialog car={car} onSold={(words) => (setSelling(false), setSaid(words))} onClose={() => setSelling(false)} />}
         {confirming ? (
           <div role="alertdialog" aria-label={`Mark ${label} as picked up`} className="space-y-2 rounded-md border-2 border-ink bg-surface-alt p-3">
             <p>
