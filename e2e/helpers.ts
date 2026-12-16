@@ -26,8 +26,9 @@ export async function findRego(page: Page, text: string) {
 /** Goes to a tab by its name (Office, Map, Reports, Staff, My jobs). */
 export async function openTab(page: Page, name: string) {
   const link = page.getByRole('navigation', { name: 'Dashboards' }).getByRole('link', { name })
+  // Signing in happens at /, which then sends each person to their own first page. A click before that has happened is overridden by it.
+  await expect(page).not.toHaveURL((url) => url.pathname === '/')
   await link.click()
-  // A page that sends people on after sign-in (a groomer's landing) can override a click made too early: wait until this tab is the current one.
   await expect(link).toHaveAttribute('aria-current', 'page')
 }
 
@@ -77,10 +78,66 @@ export async function openHistory(page: Page) {
 
 /** Signs out through the name menu (does nothing on the sign-in screen, where nobody is signed in). */
 export async function switchPerson(page: Page) {
-  if (!(await page.locator('#account-button').isVisible())) return
+  // Wait for whichever it is, the name button or the names to pick from: asked before the page has drawn, the button is never there.
+  const account = page.locator('#account-button')
+  await account.or(page.getByRole('heading', { name: "Who's using Ottobay?" })).first().waitFor()
+  if (!(await account.isVisible())) return
   await openAccountMenu(page)
   // The name menu's own button: Profile has a Switch person button of its own.
   await page.locator('#account-menu').getByRole('button', { name: 'Switch person' }).click()
+}
+
+export type Point = { x: number; y: number }
+
+/** Waits until the map is drawn to the shape of its box: a phone's sheet opening resizes the box, and the drawing follows a moment later. */
+export async function mapSettled(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const svg = document.querySelector('[data-map] svg')!
+        const box = svg.getBoundingClientRect()
+        const [, , w, h] = svg.getAttribute('viewBox')!.split(' ').map(Number)
+        return Math.abs(w / h / (box.width / box.height) - 1)
+      }),
+    )
+    .toBeLessThan(0.005)
+}
+
+/**
+ * Drags on the map from one point to another: a mouse, or with `touch` a finger (real touches through the DevTools protocol).
+ * `grab` is what the pointer goes down on:
+ * - 'hold': something a resting finger lifts. The finger rests until the map says it is held (`data-held`), never for a fixed time;
+ * - 'handle': a size handle, which is held as soon as it moves;
+ * - 'pan': nothing that lifts (the ground, or a swipe too quick to lift).
+ * `mid` runs before the pointer lifts. Returns once nothing is held; a pan is drawn a frame later, so poll for where it ends up.
+ */
+export async function dragOnMap(
+  page: Page,
+  touch: boolean,
+  from: Point,
+  to: Point,
+  { grab = 'hold', steps = 12, mid }: { grab?: 'hold' | 'handle' | 'pan'; steps?: number; mid?: () => Promise<void> } = {},
+) {
+  const held = page.locator('[data-held]')
+  const cdp = touch ? await page.context().newCDPSession(page) : null
+  const finger = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: Point) => cdp!.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ ...p, id: 1 }] : [] })
+  if (touch) await finger('touchStart', from)
+  else {
+    await page.mouse.move(from.x, from.y)
+    await page.mouse.down()
+  }
+  if (touch && grab === 'hold') await expect(held).toHaveCount(1)
+  for (let i = 1; i <= steps; i++) {
+    const p = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps }
+    if (touch) await finger('touchMove', p)
+    else await page.mouse.move(p.x, p.y)
+  }
+  await expect(held).toHaveCount(grab === 'pan' ? 0 : 1)
+  await mid?.()
+  if (touch) await finger('touchEnd')
+  else await page.mouse.up()
+  await expect(held).toHaveCount(0)
+  await cdp?.detach()
 }
 
 const YARD = 'Pacific/Auckland'

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { openTab, switchPerson } from './helpers.ts'
+import { dragOnMap, openTab, switchPerson } from './helpers.ts'
 
 /** Phase 12, slice B and Phase 25 (gestures, pop-up): the Map tab is the map. It zooms, never scrolls the page sideways, and a tap on any bay opens one pop-up. */
 
@@ -110,11 +110,8 @@ test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans
 
   // Zoomed in, a drag across a bay moves the map and does not open the car.
   const before = await page.evaluate(() => document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox'))
-  await page.mouse.move(centre.x, centre.y)
-  await page.mouse.down()
-  await page.mouse.move(centre.x + 80, centre.y + 40, { steps: 6 })
-  await page.mouse.up()
-  expect(await page.evaluate(() => document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox'))).not.toBe(before)
+  await dragOnMap(page, false, centre, { x: centre.x + 80, y: centre.y + 40 }, { grab: 'pan', steps: 6 })
+  await expect.poll(() => page.evaluate(() => document.querySelector('svg[aria-label$="yard map"]')!.getAttribute('viewBox'))).not.toBe(before)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // A tap opens the bay in a pop-up and the map does not move; Escape closes it and focus returns to the bay.
@@ -132,6 +129,7 @@ test('a plain wheel scrolls the page and Ctrl + wheel zooms the map; a drag pans
 
 test('zoomed in, a mouse drag goes past the right and bottom edges of the yard but never loses every bay, and zooming out gives the whole yard back (Phase 29)', async ({ page, isMobile }) => {
   test.skip(isMobile, 'mouse only')
+  test.slow()
   await page.goto('/')
   await signInAs(page, 'Eyad')
   await openTab(page, 'Map')
@@ -141,15 +139,11 @@ test('zoomed in, a mouse drag goes past the right and bottom edges of the yard b
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).click()
   for (let i = 0; i < 8; i++) {
     const at = (await svg.boundingBox())!
-    await page.mouse.move(at.x + at.width * 0.8, at.y + at.height * 0.8)
-    await page.mouse.down()
-    await page.mouse.move(at.x + at.width * 0.2, at.y + at.height * 0.2, { steps: 6 })
-    await page.mouse.up()
+    await dragOnMap(page, false, { x: at.x + at.width * 0.8, y: at.y + at.height * 0.8 }, { x: at.x + at.width * 0.2, y: at.y + at.height * 0.2 }, { grab: 'pan', steps: 6 })
   }
-  const room = await edgeRoom(page)
-  expect(room.right).toBeGreaterThan(20)
-  expect(room.bottom).toBeGreaterThan(20)
-  expect(room.bayShown).toBe(true)
+  // The less of the two: both have to show.
+  await expect.poll(() => edgeRoom(page).then((room) => Math.min(room.right, room.bottom))).toBeGreaterThan(20)
+  expect((await edgeRoom(page)).bayShown).toBe(true)
   await zoomOutToFit(page, fit)
 })
 
@@ -189,6 +183,7 @@ for (const [name, width, height] of [
 
 test.describe('touch', () => {
   test.skip(({ isMobile }) => !isMobile, 'touch (phone project) only')
+  test.beforeEach(() => test.slow())
 
   /** Real touches through Chromium (they become real pointer events). Each finger is {id, x, y}. */
   async function touches(page: Page) {
@@ -204,11 +199,7 @@ test.describe('touch', () => {
         }
         await send('touchEnd', [])
       },
-      drag: async (x: number, y: number, dx: number, dy: number) => {
-        await send('touchStart', [{ id: 1, x, y }])
-        for (let step = 1; step <= 6; step++) await send('touchMove', [{ id: 1, x: x + (dx * step) / 6, y: y + (dy * step) / 6 }])
-        await send('touchEnd', [])
-      },
+      drag: (x: number, y: number, dx: number, dy: number) => dragOnMap(page, true, { x, y }, { x: x + dx, y: y + dy }, { grab: 'pan', steps: 6 }),
     }
   }
 
@@ -227,12 +218,12 @@ test.describe('touch', () => {
     const touch = await touches(page)
 
     await touch.pinchOut(cx, cy)
-    expect(await viewBoxWidth(page)).toBeLessThan(fit)
+    await expect.poll(() => viewBoxWidth(page)).toBeLessThan(fit)
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     const before = await viewBox(page)
     await touch.drag(cx, cy, 50, 30)
-    expect(await viewBox(page)).not.toBe(before)
+    await expect.poll(() => viewBox(page)).not.toBe(before)
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     await page.getByRole('button', { name: 'Show the whole yard' }).click()
@@ -287,7 +278,14 @@ test.describe('touch', () => {
     await touch.drag(head.x + 10, head.y + head.height / 2, 0, -50)
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
     expect(await viewBox(page)).toBe(before)
-    await page.evaluate(() => window.scrollTo(0, 0))
+    // The swipe's momentum runs on after the finger lifts: back to the top only once the page has stood still for 10 frames.
+    await page.evaluate(async () => {
+      for (let still = 0, last = -1; still < 10; last = window.scrollY) {
+        await new Promise(requestAnimationFrame)
+        still = window.scrollY === last ? still + 1 : 0
+      }
+      window.scrollTo(0, 0)
+    })
 
     // Zoomed in: it belongs to the map.
     await page.getByRole('button', { name: 'Zoom in' }).click()
@@ -334,10 +332,9 @@ test.describe('touch', () => {
       const at = (await svg.boundingBox())!
       await touch.drag(at.x + at.width * 0.8, at.y + at.height * 0.8, -at.width * 0.6, -at.height * 0.6)
     }
-    const room = await edgeRoom(page)
-    expect(room.right).toBeGreaterThan(20)
-    expect(room.bottom).toBeGreaterThan(20)
-    expect(room.bayShown).toBe(true)
+    // The less of the two: both have to show.
+    await expect.poll(() => edgeRoom(page).then((room) => Math.min(room.right, room.bottom))).toBeGreaterThan(20)
+    expect((await edgeRoom(page)).bayShown).toBe(true)
     await zoomOutToFit(page, fit)
   })
 })
