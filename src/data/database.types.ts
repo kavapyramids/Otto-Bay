@@ -411,6 +411,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"yard_blocks": {
+                  Row: {
+                    "h": number,"id": string,"kind": string,"name": string | null,"w": number,"x": number,"y": number,"yard_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "h": number,"id": string,"kind": string,"name"?: string | null,"w": number,"x": number,"y": number,"yard_id": string
+                  }
+                  Update: {
+                    "h"?: number,"id"?: string,"kind"?: string,"name"?: string | null,"w"?: number,"x"?: number,"y"?: number,"yard_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "yard_blocks_yard_id_fkey"
+      columns: ["yard_id"]
+isOneToOne: false
+      referencedRelation: "yards"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"yard_layout_changes": {
                   Row: {
                     "after": NonNullable<Json>,"before": NonNullable<Json>,"log_id": number,"yard_id": string
@@ -570,6 +590,9 @@ isOneToOne: false
 "mark_picked_up":
 { Args: { "p_rego": string }; Returns: undefined
                            },
+"move_car":
+{ Args: { "p_from_slot": string,"p_from_yard": string,"p_rego": string,"p_slot": string,"p_yard": string }; Returns: undefined
+                           },
 "my_sign_in_ways":
 { Args: Record<PropertyKey, never>; Returns: {
               "has_password": boolean,"has_pin": boolean
@@ -649,6 +672,8 @@ isOneToOne: false
                            },
 "save_yard_layout":
 { Args: { "p_name": string,"p_sections": Json,"p_slots": Json,"p_yard": string }; Returns: undefined
+                           } |
+{ Args: { "p_blocks": Json,"p_name": string,"p_sections": Json,"p_slots": Json,"p_yard": string }; Returns: undefined
                            },
 "send_feedback":
 { Args: { "p_anonymous": boolean,"p_body": string,"p_kind"?: string }; Returns: string
