@@ -11,7 +11,7 @@ interface ListProps {
   columns: CarColumn[]
   /** Everything a cell needs for one car (the jobs, the yards and bays, and that car's newest note). */
   dataFor: (car: Car) => CellData
-  onOpen: (car: Car) => void
+  onOpen: (car: Car, from?: HTMLElement | null) => void
 }
 
 const gone = (car: Car) => !!car.pickedUpAt
@@ -66,9 +66,9 @@ export function CarsTable({ cars, columns, dataFor, onOpen, sort, onSort, onHead
               <tr
                 key={car.rego}
                 tabIndex={0}
-                onClick={() => onOpen(car)}
+                onClick={(e) => onOpen(car, e.currentTarget)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(car)
+                  if (e.key === 'Enter' && e.target === e.currentTarget) onOpen(car, e.currentTarget)
                 }}
                 className={`cursor-pointer border-b border-line last:border-b-0 hover:bg-surface-alt focus-visible:-outline-offset-2 ${gone(car) ? 'text-ink-muted' : ''}`}
               >
@@ -98,7 +98,7 @@ export function CarsCards({ cars, columns, dataFor, onOpen }: ListProps) {
         const stock = columns.includes('stock') && car.registered !== false && car.stockNo
         return (
           <li key={car.rego}>
-            <button type="button" onClick={() => onOpen(car)} className={`grid w-full gap-1.5 rounded-md border border-line p-3 text-left ${gone(car) ? 'bg-surface-alt text-ink-muted' : 'bg-surface text-ink'}`}>
+            <button type="button" onClick={(e) => onOpen(car, e.currentTarget)} className={`grid w-full gap-1.5 rounded-md border border-line p-3 text-left ${gone(car) ? 'bg-surface-alt text-ink-muted' : 'bg-surface text-ink'}`}>
               {(hasPlate || hasStatus) && (
                 <span className="flex flex-wrap items-center justify-between gap-2">
                   {hasPlate ? <CarPlate car={car} /> : <span />}

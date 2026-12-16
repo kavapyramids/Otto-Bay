@@ -1,4 +1,5 @@
 import App from './App.tsx'
+import { CarPanelProvider } from './components/CarPanelHost.tsx'
 import Calendar from './pages/Calendar.tsx'
 import Cars from './pages/Cars.tsx'
 import ErrorScreen from './components/ErrorScreen.tsx'
@@ -22,11 +23,20 @@ function OfficeOrJobs() {
   return me && isWorker(me) ? <Navigate to="/groomer" replace /> : <OfficeDashboard />
 }
 
+/** The app, with any car's panel able to open over any page (Phase 38). */
+function AppWithPanel() {
+  return (
+    <CarPanelProvider>
+      <App />
+    </CarPanelProvider>
+  )
+}
+
 /** Every address in the app (the router in main.tsx, and the tests, use this one table). */
 export const routes: RouteObject[] = [
   {
     path: '/',
-    Component: App,
+    Component: AppWithPanel,
     ErrorBoundary: ErrorScreen,
     children: [
       { index: true, Component: Home },

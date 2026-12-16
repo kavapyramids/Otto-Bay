@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router'
 import { CarsCards, CarsTable } from '../components/CarsList.tsx'
 import CarForm from '../components/CarForm.tsx'
 import ColumnChooser from '../components/ColumnChooser.tsx'
+import { useOpenCar } from '../components/carPanelContext.ts'
 import Drawer from '../components/Drawer.tsx'
 import PageHead from '../components/PageHead.tsx'
 import { BTN, BTN_MAIN } from '../components/buttons.ts'
@@ -23,6 +24,7 @@ export default function Cars() {
   const { state, store, clearError } = useApp()
   const me = useMe()
   const navigate = useNavigate()
+  const openCar = useOpenCar()
   const wide = useMedia('(min-width: 640px)')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<CarSort | null>(null)
@@ -72,7 +74,8 @@ export default function Cars() {
   const picked = state.goneCars.filter((c) => matchesSearch(c, query))
   const rows = activeSort ? sortCars([...board, ...picked], activeSort, ctx) : defaultOrder(board, picked, ctx)
   const dataFor = (car: Car) => ({ tasks: state.tasks, yards: state.yards, slots: state.slots, note: notes.get(car.rego) })
-  const open = (car: Car) => void navigate(carLink(car))
+  // A car on the yard opens its panel over this page; one picked up opens its History.
+  const open = (car: Car, from?: HTMLElement | null) => (car.pickedUpAt || !openCar ? void navigate(carLink(car)) : openCar(car.rego, from))
 
   const openChooser = (from: HTMLElement | null) => {
     opener.current = from

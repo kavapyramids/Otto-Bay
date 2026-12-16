@@ -1,27 +1,22 @@
-import { Move, Pencil, Send, Trash2 } from 'lucide-react'
+import { Pencil } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { carLabel, shownStatus, type ShownStatus } from '../domain/cars.ts'
-import { isLive } from '../domain/queue.ts'
-import { can, canEditYards } from '../domain/permissions.ts'
+import { carLabel, type ShownStatus } from '../domain/cars.ts'
+import { canEditYards } from '../domain/permissions.ts'
 import type { Car, Slot } from '../domain/types.ts'
 import { snapBay } from '../lib/bayNav.ts'
 import { drawLayout, type DrawnBay } from '../lib/mapDraw.ts'
 import type { View } from '../lib/mapZoom.ts'
-import { bayCode, bayTitle, carPlace, moveQuestion } from '../lib/slots.ts'
+import { bayCode, moveQuestion } from '../lib/slots.ts'
 import { useMedia } from '../lib/useMedia.ts'
 import { useApp } from '../state.tsx'
 import BayMap from './BayMap.tsx'
 import CarForm from './CarForm.tsx'
-import CarIcon from './CarIcon.tsx'
-import CarNotes from './CarNotes.tsx'
+import CarPanel, { POPUP_TITLE, popupTitle } from './CarPanel.tsx'
 import Drawer from './Drawer.tsx'
-import Fold from './Fold.tsx'
 import { CarriedCar, MoveBanner, MoveConfirm } from './MoveCar.tsx'
 import MoveCarPicker, { BayChoice } from './MoveCarPicker.tsx'
-import { StatusTag } from './CarStatus.tsx'
-import TaskCard from './TaskCard.tsx'
-import { BTN, BTN_MAIN, BTN_QUIET, BTN_QUIET_DANGER, tab } from './buttons.ts'
+import { BTN_QUIET, tab } from './buttons.ts'
 import { useHoldDrag } from './useHoldDrag.ts'
 
 /** Scrolls glide unless the person asked their device for reduced motion. */
@@ -182,7 +177,7 @@ export default function YardMap({ only = null, marked, children }: YardMapProps)
   const popup = selected && (
     <Drawer labelledBy="car-popup-title" look="car" onClose={close}>
       {focusCar ? (
-        <CarPanel key={focusCar.rego} car={focusCar} onMove={() => startMove(focusCar)} onMoved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} />
+        <CarPanel key={focusCar.rego} car={focusCar} onMove={() => startMove(focusCar)} onSaved={(c) => pick(c.yardId ? { yard: c.yardId, car: c.rego } : { car: c.rego })} onLeave={() => pick({ yard: yardId })} />
       ) : (
         <EmptyBay
           key={`${yardId}-${focusSlot}`}
@@ -292,17 +287,6 @@ function EmptyBay({ slot, onAdded, onMoved }: { slot: Slot; onAdded: (car: Car) 
   )
 }
 
-interface CarPanelProps {
-  car: Car
-  /** Move was pressed: the map asks for a bay. */
-  onMove: () => void
-  onMoved: (car: Car) => void
-}
-
-/** The pop-up's heading, which names the dialog. A bay is named by its code ("Add a car, bay M1-3", "GBB616, bay R2-2") or, when it has a name, "GBB616, Wash (R2-2)". */
-const POPUP_TITLE = 'car-popup-title'
-const popupTitle = (car: Car | null, bay: Slot | { code: string }) => (car ? `${carLabel(car)}, ${bayTitle(bay)}` : `Add a car, ${bayTitle(bay)}`)
-
 /** A new car's panel: the car form (Add a car) opened on the bay that was tapped. */
 function NewCarPanel({ slot, onAdded }: { slot: Slot; onAdded: (car: Car) => void }) {
   const { clearError } = useApp()
@@ -315,114 +299,5 @@ function NewCarPanel({ slot, onAdded }: { slot: Slot; onAdded: (car: Car) => voi
       </h3>
       <CarForm mode="add" start={{ yardId: slot.yardId, slot: slot.code }} onDone={onAdded} onCancel={cancel} showError={false} />
     </div>
-  )
-}
-
-/** The tapped car's pop-up, for every role: its status and flags, Edit details, notes, History, and Picked up or Remove car. (Signed out, nobody reaches the Map.) */
-function CarPanel({ car, onMove, onMoved }: CarPanelProps) {
-  const { state, me, act, busy, now } = useApp()
-  const [params, setParams] = useSearchParams()
-  const [confirming, setConfirming] = useState(false)
-  const shown = shownStatus(car, state.tasks)
-  const label = carLabel(car)
-  const sold = !!car.soldAt
-  // The car's open jobs (the car to bring back on a Move car counts too): what is under way, and what is waiting.
-  const openJobs = state.tasks.filter((t) => (t.status === 'queued' || t.status === 'in_progress') && (t.rego === car.rego || t.backRego === car.rego))
-
-  async function leave(go: () => Promise<unknown>) {
-    if (await go()) {
-      const rest = new URLSearchParams(params)
-      rest.delete('car')
-      setParams(rest, { replace: true, preventScrollReset: true })
-    }
-  }
-  const pickUp = () => leave(() => act((store) => store.markPickedUp(me!.id, car.rego)))
-  async function remove() {
-    const onJob = state.tasks.some((t) => t.rego === car.rego && (t.status === 'in_progress' || (t.status === 'queued' && isLive(t, now))))
-    if (onJob && !window.confirm(`${label} is on a job that isn't finished. Remove it anyway?`)) return
-    await leave(() => act((store) => store.removeCar(me!.id, car.rego)))
-  }
-
-  return (
-    <div className="space-y-3">
-      <div className="flex items-center justify-between gap-3 pr-12">
-        {/* An existing car's pop-up opens on this heading, so no keyboard pops up. */}
-        <h3 id={POPUP_TITLE} data-autofocus tabIndex={-1} className="pr-0! font-display text-lg font-semibold outline-none">
-          {popupTitle(car, state.slots.find((b) => b.yardId === car.yardId && b.code === car.slot) ?? { code: car.slot ?? '' })}
-        </h3>
-        <CarIcon car={car} size={24} />
-      </div>
-      <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards, state.slots)}</p>
-      <div role="group" aria-label={`Status of ${label}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        {/* Phase 36: jobs change the status, nobody sets it by hand, so the Needs groom and Ready pair is gone. */}
-        {/* Phase 38: a sold car's stage says both ("Sold, needs groom"); while a job is under way the Sold flag shows beside it. */}
-        <StatusTag status={shown === 'on_hold' ? car.status : shown} />
-        {sold && shown !== 'sold' && shown !== 'sold_needs_groom' && <StatusTag status="sold" label="Sold" />}
-        {car.unavailable && <StatusTag status="on_hold" label="Unavailable" />}
-      </div>
-      {openJobs.length > 0 && (
-        <section aria-label={openJobs.length === 1 ? 'Open job' : 'Open jobs'} className="space-y-2">
-          <h4 className="label">{openJobs.length === 1 ? 'Open job' : 'Open jobs'}</h4>
-          {openJobs.map((t) => (
-            <TaskCard key={t.id} task={t} heading="h4" />
-          ))}
-        </section>
-      )}
-      {me && can(me, 'createTask') && (
-        <Link to={`/office?rego=${encodeURIComponent(car.rego)}`} className={`${BTN_MAIN} flex items-center justify-center gap-2`}>
-          <Send className="size-4" aria-hidden />
-          Send a job
-        </Link>
-      )}
-      {me && can(me, 'editCars') && (
-        <button type="button" onClick={onMove} className={`${BTN} flex w-full items-center justify-center gap-2`}>
-          <Move className="size-4" aria-hidden />
-          Move
-        </button>
-      )}
-      <Fold id="car-details" person={me?.id} title="Edit details" level="h3" defaultOpen>
-        {/* Re-keyed by what the form holds, so it resets when someone else changes the car and never saves over their change. */}
-        <CarForm key={[car.rego, car.yardId, car.slot, car.colour, car.make, car.bodyType, car.newOrUsed, car.registered].join('|')} mode="edit" car={car} onDone={onMoved} onCancel={() => setParams({ yard: car.yardId ?? '' }, { replace: true, preventScrollReset: true })} showError={false} />
-      </Fold>
-      <CarNotes rego={car.rego} inYard />
-      {confirming ? (
-        <div role="alertdialog" aria-label={`Mark ${label} as picked up`} className="space-y-2 rounded-md border-2 border-ink bg-surface-alt p-3">
-          <p>
-            <b>{`Mark ${label} as picked up?`}</b> It leaves the yard and stays on the Cars page for 30 days.
-          </p>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" className={BTN_MAIN} disabled={busy} onClick={() => void pickUp()}>
-              {busy ? 'Saving…' : 'Picked up'}
-            </button>
-            <button type="button" className={BTN} disabled={busy} onClick={() => setConfirming(false)}>
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <HistoryLink rego={car.rego} />
-          {sold ? (
-            <button type="button" onClick={() => setConfirming(true)} className={`${BTN_MAIN} text-sm`} disabled={busy}>
-              Picked up
-            </button>
-          ) : (
-            <button type="button" onClick={() => void remove()} className={`${BTN_QUIET_DANGER} inline-flex items-center gap-2`} disabled={busy}>
-              <Trash2 className="size-4" aria-hidden />
-              {busy ? 'Saving…' : 'Remove car'}
-            </button>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-/** Opens the car's past jobs and status changes. */
-function HistoryLink({ rego }: { rego: string }) {
-  return (
-    <Link to={`/history?rego=${encodeURIComponent(rego)}`} className={`${BTN_QUIET} inline-flex items-center text-sm`}>
-      History
-    </Link>
   )
 }

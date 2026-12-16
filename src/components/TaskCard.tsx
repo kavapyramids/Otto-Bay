@@ -1,6 +1,7 @@
 import { format, isSameDay } from 'date-fns'
 import { Clock, Flag, MapPin } from 'lucide-react'
 import type { MouseEvent, ReactNode } from 'react'
+import { useContext } from 'react'
 import { Link } from 'react-router'
 import { jobLines } from '../domain/jobs.ts'
 import { isWorker, nameIs, staffName } from '../domain/permissions.ts'
@@ -12,6 +13,7 @@ import { bookedLabel } from '../lib/status.ts'
 import { carPlace } from '../lib/slots.ts'
 import { timedLabel } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
+import { InCarPanel, useOpenCar } from './carPanelContext.ts'
 import CarIcon from './CarIcon.tsx'
 import { JobIcon } from './JobTypeButtons.tsx'
 import PhotoThumbs from './PhotoThumbs.tsx'
@@ -38,18 +40,27 @@ export function EditedChip({ editedAt, tone = 'border-line text-ink-muted' }: { 
   )
 }
 
-/** Links to the car's bay on the Map page. */
+/** Opens the car's panel over the page (Phase 38); drawn on its own, with no panel to open, it links to the car's bay on the Map instead. Inside a car's panel it is plain. */
 export function RegoPlate({ rego }: { rego: string }) {
   const { state } = useApp()
+  const openCar = useOpenCar()
+  const inPanel = useContext(InCarPanel)
   const car = state.cars.find((c) => c.rego === rego)
   // A stock car has no rego yet: its plate is dashed and reads "Stock 40217".
   const plate = car?.registered === false ? `${PLATE} border-dashed` : PLATE
   const words = car?.registered === false ? `Stock ${rego}` : rego
-  if (!car) return <span className={plate}>{rego}</span>
+  if (!car || inPanel) return <span className={plate}>{words}</span>
+  const look = `${plate} hover:bg-ink hover:text-surface max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center`
+  if (!openCar)
+    return (
+      <Link to={`/yards?car=${encodeURIComponent(rego)}`} className={look} title="Show on the yard map">
+        {words}
+      </Link>
+    )
   return (
-    <Link to={`/yards?car=${encodeURIComponent(rego)}`} className={`${plate} hover:bg-ink hover:text-surface max-sm:inline-flex max-sm:min-h-11 max-sm:min-w-11 max-sm:items-center max-sm:justify-center pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:items-center pointer-coarse:justify-center`} title="Show on the yard map">
+    <button type="button" onClick={(e) => openCar(rego, e.currentTarget)} className={`${look} cursor-pointer bg-transparent`} aria-haspopup="dialog" title="Open the car">
       {words}
-    </Link>
+    </button>
   )
 }
 
