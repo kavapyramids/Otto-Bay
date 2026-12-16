@@ -339,7 +339,7 @@ export default function OfficeDashboard() {
 
   const board = columns ? (
     // Four or more columns scroll sideways inside this box, never the page. Focusable so a keyboard can scroll it.
-    <section aria-label="Jobs by groomer" data-tour="board" tabIndex={0} className="grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
+    <section aria-label="Jobs by groomer" data-tour="board" tabIndex={0} className="relative grid auto-cols-[minmax(17rem,1fr)] grid-flow-col items-start gap-3.5 overflow-x-auto pb-2">
       {lanes.map(lane)}
     </section>
   ) : (
