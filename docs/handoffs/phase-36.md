@@ -1,6 +1,6 @@
 # Ottobay Phase 36 (Jobs): blueprint
 
-Design source: `C:\Users\karlo\AppData\Local\Temp\claude\s\658409527880\scratchpad\full.html` (the saved "Phases 33 to 37" page).
+Design source: the saved "Phases 33 to 37" mock-up page (kept outside the repo).
 Made-up regos: KPZ482, GHT219. Plain English, NZ spelling, no em dashes, staff first names only.
 
 ## 0. Owner's answers, 15 Dec 2026 (binding; they win over anything below)
@@ -57,7 +57,7 @@ Alerts (`alertRules.ts`): `new_job` to the groomer role; `car_ready` and `readyE
 Slices 1 to 4 in order; then 5, 6, 7, 8a, 8b, 9 can run in parallel worktrees (no shared files).
 
 1. **Enum migration** `supabase/migrations/20261223000000_jobs_enum.sql`: `task_type` values 'Fill tank', 'Move car', 'Service'; `car_status` value 'needs_service'. On its own, applied first. Being groomed, Being serviced, Being filled and On the move are derived; the Service team is the existing `staff_team` 'service'; no new role.
-2. **Main migration** `20261223000100_jobs.sql`, new `supabase/tests/jobs.test.sql`, fixes to existing pgTAP files, regenerated `src/data/database.types.ts`. New `tasks` columns (section 3); `cars_status_kept` allows needs_service; `cars.away_note`; re-create `create_task` (old 9-arg signature kept as a wrapper for the old app), `update_task`, `claim_task`, `start_task`, `finish_task`, `cancel_task`, `release_task`, `set_shift_status`; `lock_groomer` and `move_to_any` understand teams; `staff_team_fits_role` and `check_team` allow team_manager in the service team; a trigger refuses new old move types and Customer pickup prep ("Move jobs are now Move car. Reload the app." and similar words for prep); `set_car_status` refuses Needs groom and Ready with "Send a job instead."; update `seed_tasks`. Drop `private.old_status_conversion()` and `private.cars_converted_20261222` only once Phase 35 is live and checked (owner's OK).
+2. **Main migration** `20261223000100_jobs.sql`, new `supabase/tests/jobs.test.sql`, fixes to existing pgTAP files, regenerated `src/data/database.types.ts`. New `tasks` columns (section 3); `cars_status_kept` allows needs_service; `cars.away_note`; re-create `create_task` (old 9-arg signature kept as a wrapper for the old app), `update_task`, `claim_task`, `start_task`, `finish_task`, `cancel_task`, `release_task`, `set_shift_status`; `staff_team_fits_role` and `check_team` allow team_manager in the service team; a trigger refuses new old move types and Customer pickup prep ("Move jobs are now Move car. Reload the app." and similar words for prep); `set_car_status` refuses Needs groom and Ready with "Send a job instead.". (As built, `lock_groomer`, `move_to_any` and `seed_tasks` were not re-created: their behaviour is still right, since `lock_groomer` checks for an active groomer and `move_to_any` moves a person's queued jobs to Any groomer.) Drop `private.old_status_conversion()` and `private.cars_converted_20261222` only once Phase 35 is live and checked (owner's OK).
 3. **Domain rules, test first**: `src/domain/types.ts`, `queue.ts`, `cars.ts` (`shownStatus` gains being_serviced, being_filled, on_the_move), `permissions.ts` (`worksJobs` for groomers and the service team; `canSetCarStatus` removed), `src/lib/lanes.ts`, `src/lib/status.ts`, the queue-order half of `alertRules.ts` (`QueueTask.team`; `upNext` by team), tests, `src/domain/fixtures.ts`.
 4. **Data layer and demo store**: `store.ts` (TaskDraft fields, finishTask bay arguments, setCarStatus removed), `supabaseStore.ts`, `demoStore.ts` (mirrors every slice 2 rule), `rows.ts`, `seed.ts`, tests.
 5. **Alerts**: rest of `alertRules.ts` (`title` uses car label and destination; `new_job` goes to the job's team; reminders for the service team; `car_moved` fires on a finished Move car), `supabase/functions/send-alerts/index.ts`, `src/domain/alerts.ts`, tests. `send-alerts` is redeployed in the same window as slice 2, never 03:55 to 06:00 UTC.
@@ -125,10 +125,30 @@ Stock cars: `tasks.rego` already takes the stock key; only labels change (`carLa
 
 ## 6. Database as built (slices 1 and 2, and departments)
 
-Migrations, in order (pure ASCII, none written to run twice):
-- `20261223000000_jobs_enum.sql`: task types Fill tank, Move car, Service; car status `needs_service`. Its own transaction, before anything uses them.
-- `20261223000100_jobs.sql`: the jobs (its header lists everything it does and its rollback).
-- `20261223000200_departments.sql`: departments (its header lists everything it does, step 0 and its rollback).
+Migrations, in order. Pure ASCII (no byte over 127 in any of them), none written to run twice. Sizes and MD5s are of
+the committed files (`git show HEAD:<path>`; working copies on Windows have CRLF line ends and differ).
+
+| Migration | What it does | Bytes | MD5 |
+|---|---|---|---|
+| `20261223000000_jobs_enum.sql` | Task types Fill tank, Move car, Service; car status `needs_service`. Its own transaction, before anything uses them | 965 | `26ba15fefa927f70035530b17b0333b0` |
+| `20261223000100_jobs.sql` | The jobs (its header lists everything it does and its rollback) | 45339 | `0be8c3e85a74d9118ec9724c453d902e` |
+| `20261223000200_departments.sql` | Departments (its header lists everything it does, step 0 and its rollback) | 27770 | `1851dfa69a80ab58f129ea0de13715f3` |
+| `20261223000300_job_history.sql` | History on live: `job_history` gains the job fields (below) | 3602 | `9eb690fe2568ab0bc6b6a3bac71a0ab7` |
+
+Phase 35's three migrations (`20261222000000_cars_enum.sql`, `20261222000100_cars.sql`,
+`20261222000200_remove_car_flags.sql`) come before these and go live with Phase 35, first.
+
+### History on live (`20261223000300_job_history.sql`)
+
+`public.job_history` gains, after its ten existing columns: `team` (the queue), `sender_team` (the sender's department
+when it was sent), `fuel` (asked; on a finished job what the tank was filled to), `work`, `move_to_yard`,
+`move_to_place`, `back_rego`, `back_to_yard`, `back_to_place`, and `moved`: on a finished Move car, where each car went
+as its `car_moved` row says ("Moorhouse, row 2, bay 4", the car first, then the one brought back). A `car_moved` row
+is found by the job's car, driver and finish time (one transaction writes both). Still `security_invoker` and select
+for signed-in people only, so the admin's "sorted it myself" and `car_moved` rows stay hidden from everyone but an
+admin (their `moved` reads `''`, and the app then shows where the car was to go, as the demo store does). The
+Supabase store maps the columns (`toHistoryRow` in `src/data/rows.ts`) into the same shape the demo store builds;
+`rows.test.ts` checks the two match for each job type. pgTAP: `supabase/tests/job_history.test.sql` (52 checks).
 
 ### What a job does to its car's status
 
@@ -136,14 +156,14 @@ Only Groom car and Service store a status change; Being groomed, Being serviced,
 
 | Job | Sent | Started | Finished | Finished with a flag | Cancelled |
 |---|---|---|---|---|---|
-| Groom car | Ready becomes Needs groom; any other status stays. The status when sent is kept (`status_before`) | Shown Being groomed | Ready, unless a Service job is still open on the car (then no change) | No change | Back: Needs service if a Service job is open on the car, else Needs groom if another Groom job is open, else the status when sent |
-| Service | Needs service (status when sent kept) | Shown Being serviced | Needs groom (a person then sends the Groom job) | No change | As Groom |
+| Groom car | Ready becomes Needs groom; any other status stays. `status_before` is the one kept on the car's other open Groom or Service job if there is one, else the car's status now | Shown Being groomed | Ready, unless a Service job is still open on the car (then no change). The other open job's `status_before` becomes Ready | No change. The other open job's `status_before` becomes Needs groom if this job's was Ready, else this job's | Back: Needs service if a Service job is open on the car, else Needs groom if another Groom job is open, else `status_before` (the status from before the first of the car's open Groom or Service jobs was sent) |
+| Service | Needs service. `status_before` as for Groom | Shown Being serviced | Needs groom (a person then sends the Groom job). The other open job's `status_before` becomes Needs groom | No change. The other open job's `status_before` becomes Needs service | As Groom |
 | Fill tank | No change | Shown Being filled | No change; the job keeps what it was filled to (Half or Full) | No change | No change |
 | Move car | No change | Shown On the move (both cars) | Both cars move: to the bay the driver picked in the yard, or to Another place (out of any bay, `away_note` set). No status change | Nothing moves, no change | No change |
 | Other | No change | Nothing shown | No change | No change | No change |
 | Old types (Move to storage yard, Drop off for work, Airport pickup, Customer pickup prep) | Can't be sent | As before | As before (no car move) | As before | As before |
 
-Jobs sent before this release saved no `status_before`, so cancelling them changes no status. A picked-up car takes no job; a car with an open job can't be marked picked up or removed.
+Jobs sent before this release saved no `status_before`, so cancelling them changes no status. A picked-up car takes no job; a car with an open job of any type (the car itself or as the car to bring back, old types too) can't be marked picked up or removed.
 
 ### Refusals people can read (new or changed)
 
@@ -195,11 +215,67 @@ select count(*) from public.staff where team = 'groomers' and role <> 'groomer';
 
 ### Rollback (proved on the dev stack, 16 Dec 2026)
 
-Departments first, then jobs, each as written in its migration's header (one transaction for both is fine). Proved on the dev test stack with a groomer in a department, a department manager in Service, a Needs service car, open Fill tank and Service-queue jobs and a finished Fill tank job: the open new-type jobs were cancelled, the finished one kept, the groomer went back to Groomers, the manager to New cars, the car to Needs groom, and a schema dump of `public` and `private` (grants included) then matched a stack reset to `20261222000100` exactly, except the four enum values, which Postgres can't drop. Roll the app, `send-alerts` and `forgot-pin` back first.
+Roll back the app, `send-alerts`, `forgot-pin` and `manage-staff` first. Then `job_history` (it depends on
+`tasks.sender_team`), then departments, then jobs, each as written in its migration's header (one transaction for all
+three is fine). The `job_history` rollback was run on the dev test stack inside a transaction: the view went back to its
+ten columns with the same options and grants (`security_invoker=true`, select for authenticated), and
+`tasks.sender_team` could then be dropped. The departments and jobs rollback: Proved on the dev test stack with a groomer in a department, a department manager in Service, a Needs service car, open Fill tank and Service-queue jobs and a finished Fill tank job: the open new-type jobs were cancelled, the finished one kept, the groomer went back to Groomers, the manager to New cars, the car to Needs groom, and a schema dump of `public` and `private` (grants included) then matched a stack reset to `20261222000100` exactly, except the four enum values, which Postgres can't drop.
 
 ### Phase 35 functions re-created here
 
 `finish_task` (the 3-argument one is now a wrapper that refuses a Move car job; the new one takes fuel and the bays) and `set_car_status` (Sold and On hold go to the flags as in Phase 35; Needs groom and Ready are refused). `save_car`, `add_car`, `edit_car` and `mark_picked_up` are not re-created: triggers on `cars` do the Phase 36 work (clear `away_note` when parked, refuse pick-up or removal with a job open, follow a rego rename on a car to bring back). Lock order kept: tasks, then car, then car notes.
+
+### Database review fixes (folded in from the review notes)
+
+From the read-only security review of the jobs and departments migrations (nothing Critical or High), fixed in place:
+- **M1, cancel order.** Every open Groom or Service job on a car holds the same `status_before`, the status from before
+  the first of them was sent; a job sent while another is open copies that job's, and finishing one sets the other's
+  to what the finished job alone leaves (table above). So the order of cancelling no longer matters, and nothing
+  reaches back past a finished job (`jobs.test.sql` section 11). Known corner, unchanged: a status set by hand while
+  jobs are open isn't seen by `status_before`.
+- **M2, removal.** `private.keep_job_cars` refuses removal and pick-up alike while any job on the car is open:
+  "<car> still has a job waiting. Finish or remove it first." (P0001). Every delete path goes through it, the admin
+  included.
+- **L1, lock order.** Everywhere: the tasks table, then cars (lowest rego first; `job_car` takes its advisory lock just
+  before the car row), then task rows (`finish_task` and `cancel_task` lock a Groom or Service job's car before its row
+  and the car's other open job), then car notes. Reasoned, not testable with pgTAP; a deadlock, if one happened, cancels
+  one transaction ("Something went wrong. Try again."), no data lost.
+- **L2.** `set_staff_team` refuses a move into or out of Service that changes whether the person works the Service
+  queue while they have a job in progress.
+- **L3.** `set_staff_active` refuses a department manager who turns a feedback reader's login off or on (42501, "This
+  login is managed by KP Enterprise."). Narrower than `clear_pin` and the others on purpose: a branch or general manager
+  still can, as `feedback.test.sql` pins. For the full guard, change `me.role = 'team_manager'` to `me.role <> 'admin'`
+  there and update those two feedback checks.
+- **L4.** Registering a stock car onto a rego that already has an open job of the same kind is refused with
+  `job_car`'s words (22023; `jobs.test.sql` section 13).
+- Phase 35's `edit_car` comment "Nothing locks the car to add a job" is no longer true (`create_task` locks it through
+  `job_car`, tasks first); the Phase 35 file is not edited. The demo store and domain helpers mirror M1, M2, L2 and L4.
+
+### Department managers in `manage-staff`
+
+`canManageStaff` (`supabase/functions/manage-staff/logic.ts`) now lets a `team_manager` use Add. Every other action
+was already open to them in the function (only Add checked the role); each runs the database function as the caller
+before any service-role write, and the database does the bounding:
+
+| Action | What a department manager reaches in the function | What bounds it |
+|---|---|---|
+| Add | **New:** `addRefusal` reads the caller's row (service role) and refuses, before any Auth login is made, unless the caller is active and adds a groomer or sales person into their own department (the database's words). Then the Auth login is made, then `add_staff` as the caller; if that refuses, the login is deleted again. Then `set_work_email` as the caller | `add_staff`: `check_staff_change` (groomer or sales only, never admin) and "You can only add people to your own department."; `set_work_email`: `check_staff_change` (`manages`: own department, groomer or sales, never themselves) |
+| Reset PIN (`clear_pin`) | Admin-target refusal, then `clear_pin` as the caller | `clear_pin`: `manages` (own department, groomer or sales, never themselves, never admin), feedback-reader guard |
+| Make temporary password (new, replace) | Admin-target refusal; reads the target's work email (service role) only to hash it; `make_temp_password` as the caller; the password is returned only if that succeeds | `make_temp_password`: `manages`, feedback-reader guard, not themselves |
+| Reset password (`remove_password`) | Admin-target refusal; email hash as above; `remove_password` as the caller | `remove_password`: `manages`, feedback-reader guard, not themselves |
+| Unlock sign-in | Admin-target refusal; email hash as above; `unlock_sign_in` as the caller | `unlock_sign_in`: `manages`, feedback-reader guard, not themselves |
+| Turn off / on (`set_active`) | Admin-target refusal; `set_staff_active` as the caller; only then the Auth ban or unban (service role) and, when off, ending their sessions | `set_staff_active`: `check_staff_change` (own department, groomer or sales, not themselves, no role change), feedback-reader guard (L3) |
+| Change details (name) | Not in the function: the app calls `update_staff` directly | `update_staff`: `check_staff_change` (no role change, own department only) |
+| Change a person's work email | Not in the function: the app calls `set_work_email` directly | `set_work_email`: as in Add |
+| Department moves | Not in the function: `set_staff_team` directly | Branch manager, general manager and admin only |
+| Own PIN, password, email, Remove my PIN | Their own login only (from their token, never the request) | As for everyone |
+
+The only check added in the function is `addRefusal`, so a department manager can't make even a passing Auth login the
+database would refuse. Proved on the dev test stack with `manage-staff` served locally (`supabase functions serve`),
+as a department manager in Service signed in by a one-time link: a groomer and a sales person into Service were added
+(Auth login, staff row and work email); a groomer into Used cars, a groomer with no department, a department manager,
+a branch manager, and anything by the same login once turned off were refused with no Auth login made; a name the
+database refuses (a digit in it) got the database's words and the Auth login made for it was deleted again (none left).
 
 ### Decided by worker
 
@@ -217,15 +293,41 @@ Departments first, then jobs, each as written in its migration's header (one tra
 - Sample groomers (Eyad, Charlie) have no department, as the migration leaves live groomers.
 - The demo store's Send a job form still offers only Groom car and Other until the new screen is built; the Map's status buttons and `setCarStatus` are gone from the app.
 
-## 7. Live steps, in order (each with Karlos's OK; never the SQL editor)
+## 7. Live steps, in order (each with Karlos's OK; CLI or MCP, never the SQL editor)
 
-1. Run step 0 above on live; check every groomer listed and that the second count is 0.
-2. Apply `20261223000000_jobs_enum.sql`, then `20261223000100_jobs.sql`, then `20261223000200_departments.sql` (CLI or MCP).
-3. Redeploy `send-alerts` (it selects `tasks.team`, so only after step 2) and `forgot-pin` (both import `_shared/alertRules.ts`, which changed). `pin-sign-in` is unchanged.
-4. `manage-staff`: for a department manager to add people, `canManageStaff` in `supabase/functions/manage-staff/logic.ts` must also allow `team_manager` (the Add path checks it at `index.ts` `addStaff`); the database already keeps them to their own department and to groomers and sales people. Not changed in this branch; change, test and redeploy it with the Staff screen.
-5. Deploy the app (production deployment of `main` through the Vercel API, as CLAUDE.md says).
-6. On the Staff page, put each groomer in a department.
+Phase 35 goes live first, all of it, in the order in `docs/handoffs/phase-35.md`. Live has real data: everything below
+is read-only checks and approved migrations and deploys, nothing that adds, changes or removes rows by hand.
 
+0. **Read-only queries** (step 0 above; also in each migration header). Check every groomer listed (each becomes "no
+   department") and that the second departments count is 0. Old app: nothing changes.
+1. **Apply `20261223000000_jobs_enum.sql`** on its own. Old app: unchanged (new enum values nobody uses yet).
+2. **Apply `20261223000100_jobs.sql`.** Old app: sending and finishing its own job types works through the kept
+   wrappers (the old 9-argument `create_task`, the old `finish_task`); an old move type or Customer pickup prep is
+   refused with words ("Move jobs are now Move car. Reload the app."); its Needs groom / Ready buttons are refused
+   ("Send a job instead."); removing or picking up a car with an open job is refused. The old `send-alerts` keeps working
+   (it reads columns that are all still there).
+3. **Apply `20261223000200_departments.sql`.** Old app: every groomer now has no team; the old Staff page shows them
+   without one; picking Groomers there is refused ("There is no Groomers department any more. ..."). Jobs carry the
+   sender's department from now on.
+4. **Apply `20261223000300_job_history.sql`.** Old app: History unchanged (it reads the columns it knows by name).
+5. **Redeploy the functions**, after step 4 and before the app (never 03:55 to 06:00 UTC, the reminders hour):
+   - `send-alerts`: it now reads `tasks.team`, `move_to_yard` and `move_to_place` (added in step 2), so never before
+     step 2. Before the new app: the new app makes Service-queue jobs, and the old `send-alerts` would push those to
+     every groomer on shift.
+   - `forgot-pin`: imports `_shared/alertRules.ts`, which changed (its own behaviour is unchanged); redeploy so its
+     bundle matches.
+   - `manage-staff`: lets department managers use Add. After step 3, because its check reads the caller's department.
+   - `pin-sign-in` is unchanged.
+   Old app with the new functions: alerts gain the car and destination words; who hears what is unchanged; Add from
+   the old Staff page works as before for Tracy and RJ.
+6. **Deploy the app**: a production deployment of `main` through the Vercel API, as CLAUDE.md says.
+7. **Post-checks (read-only):** `/`, `/office` and `/groomer` load; `list_migrations` shows the four new versions; the
+   function versions went up by one for `send-alerts`, `forgot-pin` and `manage-staff`;
+   `select count(*) from public.staff where team = 'groomers'` is 0;
+   `select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'job_history'` is 20.
+   Not `check-live.mjs` (it resets the board and live has real data).
+8. **Put each groomer in a department on the Staff page** (Tracy or RJ). Until then they are under "No department yet";
+   they still take Any groomer jobs as before.
 
 ## Screens batch 1: the job screens (done)
 
@@ -241,12 +343,17 @@ Finish pictures for two cars, Another place and Fill tank.
 
 ## Screens batch 2 (done)
 
-- The demo store and job rules mirror the database review fixes (`docs/handoffs/phase-36-db-fixes.md`): status before carries forward, removal blocked by any open job, department moves refused while a job is in progress, renames that would clash refused.
+- The demo store and job rules mirror the database review fixes (section 6): status before carries forward, removal blocked by any open job, department moves refused while a job is in progress, renames that would clash refused.
 - Fixes to batch 1: the Map key counts cars per status and filters by clicking a status; Priority reads High, Medium, Low; the Start by box reads "Now"; one Send a job link in the car pop-up; the Fill tank refusal shows beside Half and Full; the car box list works by keyboard.
 - Office board: the Service team lane and "Cars that need service". History: lines for Move car, Fill tank and Service, the doer's word (Driver, Done by, Groomer) and an "Old job types" group. Alerts: the car and where a Move car goes are in the words (who gets which alert is unchanged). Reports: a department table (sent by, received by) for branch managers, general managers and the admin.
 - Staff page says "department": the three departments, groomers under theirs, "No department yet", the Department picker for groomers, sales people and department managers, and "Department manager". A department manager sees only their own department and adds a groomer or sales person into it.
 
-Still needed on live (not in this branch):
-- `job_history` (view) has no columns for fuel, work, move destination, bring-back or sender department, so the new History lines and the bay picked show in the demo only until a migration adds them.
-- `send-alerts` does not yet pass `moveTo` or `stock` (nor the yard name) to `alertRules.ts`; wire it, then redeploy `send-alerts` and `forgot-pin`.
-- `manage-staff`: see live step 4 above.
+## Live gaps closed (16 Dec 2026)
+
+- **History on live:** migration `20261223000300_job_history.sql` and the Supabase store's row mapping (section 6).
+- **Alerts on live:** `withCarWords` in `_shared/alertRules.ts` fills each job's stock flag and its Move car destination
+  (the yard's name, or the place as typed); `send-alerts` reads `tasks.move_to_yard` and `move_to_place`,
+  `cars.registered` for the jobs' cars and the yard names (service role, only those columns; yard names and the place
+  are already seen by every signed-in person). Emails escape every line as before (`alertEmail`). The app's in-app
+  banners use the same helper, so they read the same in demo mode and on live. Who hears what is unchanged.
+- **Department managers adding people on live:** `manage-staff` (section 6, "Department managers in `manage-staff`").
