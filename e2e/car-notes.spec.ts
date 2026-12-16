@@ -50,7 +50,7 @@ test('a groomer and a sales person add notes, a manager deletes one, a groomer c
   await form.getByRole('button', { name: 'Save note' }).click()
   await expect(mine.getByRole('status').first()).toHaveText('Note saved with 1 photo.')
   await expect(mine.getByText('Dent on rear door')).toBeVisible()
-  await expect(mine.getByText(/^Eyad, /)).toBeVisible()
+  await expect(mine.getByText(/^Eyad, /).first()).toBeVisible()
   await expect(mine.getByRole('button', { name: /^Open photo 1 of 1 for note on GBA101/i })).toBeVisible()
   // A groomer has no Delete.
   await expect(mine.getByRole('button', { name: /^Delete/ })).toHaveCount(0)
