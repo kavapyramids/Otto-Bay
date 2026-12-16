@@ -54,7 +54,7 @@ describe('sections make bays (Phase 6, task 1)', () => {
     expect(SLOTS.find((s) => s.yardId === 'moorhouse' && s.code === 'R2-5')).toMatchObject({ x: 390, y: 278, vertical: false })
     expect(SLOTS.find((s) => s.yardId === 'moorhouse' && s.code === 'M2-4')).toMatchObject({ x: 230, y: 210, vertical: true })
     expect(SECTIONS.some((s) => s.yardId === 'st-david' && s.prefix === 'L')).toBe(false)
-    for (const car of CARS) expect(SLOTS.some((s) => s.yardId === car.yardId && s.code === car.slot)).toBe(true)
+    for (const car of CARS.filter((c) => c.yardId)) expect(SLOTS.some((s) => s.yardId === car.yardId && s.code === car.slot)).toBe(true)
   })
 })
 

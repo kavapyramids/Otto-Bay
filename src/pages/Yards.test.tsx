@@ -96,7 +96,7 @@ describe('Yard at a glance (Phase 32)', () => {
       const [, word, count] = item.textContent!.match(/^(.*?)(\d+)$/)!
       expect(screen.getByRole('region', { name: `${word}, ${count} ${count === '1' ? 'car' : 'cars'}` })).toBeTruthy()
     }
-    expect(within(card).getByText('1 not in a yard')).toBeTruthy()
+    expect(within(card).getByText(`${CARS.filter((c) => !c.yardId).length + 1} not in a yard`)).toBeTruthy() // the sample's away cars, and GBZ900
   })
 
   it('a status in the legend opens a pop-up of exactly its cars from the list By status (a car not in a yard says so); closing it puts focus back', async () => {
