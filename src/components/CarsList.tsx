@@ -74,7 +74,7 @@ export function CarsTable({ cars, columns, dataFor, onOpen, sort, onSort, onHead
                 className={`cursor-pointer border-b border-line last:border-b-0 hover:bg-surface-alt focus-visible:-outline-offset-2 ${gone(car) ? 'text-ink-muted' : ''}`}
               >
                 {columns.map((c) => (
-                  <td key={c} className={`px-2 py-2.5 align-middle ${c === 'where' ? 'min-w-[110px]' : 'whitespace-nowrap'}`}>
+                  <td key={c} className={`px-2 py-2.5 align-middle ${c === 'where' ? 'min-w-[110px]' : c === 'changed' ? '' : 'whitespace-nowrap'}`}>
                     <CarCell car={car} column={c} data={data} />
                   </td>
                 ))}
