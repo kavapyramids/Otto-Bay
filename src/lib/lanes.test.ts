@@ -12,12 +12,15 @@ describe('boardLanes', () => {
       ['Eyad', 'free'],
       ['Charlie', 'free'],
       ['Any groomer', 'any'],
-      ['Service team', 'free'],
+      ['Kiz', 'free'],
+      ['Hemi', 'free'],
+      ['Priya', 'free'],
+      ['Any mechanic', 'any'],
     ])
   })
 
   it('hides an Off groomer with nothing to do, but keeps one holding a job', () => {
-    expect(boardLanes(off('charlie'), []).map((l) => l.name)).toEqual(['Eyad', 'Any groomer', 'Service team'])
+    expect(boardLanes(off('charlie'), []).map((l) => l.name)).toEqual(['Eyad', 'Any groomer', 'Kiz', 'Hemi', 'Priya', 'Any mechanic'])
     const mid = makeTask({ id: 'a', status: 'in_progress', assignedTo: 'charlie', startedAt: '2026-11-21T00:00:00Z' })
     expect(boardLanes(off('charlie'), [mid]).find((l) => l.name === 'Charlie')).toMatchObject({ kind: 'busy', current: [mid] })
     const waiting = makeTask({ id: 'b', status: 'queued', assignedTo: 'charlie' })
@@ -34,7 +37,7 @@ describe('boardLanes', () => {
 
   it('never gives the KP admin a lane, even with a job in progress (Phase 13)', () => {
     const mid = makeTask({ id: 'k', status: 'in_progress', assignedTo: 'karlos', startedAt: '2026-11-21T00:00:00Z' })
-    expect(boardLanes([...STAFF, ADMIN], [mid]).map((l) => l.name)).toEqual(['Eyad', 'Charlie', 'Any groomer', 'Service team'])
+    expect(boardLanes([...STAFF, ADMIN], [mid]).map((l) => l.name)).toEqual(['Eyad', 'Charlie', 'Any groomer', 'Kiz', 'Hemi', 'Priya', 'Any mechanic'])
   })
 })
 
@@ -128,6 +131,6 @@ describe('booked jobs on the board (Phase 14)', () => {
 
   it('does not hold an Off groomer on the board for a booked job', () => {
     const booked = makeTask({ id: 'b', status: 'queued', assignedTo: 'charlie', scheduledFor: '2026-12-01' })
-    expect(boardLanes(off('charlie'), [booked], NOW).map((l) => l.name)).toEqual(['Eyad', 'Any groomer', 'Service team'])
+    expect(boardLanes(off('charlie'), [booked], NOW).map((l) => l.name)).toEqual(['Eyad', 'Any groomer', 'Kiz', 'Hemi', 'Priya', 'Any mechanic'])
   })
 })

@@ -16,11 +16,12 @@ const noTeamLead = { ...usedLead, id: 'lee', team: null }
 const usedSales = person('rosie', 'sales', 'used_cars')
 const usedSales2 = person('jean', 'sales', 'used_cars')
 const newSales = person('martin', 'sales', 'new_cars')
-const serviceSales = person('kiz', 'sales', 'service')
+const mechanic = person('kiz', 'mechanic', 'service')
+const serviceLead = person('tia', 'team_manager', 'service')
 const noTeamSales = person('tama', 'sales')
 const groomer = person('eyad', 'groomer')
 const usedGroomer = person('gus', 'groomer', 'used_cars')
-const everyone = [admin, gm, gm2, branch, branch2, usedLead, newLead, noTeamLead, usedSales, usedSales2, newSales, serviceSales, noTeamSales, groomer, usedGroomer]
+const everyone = [admin, gm, gm2, branch, branch2, usedLead, newLead, noTeamLead, usedSales, usedSales2, newSales, mechanic, noTeamSales, groomer, usedGroomer]
 const state = { staff: everyone, tasks: [] }
 
 const names = (me: Staff) => everyone.filter((t) => manages(me, t)).map((t) => t.id)
@@ -41,11 +42,14 @@ describe('manages (private.manages)', () => {
     expect(names(usedLead)).toEqual(['rosie', 'jean', 'gus'])
     expect(names(newLead)).toEqual(['martin'])
   })
+  it('the Service department manager manages the mechanics (owner, 16 Dec 2026)', () => {
+    expect(names(serviceLead)).toEqual(['kiz'])
+  })
   it('a team manager with no team manages nobody, not even the sales people with no team', () => {
     expect(names(noTeamLead)).toEqual([])
   })
   it('sales people and groomers manage nobody', () => {
-    for (const me of [usedSales, newSales, noTeamSales, groomer]) expect(names(me)).toEqual([])
+    for (const me of [usedSales, newSales, noTeamSales, groomer, mechanic]) expect(names(me)).toEqual([])
   })
 })
 
@@ -63,10 +67,11 @@ describe('what the Staff page offers (canActOn, canManageStaff, rolesToGive)', (
     expect(canActOn(gm, admin)).toBe(false)
     expect(canActOn(branch, branch2)).toBe(false)
   })
-  it('a branch manager gives groomer, sales and team manager; a GM adds manager and GM; a department manager adds a groomer or sales person only', () => {
-    expect(rolesToGive(branch)).toEqual(['groomer', 'sales', 'team_manager'])
-    expect(rolesToGive(gm)).toEqual(['groomer', 'sales', 'team_manager', 'manager', 'gm'])
+  it('a branch manager gives groomer, mechanic, sales and team manager; a GM adds manager and GM; a department manager adds the roles their department holds', () => {
+    expect(rolesToGive(branch)).toEqual(['groomer', 'mechanic', 'sales', 'team_manager'])
+    expect(rolesToGive(gm)).toEqual(['groomer', 'mechanic', 'sales', 'team_manager', 'manager', 'gm'])
     expect(rolesToGive(usedLead)).toEqual(['groomer', 'sales'])
+    expect(rolesToGive(serviceLead)).toEqual(['mechanic'])
     expect(rolesToGive(usedLead, 'sales')).toEqual(['sales'])
   })
 })
@@ -83,8 +88,10 @@ describe('staffChangeProblem for a team manager (private.check_staff_change)', (
     expect(staffChangeProblem(usedLead, usedSales, { role: 'sales', active: false }, state)).toBeNull()
     expect(staffChangeProblem(usedLead, { ...usedGroomer, active: false }, { role: 'groomer', active: true }, state)).toBeNull()
   })
-  it('adds into their own department only (public.add_staff)', () => {
+  it('adds into their own department only (public.add_staff); a mechanic goes into Service when none is picked', () => {
     expect(addDepartmentProblem(usedLead, 'used_cars')).toBeNull()
+    expect(addDepartmentProblem(serviceLead, null, 'mechanic')).toBeNull()
+    expect(addDepartmentProblem(usedLead, null, 'mechanic')).toBe('You can only add people to your own department.')
     for (const t of ['new_cars', null] as const) expect(addDepartmentProblem(usedLead, t)).toBe('You can only add people to your own department.')
     expect(addDepartmentProblem(branch, null)).toBeNull()
   })
@@ -92,13 +99,13 @@ describe('staffChangeProblem for a team manager (private.check_staff_change)', (
     for (const role of ['team_manager', 'manager', 'gm'] as const) expect(staffChangeProblem(usedLead, null, { role, active: true }, state)).toBe('You are not allowed to do that.')
     expect(staffChangeProblem(usedLead, usedSales, { role: 'groomer', active: true }, state)).toBe('You are not allowed to do that.')
   })
-  it('waits while a service person has a job in progress', () => {
-    const tia = person('tia', 'team_manager', 'service')
-    const busy = { staff: [...everyone, tia], tasks: [{ id: 't1', status: 'in_progress', assignedTo: 'kiz' }] } as unknown as typeof state
-    expect(staffChangeProblem(tia, serviceSales, { role: 'sales', active: false }, busy)).toBe("kiz has a job in progress. Try again once it's finished.")
+  it('waits while a mechanic has a job in progress', () => {
+    const busy = { staff: [...everyone, serviceLead], tasks: [{ id: 't1', status: 'in_progress', assignedTo: 'kiz' }] } as unknown as typeof state
+    expect(staffChangeProblem(serviceLead, mechanic, { role: 'mechanic', active: false }, busy)).toBe("kiz has a job in progress. Try again once it's finished.")
+    expect(staffChangeProblem(serviceLead, null, { role: 'mechanic', active: true }, busy)).toBeNull()
   })
   it('refuses another department, themselves, a team manager, a manager and the department-less with the own-department words', () => {
-    for (const t of [newSales, serviceSales, noTeamSales, usedLead, newLead, branch, gm, groomer]) expect(staffChangeProblem(usedLead, t, same(t), state)).toBe(OWN_TEAM_PROBLEM)
+    for (const t of [newSales, mechanic, noTeamSales, usedLead, newLead, branch, gm, groomer]) expect(staffChangeProblem(usedLead, t, same(t), state)).toBe(OWN_TEAM_PROBLEM)
     expect(staffChangeProblem(noTeamLead, usedSales, same(usedSales), state)).toBe(OWN_TEAM_PROBLEM)
   })
   it('never an admin', () => {
@@ -155,8 +162,13 @@ describe('departments fit roles (private.check_team, Phase 36)', () => {
     for (const t of ['new_cars', 'used_cars', 'service'] as const) expect(teamProblem('team_manager', t)).toBeNull()
     for (const t of [null, undefined] as const) expect(teamProblem('team_manager', t)).toBe('A department manager needs a department: New cars, Used cars or Service.')
   })
-  it('groomers and sales: any department or none', () => {
-    for (const r of ['groomer', 'sales'] as const) for (const t of [null, 'new_cars', 'used_cars', 'service'] as const) expect(teamProblem(r, t)).toBeNull()
+  it('groomers and sales: New cars, Used cars or none, never Service; a mechanic always Service (owner, 16 Dec 2026)', () => {
+    for (const r of ['groomer', 'sales'] as const) {
+      for (const t of [null, 'new_cars', 'used_cars'] as const) expect(teamProblem(r, t)).toBeNull()
+      expect(teamProblem(r, 'service')).toBe('The Service department is for mechanics and its department manager.')
+    }
+    expect(teamProblem('mechanic', 'service')).toBeNull()
+    for (const t of [null, 'new_cars', 'used_cars'] as const) expect(teamProblem('mechanic', t)).toBe('A mechanic is always in the Service department.')
   })
   it('there is no Groomers department for anyone', () => {
     for (const r of ['groomer', 'sales', 'team_manager', 'manager'] as const) expect(teamProblem(r, 'groomers')).toBe('There is no Groomers department any more. Pick New cars, Used cars or Service.')
@@ -175,37 +187,36 @@ describe('departments fit roles (private.check_team, Phase 36)', () => {
     expect(teamAfterRoleChange(usedSales, 'groomer')).toBe('used_cars')
     expect(teamAfterRoleChange(usedGroomer, 'sales')).toBe('used_cars')
     expect(teamAfterRoleChange({ team: 'groomers' }, 'groomer')).toBeNull()
+    expect(teamAfterRoleChange(usedSales, 'mechanic')).toBe('service')
+    expect(teamAfterRoleChange(mechanic, 'groomer')).toBeNull()
+    expect(teamAfterRoleChange(mechanic, 'team_manager')).toBe('service')
   })
 })
 
 describe('setTeamProblem and a job in progress (database review, L2)', () => {
   const job = (by: string) => ({ ...makeTask({ status: 'in_progress', assignedTo: by }) })
-  it('refuses a move into or out of Service while the person has a job in progress', () => {
-    const busy = { staff: everyone, tasks: [job('kiz'), job('gus'), job('tama')] }
-    expect(setTeamProblem(branch, serviceSales, 'used_cars', busy)).toBe("kiz has a job in progress. Try again once it's finished.")
-    expect(setTeamProblem(branch, noTeamSales, 'service', busy)).toBe("tama has a job in progress. Try again once it's finished.")
-  })
-  it('lets a groomer, or a move that keeps the queue the same, go ahead', () => {
+  it('never waits for a job: which queue someone works comes from their role alone (owner, 16 Dec 2026)', () => {
     const busy = { staff: everyone, tasks: [job('gus'), job('kiz'), job('tama')] }
-    expect(setTeamProblem(branch, usedGroomer, 'service', busy)).toBeNull()
-    expect(setTeamProblem(branch, serviceSales, null, { ...busy, tasks: [] })).toBeNull()
+    expect(setTeamProblem(branch, usedGroomer, 'new_cars', busy)).toBeNull()
     expect(setTeamProblem(branch, noTeamSales, 'used_cars', busy)).toBeNull()
+    expect(setTeamProblem(branch, mechanic, 'used_cars', busy)).toBe('A mechanic is always in the Service department.')
   })
 })
 
 describe('setTeamProblem (public.set_staff_team)', () => {
   it('a branch manager, GM or admin put a groomer, sales person or department manager in a department', () => {
     for (const me of [branch, gm, admin]) {
-      expect(setTeamProblem(me, noTeamSales, 'service', state)).toBeNull()
+      expect(setTeamProblem(me, noTeamSales, 'new_cars', state)).toBeNull()
       expect(setTeamProblem(me, usedLead, 'new_cars', state)).toBeNull()
-      expect(setTeamProblem(me, groomer, 'service', state)).toBeNull()
+      expect(setTeamProblem(me, groomer, 'used_cars', state)).toBeNull()
+      expect(setTeamProblem(me, groomer, 'service', state)).toBe('The Service department is for mechanics and its department manager.')
       expect(setTeamProblem(me, usedGroomer, null, state)).toBeNull()
     }
   })
   it('refuses a department manager, sales, other roles, and departments that do not fit', () => {
     expect(setTeamProblem(usedLead, usedGroomer, 'new_cars', state)).toBe('You are not allowed to do that.')
     expect(setTeamProblem(usedSales, usedSales2, 'new_cars', state)).toBe('You are not allowed to do that.')
-    expect(setTeamProblem(gm, branch, 'service', state)).toBe('Only groomers, sales people and department managers have a department.')
+    expect(setTeamProblem(gm, branch, 'service', state)).toBe('Only groomers, sales people, mechanics and department managers have a department.')
     expect(setTeamProblem(branch, usedLead, 'service', state)).toBeNull()
     expect(setTeamProblem(branch, usedLead, null, state)).toBe('A department manager needs a department: New cars, Used cars or Service.')
     expect(setTeamProblem(branch, usedSales, 'groomers', state)).toBe('There is no Groomers department any more. Pick New cars, Used cars or Service.')

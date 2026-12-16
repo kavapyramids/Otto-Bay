@@ -6,13 +6,16 @@ import { can, canActOn, canCancel, canEdit, canEditYards, canExportHistory, canM
 import type { Role } from './types.ts'
 
 const who = (id: string) => STAFF.find((s) => s.id === id)!
-const office = ['rj', 'tracy', 'rosie', 'martin', 'tama', 'kiz', 'jean'].map(who)
+const office = ['rj', 'tracy', 'rosie', 'martin', 'tama', 'jean'].map(who)
 const eyad = who('eyad')
+// Kiz is the sample Service department's mechanic (owner, 16 Dec 2026): same permission level as a groomer.
+const kiz = who('kiz')
 
 describe('who can do what (plan section 4, role rules)', () => {
   it('office staff create tasks; the groomer does not', () => {
     for (const person of office) expect(can(person, 'createTask')).toBe(true)
     expect(can(eyad, 'createTask')).toBe(false)
+    expect(can(kiz, 'createTask')).toBe(false)
   })
 
   it('only the groomer starts and finishes tasks', () => {
@@ -26,7 +29,7 @@ describe('who can do what (plan section 4, role rules)', () => {
     for (const person of [eyad, ...office]) expect(can(person, 'editCars')).toBe(true)
   })
 
-  it('only groomers claim an Any-groomer job, and (Phase 36) the service department works the Service team queue', () => {
+  it('only groomers claim an Any-groomer job, and mechanics work the mechanics' queue (owner, 16 Dec 2026)', () => {
     expect(can(eyad, 'claimTask')).toBe(true)
     for (const person of office.filter((p) => p.team !== 'service')) expect(can(person, 'claimTask')).toBe(false)
     expect(can(who('kiz'), 'claimTask')).toBe(true)
@@ -301,9 +304,9 @@ describe('only a GM manages managers (Karlos, 21 Nov 2026)', () => {
     expect([canActOn(tracy, who('rosie')), canActOn(tracy, eyad), canActOn(tracy, tracy)]).toEqual([true, true, true])
     expect([canActOn(tracy, kim), canActOn(tracy, rj), canActOn(who('rosie'), who('tama'))]).toEqual([false, false, false])
     expect(canActOn(rj, sam)).toBe(true)
-    expect(rolesToGive(tracy)).toEqual(['groomer', 'sales', 'team_manager'])
-    expect(rolesToGive(tracy, 'manager')).toEqual(['groomer', 'sales', 'team_manager', 'manager'])
-    expect(rolesToGive(rj)).toEqual(['groomer', 'sales', 'team_manager', 'manager', 'gm'])
+    expect(rolesToGive(tracy)).toEqual(['groomer', 'mechanic', 'sales', 'team_manager'])
+    expect(rolesToGive(tracy, 'manager')).toEqual(['groomer', 'mechanic', 'sales', 'team_manager', 'manager'])
+    expect(rolesToGive(rj)).toEqual(['groomer', 'mechanic', 'sales', 'team_manager', 'manager', 'gm'])
   })
 })
 
@@ -332,7 +335,7 @@ describe('the KP admin login (Phase 13)', () => {
   it('ranks above the general manager and acts on every other login', () => {
     expect(rankForRole('admin')).toBe(4)
     for (const person of everyone) expect(canActOn(ADMIN, person)).toBe(true)
-    expect(rolesToGive(ADMIN)).toEqual(['groomer', 'sales', 'team_manager', 'manager', 'gm'])
+    expect(rolesToGive(ADMIN)).toEqual(['groomer', 'mechanic', 'sales', 'team_manager', 'manager', 'gm'])
     expect(staffChangeProblem(ADMIN, tracy, change('sales', false), state)).toBeNull()
     expect(staffChangeProblem(ADMIN, null, change('gm'), state)).toBeNull()
     expect(pinResetProblem(ADMIN, rj)).toBeNull()
@@ -407,9 +410,10 @@ describe('newPasswordProblem (Phase 27: Change password and the first-time step)
 })
 
 describe('who sets the Sold and Unavailable flags (Phase 35)', () => {
-  it('sales and every manager role do, a groomer does not', () => {
+  it('sales and every manager role do, a groomer or mechanic does not', () => {
     for (const role of ['sales', 'team_manager', 'manager', 'gm', 'admin'] as const) expect(canSetCarFlag({ role })).toBe(true)
     expect(canSetCarFlag({ role: 'groomer' })).toBe(false)
+    expect(canSetCarFlag(kiz)).toBe(false)
     expect(canSetCarFlag(eyad)).toBe(false)
     for (const person of office) expect(canSetCarFlag(person)).toBe(true)
   })

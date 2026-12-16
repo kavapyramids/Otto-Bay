@@ -144,13 +144,32 @@ describe('alertFor: one rule for the in-app banners and the pushes', () => {
 
   it('the new job types read as the mock-up words: the car, Stock for a stock car, and where a Move car goes (Phase 36)', () => {
     const svc = { ...job, type: 'Service', rego: 'KPZ516', priority: 'high', startBy: '2026-11-23T21:30:00Z', team: 'service', createdBy: 'tracy' } as Task
-    // Who hears a Service team job is the Edge Function's call; the words are the same for any groomer.
-    expect(heard(entry('tracy', 'created'), input([{ ...svc, team: 'groomers', assignedTo: 'eyad' } as Task])).eyad).toBe('Urgent job from Tracy: Service KPZ516, start by 10:30 am')
+    expect(heard(entry('tracy', 'created'), input([{ ...svc, assignedTo: 'kiz' } as Task])).kiz).toBe('Urgent job from Tracy: Service KPZ516, start by 10:30 am')
     const move = { ...job, type: 'Move car', rego: 'KPZ482', moveTo: 'Moorhouse', assignedTo: 'eyad', startBy: '2026-11-23T22:00:00Z' } as Task
     expect(heard(entry('rosie', 'created'), input([move])).eyad).toBe('New job from Rosie: Move car KPZ482 to Moorhouse, start by 11:00 am')
     const stock = { ...move, rego: '40217', stock: true, moveTo: 'the panel shop', startBy: null, assignedTo: 'eyad' } as Task
     expect(heard(entry('tracy', 'created'), input([stock])).eyad).toBe('New job from Tracy: Move car Stock 40217 to the panel shop')
     expect(heard(entry('eyad', 'finished'), input([{ ...job, type: 'Fill tank', rego: 'GHT208', status: 'done' }])).rosie).toBe('Eyad finished Fill tank GHT208')
+  })
+
+  it('a mechanic hears a job sent to them or to Any mechanic while On shift, never an Any groomer one (owner, 16 Dec 2026)', () => {
+    const svc = { ...job, type: 'Service', team: 'service', assignedTo: null, details: 'Oil' } as Task
+    expect(heard(entry('rosie', 'created'), input([svc]))).toEqual({
+      kiz: 'New job from Rosie: Service GBA202',
+      hemi: 'New job from Rosie: Service GBA202',
+      priya: 'New job from Rosie: Service GBA202',
+    })
+    expect(alertFor(STAFF.find((s) => s.id === 'kiz')!, entry('rosie', 'created'), input([svc]))?.sound).toBe(true)
+    const offHemi = STAFF.map((s) => (s.id === 'hemi' ? { ...s, shiftStatus: 'off' as const } : s))
+    expect(Object.keys(heard(entry('rosie', 'created'), input([svc], { staff: offHemi }), offHemi))).toEqual(['kiz', 'priya'])
+    expect(Object.keys(heard(entry('rosie', 'created'), input([{ ...svc, assignedTo: 'hemi' }])))).toEqual(['hemi'])
+    expect(Object.keys(heard(entry('rosie', 'created'), input([{ ...job, assignedTo: null }])))).toEqual(['eyad', 'charlie'])
+    expect(alertRows('mechanic').map((r) => r.help)).toEqual(['A job sent to you or to any mechanic', 'Only the cars you moved', "The evening before, tomorrow's jobs"])
+  })
+
+  it('takes text-direction controls out of a title, from a place someone typed (review L-C)', () => {
+    const move = { ...job, type: 'Move car', rego: 'KPZ482', moveTo: 'the \u202Epanel\u2069 shop', assignedTo: 'eyad' } as Task
+    expect(heard(entry('rosie', 'created'), input([move])).eyad).toBe('New job from Rosie: Move car KPZ482 to the panel shop')
   })
 
   it('withCarWords fills the stock flag and where a Move car goes from the stored job, as the app and send-alerts read it', () => {
@@ -548,6 +567,7 @@ describe('reminders: the day before a booked job, at 5 pm at the yard', () => {
 
   it('an Any-groomer job reminds only the person who asked', () => {
     expect(told([booked({ assignedTo: null })])).toEqual({ rosie: 'Booked for tomorrow: Groom car GBA202, for Any groomer' })
+    expect(told([booked({ type: 'Service', team: 'service', assignedTo: null })])).toEqual({ rosie: 'Booked for tomorrow: Service GBA202, for Any mechanic' })
   })
 
   it('one reminder each, listing every job', () => {

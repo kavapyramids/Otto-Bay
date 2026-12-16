@@ -54,7 +54,7 @@ describe('queueOrder (plan section 2)', () => {
   it('two sales Medium tasks: 2pm before 4pm before no time', () => {
     const tasks = [
       makeTask({ id: 'none', createdBy: 'tama', createdAt: '2026-11-24T08:00:00' }),
-      makeTask({ id: '4pm', createdBy: 'kiz', doneBy: '2026-11-24T16:00:00' }),
+      makeTask({ id: '4pm', createdBy: 'rosie', doneBy: '2026-11-24T16:00:00' }),
       makeTask({ id: '2pm', createdBy: 'jean', startBy: '2026-11-24T14:00:00' }),
     ]
     expect(ids(queueOrder(tasks, STAFF))).toEqual(['2pm', '4pm', 'none'])

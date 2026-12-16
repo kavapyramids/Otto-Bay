@@ -225,7 +225,7 @@ describe('one status to bring back for every open Groom or Service job on a car 
     expect(after(finished('Service', true, 'ready'))).toBe('needs_service')
     expect(after(finished('Groom car', true, 'ready'))).toBe('needs_groom')
     expect(after(finished('Groom car', true, 'needs_groom'))).toBe('needs_groom')
-    expect(after(finished('Service', false, null))).toBe('ready')
+    expect(after(finished('Service', false, null))).toBe('needs_groom')
     expect(after(finished('Other', false, 'ready'))).toBe('ready')
   })
 

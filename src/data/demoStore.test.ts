@@ -64,10 +64,12 @@ describe('demo data', () => {
       'Rosie:sales:1',
       'Martin:sales:1',
       'Tama:sales:1',
-      'Kiz:sales:1',
+      'Kiz:mechanic:0',
       'Jean:sales:1',
       'Eyad:groomer:0',
       'Charlie:groomer:0',
+      'Hemi:mechanic:0',
+      'Priya:mechanic:0',
     ])
     expect(state.yards.map((y) => y.name)).toEqual(['Moorhouse', 'St David St'])
     expect(state.cars.length).toBeGreaterThanOrEqual(5)
@@ -84,7 +86,7 @@ describe('demo data', () => {
 
   it('ignores demo data saved by an older version (no shift status), so the sample week loads', async () => {
     storage.setItem('groomers-bay-demo', JSON.stringify({ staff: [], tasks: [] }))
-    expect((await store.load()).staff).toHaveLength(9)
+    expect((await store.load()).staff).toHaveLength(11)
     expect(DEMO_KEY).not.toBe('groomers-bay-demo')
   })
 
@@ -105,7 +107,7 @@ describe('demo data', () => {
 
   it('falls back to the seed if storage holds rubbish', async () => {
     storage.setItem(DEMO_KEY, '{not json')
-    expect((await store.load()).staff).toHaveLength(9)
+    expect((await store.load()).staff).toHaveLength(11)
   })
 })
 
@@ -662,11 +664,12 @@ describe('car status through the store', () => {
     expect(statusOf(await store.cancelTask('rosie', sent.taskId!), 'GBA101')).toBe('ready')
   })
 
-  it('a Service job: Needs service, the service department takes it, then Needs groom (Phase 36)', async () => {
-    await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service' })).rejects.toThrow('Say what needs doing in Job details.')
+  it('a Service job: Needs service, a mechanic takes it, then Needs groom (Phase 36)', async () => {
+    await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: ' ' })).rejects.toThrow('Say what needs doing in Job details.')
+    await expect(store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: 'eyad', team: 'service', details: 'Oil' })).rejects.toThrow("Pick a mechanic who's on the board, or Any mechanic.")
     const sent = await store.createTask('rosie', { ...draft, type: 'Service', rego: 'GBA101', assignedTo: null, team: 'service', details: 'Brake pads' })
     expect(statusOf(sent.state, 'GBA101')).toBe('needs_service')
-    await expect(store.claimTask('eyad', sent.taskId!)).rejects.toThrow('That job is for the Service team.')
+    await expect(store.claimTask('eyad', sent.taskId!)).rejects.toThrow('That job is for the mechanics.')
     await store.claimTask('kiz', sent.taskId!)
     expect(statusOf(await store.finishTask('kiz', sent.taskId!), 'GBA101')).toBe('needs_groom')
   })
@@ -922,8 +925,9 @@ describe('departments (Phase 36)', () => {
     await expect(mia.setStaffTeam('mia', gus.id, 'new_cars')).rejects.toThrow('You are not allowed to do that.')
   })
 
-  it('RJ puts a groomer in a department; nobody picks Groomers', async () => {
-    expect((await store.setStaffTeam('rj', 'eyad', 'service')).staff.find((s) => s.id === 'eyad')?.team).toBe('service')
+  it('RJ puts a groomer in a department, never Service; nobody picks Groomers', async () => {
+    expect((await store.setStaffTeam('rj', 'eyad', 'used_cars')).staff.find((s) => s.id === 'eyad')?.team).toBe('used_cars')
+    await expect(store.setStaffTeam('rj', 'eyad', 'service')).rejects.toThrow('The Service department is for mechanics and its department manager.')
     await expect(store.setStaffTeam('rj', 'rosie', 'groomers')).rejects.toThrow('There is no Groomers department any more. Pick New cars, Used cars or Service.')
   })
 
@@ -1517,7 +1521,7 @@ describe('booked jobs (Phase 14)', () => {
 
 describe('database review fixes (Phase 36)', () => {
   const statusOf = (state: AppState, rego: string) => state.cars.find((c) => c.rego === rego)?.status
-  const service = { ...draft, type: 'Service' as const, rego: 'GBA101', assignedTo: null, team: 'service' as const, work: 'Brake pads' }
+  const service = { ...draft, type: 'Service' as const, rego: 'GBA101', assignedTo: null, team: 'service' as const, details: 'Brake pads' }
 
   it('a Groom then a Service job on a Ready car ends Ready whichever is cancelled first', async () => {
     for (const groomFirst of [true, false]) {
@@ -1571,9 +1575,11 @@ describe('database review fixes (Phase 36)', () => {
     await expect(store.editCar('rj', '40601', { registered: true, rego: 'REGO2', stockNo: '40601', newOrUsed: 'used', make: 'Toyota Yaris', colour: 'Silver', bodyType: null, yardId: null, slot: null })).rejects.toThrow('REGO2 already has a Groom job waiting.')
   })
 
-  it('moving a service person to another department while they have a job in progress is refused', async () => {
-    const svc = await store.createTask('rosie', service)
-    await store.claimTask('kiz', svc.taskId!)
-    await expect(store.setStaffTeam('rj', 'kiz', 'used_cars')).rejects.toThrow("Kiz has a job in progress. Try again once it's finished.")
+  it('a mechanic never leaves Service; hiding one moves their queued jobs to Any mechanic (owner, 16 Dec 2026)', async () => {
+    await expect(store.setStaffTeam('rj', 'kiz', 'used_cars')).rejects.toThrow('A mechanic is always in the Service department.')
+    const named = await store.createTask('rosie', { ...service, assignedTo: 'hemi' })
+    expect(byId(named.state, named.taskId!)).toMatchObject({ team: 'service', assignedTo: 'hemi' })
+    const after = await store.setStaffActive('rj', 'hemi', false)
+    expect(byId(after, named.taskId!)).toMatchObject({ team: 'service', assignedTo: null })
   })
 })

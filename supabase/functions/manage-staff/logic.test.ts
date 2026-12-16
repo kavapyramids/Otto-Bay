@@ -11,7 +11,9 @@ import {
   newPin,
   NOT_ALLOWED,
   NOT_AN_EMAIL,
+  MECHANIC_IN_SERVICE,
   OWN_DEPARTMENT_ONLY,
+  SERVICE_IS_MECHANICS,
   passwordReplyWords,
   PIN_LIMIT,
   readRequest,
@@ -310,15 +312,29 @@ describe('addedNoEmail', () => {
 
 describe('Add by a department manager (Phase 36): refused here before any Auth login is made', () => {
   const tia = { role: 'team_manager', active: true, team: 'service' }
+  const mia = { role: 'team_manager', active: true, team: 'used_cars' }
 
-  it('adds a groomer or sales person into their own department', () => {
-    expect(addRefusal(tia, 'groomer', 'service')).toBeNull()
-    expect(addRefusal(tia, 'sales', 'service')).toBeNull()
+  it('adds the roles their department holds: a mechanic into Service, a groomer or sales person into Used cars (owner, 16 Dec 2026)', () => {
+    expect(addRefusal(tia, 'mechanic', 'service')).toBeNull()
+    expect(addRefusal(tia, 'mechanic', null)).toBeNull()
+    expect(addRefusal(mia, 'groomer', 'used_cars')).toBeNull()
+    expect(addRefusal(mia, 'sales', 'used_cars')).toBeNull()
+  })
+
+  it('never a groomer or sales person into Service, nor a mechanic anywhere else, with the database\'s words', () => {
+    expect(addRefusal(tia, 'groomer', 'service')).toBe(SERVICE_IS_MECHANICS)
+    expect(addRefusal(tia, 'sales', 'service')).toBe(SERVICE_IS_MECHANICS)
+    expect(addRefusal(mia, 'mechanic', null)).toBe(OWN_DEPARTMENT_ONLY)
+    expect(addRefusal(mia, 'mechanic', 'used_cars')).toBe(MECHANIC_IN_SERVICE)
+    expect(addRefusal({ role: 'gm', active: true, team: null }, 'groomer', 'service')).toBe(SERVICE_IS_MECHANICS)
+    expect(addRefusal({ role: 'gm', active: true, team: null }, 'mechanic', 'new_cars')).toBe(MECHANIC_IN_SERVICE)
+    expect(SERVICE_IS_MECHANICS).toBe('The Service department is for mechanics and its department manager.')
+    expect(MECHANIC_IN_SERVICE).toBe('A mechanic is always in the Service department.')
   })
 
   it('never into another department or none, with the database\'s words', () => {
-    expect(addRefusal(tia, 'groomer', 'used_cars')).toBe(OWN_DEPARTMENT_ONLY)
-    expect(addRefusal(tia, 'sales', null)).toBe(OWN_DEPARTMENT_ONLY)
+    expect(addRefusal(mia, 'groomer', 'new_cars')).toBe(OWN_DEPARTMENT_ONLY)
+    expect(addRefusal(mia, 'sales', null)).toBe(OWN_DEPARTMENT_ONLY)
     expect(OWN_DEPARTMENT_ONLY).toBe('You can only add people to your own department.')
   })
 
@@ -328,8 +344,8 @@ describe('Add by a department manager (Phase 36): refused here before any Auth l
 
   it('refuses a turned-off caller, an unknown one and anyone below a manager', () => {
     expect(addRefusal({ ...tia, active: false }, 'groomer', 'service')).toBe(NOT_ALLOWED)
-    expect(addRefusal(undefined, 'groomer', 'service')).toBe(NOT_ALLOWED)
-    for (const role of ['groomer', 'sales']) expect(addRefusal({ role, active: true, team: 'service' }, 'groomer', 'service')).toBe(NOT_ALLOWED)
+    expect(addRefusal(undefined, 'mechanic', 'service')).toBe(NOT_ALLOWED)
+    for (const role of ['groomer', 'sales', 'mechanic']) expect(addRefusal({ role, active: true, team: 'service' }, 'mechanic', 'service')).toBe(NOT_ALLOWED)
   })
 
   it('leaves Tracy, RJ and the admin to the database, as before (any role, any department)', () => {

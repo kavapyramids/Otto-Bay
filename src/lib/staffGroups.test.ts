@@ -19,9 +19,11 @@ describe('staffGroups (Phase 36: departments)', () => {
     expect(staffGroups([p('eyad', 'groomer')]).map((g) => g.title)).toEqual(['No department yet'])
     expect(staffGroups(everyone).some((g) => /team|Groomers/.test(g.title))).toBe(false)
   })
-  it('calls the role by its name, and every role can be put in any of the three departments', () => {
-    expect([roleLabel(p('a', 'team_manager', 'used_cars')), roleLabel(p('c', 'sales', 'service')), roleLabel(p('e', 'groomer'))]).toEqual(['Department manager', 'Sales', 'Groomer'])
-    expect(teamChoices('groomer')).toEqual(['new_cars', 'used_cars', 'service'])
+  it('calls the role by its name; Service is for mechanics and department managers only (owner, 16 Dec 2026)', () => {
+    expect([roleLabel(p('a', 'team_manager', 'used_cars')), roleLabel(p('c', 'mechanic', 'service')), roleLabel(p('e', 'groomer'))]).toEqual(['Department manager', 'Mechanic', 'Groomer'])
+    expect(teamChoices('groomer')).toEqual(['new_cars', 'used_cars'])
+    expect(teamChoices('sales')).toEqual(['new_cars', 'used_cars'])
+    expect(teamChoices('mechanic')).toEqual(['service'])
     expect(teamChoices('team_manager')).toEqual(['new_cars', 'used_cars', 'service'])
   })
 })

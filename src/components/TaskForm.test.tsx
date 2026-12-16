@@ -105,16 +105,13 @@ describe('TaskForm "For" list', () => {
   const forList = () => screen.getByRole('radiogroup', { name: 'For' })
   const radio = (name: RegExp) => screen.getByRole('radio', { name })
 
-  it('is a radio group: Any groomer first, then each active groomer, and sends to the pick', async () => {
+  const labels = () => within(forList()).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0].textContent)
+
+  it('is a radio group: Any groomer first, then each active groomer, and sends to the pick (a Groom job: groomers only)', async () => {
     const onSubmit = vi.fn(async () => true)
     render(<TaskForm askFor={() => null} {...common} assignedTo={null} onSubmit={onSubmit} />)
     const user = userEvent.setup()
-    expect(within(forList()).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0].textContent)).toEqual([
-      'Any groomerFirst free groomer takes it',
-      'EyadFree',
-      'CharlieFree',
-      'Service teamFirst free person on the team takes it',
-    ])
+    expect(labels()).toEqual(['Any groomerFirst free groomer takes it', 'EyadFree', 'CharlieFree'])
     expect((radio(/^Any groomer/) as HTMLInputElement).checked).toBe(true)
     await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ assignedTo: null }), undefined)
@@ -356,14 +353,33 @@ describe('TaskForm job types (Phase 36)', () => {
     expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Fill tank', fuel: 'half' }), undefined)
   })
 
-  it('Service asks what needs work and goes to the Service team with no named person', async () => {
+  it('Service offers only the mechanics, has one Job details box, and goes to Any mechanic or a named mechanic', async () => {
     const { onSubmit, user } = sendable()
     await user.click(job('Service'))
-    expect(screen.getByText('Service jobs usually go to the Service team.')).toBeTruthy()
-    await user.click(screen.getByRole('radio', { name: /^Service team/ }))
-    await user.type(screen.getByLabelText('What needs work'), 'Replace wiper blades')
-    await user.click(screen.getByRole('button', { name: 'Send to Service team' }))
-    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Service', team: 'service', assignedTo: null, work: 'Replace wiper blades' }), undefined)
+    const names = within(screen.getByRole('radiogroup', { name: 'For' })).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0].textContent)
+    expect(names).toEqual(['Any mechanicFirst free mechanic takes it', 'KizFree', 'HemiFree', 'PriyaFree'])
+    expect(screen.queryByLabelText('Details')).toBeNull()
+    expect((screen.getByLabelText('Job details') as HTMLTextAreaElement).required).toBe(true)
+    await user.type(screen.getByLabelText('Job details'), 'Replace wiper blades')
+    await user.click(screen.getByRole('button', { name: 'Send to Any mechanic' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Service', team: 'service', assignedTo: null, details: 'Replace wiper blades' }), undefined)
+    await user.click(screen.getByRole('radio', { name: /^Hemi/ }))
+    await user.click(screen.getByRole('button', { name: 'Send to Hemi' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Service', team: 'service', assignedTo: 'hemi' }), undefined)
+  })
+
+  it('Move car, Fill tank and Other go to either side: groomers, then mechanics (owner, 16 Dec 2026)', async () => {
+    const { onSubmit, user } = sendable()
+    await user.click(job('Other'))
+    const names = within(screen.getByRole('radiogroup', { name: 'For' })).getAllByRole('radio').map((r) => (r as HTMLInputElement).labels?.[0].textContent?.replace(/Free|First free.*$/, ''))
+    expect(names).toEqual(['Any groomer', 'Eyad', 'Charlie', 'Any mechanic', 'Kiz', 'Hemi', 'Priya'])
+    await user.click(screen.getByRole('radio', { name: /^Kiz/ }))
+    await user.click(screen.getByRole('button', { name: 'Send to Kiz' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Other', team: 'service', assignedTo: 'kiz' }), undefined)
+    // Back to Groom: Kiz can't take it, so the pick falls back to Any groomer.
+    await user.click(job('Groom'))
+    await user.click(screen.getByRole('button', { name: 'Send to Any groomer' }))
+    expect(onSubmit).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'Groom car', team: 'groomers', assignedTo: null }), undefined)
   })
 
   it('Move car sends the yard, or Another place with its words, and an optional car to bring back', async () => {
