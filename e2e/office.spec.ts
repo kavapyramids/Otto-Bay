@@ -207,3 +207,10 @@ test('on a phone the lanes stack under the Groomers and Mechanics headings', asy
   await expect(page.getByRole('heading', { level: 3, name: 'Any mechanic' })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
+
+test("the demo's sign-in list has a Mechanics group beside Groomers", async ({ page }) => {
+  await page.goto('/')
+  await expect(page.getByRole('heading', { level: 2, name: 'Mechanics' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Groomers' })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^Kiz/ })).toBeVisible()
+})

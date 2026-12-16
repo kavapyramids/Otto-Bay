@@ -409,8 +409,8 @@ function EmailCode({ email: first, onBack }: { email: string; onBack: () => void
 }
 
 const GROUPS: { title: string; roles: Role[] }[] = [
-  { title: 'Groomer', roles: ['groomer'] },
-  { title: 'Mechanic', roles: ['mechanic'] },
+  { title: 'Groomers', roles: ['groomer'] },
+  { title: 'Mechanics', roles: ['mechanic'] },
   { title: 'Office', roles: ['sales', 'team_manager'] },
   { title: 'Managers', roles: ['gm', 'manager'] },
   // Only there when the demo was opened with ?admin (see defaultBackend); a real or default demo list has no admin.
