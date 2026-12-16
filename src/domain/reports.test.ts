@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { STAFF } from '../data/seed.ts'
+import { STAFF as EVERYONE } from '../data/seed.ts'
 import { ADMIN, makeTask } from './fixtures.ts'
 import { buildReport, rangeStart, reportPeople, todayJobs, todayRing, todaySummary } from './reports.ts'
 import type { Staff, Task } from './types.ts'
@@ -8,6 +8,9 @@ import type { Staff, Task } from './types.ts'
 const NOW = new Date('2026-11-25T14:00:00')
 
 /** A finished job: asked at `asked` (local), started `wait` min later, finished `work` min after that. */
+/** The sample groomers (and Rosie and Tracy); the mechanics are EVERYONE's, used where a test is about them. */
+const STAFF = EVERYONE.filter((s) => s.role !== 'mechanic')
+
 function done(asked: string, wait: number, work: number, over: Partial<Task> = {}): Task {
   const at = new Date(asked).getTime()
   return makeTask({
@@ -172,7 +175,7 @@ describe('buildReport (Phase 32)', () => {
   })
 
   it('by person: jobs, average job and wait, on time and flagged, every active groomer and mechanic listed, tagged by role', () => {
-    const r = buildReport(tasks, STAFF, 'today', NOW)
+    const r = buildReport(tasks, EVERYONE, 'today', NOW)
     const idle = { jobsDone: 0, avgJobMin: null, avgWaitMin: null, onTime: 0, onTimeOf: 0, flagged: 0 }
     expect(r.people).toEqual([
       { id: 'eyad', name: 'Eyad', role: 'groomer', slot: 0, jobsDone: 2, avgJobMin: 35, avgWaitMin: 15, onTime: 0, onTimeOf: 1, flagged: 0 },
@@ -181,7 +184,7 @@ describe('buildReport (Phase 32)', () => {
       { id: 'hemi', name: 'Hemi', role: 'mechanic', slot: 3, ...idle },
       { id: 'priya', name: 'Priya', role: 'mechanic', slot: 3, ...idle },
     ])
-    expect(buildReport([], STAFF, 'today', NOW).people.map((g) => [g.name, g.jobsDone, g.avgJobMin])).toEqual([
+    expect(buildReport([], EVERYONE, 'today', NOW).people.map((g) => [g.name, g.jobsDone, g.avgJobMin])).toEqual([
       ['Eyad', 0, null],
       ['Charlie', 0, null],
       ['Kiz', 0, null],
@@ -223,7 +226,7 @@ describe('buildReport (Phase 32)', () => {
 
 describe('groomer colours: three named, then Other (Phase 32)', () => {
   const groomer = (id: string, name: string): Staff => ({ id, name, role: 'groomer', rank: 0, shiftStatus: 'on_shift', active: true })
-  const crew = [...STAFF.filter((s) => s.role !== 'mechanic'), groomer('ana', 'Ana'), groomer('bo', 'Bo'), ADMIN]
+  const crew = [...STAFF, groomer('ana', 'Ana'), groomer('bo', 'Bo'), ADMIN]
 
   it('the first three active groomers get slots 0 to 2; a fourth, a hidden groomer and the admin share Other', () => {
     const jobs = [
@@ -249,14 +252,14 @@ describe('groomer colours: three named, then Other (Phase 32)', () => {
 
   it('the filter lists active groomers and mechanics, never the admin', () => {
     expect(reportPeople(crew).map((s) => s.id)).toEqual(['eyad', 'charlie', 'ana', 'bo'])
-    expect(reportPeople([...crew, ...STAFF.filter((s) => s.role === 'mechanic')]).map((s) => s.id)).toEqual(['eyad', 'charlie', 'ana', 'bo', 'kiz', 'hemi', 'priya'])
+    expect(reportPeople([...crew, ...EVERYONE.filter((s) => s.role === 'mechanic')]).map((s) => s.id)).toEqual(['eyad', 'charlie', 'ana', 'bo', 'kiz', 'hemi', 'priya'])
   })
 
   it("a mechanic's finished job counts for them: their own row, tagged Mechanic, and the filter narrows to them", () => {
     const job = done('2026-11-25T09:00', 5, 25, { assignedTo: 'kiz', team: 'service', type: 'Service' })
-    const all = buildReport([job], STAFF, 'today', NOW)
+    const all = buildReport([job], EVERYONE, 'today', NOW)
     expect(all.people.find((p) => p.id === 'kiz')).toMatchObject({ role: 'mechanic', jobsDone: 1, avgJobMin: 25 })
-    const one = buildReport([job], STAFF, 'today', NOW, 'kiz')
+    const one = buildReport([job], EVERYONE, 'today', NOW, 'kiz')
     expect(one).toMatchObject({ jobsDone: 1 })
     expect(one.people.map((p) => p.name)).toEqual(['Kiz'])
   })
