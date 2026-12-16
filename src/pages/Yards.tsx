@@ -51,7 +51,7 @@ function CarLine({ car, onOpen }: { car: Car; onOpen?: () => void }) {
         replace
         preventScrollReset
         onClick={onOpen}
-        className="grid min-h-11 grid-cols-[8.5rem_auto_minmax(0,1fr)_auto] items-center gap-3 px-3 py-2 hover:bg-surface-alt"
+        className="grid min-h-11 grid-cols-[7.5rem_auto_minmax(0,1fr)_auto] items-center justify-items-start gap-3 px-3 py-2 hover:bg-surface-alt"
       >
         <CarPlate car={car} />
         <StatusMark status={shownStatus(car, state.tasks)} />
