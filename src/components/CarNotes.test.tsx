@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Auth, Backend } from '../data/backend.ts'
 import { STAFF } from '../data/seed.ts'
 import type { AppState, CarNotePhotoResult, DataStore } from '../data/store.ts'
-import type { CarNote } from '../domain/carNotes.ts'
+import type { CarPanelNote } from '../domain/carNotes.ts'
 import { AppProvider } from '../state.tsx'
 import CarNotes from './CarNotes.tsx'
 
@@ -27,11 +27,11 @@ afterEach(() => {
 })
 
 const STATE: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
-const note = (over: Partial<CarNote> = {}): CarNote => ({ id: 'n1', body: 'Dent on rear door', authorName: 'Eyad', createdAt: '2026-11-28T00:00:00Z', mine: true, photoPaths: [], photoAddedBy: [], ...over })
+const note = (over: Partial<CarPanelNote> = {}): CarPanelNote => ({ source: 'car', id: 'n1', jobId: null, jobType: null, body: 'Dent on rear door', authorName: 'Eyad', at: '2026-11-28T00:00:00Z', mine: true, photoPaths: [], photoAddedBy: [], ...over })
 
 interface Options {
   who?: string
-  notes?: CarNote[]
+  notes?: CarPanelNote[]
   inYard?: boolean
   hideWhenEmpty?: boolean
   photoResults?: CarNotePhotoResult[]
@@ -43,12 +43,13 @@ function setup({ who = 'eyad', notes = [], inYard = true, hideWhenEmpty = false,
   const store = {
     load: async () => STATE,
     subscribe: () => () => {},
-    carNotesFor: vi.fn(async () => list),
+    carPanelNotes: vi.fn(async () => list),
     addCarNote: vi.fn(async (_s: string, _r: string, body: string) => {
       list = [note({ id: 'new', body }), ...list]
       return 'new'
     }),
     addCarNotePhotos: vi.fn(async () => results.shift() ?? { failed: [], error: null }),
+    photoUrls: vi.fn(async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://signed-job/${p}`]))),
     carNotePhotoUrls: vi.fn(async (paths: string[]) => Object.fromEntries(paths.map((p) => [p, `https://signed/${p}`]))),
     deleteCarNote: vi.fn(async (_s: string, id: string) => {
       list = list.filter((n) => n.id !== id)
@@ -72,16 +73,34 @@ const jpeg = (name = 'a.jpg') => new File(['x'], name, { type: 'image/jpeg' })
 describe('CarNotes', () => {
   it("loads the car's notes straight away: there is no switch to ask first", async () => {
     const { store } = setup()
-    await waitFor(() => expect(store.carNotesFor).toHaveBeenCalledWith('eyad', 'GBA101'))
-    expect(await screen.findByRole('heading', { name: 'Notes' })).toBeTruthy()
+    await waitFor(() => expect(store.carPanelNotes).toHaveBeenCalledWith('eyad', 'GBA101'))
+    expect(await screen.findByRole('heading', { name: 'Notes and photos' })).toBeTruthy()
   })
 
   it('lists a car\'s notes with who and when, and photo thumbnails', async () => {
     setup({ notes: [note({ photoPaths: ['n1/a.jpg'] }), note({ id: 'n2', body: 'Scratch on bonnet', authorName: 'Rosie', mine: false })] })
-    expect(await screen.findByRole('heading', { name: 'Notes' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Notes and photos' })).toBeTruthy()
     expect(await screen.findByText('Dent on rear door')).toBeTruthy()
     expect(screen.getByText(/Rosie, /)).toBeTruthy()
     expect(await screen.findByRole('button', { name: /open photo 1 of 1 for note on GBA101/i })).toBeTruthy()
+  })
+
+  it('lists car notes, finish notes and handover notes together, each saying where it came from, with job photos from their own bucket', async () => {
+    const { store } = setup({
+      who: 'tracy',
+      notes: [
+        note({ source: 'handover', id: 'h1', jobId: 't1', jobType: 'Groom car', body: 'Interior done. Outside still to wash.', authorName: 'Eyad', mine: false, at: '2026-11-30T00:00:00Z' }),
+        note({ at: '2026-11-29T00:00:00Z' }),
+        note({ source: 'finish', id: 't0', jobId: 't0', jobType: 'Service', body: 'New wiper blades', authorName: 'Hemi', mine: false, photoPaths: ['t0/a.jpg'], at: '2026-11-28T00:00:00Z' }),
+      ],
+    })
+    const items = (await screen.findAllByRole('listitem')).filter((li) => li.parentElement?.tagName === 'UL' && li.querySelector('p'))
+    expect(items.map((li) => li.querySelector('p')?.textContent)).toEqual(['Handed over, Groom job', 'Car note', 'From a Service job'])
+    expect(screen.getByText('Interior done. Outside still to wash.')).toBeTruthy()
+    await waitFor(() => expect(store.photoUrls).toHaveBeenCalledWith(['t0/a.jpg']))
+    expect(store.carNotePhotoUrls).not.toHaveBeenCalled()
+    // Only the car note can be deleted from here.
+    expect(screen.getAllByRole('button', { name: /^Delete note/ })).toHaveLength(1)
   })
 
   it('says so when a car has no notes', async () => {
@@ -224,7 +243,7 @@ describe('CarNotes', () => {
     const user = userEvent.setup()
     const { store } = setup({ who: 'tracy', notes: [note()] })
     await user.click(await screen.findByRole('button', { name: /^Delete note: Dent/ }))
-    store.carNotesFor.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
+    store.carPanelNotes.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
     await user.click(screen.getByRole('button', { name: 'Delete note' }))
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(screen.queryByText('Dent on rear door')).toBeNull()
@@ -295,7 +314,7 @@ describe('CarNotes', () => {
   it('shows nothing of the last car while the next car loads, and never when its load fails', async () => {
     const { store, showCar } = setup({ notes: [note({ body: 'Car A dent' })] })
     expect(await screen.findByText('Car A dent')).toBeTruthy()
-    store.carNotesFor.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
+    store.carPanelNotes.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
     showCar('GBB202')
     expect((await screen.findByRole('alert')).textContent).toContain("Notes couldn't load.")
     expect(screen.queryByText('Car A dent')).toBeNull()
@@ -304,9 +323,9 @@ describe('CarNotes', () => {
   it('ignores a slow answer for a car that was left', async () => {
     const { store, showCar } = setup({ notes: [note({ body: 'Car A dent' })] })
     await screen.findByText('Car A dent')
-    let late: (n: CarNote[]) => void = () => {}
-    store.carNotesFor.mockImplementationOnce(() => new Promise<CarNote[]>((r) => (late = r)))
-    store.carNotesFor.mockResolvedValueOnce([note({ id: 'c', body: 'Car C scratch' })])
+    let late: (n: CarPanelNote[]) => void = () => {}
+    store.carPanelNotes.mockImplementationOnce(() => new Promise<CarPanelNote[]>((r) => (late = r)))
+    store.carPanelNotes.mockResolvedValueOnce([note({ id: 'c', body: 'Car C scratch' })])
     showCar('GBB202')
     await new Promise((r) => setTimeout(r, 10))
     showCar('GBC303')
@@ -331,7 +350,7 @@ describe('CarNotes', () => {
 
   it('hideWhenEmpty draws nothing for a car with no notes, and the notes when it has some', async () => {
     const empty = setup({ inYard: false, hideWhenEmpty: true })
-    await waitFor(() => expect(empty.store.carNotesFor).toHaveBeenCalled())
+    await waitFor(() => expect(empty.store.carPanelNotes).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 20))
     expect(empty.container.textContent).toBe('')
     cleanup()
@@ -349,7 +368,7 @@ describe('CarNotes', () => {
       expect([who, id, blobs.length]).toEqual(['rosie', 'n1', 1])
       expect(await blobs[0].text()).toBe('shrunk 1')
       await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === '1 photo added.')).toBe(true))
-      expect(store.carNotesFor).toHaveBeenCalledTimes(2)
+      expect(store.carPanelNotes).toHaveBeenCalledTimes(2)
     })
 
     it('sends only as many as the note has room for, and says so', async () => {
@@ -402,12 +421,12 @@ describe('CarNotes', () => {
       const { store } = setup({ notes: [note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg'], photoAddedBy: ['Eyad', 'Eyad'] })], photoResults: [{ failed: [new Blob(['f'])], error: 'Something went wrong. Try again.' }] })
       const input = await screen.findByLabelText('Add photo to note: Dent on rear door')
       // Someone else's photo landed meanwhile: the reload after the failure shows the note full.
-      store.carNotesFor.mockResolvedValueOnce([note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg', 'n1/c.jpg'], photoAddedBy: ['Eyad', 'Eyad', 'Rosie'] })])
+      store.carPanelNotes.mockResolvedValueOnce([note({ photoPaths: ['n1/a.jpg', 'n1/b.jpg', 'n1/c.jpg'], photoAddedBy: ['Eyad', 'Eyad', 'Rosie'] })])
       await user.upload(input, jpeg())
       await waitFor(() => expect(screen.getAllByRole('status').some((s) => s.textContent === "1 photo didn't upload. This note has 3 photos, the most it takes.")).toBe(true))
       expect(screen.queryByRole('button', { name: 'Retry photos' })).toBeNull()
       expect(screen.queryByText('Something went wrong. Try again.')).toBeNull()
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Notes' })))
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Notes and photos' })))
     })
 
     it('gives focus back to that note\'s Add photo after a photo goes in', async () => {
@@ -424,7 +443,7 @@ describe('CarNotes', () => {
       setup({ inYard: false, notes: [note()], photoResults: [{ failed: [new Blob(['f'])], error: 'x' }] })
       await user.upload(await screen.findByLabelText('Add photo to note: Dent on rear door'), jpeg())
       await user.click(await screen.findByRole('button', { name: 'Skip photos' }))
-      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Notes' })))
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Notes and photos' })))
     })
 
     it('Add a note is disabled while a photo uploads', async () => {
@@ -459,7 +478,7 @@ describe('CarNotes', () => {
     const { store } = setup()
     // The first load must be done, or it takes the refusal meant for the reload after Save.
     await screen.findByText('No notes for this car.')
-    store.carNotesFor.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
+    store.carPanelNotes.mockRejectedValueOnce(new Error("Couldn't reach Ottobay. Check your connection and try again."))
     await user.click(screen.getByRole('button', { name: 'Add a note' }))
     await user.type(screen.getByLabelText('Note'), 'Dent')
     await user.click(screen.getByRole('button', { name: 'Save note' }))

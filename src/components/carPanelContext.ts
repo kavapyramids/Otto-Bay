@@ -10,3 +10,7 @@ export const useOpenCar = (): OpenCar | null => useContext(OpenCarContext)
 
 /** True inside a car's panel: a rego plate there is plain, because the panel is already that car. */
 export const InCarPanel = createContext(false)
+
+/** How many times a car's panel has been closed: a page that lists notes or photos reads them again when it goes up. */
+export const PanelClosings = createContext(0)
+export const usePanelClosings = (): number => useContext(PanelClosings)

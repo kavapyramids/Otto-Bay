@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
 import { useApp } from '../state.tsx'
 import CarPanel, { POPUP_TITLE } from './CarPanel.tsx'
-import { OpenCarContext, type OpenCar } from './carPanelContext.ts'
+import { OpenCarContext, PanelClosings, type OpenCar } from './carPanelContext.ts'
 import Drawer from './Drawer.tsx'
 
 /**
@@ -15,6 +15,7 @@ export function CarPanelProvider({ children }: { children: ReactNode }) {
   const { state, error } = useApp()
   const { key } = useLocation()
   const [open, setOpen] = useState<{ rego: string; key: string } | null>(null)
+  const [closings, setClosings] = useState(0)
   const opener = useRef<HTMLElement | null>(null)
   const openCar = useCallback<OpenCar>(
     (rego, from) => {
@@ -25,6 +26,7 @@ export function CarPanelProvider({ children }: { children: ReactNode }) {
   )
   const close = () => {
     setOpen(null)
+    setClosings((n) => n + 1)
     const from = opener.current
     opener.current = null
     if (from?.isConnected) from.focus()
@@ -32,7 +34,7 @@ export function CarPanelProvider({ children }: { children: ReactNode }) {
   const car = open && open.key === key ? state.cars.find((c) => c.rego === open.rego) : undefined
   return (
     <OpenCarContext.Provider value={openCar}>
-      {children}
+      <PanelClosings.Provider value={closings}>{children}</PanelClosings.Provider>
       {car && (
         <Drawer labelledBy={POPUP_TITLE} look="car" onClose={close}>
           <CarPanel key={car.rego} car={car} onSaved={(c) => setOpen({ rego: c.rego, key })} onLeave={close} />

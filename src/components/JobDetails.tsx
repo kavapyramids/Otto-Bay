@@ -14,6 +14,7 @@ import { timedLabel, YARD_TZ } from '../lib/time.ts'
 import { useApp, useMe } from '../state.tsx'
 import { BTN_QUIET } from './buttons.ts'
 import CarIcon from './CarIcon.tsx'
+import CarNotes from './CarNotes.tsx'
 import PhotoThumbs from './PhotoThumbs.tsx'
 import PriorityChip from './PriorityChip.tsx'
 import { RegoPlate } from './TaskCard.tsx'
@@ -109,6 +110,7 @@ export default function JobDetails({ task, actions }: { task: Task; actions?: Re
 
       {task.finishNote && <p className="border-l-2 border-line pl-2 text-sm">“{task.finishNote}”</p>}
       {task.status === 'done' && <PhotoThumbs task={task} />}
+      {car && <CarNotes rego={car.rego} inYard folded />}
       {actions && <div className="flex flex-wrap gap-2 border-t border-line pt-4">{actions}</div>}
     </div>
   )
