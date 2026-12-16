@@ -12,7 +12,7 @@ import ChangePassword, { PinWithPassword, RemoveMyPin } from './ChangePassword.t
 afterEach(cleanup)
 
 const instant = () => userEvent.setup({ delay: null })
-const STATE: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+const STATE: AppState = { staff: STAFF, yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
 
 function show(ui: ReactNode, auth: Partial<Auth>) {
   const backend: Backend = {

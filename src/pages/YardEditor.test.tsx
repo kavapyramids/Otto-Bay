@@ -22,7 +22,7 @@ let elsewhere: (next: (s: AppState) => AppState) => void
 async function setup(who: string, at = '/yards/edit?yard=moorhouse', reload?: (saved: YardLayout, state: AppState) => AppState) {
   save.mockReset()
   let changed = () => {}
-  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  let state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
   const store = { load: async () => state, subscribe: (cb: () => void) => ((changed = cb), () => {}), saveYardLayout: async (id: string, layout: YardLayout) => (save(id, layout), reload ? reload(layout, state) : state) } as unknown as DataStore
   elsewhere = (next) => ((state = next(state)), changed())
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb(who), () => {}) } as unknown as Auth

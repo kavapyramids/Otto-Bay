@@ -1,8 +1,8 @@
-import { STATUS_ORDER, carLabel, doingNow, type ShownStatus } from './cars.ts'
+import { STATUS_ORDER, carLabel, doingNow, shownStatus, type ShownStatus } from './cars.ts'
 import type { Car, Task, Yard } from './types.ts'
 
-/** The Cars page's columns, in the order they are drawn (Phase 35). The same nine names the database accepts in set_car_columns. */
-export const CAR_COLUMNS = ['rego', 'stock', 'colour', 'model', 'body', 'status', 'notes', 'where', 'changed'] as const
+/** The Cars page's columns, in the order they are drawn (Phase 35; Photo is Phase 38's). The same names the database accepts in set_car_columns. */
+export const CAR_COLUMNS = ['rego', 'stock', 'colour', 'model', 'body', 'status', 'notes', 'photo', 'where', 'changed'] as const
 export type CarColumn = (typeof CAR_COLUMNS)[number]
 
 export const COLUMN_LABEL: Record<CarColumn, string> = {
@@ -13,6 +13,7 @@ export const COLUMN_LABEL: Record<CarColumn, string> = {
   body: 'Body type',
   status: 'Status',
   notes: 'Notes',
+  photo: 'Photo',
   where: 'Where',
   changed: 'Last change',
 }
@@ -51,8 +52,11 @@ export interface SortContext {
 
 type Key = string | number | null
 
-/** The Status column: what a job in progress is doing to it (Being groomed and the rest), else the stored status. Sold and Unavailable are flags, shown in Notes, not statuses here. */
-export const tableStatus = (car: Car, tasks: Task[]): ShownStatus => doingNow(car, tasks) ?? car.status
+/**
+ * The Status column: what a job in progress is doing to it (Being groomed and the rest), else a sold car's stage (Phase
+ * 38), else the stored status. Unavailable is a flag, shown in Notes. A car picked up is past its stages.
+ */
+export const tableStatus = (car: Car, tasks: Task[]): ShownStatus => (car.soldAt && !car.pickedUpAt ? shownStatus(car, tasks) : (doingNow(car, tasks) ?? car.status))
 
 /** One car's value for a column. Null is blank: blanks always sort last, whichever way the column runs. */
 export function sortKey(car: Car, column: CarColumn, ctx: SortContext): Key {
@@ -71,6 +75,8 @@ export function sortKey(car: Car, column: CarColumn, ctx: SortContext): Key {
       return STATUS_ORDER.indexOf(tableStatus(car, ctx.tasks))
     case 'notes':
       return ctx.notes.get(car.rego) ?? null
+    case 'photo':
+      return null
     case 'where': {
       const i = ctx.yards.findIndex((y) => y.id === car.yardId)
       return i < 0 || !car.slot ? null : `${String(i).padStart(3, '0')}|${car.slot}`
@@ -95,8 +101,12 @@ export function sortCars(cars: Car[], sort: CarSort, ctx: SortContext): Car[] {
     .map((x) => x.car)
 }
 
-/** A heading click: a new column sorts ascending; the same column again reverses (Last change starts newest first). */
-export function nextSort(current: CarSort | null, column: CarColumn): CarSort {
+/** Every column sorts but Photo (Phase 38). */
+export const canSortBy = (column: CarColumn): boolean => column !== 'photo'
+
+/** A heading click: a new column sorts ascending; the same column again reverses (Last change starts newest first). Photo changes nothing. */
+export function nextSort(current: CarSort | null, column: CarColumn): CarSort | null {
+  if (!canSortBy(column)) return current
   if (current?.column === column) return { column, dir: current.dir === 'asc' ? 'desc' : 'asc' }
   return { column, dir: column === 'changed' ? 'desc' : 'asc' }
 }

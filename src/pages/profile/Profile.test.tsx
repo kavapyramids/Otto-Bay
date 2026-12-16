@@ -25,7 +25,7 @@ type Kind = 'pin' | 'pick'
 type Overrides = Partial<DataStore>
 
 function backend(who: string, kind: Kind, overrides: Overrides = {}): Backend {
-  const state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  const state: AppState = { staff: [...STAFF, ADMIN], yards: [], sections: [], slots: [], cars: [], tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
   const auth = { kind, watch: (cb: (id: string | null) => void) => (cb(who), () => {}), signIn: async () => {}, signInList: async () => [], changePin: async () => {}, signOut: async () => {} } as unknown as Auth
   const store = { load: async () => state, subscribe: () => () => {}, myProfile: async () => ({ workEmail: null, emailReadyAlerts: false, alerts: DEFAULT_ALERT_SETTINGS }), mySignInWays: async () => ({ hasPassword: true, hasPin: false }), canReadFeedback: async () => false, myFeedback: async () => [], ...overrides } as unknown as DataStore
   return { source: 'supabase', store, auth }

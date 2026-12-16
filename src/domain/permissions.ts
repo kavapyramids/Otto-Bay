@@ -53,6 +53,9 @@ export function seenBy<T extends { staffId: string }>(entries: T[], staff: Staff
   return entries.some((e) => admins.has(e.staffId)) ? entries.filter((e) => !admins.has(e.staffId)) : entries
 }
 
+/** A job someone has begun (Phase 38): in progress, or paused by its person. */
+export const isStarted = (task: Pick<Task, 'status' | 'pausedAt'>): boolean => task.status === 'in_progress' || (task.status === 'queued' && !!task.pausedAt)
+
 const isBoss = (staff: Staff) => staff.role === 'manager' || staff.role === 'gm' || isAdmin(staff)
 
 /** Groomers and mechanics (owner, 16 Dec 2026): the people who do jobs, at the same permission level. */
@@ -85,6 +88,9 @@ export const canResetDemo = (staff: Staff): boolean => staff.role === 'gm' || is
 /** Tracy and RJ put an In progress job back in the queue or give it to another groomer (Phase 8). Same rule as release_task. */
 export const canRelease = (staff: Staff): boolean => isBoss(staff)
 
+/** Can't finish (Phase 38): the person on a started job hands it over; a branch manager, GM or the admin hands over anyone's. Same rule as hand_over. */
+export const canHandOver = (staff: Staff, task: Task): boolean => isStarted(task) && (task.assignedTo === staff.id || isBoss(staff))
+
 /**
  * Every staff role changes yard layouts, sales included: "everyone should be able to edit the yard" (Karlos, 8 Dec 2026). Same rule as
  * save_yard_layout. Adding and moving cars, can(me, 'editCars'), is open to every role too.
@@ -111,10 +117,13 @@ export function canEdit(staff: Staff, task: Task): boolean {
  */
 export const canSetCarFlag = (staff: Pick<Staff, 'role'>): boolean => !isWorker(staff)
 
-/** Anyone can cancel their own queued task; Tracy (manager) and RJ (GM) can cancel any unfinished task. */
+/** Already groomed (Phase 38): department managers and up, never sales, groomers or mechanics. Same rule as mark_already_groomed. */
+export const canMarkGroomed = (staff: Staff): boolean => isBoss(staff) || staff.role === 'team_manager'
+
+/** Anyone can cancel their own queued task that nobody has started (a paused one is under way); Tracy (manager) and RJ (GM) can cancel any unfinished task. */
 export function canCancel(staff: Staff, task: Task): boolean {
   if (isBoss(staff)) return task.status === 'queued' || task.status === 'in_progress'
-  return task.createdBy === staff.id && task.status === 'queued'
+  return task.createdBy === staff.id && task.status === 'queued' && !task.pausedAt
 }
 
 /** Tracy (manager), RJ (GM) and the admin reach the Staff page; so does a team manager (Phase 34), for their own team only. */
@@ -251,7 +260,7 @@ export function staffChangeProblem(
   if (target?.id === me.id && !change.active) return "You can't turn off your own login."
   if (wasActiveGm && (change.role !== 'gm' || !change.active) && !others.some((s) => s.role === 'gm'))
     return 'There must always be at least one active general manager.'
-  const busy = state.tasks.some((t) => t.status === 'in_progress' && t.assignedTo === target?.id)
+  const busy = state.tasks.some((t) => isStarted(t) && t.assignedTo === target?.id)
   if (wasActiveWorker && (change.role !== target.role || !change.active) && busy)
     return `${target.name} has a job in progress. Try again once it's finished.`
   return null

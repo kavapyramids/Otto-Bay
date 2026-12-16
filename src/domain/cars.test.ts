@@ -16,7 +16,10 @@ describe('car status (handoff Phase 5, task 2)', () => {
 
   it('shows the Sold and Unavailable flags as Sold and On hold on the map, Being groomed beating both (Phase 35)', () => {
     const groom = makeTask({ rego: 'GBA202', status: 'in_progress' })
-    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z' }), [])).toBe('sold')
+    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z' }), [])).toBe('sold_needs_groom')
+    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z', status: 'needs_service' }), [])).toBe('needs_service')
+    // A paused Groom job is waiting, so the car shows its own status (Phase 38).
+    expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z' }), [{ ...groom, status: 'queued', pausedAt: '2026-12-01T00:00:00Z' }])).toBe('sold_needs_groom')
     expect(shownStatus(car({ unavailable: true }), [])).toBe('on_hold')
     expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z', unavailable: true, status: 'ready' }), [])).toBe('sold')
     expect(shownStatus(car({ soldAt: '2026-12-01T00:00:00Z' }), [groom])).toBe('being_groomed')

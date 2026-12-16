@@ -286,7 +286,7 @@ select is(pg_temp.claim(6, 's1'), '42501: You are not allowed to do that.', 'nor
 select is(pg_temp.claim(4, 's1'), 'ok', 'a mechanic takes it');
 select is((select assigned_to from public.tasks where id = pg_temp.j('s1')), pg_temp.id(4), 'it is theirs now');
 select is(pg_temp.finish(4, 's1'), 'ok', 'and finishes it');
-select is(pg_temp.car('P36S01'), 'p36-yard/A1-3 needs_groom', 'after Service the car Needs groom');
+select is(pg_temp.car('P36S01'), 'p36-yard/A1-3 ready', 'after Service the car is as it was before it: groomed meanwhile, so Ready');
 
 select is(pg_temp.keep('s2', pg_temp.send(6, 'Service', 'P36S02', p_details => 'Oil')), 'ok', 'another Service job');
 select is(pg_temp.keep('s2-groom', pg_temp.send(6, 'Groom car', 'P36S02')), 'ok', 'with a Groom');
@@ -394,9 +394,9 @@ select is(pg_temp.keep('q2', pg_temp.send(3, 'Other', null)), 'ok', 'and an Othe
 select is(pg_temp.claim(4, 'q2'), 'P0001: That job is for the groomers.', 'a mechanic can''t take a groomers job');
 select is(pg_temp.claim(1, 'q2'), 'ok', 'a groomer can');
 select is(pg_temp.claim(8, 'q1'), 'ok', 'the admin works the mechanics'' queue too');
-select is(pg_temp.as_(6, format('select public.release_task(%L, %L)', pg_temp.j('q1'), pg_temp.id(1))),
-  'P0001: Pick a mechanic who''s on the board, or Any mechanic.', 'a mechanics'' job can''t be put back for a groomer');
-select is(pg_temp.as_(6, format('select public.release_task(%L, null)', pg_temp.j('q1'))), 'ok', 'it goes back to Any mechanic');
+select is(pg_temp.as_(6, format('select public.release_task(%L, %L)', pg_temp.j('q1'), pg_temp.id(3))),
+  'P0001: Pick a groomer or mechanic who''s on the board, or Any.', 'an Other can''t be put back for sales');
+select is(pg_temp.as_(6, format('select public.release_task(%L, null)', pg_temp.j('q1'))), 'ok', 'it goes back to Any, for either team since Phase 38');
 select is(pg_temp.as_(4, format('select public.release_task(%L, null)', pg_temp.j('q1'))), '42501: You are not allowed to do that.',
   'only managers put a job back');
 select is(pg_temp.claim(4, 'q1'), 'ok', 'Kiz takes it');
@@ -545,15 +545,15 @@ select is(pg_temp.st('P36C05'), 'ready', 'Groom finished, Service cancelled: Rea
 
 select is(pg_temp.s('c6s', 'P36C06'), 'ok', 'a Service job');
 select is(pg_temp.claim(4, 'c6s') || pg_temp.finish(4, 'c6s'), 'okok', 'done');
-select is(pg_temp.st('P36C06'), 'needs_groom', 'the car Needs groom');
+select is(pg_temp.st('P36C06'), 'ready', 'the car is Ready again, as before it (Phase 38)');
 select is(pg_temp.g('c6g', 'P36C06') || pg_temp.cancel(6, 'c6g'), 'okok', 'a later Groom job is sent and cancelled');
-select is(pg_temp.st('P36C06'), 'needs_groom', 'it stays Needs groom (nothing reaches back past the finished Service)');
+select is(pg_temp.st('P36C06'), 'ready', 'it stays Ready');
 
 select is(pg_temp.s('c7s', 'P36C07') || pg_temp.g('c7g', 'P36C07'), 'okok', 'Service, then Groom');
 select is(pg_temp.claim(4, 'c7s') || pg_temp.finish(4, 'c7s'), 'okok', 'the Service is done');
 select is(pg_temp.st('P36C07'), 'needs_groom', 'the car Needs groom');
 select is(pg_temp.cancel(6, 'c7g'), 'ok', 'the Groom is cancelled');
-select is(pg_temp.st('P36C07'), 'needs_groom', 'Service finished, Groom cancelled: Needs groom, not Ready');
+select is(pg_temp.st('P36C07'), 'ready', 'Service finished, Groom cancelled: Ready, as before both (Phase 38)');
 
 select is(pg_temp.g('c8g', 'P36C08') || pg_temp.s('c8s', 'P36C08'), 'okok', 'three jobs: Groom, then Service');
 select is(pg_temp.claim(1, 'c8g') || pg_temp.finish(1, 'c8g'), 'okok', 'the Groom is done');

@@ -2,7 +2,9 @@ import type { LogEntry } from '../data/store.ts'
 import { format } from 'date-fns'
 import { TZDate } from '@date-fns/tz'
 import { lateMinutes, YARD_TZ, yardMidnight } from '../lib/time.ts'
+import { anyWords } from './forList.ts'
 import { nameIs, staffName } from './permissions.ts'
+import { eitherTeamType } from './jobs.ts'
 import type { Staff, Task } from './types.ts'
 
 /**
@@ -41,6 +43,10 @@ const SHOWN: Partial<Record<Action, { verb: string; tail?: string; withType?: bo
   cancelled: { verb: 'cancelled', withType: true },
   edited: { verb: 'edited', withType: true },
   released: { verb: 'put', tail: ' back in the queue' },
+  paused: { verb: 'paused', withType: true },
+  resumed: { verb: 'resumed', withType: true },
+  handed_over: { verb: 'handed over', withType: true },
+  already_groomed: { verb: 'said', tail: ' is already groomed' },
   photo_added: { verb: 'added a photo to' },
   photo_removed: { verb: 'removed a photo from' },
   car_saved: { verb: 'updated' },
@@ -94,7 +100,7 @@ export function activityLines(log: LogEntry[], tasks: Task[], staff: Staff[], me
         const flagged = e.action === 'car_flag' ? (FLAG_TAIL[e.note ?? ''] ?? ' as changed') : ''
         // A colour has no car: "Tracy added the colour Teal".
         if (e.action === 'colour_added') return { id: `${e.at}-${e.staffId}-${e.action}-${i}`, at: e.at, before: `${actor} ${shown.verb} ${e.note ?? ''}`.trimEnd(), rego: null, after: '', late, note }
-        parts = line(`${actor} ${shown.verb} `, (e.action === 'created' ? ` to ${target}` : '') + where + registered + flagged + (shown.tail ?? ''), shown.withType)
+        parts = line(`${actor} ${shown.verb} `, (e.action === 'created' ? ` to ${target}` : e.action === 'handed_over' ? ` to ${e.targetId ? nameOf(e.targetId) : task ? anyWords({ team: task.team, eitherTeam: eitherTeamType(task.type) }) : 'Any'}` : '') + where + registered + flagged + (shown.tail ?? ''), shown.withType)
         if (e.action === 'finished') {
           note = task?.finishNote ?? null
           const mins = lateMinutes(task?.doneBy ?? null, e.at)

@@ -355,8 +355,9 @@ function CarPanel({ car, onMove, onMoved }: CarPanelProps) {
       <p className="-mt-2 text-sm text-ink-muted">{carPlace(car, state.yards, state.slots)}</p>
       <div role="group" aria-label={`Status of ${label}`} className="flex flex-wrap items-center gap-x-3 gap-y-1">
         {/* Phase 36: jobs change the status, nobody sets it by hand, so the Needs groom and Ready pair is gone. */}
-        <StatusTag status={shown === 'sold' || shown === 'on_hold' ? car.status : shown} />
-        {sold && <StatusTag status="sold" />}
+        {/* Phase 38: a sold car's stage says both ("Sold, needs groom"); while a job is under way the Sold flag shows beside it. */}
+        <StatusTag status={shown === 'on_hold' ? car.status : shown} />
+        {sold && shown !== 'sold' && shown !== 'sold_needs_groom' && <StatusTag status="sold" label="Sold" />}
         {car.unavailable && <StatusTag status="on_hold" label="Unavailable" />}
       </div>
       {openJobs.length > 0 && (

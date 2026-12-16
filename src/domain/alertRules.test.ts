@@ -825,3 +825,28 @@ describe('feedbackFresh: a replayed post never emails old feedback', () => {
     expect(feedbackFresh('2026-02-28', new Date('2026-03-01T20:00:00Z'))).toBe(false)
   })
 })
+
+describe('paused and handed over jobs (Phase 38)', () => {
+  const handed = (over: Partial<Task>) => input([{ ...job, ...over }])
+  it('the new person hears it is part done and from whom; nobody else does', () => {
+    expect(heard(entry('eyad', 'handed_over'), handed({ assignedTo: 'charlie' }))).toEqual({ charlie: 'Groom GBA202, part done. From Eyad.' })
+    expect(emailSwitch(entry('eyad', 'handed_over'), 'new_job')).toBe(emailSwitch(entry('eyad', 'created'), 'new_job'))
+  })
+
+  it('handed to Any, everyone who can take it hears, but not the person who handed it over', () => {
+    expect(Object.keys(heard(entry('eyad', 'handed_over'), handed({ assignedTo: null })))).toEqual(['charlie'])
+    expect(Object.keys(heard(entry('eyad', 'handed_over'), handed({ type: 'Fill tank', assignedTo: null, eitherTeam: true }))).sort()).toEqual(['charlie', 'hemi', 'kiz', 'priya'])
+  })
+
+  it('pausing and resuming tell nobody, and a paused job never says it moved to the top', () => {
+    const paused = { pausedAt: '2026-11-23T19:00:00Z', startedAt: '2026-11-23T18:00:00Z', priority: 'high' as const }
+    for (const action of ['paused', 'resumed', 'already_groomed', 'edited']) expect(heard(entry('tracy', action), handed(paused))).toEqual({})
+  })
+
+  it('a paused job is never reminded (it was started on its day or later); one handed over is a waiting job like any other', () => {
+    const pausedToday = { ...job, scheduledFor: yardDate(NOW), startedAt: NOW.toISOString(), pausedAt: NOW.toISOString() }
+    const waiting = { ...job, id: 'g2', rego: 'GBA303', assignedTo: 'charlie', scheduledFor: nextYardDay(NOW) }
+    expect(remindersFor([pausedToday], STAFF, NOW)).toEqual([])
+    expect(remindersFor([pausedToday, waiting], STAFF, NOW).find((x) => x.staff.id === 'charlie')?.lines).toEqual(['Groom car GBA303, from Rosie'])
+  })
+})

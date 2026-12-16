@@ -24,6 +24,10 @@ export interface QueueTask {
   scheduledFor: string | null
   /** Phase 36: the groomers' queue or 'service', the mechanics'; missing is the groomers'. */
   team?: string
+  /** Phase 38: a started job waiting for its person to resume it (still queued). */
+  pausedAt?: string | null
+  /** Phase 38: an Any job for groomers and mechanics both. */
+  eitherTeam?: boolean
 }
 
 /** What the alert text reads from a task. */
@@ -101,7 +105,8 @@ export const teamOfWorker = (role: string): string => (role === 'mechanic' ? 'se
 
 /**
  * One person's "Up next" (Phase 8): the shared list of their queue (Any groomer, or Any mechanic for `team` 'service')
- * first, then their own jobs in it, each in queueOrder.
+ * first, then their own jobs in it, each in queueOrder. Phase 38: their paused jobs lead their own, and an Any job for
+ * either team is on both shared lists.
  */
 export function upNext<T extends QueueTask>(
   tasks: readonly T[],
@@ -110,9 +115,15 @@ export function upNext<T extends QueueTask>(
   now: Date = new Date(),
   team = 'groomers',
 ): T[] {
-  const queueFor = (id: string | null) => queueOrder(tasks.filter((t) => t.assignedTo === id && (t.team ?? 'groomers') === team), staff, now)
-  return [...queueFor(null), ...queueFor(groomerId)]
+  const queueFor = (id: string | null) => queueOrder(tasks.filter((t) => t.assignedTo === id && (t.eitherTeam || (t.team ?? 'groomers') === team)), staff, now)
+  return [...queueFor(null), ...pausedFirst(queueFor(groomerId))]
 }
+
+/** The same order with the paused jobs at the front (Phase 38). */
+export const pausedFirst = <T extends QueueTask>(tasks: readonly T[]): T[] => [...tasks.filter((t) => t.pausedAt), ...tasks.filter((t) => !t.pausedAt)]
+
+/** The next job someone hasn't begun: the top of their queue for "moved to the top of your queue", paused jobs aside. */
+export const topOfQueue = <T extends QueueTask>(queue: readonly T[]): T | undefined => queue.find((t) => !t.pausedAt)
 
 const NZ_CLOCK = new Intl.DateTimeFormat('en-US', {
   timeZone: 'Pacific/Auckland',
@@ -334,7 +345,7 @@ export const alertLink = (role: string): string => (role === 'groomer' || role =
 /**
  * What `me` hears about one log entry, or null (Phase 5 handoff, task 1; Phase 8 for more than one groomer; Phase 33):
  * - a groomer or mechanic: a new job for them, or for Any groomer (a mechanic: Any mechanic) while they're On shift; an
- *   edited High job that is now first in their own Up next;
+ *   edited High job that is now first in their own Up next; a part done job handed to them, or to Any (Phase 38);
  * - the person who asked: their job finished ("GBA202 is ready" when that made the car Ready) or flagged. Started,
  *   claimed, moved to Any groomer and put back in the queue tell nobody (Karlos, 15 Dec 2026);
  * - a car moved into a different bay or yard: the person who moved it, and Tracy, RJ, team managers and the admin login
@@ -358,7 +369,7 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
   if (!task) return null
   const groomer = me.role === 'groomer' || me.role === 'mechanic'
   const myTeam = teamOfWorker(me.role)
-  const forMe = task.assignedTo === me.id || (task.assignedTo === null && (task.team ?? 'groomers') === myTeam && me.shiftStatus === 'on_shift')
+  const forMe = task.assignedTo === me.id || (task.assignedTo === null && (task.eitherTeam || (task.team ?? 'groomers') === myTeam) && me.shiftStatus === 'on_shift')
   const mine = task.createdBy === me.id
   const say = (kind: AlertKind, text: string): AlertText => ({ text, sound: groomer, kind })
 
@@ -368,8 +379,10 @@ export function alertFor(me: AlertStaff, e: AlertEntry, input: AlertInput): Aler
     const timed = kind && when ? `, ${kind} ${nzTime(when, input.now)}` : ''
     return say('new_job', `${task.priority === 'high' ? 'Urgent job' : 'New job'} from ${actor}: ${title(task)}${timed}`)
   }
-  if (e.action === 'edited' && groomer && task.priority === 'high') {
-    const topNow = upNext(input.tasks, input.staff, me.id, input.now, myTeam)[0]?.id === task.id
+  // "Groom GBA202, part done. From Eyad.": whoever tapped Hand over, so a manager's name when a manager did.
+  if (e.action === 'handed_over' && groomer && forMe) return say('new_job', `${title(task).replace(/^Groom car/, 'Groom')}, part done. From ${actor}.`)
+  if (e.action === 'edited' && groomer && task.priority === 'high' && !task.pausedAt) {
+    const topNow = topOfQueue(upNext(input.tasks, input.staff, me.id, input.now, myTeam))?.id === task.id
     return topNow && !input.topBefore ? say('new_job', `${actor} moved ${title(task)} to the top of your queue`) : null
   }
   // Your own job flagged is an update on a job you asked for; anyone else's is under "A job is flagged".
@@ -573,10 +586,10 @@ function mailTo(s: AlertStaff, settings: SettingsLookup, key: AlertSetting, emai
 
 /**
  * The email switch that governs this alert, or null when it is never emailed this way (Phase 33): new_job only for a
- * created job (not an edit that moved one to the top); car_ready keeps its own email (readyEmailTo, sendReadyEmail).
+ * created job or one handed over (not an edit that moved one to the top); car_ready keeps its own email (readyEmailTo, sendReadyEmail).
  */
 export function emailSwitch(entry: Pick<AlertEntry, 'action'>, kind: AlertKind): AlertSetting | null {
-  if (kind === 'car_ready' || (kind === 'new_job' && entry.action !== 'created')) return null
+  if (kind === 'car_ready' || (kind === 'new_job' && entry.action !== 'created' && entry.action !== 'handed_over')) return null
   return `email_${kind}`
 }
 

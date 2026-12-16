@@ -9,8 +9,8 @@ import { rangeStart } from '../domain/reports.ts'
 import { COULDNT_REACH, dbErrorWords, SOMETHING_WENT_WRONG, words } from '../lib/words.ts'
 import type { Database } from './database.types.ts'
 import { toFeedbackItems } from './feedbackRows.ts'
-import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, moveCarArgs, saveYardLayoutArgs, updateTaskArgs, toBlock, toCar, toColour, toHistoryRow, toLayoutChange, toLog, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
-import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile, type Place } from './store.ts'
+import { addCarArgs, createTaskArgs, editCarArgs, finishTaskArgs, moveCarArgs, saveCarDetailsArgs, saveYardLayoutArgs, updateTaskArgs, toBlock, toCar, toColour, toHandover, toHistoryRow, toLayoutChange, toLog, toCarLatest, toPanelNote, toPhoto, toSection, toSlot, toStaff, toTask, toYard } from './rows.ts'
+import { CAR_ACTIONS, TempPasswordLive, type AppState, type DataStore, type MyProfile } from './store.ts'
 
 /** Wait this long after a change before reloading, so a burst of changes (a task plus its log row) is one reload. */
 const RELOAD_DELAY_MS = 250
@@ -104,9 +104,9 @@ export function createSupabaseStore(db: Db): DataStore {
     // The log from the start of the longest report range (last 7 days, NZ time), every row of it, oldest first.
     // Older entries are read by the history page, a page at a time.
     const since = rangeStart('last7', new Date()).toISOString()
-    const [staff, yards, sections, slots, blocks, cars, colours, tasks, photos, log] = await Promise.all([
+    const [staff, yards, sections, slots, blocks, cars, colours, tasks, photos, handovers, log] = await Promise.all([
       db.from('staff').select('*'),
-      db.from('yards').select('id, name').order('sort'),
+      db.from('yards').select('*').order('sort'),
       db.from('sections').select('*').order('prefix'),
       db.from('slots').select('*'),
       // Every page, and a failed read fails the load: a save replaces a yard's blocks, so a short list here would delete the rest.
@@ -117,6 +117,9 @@ export function createSupabaseStore(db: Db): DataStore {
       // ponytail: every task, finished ones too; filter to recent ones if the table grows past a demo's worth.
       db.from('tasks').select('*').order('created_at'),
       db.from('task_photos').select('*').order('uploaded_at'),
+      // Only "Part done" and a line on Reports come from these, so a failed read leaves them out rather than failing the board.
+      // ponytail: the newest 1000 (the project's max rows); ask for recent ones only if that is ever passed in 30 days.
+      db.from('task_handovers').select('*').order('at', { ascending: false }),
       readAllPages(async (from, to) => check(await db.from('task_log').select('*').gte('at', since).order('id').range(from, to))),
     ])
     return {
@@ -128,6 +131,7 @@ export function createSupabaseStore(db: Db): DataStore {
       ...splitCars(check(cars).map(toCar), new Date()),
       colours: check(colours).map(toColour),
       tasks: check(tasks).map(toTask),
+      handovers: (handovers.data ?? []).map(toHandover),
       log: log.map(toLog),
       photos: check(photos).map(toPhoto),
     }
@@ -214,6 +218,12 @@ export function createSupabaseStore(db: Db): DataStore {
       return refreshed()
     },
 
+    async handOverTask(_staffId, taskId, to, note) {
+      // As release_task: null for Any, and null for no note.
+      check(await db.rpc('hand_over', { p_task: taskId, p_to: to, p_note: note } as Args<'hand_over'>))
+      return refreshed()
+    },
+
     async finishTask(_staffId, taskId, details = {}) {
       cleanFinishNote(details.note) // only checks the cap (throws when over); the database trims the note itself
       check(await db.rpc('finish_task', finishTaskArgs(taskId, details)))
@@ -241,15 +251,8 @@ export function createSupabaseStore(db: Db): DataStore {
     },
 
     async editCar(_staffId, key, draft) {
-      let place: Place = draft
-      if (draft.samePlace) {
-        // edit_car always writes the bay, so it is asked for just before the save, not taken from a form that may be minutes old.
-        // ponytail: a move landing between this read and the save (one round trip) is still undone; closing that needs edit_car to
-        // take "leave the bay alone", a migration.
-        const now = check<{ yard_id: string | null; slot: string | null } | null>(await db.from('cars').select('yard_id, slot').eq('rego', key).maybeSingle())
-        if (now) place = { yardId: now.yard_id, slot: now.slot }
-      }
-      check(await db.rpc('edit_car', editCarArgs(key, { ...draft, yardId: place.yardId, slot: place.slot })))
+      // edit_car always writes the bay. A person who left it alone saves the details only, so a move made meanwhile stands (Phase 38).
+      check(draft.samePlace ? await db.rpc('save_car_details', saveCarDetailsArgs(key, draft)) : await db.rpc('edit_car', editCarArgs(key, draft)))
       return refreshed()
     },
 
@@ -260,6 +263,17 @@ export function createSupabaseStore(db: Db): DataStore {
 
     async setCarFlag(_staffId, rego, flag, on) {
       check(await db.rpc('set_car_flag', { p_rego: rego, p_flag: flag, p_on: on }))
+      return refreshed()
+    },
+
+    async markSold(_staffId, rego, sendGroom, doneBy) {
+      // The type generator marks every argument non-null; a null time is "no Done by".
+      const taskId = check<string | null>(await db.rpc('mark_sold', { p_rego: rego, p_send_groom: sendGroom, p_done_by: doneBy } as Args<'mark_sold'>))
+      return { state: await refreshed({ taskId }), taskId }
+    },
+
+    async markAlreadyGroomed(_staffId, rego) {
+      check(await db.rpc('mark_already_groomed', { p_rego: rego }))
       return refreshed()
     },
 
@@ -477,6 +491,15 @@ export function createSupabaseStore(db: Db): DataStore {
     async carNotesFor(_staffId, rego) {
       const rows = check(await db.rpc('car_notes_for', { p_rego: rego }))
       return rows.map((r) => ({ id: r.id, body: r.body, authorName: r.author_name, createdAt: new Date(r.created_at).toISOString(), mine: r.mine, photoPaths: r.photo_paths, photoAddedBy: r.photo_added_by ?? [] }))
+    },
+
+    async carPanelNotes(_staffId, rego) {
+      const rows = check(await db.rpc('car_panel_notes', { p_rego: rego }))
+      return rows.map(toPanelNote)
+    },
+
+    async carPanelLatest() {
+      return check(await db.rpc('car_panel_latest')).map(toCarLatest)
     },
 
     async addCarNote(_staffId, rego, body) {

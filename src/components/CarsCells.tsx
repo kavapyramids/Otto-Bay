@@ -66,6 +66,9 @@ export function CarCell({ car, column, data, wrap = false }: { car: Car; column:
       return <StatusTag status={tableStatus(car, data.tasks)} />
     case 'notes':
       return <NotesCell car={car} note={data.note} wrap={wrap} />
+    case 'photo':
+      // The preview comes with the Cars page screens (Phase 38, slice 2b).
+      return BLANK
     case 'where':
       return <>{whereText(car, data.yards, data.slots)}</>
     case 'changed':

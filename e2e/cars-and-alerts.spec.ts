@@ -67,9 +67,9 @@ test('Rosie sets a car unavailable and sold (a groomer cannot), and the car list
   // Sold is a flag beside Unavailable, and wins on the Map: Rosie marks it sold too.
   await page.getByRole('switch', { name: 'Sold' }).check()
   await page.keyboard.press('Escape')
-  await pick('Sold, awaiting pickup')
+  await pick('Sold, needs groom')
   await expect(line).toBeVisible()
-  await expect(line.getByRole('img', { name: 'Sold, awaiting pickup' })).toBeVisible()
+  await expect(line.getByRole('img', { name: 'Sold, needs groom' })).toBeVisible()
   await pick('Unavailable')
   await expect(line).toHaveCount(0)
 })

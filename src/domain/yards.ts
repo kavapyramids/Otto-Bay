@@ -20,6 +20,8 @@ export const MAX_ROWS = 20
 export const MAX_BAYS = 40
 
 export interface YardLayout {
+  /** The saved version this layout was read from (Phase 38); save_yard_layout refuses when it is no longer the newest. */
+  version?: number
   yardId: string
   name: string
   sections: Section[]
@@ -48,9 +50,11 @@ export function sectionBays(s: Section): Slot[] {
 }
 
 export function layoutOf(state: { yards: Yard[]; sections: Section[]; slots: Slot[]; blocks: YardBlock[] }, yardId: string): YardLayout {
+  const yard = state.yards.find((y) => y.id === yardId)
   return {
     yardId,
-    name: state.yards.find((y) => y.id === yardId)?.name ?? '',
+    name: yard?.name ?? '',
+    ...(yard?.version !== undefined && { version: yard.version }),
     sections: state.sections.filter((s) => s.yardId === yardId),
     slots: state.slots.filter((s) => s.yardId === yardId),
     blocks: state.blocks.filter((b) => b.yardId === yardId),
@@ -250,8 +254,8 @@ const byKey = <T>(items: T[], key: (t: T) => string): T[] => [...items].sort((a,
 function normalised(l: YardLayout): string {
   const slots = l.slots.map((b) => ({ ...b, name: cleanBayName(b.name) }))
   const blocks = byKey(l.blocks, (b) => b.id).map((b) => [b.id, b.kind, cleanBayName(b.name), b.x, b.y, b.w, b.h])
-  return JSON.stringify({ ...l, name: l.name.trim(), sections: byKey(l.sections, (s) => s.id), slots: byKey(slots, (b) => b.code), blocks })
+  return JSON.stringify({ ...l, version: undefined, name: l.name.trim(), sections: byKey(l.sections, (s) => s.id), slots: byKey(slots, (b) => b.code), blocks })
 }
 
-/** Whether two layouts are the same yard, ignoring the order of sections, bays and blocks and spaces round the name. */
+/** Whether two layouts are the same yard, ignoring the saved version, the order of sections, bays and blocks, and spaces round the name. */
 export const sameLayout = (a: YardLayout, b: YardLayout): boolean => normalised(a) === normalised(b)

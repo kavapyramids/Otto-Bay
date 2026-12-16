@@ -40,7 +40,7 @@ interface Opts {
 
 function open({ wide = true, saved = null, setCarColumns = async () => {} }: Opts = {}) {
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: wide && query.includes('min-width'), addEventListener: () => {}, removeEventListener: () => {} }))
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: GONE, colours: [] }
+  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: GONE, handovers: [], colours: [] }
   const auth = { kind: 'pin', watch: (cb: (id: string | null) => void) => (cb('rosie'), () => {}) } as unknown as Auth
   const calls: string[][] = []
   const store = {
@@ -95,7 +95,7 @@ describe('the Cars table', () => {
   it('says where each car is: the bay, Not in a yard, or when it was picked up', async () => {
     open()
     const rows = await screen.findAllByRole('row')
-    const where = (rego: RegExp) => within(rows.find((r) => rego.test(r.textContent ?? '')) as HTMLElement).getAllByRole('cell')[7]?.textContent
+    const where = (rego: RegExp) => within(rows.find((r) => rego.test(r.textContent ?? '')) as HTMLElement).getAllByRole('cell')[8]?.textContent
     expect(where(/GBA101/)).toBe(carPlace(CARS[0] as Car, YARDS, SLOTS))
     expect(where(/Stock40217/)).toBe('Not in a yard')
     expect(where(/GBA115/)).toBe('Picked up 5 Dec')

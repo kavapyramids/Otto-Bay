@@ -24,7 +24,7 @@ beforeEach(() => {
 
 /** GBA202 sits in Moorhouse M1-2; GBA101 in Moorhouse L-1. Pass `value: null` for a car in no yard. */
 function show({ own = 'GBA202', value = { yardId: 'moorhouse', slot: 'M1-2' } as { yardId: string; slot: string } | null, inDrawer = false, onOuterClose = vi.fn() } = {}) {
-  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], colours: [] }
+  const state: AppState = { staff: STAFF, yards: YARDS, sections: SECTIONS, slots: SLOTS, cars: CARS, tasks: [], log: [], photos: [], blocks: [], goneCars: [], handovers: [], colours: [] }
   const auth = { kind: 'pin', watch: (cb: (id: string) => void) => (cb('eyad'), () => {}) } as unknown as Auth
   const store = { load: async () => state, subscribe: () => () => {} } as unknown as DataStore
   const backend: Backend = { source: 'supabase', store, auth }

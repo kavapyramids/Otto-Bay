@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { YARDS } from '../data/seed.ts'
 import { makeTask } from './fixtures.ts'
-import { afterFinishStatusBefore, hasOpenJob, renameClashProblem, statusBeforeOnSend, checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend, sendEffect, moveStops, jobLines } from './jobs.ts'
+import { soldChange, afterFinishStatusBefore, hasOpenJob, renameClashProblem, statusBeforeOnSend, checkJobCar, cleanJobFields, jobKind, moveTargets, statusOnCancel, statusOnFinish, statusOnSend, sendEffect, moveStops, jobLines } from './jobs.ts'
 import type { Car, Task } from './types.ts'
 
 const car = (over: Partial<Car> = {}): Car => ({ rego: 'KPZ482', make: 'Toyota Corolla', colour: 'Red', yardId: 'moorhouse', slot: 'M1-2', status: 'ready', ...over })
@@ -110,7 +110,7 @@ describe('what a job does to its car status (the handoff table)', () => {
     expect(statusOnSend('Groom car', undefined)).toBeNull()
   })
 
-  it('on finish: Groom makes it Ready unless a Service job is open; Service makes it Needs groom; a flag changes nothing', () => {
+  it('on finish: Groom makes it Ready unless a Service job is open; Service puts back the status from before it (Phase 38); a flag changes nothing', () => {
     const groom = makeTask({ id: 'g', rego: 'KPZ482', status: 'done', type: 'Groom car' })
     const service = makeTask({ id: 's', rego: 'KPZ482', status: 'done', type: 'Service', details: 'Oil' })
     expect(statusOnFinish(groom, car({ status: 'needs_groom' }), [groom])).toBe('ready')
@@ -118,7 +118,13 @@ describe('what a job does to its car status (the handoff table)', () => {
     expect(statusOnFinish({ ...groom, flagged: true }, car({ status: 'needs_groom' }), [])).toBeNull()
     expect(statusOnFinish(groom, car(), [])).toBeNull()
     expect(statusOnFinish(groom, car({ status: 'needs_groom', pickedUpAt: '2026-12-02T00:00:00Z' }), [])).toBeNull()
-    expect(statusOnFinish(service, car({ status: 'needs_service' }), [service])).toBe('needs_groom')
+    const after = (statusBefore: Task['statusBefore'], ...others: Task[]) => statusOnFinish({ ...service, statusBefore }, car({ status: 'needs_service' }), [service, ...others])
+    expect(after('ready')).toBe('ready')
+    expect(after('needs_groom')).toBe('needs_groom')
+    expect(after('ready', open({ type: 'Groom car' }))).toBe('needs_groom')
+    // Not known (an old job), or Needs service from an earlier flagged job: Needs groom, as before.
+    expect(after(null)).toBe('needs_groom')
+    expect(after('needs_service')).toBe('needs_groom')
     expect(statusOnFinish({ ...service, flagged: true }, car({ status: 'needs_service' }), [])).toBeNull()
     expect(statusOnFinish({ ...groom, type: 'Customer pickup prep' }, car({ status: 'needs_groom' }), [])).toBeNull()
     expect(statusOnFinish(groom, undefined, [])).toBeNull()
@@ -165,13 +171,32 @@ describe('sendEffect: the line under the Car box', () => {
     expect(sendEffect('Groom car', withStatus('needs_groom'))).toContain('is Needs groom already')
   })
   it('says Service changes the status and Fill tank, Move car and Other do not', () => {
-    expect(sendEffect('Service', withStatus('ready'))).toContain('becomes Needs service')
+    expect(sendEffect('Service', withStatus('ready'))).toMatch(/becomes Needs service.*Ready again when it is finished/)
     expect(sendEffect('Fill tank', withStatus('ready'))).toContain('does not change the status')
     expect(sendEffect('Move car', withStatus('ready'))).toContain('On the move')
     expect(sendEffect('Other', undefined)).toContain('do not change')
   })
   it('promises nothing for a car that is not on the list', () => {
     expect(sendEffect('Groom car', undefined)).toBe('No status will change.')
+  })
+})
+
+describe('soldChange: the final groom (Phase 38, as set_car_flag)', () => {
+  const status = (c: ReturnType<typeof soldChange>) => [c.status, c.soldFrom]
+  it('Sold makes a Ready car need its final groom and remembers Ready; taking Sold off brings it back', () => {
+    expect(status(soldChange([], car({ status: 'ready' }), true))).toEqual(['needs_groom', 'ready'])
+    expect(status(soldChange([], car({ status: 'needs_groom', soldFrom: 'ready' }), false))).toEqual(['ready', null])
+  })
+  it('groomed since, or sold before this phase: nothing to bring back, the status stays', () => {
+    expect(status(soldChange([], car({ status: 'ready', soldFrom: null }), false))).toEqual(['ready', null])
+    expect(status(soldChange([], car({ status: 'needs_groom' }), false))).toEqual(['needs_groom', null])
+  })
+  it('with a Service job open the car keeps Needs service, and that job then leaves it needing its groom', () => {
+    const service = open({ id: 's', type: 'Service', statusBefore: 'ready' })
+    const on = soldChange([service], car({ status: 'needs_service' }), true)
+    expect([...status(on), on.tasks[0].statusBefore]).toEqual(['needs_service', 'ready', 'needs_groom'])
+    const off = soldChange(on.tasks, car({ status: 'needs_service', soldFrom: 'ready' }), false)
+    expect([...status(off), off.tasks[0].statusBefore]).toEqual(['needs_service', null, 'ready'])
   })
 })
 
@@ -220,12 +245,12 @@ describe('one status to bring back for every open Groom or Service job on a car 
     const other = open({ id: 'o2', type: 'Groom car', statusBefore: 'ready' })
     const finished = (type: Task['type'], flagged: boolean, before: Task['statusBefore']) => makeTask({ id: 'f1', type, rego: 'KPZ482', status: 'done', flagged, statusBefore: before })
     const after = (t: Task) => afterFinishStatusBefore([t, other], t).find((x) => x.id === 'o2')?.statusBefore
-    expect(after(finished('Service', false, 'ready'))).toBe('needs_groom')
+    expect(after(finished('Service', false, 'ready'))).toBe('ready')
     expect(after(finished('Groom car', false, 'ready'))).toBe('ready')
     expect(after(finished('Service', true, 'ready'))).toBe('needs_service')
     expect(after(finished('Groom car', true, 'ready'))).toBe('needs_groom')
     expect(after(finished('Groom car', true, 'needs_groom'))).toBe('needs_groom')
-    expect(after(finished('Service', false, null))).toBe('needs_groom')
+    expect(after(finished('Service', false, null))).toBe('ready')
     expect(after(finished('Other', false, 'ready'))).toBe('ready')
   })
 

@@ -245,13 +245,13 @@ export default function OfficeDashboard() {
             >
               Put back in queue
             </button>
-            {/* The job stays in its queue: a mechanics' job goes to another mechanic or Any mechanic (owner, 16 Dec 2026). */}
+            {/* A Groom job goes to groomers, a Service job to mechanics, any other to either (giveToGroup, Phase 38). */}
             <select
               aria-label={`Give ${jobName(t)} to another ${workerOf(t)}`}
               value=""
               onChange={(e) => {
                 const to = e.target.value === 'any' ? null : e.target.value
-                const toName = to ? nameOf(to) : `Any ${workerOf(t)}`
+                const toName = to ? nameOf(to) : giveToGroup(t, state.staff).choices[0].name
                 setAsking({ id: t.id, text: `Give ${jobName(t)} to ${toName}?`, yes: `Give to ${toName}`, go: () => release(t, to, `Gave ${jobName(t)} to ${toName}.`) })
               }}
               className="min-h-11 w-auto max-w-full"
@@ -262,15 +262,13 @@ export default function OfficeDashboard() {
               {(() => {
                 const group = giveToGroup(t, state.staff)
                 return (
-                  group && (
-                    <optgroup label={group.title}>
-                      {group.choices.map((c) => (
-                        <option key={c.id ?? 'any'} value={c.person ? c.id! : 'any'}>
-                          {c.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )
+                  <optgroup label={group.title}>
+                    {group.choices.map((c) => (
+                      <option key={c.id ?? 'any'} value={c.person ? c.id! : 'any'}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 )
               })()}
             </select>

@@ -57,7 +57,7 @@ const MAX_AGE_MS = 2 * 60_000
 /** A push still undelivered after an hour (phone off) is dropped: the board shows it anyway. */
 const TTL_SECONDS = 3600
 const VAPID_SUBJECT = 'https://ottobay.vercel.app'
-const TASK_COLUMNS = 'id, type, rego, priority, start_by, done_by, created_by, assigned_to, created_at, status, flagged, finish_note, scheduled_for, team, move_to_yard, move_to_place'
+const TASK_COLUMNS = 'id, type, rego, priority, start_by, done_by, created_by, assigned_to, created_at, status, flagged, finish_note, scheduled_for, team, move_to_yard, move_to_place, paused_at, either_team'
 
 type Row = Record<string, unknown>
 
@@ -120,6 +120,9 @@ const toTask = (r: Row): StoredJob => ({
   team: (r.team as string | null) ?? 'groomers',
   moveToYard: (r.move_to_yard as string | null) ?? null,
   moveToPlace: (r.move_to_place as string | null) ?? null,
+  // Phase 38: paused by its person, and an Any job for both teams.
+  pausedAt: (r.paused_at as string | null) ?? null,
+  eitherTeam: r.either_team === true,
 })
 
 /**
